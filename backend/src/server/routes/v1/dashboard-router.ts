@@ -1803,12 +1803,14 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
       }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
-    handler: async (req) => {
+    handler: async (req, reply) => {
       const { secretPath, projectId, environment, viewSecretValue, hideUnreadableValues } = req.query;
 
       const keys = req.query.keys?.split(",").filter((key) => Boolean(key.trim())) ?? [];
       if (!keys.length) throw new BadRequestError({ message: "One or more keys required" });
 
+      const orgBudget = server.secretsOrgBudget(req, reply);
+      const readSlot = server.secretReadSlot(req, reply);
       const { secrets } = await server.services.secret.getSecretsRaw({
         personalOverridesBehavior: PersonalOverridesBehavior.IncludeAll,
         secretImportReferencesBehavior: SecretImportReferencesBehavior.SourceEnvironment,
@@ -1818,8 +1820,13 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
         environment,
         projectId,
         path: secretPath,
-        keys
+        keys,
+        secretReadSlot: async (work, opts) => {
+          await orgBudget.check();
+          return readSlot(work, opts);
+        }
       });
+      orgBudget.charge(countReturnedSecrets({ secrets }));
 
       if (viewSecretValue) {
         void server.services.secretReadActivity.recordRead({

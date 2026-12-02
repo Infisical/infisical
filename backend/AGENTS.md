@@ -1205,6 +1205,9 @@ Read [`src/server/plugins/AGENTS.md`](src/server/plugins/AGENTS.md) before chang
   cost is unknown until the secrets load.
 - A route that returns one secret by name passes `secretImportSearchSlot(orgBudget, readSlot)` as `secretReadSlot`,
   so only the import search of `getSecretByName` is checked and charged.
+- An MCP tool that reads secrets follows the same rules, calling both decorators with `req` alone because a tool has
+  no reply: a refusal comes back as a tool error, so `$getToolErrorMessage` must keep passing `RateLimitError` and
+  `ServerBusyError` messages through.
 - A service in the slot calls `reportSize(secretCount)` as soon as the count is known and before decryption, or a
   large read is admitted at the default weight. A `catch` around it must rethrow `ServerBusyError`, or a refusal
   turns into a cache miss and a full reload.

@@ -104,7 +104,8 @@ const buildServer = async ({
   app.get("/secrets", async (req, reply) => {
     if (req.headers["x-not-modified"]) return { ok: true };
     const sizeKey = req.headers["x-size-key"] as string | undefined;
-    return app.secretReadSlot(req, reply)(holdUntilReleased, sizeKey ? { sizeKey } : undefined);
+    const slot = req.headers["x-without-reply"] ? app.secretReadSlot(req) : app.secretReadSlot(req, reply);
+    return slot(holdUntilReleased, sizeKey ? { sizeKey } : undefined);
   });
   app.get("/folders", () => holdUntilReleased());
 
@@ -217,6 +218,24 @@ describe("secretReadConcurrencyLimit", () => {
     expect(held).toHaveLength(2);
     held[1].finish();
     expect((await next).statusCode).toBe(200);
+  });
+
+  test("refuses a caller that has no reply without setting Retry-After", async () => {
+    const { app, held, list } = await buildServer({ budget: 150 });
+
+    const first = list("org-a");
+    await flush();
+    const refused = await app.inject({
+      method: "GET",
+      url: "/secrets",
+      headers: { "x-org-id": "org-b", "x-without-reply": "true" }
+    });
+
+    expect(refused.statusCode).toBe(503);
+    expect(refused.headers["retry-after"]).toBeUndefined();
+
+    held[0].finish();
+    expect((await first).statusCode).toBe(200);
   });
 
   test("runs several requests from one organization together while they fit", async () => {

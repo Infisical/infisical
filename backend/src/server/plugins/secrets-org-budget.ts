@@ -76,7 +76,7 @@ export const secretsOrgBudget = fp<TSecretsOrgBudgetOptions>(async (server, { ke
     logger.warn(error, `secretsOrgBudget: failed to ${step} the secret read budget [orgId=${orgId}]`);
   };
 
-  server.decorate("secretsOrgBudget", (req: FastifyRequest, reply: FastifyReply): TSecretsOrgBudget => {
+  server.decorate("secretsOrgBudget", (req: FastifyRequest, reply?: FastifyReply): TSecretsOrgBudget => {
     const orgId = req.auth?.rootOrgId;
     if (!orgId) return noBudget;
 
@@ -102,7 +102,7 @@ export const secretsOrgBudget = fp<TSecretsOrgBudgetOptions>(async (server, { ke
         });
         const ttl = await keyStore.ttl(key).catch(() => 0);
         const retryAfterInSeconds = ttl > 0 ? ttl : 1;
-        void reply.header("Retry-After", retryAfterInSeconds);
+        void reply?.header("Retry-After", retryAfterInSeconds);
         throw new RateLimitError({
           message: `Your organization read more secrets in the last minute than its limit allows. Please try again in ${retryAfterInSeconds} seconds`
         });

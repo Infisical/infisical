@@ -18,15 +18,17 @@ charge after it, because the cost is unknown until the secrets are loaded: one r
 next one that is refused. Do not move the charge ahead of the read or skip it for a 304, which already costs nothing.
 `SECRET_READ_ORG_BUDGET_MODE` is `off` by default; set `observe` to count and record `would_refuse` while refusing nothing,
 or `enforce` to refuse with a 429 and `Retry-After`. It runs only where the rate limiter is registered (cloud production). A key store
-failure allows the read. The v3 and v4 routes that list secrets are charged, and so are the secret import routes that
-list imported secrets (`/secret-imports/secrets` and the dashboard's `/secret-imports`), which pass their result as
-`countReturnedSecrets({ secrets: [], imports })`.
+failure allows the read. The v3 and v4 routes that list secrets are charged, and so are the dashboard's
+`/secrets-by-keys`, the MCP `list-secrets` tool, and the secret import routes that list imported secrets
+(`/secret-imports/secrets` and the dashboard's `/secret-imports`), which pass their result as
+`countReturnedSecrets({ secrets: [], imports })`. An MCP tool has no reply, so it calls both decorators with `req`
+alone and a refusal reaches the client as a tool error without `Retry-After`.
 
-A route that returns a single secret by name passes `secretImportSearchSlot(orgBudget, readSlot)` as `secretReadSlot`.
+A route or MCP tool (`get-secret`) that returns a single secret by name passes `secretImportSearchSlot(orgBudget, readSlot)` as `secretReadSlot`.
 `getSecretByName` takes it only when the secret is not in the folder and it has to load every imported secret to look
 for it, so a secret found in its own folder is never checked or charged. The helper charges the imported secrets the
-search loaded, not the one secret returned, and charges inside the slot whatever the outcome, because the search that
-loads the most is the one for a name that does not exist, which ends in a 404. The paginated dashboard routes
+search loaded, not the one secret returned, and only once the search completes: a search that fails or is refused
+charges nothing. The paginated dashboard routes
 (`secrets-details`, `secrets-overview`, `secrets-deep-search`) and `GET /secrets/id/:secretId` are left out, since none
 of them can load a large number of secrets.
 

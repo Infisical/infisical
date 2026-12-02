@@ -143,7 +143,7 @@ export const secretReadConcurrencyLimit = fp(async (server) => {
 
   const refuseIfEnforced = (
     req: FastifyRequest,
-    reply: FastifyReply,
+    reply: FastifyReply | undefined,
     bucket: SecretRateLimitBucket,
     weight: number
   ) => {
@@ -154,14 +154,14 @@ export const secretReadConcurrencyLimit = fp(async (server) => {
       recordSecretReadOversizedOrgShareMetric({ outcome, planSlug: req.rateLimitPlanSlug });
     }
     if (isEnforced) {
-      void reply.header("Retry-After", 1);
+      void reply?.header("Retry-After", 1);
       throw new ServerBusyError({ message: REFUSAL_MESSAGE });
     }
   };
 
   server.decorate(
     "secretReadSlot",
-    (req: FastifyRequest, reply: FastifyReply): TConcurrencySlot =>
+    (req: FastifyRequest, reply?: FastifyReply): TConcurrencySlot =>
       async (work, opts) => {
         const sizeKey = opts?.sizeKey;
         const lastKnownSize = sizeKey ? lastKnownSizes.get(sizeKey) : undefined;

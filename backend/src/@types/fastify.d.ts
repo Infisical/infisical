@@ -338,8 +338,8 @@ declare module "fastify" {
     // this is exclusive use for middlewares in which we need to inject data
     // everywhere else access using service layer
     store: FastifyStore;
-    secretReadSlot: (req: FastifyRequest, reply: FastifyReply) => TConcurrencySlot;
-    secretsOrgBudget: (req: FastifyRequest, reply: FastifyReply) => TSecretsOrgBudget;
+    secretReadSlot: (req: FastifyRequest, reply?: FastifyReply) => TConcurrencySlot;
+    secretsOrgBudget: (req: FastifyRequest, reply?: FastifyReply) => TSecretsOrgBudget;
   }
 
   // Kept as named interfaces, not inline object types: an inline type in the generic FastifyInstance is copied per

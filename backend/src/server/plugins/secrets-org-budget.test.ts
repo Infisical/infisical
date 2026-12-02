@@ -113,6 +113,13 @@ const buildServer = async ({ withRateLimiter = true }: { withRateLimiter?: boole
     return { ok: true };
   });
 
+  app.get("/secrets-without-reply", { config: { rateLimit: secretsLimit } }, async (req) => {
+    const orgBudget = app.secretsOrgBudget(req);
+    await orgBudget.check();
+    orgBudget.charge(Number(req.headers["x-secret-count"] ?? 1));
+    return { ok: true };
+  });
+
   app.get("/not-modified", { config: { rateLimit: secretsLimit } }, async (req, reply) => {
     app.secretsOrgBudget(req, reply);
     return { ok: true };
@@ -290,6 +297,21 @@ describe("secrets org budget", () => {
     expect(vi.mocked(recordSecretRateLimitExceededMetric).mock.calls).toEqual([
       [{ bucket: "org_budget", outcome: "refused", planSlug: "pro" }]
     ]);
+  });
+
+  test("refuses a caller that has no reply without setting Retry-After", async () => {
+    const built = await buildServer();
+    app = built.app;
+
+    await read(built.app, BUDGET * 100);
+
+    const refused = await built.app.inject({
+      method: "GET",
+      url: "/secrets-without-reply",
+      headers: { "x-org-id": "org-a" }
+    });
+    expect(refused.statusCode).toBe(429);
+    expect(refused.headers["retry-after"]).toBeUndefined();
   });
 
   test("refuses nothing until the route checks the budget", async () => {
