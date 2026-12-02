@@ -125,6 +125,12 @@ export const RenewCaDialog = ({
                 <DatePicker
                   width="sm"
                   value={notAfter ? parseISO(notAfter) : undefined}
+                  disabled={[
+                    { before: addDays(new Date(), 1) },
+                    ...(validity.parentNotAfter
+                      ? [{ after: parseISO(validity.parentNotAfter) }]
+                      : [])
+                  ]}
                   onValueChange={(date) => {
                     setPicked(date ? format(date, "yyyy-MM-dd") : "");
                     setError(undefined);

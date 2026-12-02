@@ -312,7 +312,6 @@ export const RevocationCard = ({
           <Field label="OCSP responder URL">
             <Snippet
               label="OCSP responder URL"
-              copyLabel="Copy OCSP responder URL"
               value={`${window.origin}/api/v1/cert-manager/ocsp/${ca.id}`}
               maxLines={3}
               size="sm"

@@ -10,7 +10,7 @@ import { Select } from "@infisical/cipher/ui/select";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Snippet } from "@infisical/cipher/ui/snippet";
 import { Textarea } from "@infisical/cipher/ui/textarea";
-import { format, parseISO } from "date-fns";
+import { addDays, format, parseISO } from "date-fns";
 
 import { downloadTxtFile } from "@app/helpers/download";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
@@ -187,6 +187,10 @@ export const InternalInstallForm = ({
         <Field label="Valid until" error={errors.notAfter}>
           <DatePicker
             value={validUntil ? parseISO(validUntil) : undefined}
+            disabled={[
+              { before: addDays(new Date(), 1) },
+              ...(parent?.notAfter ? [{ after: parseISO(parent.notAfter) }] : [])
+            ]}
             onValueChange={(date) => setNotAfter(date ? format(date, "yyyy-MM-dd") : "")}
           />
         </Field>

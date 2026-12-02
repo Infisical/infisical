@@ -237,7 +237,7 @@ const CsrDialog = ({
               items={[["Subject", <code key="subject">{subject}</code>]]}
             />
             <Field label="CSR" wide>
-              <Snippet label="CSR" copyLabel="Copy CSR" value={csr} maxLines={8} size="sm" />
+              <Snippet label="CSR" value={csr} maxLines={8} size="sm" />
             </Field>
           </Stack>
         )}
