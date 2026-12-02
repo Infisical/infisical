@@ -102,7 +102,7 @@ func TestSlackIntegration_Install(t *testing.T) {
 		requireStatus(t, http.StatusOK, reinstall.StatusCode(), reinstall.Body)
 
 		// Action
-		res := redirectBack(t, tn, *reinstall.JSON200, second.Code)
+		res := redirectBack(t, tn, string(reinstall.Body), second.Code)
 
 		// Assert
 		require.Equal(t, http.StatusFound, res.StatusCode(), string(res.Body))
@@ -405,8 +405,9 @@ func installURL(t *testing.T, tn *harness.Tenant, slug string) string {
 	t.Helper()
 	res, err := tn.Admin.API.GetSlackInstallUrlWithResponse(t.Context(), &api.GetSlackInstallUrlParams{Slug: slug})
 	require.NoError(t, err)
-	require.NotNilf(t, res.JSON200, "starting the Slack install returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-	return *res.JSON200
+	requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+	// The route answers with the bare URL as text/plain, which the client leaves undecoded.
+	return string(res.Body)
 }
 
 // redirectBack sends the browser back from Slack with code, the way Slack does after the
@@ -429,7 +430,7 @@ func installSlack(t *testing.T, tn *harness.Tenant, slug, teamName string, fragm
 	t.Helper()
 	ws := newWorkspace(t, tn, teamName, fragments...)
 	res := redirectBack(t, tn, installURL(t, tn, slug), ws.Code)
-	require.Equalf(t, http.StatusFound, res.Status, "installing Slack returned %d: %s", res.Status, apierr.Body(res.Body))
+	require.Equalf(t, http.StatusFound, res.StatusCode(), "installing Slack returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	created := fixture.WorkflowIntegrationBySlug(t, tn, slug)
 	require.NotNilf(t, created, "no integration named %s after the install", slug)
 	return uuid.MustParse(created.ID), ws
