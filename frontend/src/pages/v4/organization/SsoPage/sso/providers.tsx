@@ -26,17 +26,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldLabel,
-  FieldTitle
-} from "@infisical/cipher/ui/field";
+import { Field, FieldContent, FieldDescription, FieldTitle } from "@infisical/cipher/ui/field";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@infisical/cipher/ui/hover-card";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { RadioGroup, RadioGroupItem } from "@infisical/cipher/ui/radio-group";
+import { RadioGroup, RadioGroupCard } from "@infisical/cipher/ui/radio-group";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { ArrowLeftRightIcon } from "lucide-react";
 
@@ -628,13 +622,12 @@ export const ProviderChooserDialog = ({
           {providerOptions
             .filter(({ value }) => isAvailable(value) && exclude !== value)
             .map(({ value, description }) => (
-              <Field key={value} orientation="horizontal">
-                <RadioGroupItem value={value} id={`provider-${value}`} />
-                <FieldContent>
-                  <FieldLabel htmlFor={`provider-${value}`}>{providerLabel(value)}</FieldLabel>
-                  <FieldDescription>{description}</FieldDescription>
-                </FieldContent>
-              </Field>
+              <RadioGroupCard
+                key={value}
+                value={value}
+                title={providerLabel(value)}
+                description={description}
+              />
             ))}
         </RadioGroup>
         <DialogFooter>
