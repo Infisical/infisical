@@ -11,7 +11,7 @@ import {
   TextArea
 } from "@app/components/v3";
 import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
-import { TAppConnection } from "@app/hooks/api/appConnections";
+import { AdcsConnectionMethod, TAppConnection } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { slugSchema } from "@app/lib/schemas";
 
@@ -49,7 +49,11 @@ const getSuggestedConnectionName = (app?: AppConnection, method?: TAppConnection
     decamelize: false
   });
   const providerWords = providerSlug.split("-");
-  const methodWords = slugify(method, { lowercase: true }).split("-");
+  // ADCS keeps "username-password" as its stored value so the API doesn't change, but shows it as NTLM.
+  const methodWords =
+    app === AppConnection.ADCS && method === AdcsConnectionMethod.UsernamePassword
+      ? ["ntlm"]
+      : slugify(method, { lowercase: true }).split("-");
   while (methodWords.length > 1 && providerWords.includes(methodWords[0])) methodWords.shift();
 
   return [providerSlug, ...methodWords].join("-").slice(0, 64).replace(/-+$/, "");
