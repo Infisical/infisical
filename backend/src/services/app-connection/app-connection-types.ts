@@ -280,12 +280,6 @@ import {
   TValidateHerokuConnectionCredentialsSchema
 } from "./heroku";
 import {
-  THpeIloConnection,
-  THpeIloConnectionConfig,
-  THpeIloConnectionInput,
-  TValidateHpeIloConnectionCredentialsSchema
-} from "./hpe-ilo";
-import {
   THumanitecConnection,
   THumanitecConnectionConfig,
   THumanitecConnectionInput,
@@ -460,6 +454,12 @@ import {
   TRailwayConnectionInput,
   TValidateRailwayConnectionCredentialsSchema
 } from "./railway";
+import {
+  TRedfishConnection,
+  TRedfishConnectionConfig,
+  TRedfishConnectionInput,
+  TValidateRedfishConnectionCredentialsSchema
+} from "./redfish";
 import {
   TRedisConnection,
   TRedisConnectionConfig,
@@ -701,7 +701,7 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TDaytonaConnection
   | TStripeConnection
   | TKeeperConnection
-  | THpeIloConnection
+  | TRedfishConnection
   | TServiceNowConnection
   | TS3CompatibleConnection
   | TAzureBlobStorageConnection
@@ -814,7 +814,7 @@ export type TAppConnectionInput = { id: string } & (
   | TDaytonaConnectionInput
   | TStripeConnectionInput
   | TKeeperConnectionInput
-  | THpeIloConnectionInput
+  | TRedfishConnectionInput
   | TServiceNowConnectionInput
   | TS3CompatibleConnectionInput
   | TAzureBlobStorageConnectionInput
@@ -961,7 +961,7 @@ export type TAppConnectionConfig =
   | TDaytonaConnectionConfig
   | TStripeConnectionConfig
   | TKeeperConnectionConfig
-  | THpeIloConnectionConfig
+  | TRedfishConnectionConfig
   | TServiceNowConnectionConfig
   | TS3CompatibleConnectionConfig
   | TAzureBlobStorageConnectionConfig
@@ -1065,7 +1065,7 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidateDaytonaConnectionCredentialsSchema
   | TValidateStripeConnectionCredentialsSchema
   | TValidateKeeperConnectionCredentialsSchema
-  | TValidateHpeIloConnectionCredentialsSchema
+  | TValidateRedfishConnectionCredentialsSchema
   | TValidateServiceNowConnectionCredentialsSchema
   | TValidateS3CompatibleConnectionCredentialsSchema
   | TValidateAzureBlobStorageConnectionCredentialsSchema
@@ -1098,7 +1098,7 @@ export type TListAwsConnectionListeners = {
 
 export type TAppConnectionCredentialsValidator = (
   appConnection: TAppConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">
 ) => Promise<TAppConnection["credentials"]>;
 
 export type TAppConnectionTransitionCredentialsToPlatform = (

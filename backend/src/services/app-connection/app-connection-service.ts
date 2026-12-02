@@ -40,6 +40,7 @@ import {
   encryptAppConnectionConfiguration,
   encryptAppConnectionCredentials,
   enterpriseAppCheck,
+  getAppConnectionGatewayPoolFilter,
   getAppConnectionMethodName,
   isAppConnectionAllowedInProject,
   listAppConnectionOptions,
@@ -147,7 +148,6 @@ import { ValidateHCVaultConnectionCredentialsSchema } from "./hc-vault";
 import { hcVaultConnectionService } from "./hc-vault/hc-vault-connection-service";
 import { ValidateHerokuConnectionCredentialsSchema } from "./heroku";
 import { herokuConnectionService } from "./heroku/heroku-connection-service";
-import { ValidateHpeIloConnectionCredentialsSchema } from "./hpe-ilo";
 import { ValidateHumanitecConnectionCredentialsSchema } from "./humanitec";
 import { humanitecConnectionService } from "./humanitec/humanitec-connection-service";
 import { ValidateImpervaConnectionCredentialsSchema } from "./imperva";
@@ -203,6 +203,7 @@ import { ValidateQoveryConnectionCredentialsSchema } from "./qovery";
 import { qoveryConnectionService } from "./qovery/qovery-connection-service";
 import { ValidateRailwayConnectionCredentialsSchema } from "./railway";
 import { railwayConnectionService } from "./railway/railway-connection-service";
+import { ValidateRedfishConnectionCredentialsSchema } from "./redfish";
 import { ValidateRedisConnectionCredentialsSchema } from "./redis";
 import { ValidateRenderConnectionCredentialsSchema } from "./render/render-connection-schema";
 import { renderConnectionService } from "./render/render-connection-service";
@@ -250,7 +251,7 @@ export type TAppConnectionServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   licenseService: TLicenseService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
   gatewayPoolService: Pick<
     TGatewayPoolServiceFactory,
     "resolveAttachableGatewayFromPool" | "resolveEffectiveGatewayId" | "runWithPoolFailover"
@@ -368,7 +369,7 @@ const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnection, TValidateAp
   [AppConnection.Daytona]: ValidateDaytonaConnectionCredentialsSchema,
   [AppConnection.Stripe]: ValidateStripeConnectionCredentialsSchema,
   [AppConnection.Keeper]: ValidateKeeperConnectionCredentialsSchema,
-  [AppConnection.HpeIloRedFish]: ValidateHpeIloConnectionCredentialsSchema,
+  [AppConnection.Redfish]: ValidateRedfishConnectionCredentialsSchema,
   [AppConnection.ServiceNow]: ValidateServiceNowConnectionCredentialsSchema,
   [AppConnection.S3Compatible]: ValidateS3CompatibleConnectionCredentialsSchema,
   [AppConnection.AzureBlobStorage]: ValidateAzureBlobStorageConnectionCredentialsSchema,
@@ -673,7 +674,10 @@ export const appConnectionServiceFactory = ({
     let validationGatewayId: string | null | undefined = gatewayId;
     let validatedCredentials: Awaited<ReturnType<typeof runValidation>>;
     if (gatewayPoolId) {
-      const outcome = await gatewayPoolService.runWithPoolFailover({ poolId: gatewayPoolId }, runValidation);
+      const outcome = await gatewayPoolService.runWithPoolFailover(
+        { poolId: gatewayPoolId, ...getAppConnectionGatewayPoolFilter(app, method) },
+        runValidation
+      );
       validatedCredentials = outcome.result;
       validationGatewayId = outcome.gatewayId;
     } else {
@@ -963,7 +967,7 @@ export const appConnectionServiceFactory = ({
         throw new BadRequestError({
           message: `Invalid credential format for ${
             APP_CONNECTION_NAME_MAP[app]
-          } Connection with method ${getAppConnectionMethodName(method)}`
+          } Connection with method ${getAppConnectionMethodName(method, app)}`
         });
 
       const updateProject = appConnection.projectId ? await projectDAL.findProjectById(appConnection.projectId) : null;
@@ -996,7 +1000,7 @@ export const appConnectionServiceFactory = ({
       // Validation only dials the target and reads back, so retrying it on another member is safe.
       if (effectiveGatewayPoolIdForUpdate) {
         const outcome = await gatewayPoolService.runWithPoolFailover(
-          { poolId: effectiveGatewayPoolIdForUpdate },
+          { poolId: effectiveGatewayPoolIdForUpdate, ...getAppConnectionGatewayPoolFilter(app, method) },
           runUpdateValidation
         );
         updatedCredentials = outcome.result;

@@ -111,10 +111,29 @@ export const ORACLE_MAX_PASSWORD_LENGTH = 30;
 
 export const ORACLE_MIN_GATEWAY_VERSION = "v0.43.133";
 
+const isControlCharacter = (ch: string) => {
+  const code = ch.codePointAt(0) ?? 0;
+  return code < 32 || code === 127;
+};
+
+// 63 is PostgreSQL's identifier limit. The name is sent in the session's startup message, where a control character
+// (a NUL most of all) would corrupt the packet.
+const postgresDefaultSchema = boundedOptionalString(63).refine(
+  (value) => value === undefined || !Array.from(value).some(isControlCharacter),
+  "Default Schema can't contain control characters"
+);
+
+const postgresDefaultSchemaHint = {
+  label: "Default Schema",
+  tooltip:
+    "The schema Web Access sessions open in, entered exactly as named (case-sensitive). Leave it empty to open public."
+};
+
 const postgresConnectionDetails = z.object({
   host: z.string().trim().min(1).max(255),
   port: z.coerce.number(),
   database: z.string().trim().min(1).max(255),
+  schema: postgresDefaultSchema,
   sslEnabled: z.boolean(),
   sslRejectUnauthorized: z.boolean(),
   sslCertificate: optionalTrimmedString
@@ -160,6 +179,7 @@ export const ACCOUNT_TYPE_CONFIGS = {
     }),
     ui: {
       port: { defaultValue: 5432 },
+      schema: postgresDefaultSchemaHint,
       authMethod: {
         label: "Auth Method",
         defaultValue: PamPostgresAuthMethod.Password,
@@ -226,6 +246,7 @@ export const ACCOUNT_TYPE_CONFIGS = {
     sanitizedCredentials: z.object({ username: z.string() }),
     ui: {
       port: { defaultValue: 26257 },
+      schema: postgresDefaultSchemaHint,
       sslEnabled: { label: "SSL Enabled", defaultValue: true },
       sslRejectUnauthorized: {
         label: "Reject Unauthorized",

@@ -17,11 +17,21 @@ export const tokenDALFactory = (db: TDbClient) => {
   const findOneTokenSession = async (
     filter: Partial<TAuthTokenSessions>,
     tx?: Knex,
-    { readFromPrimary = false }: { readFromPrimary?: boolean } = {}
+    { readFromPrimary = false, skipMcpSessions = false }: { readFromPrimary?: boolean; skipMcpSessions?: boolean } = {}
   ): Promise<TAuthTokenSessions | undefined> => {
     try {
       const reader = tx || (readFromPrimary ? db : db.replicaNode());
-      const doc = await reader(TableName.AuthTokenSession).where(filter).first();
+      const query = reader(TableName.AuthTokenSession).where(filter);
+      // An MCP connection keeps its session to itself, so revoking the connection can't also end another grant that
+      // reused it.
+      if (skipMcpSessions) {
+        void query.whereNotExists(
+          reader(TableName.OauthAuthorization)
+            .select(reader.raw("1"))
+            .whereRaw("?? = ??", [`${TableName.OauthAuthorization}.sessionId`, `${TableName.AuthTokenSession}.id`])
+        );
+      }
+      const doc = await query.first();
       return doc;
     } catch (error) {
       throw new DatabaseError({ error, name: "FindOneTokenSession" });
@@ -144,6 +154,17 @@ export const tokenDALFactory = (db: TDbClient) => {
     }
   };
 
+  const updateTokenSessionLastUsed = async (sessionId: string, staleBefore: Date) => {
+    try {
+      await db(TableName.AuthTokenSession)
+        .where({ id: sessionId })
+        .where("lastUsed", "<", staleBefore)
+        .update({ lastUsed: new Date() });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "UpdateTokenSessionLastUsed" });
+    }
+  };
+
   const deleteTokenSession = async (filter: Partial<TAuthTokenSessions>, tx?: Knex) => {
     try {
       const sessions = await (tx || db)(TableName.AuthTokenSession).where(filter).del().returning("*");
@@ -156,6 +177,7 @@ export const tokenDALFactory = (db: TDbClient) => {
   return {
     ...authOrm,
     findTokenSessions,
+    updateTokenSessionLastUsed,
     deleteTokenForUser,
     deleteTokensForUsers,
     decrementTriesField,

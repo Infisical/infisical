@@ -74,6 +74,7 @@ import {
 } from "../pam/pam-validators";
 import {
   buildGatewayConnectionTest,
+  checksNewDefaultSchemaWithStoredCredential,
   CLOUD_CONNECTION_VALIDATORS,
   testVerifiesCredential
 } from "./pam-account-connection-test";
@@ -670,7 +671,9 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       });
     }
 
-    const test = await buildGatewayConnectionTest(accountType, connectionDetails, credentials, orgId);
+    const test = await buildGatewayConnectionTest(accountType, connectionDetails, credentials, orgId, {
+      checkDefaultSchema: true
+    });
     if (!test) return false;
 
     const result = await testBuiltConnectionWithGateway(test, gatewayId, gatewayV2Service, CONNECTION_TEST_TIMEOUT_MS);
@@ -987,6 +990,8 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     let connectionTargetChanged = false;
     let effectiveConnectionDetails: Record<string, unknown> | null = null;
     let effectiveCredentials: Record<string, unknown> | null = null;
+    let previousSchema: string | undefined;
+    let nextSchema: string | undefined;
 
     if (connectionDetails || credentials) {
       const existingConnectionDetails = await decrypt(projectId, existing.encryptedConnectionDetails);
@@ -1018,8 +1023,16 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         host?: string;
         port?: number;
         nativePort?: number;
+        schema?: string;
       };
-      const newConn = effectiveConnectionDetails as { host?: string; port?: number; nativePort?: number };
+      const newConn = effectiveConnectionDetails as {
+        host?: string;
+        port?: number;
+        nativePort?: number;
+        schema?: string;
+      };
+      previousSchema = oldConn.schema;
+      nextSchema = newConn.schema;
       // Re-pointing nativePort sends the stored credential somewhere new on the next heartbeat.
       if (oldConn.host !== newConn.host || oldConn.port !== newConn.port || oldConn.nativePort !== newConn.nativePort)
         connectionTargetChanged = true;
@@ -1042,6 +1055,8 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       updateData.rotationAccountId = null;
     }
 
+    const credentialSecretSupplied = suppliesCredentialSecret(accountType, credentials);
+
     let credentialVerified = false;
     // re-test whenever the connection could have changed
     if (
@@ -1060,6 +1075,18 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       if (!testCredentials && CLOUD_CONNECTION_VALIDATORS[accountType]) {
         testCredentials = validateCredentials(accountType, await decrypt(projectId, existing.encryptedCredentials));
       }
+      if (
+        effectiveCredentials &&
+        !credentialSecretSupplied &&
+        !principalChanged &&
+        checksNewDefaultSchemaWithStoredCredential({
+          previousSchema,
+          nextSchema,
+          targetChanged: routingChanged || (templateId !== undefined && templateId !== existing.templateId)
+        })
+      ) {
+        testCredentials = effectiveCredentials;
+      }
       credentialVerified = await assertConnectionOk(
         accountType,
         testConnectionDetails,
@@ -1073,8 +1100,6 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         ctx.org.id
       );
     }
-
-    const credentialSecretSupplied = suppliesCredentialSecret(accountType, credentials);
 
     // Only asked when it can change the outcome, so an ordinary edit costs no extra permission read.
     const actorCanViewCredentials =

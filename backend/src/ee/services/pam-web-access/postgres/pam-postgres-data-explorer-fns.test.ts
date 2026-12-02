@@ -1,6 +1,10 @@
 import net, { AddressInfo } from "node:net";
 
-import { sendCancelRequest, splitPostgresStatements } from "./pam-postgres-data-explorer-fns";
+import {
+  buildSearchPathStartupOption,
+  sendCancelRequest,
+  splitPostgresStatements
+} from "./pam-postgres-data-explorer-fns";
 
 const listenOnFreePort = async (server: net.Server) => {
   await new Promise<void>((resolve) => {
@@ -42,6 +46,20 @@ describe("sendCancelRequest", () => {
     });
 
     await expect(sendCancelRequest(port, 1, 1)).rejects.toThrow();
+  });
+});
+
+describe("buildSearchPathStartupOption", () => {
+  test("puts the schema ahead of PostgreSQL's default path", () => {
+    expect(buildSearchPathStartupOption("analytics")).toBe('-c search_path="analytics","$user",public');
+  });
+
+  test("quotes the name, so its case is kept and a double quote can't end the identifier", () => {
+    expect(buildSearchPathStartupOption('Odd"Name')).toBe('-c search_path="Odd""Name","$user",public');
+  });
+
+  test("escapes whitespace and backslashes, which the server would otherwise read as separators", () => {
+    expect(buildSearchPathStartupOption("my schema\\x")).toBe('-c search_path="my\\ schema\\\\x","$user",public');
   });
 });
 

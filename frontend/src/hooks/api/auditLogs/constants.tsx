@@ -88,6 +88,9 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.REVOKE_CERT]: "Revoke certificate",
   [EventType.REQUEST_CERT_REVOCATION]: "Request certificate revocation",
   [EventType.CERT_REVOCATION_FAILED]: "Certificate revocation failed",
+  [EventType.RENEW_CERTIFICATE]: "Renew certificate",
+  [EventType.AUTOMATED_RENEW_CERTIFICATE]: "Automatic certificate renewal",
+  [EventType.AUTOMATED_RENEW_CERTIFICATE_FAILED]: "Automatic certificate renewal failed",
   [EventType.ASSIGN_CERT_TO_APPLICATION]: "Assign certificate to Application",
   [EventType.CREATE_PKI_APPLICATION]: "Create Application",
   [EventType.UPDATE_PKI_APPLICATION]: "Update Application",
@@ -302,6 +305,7 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.LIST_PKI_SUBSCRIBER_CERTS]: "List PKI subscriber certificates",
 
   [EventType.UPDATE_ORG]: "Update Organization",
+  [EventType.REVOKE_MCP_CONNECTION]: "Revoke MCP Connection",
   [EventType.UPDATE_ORG_AI_CONFIG]: "Update Organization AI Features",
   [EventType.UPDATE_ORG_SSO_SETTINGS]: "Update Organization SSO Settings",
   [EventType.CREATE_OIDC_CONFIG]: "Create OIDC Config",

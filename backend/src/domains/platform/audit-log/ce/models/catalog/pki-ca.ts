@@ -30,6 +30,7 @@ export interface CreateCa {
     caId: string;
     name: string;
     dn?: string;
+    hasDeleteProtection?: boolean;
     isOcspEnabled?: boolean;
     crlValidityDays?: number;
   };
@@ -58,6 +59,7 @@ export interface UpdateCa {
     name: string;
     dn?: string;
     status: TAuditLogCaStatus;
+    hasDeleteProtection?: boolean;
     isOcspEnabled?: boolean;
     crlValidityDays?: number;
   };

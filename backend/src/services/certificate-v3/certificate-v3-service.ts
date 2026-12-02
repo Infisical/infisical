@@ -25,6 +25,7 @@ import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
+import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { validateAcmIssuanceInputs } from "@app/services/certificate-authority/aws-acm-public-ca/aws-acm-public-ca-certificate-authority-fns";
 import { validateAwsPcaCaIssuanceInputs } from "@app/services/certificate-authority/aws-pca/aws-pca-certificate-authority-validators";
@@ -69,14 +70,22 @@ import {
 } from "@app/services/certificate/certificate-alert-events";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { assertCertificateNotDeleted, linkRenewedCertificate } from "@app/services/certificate/certificate-fns";
+import {
+  assertCertificateNotDeleted,
+  assertCertificateNotRevoked,
+  getRenewedCertificateName
+} from "@app/services/certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { CertKeyAlgorithm, CertSignatureAlgorithm } from "@app/services/certificate/certificate-types";
 import { TApiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/api-enrollment-config-dal";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
-import { queueCertificateFilterReconcile } from "@app/services/pki-sync/pki-sync-utils";
+import {
+  linkRenewedCertificateWithSyncsAndMetadata,
+  queueCertificateFilterReconcile,
+  syncRenewedCertificate
+} from "@app/services/pki-sync/pki-sync-utils";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -122,6 +131,7 @@ import {
 } from "../certificate-common/certificate-utils";
 import { TCertificateRequest } from "../certificate-policy/certificate-policy-types";
 import {
+  assertNoRenewalAwaitingApproval,
   holdCertificateRequestForApproval,
   matchCertificateRequestApprovalPolicy
 } from "../certificate-request/certificate-request-approval-fns";
@@ -1328,6 +1338,7 @@ export const certificateV3ServiceFactory = ({
       basicConstraints,
       applicationId: explicitApplicationId,
       acmeOrderId,
+      issuanceOperation,
       issuerNameOverride,
       additionalExtensions,
       originalCertificateId,
@@ -1341,6 +1352,7 @@ export const certificateV3ServiceFactory = ({
       });
     }
 
+    const isRenewal = issuanceOperation === CertificateIssuanceOperation.RENEW;
     const profile = await validateProfileAndPermissions({
       profileId,
       caller: dto,
@@ -1484,7 +1496,13 @@ export const certificateV3ServiceFactory = ({
 
     const approvalPolicy = await matchCertificateRequestApprovalPolicy(
       { approvalPolicyService, approvalPolicyDAL },
-      { projectId: profile.projectId, profileName: profile.slug, applicationId, actor }
+      {
+        projectId: profile.projectId,
+        profileName: profile.slug,
+        applicationId,
+        actor,
+        operation: isRenewal ? CertRequestPolicyOperation.Renewal : CertRequestPolicyOperation.Issuance
+      }
     );
 
     if (approvalPolicy) {
@@ -1494,8 +1512,17 @@ export const certificateV3ServiceFactory = ({
         certificateRequestId: certRequestId,
         approvalRequestId,
         notifyApprovers
-      } = await certificateRequestDAL.transaction((tx) =>
-        holdCertificateRequestForApproval(
+      } = await certificateRequestDAL.transaction(async (tx) => {
+        let renewedCertificateName: string | undefined;
+        if (isRenewal && originalCertificateId) {
+          const original = await assertNoRenewalAwaitingApproval(
+            certificateDAL,
+            { certificateId: originalCertificateId, projectId: profile.projectId },
+            tx
+          );
+          renewedCertificateName = original ? getRenewedCertificateName(original) : undefined;
+        }
+        return holdCertificateRequestForApproval(
           { certificateRequestDAL, approvalPolicyService },
           {
             approvalPolicy,
@@ -1576,14 +1603,19 @@ export const certificateV3ServiceFactory = ({
                 keyAlgorithm: extractedKeyAlgorithm,
                 basicConstraints: resolvedBasicConstraints,
                 customExtensions: resolvedCustomExtensions
-              }
+              },
+              ...(isRenewal &&
+                originalCertificateId && {
+                  renewalOfCertificateId: originalCertificateId,
+                  ...(renewedCertificateName && { renewalOfCertificateName: renewedCertificateName })
+                })
             },
             justification: `Certificate signing request for ${mappedCertificateRequest.commonName || profile.slug}`,
             requester: { actor, actorId, name: requesterName, email: requesterEmail },
             tx
           }
-        )
-      );
+        );
+      });
 
       await notifyApprovers();
 
@@ -1669,6 +1701,7 @@ export const certificateV3ServiceFactory = ({
     });
 
     let certResult: Awaited<ReturnType<typeof internalCaService.signCertFromCa>>;
+    let replacedCertificateId: string | null = null;
     try {
       // No transaction is open across this call. signCertFromCa does its reads, CA key access and
       // signing unwrapped, then opens one short transaction for the writes and invokes onPersisted
@@ -1702,12 +1735,7 @@ export const certificateV3ServiceFactory = ({
             new Date(newCert.notAfter)
           );
 
-          const updateData: {
-            profileId: string;
-            renewBeforeDays?: number;
-            applicationId?: string;
-            renewedFromCertificateId?: string;
-          } = {
+          const updateData: { profileId: string; renewBeforeDays?: number; applicationId?: string } = {
             profileId
           };
           if (finalRenewBeforeDays !== undefined) {
@@ -1716,13 +1744,7 @@ export const certificateV3ServiceFactory = ({
           if (applicationId) {
             updateData.applicationId = applicationId;
           }
-          if (renewedFromCertificateId) {
-            updateData.renewedFromCertificateId = renewedFromCertificateId;
-          }
           await certificateDAL.updateById(newCert.id, updateData, tx);
-          if (renewedFromCertificateId) {
-            await linkRenewedCertificate(certificateDAL, renewedFromCertificateId, newCert.id, tx);
-          }
 
           // Records the outcome: flips the request to ISSUED and links the certificate in one update.
           // Returns null when the request is no longer attachable, meaning it left a pending status
@@ -1768,6 +1790,21 @@ export const certificateV3ServiceFactory = ({
               tx
             });
           }
+
+          if (isRenewal && originalCertificateId) {
+            // Locks the certificate the client renewed from, so a second re-enrollment with it waits and links to the new end.
+            const original = await certificateDAL.findByIdForUpdate(originalCertificateId, tx);
+            if (original) {
+              assertCertificateNotDeleted(original);
+              assertCertificateNotRevoked(original);
+            }
+            replacedCertificateId = await linkRenewedCertificateWithSyncsAndMetadata(
+              { certificateDAL, certificateSyncDAL, resourceMetadataDAL },
+              originalCertificateId,
+              newCert.id,
+              tx
+            );
+          }
         }
       });
     } catch (err) {
@@ -1801,6 +1838,13 @@ export const certificateV3ServiceFactory = ({
 
     if (certResult.certificateId && applicationId) {
       await queueCertificateFilterReconcile(certResult.certificateId, applicationId, pkiSyncQueue);
+    }
+
+    if (replacedCertificateId) {
+      await syncRenewedCertificate(
+        { renewedCertificateId: certResult.certificateId, replacedCertificateId, applicationId },
+        { certificateSyncDAL, pkiSyncDAL, pkiSyncQueue }
+      );
     }
 
     await $reportCertificateIssued({
