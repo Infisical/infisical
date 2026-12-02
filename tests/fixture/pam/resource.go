@@ -38,9 +38,10 @@ type Account struct {
 func (a Account) Path() string { return a.Folder.Name + "/" + a.Name }
 
 type options struct {
-	as       *harness.Principal
-	policies map[string]any
-	settings map[string]any
+	as          *harness.Principal
+	policies    map[string]any
+	settings    map[string]any
+	accountType string
 }
 
 // Option adjusts a PAM fixture.
@@ -55,8 +56,11 @@ func WithPolicies(p map[string]any) Option { return func(o *options) { o.policie
 // WithSettings sets a template's settings.
 func WithSettings(s map[string]any) Option { return func(o *options) { o.settings = s } }
 
+// OfType makes a template for another account type than PostgreSQL.
+func OfType(accountType string) Option { return func(o *options) { o.accountType = accountType } }
+
 func resolve(tn *harness.Tenant, opts []Option) options {
-	o := options{as: tn.Admin}
+	o := options{as: tn.Admin, accountType: "postgres"}
 	for _, opt := range opts {
 		opt(&o)
 	}
@@ -74,12 +78,12 @@ func NewFolder(tt *testing.T, tn *harness.Tenant, opts ...Option) Folder {
 	return Folder{ID: res.JSON200.Folder.Id, Name: name}
 }
 
-// NewTemplate creates a PostgreSQL account template whose accounts default to the gateway.
+// NewTemplate creates an account template, PostgreSQL unless OfType says otherwise, whose accounts default to the gateway.
 func NewTemplate(tt *testing.T, tn *harness.Tenant, gw Gateway, opts ...Option) Template {
 	tt.Helper()
 	o := resolve(tn, opts)
 	name := "template-" + id.Short()
-	body := map[string]any{"name": name, "type": "postgres", "gatewayId": gw.ID}
+	body := map[string]any{"name": name, "type": o.accountType, "gatewayId": gw.ID}
 	if o.policies != nil {
 		body["policies"] = o.policies
 	}

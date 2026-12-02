@@ -145,7 +145,67 @@ output-options:
     - updatePamProductIdentityMemberRole
     - updatePamProductUserMemberRole
     - updatePostgresPamAccount
+    - createClickhousePamAccount
+    - updateClickhousePamAccount
+    - deleteClickhousePamAccount
+    - createCockroachdbPamAccount
+    - updateCockroachdbPamAccount
+    - deleteCockroachdbPamAccount
+    - createMongodbPamAccount
+    - updateMongodbPamAccount
+    - deleteMongodbPamAccount
+    - createMssqlPamAccount
+    - updateMssqlPamAccount
+    - deleteMssqlPamAccount
+    - createMysqlPamAccount
+    - updateMysqlPamAccount
+    - deleteMysqlPamAccount
+    - createOracledbPamAccount
+    - updateOracledbPamAccount
+    - deleteOracledbPamAccount
+    - createRedisPamAccount
+    - updateRedisPamAccount
+    - deleteRedisPamAccount
+    - createSshPamAccount
+    - updateSshPamAccount
+    - deleteSshPamAccount
+    - createAwsIamPamAccount
+    - updateAwsIamPamAccount
+    - deleteAwsIamPamAccount
+    - createAzureCliPamAccount
+    - updateAzureCliPamAccount
+    - deleteAzureCliPamAccount
+    - createGcpServiceAccountPamAccount
+    - updateGcpServiceAccountPamAccount
+    - deleteGcpServiceAccountPamAccount
+    - createKubernetesPamAccount
+    - updateKubernetesPamAccount
+    - deleteKubernetesPamAccount
+    - createSnowflakePamAccount
+    - updateSnowflakePamAccount
+    - deleteSnowflakePamAccount
+    - createWindowsPamAccount
+    - updateWindowsPamAccount
+    - deleteWindowsPamAccount
+    - createWindowsAdPamAccount
+    - updateWindowsAdPamAccount
+    - deleteWindowsAdPamAccount
     - updatePostgresPamDiscoverySource
+    - createActiveDirectoryPamDiscoverySource
+    - getActiveDirectoryPamDiscoverySource
+    - updateActiveDirectoryPamDiscoverySource
+    - deleteActiveDirectoryPamDiscoverySource
+    - scanActiveDirectoryPamDiscoverySource
+    - createMssqlPamDiscoverySource
+    - getMssqlPamDiscoverySource
+    - updateMssqlPamDiscoverySource
+    - deleteMssqlPamDiscoverySource
+    - scanMssqlPamDiscoverySource
+    - createUnixPamDiscoverySource
+    - getUnixPamDiscoverySource
+    - updateUnixPamDiscoverySource
+    - deleteUnixPamDiscoverySource
+    - scanUnixPamDiscoverySource
     - createInternalCertificateAuthorityV1
     - getCertificateAuthorityQuotaV1
     - importCertificate

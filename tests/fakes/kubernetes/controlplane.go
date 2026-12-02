@@ -36,3 +36,11 @@ func (cp *ControlPlane) RejectReviewer(tt *testing.T) {
 	tt.Helper()
 	cp.Seed(tt, map[string]any{"rejectReviewer": true})
 }
+
+// APIToken mints a service account token the API server lets read the API.
+func APIToken(tt *testing.T, adminURL string) string {
+	tt.Helper()
+	token := "sa-" + id.Nonce()
+	fakenet.Open[Cluster](tt, adminURL, Service.Host(), token).Seed(tt, map[string]any{"apiAccess": true})
+	return token
+}

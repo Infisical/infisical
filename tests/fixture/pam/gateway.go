@@ -19,6 +19,7 @@ import (
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/infra"
+	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/Infisical/infisical/tests/internal/wait"
@@ -118,7 +119,7 @@ func startGateway(tt *testing.T, tn *harness.Tenant, withRelay, direct bool) Dir
 		relayName := "rl-" + suffix
 		relayHost := infra.ContainerName(testParts("pam-relay", suffix))
 		relayID := createRelay(tt, tn, relayName, relayHost)
-		runAgent(tt, testParts("pam-relay", suffix), infra.ForLog("Relay server started successfully"), "relay", "start", "--type=org", "--name="+relayName,
+		runAgent(tt, testParts("pam-relay", suffix), infra.ForLog("Relay server started successfully"), nil, "relay", "start", "--type=org", "--name="+relayName,
 			"--host="+relayHost, "--enroll-method=token", "--token="+mintRelayToken(tt, tn, relayID), "--domain="+domain)
 		args = append(args, "--target-relay-name="+relayName)
 		ready = append(ready, infra.ForLog("Relay connection established for gateway"))
@@ -132,7 +133,7 @@ func startGateway(tt *testing.T, tn *harness.Tenant, withRelay, direct bool) Dir
 
 	gwID := createGateway(tt, tn, gwName)
 	args = append(args, "--enroll-method=token", "--token="+mintGatewayToken(tt, tn, gwID), "--domain="+domain)
-	runAgent(tt, gwParts, infra.ForAll(ready...), args...)
+	runAgent(tt, gwParts, infra.ForAll(ready...), tn.Module(tt, fakenet.Key, "harness.Shared").(*fakenet.Handle), args...)
 
 	wait.Until(tt, "Infisical reaching the gateway on each of its transports", func() bool {
 		res, err := tn.Admin.API.GetGatewayWithResponse(tt.Context(), gwID)
@@ -184,15 +185,15 @@ const (
 	agentRunAttempts    = 3
 )
 
-// A gateway that starts before its relay listens gives up after a few attempts.
-func runAgent(tt *testing.T, parts infra.NameParts, ready infra.Ready, args ...string) {
+// With fn set, the agent resolves through fakenet so the SaaS it dials reaches its fake.
+func runAgent(tt *testing.T, parts infra.NameParts, ready infra.Ready, fn *fakenet.Handle, args ...string) {
 	tt.Helper()
 	name := infra.ContainerName(parts)
 	runner := infra.NewRunner(infra.Workspace(), infra.NewLogger())
 	var c infra.Container
 	var err error
 	for range agentRunAttempts {
-		c, err = runner.Run(tt.Context(), infra.ContainerSpec{
+		spec := infra.ContainerSpec{
 			Name:           name,
 			Image:          harness.From(tt).App().Image().Ref,
 			Command:        append([]string{"infisical"}, args...),
@@ -202,7 +203,13 @@ func runAgent(tt *testing.T, parts infra.NameParts, ready infra.Ready, args ...s
 			IP:             agentIP(),
 			Ready:          ready,
 			StartupTimeout: agentStartupTimeout,
-		})
+		}
+		if fn != nil {
+			spec.DNS = []string{fn.Resolver()}
+			spec.Files = []infra.File{{Src: fn.CAPEMFile(), Dst: fakenet.CAPath}}
+			spec.Env = map[string]string{"SSL_CERT_FILE": fakenet.CAPath}
+		}
+		c, err = runner.Run(tt.Context(), spec)
 		if err == nil {
 			break
 		}
