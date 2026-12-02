@@ -39,7 +39,6 @@ import {
   RestoreProjectDTO,
   TGetIdentityPermissionAuditResponse,
   TGetMembershipPermissionAuditResponse,
-  TGetUpgradeProjectStatusDTO,
   TMyPendingProjectAccessRequestsResponse,
   TProjectNavigation,
   TSearchProjectsDTO,
@@ -61,44 +60,6 @@ const fetchWorkspaceIndexStatus = async (projectId: string) => {
   );
 
   return data;
-};
-
-const fetchProjectUpgradeStatus = async (projectId: string) => {
-  const { data } = await apiRequest.get<{ status: string }>(
-    `/api/v1/projects/${projectId}/upgrade/status`
-  );
-
-  return data;
-};
-
-export const useUpgradeProject = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation<object, object, { projectId: string; privateKey: string }>({
-    mutationFn: ({ projectId, privateKey }) => {
-      return apiRequest.post(`/api/v1/projects/${projectId}/upgrade`, {
-        userPrivateKey: privateKey
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: projectKeys.getAllUserProjects()
-      });
-    }
-  });
-};
-
-export const useGetUpgradeProjectStatus = ({
-  projectId,
-  enabled,
-  refetchInterval
-}: TGetUpgradeProjectStatusDTO) => {
-  return useQuery({
-    queryKey: projectKeys.getProjectUpgradeStatus(projectId),
-    queryFn: () => fetchProjectUpgradeStatus(projectId),
-    enabled,
-    refetchInterval
-  });
 };
 
 export const fetchUserWorkspaces = async (includeRoles?: boolean, type?: ProjectType | "all") => {

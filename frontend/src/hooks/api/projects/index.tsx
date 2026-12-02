@@ -17,7 +17,6 @@ export {
   useGetDeletedProjects,
   useGetMembershipPermissionAudit,
   useGetMyPendingProjectAccessRequests,
-  useGetUpgradeProjectStatus,
   useGetUserProjects,
   useGetUserProjectsByType,
   useGetUserWorkspaceMemberships,
@@ -40,7 +39,6 @@ export {
   useSearchProjects,
   useUpdateProject,
   useUpdateUserWorkspaceRole,
-  useUpdateWsEnvironment,
-  useUpgradeProject
+  useUpdateWsEnvironment
 } from "./queries";
 export { projectKeys } from "./query-keys";
