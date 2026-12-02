@@ -73,6 +73,12 @@ export const getOauthClientSessionUserAgent = (clientId: string) => `Infisical O
 // The longest client ID whose session label still fits auth_token_sessions.userAgent (varchar 255).
 export const MAX_OAUTH_CLIENT_ID_LENGTH = 255 - getOauthClientSessionUserAgent("").length;
 
+// The client a session was issued to, read back from its label. Null for a session no OAuth client holds.
+export const getOauthClientIdFromSessionUserAgent = (userAgent?: string | null) => {
+  const prefix = getOauthClientSessionUserAgent("");
+  return userAgent?.startsWith(prefix) ? userAgent.slice(prefix.length) : null;
+};
+
 type TOauthClientAuthority = Pick<
   TOauthClients,
   "clientSecretHash" | "grantTypes" | "tokenExchangeAudience" | "tokenExchangeIdpSatisfiesMfa"

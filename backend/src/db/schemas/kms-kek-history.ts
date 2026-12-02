@@ -14,7 +14,8 @@ export const KmsKekHistorySchema = z.object({
   supersededAt: z.date().nullable().optional(),
   retiredAt: z.date().nullable().optional(),
   createdAt: z.date(),
-  updatedAt: z.date()
+  updatedAt: z.date(),
+  kekName: z.string().nullable().optional()
 });
 
 export type TKmsKekHistory = z.infer<typeof KmsKekHistorySchema>;

@@ -54,6 +54,7 @@ import {
 } from "@app/hooks/api/appConnections/types";
 import { AdcsConnectionMethod } from "@app/hooks/api/appConnections/types/adcs-connection";
 import { AnthropicConnectionMethod } from "@app/hooks/api/appConnections/types/anthropic-connection";
+import { AzureBlobStorageConnectionMethod } from "@app/hooks/api/appConnections/types/azure-blob-storage-connection";
 import { AzureDNSConnectionMethod } from "@app/hooks/api/appConnections/types/azure-dns-connection";
 import { AzureEntraIdConnectionMethod } from "@app/hooks/api/appConnections/types/azure-entra-id-connection";
 import { BitbucketConnectionMethod } from "@app/hooks/api/appConnections/types/bitbucket-connection";
@@ -75,7 +76,6 @@ import { FireworksConnectionMethod } from "@app/hooks/api/appConnections/types/f
 import { GoDaddyConnectionMethod } from "@app/hooks/api/appConnections/types/godaddy-connection";
 import { HasuraCloudConnectionMethod } from "@app/hooks/api/appConnections/types/hasura-cloud-connection";
 import { HerokuConnectionMethod } from "@app/hooks/api/appConnections/types/heroku-connection";
-import { HpeIloConnectionMethod } from "@app/hooks/api/appConnections/types/hpe-ilo-connection";
 import { ImpervaConnectionMethod } from "@app/hooks/api/appConnections/types/imperva-connection";
 import { IncidentIoConnectionMethod } from "@app/hooks/api/appConnections/types/incident-io-connection";
 import { JenkinsConnectionMethod } from "@app/hooks/api/appConnections/types/jenkins-connection";
@@ -99,6 +99,7 @@ import { PaloAltoNetworksConnectionMethod } from "@app/hooks/api/appConnections/
 import { PortainerConnectionMethod } from "@app/hooks/api/appConnections/types/portainer-connection";
 import { PowerDnsConnectionMethod } from "@app/hooks/api/appConnections/types/powerdns-connection";
 import { RailwayConnectionMethod } from "@app/hooks/api/appConnections/types/railway-connection";
+import { RedfishConnectionMethod } from "@app/hooks/api/appConnections/types/redfish-connection";
 import { RenderConnectionMethod } from "@app/hooks/api/appConnections/types/render-connection";
 import { Rfc2136ConnectionMethod } from "@app/hooks/api/appConnections/types/rfc2136-connection";
 import { RundeckConnectionMethod } from "@app/hooks/api/appConnections/types/rundeck-connection";
@@ -656,11 +657,11 @@ export const APP_CONNECTION_MAP: Record<
     category: "NETWORKING",
     description: "Manage an F5 BIG-IP appliance."
   },
-  [AppConnection.HpeIloRedFish]: {
-    name: "HPE iLO",
-    image: "HPE iLO.png",
+  [AppConnection.Redfish]: {
+    name: "Redfish",
+    image: "Redfish.png",
     category: "INFRASTRUCTURE",
-    description: "Manage an HPE iLO server through the Redfish API."
+    description: "Manage a server through its Redfish API, such as HPE iLO."
   },
   [AppConnection.Convex]: {
     name: "Convex",
@@ -723,6 +724,13 @@ export const APP_CONNECTION_MAP: Record<
     aliases: ["aws s3", "cloudflare r2", "google cloud storage", "gcs", "oracle", "oci"],
     category: "STORAGE",
     description: "Connect to AWS S3, Cloudflare R2, Google Cloud Storage or OCI Object Storage."
+  },
+  [AppConnection.AzureBlobStorage]: {
+    name: "Azure Blob Storage",
+    image: "Microsoft Azure.png",
+    aliases: ["azure storage", "blob"],
+    category: "STORAGE",
+    description: "Store PAM session recordings in an Azure storage account."
   },
   [AppConnection.Jira]: {
     name: "Jira",
@@ -835,7 +843,15 @@ export const isFederatedAppConnection = ({
   }
 };
 
-export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) => {
+// ADCS shares its "username-password" value with other apps, so its NTLM label needs the app to be known.
+export const getAppConnectionMethodDetails = (
+  method: TAppConnection["method"],
+  app?: AppConnection
+) => {
+  if (app === AppConnection.ADCS && method === AdcsConnectionMethod.UsernamePassword) {
+    return { name: "NTLM", icon: LockIcon };
+  }
+
   switch (method) {
     case GitHubConnectionMethod.App:
     case GitHubRadarConnectionMethod.App:
@@ -857,6 +873,7 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case AwsConnectionMethod.AccessKey:
     case OCIConnectionMethod.AccessKey:
     case S3CompatibleConnectionMethod.AccessKey:
+    case AzureBlobStorageConnectionMethod.AccessKey:
       return { name: "Access Key", icon: KeyRoundIcon };
     case AwsConnectionMethod.AssumeRole:
       return { name: "Assume Role", icon: UserIcon };
@@ -902,6 +919,8 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case ClickHouseConnectionMethod.UsernameAndPassword:
     case UltraDNSConnectionMethod.UsernamePassword:
       return { name: "Username & Password", icon: LockIcon };
+    case AdcsConnectionMethod.Kerberos:
+      return { name: "Kerberos", icon: KeyRoundIcon };
     case SnowflakeConnectionMethod.UsernameAndToken:
       return { name: "Username & Token", icon: KeyRoundIcon };
     case HCVaultConnectionMethod.AccessToken:
@@ -953,6 +972,7 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
       return { name: "User Key", icon: KeyRoundIcon };
     case Rfc2136ConnectionMethod.TsigKey:
       return { name: "TSIG Key", icon: KeyRoundIcon };
+    case AzureBlobStorageConnectionMethod.ClientSecret:
     case AzureClientSecretsConnectionMethod.ClientSecret:
     case AzureAppConfigurationConnectionMethod.ClientSecret:
     case AzureKeyVaultConnectionMethod.ClientSecret:
@@ -994,7 +1014,7 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case KempLoadMasterConnectionMethod.BasicAuth:
     case NutanixPrismCentralConnectionMethod.BasicAuth:
     case F5BigIpConnectionMethod.BasicAuth:
-    case HpeIloConnectionMethod.BasicAuth:
+    case RedfishConnectionMethod.BasicAuth:
     case ServiceNowConnectionMethod.BasicAuth:
       return { name: "Basic Auth", icon: LockIcon };
     case NutanixPrismCentralConnectionMethod.ApiKey:

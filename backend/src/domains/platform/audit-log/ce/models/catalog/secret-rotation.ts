@@ -39,7 +39,7 @@ export interface CreateSecretRotationEvent {
 
 export interface UpdateSecretRotationEvent {
   type: EventType.UPDATE_SECRET_ROTATION;
-  metadata: TAuditLogSecretRotationUpdate;
+  metadata: TAuditLogSecretRotationUpdate & { rotationName: string };
 }
 
 export interface DeleteSecretRotationEvent {
