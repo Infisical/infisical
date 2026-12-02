@@ -13,6 +13,8 @@ import {
   ConflictError,
   ForbiddenRequestError,
   NotFoundError,
+  RateLimitError,
+  ServerBusyError,
   UnauthorizedError
 } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -44,7 +46,9 @@ const $getToolErrorMessage = (error: unknown, toolName: string, actorId: string)
     error instanceof NotFoundError ||
     error instanceof ForbiddenRequestError ||
     error instanceof UnauthorizedError ||
-    error instanceof ConflictError
+    error instanceof ConflictError ||
+    error instanceof RateLimitError ||
+    error instanceof ServerBusyError
   ) {
     return error.message;
   }
