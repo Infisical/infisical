@@ -84,6 +84,27 @@ describe("MembershipService on Postgres", () => {
     expect(left).toHaveLength(1);
   });
 
+  test("should return the membership as saved, with the updatedAt the write set", async () => {
+    // Setup
+    const { membershipService } = accessControlServices(h.db);
+    const org = await h.factories.organization();
+    const [admin, member] = await Promise.all([h.factories.user(), h.factories.user()]);
+    await h.factories.orgMembership({ orgId: org.id, userId: admin.id });
+    await h.factories.orgMembership({ orgId: org.id, userId: member.id, role: OrgMembershipRole.Member });
+    const [row] = await h
+      .db(TableName.Membership)
+      .where({ scope: AccessScope.Organization, scopeOrgId: org.id, actorUserId: member.id });
+
+    // Action
+    const { membership } = await membershipService.changeMembership({ membershipId: row.id, isActive: false });
+
+    // Assert
+    const [stored] = await h.db(TableName.Membership).where({ id: row.id });
+    expect(membership.isActive).toBe(false);
+    expect(membership.toJSON().updatedAt).toEqual(stored.updatedAt);
+    expect(new Date(membership.toJSON().updatedAt).getTime()).toBeGreaterThan(new Date(row.updatedAt).getTime());
+  });
+
   test("should wait for a legacy holder of the actor's org-access lock and see the removal it committed", async () => {
     // Setup
     const { membershipService } = accessControlServices(h.db);

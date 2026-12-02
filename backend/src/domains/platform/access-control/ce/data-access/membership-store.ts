@@ -266,15 +266,18 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
-  async save(membership: Membership): Promise<void> {
+  async save(membership: Membership): Promise<Membership> {
     const { roles, ...row } = membership.toJSON();
     try {
       const knex = this.connection.writer();
-      await knex(TableName.Membership)
+      const [saved] = (await knex(TableName.Membership)
         .where("id", row.id)
-        .update({ isActive: row.isActive, status: row.status ?? null });
+        .update({ isActive: row.isActive, status: row.status ?? null })
+        .returning("*")) as TMemberships[];
       await knex(TableName.MembershipRole).where("membershipId", row.id).delete();
       if (roles.length) await knex(TableName.MembershipRole).insert(roles.map((role) => toRoleRow(row.id, role)));
+      const [withRoles] = await MembershipStore.withRoles(knex, [saved]);
+      return withRoles;
     } catch (error) {
       throw new DatabaseError({ error, name: "Save membership" });
     }
@@ -693,8 +696,12 @@ export class MembershipStore implements TMembershipStore {
         knex.ref("name").withSchema(TableName.Role).as("customRoleName"),
         knex.ref("permissions").withSchema(TableName.Role).as("customRolePermissions")
       )) as (TMembershipRoles & Omit<TRoleAssignmentRecord, keyof TMembershipRoles>)[];
-    return rows.map((row) =>
-      Membership.restore({ ...row, roles: roleRows.filter((role) => role.membershipId === row.id) })
-    );
+    const rolesByMembership = new Map<string, typeof roleRows>();
+    roleRows.forEach((role) => {
+      const roles = rolesByMembership.get(role.membershipId);
+      if (roles) roles.push(role);
+      else rolesByMembership.set(role.membershipId, [role]);
+    });
+    return rows.map((row) => Membership.restore({ ...row, roles: rolesByMembership.get(row.id) ?? [] }));
   }
 }

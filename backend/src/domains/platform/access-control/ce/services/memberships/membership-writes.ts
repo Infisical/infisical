@@ -172,8 +172,8 @@ export const changeMembership = async (
   if (mustRetainRole && !membership.holdsPermanently(mustRetainRole.role)) {
     await assertWillRetainRole(stores, mustRetainRole, [membership.id]);
   }
-  await stores.membershipStore.save(membership);
-  return { wasActive, membership };
+  const saved = await stores.membershipStore.save(membership);
+  return { wasActive, membership: saved };
 };
 
 const removalEvents = (scope: TMembershipScope, removed: Membership[]): TEventInput[] => {

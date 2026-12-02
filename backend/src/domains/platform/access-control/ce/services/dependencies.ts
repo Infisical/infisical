@@ -160,7 +160,8 @@ export type TMembershipStore = {
   ): Promise<TGroupMembershipView | null>;
   insert(membership: Membership): Promise<void>;
   // Writes isActive, status and replaces the role assignments.
-  save(membership: Membership): Promise<void>;
+  // Returns the row as saved, so its updatedAt reflects the write.
+  save(membership: Membership): Promise<Membership>;
   deleteByIds(ids: string[]): Promise<void>;
   // The actors' project memberships in any project of these orgs, with their roles. Returns what it deleted.
   deleteProjectMembershipsInOrgs(input: TOrgActors): Promise<Membership[]>;

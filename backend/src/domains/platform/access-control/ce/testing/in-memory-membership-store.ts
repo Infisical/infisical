@@ -113,10 +113,10 @@ export class InMemoryMembershipStore implements TMembershipStore {
     this.writeRoles(row.id, roles);
   }
 
-  async save(membership: Membership): Promise<void> {
+  async save(membership: Membership): Promise<Membership> {
     const { roles, ...row } = membership.toJSON();
     const existing = this.grantStore.rows.memberships.get(row.id);
-    if (!existing) return;
+    if (!existing) return membership;
     this.grantStore.rows.memberships.set(row.id, {
       ...existing,
       isActive: row.isActive,
@@ -127,6 +127,7 @@ export class InMemoryMembershipStore implements TMembershipStore {
       .filter((role) => role.membershipId === row.id)
       .forEach((role) => this.grantStore.rows.membershipRoles.delete(role.id));
     this.writeRoles(row.id, roles);
+    return (await this.findById(row.id)) as Membership;
   }
 
   async deleteByIds(ids: string[]): Promise<void> {
