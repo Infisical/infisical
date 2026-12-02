@@ -1126,7 +1126,7 @@ const ACCOUNT_INPUT_MAX_LENGTHS: Record<string, number> = {
 const ACCOUNT_INPUT_PORT_FIELDS = new Set(["port", "rdpPort", "winrmPort"]);
 const ACCOUNT_INPUT_MAX_HOSTS = 50;
 
-// Stored rows are re-parsed with the same schemas (sessions, rotation, heartbeat), so these bounds go on request bodies only.
+// Stored rows are re-parsed with these schemas (sessions, rotation, heartbeat): bound request bodies only.
 export const boundAccountInput = <T extends z.ZodTypeAny>(schema: T) =>
   z.ZodEffects.create(schema, {
     type: "refinement",

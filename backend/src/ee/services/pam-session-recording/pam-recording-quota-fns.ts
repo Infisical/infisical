@@ -23,7 +23,7 @@ export const recordsToPostgres = (account: TRecordingAccount) => {
   return !connectionId || !getRecordingLocation(backend, account.settingsOverrides, account.templateSettings);
 };
 
-// Checked only when a session starts, so a running session is never cut short and its recording stays whole.
+// Checked only at session start: a running session must never be cut short.
 export const assertPostgresRecordingQuota = async (
   {
     licenseService,

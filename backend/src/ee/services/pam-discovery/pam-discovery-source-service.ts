@@ -108,7 +108,6 @@ export const MAX_ROTATIONS_PER_IMPORT = 50;
 const MAX_STORED_MACHINE_ERRORS = 500;
 const MAX_MACHINE_ERROR_LENGTH = 1000;
 
-// A scan over a large CIDR range can fail on tens of thousands of hosts; the run row keeps only the first few hundred.
 // Cuts by code point: a split surrogate pair is invalid in jsonb and would fail the run.
 const truncate = (value: string, max: number) => Array.from(value).slice(0, max).join("");
 
@@ -820,7 +819,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
       throw new NotFoundError({ message: `Discovery source with ID '${sourceId}' not found` });
     }
 
-    // The creates below run in parallel and each sees the pre-import count, so the batch is checked as a whole.
+    // The creates below run in parallel and all see the pre-import count: check the whole batch here.
     const resourceLimits = await getResourceLimits(licenseService, ctx.org.id);
     const accountsPerFolder = resourceLimits.max(ResourceLimit.PamAccountsPerFolder);
     if (accountsPerFolder !== null) {

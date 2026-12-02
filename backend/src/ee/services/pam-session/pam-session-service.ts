@@ -600,7 +600,7 @@ export const pamSessionServiceFactory = ({
       accessMethod === PamAccessMethod.Cli &&
       Boolean(account.gatewayId ?? account.templateGatewayId ?? account.gatewayPoolId ?? account.templateGatewayPoolId);
 
-    // Before MFA, so a refused launch doesn't spend the user's MFA step.
+    // Before MFA: a refused launch must not spend the user's MFA step.
     if (account.accountType !== PamAccountType.AwsIam || awsIamThroughGateway) {
       await assertPostgresRecordingQuota({ licenseService, pamSessionEventChunkDAL }, account, actor.org);
     }
