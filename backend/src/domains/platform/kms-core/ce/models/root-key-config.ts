@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 
 import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
 
 export enum RootKeyEncryptionStrategy {
   Software = "SOFTWARE",
   HSM = "HSM"
 }
+
+const MAX_KEK_NAME_LENGTH = 64;
 
 // The active root key's row. Releases older than rotation look up this id and know nothing about staged or retained
 // rows, so the active key has to stay here for them to boot. New code finds rows by trial decryption.
@@ -27,6 +30,7 @@ export type TRootKeyConfigRecord = {
   encryptedRootKey: Buffer;
   encryptionStrategy?: string | null;
   kekLabel?: string | null;
+  kekName?: string | null;
   // Null on a staged row that no pod has promoted yet.
   activatedAt?: Date | null;
   // Set on a retained row: the key a promotion replaced, kept so pods not yet rolled over can boot.
@@ -43,6 +47,7 @@ export class RootKeyConfig {
     private wrappedRootKey: Buffer,
     private strategyName: string | null,
     private label: string | null,
+    private name: string | null,
     private activatedOn: Date | null,
     private supersededOn: Date | null,
     private resolvedOn: Date | null,
@@ -50,12 +55,28 @@ export class RootKeyConfig {
     private readonly updatedOn: Date
   ) {}
 
+  static normalizeName(name?: string | null): string | null {
+    if (name == null) return null;
+    const trimmed = name.trim();
+    if (!trimmed) return null;
+    if (trimmed.length > MAX_KEK_NAME_LENGTH) {
+      throw new RuleViolationError({
+        message: `Encryption key name must be ${MAX_KEK_NAME_LENGTH} characters or fewer.`
+      });
+    }
+    if (containsLogUnsafeCharacters(trimmed)) {
+      throw new RuleViolationError({ message: LOG_UNSAFE_TEXT_MESSAGE });
+    }
+    return trimmed;
+  }
+
   static restore(record: TRootKeyConfigRecord): RootKeyConfig {
     return new RootKeyConfig(
       record.id,
       record.encryptedRootKey,
       record.encryptionStrategy ?? null,
       record.kekLabel ?? null,
+      record.kekName ?? null,
       record.activatedAt ?? null,
       record.supersededAt ?? null,
       record.lastResolvedAt ?? null,
@@ -69,12 +90,16 @@ export class RootKeyConfig {
     encryptedRootKey: Buffer;
     strategy: RootKeyEncryptionStrategy;
     withRotationState: boolean;
+    kekLabel?: string | null;
   }): RootKeyConfig {
     const now = new Date();
     return new RootKeyConfig(
       KMS_ROOT_CONFIG_UUID,
       input.encryptedRootKey,
       input.strategy,
+      input.withRotationState && input.strategy === RootKeyEncryptionStrategy.Software
+        ? (input.kekLabel ?? null)
+        : null,
       null,
       input.withRotationState ? now : null,
       null,
@@ -84,13 +109,14 @@ export class RootKeyConfig {
     );
   }
 
-  static stage(input: { encryptedRootKey: Buffer; kekLabel: string }): RootKeyConfig {
+  static stage(input: { encryptedRootKey: Buffer; kekLabel: string; kekName?: string | null }): RootKeyConfig {
     const now = new Date();
     return new RootKeyConfig(
       randomUUID(),
       input.encryptedRootKey,
       RootKeyEncryptionStrategy.Software,
       input.kekLabel,
+      RootKeyConfig.normalizeName(input.kekName),
       null,
       null,
       null,
@@ -121,6 +147,10 @@ export class RootKeyConfig {
 
   get kekLabel(): string | null {
     return this.label;
+  }
+
+  get kekName(): string | null {
+    return this.name;
   }
 
   get activatedAt(): Date | null {
@@ -220,11 +250,21 @@ export class RootKeyConfig {
     }
   }
 
-  // Software carries the KEK label, HSM has none.
-  rewrap(encryptedRootKey: Buffer, strategy: RootKeyEncryptionStrategy, currentKekLabel: string | null): void {
+  rename(name: string | null): void {
+    this.name = RootKeyConfig.normalizeName(name);
+  }
+
+  // Software carries the KEK label and name, HSM has neither.
+  rewrap(
+    encryptedRootKey: Buffer,
+    strategy: RootKeyEncryptionStrategy,
+    currentKekLabel: string | null,
+    currentKekName: string | null = null
+  ): void {
     this.wrappedRootKey = encryptedRootKey;
     this.strategyName = strategy;
     this.label = strategy === RootKeyEncryptionStrategy.Software ? currentKekLabel : null;
+    this.name = strategy === RootKeyEncryptionStrategy.Software ? currentKekName : null;
   }
 
   // Unlabelled rows get the label from the pod that can decrypt them, the only place it's derivable.
@@ -248,6 +288,7 @@ export class RootKeyConfig {
       this.wrappedRootKey,
       this.strategyName,
       this.label,
+      this.name,
       this.activatedOn ?? this.createdOn,
       now,
       null,
@@ -269,6 +310,7 @@ export class RootKeyConfig {
     this.wrappedRootKey = staged.wrappedRootKey;
     this.strategyName = staged.strategyName ?? RootKeyEncryptionStrategy.Software;
     this.label = staged.label ?? fallbackKekLabel;
+    this.name = staged.name;
     this.activatedOn = now;
     this.supersededOn = null;
     return retained;
@@ -280,6 +322,7 @@ export class RootKeyConfig {
       encryptedRootKey: this.wrappedRootKey,
       encryptionStrategy: this.strategyName,
       kekLabel: this.label,
+      kekName: this.name,
       activatedAt: this.activatedOn,
       supersededAt: this.supersededOn,
       lastResolvedAt: this.resolvedOn,
