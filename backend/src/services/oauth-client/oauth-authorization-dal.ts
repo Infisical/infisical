@@ -82,7 +82,9 @@ export const oauthAuthorizationDALFactory = (db: TDbClient) => {
     tx?: Knex
   ) => {
     try {
-      const knex = tx || db.replicaNode();
+      // From the primary: an admin reloads this list right after revoking a connection, and a replica that hasn't caught up
+      // would show the revoked one again.
+      const knex = tx || db;
       const query = $selectRow(
         knex,
         knex(TableName.OauthAuthorization)
