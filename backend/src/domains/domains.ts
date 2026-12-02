@@ -342,17 +342,18 @@ export const createDomains = async (deps: TDomainDeps) => {
     config: { isCloud: deps.envConfig.isCloud, siteUrl: deps.envConfig.SITE_URL }
   });
 
-  // What License needs from the domains built after it. Each count meter is named, so one added to the catalog
-  // without a counter does not compile.
-  license.registerOrgDirectory(organizationsService);
-  license.registerUsageCounters({
-    identities: organizations.usageCounters.identities,
-    user_identities: organizations.usageCounters.user_identities,
-    secret_identities: secrets.usageCounters.secret_identities,
-    pam_identities: pam.usageCounters.pam_identities,
-    internal_cas: certManager.usageCounters.internal_cas,
-    active_certs: certManager.usageCounters.active_certs,
-    wildcard_certs: certManager.usageCounters.wildcard_certs
+  // What License needs from the domains built after it, in one call. Name every meter instead of spreading a
+  // product's counters: a missing key fails to compile either way, but only named keys also refuse a duplicate or a
+  // counter for a meter that isn't the product's. License counts the seat meters itself from the org directory.
+  license.register({
+    orgDirectory: organizationsService,
+    usageCounters: {
+      secret_identities: secrets.usageCounters.secret_identities,
+      pam_identities: pam.usageCounters.pam_identities,
+      internal_cas: certManager.usageCounters.internal_cas,
+      active_certs: certManager.usageCounters.active_certs,
+      wildcard_certs: certManager.usageCounters.wildcard_certs
+    }
   });
 
   const auditLogEe = new AuditLogEeModule({

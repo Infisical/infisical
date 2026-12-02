@@ -1,8 +1,7 @@
 import { logger } from "@app/lib/logger";
 
 import { Meter } from "../../models/meter";
-import { TLicenseOrgDirectory, TUsageBreakdown } from "../dependencies";
-import { CounterRegistry } from "../helpers/usage-counters";
+import { TLicenseOrgDirectory, TUsageBreakdown, TUsageCounterRegistry } from "../dependencies";
 import { UsageQueue } from "../helpers/usage-queue";
 import { TLicenseService } from "../license/service";
 
@@ -30,7 +29,7 @@ export type TUsageMeteringService = {
 
 export class UsageMeteringService implements TUsageMeteringService {
   constructor(
-    private readonly counterRegistry: CounterRegistry,
+    private readonly counterRegistry: TUsageCounterRegistry,
     private readonly usageQueue: UsageQueue,
     private readonly licenseService: TLicenseService,
     private readonly orgDirectory: TLicenseOrgDirectory

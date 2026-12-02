@@ -3,7 +3,7 @@ import { ProjectType } from "@app/db/schemas";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TActorGrantsService, TGroupService } from "@app/domains/platform/access-control/ce/module";
-import { Meter, TUsageCounters } from "@app/domains/platform/license/ce/module";
+import { Meter, TProductUsageCounters } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 
 import { EnvironmentStore } from "./data-access/environment-store";
@@ -47,7 +47,7 @@ export type TSecretsDeps = {
 
 // Secret Manager permissions (project roles plus folder grants, service tokens) and its usage counter.
 export class SecretsModule {
-  readonly usageCounters: Pick<TUsageCounters, "secret_identities">;
+  readonly usageCounters: Pick<TProductUsageCounters, "secret_identities">;
 
   readonly secretsPermissionService: TSecretsPermissionService;
 

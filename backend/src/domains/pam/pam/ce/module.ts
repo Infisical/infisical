@@ -1,6 +1,6 @@
 import { ProjectType } from "@app/db/schemas";
 import { TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
-import { Meter, TUsageCounters } from "@app/domains/platform/license/ce/module";
+import { Meter, TProductUsageCounters } from "@app/domains/platform/license/ce/module";
 import { TProjectResourcePermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 
 import { PamPermissionService, TPamPermissionService } from "./services/pam-permission/service";
@@ -28,7 +28,7 @@ export type TPamDeps = {
 export class PamModule {
   readonly pamPermissionService: TPamPermissionService;
 
-  readonly usageCounters: Pick<TUsageCounters, "pam_identities">;
+  readonly usageCounters: Pick<TProductUsageCounters, "pam_identities">;
 
   constructor({ projectsService, projectResourcePermissionService, actorGrantsService }: TPamDeps) {
     this.pamPermissionService = new PamPermissionService(projectResourcePermissionService, actorGrantsService);

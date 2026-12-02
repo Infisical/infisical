@@ -19,7 +19,6 @@ import { PostgresOrganizationLocks } from "./data-access/organization-locks";
 import { OrganizationStore } from "./data-access/organization-store";
 import { ActorContextService, TActorContextService } from "./services/actor-context/service";
 import { TOrganizationsStores } from "./services/dependencies";
-import { seatUsageCounters } from "./services/helpers/seat-usage-counters";
 import { IncidentContactsService, TIncidentContactsService } from "./services/incident-contacts/service";
 import { OrgMembershipService, TOrgMembershipService } from "./services/org-membership/service";
 import { OrgPermissionService, TOrgPermissionService } from "./services/org-permission/service";
@@ -86,7 +85,6 @@ export type {
   TOrganizationsTransaction
 } from "./services/organizations/organizations-transaction";
 export type { TOrganizationDetails, TOrganizationsService } from "./services/organizations/service";
-export { seatUsageCounters } from "./services/helpers/seat-usage-counters";
 
 export type TOrganizationsDeps = {
   db: TDbClient;
@@ -117,9 +115,6 @@ export class OrganizationsModule {
   readonly incidentContactsService: TIncidentContactsService;
 
   readonly orgRoleService: TOrgRoleService;
-
-  // The seat meters, registered with License from domains.ts.
-  readonly usageCounters: ReturnType<typeof seatUsageCounters>;
 
   constructor({
     db,
@@ -159,7 +154,6 @@ export class OrganizationsModule {
       this.orgPermissionService,
       new IncidentContactStore(connection)
     );
-    this.usageCounters = seatUsageCounters(this.organizationsService);
     this.orgMembershipService = new OrgMembershipService(
       this.orgPermissionService,
       this.actorContextService,

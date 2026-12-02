@@ -1,21 +1,27 @@
 import { setupIntegration } from "@app/domains/lib/testing/integration";
-import { Meter } from "@app/domains/platform/license/ce/module";
-import { usageCounter } from "@app/domains/platform/license/ce/testing/usage-counter";
+import { seedBillableActors } from "@app/domains/platform/organizations/ce/testing/billable-actor-fixture";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 
-import { seedBillableActors } from "../../testing/billable-actor-fixture";
+import { Meter } from "../../models/meter";
+import { seatUsageCounters } from "./usage-counters";
 
 describe("seatUsageCounters", () => {
   const h = setupIntegration();
 
-  const build = () => buildOrganizationsModule(h.db).usageCounters;
+  const counterFor = (meter: Meter) => {
+    const counter = seatUsageCounters(buildOrganizationsModule(h.db).organizationsService).find(
+      (seat) => seat.meter === meter
+    );
+    if (!counter) throw new Error(`No seat counter for '${meter.key}'`);
+    return counter;
+  };
 
   test.each([Meter.Identities, Meter.UserIdentities])(
     "should break %s down into users and owned identities that add up to the count",
     async (meter) => {
       // Setup
       const { rootOrgId } = await seedBillableActors(h.db);
-      const counter = usageCounter(build(), meter);
+      const counter = counterFor(meter);
 
       // Action
       const [counted, breakdown] = await Promise.all([counter.count(rootOrgId), counter.breakdown(rootOrgId)]);
@@ -32,7 +38,7 @@ describe("seatUsageCounters", () => {
     async (meter) => {
       // Setup
       await seedBillableActors(h.db);
-      const counter = usageCounter(build(), meter);
+      const counter = counterFor(meter);
 
       // Action
       const [counted, breakdown] = await Promise.all([counter.count(null), counter.breakdown(null)]);

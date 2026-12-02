@@ -1,9 +1,14 @@
 import { logger } from "@app/lib/logger";
 
 import { Meter } from "../../models/meter";
-import { TLicenseOrgDirectory, TLicenseServer, TUsageReportCache, TUsageSource } from "../dependencies";
+import {
+  TLicenseOrgDirectory,
+  TLicenseServer,
+  TUsageCounterRegistry,
+  TUsageReportCache,
+  TUsageSource
+} from "../dependencies";
 import { SELF_HOSTED_LICENSE_ORG_ID } from "../helpers/license-server-types";
-import { CounterRegistry } from "../helpers/usage-counters";
 import { TMeteringEventPayload, UsageQueue } from "../helpers/usage-queue";
 import { TLicenseService } from "../license/service";
 
@@ -16,7 +21,7 @@ export type TUsageReportService = {
 // Only LicenseModule.start() registers these.
 export class UsageReportService implements TUsageReportService {
   constructor(
-    private readonly counterRegistry: CounterRegistry,
+    private readonly counterRegistry: TUsageCounterRegistry,
     private readonly usageReportCache: TUsageReportCache,
     private readonly usageQueue: UsageQueue,
     private readonly licenseService: TLicenseService,

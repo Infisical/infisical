@@ -6,11 +6,10 @@ import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce
 import { InstanceType } from "../../models/instance-entitlements";
 import { Meter } from "../../models/meter";
 import { LicenseModule } from "../../module";
-import { buildLicense, ROOT, SUB_ORG_ID } from "../../testing/build-license";
+import { buildLicense, ROOT, SUB_ORG_ID, zeroProductCounters } from "../../testing/build-license";
 import { FakeLicenseServer } from "../../testing/fake-license-server";
 import { FakeUsageCounter } from "../../testing/fake-usage-counter";
 import { enterprisePlan } from "../../testing/test-features";
-import { TUsageCounters } from "../dependencies";
 import { UsageQueues } from "../helpers/usage-queue";
 
 vi.mock("@app/lib/logger", () => ({
@@ -24,7 +23,9 @@ describe("UsageReportService.handleUsageEvent", () => {
   test("should report the counter's value and record it", async () => {
     // Setup
     const counter = new FakeUsageCounter(Meter.SecretIdentities).set(ROOT.id, 4);
-    const { usageMeteringService, queue, licenseServer } = await buildLicense({ counters: [counter] });
+    const { usageMeteringService, queue, licenseServer } = await buildLicense({
+      counters: { secret_identities: counter }
+    });
 
     // Action
     usageMeteringService.emit(ROOT.id, Meter.SecretIdentities);
@@ -37,7 +38,7 @@ describe("UsageReportService.handleUsageEvent", () => {
   test("should send a recount as a new observation when a retry follows a lost reply", async () => {
     // Setup
     const counter = new FakeUsageCounter(Meter.ActiveCerts).set(ROOT.id, 9);
-    const { usageMeteringService, queue, licenseServer } = await buildLicense({ counters: [counter] });
+    const { usageMeteringService, queue, licenseServer } = await buildLicense({ counters: { active_certs: counter } });
     licenseServer.loseNextReplies = 1;
     usageMeteringService.emit(ROOT.id, Meter.ActiveCerts);
     await new Promise((resolve) => {
@@ -62,7 +63,9 @@ describe("UsageReportService.handleUsageEvent", () => {
   test("should not report a value the server already has", async () => {
     // Setup
     const counter = new FakeUsageCounter(Meter.SecretIdentities).set(ROOT.id, 4);
-    const { usageMeteringService, queue, licenseServer } = await buildLicense({ counters: [counter] });
+    const { usageMeteringService, queue, licenseServer } = await buildLicense({
+      counters: { secret_identities: counter }
+    });
     usageMeteringService.emit(ROOT.id, Meter.SecretIdentities);
     await queue.drain();
 
@@ -79,7 +82,10 @@ describe("UsageReportService.handleUsageEvent", () => {
     const licenseServer = new FakeLicenseServer();
     licenseServer.plans.set(ROOT.id, { ...enterprisePlan(), slug: null });
     const counter = new FakeUsageCounter(Meter.SecretIdentities).set(ROOT.id, 4);
-    const { usageMeteringService, queue } = await buildLicense({ licenseServer, counters: [counter] });
+    const { usageMeteringService, queue } = await buildLicense({
+      licenseServer,
+      counters: { secret_identities: counter }
+    });
 
     // Action
     usageMeteringService.emit(ROOT.id, Meter.SecretIdentities);
@@ -93,7 +99,9 @@ describe("UsageReportService.handleUsageEvent", () => {
     // Setup
     const certs = new FakeUsageCounter(Meter.ActiveCerts).set(ROOT.id, 9);
     const users = new FakeUsageCounter(Meter.SecretIdentities).set(SUB_ORG_ID, 2);
-    const { usageMeteringService, queue, licenseServer } = await buildLicense({ counters: [certs, users] });
+    const { usageMeteringService, queue, licenseServer } = await buildLicense({
+      counters: { active_certs: certs, secret_identities: users }
+    });
 
     // Action
     usageMeteringService.emit(SUB_ORG_ID, Meter.ActiveCerts);
@@ -114,7 +122,10 @@ describe("UsageReportService.handleUsageEvent", () => {
       features: enterprisePlan()
     };
     const counter = new FakeUsageCounter(Meter.SecretIdentities).set(null, 12);
-    const { usageMeteringService, queue } = await buildLicense({ licenseServer, counters: [counter] });
+    const { usageMeteringService, queue } = await buildLicense({
+      licenseServer,
+      counters: { secret_identities: counter }
+    });
 
     // Action
     usageMeteringService.emit(ROOT.id, Meter.SecretIdentities);
@@ -147,7 +158,10 @@ describe("UsageReportService.handleUsageEvent", () => {
       const licenseServer = new FakeLicenseServer();
       licenseServer.failNextReports.push(outcome);
       const counter = new FakeUsageCounter(Meter.SecretIdentities).set(ROOT.id, 4);
-      const { usageMeteringService, queue } = await buildLicense({ licenseServer, counters: [counter] });
+      const { usageMeteringService, queue } = await buildLicense({
+        licenseServer,
+        counters: { secret_identities: counter }
+      });
       usageMeteringService.emit(ROOT.id, Meter.SecretIdentities);
       await queue.drain();
 
@@ -165,7 +179,10 @@ describe("UsageReportService.handleUsageEvent", () => {
     const licenseServer = new FakeLicenseServer();
     licenseServer.failNextReports.push(new Error("License Server unavailable"));
     const counter = new FakeUsageCounter(Meter.SecretIdentities).set(ROOT.id, 4);
-    const { usageMeteringService, queue } = await buildLicense({ licenseServer, counters: [counter] });
+    const { usageMeteringService, queue } = await buildLicense({
+      licenseServer,
+      counters: { secret_identities: counter }
+    });
     usageMeteringService.emit(ROOT.id, Meter.SecretIdentities);
 
     // Action
@@ -214,10 +231,10 @@ describe("UsageReportService.flushInstanceUsage", () => {
       instanceType: InstanceType.EnterpriseOnPrem,
       features: enterprisePlan()
     };
-    const counters = [
-      new FakeUsageCounter(Meter.SecretIdentities).set(null, 12),
-      new FakeUsageCounter(Meter.ActiveCerts).set(null, 4)
-    ];
+    const counters = {
+      secret_identities: new FakeUsageCounter(Meter.SecretIdentities).set(null, 12),
+      active_certs: new FakeUsageCounter(Meter.ActiveCerts).set(null, 4)
+    };
     const organizations = { countBillableOrgActors: async () => ({ users: 5, identities: 2 }) };
     const { cronHandlers, queue } = await buildLicense({ licenseServer, counters, organizations });
 
@@ -230,7 +247,10 @@ describe("UsageReportService.flushInstanceUsage", () => {
       ["self-hosted", Meter.Identities.key, 7],
       ["self-hosted", Meter.UserIdentities.key, 5],
       ["self-hosted", Meter.SecretIdentities.key, 12],
-      ["self-hosted", Meter.ActiveCerts.key, 4]
+      ["self-hosted", Meter.PamIdentities.key, 0],
+      ["self-hosted", Meter.InternalCas.key, 0],
+      ["self-hosted", Meter.ActiveCerts.key, 4],
+      ["self-hosted", Meter.WildcardCerts.key, 0]
     ]);
   });
 });
@@ -272,39 +292,27 @@ describe("LicenseModule", () => {
     });
   };
 
-  test("should refuse to start before the org directory is registered", async () => {
+  test("should refuse to start before its dependents are registered", async () => {
     // Setup
     const module = await buildUnregisteredLicense();
-    module.registerUsageCounters({} as TUsageCounters);
 
     // Action
     const start = () => module.start();
 
     // Assert
-    expect(start).toThrow("License's org directory was never registered");
+    expect(start).toThrow("License's dependents were never registered");
   });
 
-  test("should refuse to start before the usage counters are registered", async () => {
+  test("should refuse a second registration", async () => {
     // Setup
     const module = await buildUnregisteredLicense();
-    module.registerOrgDirectory(new FakeOrganizationsService());
+    module.register({ orgDirectory: new FakeOrganizationsService(), usageCounters: zeroProductCounters() });
 
     // Action
-    const start = () => module.start();
+    const register = () =>
+      module.register({ orgDirectory: new FakeOrganizationsService(), usageCounters: zeroProductCounters() });
 
     // Assert
-    expect(start).toThrow("Usage counters were never registered");
-  });
-
-  test("should refuse a second org directory", async () => {
-    // Setup
-    const module = await buildUnregisteredLicense();
-    module.registerOrgDirectory(new FakeOrganizationsService());
-
-    // Action
-    const register = () => module.registerOrgDirectory(new FakeOrganizationsService());
-
-    // Assert
-    expect(register).toThrow("License's org directory was already registered");
+    expect(register).toThrow("License's dependents were already registered");
   });
 });

@@ -1,4 +1,4 @@
-import { Meter, TUsageBreakdown, TUsageCounters } from "@app/domains/platform/license/ce/module";
+import { Meter, TUsageBreakdown, TProductUsageCounters } from "@app/domains/platform/license/ce/module";
 
 import { TCertificateUsageStore, TOrgUnitCount } from "../dependencies";
 
@@ -13,7 +13,7 @@ const orgUnitBreakdown = (rows: TOrgUnitCount[]): TUsageBreakdown => {
 // A null orgId counts the whole instance.
 export const certificateUsageCounters = (
   certificateUsageStore: TCertificateUsageStore
-): Pick<TUsageCounters, "internal_cas" | "active_certs" | "wildcard_certs"> => ({
+): Pick<TProductUsageCounters, "internal_cas" | "active_certs" | "wildcard_certs"> => ({
   internal_cas: {
     meter: Meter.InternalCas,
     count: (orgId) => certificateUsageStore.countInternalCas(orgId ?? undefined),

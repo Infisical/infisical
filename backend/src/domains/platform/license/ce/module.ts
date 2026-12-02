@@ -7,9 +7,8 @@ import { InstanceEntitlementsCache } from "./data-access/instance-entitlements-c
 import { PlanCache } from "./data-access/plan-cache";
 import { UsageReportCache } from "./data-access/usage-report-cache";
 import { InstanceEntitlements } from "./models/instance-entitlements";
-import { TLicenseOrgDirectory, TLicensePolicyService, TLicenseServer, TUsageCounters } from "./services/dependencies";
-import { OrgDirectoryRegistration } from "./services/helpers/org-directory-registration";
-import { CounterRegistry } from "./services/helpers/usage-counters";
+import { TLicenseDependents, TLicensePolicyService, TLicenseServer } from "./services/dependencies";
+import { LicenseDependents } from "./services/helpers/license-dependents";
 import { UsageQueue, UsageQueues } from "./services/helpers/usage-queue";
 import { LicenseService, TLicenseService } from "./services/license/service";
 import { TUsageMeteringService, UsageMeteringService } from "./services/usage-metering/service";
@@ -32,14 +31,16 @@ export type {
   TSubscriptionResponse
 } from "./services/helpers/license-server-types";
 export type {
+  TLicenseDependents,
   TLicenseOrgDirectory,
   TLicensePolicyService,
   TLicenseServer,
   TPlanCache,
   TUsageAttribution,
   TUsageBreakdown,
+  TProductCountMeterKey,
+  TProductUsageCounters,
   TUsageCounter,
-  TUsageCounters,
   TUsageReportCache
 } from "./services/dependencies";
 export type { TUsageMeteringService } from "./services/usage-metering/service";
@@ -64,9 +65,7 @@ export class LicenseModule {
 
   readonly usageMeteringService: TUsageMeteringService;
 
-  private readonly counterRegistry = new CounterRegistry();
-
-  private readonly orgDirectory = new OrgDirectoryRegistration();
+  private readonly dependents = new LicenseDependents();
 
   private readonly usageReportService: TUsageReportService;
 
@@ -83,53 +82,48 @@ export class LicenseModule {
     const { keyStore, licensePolicyService, licenseServer } = deps;
     const usageReportCache = new UsageReportCache(keyStore);
 
-    const usageQueue = new UsageQueue(deps.queueService, licenseServer, usageReportCache, this.counterRegistry);
+    const usageQueue = new UsageQueue(deps.queueService, licenseServer, usageReportCache, this.dependents.counters);
 
     this.licenseService = new LicenseService(
       new InstanceEntitlementsCache(instanceEntitlements),
       new PlanCache(keyStore, deps.now),
       usageQueue,
-      this.orgDirectory,
+      this.dependents.orgDirectory,
       licensePolicyService,
       licenseServer
     );
     this.usageMeteringService = new UsageMeteringService(
-      this.counterRegistry,
+      this.dependents.counters,
       usageQueue,
       this.licenseService,
-      this.orgDirectory
+      this.dependents.orgDirectory
     );
     this.usageReportService = new UsageReportService(
-      this.counterRegistry,
+      this.dependents.counters,
       usageReportCache,
       usageQueue,
       this.licenseService,
       licenseServer,
-      this.orgDirectory
+      this.dependents.orgDirectory
     );
   }
 
-  // License is built before the domains that own org and usage data, so they hand it their facts here, once, from
-  // createDomains. start() refuses to run until both have happened.
-  registerOrgDirectory(directory: TLicenseOrgDirectory): void {
-    this.orgDirectory.register(directory);
-  }
-
-  registerUsageCounters(counters: TUsageCounters): void {
-    this.counterRegistry.register(counters);
+  // License is built before the domains that own org and usage data, so createDomains hands it what it needs from
+  // them here, once, after they are built. It checks the set is complete now; start() refuses to run without it.
+  register(dependents: TLicenseDependents): void {
+    this.dependents.register(dependents);
   }
 
   usageDimensions(): string[] {
-    return this.counterRegistry.all().map((counter) => counter.meter.key);
+    return this.dependents.counters.all().map((counter) => counter.meter.key);
   }
 
   // Call once at boot. Counts are DB-heavy, so the usage worker is rate limited to spare the read replica.
   start(): void {
-    if (!this.orgDirectory.isRegistered()) {
-      throw new Error("License's org directory was never registered. Call registerOrgDirectory in createDomains.");
-    }
-    if (!this.counterRegistry.isRegistered()) {
-      throw new Error("Usage counters were never registered. Call registerUsageCounters in createDomains.");
+    if (!this.dependents.isRegistered()) {
+      throw new Error(
+        "License's dependents were never registered. Call license.register in createDomains before license.start."
+      );
     }
     this.deps.queueService.start(
       UsageQueues.usageEvent,
