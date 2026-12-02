@@ -9,6 +9,7 @@ import { format } from "date-fns";
 
 import { apiRequest } from "@app/config/request";
 import { dashboardKeys } from "@app/hooks/api/dashboard/queries";
+import { secretKeys } from "@app/hooks/api/secrets/queries";
 
 import {
   Commit,
@@ -225,6 +226,9 @@ export const useCommitRevert = ({
         queryKey: commitKeys.count({ projectId, environment, directory })
       });
       queryClient.invalidateQueries({ queryKey: dashboardKeys.all() });
+      queryClient.invalidateQueries({
+        queryKey: secretKeys.getProjectSecretsBelow({ projectId, environment })
+      });
     }
   });
 };
@@ -259,6 +263,9 @@ export const useCommitRollback = ({
         queryKey: commitKeys.count({ projectId, environment, directory })
       });
       queryClient.invalidateQueries({ queryKey: dashboardKeys.all() });
+      queryClient.invalidateQueries({
+        queryKey: secretKeys.getProjectSecretsBelow({ projectId, environment })
+      });
     }
   });
 };
