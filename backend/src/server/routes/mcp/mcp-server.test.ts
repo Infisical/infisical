@@ -1,7 +1,8 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
-import { ServerBusyError } from "@app/lib/errors";
+import { BadRequestError, ServerBusyError } from "@app/lib/errors";
 import { OauthScope } from "@app/services/oauth-client/oauth-scope";
 
 import { createMcpServer } from "./mcp-server";
@@ -362,5 +363,72 @@ describe("MCP tools", () => {
     );
 
     expect((JSON.parse(result.content[0].text) as { id: string }[]).map(({ id }) => id)).toEqual(["replication-id"]);
+  });
+});
+
+describe("list-stale-secrets", () => {
+  const listToolNames = async (scopes: OauthScope[]) => {
+    const { tools } = await callMcp<{ tools: { name: string }[] }>(scopes, "tools/list");
+    return tools.map(({ name }) => name);
+  };
+
+  test("is listed only on a connection granted secrets:insights:read", async () => {
+    expect(await listToolNames([OauthScope.SecretsRead])).not.toContain("list-stale-secrets");
+    expect(await listToolNames([OauthScope.SecretsRead, OauthScope.SecretsInsightsRead])).toContain(
+      "list-stale-secrets"
+    );
+  });
+
+  const callListStaleSecrets = (getSummary: ReturnType<typeof vi.fn>, createAuditLog = vi.fn()) =>
+    callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe, OauthScope.SecretsInsightsRead],
+      "tools/call",
+      { name: "list-stale-secrets", arguments: { projectId: "project-id" } },
+      {
+        insights: { getSummary },
+        auditLog: { recordPermissionDenied: vi.fn(), createAuditLog }
+      }
+    );
+
+  test("returns the project's stale secrets and records the insights view", async () => {
+    const updatedAt = new Date("2026-06-01T00:00:00Z");
+    const getSummary = vi.fn().mockResolvedValue({
+      staleSecrets: [{ key: "DB_PASSWORD", environment: "prod", secretPath: "/app", updatedAt }],
+      totalStaleCount: 1
+    });
+    const createAuditLog = vi.fn();
+
+    const result = await callListStaleSecrets(getSummary, createAuditLog);
+
+    expect(getSummary).toHaveBeenCalledWith(
+      { projectId: "project-id", staleSecretsOffset: 0, staleSecretsLimit: 50 },
+      expect.objectContaining({ id: "user-id" })
+    );
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      staleSecrets: [
+        {
+          secretKey: "DB_PASSWORD",
+          environmentSlug: "prod",
+          secretPath: "/app",
+          lastChangedAt: updatedAt.toISOString()
+        }
+      ],
+      totalStaleCount: 1
+    });
+    expect(createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: "project-id",
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_SUMMARY, metadata: { projectId: "project-id" } }
+      })
+    );
+  });
+
+  test("tells the user when the organization's plan doesn't include insights", async () => {
+    const planMessage = "Failed to access insights due to plan restriction. Upgrade your plan to access insights.";
+    const getSummary = vi.fn().mockRejectedValue(new BadRequestError({ message: planMessage }));
+
+    const result = await callListStaleSecrets(getSummary);
+
+    expect(result).toEqual({ content: [{ type: "text", text: planMessage }], isError: true });
   });
 });

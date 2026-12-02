@@ -28,7 +28,8 @@ export const ORG_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: OrgPermissionS
   [OauthScope.SecretsWrite]: [
     { subject: OrgPermissionSubjects.Workspace, actions: [OrgPermissionActions.Create] },
     { subject: OrgPermissionSubjects.Project, actions: [OrgPermissionProjectActions.Create] }
-  ]
+  ],
+  [OauthScope.SecretsInsightsRead]: []
 };
 
 const oauthAllowlist = (scopes: string[]) =>

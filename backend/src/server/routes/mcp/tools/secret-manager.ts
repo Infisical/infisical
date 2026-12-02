@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { ProjectType, SecretType, TSecretApprovalRequests } from "@app/db/schemas";
 import { EventType, SecretApprovalEvent, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
+import { STALE_SECRET_THRESHOLD_DAYS } from "@app/ee/services/insights/insights-fns";
 import { ENVIRONMENTS, FOLDERS, PROJECTS, RAW_SECRETS, SECRET_IMPORTS } from "@app/lib/api-docs";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
 import { ForbiddenRequestError } from "@app/lib/errors";
@@ -1015,4 +1016,43 @@ export const registerSecretManagerTools = ({
       return { id: secretImport.id, deleted: true };
     }
   );
+
+  // The insights service refuses an organization whose plan lacks Secret Access Insights, saying so, so the tool needs
+  // no plan check of its own.
+  if (scopes.includes(OauthScope.SecretsInsightsRead)) {
+    registerTool(
+      "list-stale-secrets",
+      {
+        description: `List the secrets in a project that haven't changed in ${STALE_SECRET_THRESHOLD_DAYS} days, oldest first, so they can be rotated or removed. Needs a plan that includes Secret Access Insights.`,
+        inputSchema: z.object({
+          projectId: ProjectIdSchema,
+          offset: z.number().int().min(0).max(10_000).default(0).describe("How many stale secrets to skip."),
+          limit: z.number().int().min(1).max(100).default(50).describe("How many stale secrets to return.")
+        }),
+        annotations: { readOnlyHint: true }
+      },
+      async ({ projectId, offset, limit }) => {
+        const { staleSecrets, totalStaleCount } = await server.services.insights.getSummary(
+          { projectId, staleSecretsOffset: offset, staleSecretsLimit: limit },
+          req.actor
+        );
+
+        await server.services.auditLog.createAuditLog({
+          ...auditLogInfo,
+          projectId,
+          event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_SUMMARY, metadata: { projectId } }
+        });
+
+        return {
+          staleSecrets: staleSecrets.map(({ key, environment, secretPath, updatedAt }) => ({
+            secretKey: key,
+            environmentSlug: environment,
+            secretPath,
+            lastChangedAt: updatedAt
+          })),
+          totalStaleCount
+        };
+      }
+    );
+  }
 };

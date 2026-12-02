@@ -3,6 +3,7 @@ import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 import {
   ProjectPermissionActions,
+  ProjectPermissionInsightsActions,
   ProjectPermissionSecretActions,
   ProjectPermissionSub
 } from "./project-permission-set";
@@ -49,6 +50,9 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
       subject: ProjectPermissionSub.Environments,
       actions: [ProjectPermissionActions.Create, ProjectPermissionActions.Edit, ProjectPermissionActions.Delete]
     }
+  ],
+  [OauthScope.SecretsInsightsRead]: [
+    { subject: ProjectPermissionSub.Insights, actions: [ProjectPermissionInsightsActions.Read] }
   ]
 };
 

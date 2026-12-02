@@ -53,7 +53,8 @@ import {
 import { getSsoEnforcementError } from "@app/pages/auth/SelectOrgPage/SelectOrg.utils";
 
 // The user picks one access level per product rather than individual scopes. A level is offered when the application
-// asked for the scope it is named by (`requires`), and only scopes the application asked for are ever granted.
+// asked for the scope it is named by (`requires`), and only scopes the application asked for are ever granted. A
+// feature scope such as secrets:insights:read comes with every level.
 const PRODUCT_ACCESS = [
   {
     key: "secrets-management",
@@ -66,6 +67,7 @@ const PRODUCT_ACCESS = [
         anyOf: ["secrets:describe", "secrets:read"]
       },
       { label: "See secret keys and metadata", anyOf: ["secrets:describe", "secrets:read"] },
+      { label: "See insights, such as stale secrets", anyOf: ["secrets:insights:read"] },
       { label: "Read secret values", anyOf: ["secrets:read"], isSensitive: true },
       { label: "Create and change secrets", anyOf: ["secrets:write"], isSensitive: true },
       { label: "Delete secrets", anyOf: ["secrets:write"], isSensitive: true },

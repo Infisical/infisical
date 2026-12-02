@@ -469,7 +469,11 @@ route does (audit log with `UserAgentType.REMOTE_MCP`, secret read activity, the
 live in `server/routes/mcp/tools/<product>.ts` and are registered in `PRODUCT_TOOLS` (`mcp-server.ts`) with that
 product's scopes, so a connection only lists the tools of products it was granted; register through the context's
 `registerTool`, which applies the scope check, the organization's MCP access switch (`mcpEnabled`, checked by
-`assertOrgMcpAccess` because turning it off keeps existing connections) and the denial audit every tool needs.
+`assertOrgMcpAccess` because turning it off keeps existing connections) and the denial audit every tool needs. A tool
+that needs a permission the product's describe, read and write scopes don't carry gets its own MCP-only
+`<product>:<feature>:<action>` scope (`secrets:insights:read`), registered only when granted and included in every level
+on the consent page; adding the permission to `secrets:read` would also hand it to REST OAuth applications, which hold
+that scope.
 
 **Recording connections.** Every MCP grant records the session's organization, client name, scopes and resource in
 `oauth_authorizations` (`oauth-authorization-dal.ts`), because the session row holds none of them and the

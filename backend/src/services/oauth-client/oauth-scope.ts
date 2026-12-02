@@ -51,6 +51,11 @@ export const OAUTH_SCOPE_DEFINITIONS: Record<OauthScope, TOauthScopeDefinition> 
     description: "Read secrets, folders, and imports",
     mcpOnly: false,
     rules: scopeRules(OauthScope.SecretsRead)
+  },
+  [OauthScope.SecretsInsightsRead]: {
+    description: "See insights about secrets, such as which secrets are stale",
+    mcpOnly: true,
+    rules: scopeRules(OauthScope.SecretsInsightsRead)
   }
 };
 
