@@ -151,6 +151,19 @@ export const exceedsOraclePasswordLimit = (
   typeof credentials?.password === "string" &&
   credentials.password.length > ORACLE_MAX_PASSWORD_LENGTH;
 
+// An update without a credential normally gets a reachability check only, so an editor can't send the stored
+// credential to a host they choose. With the target unchanged, health checks already send it there, so it can
+// check a new default schema, which would otherwise save unchecked.
+export const checksNewDefaultSchemaWithStoredCredential = ({
+  previousSchema,
+  nextSchema,
+  targetChanged
+}: {
+  previousSchema?: string;
+  nextSchema?: string;
+  targetChanged: boolean;
+}): boolean => !targetChanged && Boolean(nextSchema) && nextSchema !== previousSchema;
+
 // resolves the gateway target and the per-type auth request
 export const buildGatewayConnectionTest = async (
   accountType: PamAccountType,

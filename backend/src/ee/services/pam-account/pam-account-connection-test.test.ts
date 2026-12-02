@@ -5,6 +5,7 @@ import { FakeInstanceConfigService } from "@app/domains/platform/instance-config
 import { GcpServiceAccountAuthMethod, PamAccountType, PamSshAuthMethod } from "../pam/pam-enums";
 import {
   buildGatewayConnectionTest,
+  checksNewDefaultSchemaWithStoredCredential,
   CLOUD_CONNECTION_VALIDATORS,
   ORACLE_MAX_PASSWORD_LENGTH,
   TestConnectionMode,
@@ -413,5 +414,35 @@ describe("buildGatewayConnectionTest: Postgres default schema", () => {
     });
 
     expect(wireKeys(result!.request)).not.toContain("schema");
+  });
+});
+
+describe("checksNewDefaultSchemaWithStoredCredential", () => {
+  test("checks a new or changed schema when the target stays the same", () => {
+    expect(checksNewDefaultSchemaWithStoredCredential({ nextSchema: "analytics", targetChanged: false })).toBe(true);
+    expect(
+      checksNewDefaultSchemaWithStoredCredential({
+        previousSchema: "analytics",
+        nextSchema: "reporting",
+        targetChanged: false
+      })
+    ).toBe(true);
+  });
+
+  test("never sends the stored credential to a changed target", () => {
+    expect(checksNewDefaultSchemaWithStoredCredential({ nextSchema: "analytics", targetChanged: true })).toBe(false);
+  });
+
+  test("leaves an unchanged or removed schema to the reachability check", () => {
+    expect(
+      checksNewDefaultSchemaWithStoredCredential({
+        previousSchema: "analytics",
+        nextSchema: "analytics",
+        targetChanged: false
+      })
+    ).toBe(false);
+    expect(checksNewDefaultSchemaWithStoredCredential({ previousSchema: "analytics", targetChanged: false })).toBe(
+      false
+    );
   });
 });
