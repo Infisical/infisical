@@ -14,6 +14,7 @@ import { ApiDocsTags } from "@app/lib/api-docs";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 import { readLimit } from "@app/server/config/rateLimiter";
+import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 import { registerMcpResourceMetadataRouter, registerMcpRouter } from "@app/server/routes/mcp/mcp-router";
 import { registerOauthServerMetadataRouter } from "@app/server/routes/v1/oauth-router";
 import { MCP_ENDPOINT_PATH } from "@app/services/oauth-client/oauth-client-fns";
@@ -115,13 +116,22 @@ export const registerApiRoutes = async (
         await v1Server.register(
           async (orgServer: FastifyZodProvider) => {
             await registerOrgPlanRouter(orgServer, billing);
-            await registerBillingRouter(orgServer, billing);
+            await registerBillingRouter(orgServer, {
+              billingOverviewService: billing.billingOverviewService,
+              usageBreakdownService: billing.usageBreakdownService,
+              subscriptionService: billing.subscriptionService,
+              trialService: billing.trialService,
+              telemetry: domainTelemetryRecorder(() => server.services.telemetry)
+            });
           },
           { prefix: "/organizations" }
         );
         await v1Server.register(
           async (notificationsServer: FastifyZodProvider) => {
-            await registerInAppNotificationsRouter(notificationsServer, inAppNotifications);
+            await registerInAppNotificationsRouter(notificationsServer, {
+              inAppNotificationInboxService: inAppNotifications.inAppNotificationInboxService,
+              telemetry: domainTelemetryRecorder(() => server.services.telemetry)
+            });
           },
           { prefix: "/notifications" }
         );
