@@ -2,12 +2,153 @@ version: v0.167.19
 releasedAt: 2026-12-02T09:55:10-03:00
 sourceTag: v0.167.19
 previousTag: v0.167.18
-impactLevel: low
-summary: Startup runs three database migrations, including LDAP role backfill
-  and PKI CA delete protection. No config or deployment changes require operator
-  updates.
+impactLevel: medium
+summary: Expanding secret references is now capped, so reads of an oversized
+  secret return 400 and a secret sync that cannot expand any one secret fails
+  as a whole and leaves the destination unchanged. Secret values are limited
+  to 100 references, comments to 10,000 characters, and metadata to 50
+  entries. Duplicate secret imports and activating a second SSO method return
+  409, the LDAP config is deleted through a new DELETE endpoint instead of an
+  emptying PATCH, and Secrets Management project access requests need a
+  justification. Startup runs three database migrations, including an LDAP
+  role backfill and PKI CA delete protection.
 requiresDbMigration: true
-breakingChanges: []
+breakingChanges:
+  - title: Secret reference limits
+    description: Expanding one secret's references now fails with 400
+      SecretReferenceExpansionTooLarge when its reference tree, counting the
+      references inside referenced secrets, exceeds 1,000 references or
+      10,485,760 characters. Reads with references expanded, secret imports,
+      and syncs that include such a secret fail instead of returning it. A
+      secret sync now refuses its whole payload when any secret in it cannot
+      be expanded, for this or any other reason, and leaves the destination
+      unchanged instead of dropping that secret from it. Creating a secret, or
+      updating one so that its value holds more references, fails with 400
+      SecretReferenceLimitExceeded once the value holds more than 100
+      references, counting each repeat; secret sync imports into Infisical
+      are refused the same way.
+    action: Before upgrading, look for secrets whose values hold more than 100
+      references or reference secrets that themselves hold many references,
+      and split them into several secrets. After upgrading, check secret sync
+      statuses for "could not be expanded" errors and fix the secret each one
+      names.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10022"
+        url: https://github.com/Infisical/infisical/pull/10022
+        description: Adds reference limits and expansion budgets
+      - type: file
+        ref: backend/src/services/secret-v2-bridge/secret-reference-fns.ts
+        path: backend/src/services/secret-v2-bridge/secret-reference-fns.ts
+        description: MAX_SECRET_REFERENCE_EXPANSION_REFERENCES, MAX_SECRET_REFERENCE_EXPANSION_CHARACTERS, and MAX_SECRET_REFERENCES_PER_VALUE
+      - type: file
+        ref: backend/src/services/secret-sync/secret-sync-recursive-fns.ts
+        path: backend/src/services/secret-sync/secret-sync-recursive-fns.ts
+        description: buildSyncPayload refuses the payload when any expansion fails
+  - title: Secret comment and metadata limits
+    description: The v3 and v4 secret create and update routes, single and
+      batch, now reject a secretComment longer than 10,000 characters and a
+      secretMetadata array with more than 50 entries with 400. Secrets stored
+      with more are still returned, but a client that resends their unchanged
+      comment or metadata on update is refused.
+    action: Before upgrading, shorten secret comments over 10,000 characters and
+      reduce secrets with more than 50 metadata entries, or change clients to
+      leave those fields out of updates that do not change them.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#9865"
+        url: https://github.com/Infisical/infisical/pull/9865
+        description: Adds secret comment and metadata caps
+      - type: file
+        ref: backend/src/server/lib/schemas.ts
+        path: backend/src/server/lib/schemas.ts
+        description: SECRET_COMMENT_MAX_LENGTH is 10000
+      - type: file
+        ref: backend/src/services/resource-metadata/resource-metadata-schema.ts
+        path: backend/src/services/resource-metadata/resource-metadata-schema.ts
+        description: SecretMetadataInputSchema allows at most 50 entries
+  - title: Duplicate secret imports refused
+    description: Creating a secret import, or changing an import's source
+      environment or path, now returns 409 when the folder already imports the
+      same source environment and path with the same replication setting.
+      Paths are compared after normalizing, so /app and /app/ count as the
+      same source. Existing duplicate imports are left in place.
+    action: Change scripts and Terraform that add secret imports to reuse an
+      existing import of the same source instead of creating another. Existing
+      duplicates do not need to be removed.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#9865"
+        url: https://github.com/Infisical/infisical/pull/9865
+        description: Refuses duplicate imports
+      - type: file
+        ref: backend/src/services/secret-import/secret-import-service.ts
+        path: backend/src/services/secret-import/secret-import-service.ts
+        description: $assertSourceNotImported throws ConflictError on create and repoint
+  - title: One active SSO method at a time
+    description: Creating or activating a SAML, OIDC, or LDAP config now returns
+      409 while another of the three is active for the organization. Inactive
+      configs of other methods are still allowed. Automation that activates
+      the replacement before deactivating the current method stops at that
+      step.
+    action: Change SSO switching automation to create or update the replacement
+      config as inactive, deactivate the current method, and then activate the
+      replacement.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10015"
+        url: https://github.com/Infisical/infisical/pull/10015
+        description: Enforces one active SSO method
+      - type: file
+        ref: backend/src/ee/services/sso-config/sso-config-fns.ts
+        path: backend/src/ee/services/sso-config/sso-config-fns.ts
+        description: assertNoOtherActiveSsoMethod, called by the SAML, OIDC, and LDAP create and update paths
+  - title: LDAP config deletion moved to DELETE
+    description: PATCH /api/v1/ldap/config no longer treats a request that
+      clears url, bindDN, and bindPass as deleting the configuration. It tests
+      the connection with the empty values and fails with 400. The
+      configuration is now removed with DELETE /api/v1/sso/ldap/config, which
+      needs the delete permission on LDAP; a startup migration grants it to
+      every role that can edit LDAP.
+    action: Change automation that clears the LDAP configuration through PATCH to
+      call DELETE /api/v1/sso/ldap/config instead, and grant the delete
+      permission on LDAP to any custom role added after the upgrade that
+      needs it.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10015"
+        url: https://github.com/Infisical/infisical/pull/10015
+        description: Adds the LDAP delete endpoint
+      - type: file
+        ref: backend/src/ee/services/ldap-config/ldap-config-service.ts
+        path: backend/src/ee/services/ldap-config/ldap-config-service.ts
+        description: updateLdapCfg always tests the connection; deleteLdapCfg asserts the delete permission
+      - type: file
+        ref: backend/src/ee/routes/v1/index.ts
+        path: backend/src/ee/routes/v1/index.ts
+        description: DELETE is registered only under /sso/ldap
+  - title: Project access requests need a justification
+    description: POST /api/v1/projects/:projectId/project-access now returns 400
+      for a Secrets Management project when comment is missing or blank, before
+      a request is created or admins are notified. Other project types are
+      unaffected.
+    action: Change clients that request access to Secrets Management projects to
+      send a nonblank comment explaining why access is needed.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#9831"
+        url: https://github.com/Infisical/infisical/pull/9831
+        description: Requires a justification on Secrets Management access requests
+      - type: file
+        ref: backend/src/services/project/project-service.ts
+        path: backend/src/services/project/project-service.ts
+        description: requestProjectAccess rejects a blank comment
 dbSchemaChanges:
   - title: LDAP delete permission backfill
     description: Organization roles that can edit LDAP now get LDAP delete
