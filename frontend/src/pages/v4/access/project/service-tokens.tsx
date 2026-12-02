@@ -197,7 +197,7 @@ export const ServiceTokensTab = () => {
       >
         <AlertDialogContent tone="danger" confirmText="delete">
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete token?</AlertDialogTitle>
+            <AlertDialogTitle>{`Delete ${deleting?.name.trim() || "token"}?`}</AlertDialogTitle>
             <AlertDialogDescription>
               This permanently revokes the service token and cannot be undone.
             </AlertDialogDescription>

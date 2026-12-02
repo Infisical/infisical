@@ -3160,7 +3160,7 @@ export const OverviewPage = () => {
           >
             <AlertDialogContent tone="danger" confirmText="delete">
               <AlertDialogHeader>
-                <AlertDialogTitle>Delete environment</AlertDialogTitle>
+                <AlertDialogTitle>{`Delete ${deletingEnvironment?.label ?? "environment"}?`}</AlertDialogTitle>
                 <AlertDialogDescription>
                   Permanently deletes the environment and all its secrets.
                 </AlertDialogDescription>

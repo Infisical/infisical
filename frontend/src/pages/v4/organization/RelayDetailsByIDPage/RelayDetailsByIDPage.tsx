@@ -477,7 +477,7 @@ export const RelayDetailsByIDPage = () => {
       <ConfirmDialog
         open={dialog === "revoke"}
         onOpenChange={(open) => setDialog(open ? "revoke" : undefined)}
-        title="Revoke relay access?"
+        title={`Revoke access for ${relay.name}?`}
         description="The relay will be disconnected and active tokens invalidated. It must re-authenticate to reconnect."
         confirmText="revoke"
         action="Revoke access"
@@ -489,7 +489,7 @@ export const RelayDetailsByIDPage = () => {
       <ConfirmDialog
         open={dialog === "delete"}
         onOpenChange={(open) => setDialog(open ? "delete" : undefined)}
-        title="Delete relay?"
+        title={`Delete ${relay.name}?`}
         description="This permanently removes the relay from your organization. Deleting it cannot be undone."
         confirmText="delete"
         action="Delete relay"
