@@ -38,7 +38,7 @@ import {
   OrgPermissionAuditLogsActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
-import { formatDateTime, Timezone } from "@app/helpers/datetime";
+import { Timezone } from "@app/helpers/datetime";
 import {
   eventToNameMap,
   projectToEventsMap,
@@ -90,21 +90,53 @@ const actorTypeLabel: Partial<Record<ActorType, string>> = {
   [ActorType.UNKNOWN_USER]: "Unknown user"
 };
 
-const formatTime = (at: string, timezone: Timezone) =>
-  formatDateTime({ timestamp: at, timezone, dateFormat: "MMM d, HH:mm:ss" });
-const formatMoment = (date: Date, timezone = Timezone.Local) =>
-  formatDateTime({ timestamp: date, timezone, dateFormat: "MMM d, HH:mm" });
-const localZone =
-  new Intl.DateTimeFormat("en-US", { timeZoneName: "short" })
-    .formatToParts(new Date())
-    .find((part) => part.type === "timeZoneName")?.value ?? "local";
+const dateParts = (date: Date, timezone: Timezone, options: Intl.DateTimeFormatOptions = {}) =>
+  Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone === Timezone.UTC ? "UTC" : undefined,
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      ...options
+    })
+      .formatToParts(date)
+      .map(({ type, value }) => [type, value])
+  );
+const formatTime = (at: string, timezone: Timezone) => {
+  const parts = dateParts(new Date(at), timezone, { second: "2-digit" });
+  return `${parts.month} ${parts.day}, ${parts.hour}:${parts.minute}:${parts.second}`;
+};
+const formatMoment = (date: Date, timezone = Timezone.Local) => {
+  const parts = dateParts(date, timezone);
+  return `${parts.month} ${parts.day}, ${parts.hour}:${parts.minute}`;
+};
+const zoneName = (at: string, timezone: Timezone) =>
+  dateParts(new Date(at), timezone, { timeZoneName: "short" }).timeZoneName;
 
-const shiftToUtc = (date: Date, direction: 1 | -1) =>
-  new Date(date.getTime() + direction * date.getTimezoneOffset() * 60_000);
-const shiftRange = (value: DateRange | undefined, direction: 1 | -1) =>
-  value?.from && value.to
-    ? { from: shiftToUtc(value.from, direction), to: shiftToUtc(value.to, direction) }
-    : value;
+const utcToWallClock = (date: Date) =>
+  new Date(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate(),
+    date.getUTCHours(),
+    date.getUTCMinutes(),
+    date.getUTCSeconds()
+  );
+const wallClockToUtc = (date: Date) =>
+  new Date(
+    Date.UTC(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+      date.getHours(),
+      date.getMinutes(),
+      date.getSeconds()
+    )
+  );
+const convertRange = (value: DateRange | undefined, convert: (date: Date) => Date) =>
+  value?.from && value.to ? { from: convert(value.from), to: convert(value.to) } : value;
 
 const actorName = (actor: Actor) => {
   switch (actor.type) {
@@ -155,7 +187,7 @@ const makeColumns = (
 ): DataTableColumn<AuditLog>[] => [
   {
     id: "time",
-    header: `Time (${timezone === Timezone.UTC ? "UTC" : localZone})`,
+    header: `Time (${timezone === Timezone.UTC ? "UTC" : "local"})`,
     width: 184,
     mono: true,
     render: (row) => formatTime(row.createdAt, timezone)
@@ -246,7 +278,7 @@ const LogDetails = ({
             <SheetDescription>
               {eventToNameMap[log.event.type] ?? log.event.type},{" "}
               {formatTime(log.createdAt, timezone)}
-              {timezone === Timezone.UTC ? " UTC" : ` ${localZone}`}
+              {` ${zoneName(log.createdAt, timezone)}`}
             </SheetDescription>
           </SheetHeader>
           <SheetBody>
@@ -319,7 +351,7 @@ const DateRangeControls = ({
   const utc = timezone === Timezone.UTC;
   const preset = AUDIT_LOG_RANGE_PRESETS.some((item) => item.value === range);
   let pickerValue: DateRange | undefined;
-  if (!preset) pickerValue = utc ? shiftRange(custom, 1) : custom;
+  if (!preset) pickerValue = utc ? convertRange(custom, utcToWallClock) : custom;
   return (
     <>
       <ToggleGroup
@@ -341,13 +373,13 @@ const DateRangeControls = ({
         commit="apply"
         align="end"
         placeholder="Custom"
-        disabled={{ after: utc ? shiftToUtc(new Date(), 1) : new Date() }}
+        disabled={{ after: utc ? utcToWallClock(new Date()) : new Date() }}
         value={pickerValue}
         withTime
         formatRange={({ from, to }) => `${formatMoment(from)} to ${formatMoment(to)}`}
         onValueChange={(next) => {
           if (!next?.from || !next.to) return;
-          onCustomChange((utc ? shiftRange(next, -1) : next) ?? next);
+          onCustomChange((utc ? convertRange(next, wallClockToUtc) : next) ?? next);
         }}
       />
       <ToggleGroup
