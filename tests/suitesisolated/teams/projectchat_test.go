@@ -12,7 +12,6 @@ import (
 	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/infra/fakenet"
-	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/stretchr/testify/require"
 )
@@ -32,14 +31,20 @@ type teamsSettings struct {
 	SecretRequestChannels              *teamsChannels `json:"secretRequestChannels,omitempty"`
 }
 
-func projectTeamsPath(proj *fixture.Project) string {
-	return "/api/v1/projects/" + proj.ID + "/workflow-integration"
-}
-
-func saveTeamsSettings(t *testing.T, tn *harness.Tenant, proj *fixture.Project, in teamsSettings) fixture.RawResponse {
+func saveTeamsSettings(t *testing.T, tn *harness.Tenant, proj *fixture.Project, in teamsSettings) *api.UpdateProjectWorkflowIntegrationResponse {
 	t.Helper()
 	in.Integration = "microsoft-teams"
-	return fixture.RawCall(t, tn.Admin.API, http.MethodPut, projectTeamsPath(proj), in)
+	res, err := tn.Admin.API.UpdateProjectWorkflowIntegrationWithBodyWithResponse(t.Context(), proj.ID, "application/json", jsonBody(t, in))
+	require.NoError(t, err)
+	return res
+}
+
+func readTeamsSettings(t *testing.T, tn *harness.Tenant, proj *fixture.Project) *api.GetProjectWorkflowIntegrationConfigResponse {
+	t.Helper()
+	res, err := tn.Admin.API.GetProjectWorkflowIntegrationConfigWithResponse(t.Context(), proj.ID,
+		api.GetProjectWorkflowIntegrationConfigParamsIntegrationMicrosoftTeams)
+	require.NoError(t, err)
+	return res
 }
 
 // installedTeams is a Teams integration in the tenant that is installed in a Microsoft tenant
@@ -79,9 +84,9 @@ func TestProjectTeamsSettings(t *testing.T) {
 		saved := saveTeamsSettings(t, tn, proj, want)
 
 		// Assert
-		require.Equal(t, http.StatusOK, saved.Status, apierr.Body(saved.Body))
-		got := fixture.RawCall(t, tn.Admin.API, http.MethodGet, projectTeamsPath(proj)+"-config/microsoft-teams", nil)
-		require.Equal(t, http.StatusOK, got.Status, apierr.Body(got.Body))
+		requireStatus(t, http.StatusOK, saved.StatusCode(), saved.Body)
+		got := readTeamsSettings(t, tn, proj)
+		requireStatus(t, http.StatusOK, got.StatusCode(), got.Body)
 		var read teamsSettings
 		require.NoError(t, json.Unmarshal(got.Body, &read))
 		require.NotEmpty(t, read.ID)
@@ -108,10 +113,10 @@ func TestProjectTeamsSettings(t *testing.T) {
 		})
 
 		// Assert
-		require.Equal(t, http.StatusBadRequest, res.Status, apierr.Body(res.Body))
+		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
 		require.Contains(t, string(res.Body), "Microsoft Teams integration is not properly installed in your tenant.")
-		got := fixture.RawCall(t, tn.Admin.API, http.MethodGet, projectTeamsPath(proj)+"-config/microsoft-teams", nil)
-		require.Equal(t, http.StatusNotFound, got.Status, apierr.Body(got.Body))
+		got := readTeamsSettings(t, tn, proj)
+		requireStatus(t, http.StatusNotFound, got.StatusCode(), got.Body)
 	})
 }
 
@@ -140,7 +145,7 @@ func TestProjectTeamsNotification(t *testing.T) {
 			IsAccessRequestNotificationEnabled: true,
 			AccessRequestChannels:              &teamsChannels{TeamID: "team-eng", ChannelIDs: []string{channel}},
 		})
-		require.Equal(t, http.StatusOK, saved.Status, apierr.Body(saved.Body))
+		requireStatus(t, http.StatusOK, saved.StatusCode(), saved.Body)
 		admin := fixture.FakenetAdmin(t, tn)
 		fakenet.Track(t, admin, azure.BotConnector.Host(), teamsAppID)
 		bot := azure.OpenBot(t, admin, teamsAppID)

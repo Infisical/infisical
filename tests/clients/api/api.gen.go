@@ -18216,6 +18216,48 @@ const (
 	CreateUserFolderAccess200JSONResponseBodyFolderAccessPermissionRead       CreateUserFolderAccess200JSONResponseBodyFolderAccessPermission = "read"
 )
 
+// Defines values for UpdateProjectWorkflowIntegrationJSONBody0Integration.
+const (
+	UpdateProjectWorkflowIntegrationJSONBody0IntegrationSlack UpdateProjectWorkflowIntegrationJSONBody0Integration = "slack"
+)
+
+// Defines values for UpdateProjectWorkflowIntegrationJSONBody1Integration.
+const (
+	UpdateProjectWorkflowIntegrationJSONBody1IntegrationMicrosoftTeams UpdateProjectWorkflowIntegrationJSONBody1Integration = "microsoft-teams"
+)
+
+// Defines values for UpdateProjectWorkflowIntegration200JSONResponseBody0Integration.
+const (
+	UpdateProjectWorkflowIntegration200JSONResponseBody0IntegrationSlack UpdateProjectWorkflowIntegration200JSONResponseBody0Integration = "slack"
+)
+
+// Defines values for UpdateProjectWorkflowIntegration200JSONResponseBody1Integration.
+const (
+	UpdateProjectWorkflowIntegration200JSONResponseBody1IntegrationMicrosoftTeams UpdateProjectWorkflowIntegration200JSONResponseBody1Integration = "microsoft-teams"
+)
+
+// Defines values for GetProjectWorkflowIntegrationConfigParamsIntegration.
+const (
+	GetProjectWorkflowIntegrationConfigParamsIntegrationMicrosoftTeams GetProjectWorkflowIntegrationConfigParamsIntegration = "microsoft-teams"
+	GetProjectWorkflowIntegrationConfigParamsIntegrationSlack          GetProjectWorkflowIntegrationConfigParamsIntegration = "slack"
+)
+
+// Defines values for GetProjectWorkflowIntegrationConfig200JSONResponseBody0Integration.
+const (
+	GetProjectWorkflowIntegrationConfig200JSONResponseBody0IntegrationSlack GetProjectWorkflowIntegrationConfig200JSONResponseBody0Integration = "slack"
+)
+
+// Defines values for GetProjectWorkflowIntegrationConfig200JSONResponseBody1Integration.
+const (
+	GetProjectWorkflowIntegrationConfig200JSONResponseBody1IntegrationMicrosoftTeams GetProjectWorkflowIntegrationConfig200JSONResponseBody1Integration = "microsoft-teams"
+)
+
+// Defines values for DeleteProjectWorkflowIntegrationParamsIntegration.
+const (
+	DeleteProjectWorkflowIntegrationParamsIntegrationMicrosoftTeams DeleteProjectWorkflowIntegrationParamsIntegration = "microsoft-teams"
+	DeleteProjectWorkflowIntegrationParamsIntegrationSlack          DeleteProjectWorkflowIntegrationParamsIntegration = "slack"
+)
+
 // Defines values for CreateSecretReminderJSONBodyChannelsChannelType.
 const (
 	CreateSecretReminderJSONBodyChannelsChannelTypeEmail     CreateSecretReminderJSONBodyChannelsChannelType = "email"
@@ -58862,6 +58904,127 @@ type CreateUserFolderAccessJSONBody_Type struct {
 // CreateUserFolderAccess200JSONResponseBodyFolderAccessPermission defines parameters for CreateUserFolderAccess.
 type CreateUserFolderAccess200JSONResponseBodyFolderAccessPermission string
 
+// UpdateProjectWorkflowIntegrationJSONBody defines parameters for UpdateProjectWorkflowIntegration.
+type UpdateProjectWorkflowIntegrationJSONBody struct {
+	union json.RawMessage
+}
+
+// UpdateProjectWorkflowIntegrationJSONBody0 defines parameters for UpdateProjectWorkflowIntegration.
+type UpdateProjectWorkflowIntegrationJSONBody0 struct {
+	AccessRequestChannels                *string                                              `json:"accessRequestChannels,omitempty"`
+	Integration                          UpdateProjectWorkflowIntegrationJSONBody0Integration `json:"integration"`
+	IntegrationId                        string                                               `json:"integrationId"`
+	IsAccessRequestNotificationEnabled   bool                                                 `json:"isAccessRequestNotificationEnabled"`
+	IsSecretRequestNotificationEnabled   bool                                                 `json:"isSecretRequestNotificationEnabled"`
+	IsSecretSyncErrorNotificationEnabled bool                                                 `json:"isSecretSyncErrorNotificationEnabled"`
+	SecretRequestChannels                *string                                              `json:"secretRequestChannels,omitempty"`
+	SecretSyncErrorChannels              *string                                              `json:"secretSyncErrorChannels,omitempty"`
+}
+
+// UpdateProjectWorkflowIntegrationJSONBody0Integration defines parameters for UpdateProjectWorkflowIntegration.
+type UpdateProjectWorkflowIntegrationJSONBody0Integration string
+
+// UpdateProjectWorkflowIntegrationJSONBody1 defines parameters for UpdateProjectWorkflowIntegration.
+type UpdateProjectWorkflowIntegrationJSONBody1 struct {
+	AccessRequestChannels *struct {
+		ChannelIds []string `json:"channelIds"`
+		TeamId     string   `json:"teamId"`
+	} `json:"accessRequestChannels,omitempty"`
+	Integration                        UpdateProjectWorkflowIntegrationJSONBody1Integration `json:"integration"`
+	IntegrationId                      string                                               `json:"integrationId"`
+	IsAccessRequestNotificationEnabled bool                                                 `json:"isAccessRequestNotificationEnabled"`
+	IsSecretRequestNotificationEnabled bool                                                 `json:"isSecretRequestNotificationEnabled"`
+	SecretRequestChannels              *struct {
+		ChannelIds []string `json:"channelIds"`
+		TeamId     string   `json:"teamId"`
+	} `json:"secretRequestChannels,omitempty"`
+}
+
+// UpdateProjectWorkflowIntegrationJSONBody1Integration defines parameters for UpdateProjectWorkflowIntegration.
+type UpdateProjectWorkflowIntegrationJSONBody1Integration string
+
+// UpdateProjectWorkflowIntegration200JSONResponseBody0 defines parameters for UpdateProjectWorkflowIntegration.
+type UpdateProjectWorkflowIntegration200JSONResponseBody0 struct {
+	AccessRequestChannels                *string                                                         `json:"accessRequestChannels,omitempty"`
+	Id                                   openapi_types.UUID                                              `json:"id"`
+	Integration                          UpdateProjectWorkflowIntegration200JSONResponseBody0Integration `json:"integration"`
+	IntegrationId                        string                                                          `json:"integrationId"`
+	IsAccessRequestNotificationEnabled   *bool                                                           `json:"isAccessRequestNotificationEnabled,omitempty"`
+	IsSecretRequestNotificationEnabled   *bool                                                           `json:"isSecretRequestNotificationEnabled,omitempty"`
+	IsSecretSyncErrorNotificationEnabled *bool                                                           `json:"isSecretSyncErrorNotificationEnabled,omitempty"`
+	SecretRequestChannels                *string                                                         `json:"secretRequestChannels,omitempty"`
+	SecretSyncErrorChannels              *string                                                         `json:"secretSyncErrorChannels,omitempty"`
+}
+
+// UpdateProjectWorkflowIntegration200JSONResponseBody0Integration defines parameters for UpdateProjectWorkflowIntegration.
+type UpdateProjectWorkflowIntegration200JSONResponseBody0Integration string
+
+// UpdateProjectWorkflowIntegration200JSONResponseBody1 defines parameters for UpdateProjectWorkflowIntegration.
+type UpdateProjectWorkflowIntegration200JSONResponseBody1 struct {
+	AccessRequestChannels *struct {
+		ChannelIds []string `json:"channelIds"`
+		TeamId     string   `json:"teamId"`
+	} `json:"accessRequestChannels,omitempty"`
+	Id                                 openapi_types.UUID                                              `json:"id"`
+	Integration                        UpdateProjectWorkflowIntegration200JSONResponseBody1Integration `json:"integration"`
+	IntegrationId                      string                                                          `json:"integrationId"`
+	IsAccessRequestNotificationEnabled *bool                                                           `json:"isAccessRequestNotificationEnabled,omitempty"`
+	IsSecretRequestNotificationEnabled *bool                                                           `json:"isSecretRequestNotificationEnabled,omitempty"`
+	SecretRequestChannels              *struct {
+		ChannelIds []string `json:"channelIds"`
+		TeamId     string   `json:"teamId"`
+	} `json:"secretRequestChannels,omitempty"`
+}
+
+// UpdateProjectWorkflowIntegration200JSONResponseBody1Integration defines parameters for UpdateProjectWorkflowIntegration.
+type UpdateProjectWorkflowIntegration200JSONResponseBody1Integration string
+
+// UpdateProjectWorkflowIntegration200JSONResponseBody defines parameters for UpdateProjectWorkflowIntegration.
+type UpdateProjectWorkflowIntegration200JSONResponseBody struct {
+	union json.RawMessage
+}
+
+// GetProjectWorkflowIntegrationConfigParamsIntegration defines parameters for GetProjectWorkflowIntegrationConfig.
+type GetProjectWorkflowIntegrationConfigParamsIntegration string
+
+// GetProjectWorkflowIntegrationConfig200JSONResponseBody0 defines parameters for GetProjectWorkflowIntegrationConfig.
+type GetProjectWorkflowIntegrationConfig200JSONResponseBody0 struct {
+	AccessRequestChannels                *string                                                            `json:"accessRequestChannels,omitempty"`
+	Id                                   openapi_types.UUID                                                 `json:"id"`
+	Integration                          GetProjectWorkflowIntegrationConfig200JSONResponseBody0Integration `json:"integration"`
+	IntegrationId                        string                                                             `json:"integrationId"`
+	IsAccessRequestNotificationEnabled   *bool                                                              `json:"isAccessRequestNotificationEnabled,omitempty"`
+	IsSecretRequestNotificationEnabled   *bool                                                              `json:"isSecretRequestNotificationEnabled,omitempty"`
+	IsSecretSyncErrorNotificationEnabled *bool                                                              `json:"isSecretSyncErrorNotificationEnabled,omitempty"`
+	SecretRequestChannels                *string                                                            `json:"secretRequestChannels,omitempty"`
+	SecretSyncErrorChannels              *string                                                            `json:"secretSyncErrorChannels,omitempty"`
+}
+
+// GetProjectWorkflowIntegrationConfig200JSONResponseBody0Integration defines parameters for GetProjectWorkflowIntegrationConfig.
+type GetProjectWorkflowIntegrationConfig200JSONResponseBody0Integration string
+
+// GetProjectWorkflowIntegrationConfig200JSONResponseBody1 defines parameters for GetProjectWorkflowIntegrationConfig.
+type GetProjectWorkflowIntegrationConfig200JSONResponseBody1 struct {
+	AccessRequestChannels              interface{}                                                        `json:"accessRequestChannels,omitempty"`
+	Id                                 openapi_types.UUID                                                 `json:"id"`
+	Integration                        GetProjectWorkflowIntegrationConfig200JSONResponseBody1Integration `json:"integration"`
+	IntegrationId                      string                                                             `json:"integrationId"`
+	IsAccessRequestNotificationEnabled *bool                                                              `json:"isAccessRequestNotificationEnabled,omitempty"`
+	IsSecretRequestNotificationEnabled *bool                                                              `json:"isSecretRequestNotificationEnabled,omitempty"`
+	SecretRequestChannels              interface{}                                                        `json:"secretRequestChannels,omitempty"`
+}
+
+// GetProjectWorkflowIntegrationConfig200JSONResponseBody1Integration defines parameters for GetProjectWorkflowIntegrationConfig.
+type GetProjectWorkflowIntegrationConfig200JSONResponseBody1Integration string
+
+// GetProjectWorkflowIntegrationConfig200JSONResponseBody defines parameters for GetProjectWorkflowIntegrationConfig.
+type GetProjectWorkflowIntegrationConfig200JSONResponseBody struct {
+	union json.RawMessage
+}
+
+// DeleteProjectWorkflowIntegrationParamsIntegration defines parameters for DeleteProjectWorkflowIntegration.
+type DeleteProjectWorkflowIntegrationParamsIntegration string
+
 // RegisterInstanceRelayJSONBody defines parameters for RegisterInstanceRelay.
 type RegisterInstanceRelayJSONBody struct {
 	Host string `json:"host"`
@@ -62226,10 +62389,40 @@ type TestWebhook200JSONResponseBodyWebhookEventsFilterEventName string
 // ListMicrosoftTeamsIntegrations200JSONResponseBodyStatus defines parameters for ListMicrosoftTeamsIntegrations.
 type ListMicrosoftTeamsIntegrations200JSONResponseBodyStatus string
 
+// CompleteMicrosoftTeamsIntegrationJSONBody defines parameters for CompleteMicrosoftTeamsIntegration.
+type CompleteMicrosoftTeamsIntegrationJSONBody struct {
+	Code        string             `json:"code"`
+	Description *string            `json:"description,omitempty"`
+	RedirectUri string             `json:"redirectUri"`
+	Slug        string             `json:"slug"`
+	TenantId    openapi_types.UUID `json:"tenantId"`
+}
+
 // GetSlackInstallUrlParams defines parameters for GetSlackInstallUrl.
 type GetSlackInstallUrlParams struct {
 	Slug        string  `form:"slug" json:"slug"`
 	Description *string `form:"description,omitempty" json:"description,omitempty"`
+}
+
+// HandleSlackOAuthCallbackParams defines parameters for HandleSlackOAuthCallback.
+type HandleSlackOAuthCallbackParams struct {
+	Code  *string `form:"code,omitempty" json:"code,omitempty"`
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+	Error *string `form:"error,omitempty" json:"error,omitempty"`
+}
+
+// GetSlackReinstallUrlParams defines parameters for GetSlackReinstallUrl.
+type GetSlackReinstallUrlParams struct {
+	Id openapi_types.UUID `form:"id" json:"id"`
+
+	// ReturnTo A path in this organization to open after Slack redirects back. Other values are ignored.
+	ReturnTo *string `form:"returnTo,omitempty" json:"returnTo,omitempty"`
+}
+
+// UpdateSlackIntegrationJSONBody defines parameters for UpdateSlackIntegration.
+type UpdateSlackIntegrationJSONBody struct {
+	Description *string `json:"description,omitempty"`
+	Slug        *string `json:"slug,omitempty"`
 }
 
 // VerifyMfaJSONBody defines parameters for VerifyMfa.
@@ -66097,6 +66290,9 @@ type UpdateUserFolderAccessJSONRequestBody UpdateUserFolderAccessJSONBody
 // CreateUserFolderAccessJSONRequestBody defines body for CreateUserFolderAccess for application/json ContentType.
 type CreateUserFolderAccessJSONRequestBody CreateUserFolderAccessJSONBody
 
+// UpdateProjectWorkflowIntegrationJSONRequestBody defines body for UpdateProjectWorkflowIntegration for application/json ContentType.
+type UpdateProjectWorkflowIntegrationJSONRequestBody UpdateProjectWorkflowIntegrationJSONBody
+
 // RegisterInstanceRelayJSONRequestBody defines body for RegisterInstanceRelay for application/json ContentType.
 type RegisterInstanceRelayJSONRequestBody RegisterInstanceRelayJSONBody
 
@@ -66249,6 +66445,12 @@ type CreateWebhookJSONRequestBody CreateWebhookJSONBody
 
 // UpdateWebhookJSONRequestBody defines body for UpdateWebhook for application/json ContentType.
 type UpdateWebhookJSONRequestBody UpdateWebhookJSONBody
+
+// CompleteMicrosoftTeamsIntegrationJSONRequestBody defines body for CompleteMicrosoftTeamsIntegration for application/json ContentType.
+type CompleteMicrosoftTeamsIntegrationJSONRequestBody CompleteMicrosoftTeamsIntegrationJSONBody
+
+// UpdateSlackIntegrationJSONRequestBody defines body for UpdateSlackIntegration for application/json ContentType.
+type UpdateSlackIntegrationJSONRequestBody UpdateSlackIntegrationJSONBody
 
 // VerifyMfaJSONRequestBody defines body for VerifyMfa for application/json ContentType.
 type VerifyMfaJSONRequestBody VerifyMfaJSONBody
@@ -99223,6 +99425,192 @@ func (t CreateUserFolderAccessJSONBody_Type) MarshalJSON() ([]byte, error) {
 }
 
 func (t *CreateUserFolderAccessJSONBody_Type) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateProjectWorkflowIntegrationJSONBody0 returns the union data inside the UpdateProjectWorkflowIntegrationJSONBody as a UpdateProjectWorkflowIntegrationJSONBody0
+func (t UpdateProjectWorkflowIntegrationJSONBody) AsUpdateProjectWorkflowIntegrationJSONBody0() (UpdateProjectWorkflowIntegrationJSONBody0, error) {
+	var body UpdateProjectWorkflowIntegrationJSONBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectWorkflowIntegrationJSONBody0 overwrites any union data inside the UpdateProjectWorkflowIntegrationJSONBody as the provided UpdateProjectWorkflowIntegrationJSONBody0
+func (t *UpdateProjectWorkflowIntegrationJSONBody) FromUpdateProjectWorkflowIntegrationJSONBody0(v UpdateProjectWorkflowIntegrationJSONBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectWorkflowIntegrationJSONBody0 performs a merge with any union data inside the UpdateProjectWorkflowIntegrationJSONBody, using the provided UpdateProjectWorkflowIntegrationJSONBody0
+func (t *UpdateProjectWorkflowIntegrationJSONBody) MergeUpdateProjectWorkflowIntegrationJSONBody0(v UpdateProjectWorkflowIntegrationJSONBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateProjectWorkflowIntegrationJSONBody1 returns the union data inside the UpdateProjectWorkflowIntegrationJSONBody as a UpdateProjectWorkflowIntegrationJSONBody1
+func (t UpdateProjectWorkflowIntegrationJSONBody) AsUpdateProjectWorkflowIntegrationJSONBody1() (UpdateProjectWorkflowIntegrationJSONBody1, error) {
+	var body UpdateProjectWorkflowIntegrationJSONBody1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectWorkflowIntegrationJSONBody1 overwrites any union data inside the UpdateProjectWorkflowIntegrationJSONBody as the provided UpdateProjectWorkflowIntegrationJSONBody1
+func (t *UpdateProjectWorkflowIntegrationJSONBody) FromUpdateProjectWorkflowIntegrationJSONBody1(v UpdateProjectWorkflowIntegrationJSONBody1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectWorkflowIntegrationJSONBody1 performs a merge with any union data inside the UpdateProjectWorkflowIntegrationJSONBody, using the provided UpdateProjectWorkflowIntegrationJSONBody1
+func (t *UpdateProjectWorkflowIntegrationJSONBody) MergeUpdateProjectWorkflowIntegrationJSONBody1(v UpdateProjectWorkflowIntegrationJSONBody1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateProjectWorkflowIntegrationJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateProjectWorkflowIntegrationJSONBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateProjectWorkflowIntegration200JSONResponseBody0 returns the union data inside the UpdateProjectWorkflowIntegration200JSONResponseBody as a UpdateProjectWorkflowIntegration200JSONResponseBody0
+func (t UpdateProjectWorkflowIntegration200JSONResponseBody) AsUpdateProjectWorkflowIntegration200JSONResponseBody0() (UpdateProjectWorkflowIntegration200JSONResponseBody0, error) {
+	var body UpdateProjectWorkflowIntegration200JSONResponseBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectWorkflowIntegration200JSONResponseBody0 overwrites any union data inside the UpdateProjectWorkflowIntegration200JSONResponseBody as the provided UpdateProjectWorkflowIntegration200JSONResponseBody0
+func (t *UpdateProjectWorkflowIntegration200JSONResponseBody) FromUpdateProjectWorkflowIntegration200JSONResponseBody0(v UpdateProjectWorkflowIntegration200JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectWorkflowIntegration200JSONResponseBody0 performs a merge with any union data inside the UpdateProjectWorkflowIntegration200JSONResponseBody, using the provided UpdateProjectWorkflowIntegration200JSONResponseBody0
+func (t *UpdateProjectWorkflowIntegration200JSONResponseBody) MergeUpdateProjectWorkflowIntegration200JSONResponseBody0(v UpdateProjectWorkflowIntegration200JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateProjectWorkflowIntegration200JSONResponseBody1 returns the union data inside the UpdateProjectWorkflowIntegration200JSONResponseBody as a UpdateProjectWorkflowIntegration200JSONResponseBody1
+func (t UpdateProjectWorkflowIntegration200JSONResponseBody) AsUpdateProjectWorkflowIntegration200JSONResponseBody1() (UpdateProjectWorkflowIntegration200JSONResponseBody1, error) {
+	var body UpdateProjectWorkflowIntegration200JSONResponseBody1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectWorkflowIntegration200JSONResponseBody1 overwrites any union data inside the UpdateProjectWorkflowIntegration200JSONResponseBody as the provided UpdateProjectWorkflowIntegration200JSONResponseBody1
+func (t *UpdateProjectWorkflowIntegration200JSONResponseBody) FromUpdateProjectWorkflowIntegration200JSONResponseBody1(v UpdateProjectWorkflowIntegration200JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectWorkflowIntegration200JSONResponseBody1 performs a merge with any union data inside the UpdateProjectWorkflowIntegration200JSONResponseBody, using the provided UpdateProjectWorkflowIntegration200JSONResponseBody1
+func (t *UpdateProjectWorkflowIntegration200JSONResponseBody) MergeUpdateProjectWorkflowIntegration200JSONResponseBody1(v UpdateProjectWorkflowIntegration200JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateProjectWorkflowIntegration200JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateProjectWorkflowIntegration200JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetProjectWorkflowIntegrationConfig200JSONResponseBody0 returns the union data inside the GetProjectWorkflowIntegrationConfig200JSONResponseBody as a GetProjectWorkflowIntegrationConfig200JSONResponseBody0
+func (t GetProjectWorkflowIntegrationConfig200JSONResponseBody) AsGetProjectWorkflowIntegrationConfig200JSONResponseBody0() (GetProjectWorkflowIntegrationConfig200JSONResponseBody0, error) {
+	var body GetProjectWorkflowIntegrationConfig200JSONResponseBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectWorkflowIntegrationConfig200JSONResponseBody0 overwrites any union data inside the GetProjectWorkflowIntegrationConfig200JSONResponseBody as the provided GetProjectWorkflowIntegrationConfig200JSONResponseBody0
+func (t *GetProjectWorkflowIntegrationConfig200JSONResponseBody) FromGetProjectWorkflowIntegrationConfig200JSONResponseBody0(v GetProjectWorkflowIntegrationConfig200JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectWorkflowIntegrationConfig200JSONResponseBody0 performs a merge with any union data inside the GetProjectWorkflowIntegrationConfig200JSONResponseBody, using the provided GetProjectWorkflowIntegrationConfig200JSONResponseBody0
+func (t *GetProjectWorkflowIntegrationConfig200JSONResponseBody) MergeGetProjectWorkflowIntegrationConfig200JSONResponseBody0(v GetProjectWorkflowIntegrationConfig200JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetProjectWorkflowIntegrationConfig200JSONResponseBody1 returns the union data inside the GetProjectWorkflowIntegrationConfig200JSONResponseBody as a GetProjectWorkflowIntegrationConfig200JSONResponseBody1
+func (t GetProjectWorkflowIntegrationConfig200JSONResponseBody) AsGetProjectWorkflowIntegrationConfig200JSONResponseBody1() (GetProjectWorkflowIntegrationConfig200JSONResponseBody1, error) {
+	var body GetProjectWorkflowIntegrationConfig200JSONResponseBody1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectWorkflowIntegrationConfig200JSONResponseBody1 overwrites any union data inside the GetProjectWorkflowIntegrationConfig200JSONResponseBody as the provided GetProjectWorkflowIntegrationConfig200JSONResponseBody1
+func (t *GetProjectWorkflowIntegrationConfig200JSONResponseBody) FromGetProjectWorkflowIntegrationConfig200JSONResponseBody1(v GetProjectWorkflowIntegrationConfig200JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectWorkflowIntegrationConfig200JSONResponseBody1 performs a merge with any union data inside the GetProjectWorkflowIntegrationConfig200JSONResponseBody, using the provided GetProjectWorkflowIntegrationConfig200JSONResponseBody1
+func (t *GetProjectWorkflowIntegrationConfig200JSONResponseBody) MergeGetProjectWorkflowIntegrationConfig200JSONResponseBody1(v GetProjectWorkflowIntegrationConfig200JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetProjectWorkflowIntegrationConfig200JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetProjectWorkflowIntegrationConfig200JSONResponseBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -136103,6 +136491,61 @@ func (c *ClientWithResponses) CreateUserFolderAccessWithBodyWithResponse(ctx con
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// UpdateProjectWorkflowIntegrationResponse is the answer to UpdateProjectWorkflowIntegration.
+type UpdateProjectWorkflowIntegrationResponse struct {
+	Response
+	JSON200 *UpdateProjectWorkflowIntegration200JSONResponseBody
+}
+
+// UpdateProjectWorkflowIntegrationWithResponse calls PUT /api/v1/projects/{projectId}/workflow-integration with a typed body.
+func (c *ClientWithResponses) UpdateProjectWorkflowIntegrationWithResponse(ctx context.Context, projectId string, body UpdateProjectWorkflowIntegrationJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectWorkflowIntegrationResponse, error) {
+	return c.UpdateProjectWorkflowIntegrationWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateProjectWorkflowIntegrationWithBodyWithResponse calls PUT /api/v1/projects/{projectId}/workflow-integration.
+func (c *ClientWithResponses) UpdateProjectWorkflowIntegrationWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProjectWorkflowIntegrationResponse, error) {
+	req := c.newRequest(http.MethodPut, "/api/v1/projects/{projectId}/workflow-integration")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(UpdateProjectWorkflowIntegrationResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetProjectWorkflowIntegrationConfigResponse is the answer to GetProjectWorkflowIntegrationConfig.
+type GetProjectWorkflowIntegrationConfigResponse struct {
+	Response
+	JSON200 *GetProjectWorkflowIntegrationConfig200JSONResponseBody
+}
+
+// GetProjectWorkflowIntegrationConfigWithResponse calls GET /api/v1/projects/{projectId}/workflow-integration-config/{integration}.
+func (c *ClientWithResponses) GetProjectWorkflowIntegrationConfigWithResponse(ctx context.Context, projectId string, integration GetProjectWorkflowIntegrationConfigParamsIntegration, reqEditors ...RequestEditorFn) (*GetProjectWorkflowIntegrationConfigResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/projects/{projectId}/workflow-integration-config/{integration}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("integration", integration)
+	res := new(GetProjectWorkflowIntegrationConfigResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteProjectWorkflowIntegrationResponse is the answer to DeleteProjectWorkflowIntegration.
+type DeleteProjectWorkflowIntegrationResponse struct {
+	Response
+	JSON200 *struct {
+		IntegrationConfig struct {
+			Id string `json:"id"`
+		} `json:"integrationConfig"`
+	}
+}
+
+// DeleteProjectWorkflowIntegrationWithResponse calls DELETE /api/v1/projects/{projectId}/workflow-integration/{integration}/{integrationId}.
+func (c *ClientWithResponses) DeleteProjectWorkflowIntegrationWithResponse(ctx context.Context, projectId string, integration DeleteProjectWorkflowIntegrationParamsIntegration, integrationId string, reqEditors ...RequestEditorFn) (*DeleteProjectWorkflowIntegrationResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/projects/{projectId}/workflow-integration/{integration}/{integrationId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("integration", integration)
+	req.pathParam("integrationId", integrationId)
+	res := new(DeleteProjectWorkflowIntegrationResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // GetRelaysResponse is the answer to GetRelays.
 type GetRelaysResponse struct {
 	Response
@@ -141806,6 +142249,24 @@ func (c *ClientWithResponses) ListMicrosoftTeamsIntegrationsWithResponse(ctx con
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// CompleteMicrosoftTeamsIntegrationResponse is the answer to CompleteMicrosoftTeamsIntegration.
+type CompleteMicrosoftTeamsIntegrationResponse struct {
+	Response
+}
+
+// CompleteMicrosoftTeamsIntegrationWithResponse calls POST /api/v1/workflow-integrations/microsoft-teams with a typed body.
+func (c *ClientWithResponses) CompleteMicrosoftTeamsIntegrationWithResponse(ctx context.Context, body CompleteMicrosoftTeamsIntegrationJSONRequestBody, reqEditors ...RequestEditorFn) (*CompleteMicrosoftTeamsIntegrationResponse, error) {
+	return c.CompleteMicrosoftTeamsIntegrationWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CompleteMicrosoftTeamsIntegrationWithBodyWithResponse calls POST /api/v1/workflow-integrations/microsoft-teams.
+func (c *ClientWithResponses) CompleteMicrosoftTeamsIntegrationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CompleteMicrosoftTeamsIntegrationResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/workflow-integrations/microsoft-teams")
+	req.setBody(contentType, body)
+	res := new(CompleteMicrosoftTeamsIntegrationResponse)
+	return send(ctx, req, reqEditors, res)
+}
+
 // GetMicrosoftTeamsClientIdResponse is the answer to GetMicrosoftTeamsClientId.
 type GetMicrosoftTeamsClientIdResponse struct {
 	Response
@@ -141818,6 +142279,59 @@ type GetMicrosoftTeamsClientIdResponse struct {
 func (c *ClientWithResponses) GetMicrosoftTeamsClientIdWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMicrosoftTeamsClientIdResponse, error) {
 	req := c.newRequest(http.MethodGet, "/api/v1/workflow-integrations/microsoft-teams/client-id")
 	res := new(GetMicrosoftTeamsClientIdResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CheckMicrosoftTeamsInstallationStatusResponse is the answer to CheckMicrosoftTeamsInstallationStatus.
+type CheckMicrosoftTeamsInstallationStatusResponse struct {
+	Response
+}
+
+// CheckMicrosoftTeamsInstallationStatusWithResponse calls POST /api/v1/workflow-integrations/microsoft-teams/{id}/installation-status.
+func (c *ClientWithResponses) CheckMicrosoftTeamsInstallationStatusWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*CheckMicrosoftTeamsInstallationStatusResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/workflow-integrations/microsoft-teams/{id}/installation-status")
+	req.pathParam("id", id)
+	res := new(CheckMicrosoftTeamsInstallationStatusResponse)
+	return send(ctx, req, reqEditors, res)
+}
+
+// ListMicrosoftTeamsIntegrationTeamsResponse is the answer to ListMicrosoftTeamsIntegrationTeams.
+type ListMicrosoftTeamsIntegrationTeamsResponse struct {
+	Response
+	JSON200 *[]struct {
+		Channels []struct {
+			ChannelId   string `json:"channelId"`
+			ChannelName string `json:"channelName"`
+		} `json:"channels"`
+		TeamId   string `json:"teamId"`
+		TeamName string `json:"teamName"`
+	}
+}
+
+// ListMicrosoftTeamsIntegrationTeamsWithResponse calls GET /api/v1/workflow-integrations/microsoft-teams/{workflowIntegrationId}/teams.
+func (c *ClientWithResponses) ListMicrosoftTeamsIntegrationTeamsWithResponse(ctx context.Context, workflowIntegrationId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListMicrosoftTeamsIntegrationTeamsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/workflow-integrations/microsoft-teams/{workflowIntegrationId}/teams")
+	req.pathParam("workflowIntegrationId", workflowIntegrationId)
+	res := new(ListMicrosoftTeamsIntegrationTeamsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListSlackIntegrationsResponse is the answer to ListSlackIntegrations.
+type ListSlackIntegrationsResponse struct {
+	Response
+	JSON200 *[]struct {
+		Description *string            `json:"description,omitempty"`
+		Id          openapi_types.UUID `json:"id"`
+		Integration string             `json:"integration"`
+		Slug        string             `json:"slug"`
+		TeamName    string             `json:"teamName"`
+	}
+}
+
+// ListSlackIntegrationsWithResponse calls GET /api/v1/workflow-integrations/slack.
+func (c *ClientWithResponses) ListSlackIntegrationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSlackIntegrationsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/workflow-integrations/slack")
+	res := new(ListSlackIntegrationsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -141835,6 +142349,140 @@ func (c *ClientWithResponses) GetSlackInstallUrlWithResponse(ctx context.Context
 		req.queryParam("description", params.Description)
 	}
 	res := new(GetSlackInstallUrlResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// HandleSlackOAuthCallbackResponse is the answer to HandleSlackOAuthCallback.
+type HandleSlackOAuthCallbackResponse struct {
+	Response
+}
+
+// HandleSlackOAuthCallbackWithResponse calls GET /api/v1/workflow-integrations/slack/oauth_redirect.
+func (c *ClientWithResponses) HandleSlackOAuthCallbackWithResponse(ctx context.Context, params *HandleSlackOAuthCallbackParams, reqEditors ...RequestEditorFn) (*HandleSlackOAuthCallbackResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/workflow-integrations/slack/oauth_redirect")
+	if params != nil {
+		req.queryParam("code", params.Code)
+		req.queryParam("state", params.State)
+		req.queryParam("error", params.Error)
+	}
+	res := new(HandleSlackOAuthCallbackResponse)
+	return send(ctx, req, reqEditors, res)
+}
+
+// GetSlackReinstallUrlResponse is the answer to GetSlackReinstallUrl.
+type GetSlackReinstallUrlResponse struct {
+	Response
+	JSON200 *string
+}
+
+// GetSlackReinstallUrlWithResponse calls GET /api/v1/workflow-integrations/slack/reinstall.
+func (c *ClientWithResponses) GetSlackReinstallUrlWithResponse(ctx context.Context, params *GetSlackReinstallUrlParams, reqEditors ...RequestEditorFn) (*GetSlackReinstallUrlResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/workflow-integrations/slack/reinstall")
+	if params != nil {
+		req.queryParam("id", params.Id)
+		req.queryParam("returnTo", params.ReturnTo)
+	}
+	res := new(GetSlackReinstallUrlResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteSlackIntegrationResponse is the answer to DeleteSlackIntegration.
+type DeleteSlackIntegrationResponse struct {
+	Response
+	JSON200 *struct {
+		Description *string            `json:"description,omitempty"`
+		Id          openapi_types.UUID `json:"id"`
+		Integration string             `json:"integration"`
+		Slug        string             `json:"slug"`
+		TeamName    string             `json:"teamName"`
+	}
+}
+
+// DeleteSlackIntegrationWithResponse calls DELETE /api/v1/workflow-integrations/slack/{id}.
+func (c *ClientWithResponses) DeleteSlackIntegrationWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteSlackIntegrationResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/workflow-integrations/slack/{id}")
+	req.pathParam("id", id)
+	res := new(DeleteSlackIntegrationResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetSlackIntegrationResponse is the answer to GetSlackIntegration.
+type GetSlackIntegrationResponse struct {
+	Response
+	JSON200 *struct {
+		Description *string            `json:"description,omitempty"`
+		Id          openapi_types.UUID `json:"id"`
+		Integration string             `json:"integration"`
+		Slug        string             `json:"slug"`
+		TeamName    string             `json:"teamName"`
+	}
+}
+
+// GetSlackIntegrationWithResponse calls GET /api/v1/workflow-integrations/slack/{id}.
+func (c *ClientWithResponses) GetSlackIntegrationWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetSlackIntegrationResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/workflow-integrations/slack/{id}")
+	req.pathParam("id", id)
+	res := new(GetSlackIntegrationResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateSlackIntegrationResponse is the answer to UpdateSlackIntegration.
+type UpdateSlackIntegrationResponse struct {
+	Response
+	JSON200 *struct {
+		Description *string            `json:"description,omitempty"`
+		Id          openapi_types.UUID `json:"id"`
+		Integration string             `json:"integration"`
+		Slug        string             `json:"slug"`
+		TeamName    string             `json:"teamName"`
+	}
+}
+
+// UpdateSlackIntegrationWithResponse calls PATCH /api/v1/workflow-integrations/slack/{id} with a typed body.
+func (c *ClientWithResponses) UpdateSlackIntegrationWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateSlackIntegrationJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSlackIntegrationResponse, error) {
+	return c.UpdateSlackIntegrationWithBodyWithResponse(ctx, id, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateSlackIntegrationWithBodyWithResponse calls PATCH /api/v1/workflow-integrations/slack/{id}.
+func (c *ClientWithResponses) UpdateSlackIntegrationWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSlackIntegrationResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/workflow-integrations/slack/{id}")
+	req.pathParam("id", id)
+	req.setBody(contentType, body)
+	res := new(UpdateSlackIntegrationResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetSlackIntegrationAlertCountResponse is the answer to GetSlackIntegrationAlertCount.
+type GetSlackIntegrationAlertCountResponse struct {
+	Response
+	JSON200 *struct {
+		AlertCount float32 `json:"alertCount"`
+	}
+}
+
+// GetSlackIntegrationAlertCountWithResponse calls GET /api/v1/workflow-integrations/slack/{id}/alert-count.
+func (c *ClientWithResponses) GetSlackIntegrationAlertCountWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetSlackIntegrationAlertCountResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/workflow-integrations/slack/{id}/alert-count")
+	req.pathParam("id", id)
+	res := new(GetSlackIntegrationAlertCountResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListSlackIntegrationChannelsResponse is the answer to ListSlackIntegrationChannels.
+type ListSlackIntegrationChannelsResponse struct {
+	Response
+	JSON200 *[]struct {
+		Id         string `json:"id"`
+		IsArchived bool   `json:"isArchived"`
+		Name       string `json:"name"`
+	}
+}
+
+// ListSlackIntegrationChannelsWithResponse calls GET /api/v1/workflow-integrations/slack/{id}/channels.
+func (c *ClientWithResponses) ListSlackIntegrationChannelsWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListSlackIntegrationChannelsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/workflow-integrations/slack/{id}/channels")
+	req.pathParam("id", id)
+	res := new(ListSlackIntegrationChannelsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
