@@ -33,6 +33,7 @@ import {
   fetchProjectSecrets,
   mergePersonalSecrets,
   useGetProjectSecrets,
+  useGetProjectSecretsBelow,
   useGetSecretAccessList,
   useGetSecretVersion,
   useGetSecretVersionValue
@@ -66,6 +67,7 @@ export const secretsFlowsLive: SecretsFlowsAdapter = {
   useDeleteReminder,
   useProjectFolders: useListProjectEnvironmentsFolders,
   useSecretsAt: useGetProjectSecrets,
+  useSecretsBelow: useGetProjectSecretsBelow,
   useFetchSecretsAt: () => (dto) =>
     fetchProjectSecrets(dto).then(({ secrets }) => mergePersonalSecrets(secrets)),
   useCreateSecretBatch: withMutationMeta(useCreateSecretBatch),
