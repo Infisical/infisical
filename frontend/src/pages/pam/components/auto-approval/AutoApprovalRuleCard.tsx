@@ -558,9 +558,9 @@ export const AutoApprovalRuleCard = ({
           })}
 
           {identityNamesFailingAssigneeCheck.length > 0 && (
-            <Alert variant="warning" className="py-1.5">
+            <Alert variant="warning">
               <ShieldAlert />
-              <AlertDescription className="text-xs">
+              <AlertDescription>
                 Machine identities have no email, so requests from{" "}
                 {formatNames(identityNamesFailingAssigneeCheck)} can never pass the assignee check
                 in this rule.
