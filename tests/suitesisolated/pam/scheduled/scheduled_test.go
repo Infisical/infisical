@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -112,6 +113,9 @@ func (e env) requireRunCountStays(t *testing.T, sourceID uuid.UUID, want int, wh
 		res, err := e.tn.Admin.API.ListPamDiscoveryRunsWithResponse(ctx, sourceID, nil)
 		if err != nil {
 			return struct{}{}, false, err
+		}
+		if res.StatusCode() != http.StatusOK {
+			return struct{}{}, false, fmt.Errorf("listing runs returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 		}
 		var body struct {
 			Runs []run `json:"runs"`

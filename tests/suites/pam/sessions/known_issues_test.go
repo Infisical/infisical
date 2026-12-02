@@ -79,6 +79,25 @@ func TestPamSession_KnownIssues(t *testing.T) {
 		require.Equal(t, "active", sessionStatus(t, tn, sessionID))
 	})
 
+	t.Run("should answer 404 when another organization's admin reads a chunk of a session's recording", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn, other := h.NewTenant(t), h.NewTenant(t)
+		gw := pam.NewConnectedGateway(t, tn)
+		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		rec := fetchCredentials(t, gw, sessionID)
+		uploaded := recordChunk(t, gw.API, sessionID, newChunk(t, 0), withUploadToken(rec.UploadToken))
+		requireStatus(t, http.StatusOK, uploaded.StatusCode(), uploaded.Body)
+
+		// Action
+		res, err := other.Admin.API.PamSessionChunkCiphertextWithResponse(t.Context(), sessionID, 0)
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+	})
+
 	t.Run("should answer 404 when another organization's admin reads a session's recording", func(t *testing.T) {
 		t.Parallel()
 

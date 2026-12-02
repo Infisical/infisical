@@ -88,6 +88,7 @@ func (t *Target) SetPassword(tt *testing.T, user, password string) {
 // Login reports why a user could not log in, or nil when it could.
 func (t *Target) Login(tt *testing.T, user, password string) error {
 	tt.Helper()
+	require.NotNilf(tt, t.login, "%s has no login check", t.AccountType)
 	_, err := t.h.Exec(tt.Context(), t.login(user, password)...)
 	return err
 }
@@ -315,7 +316,7 @@ var SSH = Kind{
 		return sh(fmt.Sprintf("adduser -D %s && echo '%s:%s' | chpasswd", u, u, p))
 	},
 	setPassword: func(u, p string) []string { return sh(fmt.Sprintf("echo '%s:%s' | chpasswd", u, p)) },
-	login:       func(string, string) []string { return []string{"false"} },
+	login:       nil,
 }
 
 const mssqlSA = "Root_pw123!"

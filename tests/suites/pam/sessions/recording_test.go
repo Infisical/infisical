@@ -15,7 +15,7 @@ func TestPamSessionRecording_StorageBackends(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
 
-	t.Run("should list the postgres and aws-s3 backends to a user and to a gateway", func(t *testing.T) {
+	t.Run("should list every recording backend, the same to a user as to a gateway", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -31,7 +31,7 @@ func TestPamSessionRecording_StorageBackends(t *testing.T) {
 		// Assert
 		requireStatus(t, http.StatusOK, asUser.StatusCode(), asUser.Body)
 		requireStatus(t, http.StatusOK, asGateway.StatusCode(), asGateway.Body)
-		require.ElementsMatch(t, []string{"postgres", "aws-s3"}, asUser.JSON200.Backends)
+		require.ElementsMatch(t, []string{"postgres", "aws-s3", "azure-blob"}, asUser.JSON200.Backends)
 		require.Equal(t, asUser.JSON200.Backends, asGateway.JSON200.Backends)
 	})
 }

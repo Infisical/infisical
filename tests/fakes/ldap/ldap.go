@@ -10,6 +10,7 @@ package ldap
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -46,7 +47,7 @@ func Domain(scope string) string { return scope + ".ldap.test" }
 
 // ScopeOf finds the scope a DN or a user principal name such as svc@<scope>.ldap.test belongs to.
 func ScopeOf(dn string) string {
-	if _, domain, ok := strings.Cut(strings.ToLower(dn), "@"); ok {
+	if _, domain, ok := strings.Cut(strings.ToLower(dn), "@"); ok && !strings.Contains(dn, "=") {
 		return strings.TrimSuffix(domain, ".ldap.test")
 	}
 	parts := strings.Split(strings.ToLower(strings.ReplaceAll(dn, " ", "")), ",")
@@ -80,14 +81,12 @@ type Entry struct {
 func (e Entry) Served() map[string][]string {
 	out := make(map[string][]string, len(e.Attributes)+len(e.Binary))
 	for k, vs := range e.Attributes {
-		out[k] = vs
+		out[k] = slices.Clone(vs)
 	}
 	for k, vs := range e.Binary {
 		for _, v := range vs {
-			raw, err := base64.StdEncoding.DecodeString(v)
-			if err == nil {
-				out[k] = append(out[k], string(raw))
-			}
+			raw, _ := base64.StdEncoding.DecodeString(v)
+			out[k] = append(out[k], string(raw))
 		}
 	}
 	return out
@@ -114,6 +113,15 @@ func (d *Directory) Seed(raw []byte) error {
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return err
+	}
+	for _, e := range in.Entries {
+		for attr, vs := range e.Binary {
+			for _, v := range vs {
+				if _, err := base64.StdEncoding.DecodeString(v); err != nil {
+					return fmt.Errorf("entry %s: binary attribute %s is not base64: %w", e.DN, attr, err)
+				}
+			}
+		}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()

@@ -328,6 +328,7 @@ func TestPamFolderMembership_User(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		requireRefused(t, http.StatusNotFound, "User is not a member of this folder", res)
+		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin}, userRoles(t, tn.Admin, folder))
 	})
 }
 

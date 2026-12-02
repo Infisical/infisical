@@ -11,7 +11,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const otherOrgProject = "This project does not belong to your selected organization."
+// The intended answer is 404 (pinned in TestPamSession_KnownIssues); today it is 403, so either counts as refused here.
+func requireCrossTenantRefusal(t *testing.T, status int, body []byte) {
+	t.Helper()
+	require.Containsf(t, []int{http.StatusForbidden, http.StatusNotFound}, status, "body: %s", apierr.Body(body))
+}
 
 // requireNoSessionData requires a refusal body to name nothing of the session it refused.
 func requireNoSessionData(t *testing.T, body []byte, acct pam.Account) {
@@ -39,8 +43,7 @@ func TestPamSession_CrossTenant(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
-		require.Equal(t, otherOrgProject, apierr.Message(res.Body))
+		requireCrossTenantRefusal(t, res.StatusCode(), res.Body)
 		requireNoSessionData(t, res.Body, acct)
 	})
 
@@ -61,8 +64,7 @@ func TestPamSession_CrossTenant(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
-		require.Equal(t, otherOrgProject, apierr.Message(res.Body))
+		requireCrossTenantRefusal(t, res.StatusCode(), res.Body)
 		requireNoSessionData(t, res.Body, acct)
 	})
 
@@ -84,8 +86,7 @@ func TestPamSession_CrossTenant(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
-		require.Equal(t, otherOrgProject, apierr.Message(res.Body))
+		requireCrossTenantRefusal(t, res.StatusCode(), res.Body)
 		require.NotContains(t, string(res.Body), ch.Sha256)
 		requireNoSessionData(t, res.Body, acct)
 	})
@@ -103,8 +104,7 @@ func TestPamSession_CrossTenant(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
-		require.Equal(t, otherOrgProject, apierr.Message(res.Body))
+		requireCrossTenantRefusal(t, res.StatusCode(), res.Body)
 		require.Equal(t, "active", sessionStatus(t, tn, sessionID))
 	})
 
