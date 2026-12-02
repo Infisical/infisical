@@ -81,7 +81,7 @@ export const ReviewPopover = ({
       });
       toast({ tone: "ok", title: "Change request merged" });
     } catch (error) {
-      failed("Approved, but the change request could not be merged", error);
+      failed("Approved, but the change request could not be merged", error, Infinity);
     } finally {
       setRunning(undefined);
     }

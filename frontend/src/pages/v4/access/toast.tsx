@@ -53,5 +53,5 @@ export const duplicateNameMessage = (error: unknown, name: string) => {
 export const warned = (title: string, description?: string) =>
   v4Toast.warning(title, { description });
 
-export const failed = (title: string, error?: unknown) =>
-  toast({ tone: "bad", title, description: errorMessage(error) });
+export const failed = (title: string, error?: unknown, duration?: number) =>
+  toast({ tone: "bad", title, description: errorMessage(error), duration });
