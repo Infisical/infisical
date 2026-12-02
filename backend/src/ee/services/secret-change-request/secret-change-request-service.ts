@@ -30,10 +30,6 @@ import {
 } from "@app/services/approval-policy/approval-request-fns";
 import { toAutoApprovalOutcome } from "@app/services/approval-policy/auto-approval/auto-approval-fns";
 import {
-  RequesterCheckValueType,
-  TRequesterCheckRequester
-} from "@app/services/approval-policy/auto-approval/auto-approval-requester-checks";
-import {
   TAutoApprovalInputValue,
   TStoredAutoApproval
 } from "@app/services/approval-policy/auto-approval/auto-approval-types";
@@ -370,10 +366,12 @@ export const secretChangeRequestServiceFactory = ({
       await secretChangeRequestDAL.insertApprovalSecretV2Tags(approvalSecretTags, tx);
     }
 
-    const storedAutoApproval = (await autoApprovalService.findByPolicyIds([policy.id], tx)).get(policy.id);
-    if (autoApprovalService.hasRuleWithoutInputs(storedAutoApproval)) {
-      // a rule without inputs can be auto approved without any ticket, so we can send this to a background job
-      await emitSecretChangeRequestAutoApprovalRequested(eventEmitter, { approvalRequestId: approvalRequest.id }, tx);
+    if (actor === ActorType.USER) {
+      const storedAutoApproval = (await autoApprovalService.findByPolicyIds([policy.id], tx)).get(policy.id);
+      if (autoApprovalService.hasRuleWithoutInputs(storedAutoApproval)) {
+        // a rule without inputs can be auto approved without any ticket, so we can send this to a background job
+        await emitSecretChangeRequestAutoApprovalRequested(eventEmitter, { approvalRequestId: approvalRequest.id }, tx);
+      }
     }
 
     return { policy, approvalRequest, secretChangeRequest, commits: approvalCommits };
@@ -860,22 +858,8 @@ export const secretChangeRequestServiceFactory = ({
     return { ...toSecretChangeRequestBase(updated), policyId: policy.id, projectId: approvalRequest.projectId };
   };
 
-  const $wasOpenedBy = (
-    approvalRequest: Pick<TApprovalRequests, "requesterId" | "machineIdentityId">,
-    actor: TActorInput["actor"]
-  ) =>
-    (actor.principal.type === ActorType.USER && approvalRequest.requesterId === actor.principal.id) ||
-    (actor.principal.type === ActorType.IDENTITY && approvalRequest.machineIdentityId === actor.principal.id);
-
-  const $toAutoApprovalRequester = (
-    approvalRequest: Pick<TApprovalRequests, "requesterId" | "machineIdentityId">
-  ): TRequesterCheckRequester | null => {
-    if (approvalRequest.requesterId) return { type: RequesterCheckValueType.User, id: approvalRequest.requesterId };
-    if (approvalRequest.machineIdentityId) {
-      return { type: RequesterCheckValueType.Identity, id: approvalRequest.machineIdentityId };
-    }
-    return null;
-  };
+  const $wasOpenedByUser = (approvalRequest: Pick<TApprovalRequests, "requesterId">, actor: TActorInput["actor"]) =>
+    actor.principal.type === ActorType.USER && approvalRequest.requesterId === actor.principal.id;
 
   const $hasRejectedReview = async (approvalRequestId: string, db?: Knex) =>
     (await approvalRequestDAL.findStepsByRequestId(approvalRequestId, db)).some((step) =>
@@ -897,8 +881,11 @@ export const secretChangeRequestServiceFactory = ({
     if (hasRejectedReview) {
       return "An approver rejected this secret approval request, so it can't be auto-approved. It needs a review from its approvers.";
     }
-    if (!approvalRequest.requesterId && !approvalRequest.machineIdentityId) {
-      return "The user or machine identity that opened this secret approval request no longer exists, so it can't be auto-approved.";
+    if (approvalRequest.machineIdentityId) {
+      return "Requests opened by a machine identity can't be auto-approved, so this request needs a review from its approvers.";
+    }
+    if (!approvalRequest.requesterId) {
+      return "The user who opened this secret approval request no longer exists, so it can't be auto-approved.";
     }
     if (secretChangeRequest.autoApprovalAttempts >= SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS) {
       return `This secret approval request has used all ${SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS} of its auto-approval attempts, so it needs a review from its approvers.`;
@@ -924,9 +911,9 @@ export const secretChangeRequestServiceFactory = ({
     db?: Knex;
   }): Promise<TSecretChangeRequestAutoApprovalResult> => {
     const { projectId, organizationId: orgId } = approvalRequest;
-    const requester = $toAutoApprovalRequester(approvalRequest);
+    const { requesterId } = approvalRequest;
     const [folder] = await folderDAL.findSecretPathByFolderIds(projectId, [secretChangeRequest.folderId], db);
-    if (!folder || !requester) {
+    if (!folder || !requesterId) {
       throw new BadRequestError({
         message: "This secret approval request can't be auto-approved because its folder or requester no longer exists."
       });
@@ -943,7 +930,7 @@ export const secretChangeRequestServiceFactory = ({
         approvalRequestDAL.hasAutoApprovedRequestLinkingRecord({ policyId: policy.id, ...record }, db),
       orgId,
       projectId,
-      requester,
+      requesterId,
       tx: db,
       ctx: {
         requester: { email: requesterEmail },
@@ -1020,10 +1007,9 @@ export const secretChangeRequestServiceFactory = ({
       throw new NotFoundError({ message: `Secret approval request with ID '${approvalId}' not found` });
     }
     await secretsPermissionService.getSecretsPermission({ actor, projectId: approvalRequest.projectId });
-    if (!$wasOpenedBy(approvalRequest, actor)) {
+    if (!$wasOpenedByUser(approvalRequest, actor)) {
       throw new ForbiddenRequestError({
-        message:
-          "Only the user or machine identity that opened this secret approval request can submit it for auto-approval."
+        message: "Only the user who opened this secret approval request can submit it for auto-approval."
       });
     }
 
@@ -1201,7 +1187,7 @@ export const secretChangeRequestServiceFactory = ({
       projectId
     });
 
-    const isOpener = $wasOpenedBy(approvalRequest, actor);
+    const isOpener = $wasOpenedByUser(approvalRequest, actor);
     const canViewAutoApprovalResults = isReviewer || permission.hasRole({ slug: ProjectMembershipRole.Admin });
     const storedAutoApproval =
       policy && (isOpener || !approvalRequest.autoApprovalEvidence)
@@ -1209,7 +1195,8 @@ export const secretChangeRequestServiceFactory = ({
         : undefined;
     const autoApprovalInputs =
       isOpener && storedAutoApproval ? await autoApprovalService.getInputDetails(storedAutoApproval) : [];
-    const canCheckRulesWithoutInputs = Boolean(
+    const isAutoApprovalPending = Boolean(
+      !approvalRequest.autoApprovalEvidence &&
       autoApprovalService.hasRuleWithoutInputs(storedAutoApproval) &&
       !$findAutoApprovalBlocker(
         approvalRequest,
@@ -1217,12 +1204,6 @@ export const secretChangeRequestServiceFactory = ({
         reviews.some((review) => review.decision === ApprovalRequestApprovalDecision.Rejected)
       )
     );
-    // Offered only once a check has stored a result, so a check still queued for a new request doesn't cost
-    // the opener an attempt.
-    const canRetryAutoApproval = Boolean(
-      isOpener && approvalRequest.autoApprovalEvidence && canCheckRulesWithoutInputs
-    );
-    const isAutoApprovalPending = !approvalRequest.autoApprovalEvidence && canCheckRulesWithoutInputs;
 
     return {
       ...toSecretChangeRequestBase({ approvalRequest, secretChangeRequest }),
@@ -1284,7 +1265,6 @@ export const secretChangeRequestServiceFactory = ({
         : undefined,
       autoApprovedAt: approvalRequest.autoApprovedAt ?? null,
       autoApprovalInputs,
-      canRetryAutoApproval,
       isAutoApprovalPending,
       autoApprovalAttemptsUsed: secretChangeRequest.autoApprovalAttempts,
       autoApprovalAttemptsRemaining: getAutoApprovalAttemptsRemaining(secretChangeRequest)

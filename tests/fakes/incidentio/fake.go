@@ -2,11 +2,9 @@ package incidentio
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/Infisical/infisical/tests/infra/fakenet"
 )
@@ -25,7 +23,7 @@ func (service) Scope(r *http.Request) (string, bool) {
 }
 
 func (service) New(fakenet.Emitter) fakenet.Fake {
-	o := &Organization{Schedules: []Schedule{}, Shifts: []Shift{}}
+	o := &Organization{Schedules: []Schedule{}}
 	o.mux = o.routes()
 	return o
 }
@@ -38,7 +36,6 @@ func (o *Organization) routes() *http.ServeMux {
 	// Creating an incident.io App Connection lists one schedule to check the key works,
 	// so the fake answers it by existing rather than because a test registered anything.
 	mux.HandleFunc("GET /v2/schedules", o.listSchedules)
-	mux.HandleFunc("GET /v2/schedule_entries", o.listScheduleEntries)
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "Not found")
@@ -88,40 +85,6 @@ func (o *Organization) listSchedules(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"schedules": o.Schedules[start:end], "pagination_meta": meta})
 }
 
-// listScheduleEntries answers the final entries, overrides already merged in, of one
-// schedule that overlap the window. incident.io requires all three parameters.
-func (o *Organization) listScheduleEntries(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	scheduleID := q.Get("schedule_id")
-	start, startErr := time.Parse(time.RFC3339, q.Get("entry_window_start"))
-	end, endErr := time.Parse(time.RFC3339, q.Get("entry_window_end"))
-	if scheduleID == "" || startErr != nil || endErr != nil {
-		writeError(w, http.StatusUnprocessableEntity, "invalid_value",
-			"schedule_id, entry_window_start and entry_window_end are required")
-		return
-	}
-
-	o.mu.Lock()
-	defer o.mu.Unlock()
-
-	final := []map[string]any{}
-	for i, s := range o.Shifts {
-		if s.ScheduleID != scheduleID || !s.StartAt.Before(end) || !start.Before(s.EndAt) {
-			continue
-		}
-		final = append(final, map[string]any{
-			"entry_id": fmt.Sprintf("entry-%d", i+1),
-			"start_at": s.StartAt.UTC().Format(time.RFC3339),
-			"end_at":   s.EndAt.UTC().Format(time.RFC3339),
-			"user":     map[string]any{"id": "user-" + s.UserEmail, "email": s.UserEmail, "role": "responder"},
-		})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"schedule_entries": map[string]any{"final": final, "scheduled": []any{}, "overrides": []any{}},
-		"pagination_meta":  map[string]any{},
-	})
-}
-
 func (o *Organization) Snapshot() ([]byte, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -138,7 +101,6 @@ func (o *Organization) Seed(raw []byte) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.Schedules = append(o.Schedules, seed.Schedules...)
-	o.Shifts = append(o.Shifts, seed.Shifts...)
 	return nil
 }
 

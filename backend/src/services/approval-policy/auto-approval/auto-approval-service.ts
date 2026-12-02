@@ -7,7 +7,6 @@ import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
-import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -24,8 +23,7 @@ import { decryptAppConnection } from "@app/services/app-connection/app-connectio
 import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TAppConnection } from "@app/services/app-connection/app-connection-types";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
+import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -49,13 +47,10 @@ import {
 } from "./auto-approval-providers";
 import {
   isRequesterCheck,
-  isRequesterCheckValueTypeOffered,
   parseRequesterCheckValue,
   REQUESTER_CHECKS,
-  RequesterCheckValueType,
   toRequesterCheckValue,
-  TRequesterCheckFacts,
-  TRequesterCheckRequester
+  TRequesterCheckFacts
 } from "./auto-approval-requester-checks";
 import {
   AUTO_APPROVAL_AI_CONSTRAINT,
@@ -157,11 +152,6 @@ type TAutoApprovalServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "find">;
   groupDAL: Pick<TGroupDALFactory, "find">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find" | "findUserGroupMembershipsInProjectByUserIds">;
-  identityDAL: Pick<TIdentityDALFactory, "find">;
-  identityGroupMembershipDAL: Pick<
-    TIdentityGroupMembershipDALFactory,
-    "find" | "findIdentityGroupMembershipsInProjectByIdentityIds"
-  >;
 };
 
 export type TAutoApprovalServiceFactory = ReturnType<typeof autoApprovalServiceFactory>;
@@ -202,9 +192,7 @@ export const autoApprovalServiceFactory = ({
   membershipDAL,
   userDAL,
   groupDAL,
-  userGroupMembershipDAL,
-  identityDAL,
-  identityGroupMembershipDAL
+  userGroupMembershipDAL
 }: TAutoApprovalServiceFactoryDep) => {
   const providerDeps: TAutoApprovalProviderDeps = { gatewayV2Service, gatewayPoolService };
 
@@ -241,76 +229,47 @@ export const autoApprovalServiceFactory = ({
     return new Set([...direct.flatMap(({ actorUserId }) => (actorUserId ? [actorUserId] : [])), ...viaGroup]);
   };
 
-  const $findIdentityIdsInProject = async (projectId: string, identityIds: string[]) => {
-    const [direct, viaGroup] = await Promise.all([
-      membershipDAL.find({
-        scope: AccessScope.Project,
-        scopeProjectId: projectId,
-        $in: { actorIdentityId: identityIds }
-      }),
-      identityGroupMembershipDAL.findIdentityGroupMembershipsInProjectByIdentityIds(identityIds, projectId)
-    ]);
-    return new Set([
-      ...direct.flatMap(({ actorIdentityId }) => (actorIdentityId ? [actorIdentityId] : [])),
-      ...viaGroup
-    ]);
-  };
-
-  const $findRequesterGroupIds = async (requester: TRequesterCheckRequester, groupIds: string[], tx?: Knex) => {
-    const memberships =
-      requester.type === RequesterCheckValueType.Identity
-        ? await identityGroupMembershipDAL.find({ identityId: requester.id, $in: { groupId: groupIds } }, { tx })
-        : await userGroupMembershipDAL.find({ userId: requester.id, $in: { groupId: groupIds } }, { tx });
-    return memberships.map(({ groupId }) => groupId);
-  };
-
   const $resolveRequesterChecks = async ({
     projectId,
-    requester,
+    requesterId,
     conditions,
     tx
   }: {
     projectId: string;
-    requester: TRequesterCheckRequester;
+    requesterId: string;
     conditions: { values: string[] }[];
     tx?: Knex;
   }): Promise<{ facts: TRequesterCheckFacts | null; error: string | null }> => {
     const named = conditions.flatMap((condition) =>
       condition.values.flatMap((value) => parseRequesterCheckValue(value) ?? [])
     );
-    const idsOf = (type: RequesterCheckValueType) => [
+    const idsOf = (type: ApproverType) => [
       ...new Set(named.filter((value) => value.type === type).map(({ id }) => id))
     ];
-    const userIds = idsOf(RequesterCheckValueType.User);
-    const groupIds = idsOf(RequesterCheckValueType.Group);
-    const identityIds = idsOf(RequesterCheckValueType.Identity);
+    const userIds = idsOf(ApproverType.User);
+    const groupIds = idsOf(ApproverType.Group);
 
     try {
-      const [users, groups, identities, requesterGroupIds, groupIdsInProject] = await Promise.all([
+      const [users, groups, groupMemberships, groupIdsInProject] = await Promise.all([
         userIds.length ? userDAL.find({ $in: { id: userIds } }, { tx }) : [],
         groupIds.length ? groupDAL.find({ $in: { id: groupIds } }, { tx }) : [],
-        identityIds.length ? identityDAL.find({ $in: { id: identityIds } }, { tx }) : [],
-        groupIds.length ? $findRequesterGroupIds(requester, groupIds, tx) : [],
+        groupIds.length ? userGroupMembershipDAL.find({ userId: requesterId, $in: { groupId: groupIds } }, { tx }) : [],
         groupIds.length ? $findGroupIdsInProject(projectId, groupIds, tx) : new Set<string>()
       ]);
 
       return {
         facts: {
-          requester,
+          userId: requesterId,
           // A named group counts only while it's a member of the project
-          groupIds: requesterGroupIds.filter((groupId) => groupIdsInProject.has(groupId)),
+          groupIds: groupMemberships.map(({ groupId }) => groupId).filter((groupId) => groupIdsInProject.has(groupId)),
           names: Object.fromEntries([
             ...users.map((user): [string, string] => [
-              toRequesterCheckValue(RequesterCheckValueType.User, user.id),
+              toRequesterCheckValue(ApproverType.User, user.id),
               [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email || user.username
             ]),
             ...groups.map((group): [string, string] => [
-              toRequesterCheckValue(RequesterCheckValueType.Group, group.id),
+              toRequesterCheckValue(ApproverType.Group, group.id),
               group.name
-            ]),
-            ...identities.map((identity): [string, string] => [
-              toRequesterCheckValue(RequesterCheckValueType.Identity, identity.id),
-              identity.name
             ])
           ])
         },
@@ -319,7 +278,7 @@ export const autoApprovalServiceFactory = ({
     } catch (error) {
       logger.error(
         error,
-        `Auto-approval requester check lookup failed [requesterId=${requester.id}] [requesterType=${requester.type}] [projectId=${projectId}]`
+        `Auto-approval requester check lookup failed [requesterId=${requesterId}] [projectId=${projectId}]`
       );
       return { facts: null, error: "Couldn't look up the requester's groups in Infisical" };
     }
@@ -427,13 +386,9 @@ export const autoApprovalServiceFactory = ({
 
     // A request reads every rule's values for a check together, so a cap on them applies to the whole policy
     const valuesByCheck = new Map<string, Set<string>>();
-    // The users, groups and machine identities the requester checks name, each with a rule naming it for the error
-    const ruleByNamedId: Record<RequesterCheckValueType, Map<string, string>> = {
-      [RequesterCheckValueType.User]: new Map(),
-      [RequesterCheckValueType.Group]: new Map(),
-      [RequesterCheckValueType.Identity]: new Map()
-    };
-    const offersIdentities = isRequesterCheckValueTypeOffered(RequesterCheckValueType.Identity, policyType);
+    // The users and groups the requester checks name, each with a rule naming it for the error
+    const ruleByUserId = new Map<string, string>();
+    const ruleByGroupId = new Map<string, string>();
     const rules = config.rules.map((rule) => {
       const name = rule.name.trim();
       const connectionIdByKind = new Map<string, string>();
@@ -508,17 +463,10 @@ export const autoApprovalServiceFactory = ({
             const named = parseRequesterCheckValue(value);
             if (!named) {
               throw new BadRequestError({
-                message: offersIdentities
-                  ? `Rule '${name}': '${check}' takes users as 'user:<id>', groups as 'group:<id>' and machine identities as 'identity:<id>', and '${value}' is none of them`
-                  : `Rule '${name}': '${check}' takes users as 'user:<id>' and groups as 'group:<id>', and '${value}' is neither`
+                message: `Rule '${name}': '${check}' takes users as 'user:<id>' and groups as 'group:<id>', and '${value}' is neither`
               });
             }
-            if (!isRequesterCheckValueTypeOffered(named.type, policyType)) {
-              throw new BadRequestError({
-                message: `Rule '${name}': '${check}' can't name machine identities on this type of policy`
-              });
-            }
-            ruleByNamedId[named.type].set(named.id, name);
+            (named.type === ApproverType.User ? ruleByUserId : ruleByGroupId).set(named.id, name);
           });
 
           return { ...condition, connectionId: null, values, prompt: null, contextConnectionIds: [] };
@@ -634,9 +582,6 @@ export const autoApprovalServiceFactory = ({
       return { name, conditions };
     });
 
-    const ruleByUserId = ruleByNamedId[RequesterCheckValueType.User];
-    const ruleByGroupId = ruleByNamedId[RequesterCheckValueType.Group];
-    const ruleByIdentityId = ruleByNamedId[RequesterCheckValueType.Identity];
     if (ruleByUserId.size) {
       const userIds = await $findUserIdsInProject(projectId, [...ruleByUserId.keys()]);
       const missing = [...ruleByUserId].find(([userId]) => !userIds.has(userId));
@@ -652,15 +597,6 @@ export const autoApprovalServiceFactory = ({
       if (missing) {
         throw new BadRequestError({
           message: `Rule '${missing[1]}' checks for group '${missing[0]}', which isn't a member of the policy's project`
-        });
-      }
-    }
-    if (ruleByIdentityId.size) {
-      const identityIds = await $findIdentityIdsInProject(projectId, [...ruleByIdentityId.keys()]);
-      const missing = [...ruleByIdentityId].find(([identityId]) => !identityIds.has(identityId));
-      if (missing) {
-        throw new BadRequestError({
-          message: `Rule '${missing[1]}' checks for machine identity '${missing[0]}', which isn't a member of the policy's project`
         });
       }
     }
@@ -791,7 +727,7 @@ export const autoApprovalServiceFactory = ({
     isRecordUsed,
     orgId,
     projectId,
-    requester,
+    requesterId,
     ctx,
     tx
   }: {
@@ -806,8 +742,8 @@ export const autoApprovalServiceFactory = ({
     }) => Promise<boolean>;
     orgId: string;
     projectId: string;
-    // The requesting user or machine identity, whom the requester checks look up
-    requester: TRequesterCheckRequester;
+    // The requesting user, whom the requester checks look up
+    requesterId: string;
     ctx: TAutoApprovalContext;
     tx?: Knex;
   }): Promise<TAutoApprovalEvidence> => {
@@ -962,7 +898,7 @@ export const autoApprovalServiceFactory = ({
         inputId: null,
         label: REQUESTER_CHECKS.label,
         definition: REQUESTER_CHECKS,
-        ...(await $resolveRequesterChecks({ projectId, requester, conditions: requesterChecks, tx }))
+        ...(await $resolveRequesterChecks({ projectId, requesterId, conditions: requesterChecks, tx }))
       });
     }
     const stableIdByInputId = new Map(

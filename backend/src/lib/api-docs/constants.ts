@@ -6068,7 +6068,7 @@ export const APPROVAL_POLICY_AUTO_APPROVAL = {
   constraint:
     "Which check to run, from the subject's constraints in the auto-approval catalog (e.g. 'status'). A 'requester' condition without a connection uses 'is-one-of'.",
   values:
-    "The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'; secret change policies also take machine identities as 'identity:<id>'.",
+    "The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.",
   requestInputs:
     "Values for the policy's request form fields, such as a Jira ticket key or link. Malformed values are rejected.",
   requestInputValue: "The value the requester entered, such as 'PAY-123' or a link to the ticket.",
@@ -6133,7 +6133,7 @@ export const SECRET_CHANGE_POLICIES = {
 export const SECRET_CHANGE_REQUESTS = {
   SUBMIT_AUTO_APPROVAL: {
     description:
-      "Check a secret change request against its policy's auto-approval rules. Only the user or machine identity that opened the request can call this, at most 3 times per request; a call refused before the check, such as one with a malformed field value, does not count. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.",
+      "Check a secret change request against its policy's auto-approval rules. Only the user who opened the request can call this, at most 3 times per request; requests opened by a machine identity are never auto-approved; a call refused before the check, such as one with a malformed field value, does not count. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.",
     id: "The ID of the secret change request to check.",
     autoApprovalInputs:
       "The values for the policy's request form fields, such as a Jira ticket. Each one names the connection and subject of a field listed under the policy's autoApproval.inputs. Omit it to check only the rules that need no field.",
@@ -6144,14 +6144,10 @@ export const SECRET_CHANGE_REQUESTS = {
   autoApproval:
     "The result of the most recent auto-approval check on this request: which rules and conditions passed or failed, and why. Returned only to the request's approvers and project admins, including one who opened the request, though the AI's reasoning is hidden from whoever opened it. Absent when the request was never checked or the caller can't see it.",
   autoApprovedAt: "When an auto-approval rule approved this request, or null when none has.",
-  autoApprovalAttemptsUsed:
-    "How many times the user or machine identity that opened the request has submitted it for auto-approval.",
+  autoApprovalAttemptsUsed: "How many times the user who opened the request has submitted it for auto-approval.",
   autoApprovalInputs:
-    "The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only for the user or machine identity that opened the request, since only they can submit it for auto-approval.",
-  autoApprovalAttemptsRemaining:
-    "How many more times the user or machine identity that opened the request can submit it for auto-approval.",
-  canRetryAutoApproval:
-    "Whether the user or machine identity that opened the request can check the auto-approval rules that need no request form field again, for example after a connected service couldn't be reached. Submitting it with no autoApprovalInputs runs that check and uses one attempt. Always false for anyone else.",
+    "The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only for the user who opened the request, since only they can submit it for auto-approval.",
+  autoApprovalAttemptsRemaining: "How many more times the user who opened the request can submit it for auto-approval.",
   isAutoApprovalPending:
     "Whether the auto-approval rules that need no request form field are still being checked after the request was opened. Once the check stores a result, autoApprovedAt and autoApproval reflect it and this is false."
 };

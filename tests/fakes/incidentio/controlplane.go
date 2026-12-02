@@ -21,8 +21,3 @@ func Open(tt *testing.T, adminURL, apiKey string) *ControlPlane {
 func Schedules(schedules ...Schedule) any {
 	return Organization{Schedules: schedules}
 }
-
-// Shifts seeds who is on call, appended after any shifts already there.
-func Shifts(shifts ...Shift) any {
-	return Organization{Shifts: shifts}
-}

@@ -205,10 +205,12 @@ never `autoApprovalEvidence`.
 
 Secret change requests evaluate the rules after the request exists, never in the secret write endpoints, which must
 not wait on an external call. `$writeSecretChangeRequest` (`ee/services/secret-change-request/`) emits
-`secret-change.request.auto-approval-requested` in the request's transaction when the policy has a rule that reads no
-request form field, and the `secret-change-request-auto-approval` consumer evaluates it. The opener submits the
-form fields (a Jira ticket) with `POST /api/v1/secret-approval-requests/:id/auto-approval`, which only the user or
-machine identity that opened the request may call, at most `SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS` times:
+`secret-change.request.auto-approval-requested` in the request's transaction when a user opened it and the policy has a
+rule that reads no request form field, and the `secret-change-request-auto-approval` consumer evaluates it. A request a
+machine identity opened is never auto-approved (`$findAutoApprovalBlocker`), because the requester check and the Jira
+assignee check only know users. The opener submits the form fields (a Jira ticket) with
+`POST /api/v1/secret-approval-requests/:id/auto-approval`, which only the user who opened the request may call, at
+most `SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS` times:
 `secret_change_requests.autoApprovalAttempts` counts only evaluations that store a result, incremented in the
 transaction that stores it, so a refused call, a malformed field value or the background evaluation never uses one
 up. Which rules and conditions passed (`autoApproval` on `GET /api/v1/secret-approval-requests/:id`) goes only to the
@@ -219,13 +221,6 @@ merges it. A rejecting review clears `autoApprovedAt` in `reviewApproval`, and a
 auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Because these requests never reach
 `approved`, their reuse check is `hasAutoApprovedRequestLinkingRecord`, and both it and PAM's claim records through
 `claimUnusedAutoApprovalRecords` (`approval-request-fns.ts`).
-
-The requester check (`Requester is one of`, `auto-approval-requester-checks.ts`) names users as `user:<id>`, groups as
-`group:<id>` and machine identities as `identity:<id>`. A kind is offered to every policy type unless
-`REQUESTER_CHECK_VALUE_TYPE_POLICY_TYPES` limits it: identities are limited to secret change policies, the only type
-that evaluates rules for a machine identity requester. `autoApprovalService.evaluate` takes the requester with its
-type, never a bare ID, because a user ID and an identity ID are not interchangeable; a group value passes for a user or
-an identity in that group.
 
 An `ai` condition has the organization's AI model judge the request against the admin's prompt. It runs last,
 only when the rest of its rule passed and no earlier rule approved, and anything but a clean approval falls

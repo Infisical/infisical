@@ -33490,7 +33490,7 @@ type CreateCertRequestApprovalPolicyJSONBody struct {
 				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
 				Subject string `json:"subject"`
 
-				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'; secret change policies also take machine identities as 'identity:<id>'.
+				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
 				Values []string `json:"values"`
 			} `json:"conditions"`
 
@@ -33834,7 +33834,7 @@ type UpdateCertRequestApprovalPolicyJSONBody struct {
 				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
 				Subject string `json:"subject"`
 
-				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'; secret change policies also take machine identities as 'identity:<id>'.
+				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
 				Values []string `json:"values"`
 			} `json:"conditions"`
 
@@ -33967,7 +33967,7 @@ type CreatePamAccessApprovalPolicyJSONBody struct {
 				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
 				Subject string `json:"subject"`
 
-				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'; secret change policies also take machine identities as 'identity:<id>'.
+				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
 				Values []string `json:"values"`
 			} `json:"conditions"`
 
@@ -52333,7 +52333,7 @@ type CreateSecretApprovalPolicyJSONBody struct {
 				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
 				Subject string `json:"subject"`
 
-				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'; secret change policies also take machine identities as 'identity:<id>'.
+				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
 				Values []string `json:"values"`
 			} `json:"conditions"`
 
@@ -52487,7 +52487,7 @@ type UpdateSecretApprovalPolicyJSONBody struct {
 				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
 				Subject string `json:"subject"`
 
-				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'; secret change policies also take machine identities as 'identity:<id>'.
+				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
 				Values []string `json:"values"`
 			} `json:"conditions"`
 
@@ -114648,13 +114648,13 @@ type GetSecretApprovalRequestResponse struct {
 				} `json:"rules"`
 			} `json:"autoApproval,omitempty"`
 
-			// AutoApprovalAttemptsRemaining How many more times the user or machine identity that opened the request can submit it for auto-approval.
+			// AutoApprovalAttemptsRemaining How many more times the user who opened the request can submit it for auto-approval.
 			AutoApprovalAttemptsRemaining float32 `json:"autoApprovalAttemptsRemaining"`
 
-			// AutoApprovalAttemptsUsed How many times the user or machine identity that opened the request has submitted it for auto-approval.
+			// AutoApprovalAttemptsUsed How many times the user who opened the request has submitted it for auto-approval.
 			AutoApprovalAttemptsUsed float32 `json:"autoApprovalAttemptsUsed"`
 
-			// AutoApprovalInputs The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only for the user or machine identity that opened the request, since only they can submit it for auto-approval.
+			// AutoApprovalInputs The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only for the user who opened the request, since only they can submit it for auto-approval.
 			AutoApprovalInputs []struct {
 				ConnectionId   openapi_types.UUID `json:"connectionId"`
 				ConnectionName string             `json:"connectionName"`
@@ -114666,11 +114666,8 @@ type GetSecretApprovalRequestResponse struct {
 			// AutoApprovedAt When an auto-approval rule approved this request, or null when none has.
 			AutoApprovedAt *time.Time `json:"autoApprovedAt"`
 			BypassReason   *string    `json:"bypassReason,omitempty"`
-
-			// CanRetryAutoApproval Whether the user or machine identity that opened the request can check the auto-approval rules that need no request form field again, for example after a connected service couldn't be reached. Submitting it with no autoApprovalInputs runs that check and uses one attempt. Always false for anyone else.
-			CanRetryAutoApproval bool    `json:"canRetryAutoApproval"`
-			CommitMessage        *string `json:"commitMessage,omitempty"`
-			Commits              []struct {
+			CommitMessage  *string    `json:"commitMessage,omitempty"`
+			Commits        []struct {
 				Actor *struct {
 					ActorId      *string `json:"actorId,omitempty"`
 					ActorType    *string `json:"actorType,omitempty"`

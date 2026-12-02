@@ -75,9 +75,9 @@ import {
   TAccessApprovalPolicy,
   TApprovalPolicyApproverInput
 } from "@app/hooks/api/accessApproval/types";
+import { ApproverType as AutoApprovalApproverType } from "@app/hooks/api/approvalPolicies";
 import { TDelegatedApprovalPolicyInput } from "@app/hooks/api/delegatedApprovals";
 import { TGroupMembership } from "@app/hooks/api/groups/types";
-import { IdentityProjectMembershipV2 } from "@app/hooks/api/identities/types";
 import { EnforcementLevel, PolicyType } from "@app/hooks/api/policies/enums";
 import { onRequestError } from "@app/hooks/api/reactQuery";
 import { fetchSecretApprovalPolicyImports } from "@app/hooks/api/secretApproval";
@@ -90,7 +90,6 @@ import { TWorkspaceUser } from "@app/hooks/api/users/types";
 import { AutoApprovalBuilder } from "@app/pages/pam/components/auto-approval/AutoApprovalBuilder";
 import {
   isRuleComplete,
-  RequesterCheckKind,
   serializeAutoApprovalDraft,
   TAutoApprovalDraft,
   toAutoApprovalConfig,
@@ -176,7 +175,6 @@ type Props = {
   onToggle: (isOpen: boolean) => void;
   members?: TWorkspaceUser[];
   groups?: TGroupMembership[];
-  identities?: IdentityProjectMembershipV2[];
   projectId: string;
   projectSlug: string;
   editValues?: TAccessApprovalPolicy;
@@ -189,7 +187,6 @@ const Form = ({
   onToggle,
   members = [],
   groups = [],
-  identities = [],
   projectId,
   projectSlug,
   editValues,
@@ -601,25 +598,19 @@ const Form = ({
   const requesterOptions = useMemo<TRequesterCheckOptions>(
     () => [
       ...groups.map(({ group }) => ({
-        value: toRequesterCheckValue(RequesterCheckKind.Group, group.id),
+        value: toRequesterCheckValue(AutoApprovalApproverType.Group, group.id),
         label: group.name,
         subtitle: "Group",
-        kind: RequesterCheckKind.Group
+        kind: AutoApprovalApproverType.Group
       })),
       ...members.map((member) => ({
-        value: toRequesterCheckValue(RequesterCheckKind.User, member.user.id),
+        value: toRequesterCheckValue(AutoApprovalApproverType.User, member.user.id),
         label: getMemberLabel(member),
         subtitle: member.user.username,
-        kind: RequesterCheckKind.User
-      })),
-      ...identities.map(({ identity }) => ({
-        value: toRequesterCheckValue(RequesterCheckKind.Identity, identity.id),
-        label: identity.name,
-        subtitle: "Machine identity",
-        kind: RequesterCheckKind.Identity
+        kind: AutoApprovalApproverType.User
       }))
     ],
-    [members, groups, identities]
+    [members, groups]
   );
 
   const memberById = useMemo(

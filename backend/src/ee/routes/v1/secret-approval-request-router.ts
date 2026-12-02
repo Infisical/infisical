@@ -465,7 +465,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
         })
       }
     },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
       const { approval, projectId, isApproved, autoApprovedAt, autoApprovalAttemptsRemaining, auditMetadata } =
         await server.services.secretChangeRequest.submitAutoApproval({
@@ -617,7 +617,6 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
                 SECRET_CHANGE_REQUESTS.autoApprovalInputs
               ),
               autoApprovalAttemptsRemaining: z.number().describe(SECRET_CHANGE_REQUESTS.autoApprovalAttemptsRemaining),
-              canRetryAutoApproval: z.boolean().describe(SECRET_CHANGE_REQUESTS.canRetryAutoApproval),
               isAutoApprovalPending: z.boolean().describe(SECRET_CHANGE_REQUESTS.isAutoApprovalPending),
               commits: secretRawSchema
                 .omit({

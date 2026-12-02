@@ -103,9 +103,9 @@ To require sign-off in Jira, use **is approved in Jira** rather than **has statu
 
 | Check | Passes when |
 | --- | --- |
-| **is** | The requester is one of the users or machine identities, or a member of at least one of the [groups](/documentation/platform/groups) |
+| **is** | The requester is one of the users, or a member of at least one of the [groups](/documentation/platform/groups) |
 
-Every user, group, and machine identity you choose has to be a member of the project. For example, to let a deployment pipeline change secrets without waiting for a review, add a rule with a single **Requester is** condition and choose the pipeline's machine identity.
+Every user and group you choose has to be a member of the project.
 
 ## AI checks
 
@@ -137,10 +137,10 @@ A rule can have one AI check, and Infisical runs it only after the rule's other 
 
 ## Request auto-approval for a change
 
-When you change a secret in an environment that has a change policy with auto-approval rules, Infisical creates the change request and shows a message that the request can be auto-approved.
+When you change a secret in an environment that has a change policy with auto-approval rules, Infisical creates the change request and shows a message that the request can be auto-approved. If a machine identity changes the secret, Infisical never auto-approves the change request, and the request needs a review from its approvers.
 
 <Note>
-  If none of a rule's conditions check a Jira ticket, Infisical checks the rule in the background as soon as the change request is created, and the requester doesn't need to submit anything. For example, if a rule has a single **Requester is** condition for your deployment pipeline's machine identity, the pipeline's change requests are auto-approved as soon as they're created, ready to [merge](#merge-an-auto-approved-request). If a rule also checks a Jira ticket, Infisical checks the rule only after the requester submits one.
+  If none of a rule's conditions check a Jira ticket, Infisical checks the rule in the background as soon as the change request is created, and the requester doesn't need to submit anything. For example, if a rule has a single **Requester is** condition for your release managers' group, their change requests are auto-approved as soon as they're created, ready to [merge](#merge-an-auto-approved-request). If a rule also checks a Jira ticket, Infisical checks the rule only after the requester submits one.
 </Note>
 
 To submit a Jira ticket for a rule that checks one:
@@ -160,12 +160,11 @@ To submit a Jira ticket for a rule that checks one:
 If no rule approves the request:
 
 - The **Auto-approve** card shows how many attempts you have left
-- If the policy has no request form fields, the card shows **Check again** instead, so you can run the rules again if a service was unavailable the first time
 - After the last attempt, the request needs a review from its approvers
 
 Each change request has 3 attempts. The check when the request is created doesn't use one, and neither does a ticket that Infisical rejects before checking the rules, such as a key in the wrong format.
 
-Only the user or machine identity that opened the change request can submit it for auto-approval. The **Auto-approve** card no longer shows after an approver rejects the request.
+Only the user who opened the change request can submit it for auto-approval. The **Auto-approve** card no longer shows after an approver rejects the request.
 
 ## Merge an auto-approved request
 

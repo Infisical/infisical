@@ -10,12 +10,10 @@ import (
 	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
-	"github.com/Infisical/infisical/tests/fakes/incidentio"
 	"github.com/Infisical/infisical/tests/fakes/jira"
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
-	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/Infisical/infisical/tests/internal/wait"
@@ -151,49 +149,6 @@ func TestSecretApprovalRequest_AutoApproval(t *testing.T) {
 		require.EqualValues(t, maxAutoApprovalAttempts-1, res.JSON200.AutoApprovalAttemptsRemaining)
 	})
 
-	t.Run("should let the opener check again and approve a request whose background check couldn't reach incident.io", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		tn := h.NewTenant(t)
-		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
-		committer := proj.NewUser(t, fixture.WithPrincipalName("committer"))
-		reviewer := proj.NewUser(t, fixture.WithPrincipalName("reviewer"))
-		conn := fixture.NewAppConnection(t, tn, fixture.IncidentIoAPIKeyAppConnection)
-		incidentIo := incidentio.Open(t, conn.FakenetAdmin(t), conn.Nonce())
-		incidentIo.Seed(t,
-			incidentio.Schedules(incidentio.Schedule{ID: primaryScheduleID, Name: "Primary"}),
-			incidentio.Shifts(incidentio.Shift{
-				ScheduleID: primaryScheduleID,
-				UserEmail:  committer.Email,
-				StartAt:    time.Now().Add(-time.Hour),
-				EndAt:      time.Now().Add(time.Hour),
-			}))
-		newPolicy(t, proj, []policyMember{userMember(reviewer)}, withAutoApproval(t, autoApprovalConfig{
-			Inputs: []autoApprovalInput{},
-			Rules:  []autoApprovalRule{onCallRule(conn)},
-		}))
-		incidentIo.Fail(t, http.MethodGet, "/v2/schedule_entries", http.StatusServiceUnavailable, fakenet.Times(4))
-		held := heldRequest(t, proj, createSecret(t, committer, proj, "API_KEY", "value").Body)
-		outage := waitForAutoApprovalOutcome(t, reviewer, held.ID)
-		require.Nil(t, outage.AutoApprovedAt)
-		require.Len(t, outage.failedReasons(), 1)
-		require.Contains(t, outage.failedReasons()[0], "Couldn't read who is on call in Primary")
-		require.True(t, readAutoApproval(t, committer, held.ID).CanRetry)
-		require.False(t, readAutoApproval(t, reviewer, held.ID).CanRetry)
-
-		// Action
-		res := submitAutoApproval(t, committer, held.ID)
-
-		// Assert
-		require.Equalf(t, http.StatusOK, res.StatusCode(), "checking again returned %s", apierr.Body(res.Body))
-		require.NotNil(t, res.JSON200.AutoApprovedAt)
-		require.EqualValues(t, maxAutoApprovalAttempts-1, res.JSON200.AutoApprovalAttemptsRemaining)
-		require.False(t, readAutoApproval(t, committer, held.ID).CanRetry)
-		merge(t, committer, held.ID)
-		require.Equal(t, "value", secretmanager.GetSecret(t, proj, "dev", "API_KEY").Value)
-	})
-
 	t.Run("should show the rule outcome to an approver but not to an opener who is not one", func(t *testing.T) {
 		t.Parallel()
 
@@ -300,25 +255,6 @@ func TestSecretApprovalRequest_AutoApprovalMachineIdentity(t *testing.T) {
 		require.Zero(t, openRequestCount(t, p.proj))
 	})
 
-	t.Run("should hold a machine identity's change and approve it on the ticket the identity submits when identities don't bypass", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		p := newJiraProtectedProject(t, h, doneTicketRule)
-		identity := p.proj.NewMachineIdentity(t, fixture.WithRoles("member"))
-		held := heldRequest(t, p.proj, createSecret(t, identity, p.proj, "API_KEY", "value").Body)
-		key := p.seedTicket(t, "Done", time.Now().Add(-time.Hour))
-
-		// Action
-		res := submitAutoApproval(t, identity, held.ID, p.ticket(key))
-
-		// Assert
-		require.Equalf(t, http.StatusOK, res.StatusCode(), "submitting returned %s", apierr.Body(res.Body))
-		require.NotNil(t, res.JSON200.AutoApprovedAt)
-		merge(t, p.reviewer, held.ID)
-		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value)
-	})
-
 	t.Run("should refuse a user submitting a machine identity's request for auto-approval", func(t *testing.T) {
 		t.Parallel()
 
@@ -336,7 +272,7 @@ func TestSecretApprovalRequest_AutoApprovalMachineIdentity(t *testing.T) {
 		require.Nil(t, readAutoApproval(t, p.reviewer, held.ID).AutoApprovedAt)
 	})
 
-	t.Run("should approve a machine identity's request in the background when a rule names it", func(t *testing.T) {
+	t.Run("should refuse a rule naming a machine identity, and create no policy", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -344,81 +280,9 @@ func TestSecretApprovalRequest_AutoApprovalMachineIdentity(t *testing.T) {
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		reviewer := proj.NewUser(t, fixture.WithPrincipalName("reviewer"))
 		deployer := proj.NewMachineIdentity(t, fixture.WithRoles("member"))
-		newPolicy(t, proj, []policyMember{userMember(reviewer)}, withAutoApproval(t, autoApprovalConfig{
-			Inputs: []autoApprovalInput{},
-			Rules:  []autoApprovalRule{trustedRequesterRule("identity:" + deployer.ID.String())},
-		}))
-
-		// Action
-		held := heldRequest(t, proj, createSecret(t, deployer, proj, "API_KEY", "value").Body)
-
-		// Assert
-		require.NotNil(t, waitForAutoApprovalOutcome(t, reviewer, held.ID).AutoApprovedAt)
-		merge(t, reviewer, held.ID)
-		require.Equal(t, "value", secretmanager.GetSecret(t, proj, "dev", "API_KEY").Value)
-	})
-
-	t.Run("should approve a machine identity's request in the background when it is in a group the rule names", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		tn := h.NewTenant(t)
-		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
-		reviewer := proj.NewUser(t, fixture.WithPrincipalName("reviewer"))
-		deployer := proj.NewMachineIdentity(t, fixture.WithRoles("member"))
-		bots := projectGroup(t, proj)
-		bots.AddIdentity(t, deployer)
-		newPolicy(t, proj, []policyMember{userMember(reviewer)}, withAutoApproval(t, autoApprovalConfig{
-			Inputs: []autoApprovalInput{},
-			Rules:  []autoApprovalRule{trustedRequesterRule("group:" + bots.ID.String())},
-		}))
-
-		// Action
-		held := heldRequest(t, proj, createSecret(t, deployer, proj, "API_KEY", "value").Body)
-
-		// Assert
-		require.NotNil(t, waitForAutoApprovalOutcome(t, reviewer, held.ID).AutoApprovedAt)
-	})
-
-	t.Run("should approve neither another identity nor a user when the rule names one identity", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		tn := h.NewTenant(t)
-		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
-		committer := proj.NewUser(t, fixture.WithPrincipalName("committer"))
-		reviewer := proj.NewUser(t, fixture.WithPrincipalName("reviewer"))
-		deployer := proj.NewMachineIdentity(t, fixture.WithPrincipalName("deployer"), fixture.WithRoles("member"))
-		other := proj.NewMachineIdentity(t, fixture.WithRoles("member"))
-		newPolicy(t, proj, []policyMember{userMember(reviewer)}, withAutoApproval(t, autoApprovalConfig{
-			Inputs: []autoApprovalInput{},
-			Rules:  []autoApprovalRule{trustedRequesterRule("identity:" + deployer.ID.String())},
-		}))
-
-		// Action
-		byIdentity := heldRequest(t, proj, createSecret(t, other, proj, "BY_IDENTITY", "value").Body)
-		byUser := heldRequest(t, proj, createSecret(t, committer, proj, "BY_USER", "value").Body)
-
-		// Assert
-		for _, held := range []request{byIdentity, byUser} {
-			outcome := waitForAutoApprovalOutcome(t, reviewer, held.ID)
-			require.Nil(t, outcome.AutoApprovedAt)
-			require.Equal(t, []string{"The requester isn't " + deployer.Name}, outcome.failedReasons())
-		}
-		require.Empty(t, secretmanager.ListSecrets(t, proj, "dev"))
-	})
-
-	t.Run("should refuse a rule naming a machine identity that isn't in the project, and create no policy", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		tn := h.NewTenant(t)
-		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
-		reviewer := proj.NewUser(t, fixture.WithPrincipalName("reviewer"))
-		outsider := tn.NewMachineIdentity(t)
 		body := policyBody(t, proj, reviewer, autoApprovalConfig{
 			Inputs: []autoApprovalInput{},
-			Rules:  []autoApprovalRule{trustedRequesterRule("identity:" + outsider.ID.String())},
+			Rules:  []autoApprovalRule{trustedRequesterRule("identity:" + deployer.ID.String())},
 		})
 
 		// Action
@@ -428,7 +292,7 @@ func TestSecretApprovalRequest_AutoApprovalMachineIdentity(t *testing.T) {
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "%s", apierr.Body(res.Body))
 		require.Equal(t,
-			fmt.Sprintf("Rule 'trusted requester' checks for machine identity '%s', which isn't a member of the policy's project", outsider.ID),
+			fmt.Sprintf("Rule 'trusted requester': 'Requester is' takes users as 'user:<id>' and groups as 'group:<id>', and 'identity:%s' is neither", deployer.ID),
 			res.JSON400.Message)
 		require.Nil(t, policyAt(t, proj, "dev", "/"))
 	})
@@ -574,7 +438,7 @@ func TestAutoApprovalCatalog_SecretChangeOnlyChecks(t *testing.T) {
 			},
 			{
 				autoApprovalConfig{Inputs: []autoApprovalInput{}, Rules: []autoApprovalRule{trustedRequesterRule("identity:" + identity.ID.String())}},
-				"Rule 'trusted requester': 'Requester is' can't name machine identities on this type of policy",
+				fmt.Sprintf("Rule 'trusted requester': 'Requester is' takes users as 'user:<id>' and groups as 'group:<id>', and 'identity:%s' is neither", identity.ID),
 			},
 		}
 
@@ -692,7 +556,6 @@ type requestAutoApproval struct {
 	CreatedAt         time.Time  `json:"createdAt"`
 	AutoApprovedAt    *time.Time `json:"autoApprovedAt"`
 	AttemptsRemaining int        `json:"autoApprovalAttemptsRemaining"`
-	CanRetry          bool       `json:"canRetryAutoApproval"`
 	Inputs            []any      `json:"autoApprovalInputs"`
 	Outcome           *struct {
 		Rules []struct {

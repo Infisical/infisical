@@ -12,7 +12,6 @@ import {
   InfoIcon,
   KeyRoundIcon,
   MessageSquareIcon,
-  RotateCwIcon,
   ShieldAlertIcon,
   UserXIcon,
   ZapIcon
@@ -249,18 +248,16 @@ export const SecretApprovalRequestChanges = ({
   const { mutate: submitAutoApproval, isPending: isSubmittingAutoApproval } =
     useSubmitSecretApprovalAutoApproval();
 
-  const handleSubmitAutoApproval = ({ withInputs }: { withInputs: boolean }) => {
+  const handleSubmitAutoApproval = () => {
     if (!secretApprovalRequestDetails) return;
     submitAutoApproval(
       {
         id: approvalRequestId,
         projectId,
-        autoApprovalInputs: withInputs
-          ? toAutoApprovalInputValues(
-              secretApprovalRequestDetails.autoApprovalInputs,
-              autoApprovalValues
-            )
-          : []
+        autoApprovalInputs: toAutoApprovalInputValues(
+          secretApprovalRequestDetails.autoApprovalInputs,
+          autoApprovalValues
+        )
       },
       {
         onSuccess: ({ autoApprovedAt, autoApprovalAttemptsRemaining }) => {
@@ -381,9 +378,6 @@ export const SecretApprovalRequestChanges = ({
     !isRejected &&
     autoApprovalInputs.length > 0 &&
     autoApprovalAttemptsRemaining > 0
-  );
-  const canRetryAutoApproval = Boolean(
-    isCommitter && !canSubmitAutoApproval && secretApprovalRequestDetails?.canRetryAutoApproval
   );
   const isAutoApprovalExhausted = Boolean(
     secretApprovalRequestDetails && !isAutoApproved && autoApprovalAttemptsRemaining === 0
@@ -723,37 +717,35 @@ export const SecretApprovalRequestChanges = ({
                     </DetailValue>
                   </Detail>
                 )}
-                {!canSubmitAutoApproval &&
-                  !canRetryAutoApproval &&
-                  (isAutoApproved || isAutoApprovalExhausted) && (
-                    <Detail>
-                      <DetailLabel>Auto-approval</DetailLabel>
-                      <DetailValue>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span>
-                              {isAutoApproved ? (
-                                <Badge variant="success">
-                                  <ZapIcon />
-                                  Approved
-                                </Badge>
-                              ) : (
-                                <Badge variant="danger">
-                                  <BanIcon />
-                                  Failed
-                                </Badge>
-                              )}
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent className="max-w-xs break-words">
-                            {isAutoApproved
-                              ? "An auto-approval rule approved this request."
-                              : "No auto-approval rule approved this request."}
-                          </TooltipContent>
-                        </Tooltip>
-                      </DetailValue>
-                    </Detail>
-                  )}
+                {!canSubmitAutoApproval && (isAutoApproved || isAutoApprovalExhausted) && (
+                  <Detail>
+                    <DetailLabel>Auto-approval</DetailLabel>
+                    <DetailValue>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span>
+                            {isAutoApproved ? (
+                              <Badge variant="success">
+                                <ZapIcon />
+                                Approved
+                              </Badge>
+                            ) : (
+                              <Badge variant="danger">
+                                <BanIcon />
+                                Failed
+                              </Badge>
+                            )}
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent className="max-w-xs break-words">
+                          {isAutoApproved
+                            ? "An auto-approval rule approved this request."
+                            : "No auto-approval rule approved this request."}
+                        </TooltipContent>
+                      </Tooltip>
+                    </DetailValue>
+                  </Detail>
+                )}
               </DetailGroup>
 
               {canSubmitAutoApproval && (
@@ -806,42 +798,9 @@ export const SecretApprovalRequestChanges = ({
                           autoApprovalValues[getInputKey(input)]?.trim()
                         )
                       }
-                      onClick={() => handleSubmitAutoApproval({ withInputs: true })}
+                      onClick={handleSubmitAutoApproval}
                     >
                       Submit
-                    </Button>
-                  </CardContent>
-                </Card>
-              )}
-
-              {canRetryAutoApproval && (
-                <Card className="shrink-0">
-                  <CardHeader>
-                    <CardTitle>
-                      <ZapIcon className="size-4 text-warning" />
-                      Auto-approve
-                    </CardTitle>
-                    <CardDescription>
-                      No auto-approval rule approved this request. If a connected service was
-                      unavailable when it was checked, check the rules again.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="flex flex-col gap-3">
-                    <Alert variant="info">
-                      <InfoIcon />
-                      <AlertDescription>
-                        {autoApprovalAttemptsRemaining} attempt
-                        {autoApprovalAttemptsRemaining === 1 ? "" : "s"} left.
-                      </AlertDescription>
-                    </Alert>
-                    <Button
-                      variant="outline"
-                      isFullWidth
-                      isPending={isSubmittingAutoApproval}
-                      onClick={() => handleSubmitAutoApproval({ withInputs: false })}
-                    >
-                      <RotateCwIcon />
-                      Check again
                     </Button>
                   </CardContent>
                 </Card>

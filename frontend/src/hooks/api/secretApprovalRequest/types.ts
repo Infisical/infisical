@@ -121,7 +121,6 @@ export type TSecretApprovalRequest = {
   autoApproval?: TAutoApprovalOutcome;
   autoApprovedAt: string | null;
   autoApprovalInputs: TAutoApprovalInputDetails[];
-  canRetryAutoApproval: boolean;
   isAutoApprovalPending: boolean;
   autoApprovalAttemptsUsed: number;
   autoApprovalAttemptsRemaining: number;

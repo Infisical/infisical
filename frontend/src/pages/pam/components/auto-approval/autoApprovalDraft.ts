@@ -1,4 +1,5 @@
 import {
+  ApproverType,
   AUTO_APPROVAL_AI_SUBJECT,
   AUTO_APPROVAL_REQUESTER_CONSTRAINT,
   AUTO_APPROVAL_REQUESTER_SUBJECT,
@@ -56,25 +57,14 @@ export const REQUESTER_CHECKS: TAutoApprovalCatalogConstraint[] = [
   }
 ];
 
-export enum RequesterCheckKind {
-  User = "user",
-  Group = "group",
-  Identity = "identity"
-}
-
-// The engine reads the check's values as `user:<id>`, `group:<id>` and `identity:<id>`
-export const toRequesterCheckValue = (kind: RequesterCheckKind, id: string) => `${kind}:${id}`;
-
-export const getRequesterCheckKind = (value: string) =>
-  Object.values(RequesterCheckKind).find((kind) =>
-    value.startsWith(toRequesterCheckValue(kind, ""))
-  ) ?? RequesterCheckKind.User;
+// The engine reads the check's values as `user:<id>` and `group:<id>`
+export const toRequesterCheckValue = (kind: ApproverType, id: string) => `${kind}:${id}`;
 
 export type TRequesterCheckOption = {
   value: string;
   label: string;
   subtitle?: string;
-  kind: RequesterCheckKind;
+  kind: ApproverType;
 };
 
 export type TRequesterCheckOptions = TRequesterCheckOption[];
@@ -270,30 +260,6 @@ export const getSubjectsMissingCheck = (
       )
     );
   });
-};
-
-// Every condition in a rule must pass, so one requester check listing only identities admits no user
-export const isRuleLimitedToIdentityRequesters = (rule: TDraftRule) =>
-  rule.conditions.some(
-    (condition) =>
-      isRequesterCheck(condition) &&
-      condition.values.length > 0 &&
-      condition.values.every(
-        (value) => getRequesterCheckKind(value) === RequesterCheckKind.Identity
-      )
-  );
-
-export const getIdentitiesFailingAssigneeCheck = (rule: TDraftRule) => {
-  const hasAssigneeCheck = rule.conditions.some(
-    (condition) =>
-      !isRequesterSubject(condition.subject) &&
-      condition.constraint === ASSIGNED_TO_REQUESTER_CONSTRAINT
-  );
-  if (!hasAssigneeCheck) return [];
-  return rule.conditions
-    .filter(isRequesterCheck)
-    .flatMap((condition) => condition.values)
-    .filter((value) => getRequesterCheckKind(value) === RequesterCheckKind.Identity);
 };
 
 // A rule checks one connection per kind of record, so its conditions on the same field kind share a connection
