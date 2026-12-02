@@ -91,7 +91,7 @@ type TPamAccessApprovalResourceDep = {
     "findStepsByPolicyId" | "findByProjectId" | "findBypassersByPolicyId" | "findById"
   >;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "findGroupMembershipsByUserIdInOrg">;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "find">;
+  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "find" | "transaction">;
   approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "find" | "create" | "updateById">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails" | "findTemplatePoliciesForShare" | "find">;
   pamAccountTemplateDAL: Pick<TPamAccountTemplateDALFactory, "find">;
@@ -521,8 +521,25 @@ export const pamAccessApprovalResourceFactory = ({
           : "You already have a pending request for this account"
       });
     }
+  };
 
-    const resourceLimits = await getResourceLimits(licenseService, ctx.org.id);
+  const assertCanCreatePendingRequest: NonNullable<
+    TPamAccessApprovalResource["assertCanCreatePendingRequest"]
+  > = async ({ projectId, actor }) => {
+    const resourceLimits = await getResourceLimits(licenseService, actor.orgId);
+    if (resourceLimits.max(ResourceLimit.PamPendingAccessRequestsPerUser) === null) return;
+
+    const pending = await approvalRequestDAL.transaction((tx) =>
+      approvalRequestDAL.find(
+        {
+          ...(actor.type === ActorType.IDENTITY ? { machineIdentityId: actor.id } : { requesterId: actor.id }),
+          type: ApprovalPolicyType.PamAccess,
+          status: ApprovalRequestStatus.Pending,
+          projectId
+        },
+        { tx }
+      )
+    );
     resourceLimits.assertWithin({
       limit: ResourceLimit.PamPendingAccessRequestsPerUser,
       used: pending.length,
@@ -1251,6 +1268,7 @@ export const pamAccessApprovalResourceFactory = ({
     scopeType: ApprovalPolicyScope.PamFolder,
     verifyPolicyActors,
     assertCanCreateRequest,
+    assertCanCreatePendingRequest,
     assertCanReview,
     supportsAutoApproval: true,
     allowsAutoApproval,

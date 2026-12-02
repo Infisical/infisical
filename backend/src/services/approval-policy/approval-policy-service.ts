@@ -1533,6 +1533,8 @@ export const approvalPolicyServiceFactory = ({
       }
     }
 
+    await resources[policyType]?.assertCanCreatePendingRequest?.({ projectId, requestData, actor });
+
     const created = await createRequestFromPolicy({
       projectId,
       organizationId: actor.orgId,

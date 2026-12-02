@@ -3,7 +3,11 @@ import pLimit from "p-limit";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import {
+  PamResourcePermissionActions,
+  PamResourcePermissionSub,
+  TPamPermissionService
+} from "@app/domains/pam/pam/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
@@ -31,7 +35,7 @@ import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { TPamAccountServiceFactory } from "../pam-account/pam-account-service";
 import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
 import { PamAccountType, PamPostgresAuthMethod, PamProductRole, PamSshAuthMethod } from "../pam/pam-enums";
-import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permission";
+import { checkAccountAccess, checkFolderPermission, verifyProductMembership } from "../pam/pam-permission";
 import { validateGatewayAttachment } from "../pam/pam-validators";
 import { TPamAccountDependencyDALFactory } from "./pam-account-dependency-dal";
 import { TPamDiscoveredAccountDALFactory } from "./pam-discovered-account-dal";
@@ -822,16 +826,25 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     if (!folder || folder.projectId !== projectId) {
       throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
     }
+    const folderPermission = await checkFolderPermission(pamPermissionService, folderId, projectId, ctx);
+    folderPermission.assert({
+      action: PamResourcePermissionActions.CreateAccounts,
+      subject: PamResourcePermissionSub.PamResource
+    });
 
     // The creates below run in parallel and all see the pre-import count: check the whole batch here.
     const resourceLimits = await getResourceLimits(licenseService, ctx.org.id);
-    const accountsPerFolder = resourceLimits.max(ResourceLimit.PamAccountsPerFolder);
-    if (accountsPerFolder !== null) {
+    if (resourceLimits.max(ResourceLimit.PamAccountsPerFolder) !== null) {
+      const alreadyImported = new Set(
+        (await pamDiscoveredAccountDAL.find({ $in: { id: accounts.map((a) => a.discoveredAccountId) } }))
+          .filter((row) => row.importedAccountId)
+          .map((row) => row.id)
+      );
       const used = await pamFolderDAL.countAccountsByFolderId(folderId);
       resourceLimits.assertWithin({
         limit: ResourceLimit.PamAccountsPerFolder,
         used,
-        adding: accounts.length,
+        adding: accounts.filter((a) => !alreadyImported.has(a.discoveredAccountId)).length,
         describe: (max) =>
           `This folder has room for ${Math.max(max - used, 0)} more accounts (maximum ${max}). Import fewer accounts or choose another folder.`
       });
