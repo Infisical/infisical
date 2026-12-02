@@ -336,4 +336,31 @@ describe("MCP tools", () => {
       isReplication: false
     });
   });
+
+  test("list-secret-imports hides the reserved import a replication keeps", async () => {
+    const secretImport = (id: string, isReplication: boolean, isReserved: boolean) => ({
+      id,
+      folderId: "folder-id",
+      importPath: "/shared",
+      position: 1,
+      isReplication,
+      isReserved,
+      importEnv: { slug: "prod", projectId: "project-id" }
+    });
+    const getImports = vi
+      .fn()
+      .mockResolvedValue([secretImport("replication-id", true, false), secretImport("reserved-id", false, true)]);
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      {
+        name: "list-secret-imports",
+        arguments: { projectId: "project-id", environmentSlug: "dev", secretPath: "/app" }
+      },
+      { secretImport: { getImports } }
+    );
+
+    expect((JSON.parse(result.content[0].text) as { id: string }[]).map(({ id }) => id)).toEqual(["replication-id"]);
+  });
 });

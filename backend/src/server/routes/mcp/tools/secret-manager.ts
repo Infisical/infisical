@@ -815,12 +815,16 @@ export const registerSecretManagerTools = ({
       annotations: { readOnlyHint: true }
     },
     async ({ projectId, environmentSlug, secretPath }) => {
-      const secretImports = await server.services.secretImport.getImports({
-        ...actor,
-        projectId,
-        environment: environmentSlug,
-        path: secretPath
-      });
+      // A replication keeps a second, reserved import that serves its copied secrets. The dashboard hides it too: an
+      // agent that deleted it would empty the replication while the replication still showed.
+      const secretImports = (
+        await server.services.secretImport.getImports({
+          ...actor,
+          projectId,
+          environment: environmentSlug,
+          path: secretPath
+        })
+      ).filter(({ isReserved }) => !isReserved);
 
       await server.services.auditLog.createAuditLog({
         ...auditLogInfo,
