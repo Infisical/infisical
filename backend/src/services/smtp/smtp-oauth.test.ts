@@ -104,6 +104,26 @@ describe("createSmtpOAuthTokenFetcher", () => {
     expect(JSON.stringify(err, Object.getOwnPropertyNames(err))).not.toContain("s3cret");
   });
 
+  test("redacts a credential the provider echoes back, raw or encoded", async () => {
+    mockedPost.mockRejectedValue(
+      upstreamError(400, {
+        error: "invalid_grant",
+        error_description: "refresh token rt/1+a is revoked (rt%2F1%2Ba), secret s3cret& was s3cret%26"
+      })
+    );
+
+    const err = await tokenFetcher({
+      tokenUrl: TOKEN_URL,
+      clientId: "client-1",
+      clientSecret: "s3cret&",
+      refreshToken: "rt/1+a"
+    })().catch((e: Error) => e);
+
+    expect((err as Error).message).toBe(
+      "SMTP OAuth token request to login.example.com failed with status 400: invalid_grant: refresh token [redacted] is revoked ([redacted]), secret [redacted] was [redacted]"
+    );
+  });
+
   test("rejects a response with no access token", async () => {
     mockedPost.mockResolvedValue({ data: { token_type: "Bearer" } });
 

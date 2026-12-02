@@ -44,21 +44,28 @@ const tokenEndpointHost = (tokenUrl: string) => {
 };
 
 // the axios error carries the request body (client secret, refresh token), so never rethrow or log it as is
-const toTokenError = (err: unknown, tokenUrl: string) => {
+const toTokenError = (err: unknown, tokenUrl: string, secrets: (string | undefined)[]) => {
+  // some providers echo the bad credential back in error_description
+  const redact = (text: string) =>
+    secrets
+      .filter((secret): secret is string => Boolean(secret))
+      .flatMap((secret) => [secret, encodeURIComponent(secret), new URLSearchParams({ s: secret }).toString().slice(2)])
+      .reduce((redacted, secret) => redacted.split(secret).join("[redacted]"), text);
+
   const prefix = `SMTP OAuth token request to ${tokenEndpointHost(tokenUrl)} failed`;
   if (err instanceof z.ZodError) {
     return new Error(`${prefix}: the response did not contain an access token.`);
   }
   if (!isAxiosError(err)) {
-    return new Error(`${prefix}: ${err instanceof Error ? err.message : "unknown error"}`);
+    return new Error(`${prefix}: ${err instanceof Error ? redact(err.message) : "unknown error"}`);
   }
   const body = err.response?.data as { error?: unknown; error_description?: unknown } | undefined;
   const detail = [body?.error, body?.error_description]
     .filter((part): part is string => typeof part === "string" && part.length > 0)
-    .join(": ")
-    .slice(0, MAX_ERROR_DETAIL_LENGTH);
+    .join(": ");
   const status = err.response ? ` with status ${err.response.status}` : "";
-  return new Error(`${prefix}${status}: ${detail || err.message}`);
+  // redact before cutting, or a secret split by the cut would get through
+  return new Error(`${prefix}${status}: ${redact(detail || err.message).slice(0, MAX_ERROR_DETAIL_LENGTH)}`);
 };
 
 // refresh token grant covers Google Workspace and delegated Microsoft 365, client credentials covers Microsoft 365
@@ -88,7 +95,7 @@ export const createSmtpOAuthTokenFetcher = (cfg: TSmtpOAuthConfig, refreshTokens
       };
       return { value, nextRefreshToken: token.refresh_token };
     } catch (err) {
-      throw toTokenError(err, cfg.tokenUrl);
+      throw toTokenError(err, cfg.tokenUrl, [cfg.clientSecret, refreshToken]);
     }
   };
 

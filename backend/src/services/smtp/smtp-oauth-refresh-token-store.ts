@@ -15,8 +15,9 @@ type TSmtpOAuthRefreshTokenStoreFactoryDep = {
   kmsRootKeyService: Pick<TKmsRootKeyService, "encryptWithRootKey" | "decryptWithRootKey">;
 };
 
-// has to outlast the slowest token request (retries included), or a second pod could spend the same refresh token
-const EXCHANGE_LOCK_TTL_MS = 120_000;
+// has to outlast the whole exchange or a second pod could spend the same refresh token: the read and the save
+// (up to 60s waiting for a connection plus the DAL query timeout each) and the token request with its retries (~60s)
+const EXCHANGE_LOCK_TTL_MS = 240_000;
 const EXCHANGE_LOCK_RETRY_DELAY_MS = 500;
 const EXCHANGE_LOCK_RETRY_COUNT = 60;
 // pods mid rolling deploy may still run on the previous SMTP_OAUTH_* values, so only drop a row after it sat idle
@@ -81,7 +82,8 @@ export const smtpOAuthRefreshTokenStoreFactory = ({
       );
       return;
     }
-    await smtpOAuthRefreshTokenDAL
+    // not awaited, the cleanup has no reason to hold the lock
+    void smtpOAuthRefreshTokenDAL
       .deleteOthersUpdatedBefore(seedFingerprint, new Date(Date.now() - REPLACED_TOKEN_RETENTION_MS))
       .catch((err) => logger.error(err, "Failed to delete replaced SMTP OAuth refresh tokens"));
   };
