@@ -2319,12 +2319,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections121App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections121AppJira ListAppConnections200JSONResponseBodyAppConnections121App = "jira"
+	ListAppConnections200JSONResponseBodyAppConnections121AppAzureBlobStorage ListAppConnections200JSONResponseBodyAppConnections121App = "azure-blob-storage"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections121Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections121MethodApiToken ListAppConnections200JSONResponseBodyAppConnections121Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections121MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections121Method = "client-secret"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatus.
@@ -2335,12 +2335,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections122App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections122AppJira ListAppConnections200JSONResponseBodyAppConnections122App = "jira"
+	ListAppConnections200JSONResponseBodyAppConnections122AppAzureBlobStorage ListAppConnections200JSONResponseBodyAppConnections122App = "azure-blob-storage"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections122Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections122MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections122Method = "personal-access-token"
+	ListAppConnections200JSONResponseBodyAppConnections122MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections122Method = "access-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatus.
@@ -2351,12 +2351,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections123App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections123AppClickhouse ListAppConnections200JSONResponseBodyAppConnections123App = "clickhouse"
+	ListAppConnections200JSONResponseBodyAppConnections123AppJira ListAppConnections200JSONResponseBodyAppConnections123App = "jira"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections123Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections123MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections123Method = "username-and-password"
+	ListAppConnections200JSONResponseBodyAppConnections123MethodApiToken ListAppConnections200JSONResponseBodyAppConnections123Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatus.
@@ -2367,12 +2367,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections124AppIncidentIo ListAppConnections200JSONResponseBodyAppConnections124App = "incident-io"
+	ListAppConnections200JSONResponseBodyAppConnections124AppJira ListAppConnections200JSONResponseBodyAppConnections124App = "jira"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections124MethodApiKey ListAppConnections200JSONResponseBodyAppConnections124Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections124MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections124Method = "personal-access-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus.
@@ -2383,12 +2383,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections125App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections125AppLinear ListAppConnections200JSONResponseBodyAppConnections125App = "linear"
+	ListAppConnections200JSONResponseBodyAppConnections125AppClickhouse ListAppConnections200JSONResponseBodyAppConnections125App = "clickhouse"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections125Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections125MethodApiKey ListAppConnections200JSONResponseBodyAppConnections125Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections125MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections125Method = "username-and-password"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus.
@@ -2399,27 +2399,59 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections126App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections126AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections126App = "rfc2136"
-)
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections126CredentialsTsigAlgorithm.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections126CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections126CredentialsTsigAlgorithm = "hmac-sha1"
-	ListAppConnections200JSONResponseBodyAppConnections126CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections126CredentialsTsigAlgorithm = "hmac-sha224"
-	ListAppConnections200JSONResponseBodyAppConnections126CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections126CredentialsTsigAlgorithm = "hmac-sha256"
-	ListAppConnections200JSONResponseBodyAppConnections126CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections126CredentialsTsigAlgorithm = "hmac-sha384"
-	ListAppConnections200JSONResponseBodyAppConnections126CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections126CredentialsTsigAlgorithm = "hmac-sha512"
+	ListAppConnections200JSONResponseBodyAppConnections126AppIncidentIo ListAppConnections200JSONResponseBodyAppConnections126App = "incident-io"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections126Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections126MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections126Method = "tsig-key"
+	ListAppConnections200JSONResponseBodyAppConnections126MethodApiKey ListAppConnections200JSONResponseBodyAppConnections126Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections126RotationRotationStatus.
 const (
 	ListAppConnections200JSONResponseBodyAppConnections126RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections126RotationRotationStatus = "failed"
 	ListAppConnections200JSONResponseBodyAppConnections126RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections126RotationRotationStatus = "success"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections127App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections127AppLinear ListAppConnections200JSONResponseBodyAppConnections127App = "linear"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections127Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections127MethodApiKey ListAppConnections200JSONResponseBodyAppConnections127Method = "api-key"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatus = "success"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections128App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections128AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections128App = "rfc2136"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm = "hmac-sha1"
+	ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm = "hmac-sha224"
+	ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm = "hmac-sha256"
+	ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm = "hmac-sha384"
+	ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm = "hmac-sha512"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections128Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections128MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections128Method = "tsig-key"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus = "success"
 )
 
 // Defines values for ListAwsAppConnections200JSONResponseBodyAppConnections0App.
@@ -9335,6 +9367,7 @@ const (
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppAws                   ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "aws"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppAzureAdcs             ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "azure-adcs"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppAzureAppConfiguration ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "azure-app-configuration"
+	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppAzureBlobStorage      ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "azure-blob-storage"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppAzureClientSecrets    ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "azure-client-secrets"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppAzureDevops           ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "azure-devops"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppAzureDns              ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "azure-dns"
@@ -9456,6 +9489,7 @@ const (
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppAws                   GetPkiDiscovery200JSONResponseBodyConnectionsApp = "aws"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppAzureAdcs             GetPkiDiscovery200JSONResponseBodyConnectionsApp = "azure-adcs"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppAzureAppConfiguration GetPkiDiscovery200JSONResponseBodyConnectionsApp = "azure-app-configuration"
+	GetPkiDiscovery200JSONResponseBodyConnectionsAppAzureBlobStorage      GetPkiDiscovery200JSONResponseBodyConnectionsApp = "azure-blob-storage"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppAzureClientSecrets    GetPkiDiscovery200JSONResponseBodyConnectionsApp = "azure-client-secrets"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppAzureDevops           GetPkiDiscovery200JSONResponseBodyConnectionsApp = "azure-devops"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppAzureDns              GetPkiDiscovery200JSONResponseBodyConnectionsApp = "azure-dns"
@@ -10714,6 +10748,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsAws                   ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "aws"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsAzureAdcs             ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "azure-adcs"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsAzureAppConfiguration ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "azure-app-configuration"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsAzureBlobStorage      ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "azure-blob-storage"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsAzureClientSecrets    ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "azure-client-secrets"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsAzureDevops           ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "azure-devops"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsAzureDns              ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "azure-dns"
@@ -10819,6 +10854,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionAws                   ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "aws"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionAzureAdcs             ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "azure-adcs"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionAzureAppConfiguration ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "azure-app-configuration"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionAzureBlobStorage      ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "azure-blob-storage"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionAzureClientSecrets    ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "azure-client-secrets"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionAzureDevops           ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "azure-devops"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionAzureDns              ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "azure-dns"
@@ -24819,11 +24855,14 @@ type ListAppConnections200JSONResponseBodyAppConnections121 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections121App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Email The email address of the Atlassian account that owns the API token.
-		Email openapi_types.Email `json:"email"`
+		// AccountName The name of the Azure storage account, such as 'mystorageaccount'.
+		AccountName string `json:"accountName"`
 
-		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
-		InstanceUrl string `json:"instanceUrl"`
+		// ClientId The client ID of the Microsoft Entra app registration.
+		ClientId openapi_types.UUID `json:"clientId"`
+
+		// TenantId The ID of the Microsoft Entra tenant the app registration belongs to.
+		TenantId openapi_types.UUID `json:"tenantId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24884,14 +24923,8 @@ type ListAppConnections200JSONResponseBodyAppConnections122 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections122App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
-		InstanceUrl string `json:"instanceUrl"`
-
-		// SslCertificate The CA certificate (PEM format) used to verify the Jira Data Center site's TLS certificate.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Jira Data Center sites using self-signed certificates.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+		// AccountName The name of the Azure storage account, such as 'mystorageaccount'.
+		AccountName string `json:"accountName"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24952,26 +24985,11 @@ type ListAppConnections200JSONResponseBodyAppConnections123 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections123App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Database The name of the database to connect to.
-		Database string `json:"database"`
+		// Email The email address of the Atlassian account that owns the API token.
+		Email openapi_types.Email `json:"email"`
 
-		// Host The hostname of the database server.
-		Host string `json:"host"`
-
-		// Port The port number of the database.
-		Port int `json:"port"`
-
-		// SslCertificate The SSL certificate to use for connection.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslEnabled Whether or not to use SSL when connecting to the database.
-		SslEnabled bool `json:"sslEnabled"`
-
-		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
-		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
-
-		// Username The username to connect to the database with.
-		Username string `json:"username"`
+		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -25029,9 +25047,18 @@ type ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections124 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections124 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections124App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections124App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
+		InstanceUrl string `json:"instanceUrl"`
+
+		// SslCertificate The CA certificate (PEM format) used to verify the Jira Data Center site's TLS certificate.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Jira Data Center sites using self-signed certificates.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -25088,9 +25115,30 @@ type ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections125 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections125 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections125App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections125App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// Database The name of the database to connect to.
+		Database string `json:"database"`
+
+		// Host The hostname of the database server.
+		Host string `json:"host"`
+
+		// Port The port number of the database.
+		Port int `json:"port"`
+
+		// SslCertificate The SSL certificate to use for connection.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslEnabled Whether or not to use SSL when connecting to the database.
+		SslEnabled bool `json:"sslEnabled"`
+
+		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
+		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
+
+		// Username The username to connect to the database with.
+		Username string `json:"username"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -25147,21 +25195,9 @@ type ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections126 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections126 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections126App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
-		Host string `json:"host"`
-
-		// Port The TCP port the DNS server listens on, usually 53.
-		Port int `json:"port"`
-
-		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
-		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections126CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
-
-		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
-		TsigKeyName string `json:"tsigKeyName"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections126App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -25210,14 +25246,144 @@ type ListAppConnections200JSONResponseBodyAppConnections126 struct {
 // ListAppConnections200JSONResponseBodyAppConnections126App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections126App string
 
-// ListAppConnections200JSONResponseBodyAppConnections126CredentialsTsigAlgorithm defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections126CredentialsTsigAlgorithm string
-
 // ListAppConnections200JSONResponseBodyAppConnections126Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections126Method string
 
 // ListAppConnections200JSONResponseBodyAppConnections126RotationRotationStatus defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections126RotationRotationStatus string
+
+// ListAppConnections200JSONResponseBodyAppConnections127 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections127 struct {
+	App                          ListAppConnections200JSONResponseBodyAppConnections127App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections127Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections127App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections127App string
+
+// ListAppConnections200JSONResponseBodyAppConnections127Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections127Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatus string
+
+// ListAppConnections200JSONResponseBodyAppConnections128 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections128 struct {
+	App         ListAppConnections200JSONResponseBodyAppConnections128App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
+		Host string `json:"host"`
+
+		// Port The TCP port the DNS server listens on, usually 53.
+		Port int `json:"port"`
+
+		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
+		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
+
+		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
+		TsigKeyName string `json:"tsigKeyName"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections128Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections128App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections128App string
+
+// ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm string
+
+// ListAppConnections200JSONResponseBodyAppConnections128Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections128Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus string
 
 // ListAppConnections200JSONResponseBody_AppConnections_Item defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBody_AppConnections_Item struct {
@@ -50729,6 +50895,7 @@ type GatewayHeartbeatJSONBody0 = interface{}
 type GatewayHeartbeatJSONBody1 struct {
 	Capabilities *struct {
 		AdcsKerberos                      *bool     `json:"adcsKerberos,omitempty"`
+		AzureBlobRecording                *bool     `json:"azureBlobRecording,omitempty"`
 		CertificateScan                   *bool     `json:"certificateScan,omitempty"`
 		ClickhouseNativeProtocol          *bool     `json:"clickhouseNativeProtocol,omitempty"`
 		OutputMasking                     *bool     `json:"outputMasking,omitempty"`
@@ -58155,6 +58322,58 @@ func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppC
 
 // MergeListAppConnections200JSONResponseBodyAppConnections126 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections126
 func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections126(v ListAppConnections200JSONResponseBodyAppConnections126) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListAppConnections200JSONResponseBodyAppConnections127 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections127
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections127() (ListAppConnections200JSONResponseBodyAppConnections127, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections127
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections127 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections127
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections127(v ListAppConnections200JSONResponseBodyAppConnections127) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections127 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections127
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections127(v ListAppConnections200JSONResponseBodyAppConnections127) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListAppConnections200JSONResponseBodyAppConnections128 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections128
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections128() (ListAppConnections200JSONResponseBodyAppConnections128, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections128
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections128 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections128
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections128(v ListAppConnections200JSONResponseBodyAppConnections128) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections128 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections128
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections128(v ListAppConnections200JSONResponseBodyAppConnections128) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err

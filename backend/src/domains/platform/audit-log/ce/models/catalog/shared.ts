@@ -162,6 +162,7 @@ export type TAuditLogAppConnection =
   | "redfish"
   | "servicenow"
   | "s3-compatible"
+  | "azure-blob-storage"
   | "jira"
   | "clickhouse"
   | "incident-io"

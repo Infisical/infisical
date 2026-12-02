@@ -339,8 +339,10 @@ export const useWebAccessSession = ({
     } catch (err: unknown) {
       const axiosErr = err as {
         response?: {
+          status?: number;
           data?: {
             error?: string;
+            message?: unknown;
             details?: {
               mfaSessionId?: string;
               mfaMethod?: string;
@@ -444,7 +446,12 @@ export const useWebAccessSession = ({
         return;
       }
 
-      terminal.write("\r\nFailed to connect. Please close and try again.\r\n");
+      const message = axiosErr?.response?.data?.message;
+      terminal.write(
+        axiosErr?.response?.status === 400 && typeof message === "string"
+          ? `\r\n${message}\r\n`
+          : "\r\nFailed to connect. Please close and try again.\r\n"
+      );
     }
   }, [accountId, containerEl, openWebSocket]);
 
