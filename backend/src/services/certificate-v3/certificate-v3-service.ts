@@ -1972,6 +1972,12 @@ export const certificateV3ServiceFactory = ({
     if (preflightCa) {
       assertCaInProfileProject(preflightCa, profile);
     }
+    if (preflightCa?.externalCa && (certificateOrder.notBefore || certificateOrder.notAfter)) {
+      throw new BadRequestError({
+        message:
+          "This profile's certificate authority sets the validity dates itself, so notBefore and notAfter can't be used. Pass a TTL instead, or leave it out to use the profile's default."
+      });
+    }
 
     // Check if this is a CA certificate request (either explicit basicConstraints or keyCertSign in key usages)
     // Per RFC 5280, keyCertSign implies CA certificate. Some clients (like cert-manager) only send keyCertSign without basicConstraints.
@@ -1993,9 +1999,7 @@ export const certificateV3ServiceFactory = ({
     const orderEffectiveTtl = resolveEffectiveTtl({
       requestTtl: certificateOrder.validity?.ttl,
       profileDefaultTtlDays: profile.defaults?.ttlDays,
-      flowDefaultTtl: "",
-      notBefore: certificateOrder.notBefore,
-      notAfter: certificateOrder.notAfter
+      flowDefaultTtl: ""
     });
     const mappedCertificateRequest = mapEnumsForValidation(certificateRequest);
 
