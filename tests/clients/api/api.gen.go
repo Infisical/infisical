@@ -114661,7 +114661,7 @@ type GetSecretApprovalRequestResponse struct {
 			AutoApprovedAt *time.Time `json:"autoApprovedAt"`
 			BypassReason   *string    `json:"bypassReason,omitempty"`
 
-			// CanSubmitAutoApproval Whether the caller can submit the request for auto-approval: true only for the user who opened it, while it is open, not auto-approved or rejected, and its policy has auto-approval rules.
+			// CanSubmitAutoApproval Whether the caller can submit the request for auto-approval: true only for the user who opened it, while it is open, not auto-approved or rejected, not checked yet, and its policy has auto-approval rules.
 			CanSubmitAutoApproval bool    `json:"canSubmitAutoApproval"`
 			CommitMessage         *string `json:"commitMessage,omitempty"`
 			Commits               []struct {
@@ -114742,8 +114742,11 @@ type GetSecretApprovalRequestResponse struct {
 			CreatedAt       time.Time           `json:"createdAt"`
 			Environment     string              `json:"environment"`
 			FolderId        openapi_types.UUID  `json:"folderId"`
-			HasMerged       *bool               `json:"hasMerged,omitempty"`
-			Id              openapi_types.UUID  `json:"id"`
+
+			// HasFailedAutoApproval Whether the request was checked against its auto-approval rules and no rule approved it, so it needs a review from its approvers.
+			HasFailedAutoApproval bool               `json:"hasFailedAutoApproval"`
+			HasMerged             *bool              `json:"hasMerged,omitempty"`
+			Id                    openapi_types.UUID `json:"id"`
 
 			// IsAutoApprovalInputRequired Whether submitting the request for auto-approval needs a value for one of autoApprovalInputs, because every rule reads a request form field. False when the caller can't submit the request.
 			IsAutoApprovalInputRequired bool  `json:"isAutoApprovalInputRequired"`

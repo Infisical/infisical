@@ -206,7 +206,9 @@ never `autoApprovalEvidence`.
 Secret change requests evaluate the rules only when the user who opened the request asks, never in the secret write
 endpoints, which must not wait on an external call. The opener calls
 `POST /api/v1/secret-approval-requests/:id/auto-approval` with the form fields (a Jira ticket), or with none when the
-policy has a rule that reads no request form field. A request a
+policy has a rule that reads no request form field. Each request is checked once, as PAM checks only at creation:
+`$findAutoApprovalBlocker` refuses a request that already has `autoApprovalEvidence`, and a call refused before
+`evaluate` (a malformed or missing field) doesn't count. A request a
 machine identity opened is never auto-approved (`$findAutoApprovalBlocker`), because the requester check and the Jira
 assignee check only know users. `canSubmitAutoApproval` and `isAutoApprovalInputRequired` on
 `GET /api/v1/secret-approval-requests/:id` tell the opener's UI whether to offer the check and whether it needs a field.

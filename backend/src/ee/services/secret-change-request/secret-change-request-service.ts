@@ -854,7 +854,10 @@ export const secretChangeRequestServiceFactory = ({
     );
 
   const $findAutoApprovalBlocker = (
-    approvalRequest: Pick<TApprovalRequests, "status" | "autoApprovedAt" | "requesterId" | "machineIdentityId">,
+    approvalRequest: Pick<
+      TApprovalRequests,
+      "status" | "autoApprovedAt" | "autoApprovalEvidence" | "requesterId" | "machineIdentityId"
+    >,
     secretChangeRequest: Pick<TSecretChangeRequests, "hasMerged">,
     hasRejectedReview: boolean
   ) => {
@@ -867,6 +870,9 @@ export const secretChangeRequestServiceFactory = ({
     }
     if (hasRejectedReview) {
       return "An approver rejected this secret approval request, so it can't be auto-approved. It needs a review from its approvers.";
+    }
+    if (approvalRequest.autoApprovalEvidence) {
+      return "This secret approval request was already checked against its auto-approval rules and none approved it, so it needs a review from its approvers.";
     }
     if (approvalRequest.machineIdentityId) {
       return "Requests opened by a machine identity can't be auto-approved, so this request needs a review from its approvers.";
@@ -1135,6 +1141,7 @@ export const secretChangeRequestServiceFactory = ({
     );
     const autoApprovalInputs =
       canSubmitAutoApproval && storedAutoApproval ? await autoApprovalService.getInputDetails(storedAutoApproval) : [];
+    const lastAutoApprovalCheck = toAutoApprovalOutcome(approvalRequest);
 
     return {
       ...toSecretChangeRequestBase({ approvalRequest, secretChangeRequest }),
@@ -1196,6 +1203,7 @@ export const secretChangeRequestServiceFactory = ({
         : undefined,
       autoApprovedAt: approvalRequest.autoApprovedAt ?? null,
       canSubmitAutoApproval,
+      hasFailedAutoApproval: Boolean(lastAutoApprovalCheck && !lastAutoApprovalCheck.approvedByRuleId),
       autoApprovalInputs,
       isAutoApprovalInputRequired:
         canSubmitAutoApproval && !autoApprovalService.hasRuleWithoutInputs(storedAutoApproval)

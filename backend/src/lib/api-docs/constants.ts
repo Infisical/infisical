@@ -6133,7 +6133,7 @@ export const SECRET_CHANGE_POLICIES = {
 export const SECRET_CHANGE_REQUESTS = {
   SUBMIT_AUTO_APPROVAL: {
     description:
-      "Check a secret change request against its policy's auto-approval rules. Only the user who opened the request can call this; requests opened by a machine identity are never auto-approved. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.",
+      "Check a secret change request against its policy's auto-approval rules. Only the user who opened the request can call this; requests opened by a machine identity are never auto-approved. Each request is checked once: a call refused before the check, such as one with a malformed field value, doesn't use it, and a request no rule approved can't be submitted again. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.",
     id: "The ID of the secret change request to check.",
     autoApprovalInputs:
       "The values for the policy's request form fields, such as a Jira ticket. Each one names the connection and subject of a field listed under the policy's autoApproval.inputs. Omit it to check only the rules that need no field, which the policy must have.",
@@ -6144,7 +6144,9 @@ export const SECRET_CHANGE_REQUESTS = {
     "The result of the most recent auto-approval check on this request: which rules and conditions passed or failed, and why. Returned only to the request's approvers and project admins, including one who opened the request, though the AI's reasoning is hidden from whoever opened it. Absent when the request was never checked or the caller can't see it.",
   autoApprovedAt: "When an auto-approval rule approved this request, or null when none has.",
   canSubmitAutoApproval:
-    "Whether the caller can submit the request for auto-approval: true only for the user who opened it, while it is open, not auto-approved or rejected, and its policy has auto-approval rules.",
+    "Whether the caller can submit the request for auto-approval: true only for the user who opened it, while it is open, not auto-approved or rejected, not checked yet, and its policy has auto-approval rules.",
+  hasFailedAutoApproval:
+    "Whether the request was checked against its auto-approval rules and no rule approved it, so it needs a review from its approvers.",
   autoApprovalInputs:
     "The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only when canSubmitAutoApproval is true.",
   isAutoApprovalInputRequired:

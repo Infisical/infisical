@@ -294,6 +294,7 @@ export type TSecretChangeRequestDetails = TSecretChangeRequestBase &
     autoApproval?: TAutoApprovalOutcome;
     autoApprovedAt: Date | null;
     canSubmitAutoApproval: boolean;
+    hasFailedAutoApproval: boolean;
     autoApprovalInputs: Awaited<ReturnType<TAutoApprovalServiceFactory["getInputDetails"]>>;
     isAutoApprovalInputRequired: boolean;
   };

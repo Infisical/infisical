@@ -117,7 +117,7 @@ func TestSecretApprovalRequest_AutoApproval(t *testing.T) {
 			readAutoApproval(t, p.reviewer, second.ID).failedReasons())
 	})
 
-	t.Run("should approve a request on a later check once the requester joins the group the rule names", func(t *testing.T) {
+	t.Run("should refuse a second check after one no rule approved, even once the requester joins the group the rule names", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -131,19 +131,20 @@ func TestSecretApprovalRequest_AutoApproval(t *testing.T) {
 			Rules:  []autoApprovalRule{trustedRequesterRule("group:" + releasers.ID.String())},
 		}))
 		held := heldRequest(t, proj, createSecret(t, committer, proj, "API_KEY", "value").Body)
-		for range 4 {
-			refused := submitAutoApproval(t, committer, held.ID)
-			require.Equalf(t, http.StatusOK, refused.StatusCode(), "submitting returned %s", apierr.Body(refused.Body))
-			require.Nil(t, refused.JSON200.AutoApprovedAt)
-		}
+		refused := submitAutoApproval(t, committer, held.ID)
+		require.Equalf(t, http.StatusOK, refused.StatusCode(), "submitting returned %s", apierr.Body(refused.Body))
+		require.Nil(t, refused.JSON200.AutoApprovedAt)
 		releasers.AddUser(t, committer)
 
 		// Action
 		res := submitAutoApproval(t, committer, held.ID)
 
 		// Assert
-		require.Equalf(t, http.StatusOK, res.StatusCode(), "submitting returned %s", apierr.Body(res.Body))
-		require.NotNil(t, res.JSON200.AutoApprovedAt)
+		require.Equal(t, http.StatusBadRequest, res.StatusCode())
+		require.Equal(t, "This secret approval request was already checked against its auto-approval rules and none approved it, so it needs a review from its approvers.",
+			res.JSON400.Message)
+		require.Nil(t, readAutoApproval(t, reviewer, held.ID).AutoApprovedAt)
+		requireMergeRefused(t, committer, held.ID, "needs 1 approval(s) on step 1 and has 0")
 	})
 
 	t.Run("should show the rule outcome to an approver but not to an opener who is not one", func(t *testing.T) {

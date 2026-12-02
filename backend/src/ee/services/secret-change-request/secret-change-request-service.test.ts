@@ -1586,6 +1586,32 @@ describe("secretChangeRequest submitAutoApproval", () => {
     expect(deps.secretChangeRequestDAL.updateById).not.toHaveBeenCalled();
   });
 
+  test("refuses a request a check already left to its approvers before calling anything", async () => {
+    const { service, deps } = buildAutoApprovalService();
+    deps.approvalRequestDAL.findById.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      autoApprovalEvidence: evidenceFor(null)
+    });
+
+    await expect(submit(service)).rejects.toThrow(
+      "already checked against its auto-approval rules and none approved it, so it needs a review from its approvers"
+    );
+    expect(deps.autoApprovalService.parseInputValues).not.toHaveBeenCalled();
+    expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
+    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("refuses when another check stored its result between the checks and the lock", async () => {
+    const { service, deps } = buildAutoApprovalService();
+    deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      autoApprovalEvidence: evidenceFor(null)
+    });
+
+    await expect(submit(service)).rejects.toThrow("already checked against its auto-approval rules");
+    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+  });
+
   test("refuses a request whose policy is gone or has no auto-approval rules", async () => {
     const gone = buildService({ policy: null });
     await expect(submit(gone.service)).rejects.toThrow("has been deleted");
@@ -1879,6 +1905,34 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
       canSubmitAutoApproval: true,
       isAutoApprovalInputRequired: true
     });
+  });
+
+  test("offers no second check once one stored its result, and says whether it failed", async () => {
+    const failed = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL });
+    failed.deps.approvalRequestDAL.findById.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      autoApprovalEvidence: evidenceFor(null)
+    });
+    expect(await details(failed.service, { actorId: "user-1" })).toMatchObject({
+      canSubmitAutoApproval: false,
+      hasFailedAutoApproval: true,
+      autoApprovalInputs: []
+    });
+    expect((await details(failed.service)).hasFailedAutoApproval).toBe(true);
+
+    const approved = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL });
+    approved.deps.approvalRequestDAL.findById.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      autoApprovalEvidence: evidenceFor("rule-2"),
+      autoApprovedAt: new Date()
+    });
+    expect(await details(approved.service, { actorId: "user-1" })).toMatchObject({
+      canSubmitAutoApproval: false,
+      hasFailedAutoApproval: false
+    });
+
+    const unchecked = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL });
+    expect((await details(unchecked.service, { actorId: "user-1" })).hasFailedAutoApproval).toBe(false);
   });
 
   test("offers no submission for a request without rules, closed, auto-approved or rejected", async () => {

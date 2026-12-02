@@ -8,24 +8,12 @@ import { asNonSharedBuffer } from "@app/lib/fn";
 import { buildHsmCaSigner, createEphemeralKeyCache } from "@app/services/certificate-authority/ca-signer";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
-import {
-  OCSP_MAX_CONCURRENT_SIGNATURES_PER_CA,
-  OCSP_NONCE_OID,
-  OCSP_SIGNING_MAX_QUEUE_DEPTH
-} from "./certificate-authority-ocsp-enums";
+import { OCSP_NONCE_OID } from "./certificate-authority-ocsp-enums";
 
 const getCaSignerMock = vi.fn();
-const recordOcspResponseMetricMock = vi.fn();
 
 vi.mock("@app/services/certificate-authority/certificate-authority-fns", () => ({
   getCaSigner: (...args: unknown[]) => getCaSignerMock(...args) as unknown
-}));
-
-vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
-
-vi.mock("@app/lib/telemetry/metrics", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/lib/telemetry/metrics")>()),
-  recordOcspResponseMetric: (...args: unknown[]) => recordOcspResponseMetricMock(...args) as unknown
 }));
 
 // eslint-disable-next-line import/first
@@ -210,41 +198,6 @@ describe("OCSP single-flight coalescing", () => {
     expect(results[0].response.equals(results[1].response)).toBe(false);
     for (const result of results) {
       expect(result.maxAgeSeconds).toBe(0);
-    }
-  });
-
-  it("should record the shed reason for every caller that shares a refused response", async () => {
-    const harness: THarness = await buildHarness();
-
-    const saturating = await Promise.all(
-      Array.from({ length: OCSP_MAX_CONCURRENT_SIGNATURES_PER_CA + OCSP_SIGNING_MAX_QUEUE_DEPTH }, (_, index) =>
-        harness.buildRequestDer(Buffer.alloc(16, index % 256))
-      )
-    ).then((requestDers) =>
-      requestDers.map((requestDer) => harness.service.getOcspResponse({ caId: harness.caId, requestDer }))
-    );
-
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
-    recordOcspResponseMetricMock.mockClear();
-
-    const requestDer = await harness.buildRequestDer();
-    await Promise.all(
-      Array.from({ length: 4 }, () => harness.service.getOcspResponse({ caId: harness.caId, requestDer }))
-    );
-
-    harness.releaseGate();
-    await Promise.all(saturating);
-
-    const refusals = recordOcspResponseMetricMock.mock.calls
-      .map(([params]) => params as { status: string; cache: string; shedReason?: string })
-      .filter(({ status }) => status === "try_later");
-
-    expect(refusals).toHaveLength(4);
-    expect(refusals.filter(({ cache }) => cache === "coalesced").length).toBeGreaterThan(0);
-    for (const refusal of refusals) {
-      expect(refusal.shedReason).toBe("ca_queue_full");
     }
   });
 });

@@ -350,6 +350,7 @@ export const SecretApprovalRequestChanges = ({
   const isAutoApproved = Boolean(secretApprovalRequestDetails?.autoApprovedAt);
   const autoApprovalInputs = secretApprovalRequestDetails?.autoApprovalInputs ?? [];
   const canSubmitAutoApproval = Boolean(secretApprovalRequestDetails?.canSubmitAutoApproval);
+  const hasFailedAutoApproval = Boolean(secretApprovalRequestDetails?.hasFailedAutoApproval);
   const isAutoApprovalInputRequired = Boolean(
     secretApprovalRequestDetails?.isAutoApprovalInputRequired
   );
@@ -691,21 +692,30 @@ export const SecretApprovalRequestChanges = ({
                     </DetailValue>
                   </Detail>
                 )}
-                {isAutoApproved && (
+                {(isAutoApproved || hasFailedAutoApproval) && (
                   <Detail>
                     <DetailLabel>Auto-approval</DetailLabel>
                     <DetailValue>
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <span>
-                            <Badge variant="success">
-                              <ZapIcon />
-                              Approved
-                            </Badge>
+                            {isAutoApproved ? (
+                              <Badge variant="success">
+                                <ZapIcon />
+                                Approved
+                              </Badge>
+                            ) : (
+                              <Badge variant="danger">
+                                <BanIcon />
+                                Not approved
+                              </Badge>
+                            )}
                           </span>
                         </TooltipTrigger>
                         <TooltipContent className="max-w-xs break-words">
-                          An auto-approval rule approved this request.
+                          {isAutoApproved
+                            ? "An auto-approval rule approved this request."
+                            : "No auto-approval rule approved this request. It needs a review from its approvers."}
                         </TooltipContent>
                       </Tooltip>
                     </DetailValue>
@@ -724,9 +734,9 @@ export const SecretApprovalRequestChanges = ({
                           <InfoIcon className="size-3.5 text-muted" />
                         </TooltipTrigger>
                         <TooltipContent className="max-w-xs">
-                          The request must meet every requirement of one of the policy&apos;s
-                          auto-approval rules. If it isn&apos;t approved, wait for an approver to
-                          review the request.
+                          The request is checked once. It has to meet every requirement of one of
+                          the policy&apos;s auto-approval rules, or it needs a review from its
+                          approvers.
                         </TooltipContent>
                       </Tooltip>
                     </CardTitle>

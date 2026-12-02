@@ -610,6 +610,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
               autoApproval: AutoApprovalOutcomeSchema.optional().describe(SECRET_CHANGE_REQUESTS.autoApproval),
               autoApprovedAt: z.date().nullable().describe(SECRET_CHANGE_REQUESTS.autoApprovedAt),
               canSubmitAutoApproval: z.boolean().describe(SECRET_CHANGE_REQUESTS.canSubmitAutoApproval),
+              hasFailedAutoApproval: z.boolean().describe(SECRET_CHANGE_REQUESTS.hasFailedAutoApproval),
               autoApprovalInputs: AutoApprovalInputDetailsSchema.array().describe(
                 SECRET_CHANGE_REQUESTS.autoApprovalInputs
               ),
