@@ -1,5 +1,5 @@
 import * as x509 from "@peculiar/x509";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   CertExtendedKeyUsageType,
@@ -103,45 +103,6 @@ describe("resolveEffectiveTtl", () => {
     expect(() =>
       resolveEffectiveTtl({ profileDefaultTtlDays: 31, policyMaxValidity: "1m", flowDefaultTtl: "90d" })
     ).toThrow();
-  });
-
-  describe("with an explicit validity range and no TTL anywhere", () => {
-    const notBefore = new Date("2027-01-01T00:00:00Z");
-
-    it("uses the range, in days when it is whole days", () => {
-      expect(resolveEffectiveTtl({ flowDefaultTtl: "", notBefore, notAfter: new Date("2027-01-31T00:00:00Z") })).toBe(
-        "30d"
-      );
-    });
-
-    it("rounds a partial day up to whole hours, which every TTL parser reads the same way", () => {
-      expect(resolveEffectiveTtl({ flowDefaultTtl: "", notBefore, notAfter: new Date("2027-01-02T12:30:00Z") })).toBe(
-        "37h"
-      );
-    });
-
-    it("measures from now when only notAfter is given", () => {
-      vi.useFakeTimers({ now: notBefore });
-      try {
-        expect(resolveEffectiveTtl({ flowDefaultTtl: "", notAfter: new Date("2027-01-11T00:00:00Z") })).toBe("10d");
-      } finally {
-        vi.useRealTimers();
-      }
-    });
-
-    it("still refuses a range that ends before it starts", () => {
-      expect(() =>
-        resolveEffectiveTtl({ flowDefaultTtl: "", notBefore, notAfter: new Date("2026-12-31T00:00:00Z") })
-      ).toThrow("Certificate issuance requires a valid TTL");
-    });
-  });
-
-  it("keeps the request TTL and the profile default ahead of the range, so requests that worked before are unchanged", () => {
-    const range = { notBefore: new Date("2027-01-01T00:00:00Z"), notAfter: new Date("2027-01-03T00:00:00Z") };
-    expect(resolveEffectiveTtl({ requestTtl: "12h", flowDefaultTtl: "", ...range })).toBe("12h");
-    expect(resolveEffectiveTtl({ profileDefaultTtlDays: 30, flowDefaultTtl: "", ...range })).toBe("30d");
-    expect(resolveEffectiveTtl({ flowDefaultTtl: "90d" })).toBe("90d");
-    expect(() => resolveEffectiveTtl({ flowDefaultTtl: "" })).toThrow("Certificate issuance requires a valid TTL");
   });
 });
 

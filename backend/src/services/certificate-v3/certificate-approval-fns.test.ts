@@ -208,32 +208,6 @@ describe("certificateApprovalService issuing an approved request", () => {
     expect(deps.internalCaService.signCertFromCa).not.toHaveBeenCalled();
   });
 
-  describe("checking a request without a CSR against the policy", () => {
-    const validatedRequest = async (overrides: Record<string, unknown>) => {
-      deps.certificateRequestDAL.findById.mockResolvedValue(
-        storedRequest({ commonName: "app.example.com", ttl: "240h", ...overrides })
-      );
-      const service = certificateApprovalServiceFactory(deps as unknown as TIssueCertificateFromApprovedRequestDeps);
-      await service.issueCertificate("request-id").catch(() => undefined);
-      return deps.certificatePolicyService.validateCertificateRequest.mock.calls[0][1] as TCertificateRequest;
-    };
-
-    test("checks the stored dates alone, since the policy refuses a TTL alongside them", async () => {
-      const notAfter = new Date("2027-01-11T00:00:00Z");
-      const request = await validatedRequest({ notAfter });
-
-      expect(request.validity).toBeUndefined();
-      expect(request.notAfter).toEqual(notAfter);
-    });
-
-    test("checks the TTL when the request has no dates", async () => {
-      const request = await validatedRequest({});
-
-      expect(request.validity).toEqual({ ttl: "240h" });
-      expect(request.notAfter).toBeUndefined();
-    });
-  });
-
   describe("persisting the issued certificate", () => {
     const issuanceTx = { isTransaction: true };
 
