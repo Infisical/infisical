@@ -667,7 +667,6 @@ export const authLoginServiceFactory = ({
     } catch (error) {
       if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
         authAttemptCounter.add(1, {
-          "infisical.user.email": email,
           "infisical.auth.method": AuthAttemptAuthMethod.EMAIL,
           "infisical.auth.result": AuthAttemptAuthResult.FAILURE,
           "client.address": ip,

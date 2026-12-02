@@ -211,7 +211,7 @@ export const syncSsoUserProfile = async ({
         ? "the organization does not own both addresses"
         : "the asserted address belongs to another account";
     logger.warn(
-      { userId: user.id, orgId, externalId: userAlias.externalId, conflictingUserId },
+      { userId: user.id, orgId, conflictingUserId },
       `Skipped SSO email sync, ${detail} [userId=${user.id}] [orgId=${orgId}]`
     );
     await auditLogService
