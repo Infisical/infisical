@@ -203,6 +203,9 @@ export type TFnSecretBulkInsert = {
   // Only for writes of values a provider generated after it already changed the credential (secret rotation):
   // refusing them there would leave the provider and the stored secret out of sync, with nothing to undo it.
   skipSizeLimits?: boolean;
+  // Set by an operation that applies several writes to one folder in one transaction (inserts before the deletes that
+  // make room for them): it checks the folder size itself once all of them ran, see startDeferredFolderSizeCheck.
+  deferFolderSizeCheck?: boolean;
   commitChanges?: TCommitResourceChangeDTO[];
   inputSecrets: Array<
     Omit<TSecretsV2Insert, "folderId" | "metadata" | "secretValueBlindIndex" | "secretValueOrgBlindIndex"> & {
@@ -275,6 +278,9 @@ export type TFnSecretBulkUpdate = {
   // Only for writes of values a provider generated after it already changed the credential (secret rotation):
   // refusing them there would leave the provider and the stored secret out of sync, with nothing to undo it.
   skipSizeLimits?: boolean;
+  // Set by an operation that applies several writes to one folder in one transaction (inserts before the deletes that
+  // make room for them): it checks the folder size itself once all of them ran, see startDeferredFolderSizeCheck.
+  deferFolderSizeCheck?: boolean;
 };
 
 export type TFnSecretBulkDelete = {

@@ -19,6 +19,7 @@ import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-fold
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { TSecretBlindIndexer } from "@app/services/secret-v2-bridge/secret-blind-index-fns";
 import { getAllSecretReferences } from "@app/services/secret-v2-bridge/secret-reference-fns";
+import { startDeferredFolderSizeCheck } from "@app/services/secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import {
   fnSecretBulkDelete,
@@ -378,6 +379,11 @@ export const secretApprovalRequestMergeFnsFactory = ({
       await validateSecrets({ projectId, environment, envId, secretPath, secrets: secretsToValidate }, permission, tx);
     }
 
+    const finishFolderSizeCheck = await startDeferredFolderSizeCheck(
+      () => secretV2BridgeDAL.sumSharedSecretBytesInFolder(folderId, tx),
+      { environment, secretPath }
+    );
+
     const creationBlindIndexes = await Promise.all(
       creates.map((el) =>
         el.encryptedValue
@@ -414,7 +420,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
           secretVersionDAL: secretVersionV2BridgeDAL,
           secretTagDAL,
           secretVersionTagDAL: secretVersionTagV2BridgeDAL,
-          folderCommitService
+          folderCommitService,
+          deferFolderSizeCheck: true
         })
       : [];
 
@@ -459,7 +466,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
           encryptor: ({ plainText }) => secretManagerEncryptor({ plainText }),
           decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
           blindIndexer,
-          tx
+          tx,
+          deferFolderSizeCheckFor: folderId
         });
       }
     }
@@ -527,7 +535,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
           secretTagDAL,
           secretVersionTagDAL: secretVersionTagV2BridgeDAL,
           resourceMetadataDAL,
-          folderCommitService
+          folderCommitService,
+          deferFolderSizeCheck: true
         })
       : [];
 
@@ -556,7 +565,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
         encryptor: ({ plainText }) => secretManagerEncryptor({ plainText }),
         decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
         blindIndexer,
-        tx
+        tx,
+        deferFolderSizeCheckFor: folderId
       });
     }
 
@@ -576,6 +586,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
           secretVersionDAL: secretVersionV2BridgeDAL
         })
       : [];
+
+    await finishFolderSizeCheck();
 
     return { created, updated, deleted };
   };

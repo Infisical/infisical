@@ -230,7 +230,12 @@ Example values:
 
 Infisical limits the size of each secret value and the total size of the secrets in one folder. If a change would go past either limit, Infisical refuses the change with an error that names the secret or the folder.
 
-If secrets already exceed a limit you lower, they keep working. Users can still read them, make them smaller, and delete them.
+If secrets already exceed a limit you lower, they keep working:
+
+- Users can still read and delete them
+- A value over the value limit can only be replaced with a value that fits the limit
+- A folder over the folder limit accepts any change that doesn't make it bigger
+- A rollback or revert is refused if it would bring back a value over the limit or grow a folder past it
 
 <ParamField query="SECRET_VALUE_MAX_BYTES" type="int" default="65536" optional>
   The largest secret value, in bytes, that users can save. Each API request is limited to 1 MB, so a value above `1048576` doesn't raise the limit further.

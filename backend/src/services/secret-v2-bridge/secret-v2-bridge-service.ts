@@ -2166,11 +2166,14 @@ export const secretV2BridgeServiceFactory = ({
     secrets: inputSecrets,
     tx: providedTx,
     commitChanges,
-    skipPostProcessing = false
+    skipPostProcessing = false,
+    deferFolderSizeCheck
   }: TCreateManySecretDTO & {
     tx?: Knex;
     commitChanges?: TCommitResourceChangeDTO[];
     skipPostProcessing?: boolean;
+    // See TFnSecretBulkInsert.deferFolderSizeCheck.
+    deferFolderSizeCheck?: boolean;
   }) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
@@ -2337,7 +2340,8 @@ export const secretV2BridgeServiceFactory = ({
           type: actor.principal.type,
           actorId: actor.principal.id
         },
-        tx
+        tx,
+        deferFolderSizeCheck
       });
       await secretDAL.invalidateSecretCacheByProjectId(projectId, tx);
       return modifiedSecretsInDB;
@@ -2394,12 +2398,15 @@ export const secretV2BridgeServiceFactory = ({
     tx: providedTx,
     commitChanges,
     skipPostProcessing = false,
-    deferredReferenceSyncs
+    deferredReferenceSyncs,
+    deferFolderSizeCheck
   }: TUpdateManySecretDTO & {
     tx?: Knex;
     commitChanges?: TCommitResourceChangeDTO[];
     skipPostProcessing?: boolean;
     deferredReferenceSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
+    // See TFnSecretBulkInsert.deferFolderSizeCheck.
+    deferFolderSizeCheck?: boolean;
   }) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
@@ -2731,7 +2738,8 @@ export const secretV2BridgeServiceFactory = ({
             type: actor.principal.type,
             actorId: actor.principal.id
           },
-          resourceMetadataDAL
+          resourceMetadataDAL,
+          deferFolderSizeCheck
         });
 
         if (secretKeyUpdates.length) {
@@ -2755,7 +2763,8 @@ export const secretV2BridgeServiceFactory = ({
               decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
               blindIndexer,
               tx,
-              deferredSyncs: deferredReferenceSyncs
+              deferredSyncs: deferredReferenceSyncs,
+              deferFolderSizeCheckFor: deferFolderSizeCheck ? folderId : undefined
             });
           }
         }

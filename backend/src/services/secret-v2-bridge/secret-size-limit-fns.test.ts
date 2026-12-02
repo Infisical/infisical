@@ -7,11 +7,16 @@ import { BadRequestError } from "@app/lib/errors";
 
 import {
   assertFolderSizeWithinLimit,
+  assertRestoredValueWithinSizeLimit,
+  assertRewrittenSecretsWithinSizeLimits,
   assertSecretValuesWithinSizeLimit,
   encryptedSecretFieldBytes,
   formatByteSize,
+  recordRewrittenSecret,
   secretFolderBytes,
-  secretReadPayloadBytes
+  secretReadPayloadBytes,
+  startDeferredFolderSizeCheck,
+  TRewrittenSecret
 } from "./secret-size-limit-fns";
 import { fnSecretBulkInsert, fnSecretBulkUpdate } from "./secret-v2-bridge-fns";
 
@@ -255,5 +260,122 @@ describe("secretReadPayloadBytes", () => {
   test("is the whole payload when no secret was referenced", () => {
     const serialized = Buffer.from(JSON.stringify(payload));
     expect(secretReadPayloadBytes(serialized, [])).toBe(serialized.byteLength);
+  });
+});
+
+describe("deferFolderSizeCheck (multi-step operations check the folder once at the end)", () => {
+  test("an insert still checks the value but skips the folder query", async () => {
+    const deps = writeDeps([]);
+    await fnSecretBulkInsert({ ...deps, inputSecrets: [insertInput("A", 50)], deferFolderSizeCheck: true } as never);
+    expect(deps.secretDAL.sumSharedSecretBytesInFolder).not.toHaveBeenCalled();
+    await expect(
+      fnSecretBulkInsert({ ...deps, inputSecrets: [insertInput("BIG", 101)], deferFolderSizeCheck: true } as never)
+    ).rejects.toThrow(/secret 'BIG'/);
+  });
+
+  test("an update skips the folder queries", async () => {
+    const deps = writeDeps([]);
+    await fnSecretBulkUpdate({
+      ...deps,
+      inputSecrets: [updateInput({ encryptedValue: encryptedOfSize(60), references: [], blindIndexes: null })],
+      deferFolderSizeCheck: true
+    } as never);
+    expect(deps.secretDAL.sumSharedSecretBytesInFolder).not.toHaveBeenCalled();
+  });
+
+  test("the final check allows a replacement that ends smaller even if it passed over the cap halfway", async () => {
+    const sizes = [990, 980];
+    const finish = await startDeferredFolderSizeCheck(async () => sizes.shift() as number, scope);
+    await expect(finish()).resolves.toBeUndefined();
+  });
+
+  test("the final check refuses an operation that ends over the cap and bigger than it started", async () => {
+    const sizes = [990, 1010];
+    const finish = await startDeferredFolderSizeCheck(async () => sizes.shift() as number, scope);
+    await expect(finish()).rejects.toThrow(/to 1010 bytes, over the 1000 bytes limit/);
+  });
+});
+
+describe("assertRewrittenSecretsWithinSizeLimits (references rewritten after a rename or move)", () => {
+  const rewrite = (over: Partial<TRewrittenSecret>): TRewrittenSecret => ({
+    folderId: "f1",
+    key: "REF",
+    type: SecretType.Shared,
+    bytesBefore: 50,
+    bytesAfter: 60,
+    ...over
+  });
+  const resolveScope = async () => scope;
+
+  test("refuses a rewritten value that grows past the value limit, naming the secret", async () => {
+    await expect(
+      assertRewrittenSecretsWithinSizeLimits({
+        rewrites: [rewrite({ bytesAfter: 101 })],
+        sumSharedSecretBytesInFolder: async () => 0,
+        resolveScope
+      })
+    ).rejects.toThrow(/references in secret 'REF'.*101 bytes, over the 100 bytes limit/);
+  });
+
+  test("lets a value already over the limit be rewritten if it does not grow", async () => {
+    await expect(
+      assertRewrittenSecretsWithinSizeLimits({
+        rewrites: [rewrite({ bytesBefore: 300, bytesAfter: 200 })],
+        sumSharedSecretBytesInFolder: async () => 0,
+        resolveScope
+      })
+    ).resolves.toBeUndefined();
+  });
+
+  test("refuses rewrites that grow a folder past the cap, summing growth per folder", async () => {
+    await expect(
+      assertRewrittenSecretsWithinSizeLimits({
+        rewrites: [rewrite({}), rewrite({ key: "REF2" })],
+        sumSharedSecretBytesInFolder: async () => 1005,
+        resolveScope
+      })
+    ).rejects.toThrow(/folder '\/snapshots'.*1005 bytes, over the 1000 bytes limit/);
+  });
+
+  test("skips the folder whose check the caller defers, and personal overrides", async () => {
+    const sum = vi.fn(async () => 5000);
+    await assertRewrittenSecretsWithinSizeLimits({
+      rewrites: [rewrite({}), rewrite({ folderId: "f2", type: SecretType.Personal })],
+      sumSharedSecretBytesInFolder: sum,
+      resolveScope,
+      deferredFolderId: "f1"
+    });
+    expect(sum).not.toHaveBeenCalled();
+  });
+
+  test("keeps the size from before the first rewrite when a secret is rewritten twice", () => {
+    const rewrites = new Map<string, TRewrittenSecret>();
+    recordRewrittenSecret(rewrites, "s1", rewrite({ bytesBefore: 10, bytesAfter: 20 }));
+    recordRewrittenSecret(rewrites, "s1", rewrite({ bytesBefore: 20, bytesAfter: 30 }));
+    expect(rewrites.get("s1")).toMatchObject({ bytesBefore: 10, bytesAfter: 30 });
+  });
+});
+
+describe("assertRestoredValueWithinSizeLimit (rollback and revert)", () => {
+  test("refuses bringing back a deleted value over the limit", () => {
+    expect(() => assertRestoredValueWithinSizeLimit({ key: "OLD", restored: encryptedOfSize(101) })).toThrow(
+      /Restoring secret 'OLD'.*101 bytes, over the 100 bytes limit/
+    );
+  });
+
+  test("allows an oversized value that replaces a live value at least as large", () => {
+    expect(() =>
+      assertRestoredValueWithinSizeLimit({ key: "OLD", restored: encryptedOfSize(150), current: encryptedOfSize(200) })
+    ).not.toThrow();
+  });
+
+  test("refuses an oversized value that is larger than the live one it replaces", () => {
+    expect(() =>
+      assertRestoredValueWithinSizeLimit({ key: "OLD", restored: encryptedOfSize(200), current: encryptedOfSize(150) })
+    ).toThrow(/Restoring secret 'OLD'/);
+  });
+
+  test("allows any value within the limit", () => {
+    expect(() => assertRestoredValueWithinSizeLimit({ key: "OK", restored: encryptedOfSize(100) })).not.toThrow();
   });
 });

@@ -31,7 +31,10 @@ import { FolderModifiedEventV1, previousSecretLocation } from "../secret-folder/
 import { TSecretFolderVersionDALFactory } from "../secret-folder/secret-folder-version-dal";
 import { TSecretTagDALFactory } from "../secret-tag/secret-tag-dal";
 import { secretModifiedEvents } from "../secret-v2-bridge/secret-events";
-import { assertFolderSizeWithinLimit } from "../secret-v2-bridge/secret-size-limit-fns";
+import {
+  assertFolderSizeWithinLimit,
+  assertRestoredValueWithinSizeLimit
+} from "../secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
 import { prepareSecretWriteCiphers } from "../secret-v2-bridge/secret-write-cipher-fns";
@@ -1075,6 +1078,14 @@ export const folderCommitServiceFactory = ({
       // Get the latest version from our batch result
       const latestVersion = latestVersionsMap[secretVersion.secretId];
       const nextVersion = latestVersion ? latestVersion.version + 1 : 1;
+
+      if (change.changeType === "create" || change.changeType === "update") {
+        assertRestoredValueWithinSizeLimit({
+          key: secretVersion.key,
+          restored: secretVersion.encryptedValue,
+          current: change.changeType === "update" ? latestVersion?.encryptedValue : undefined
+        });
+      }
 
       switch (change.changeType) {
         case "create":
