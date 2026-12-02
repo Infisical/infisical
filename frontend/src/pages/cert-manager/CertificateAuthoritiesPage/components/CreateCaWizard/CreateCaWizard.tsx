@@ -52,6 +52,7 @@ const getDateTenYearsFromToday = () => {
 const DEFAULT_VALUES: CaWizardForm = {
   name: "",
   type: InternalCaType.ROOT,
+  hasDeleteProtection: false,
   organization: "",
   ou: "",
   country: "",
@@ -72,7 +73,7 @@ const DEFAULT_VALUES: CaWizardForm = {
 };
 
 const STEP_FIELDS: (keyof CaWizardForm)[][] = [
-  ["name", "type"],
+  ["name", "type", "hasDeleteProtection"],
   ["commonName", "organization", "ou", "country", "province", "locality"],
   [
     "keySource",
@@ -145,6 +146,7 @@ export const CreateCaWizard = ({ isOpen, onOpenChange, onComplete }: Props) => {
         name: values.name,
         type: CaType.INTERNAL,
         status: CaStatus.ACTIVE,
+        hasDeleteProtection: values.hasDeleteProtection,
         configuration: {
           type: values.type,
           commonName: values.commonName,

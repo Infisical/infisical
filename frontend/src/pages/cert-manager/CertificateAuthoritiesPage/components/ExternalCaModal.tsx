@@ -14,6 +14,7 @@ import {
   Button,
   DiscardChangesAlertDialog,
   Field,
+  FieldContent,
   FieldDescription,
   FieldError,
   FieldLabel,
@@ -27,7 +28,8 @@ import {
   SheetDescription,
   SheetFooter,
   SheetHeader,
-  SheetTitle
+  SheetTitle,
+  Toggle
 } from "@app/components/v3";
 import { useProject, useSubscription } from "@app/context";
 import {
@@ -417,7 +419,7 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
       });
       return;
     }
-    reset(getInitialValuesForType(type));
+    reset({ ...getInitialValuesForType(type), hasDeleteProtection: false });
     setSelectedType(type);
   };
 
@@ -903,6 +905,7 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
     type,
     name,
     status,
+    hasDeleteProtection,
     configuration: formConfiguration
   }: FormData) => {
     if (!currentProject?.slug) return;
@@ -992,6 +995,7 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
         name,
         type,
         status,
+        hasDeleteProtection: hasDeleteProtection ?? false,
         configuration: configPayload
       } as TCreateCertificateAuthorityDTO);
     }
@@ -1150,6 +1154,30 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
                     </Field>
                   )}
                 />
+                {!ca && (
+                  <Controller
+                    control={control}
+                    name="hasDeleteProtection"
+                    render={({ field: { value, onChange } }) => (
+                      <Field orientation="horizontal" className="mb-4">
+                        <FieldContent>
+                          <FieldLabel htmlFor="external-ca-delete-protection">
+                            Delete Protection
+                          </FieldLabel>
+                          <FieldDescription>
+                            Prevents this certificate authority from being deleted until turned off.
+                          </FieldDescription>
+                        </FieldContent>
+                        <Toggle
+                          id="external-ca-delete-protection"
+                          variant="project"
+                          checked={value ?? false}
+                          onCheckedChange={onChange}
+                        />
+                      </Field>
+                    )}
+                  />
+                )}
                 {caType === CaType.ACME && (
                   <AcmeFields
                     control={control}

@@ -2,6 +2,7 @@ import { requestContext } from "@fastify/request-context";
 
 import { TUsers } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -24,8 +25,6 @@ import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -69,7 +68,7 @@ type TAuditLogServiceFactoryDep = {
   >;
   smtpService: Pick<TSmtpService, "sendMail">;
   userDAL: Pick<TUserDALFactory, "getUsersByFilter">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   resolvePamAuditScope?: (args: { projectId: string; actor: TActorContext }) => Promise<TPamAuditLogScope | null>;
 };
 
@@ -86,7 +85,7 @@ export const auditLogServiceFactory = ({
   keyStore,
   smtpService,
   userDAL,
-  notificationService,
+  inAppNotificationService,
   resolvePamAuditScope
 }: TAuditLogServiceFactoryDep): TAuditLogServiceFactory => {
   const listAuditLogs: TAuditLogServiceFactory["listAuditLogs"] = async ({ actor, filter }) => {
@@ -399,7 +398,7 @@ export const auditLogServiceFactory = ({
       }
     }
 
-    await notificationService
+    await inAppNotificationService
       .createUserNotifications(
         superAdminsResult.users.map((admin: TUsers) => ({
           userId: admin.id,

@@ -258,7 +258,6 @@ export const registerOidcRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       const oidc = await server.services.oidc.getOidc({
-        organizationId: req.actor.orgId,
         type: "external",
         actor: req.actor
       });
@@ -343,8 +342,7 @@ export const registerOidcRouter = async (server: FastifyZodProvider) => {
       const organizationId = req.actor.orgId;
       const oidc = await server.services.oidc.updateOidcCfg({
         actor: req.actor,
-        ...req.body,
-        organizationId
+        ...req.body
       });
 
       await server.services.auditLog.createAuditLog({
@@ -497,8 +495,7 @@ export const registerOidcRouter = async (server: FastifyZodProvider) => {
       const organizationId = req.actor.orgId;
       const oidc = await server.services.oidc.createOidcCfg({
         actor: req.actor,
-        ...req.body,
-        organizationId
+        ...req.body
       });
 
       await server.services.auditLog.createAuditLog({
@@ -555,7 +552,6 @@ export const registerOidcRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const organizationId = req.actor.orgId;
       const oidc = await server.services.oidc.deleteOidcCfg({
-        organizationId,
         actor: req.actor
       });
 
