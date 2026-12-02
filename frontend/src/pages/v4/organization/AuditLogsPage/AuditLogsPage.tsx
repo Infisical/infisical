@@ -5,7 +5,6 @@ import {
   type FilterBarField,
   type FilterBarFilter
 } from "@infisical/cipher/patterns/filter-bar";
-import { QueryInput } from "@infisical/cipher/patterns/query-input";
 import { Alert, AlertDescription } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
@@ -414,7 +413,6 @@ const LogsTable = ({
   const [custom, setCustom] = useState<DateRange>();
   const [anchor, setAnchor] = useState(() => Date.now());
   const [filters, setFilters] = useState<FilterBarFilter[]>([]);
-  const [mode, setMode] = useState<"builder" | "query">("builder");
   const [opened, setOpened] = useState<AuditLog | null>(null);
   const [timezone, setTimezone] = useState(Timezone.Local);
   const utc = timezone === Timezone.UTC;
@@ -709,33 +707,6 @@ const LogsTable = ({
       value={filters}
       onChange={applyFilters}
       warnings={warnings}
-      view={
-        actorId ? undefined : (
-          <ToggleGroup
-            type="single"
-            aria-label="Filter mode"
-            value={mode}
-            onValueChange={(next) => {
-              if (next === "builder" || next === "query") setMode(next);
-            }}
-          >
-            <ToggleGroupItem value="builder">Builder</ToggleGroupItem>
-            <ToggleGroupItem value="query">Query</ToggleGroupItem>
-          </ToggleGroup>
-        )
-      }
-      query={
-        mode === "query" && !actorId ? (
-          <QueryInput
-            label="Audit log query"
-            fields={fields}
-            value={filters}
-            onChange={applyFilters}
-            warnings={warnings}
-            placeholder="event:get-secrets actor:user source:cli"
-          />
-        ) : undefined
-      }
       actions={
         <DateRangeControls
           range={range}
