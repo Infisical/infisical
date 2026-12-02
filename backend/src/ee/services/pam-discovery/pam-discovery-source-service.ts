@@ -836,7 +836,12 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     const resourceLimits = await getResourceLimits(licenseService, ctx.org.id);
     if (resourceLimits.max(ResourceLimit.PamAccountsPerFolder) !== null) {
       const alreadyImported = new Set(
-        (await pamDiscoveredAccountDAL.find({ $in: { id: accounts.map((a) => a.discoveredAccountId) } }))
+        (
+          await pamDiscoveredAccountDAL.find({
+            discoverySourceId: sourceId,
+            $in: { id: accounts.map((a) => a.discoveredAccountId) }
+          })
+        )
           .filter((row) => row.importedAccountId)
           .map((row) => row.id)
       );
