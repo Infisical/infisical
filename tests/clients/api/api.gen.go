@@ -48988,7 +48988,7 @@ type GetSecretApprovalRequestCountParams struct {
 
 // SubmitSecretApprovalRequestAutoApprovalJSONBody defines parameters for SubmitSecretApprovalRequestAutoApproval.
 type SubmitSecretApprovalRequestAutoApprovalJSONBody struct {
-	// AutoApprovalInputs The values for the policy's request form fields, such as a Jira ticket. Each one names the connection and subject of a field listed under the policy's autoApproval.inputs. Omit it to check only the rules that need no field.
+	// AutoApprovalInputs The values for the policy's request form fields, such as a Jira ticket. Each one names the connection and subject of a field listed under the policy's autoApproval.inputs. Omit it to check only the rules that need no field, which the policy must have.
 	AutoApprovalInputs *[]struct {
 		// ConnectionId The ID of the App Connection the record is read through.
 		ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -114648,13 +114648,7 @@ type GetSecretApprovalRequestResponse struct {
 				} `json:"rules"`
 			} `json:"autoApproval,omitempty"`
 
-			// AutoApprovalAttemptsRemaining How many more times the user who opened the request can submit it for auto-approval.
-			AutoApprovalAttemptsRemaining float32 `json:"autoApprovalAttemptsRemaining"`
-
-			// AutoApprovalAttemptsUsed How many times the user who opened the request has submitted it for auto-approval.
-			AutoApprovalAttemptsUsed float32 `json:"autoApprovalAttemptsUsed"`
-
-			// AutoApprovalInputs The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only for the user who opened the request, since only they can submit it for auto-approval.
+			// AutoApprovalInputs The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only when canSubmitAutoApproval is true.
 			AutoApprovalInputs []struct {
 				ConnectionId   openapi_types.UUID `json:"connectionId"`
 				ConnectionName string             `json:"connectionName"`
@@ -114666,8 +114660,11 @@ type GetSecretApprovalRequestResponse struct {
 			// AutoApprovedAt When an auto-approval rule approved this request, or null when none has.
 			AutoApprovedAt *time.Time `json:"autoApprovedAt"`
 			BypassReason   *string    `json:"bypassReason,omitempty"`
-			CommitMessage  *string    `json:"commitMessage,omitempty"`
-			Commits        []struct {
+
+			// CanSubmitAutoApproval Whether the caller can submit the request for auto-approval: true only for the user who opened it, while it is open, not auto-approved or rejected, and its policy has auto-approval rules.
+			CanSubmitAutoApproval bool    `json:"canSubmitAutoApproval"`
+			CommitMessage         *string `json:"commitMessage,omitempty"`
+			Commits               []struct {
 				Actor *struct {
 					ActorId      *string `json:"actorId,omitempty"`
 					ActorType    *string `json:"actorType,omitempty"`
@@ -114748,10 +114745,10 @@ type GetSecretApprovalRequestResponse struct {
 			HasMerged       *bool               `json:"hasMerged,omitempty"`
 			Id              openapi_types.UUID  `json:"id"`
 
-			// IsAutoApprovalPending Whether the auto-approval rules that need no request form field are still being checked after the request was opened. Once the check stores a result, autoApprovedAt and autoApproval reflect it and this is false.
-			IsAutoApprovalPending bool  `json:"isAutoApprovalPending"`
-			IsReplicated          *bool `json:"isReplicated,omitempty"`
-			Policy                struct {
+			// IsAutoApprovalInputRequired Whether submitting the request for auto-approval needs a value for one of autoApprovalInputs, because every rule reads a request form field. False when the caller can't submit the request.
+			IsAutoApprovalInputRequired bool  `json:"isAutoApprovalInputRequired"`
+			IsReplicated                *bool `json:"isReplicated,omitempty"`
+			Policy                      struct {
 				AllowedSelfApprovals bool    `json:"allowedSelfApprovals"`
 				Approvals            float32 `json:"approvals"`
 				Approvers            []struct {
@@ -114833,9 +114830,6 @@ type SubmitSecretApprovalRequestAutoApprovalResponse struct {
 			StatusChangedByUserId *openapi_types.UUID `json:"statusChangedByUserId,omitempty"`
 			UpdatedAt             time.Time           `json:"updatedAt"`
 		} `json:"approval"`
-
-		// AutoApprovalAttemptsRemaining How many more times the request can be checked against the auto-approval rules.
-		AutoApprovalAttemptsRemaining float32 `json:"autoApprovalAttemptsRemaining"`
 
 		// AutoApprovedAt When a rule approved the request, or null when no rule approved it.
 		AutoApprovedAt *time.Time `json:"autoApprovedAt"`

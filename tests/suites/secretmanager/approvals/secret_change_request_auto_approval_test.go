@@ -1,7 +1,6 @@
 package approvals_test
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -16,12 +15,9 @@ import (
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
-	"github.com/Infisical/infisical/tests/internal/wait"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
-
-const maxAutoApprovalAttempts = 3
 
 // ticketNumber gives every seeded ticket its own key, so a test's second ticket never
 // replaces its first on the fake site.
@@ -45,12 +41,11 @@ func TestSecretApprovalRequest_AutoApproval(t *testing.T) {
 		// Assert
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "submitting returned %s", apierr.Body(res.Body))
 		require.NotNil(t, res.JSON200.AutoApprovedAt)
-		require.EqualValues(t, maxAutoApprovalAttempts-1, res.JSON200.AutoApprovalAttemptsRemaining)
 		merge(t, p.committer, held.ID)
 		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value)
 	})
 
-	t.Run("should approve a request in the background, with nothing submitted, when the requester is in a group the rule names", func(t *testing.T) {
+	t.Run("should approve a request submitted with no ticket when the requester is in a group the rule names", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -64,13 +59,15 @@ func TestSecretApprovalRequest_AutoApproval(t *testing.T) {
 			Rules:  []autoApprovalRule{trustedRequesterRule("group:" + releasers.ID.String())},
 		}))
 
-		// Action
 		held := heldRequest(t, proj, createSecret(t, committer, proj, "API_KEY", "value").Body)
+		require.Nil(t, readAutoApproval(t, reviewer, held.ID).Outcome)
+
+		// Action
+		res := submitAutoApproval(t, committer, held.ID)
 
 		// Assert
-		outcome := waitForAutoApprovalOutcome(t, reviewer, held.ID)
-		require.NotNil(t, outcome.AutoApprovedAt)
-		require.Equal(t, maxAutoApprovalAttempts, outcome.AttemptsRemaining)
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "submitting returned %s", apierr.Body(res.Body))
+		require.NotNil(t, res.JSON200.AutoApprovedAt)
 		merge(t, committer, held.ID)
 		require.Equal(t, "value", secretmanager.GetSecret(t, proj, "dev", "API_KEY").Value)
 	})
@@ -116,12 +113,11 @@ func TestSecretApprovalRequest_AutoApproval(t *testing.T) {
 		// Assert
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "submitting returned %s", apierr.Body(res.Body))
 		require.Nil(t, res.JSON200.AutoApprovedAt)
-		require.EqualValues(t, maxAutoApprovalAttempts-1, res.JSON200.AutoApprovalAttemptsRemaining)
 		require.Equal(t, []string{"Jira ticket " + key + " was already used for another request"},
 			readAutoApproval(t, p.reviewer, second.ID).failedReasons())
 	})
 
-	t.Run("should approve a request the background check refused once the requester joins the group, without using an attempt in the background", func(t *testing.T) {
+	t.Run("should approve a request on a later check once the requester joins the group the rule names", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -135,9 +131,11 @@ func TestSecretApprovalRequest_AutoApproval(t *testing.T) {
 			Rules:  []autoApprovalRule{trustedRequesterRule("group:" + releasers.ID.String())},
 		}))
 		held := heldRequest(t, proj, createSecret(t, committer, proj, "API_KEY", "value").Body)
-		refused := waitForAutoApprovalOutcome(t, reviewer, held.ID)
-		require.Nil(t, refused.AutoApprovedAt)
-		require.Equal(t, maxAutoApprovalAttempts, refused.AttemptsRemaining)
+		for range 4 {
+			refused := submitAutoApproval(t, committer, held.ID)
+			require.Equalf(t, http.StatusOK, refused.StatusCode(), "submitting returned %s", apierr.Body(refused.Body))
+			require.Nil(t, refused.JSON200.AutoApprovedAt)
+		}
 		releasers.AddUser(t, committer)
 
 		// Action
@@ -146,7 +144,6 @@ func TestSecretApprovalRequest_AutoApproval(t *testing.T) {
 		// Assert
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "submitting returned %s", apierr.Body(res.Body))
 		require.NotNil(t, res.JSON200.AutoApprovedAt)
-		require.EqualValues(t, maxAutoApprovalAttempts-1, res.JSON200.AutoApprovalAttemptsRemaining)
 	})
 
 	t.Run("should show the rule outcome to an approver but not to an opener who is not one", func(t *testing.T) {
@@ -553,11 +550,10 @@ func submitAutoApproval(t *testing.T, actor *harness.Principal, requestID uuid.U
 // requestAutoApproval is the auto-approval part of a request as one reader sees it.
 // Outcome is nil for a reader the request does not show the rule outcome to.
 type requestAutoApproval struct {
-	CreatedAt         time.Time  `json:"createdAt"`
-	AutoApprovedAt    *time.Time `json:"autoApprovedAt"`
-	AttemptsRemaining int        `json:"autoApprovalAttemptsRemaining"`
-	Inputs            []any      `json:"autoApprovalInputs"`
-	Outcome           *struct {
+	CreatedAt      time.Time  `json:"createdAt"`
+	AutoApprovedAt *time.Time `json:"autoApprovedAt"`
+	Inputs         []any      `json:"autoApprovalInputs"`
+	Outcome        *struct {
 		Rules []struct {
 			Passed     bool `json:"passed"`
 			Conditions []struct {
@@ -593,18 +589,6 @@ func readAutoApproval(t *testing.T, reader *harness.Principal, requestID uuid.UU
 	}
 	require.NoErrorf(t, json.Unmarshal(res.Body, &out), "reading the request: %s", res.Body)
 	return out.Approval
-}
-
-// waitForAutoApprovalOutcome waits for the background check, which stores its outcome
-// whether or not a rule passed. reader must be one the request shows the outcome to.
-func waitForAutoApprovalOutcome(t *testing.T, reader *harness.Principal, requestID uuid.UUID) requestAutoApproval {
-	t.Helper()
-	outcome, err := wait.For(t.Context(), func(context.Context) (requestAutoApproval, bool, error) {
-		state := readAutoApproval(t, reader, requestID)
-		return state, state.Outcome != nil, nil
-	})
-	require.NoErrorf(t, err, "waiting for request %s to be checked against its auto-approval rules", requestID)
-	return outcome
 }
 
 func reject(t *testing.T, reviewer *harness.Principal, id uuid.UUID) {

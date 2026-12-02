@@ -38,7 +38,6 @@ type Props = {
   hasMerged?: boolean;
   isMergable?: boolean;
   isAutoApproved?: boolean;
-  isAutoApprovalExhausted?: boolean;
   status: "close" | "open";
   approvals: number;
   canApprove?: boolean;
@@ -57,7 +56,6 @@ export const SecretApprovalRequestAction = ({
   status,
   isMergable,
   isAutoApproved,
-  isAutoApprovalExhausted,
   approvals,
   statusChangeByEmail,
   enforcementLevel,
@@ -169,7 +167,6 @@ export const SecretApprovalRequestAction = ({
               )}
               {!isMergable && (
                 <span className="text-xs text-muted">
-                  {isAutoApprovalExhausted ? "Auto-approval failed. " : ""}
                   At least {approvals} approving review{approvals > 1 ? "s" : ""} required by
                   eligible reviewers.
                   {statusChangeByEmail ? ` Reopened by ${statusChangeByEmail}.` : ""}

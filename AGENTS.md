@@ -203,19 +203,16 @@ requests' evidence and claimed under an advisory lock in the auto-approve transa
 stored evidence holds data fetched from that service, so responses return only its outcome (`autoApproval`),
 never `autoApprovalEvidence`.
 
-Secret change requests evaluate the rules after the request exists, never in the secret write endpoints, which must
-not wait on an external call. `$writeSecretChangeRequest` (`ee/services/secret-change-request/`) emits
-`secret-change.request.auto-approval-requested` in the request's transaction when a user opened it and the policy has a
-rule that reads no request form field, and the `secret-change-request-auto-approval` consumer evaluates it. A request a
+Secret change requests evaluate the rules only when the user who opened the request asks, never in the secret write
+endpoints, which must not wait on an external call. The opener calls
+`POST /api/v1/secret-approval-requests/:id/auto-approval` with the form fields (a Jira ticket), or with none when the
+policy has a rule that reads no request form field. A request a
 machine identity opened is never auto-approved (`$findAutoApprovalBlocker`), because the requester check and the Jira
-assignee check only know users. The opener submits the form fields (a Jira ticket) with
-`POST /api/v1/secret-approval-requests/:id/auto-approval`, which only the user who opened the request may call, at
-most `SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS` times:
-`secret_change_requests.autoApprovalAttempts` counts only evaluations that store a result, incremented in the
-transaction that stores it, so a refused call, a malformed field value or the background evaluation never uses one
-up. Which rules and conditions passed (`autoApproval` on `GET /api/v1/secret-approval-requests/:id`) goes only to the
+assignee check only know users. `canSubmitAutoApproval` and `isAutoApprovalInputRequired` on
+`GET /api/v1/secret-approval-requests/:id` tell the opener's UI whether to offer the check and whether it needs a field.
+Which rules and conditions passed (`autoApproval` on `GET /api/v1/secret-approval-requests/:id`) goes only to the
 request's approvers and project admins, including an opener who is one of them (with the AI's reasoning hidden, as in
-PAM); any other opener, and the submit response, get only `autoApprovedAt` and the attempt counts. An approval sets
+PAM); any other opener, and the submit response, get only `autoApprovedAt`. An approval sets
 `autoApprovedAt` and leaves the request `open`: `mergeSecretApprovalRequest` then needs no reviews, but a user still
 merges it. A rejecting review clears `autoApprovedAt` in `reviewApproval`, and a request with any rejection can't be
 auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Because these requests never reach

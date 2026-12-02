@@ -120,10 +120,9 @@ export type TSecretApprovalRequest = {
   } | null;
   autoApproval?: TAutoApprovalOutcome;
   autoApprovedAt: string | null;
+  canSubmitAutoApproval: boolean;
   autoApprovalInputs: TAutoApprovalInputDetails[];
-  isAutoApprovalPending: boolean;
-  autoApprovalAttemptsUsed: number;
-  autoApprovalAttemptsRemaining: number;
+  isAutoApprovalInputRequired: boolean;
   conflicts: Array<{ secretId: string; op: CommitType.UPDATE }>;
   commits: ({
     // if there is no secret means it was creation
@@ -182,7 +181,6 @@ export type TSubmitSecretApprovalAutoApprovalDTO = {
 
 export type TSubmitSecretApprovalAutoApprovalResponse = {
   autoApprovedAt: string | null;
-  autoApprovalAttemptsRemaining: number;
 };
 
 export type TPerformSecretApprovalRequestMerge = {

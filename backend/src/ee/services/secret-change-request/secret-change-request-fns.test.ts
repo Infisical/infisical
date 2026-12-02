@@ -67,7 +67,6 @@ const secretChangeRequest = (overrides: Partial<TSecretChangeRequests> = {}): TS
   bypassReason: null,
   createdAt: CREATED_AT,
   updatedAt: CREATED_AT,
-  autoApprovalAttempts: 0,
   ...overrides
 });
 

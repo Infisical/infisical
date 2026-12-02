@@ -127,7 +127,7 @@ export const toSecretChangeRequestBase = ({
   secretChangeRequest
 }: {
   approvalRequest: TApprovalRequests;
-  secretChangeRequest: Omit<TSecretChangeRequests, "autoApprovalAttempts">;
+  secretChangeRequest: TSecretChangeRequests;
 }): TSecretChangeRequestBase => ({
   id: approvalRequest.id,
   policyId: approvalRequest.policyId ?? null,

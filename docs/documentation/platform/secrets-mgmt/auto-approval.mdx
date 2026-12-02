@@ -139,32 +139,23 @@ A rule can have one AI check, and Infisical runs it only after the rule's other 
 
 When you change a secret in an environment that has a change policy with auto-approval rules, Infisical creates the change request and shows a message that the request can be auto-approved. If a machine identity changes the secret, Infisical never auto-approves the change request, and the request needs a review from its approvers.
 
-<Note>
-  If none of a rule's conditions check a Jira ticket, Infisical checks the rule in the background as soon as the change request is created, and the requester doesn't need to submit anything. For example, if a rule has a single **Requester is** condition for your release managers' group, their change requests are auto-approved as soon as they're created, ready to [merge](#merge-an-auto-approved-request). If a rule also checks a Jira ticket, Infisical checks the rule only after the requester submits one.
-</Note>
-
-To submit a Jira ticket for a rule that checks one:
+To request auto-approval:
 
 <Steps>
   <Step>
     In your project, go to **Approvals** and open the **Change Requests** tab, then open your change request.
   </Step>
   <Step>
-    In the **Auto-approve** card, enter the ticket key, such as `PAY-123`, or a link to the ticket under **Jira ticket**. If the link points to a different Jira site from the one the policy's connection uses, Infisical shows an error and doesn't check the rules.
+    If the **Auto-approve** card shows a **Jira ticket** field, enter the ticket key, such as `PAY-123`, or a link to the ticket. The field is optional if some of the policy's rules don't check a Jira ticket. If the link points to a different Jira site from the one the policy's connection uses, Infisical shows an error and doesn't check the rules.
   </Step>
   <Step>
-    Select **Submit**.
+    Select **Auto-approve**.
   </Step>
 </Steps>
 
-If no rule approves the request:
+If no rule approves the request, the request waits for a review from its approvers. You can select **Auto-approve** again, for example with another ticket, or after a service that a rule checks is available again.
 
-- The **Auto-approve** card shows how many attempts you have left
-- After the last attempt, the request needs a review from its approvers
-
-Each change request has 3 attempts. The check when the request is created doesn't use one, and neither does a ticket that Infisical rejects before checking the rules, such as a key in the wrong format.
-
-Only the user who opened the change request can submit it for auto-approval. The **Auto-approve** card no longer shows after an approver rejects the request.
+Only the user who opened the change request can request auto-approval. The **Auto-approve** card no longer shows after an approver rejects the request.
 
 ## Merge an auto-approved request
 

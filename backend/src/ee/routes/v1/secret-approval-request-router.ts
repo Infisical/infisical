@@ -458,16 +458,13 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
       response: {
         200: z.object({
           approval: SecretApprovalRequestsSchema.describe(SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.approval),
-          autoApprovedAt: z.date().nullable().describe(SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.autoApprovedAt),
-          autoApprovalAttemptsRemaining: z
-            .number()
-            .describe(SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.autoApprovalAttemptsRemaining)
+          autoApprovedAt: z.date().nullable().describe(SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.autoApprovedAt)
         })
       }
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const { approval, projectId, isApproved, autoApprovedAt, autoApprovalAttemptsRemaining, auditMetadata } =
+      const { approval, projectId, isApproved, autoApprovedAt, auditMetadata } =
         await server.services.secretChangeRequest.submitAutoApproval({
           actor: req.actor,
           approvalId: req.params.id,
@@ -496,7 +493,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
         })
         .catch(() => {});
 
-      return { approval, autoApprovedAt, autoApprovalAttemptsRemaining };
+      return { approval, autoApprovedAt };
     }
   });
 
@@ -612,12 +609,11 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
               secretPath: z.string(),
               autoApproval: AutoApprovalOutcomeSchema.optional().describe(SECRET_CHANGE_REQUESTS.autoApproval),
               autoApprovedAt: z.date().nullable().describe(SECRET_CHANGE_REQUESTS.autoApprovedAt),
-              autoApprovalAttemptsUsed: z.number().describe(SECRET_CHANGE_REQUESTS.autoApprovalAttemptsUsed),
+              canSubmitAutoApproval: z.boolean().describe(SECRET_CHANGE_REQUESTS.canSubmitAutoApproval),
               autoApprovalInputs: AutoApprovalInputDetailsSchema.array().describe(
                 SECRET_CHANGE_REQUESTS.autoApprovalInputs
               ),
-              autoApprovalAttemptsRemaining: z.number().describe(SECRET_CHANGE_REQUESTS.autoApprovalAttemptsRemaining),
-              isAutoApprovalPending: z.boolean().describe(SECRET_CHANGE_REQUESTS.isAutoApprovalPending),
+              isAutoApprovalInputRequired: z.boolean().describe(SECRET_CHANGE_REQUESTS.isAutoApprovalInputRequired),
               commits: secretRawSchema
                 .omit({
                   _id: true,

@@ -20,7 +20,6 @@ import {
 import { createNotification } from "@app/components/notifications";
 import {
   Alert,
-  AlertDescription,
   AlertTitle,
   Badge,
   Button,
@@ -86,9 +85,6 @@ import { AutoApprovalResults } from "@app/pages/pam/components/auto-approval/Aut
 
 import { SecretApprovalRequestAction } from "./SecretApprovalRequestAction";
 import { SecretApprovalRequestChangeItem } from "./SecretApprovalRequestChangeItem";
-
-const AUTO_APPROVAL_PENDING_REFETCH_MS = 3000;
-const AUTO_APPROVAL_PENDING_MAX_REFETCHES = 40;
 
 export const generateCommitText = (
   commits: { op: CommitType }[] = [],
@@ -211,14 +207,7 @@ export const SecretApprovalRequestChanges = ({
   const { data: secretApprovalRequestDetails, isPending: isLoading } =
     useGetSecretApprovalRequestDetails({
       id: approvalRequestId,
-      options: {
-        enabled: isOpen,
-        refetchInterval: (query) =>
-          query.state.data?.isAutoApprovalPending &&
-          query.state.dataUpdateCount < AUTO_APPROVAL_PENDING_MAX_REFETCHES
-            ? AUTO_APPROVAL_PENDING_REFETCH_MS
-            : false
-      }
+      options: { enabled: isOpen }
     });
 
   const approvalSecretPath = parsePathFromReplicatedPath(
@@ -260,18 +249,15 @@ export const SecretApprovalRequestChanges = ({
         )
       },
       {
-        onSuccess: ({ autoApprovedAt, autoApprovalAttemptsRemaining }) => {
+        onSuccess: ({ autoApprovedAt }) => {
           setAutoApprovalValues({});
           if (autoApprovedAt) {
             createNotification({ type: "success", text: "Change request auto-approved." });
             return;
           }
-          const attemptsLeft = autoApprovalAttemptsRemaining
-            ? `${autoApprovalAttemptsRemaining} attempt${autoApprovalAttemptsRemaining === 1 ? "" : "s"} left.`
-            : "It now needs a review from its approvers.";
           createNotification({
             type: "info",
-            text: `The change request wasn't auto-approved. ${attemptsLeft}`
+            text: "No auto-approval rule approved the change request. It needs a review from its approvers."
           });
         }
       }
@@ -363,24 +349,12 @@ export const SecretApprovalRequestChanges = ({
   const autoApproval = secretApprovalRequestDetails?.autoApproval;
   const isAutoApproved = Boolean(secretApprovalRequestDetails?.autoApprovedAt);
   const autoApprovalInputs = secretApprovalRequestDetails?.autoApprovalInputs ?? [];
-  const autoApprovalAttemptsRemaining =
-    secretApprovalRequestDetails?.autoApprovalAttemptsRemaining ?? 0;
-  const isRejected = Boolean(
-    secretApprovalRequestDetails?.reviewers?.some(
-      ({ status }) => status === ApprovalStatus.REJECTED
-    )
+  const canSubmitAutoApproval = Boolean(secretApprovalRequestDetails?.canSubmitAutoApproval);
+  const isAutoApprovalInputRequired = Boolean(
+    secretApprovalRequestDetails?.isAutoApprovalInputRequired
   );
-  const canSubmitAutoApproval = Boolean(
-    isCommitter &&
-    secretApprovalRequestDetails?.status === "open" &&
-    !hasMerged &&
-    !isAutoApproved &&
-    !isRejected &&
-    autoApprovalInputs.length > 0 &&
-    autoApprovalAttemptsRemaining > 0
-  );
-  const isAutoApprovalExhausted = Boolean(
-    secretApprovalRequestDetails && !isAutoApproved && autoApprovalAttemptsRemaining === 0
+  const autoApprovalInputLabels = [...new Set(autoApprovalInputs.map((input) => input.label))].join(
+    " or a "
   );
   const isMergable =
     isAutoApproved ||
@@ -717,30 +691,21 @@ export const SecretApprovalRequestChanges = ({
                     </DetailValue>
                   </Detail>
                 )}
-                {!canSubmitAutoApproval && (isAutoApproved || isAutoApprovalExhausted) && (
+                {isAutoApproved && (
                   <Detail>
                     <DetailLabel>Auto-approval</DetailLabel>
                     <DetailValue>
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <span>
-                            {isAutoApproved ? (
-                              <Badge variant="success">
-                                <ZapIcon />
-                                Approved
-                              </Badge>
-                            ) : (
-                              <Badge variant="danger">
-                                <BanIcon />
-                                Failed
-                              </Badge>
-                            )}
+                            <Badge variant="success">
+                              <ZapIcon />
+                              Approved
+                            </Badge>
                           </span>
                         </TooltipTrigger>
                         <TooltipContent className="max-w-xs break-words">
-                          {isAutoApproved
-                            ? "An auto-approval rule approved this request."
-                            : "No auto-approval rule approved this request."}
+                          An auto-approval rule approved this request.
                         </TooltipContent>
                       </Tooltip>
                     </DetailValue>
@@ -759,48 +724,46 @@ export const SecretApprovalRequestChanges = ({
                           <InfoIcon className="size-3.5 text-muted" />
                         </TooltipTrigger>
                         <TooltipContent className="max-w-xs">
-                          The ticket must meet every requirement of one of the policy&apos;s
-                          auto-approval rules. If your ticket isn&apos;t accepted, wait for an
-                          approver to review the request.
+                          The request must meet every requirement of one of the policy&apos;s
+                          auto-approval rules. If it isn&apos;t approved, wait for an approver to
+                          review the request.
                         </TooltipContent>
                       </Tooltip>
                     </CardTitle>
                     <CardDescription>
-                      This request can be approved automatically. Provide a{" "}
-                      {[...new Set(autoApprovalInputs.map((input) => input.label))].join(" or a ")}{" "}
-                      to skip the review.
+                      {isAutoApprovalInputRequired &&
+                        `This request can be approved automatically. Provide a ${autoApprovalInputLabels} to skip the review.`}
+                      {!isAutoApprovalInputRequired &&
+                        autoApprovalInputs.length > 0 &&
+                        `This request can be approved automatically. Provide a ${autoApprovalInputLabels} if you have one, then check the policy's rules.`}
+                      {!isAutoApprovalInputRequired &&
+                        autoApprovalInputs.length === 0 &&
+                        "This request can be approved automatically. Check the policy's rules to skip the review."}
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="flex flex-col gap-3">
-                    {secretApprovalRequestDetails.autoApprovalAttemptsUsed > 0 ? (
-                      <Alert variant="danger">
-                        <BanIcon />
-                        <AlertTitle>Not auto-approved</AlertTitle>
-                        <AlertDescription>
-                          {autoApprovalAttemptsRemaining} attempt
-                          {autoApprovalAttemptsRemaining === 1 ? "" : "s"} left.
-                        </AlertDescription>
-                      </Alert>
-                    ) : null}
-                    <AutoApprovalRequestInputs
-                      inputs={autoApprovalInputs}
-                      values={autoApprovalValues}
-                      onChange={setAutoApprovalValues}
-                      description={null}
-                      isOptional={false}
-                    />
+                    {autoApprovalInputs.length > 0 && (
+                      <AutoApprovalRequestInputs
+                        inputs={autoApprovalInputs}
+                        values={autoApprovalValues}
+                        onChange={setAutoApprovalValues}
+                        description={null}
+                        isOptional={!isAutoApprovalInputRequired}
+                      />
+                    )}
                     <Button
                       variant="project"
                       isFullWidth
                       isPending={isSubmittingAutoApproval}
                       isDisabled={
+                        isAutoApprovalInputRequired &&
                         !autoApprovalInputs.some((input) =>
                           autoApprovalValues[getInputKey(input)]?.trim()
                         )
                       }
                       onClick={handleSubmitAutoApproval}
                     >
-                      Submit
+                      Auto-approve
                     </Button>
                   </CardContent>
                 </Card>
@@ -932,7 +895,6 @@ export const SecretApprovalRequestChanges = ({
               status={secretApprovalRequestDetails.status}
               isMergable={isMergable}
               isAutoApproved={isAutoApproved}
-              isAutoApprovalExhausted={isAutoApprovalExhausted}
               statusChangeByEmail={secretApprovalRequestDetails.statusChangedByUser?.email}
               enforcementLevel={secretApprovalRequestDetails.policy.enforcementLevel}
               bypassReason={secretApprovalRequestDetails.bypassReason}

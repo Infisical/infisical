@@ -245,7 +245,6 @@ export type TSecretChangeRequestAutoApprovalResult = {
   projectId: string;
   orgId: string;
   isApproved: boolean;
-  autoApprovalAttemptsRemaining: number;
   autoApprovedAt: Date | null;
   auditMetadata: TSecretChangeRequestAutoApprovalAuditMetadata;
 };
@@ -294,10 +293,9 @@ export type TSecretChangeRequestDetails = TSecretChangeRequestBase &
     commits: TFormattedSecretApprovalCommitV2Bridge[];
     autoApproval?: TAutoApprovalOutcome;
     autoApprovedAt: Date | null;
-    autoApprovalAttemptsUsed: number;
+    canSubmitAutoApproval: boolean;
     autoApprovalInputs: Awaited<ReturnType<TAutoApprovalServiceFactory["getInputDetails"]>>;
-    isAutoApprovalPending: boolean;
-    autoApprovalAttemptsRemaining: number;
+    isAutoApprovalInputRequired: boolean;
   };
 
 export type TSecretChangeRequestListItem = TSecretChangeRequestBase &
@@ -331,9 +329,6 @@ export type TSecretChangeRequestMethods = {
   reviewApproval: (dto: TReviewRequestDTO) => Promise<TSecretChangeRequestReview>;
   updateApprovalStatus: (dto: TStatusChangeDTO) => Promise<TSecretChangeRequestStatusResult>;
   submitAutoApproval: (dto: TSubmitAutoApprovalDTO) => Promise<TSecretChangeRequestAutoApprovalResult>;
-  evaluateAutoApprovalInBackground: (dto: {
-    approvalRequestId: string;
-  }) => Promise<TSecretChangeRequestAutoApprovalResult | null>;
   getSecretApprovalDetails: (dto: TSecretApprovalDetailsDTO) => Promise<TSecretChangeRequestDetails>;
   listSecretChangeRequests: (filter: TSecretApprovalRequestListFilter) => Promise<TSecretChangeRequestListResult>;
   countSecretChangeRequests: (dto: TCountSecretChangeRequestsDTO) => Promise<TSecretChangeRequestCount>;
