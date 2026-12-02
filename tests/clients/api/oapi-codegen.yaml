@@ -557,8 +557,23 @@ output-options:
     - getGithubOrgSyncConfig
     - listWorkflowIntegrations
     - getSlackInstallUrl
+    - getSlackReinstallUrl
+    - handleSlackOAuthCallback
+    - listSlackIntegrations
+    - getSlackIntegration
+    - updateSlackIntegration
+    - deleteSlackIntegration
+    - listSlackIntegrationChannels
+    - getSlackIntegrationAlertCount
     - listMicrosoftTeamsIntegrations
     - getMicrosoftTeamsClientId
+    - completeMicrosoftTeamsIntegration
+    - checkMicrosoftTeamsInstallationStatus
+    - listMicrosoftTeamsIntegrationTeams
+    - getProjectWorkflowIntegrationConfig
+    - updateProjectWorkflowIntegration
+    - deleteProjectWorkflowIntegration
+    - testAlertChannel
     - createAzureKeyVaultAppConnection
     - updateAzureKeyVaultAppConnection
     - createGcpAppConnection

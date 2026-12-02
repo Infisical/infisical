@@ -301,6 +301,16 @@ export const registerSlackRoutes = async (
     config: {
       rateLimit: readLimit
     },
+    schema: {
+      operationId: "handleSlackOAuthCallback",
+      // Slack's redirect after the user approves or cancels the install. Every field is optional so a cancelled
+      // install (`error` instead of `code`) still reaches the installer, which redirects either way.
+      querystring: z.object({
+        code: z.string().max(1024).optional(),
+        state: z.string().max(4096).optional(),
+        error: z.string().max(256).optional()
+      })
+    },
     handler: async (req, res) => {
       await slackIntegrationService.handleOAuthCallback({
         request: req.raw,

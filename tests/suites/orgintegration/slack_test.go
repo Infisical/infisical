@@ -1,7 +1,7 @@
 package orgintegration_test
 
 import (
-	"encoding/json"
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -57,9 +57,9 @@ func TestSlackIntegration_Install(t *testing.T) {
 		res := redirectBack(t, tn, install, ws.Code)
 
 		// Assert
-		require.Equal(t, http.StatusFound, res.Status, string(res.Body))
+		require.Equal(t, http.StatusFound, res.StatusCode(), string(res.Body))
 		require.Equal(t, h.App().SiteURL()+"/organizations/"+tn.OrgID.String()+"/settings?selectedTab=workflow-integrations",
-			res.Header.Get("Location"))
+			res.HTTPResponse.Header.Get("Location"))
 		slackList, err := tn.Admin.API.ListSlackIntegrationsWithResponse(t.Context())
 		require.NoError(t, err)
 		requireStatus(t, http.StatusOK, slackList.StatusCode(), slackList.Body)
@@ -83,8 +83,8 @@ func TestSlackIntegration_Install(t *testing.T) {
 		res := redirectBack(t, tn, install, id.Nonce())
 
 		// Assert
-		require.Equal(t, http.StatusFound, res.Status, string(res.Body))
-		require.Equal(t, h.App().SiteURL(), strings.TrimSuffix(res.Header.Get("Location"), "/"))
+		require.Equal(t, http.StatusFound, res.StatusCode(), string(res.Body))
+		require.Equal(t, h.App().SiteURL(), strings.TrimSuffix(res.HTTPResponse.Header.Get("Location"), "/"))
 		require.Empty(t, fixture.WorkflowIntegrations(t, tn))
 	})
 
@@ -97,14 +97,15 @@ func TestSlackIntegration_Install(t *testing.T) {
 		first, _ := installSlack(t, tn, slug, "Acme "+id.Short())
 		newTeam := "Beta " + id.Short()
 		second := newWorkspace(t, tn, newTeam)
-		reinstall := fixture.RawCall(t, tn.Admin.API, http.MethodGet, slackBase+"/reinstall?id="+first, nil)
-		require.Equal(t, http.StatusOK, reinstall.Status, string(reinstall.Body))
+		reinstall, err := tn.Admin.API.GetSlackReinstallUrlWithResponse(t.Context(), &api.GetSlackReinstallUrlParams{Id: first})
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, reinstall.StatusCode(), reinstall.Body)
 
 		// Action
-		res := redirectBack(t, tn, urlFromBody(t, reinstall.Body), second.Code)
+		res := redirectBack(t, tn, *reinstall.JSON200, second.Code)
 
 		// Assert
-		require.Equal(t, http.StatusFound, res.Status, string(res.Body))
+		require.Equal(t, http.StatusFound, res.StatusCode(), string(res.Body))
 		got, err := tn.Admin.API.GetSlackIntegrationWithResponse(t.Context(), first)
 		require.NoError(t, err)
 		requireStatus(t, http.StatusOK, got.StatusCode(), got.Body)
@@ -118,14 +119,15 @@ func TestSlackIntegration_Install(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		unknown := uuid.NewString()
+		unknown := uuid.New()
 
 		// Action
-		res := fixture.RawCall(t, tn.Admin.API, http.MethodGet, slackBase+"/reinstall?id="+unknown, nil)
+		res, err := tn.Admin.API.GetSlackReinstallUrlWithResponse(t.Context(), &api.GetSlackReinstallUrlParams{Id: unknown})
 
 		// Assert
-		require.Equal(t, http.StatusNotFound, res.Status, string(res.Body))
-		require.Contains(t, string(res.Body), "Slack integration with ID "+unknown+" not found")
+		require.NoError(t, err)
+		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		require.Contains(t, string(res.Body), "Slack integration with ID "+unknown.String()+" not found")
 	})
 }
 
@@ -146,21 +148,21 @@ func TestSlackIntegration_Manage(t *testing.T) {
 			))
 
 		// Action
-		res := fixture.RawCall(t, tn.Admin.API, http.MethodGet, slackBase+"/"+integrationID+"/channels", nil)
+		res, err := tn.Admin.API.ListSlackIntegrationChannelsWithResponse(t.Context(), integrationID)
 
 		// Assert
-		require.Equal(t, http.StatusOK, res.Status, string(res.Body))
-		var channels []struct {
-			Name       string `json:"name"`
-			ID         string `json:"id"`
-			IsArchived bool   `json:"isArchived"`
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		type channel struct {
+			Name       string
+			ID         string
+			IsArchived bool
 		}
-		require.NoError(t, json.Unmarshal(res.Body, &channels))
-		require.ElementsMatch(t, []struct {
-			Name       string `json:"name"`
-			ID         string `json:"id"`
-			IsArchived bool   `json:"isArchived"`
-		}{
+		var channels []channel
+		for _, c := range *res.JSON200 {
+			channels = append(channels, channel{Name: c.Name, ID: c.Id, IsArchived: c.IsArchived})
+		}
+		require.ElementsMatch(t, []channel{
 			{Name: "alerts", ID: "C0ALERTS1"},
 			{Name: "old-news", ID: "C0OLDCHAN1", IsArchived: true},
 			{Name: "leadership", ID: "G0PRIVATE1"},
@@ -177,11 +179,12 @@ func TestSlackIntegration_Manage(t *testing.T) {
 		renamed := "paging-" + id.Short()
 
 		// Action
-		res := fixture.RawCall(t, tn.Admin.API, http.MethodPatch, slackBase+"/"+integrationID,
-			map[string]any{"slug": renamed, "description": "on-call pages"})
+		res, err := tn.Admin.API.UpdateSlackIntegrationWithResponse(t.Context(), integrationID,
+			api.UpdateSlackIntegrationJSONRequestBody{Slug: &renamed, Description: new("on-call pages")})
 
 		// Assert
-		require.Equal(t, http.StatusOK, res.Status, string(res.Body))
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
 		got, err := tn.Admin.API.GetSlackIntegrationWithResponse(t.Context(), integrationID)
 		require.NoError(t, err)
 		requireStatus(t, http.StatusOK, got.StatusCode(), got.Body)
@@ -197,13 +200,14 @@ func TestSlackIntegration_Manage(t *testing.T) {
 		tn := h.NewTenant(t)
 		integrationID, _ := installSlack(t, tn, "alerts-"+id.Short(), "Acme "+id.Short())
 		renamed := "paging-" + id.Short()
-		res := fixture.RawCall(t, tn.Admin.API, http.MethodPatch, slackBase+"/"+integrationID,
-			map[string]any{"slug": renamed, "description": "on-call pages"})
-		require.Equal(t, http.StatusOK, res.Status, string(res.Body))
+		res, err := tn.Admin.API.UpdateSlackIntegrationWithResponse(t.Context(), integrationID,
+			api.UpdateSlackIntegrationJSONRequestBody{Slug: &renamed, Description: new("on-call pages")})
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
 
 		// Action
 		events := fixture.WaitForAuditEvents(t, tn, "update-slack-integration", 1,
-			func(e fixture.AuditEvent) bool { return e.Metadata["id"] == integrationID })
+			func(e fixture.AuditEvent) bool { return e.Metadata["id"] == integrationID.String() })
 
 		// Assert
 		require.Len(t, events, 1)
@@ -240,10 +244,12 @@ func TestSlackIntegration_Manage(t *testing.T) {
 		integrationID, _ := installSlack(t, tn, mine, "Beta "+id.Short())
 
 		// Action
-		res := fixture.RawCall(t, tn.Admin.API, http.MethodPatch, slackBase+"/"+integrationID, map[string]any{"slug": taken})
+		res, err := tn.Admin.API.UpdateSlackIntegrationWithResponse(t.Context(), integrationID,
+			api.UpdateSlackIntegrationJSONRequestBody{Slug: &taken})
 
 		// Assert
-		require.Equal(t, http.StatusConflict, res.Status, string(res.Body))
+		require.NoError(t, err)
+		requireStatus(t, http.StatusConflict, res.StatusCode(), res.Body)
 		require.Contains(t, string(res.Body), "A workflow integration with the slug '"+taken+"' already exists in this organization.")
 		got, err := tn.Admin.API.GetSlackIntegrationWithResponse(t.Context(), integrationID)
 		require.NoError(t, err)
@@ -277,7 +283,10 @@ func TestSlackIntegration_Manage(t *testing.T) {
 		tn := h.NewTenant(t)
 
 		// Action
-		res, err := tn.Admin.API.GetSlackIntegrationWithResponse(t.Context(), "not-an-id")
+		res, err := tn.Admin.API.GetSlackIntegrationWithResponse(t.Context(), uuid.UUID{}, func(_ context.Context, req *http.Request) error {
+			req.URL.Path = strings.Replace(req.URL.Path, uuid.UUID{}.String(), "not-an-id", 1)
+			return nil
+		})
 
 		// Assert
 		require.NoError(t, err)
@@ -315,7 +324,7 @@ func TestSlackIntegration_Manage(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		requireStatus(t, http.StatusOK, deleted.StatusCode(), deleted.Body)
-		require.Equal(t, integrationID, deleted.JSON200.Id.String())
+		require.Equal(t, integrationID, deleted.JSON200.Id)
 		got, err := tn.Admin.API.GetSlackIntegrationWithResponse(t.Context(), integrationID)
 		require.NoError(t, err)
 		requireStatus(t, http.StatusNotFound, got.StatusCode(), got.Body)
@@ -336,11 +345,12 @@ func TestSlackIntegration_AlertCount(t *testing.T) {
 		integrationID, _ := installSlack(t, tn, "alerts-"+id.Short(), "Acme "+id.Short())
 
 		// Action
-		res := fixture.RawCall(t, tn.Admin.API, http.MethodGet, slackBase+"/"+integrationID+"/alert-count", nil)
+		res, err := tn.Admin.API.GetSlackIntegrationAlertCountWithResponse(t.Context(), integrationID)
 
 		// Assert
-		require.Equal(t, http.StatusOK, res.Status, string(res.Body))
-		require.Equal(t, 0, alertCountOf(t, res))
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		require.EqualValues(t, 0, res.JSON200.AlertCount)
 	})
 
 	t.Run("should count the alerts that post through the integration and not another's", func(t *testing.T) {
@@ -354,14 +364,16 @@ func TestSlackIntegration_AlertCount(t *testing.T) {
 		createSlackAlert(t, tn, used, bot)
 
 		// Action
-		count := fixture.RawCall(t, tn.Admin.API, http.MethodGet, slackBase+"/"+used+"/alert-count", nil)
-		other := fixture.RawCall(t, tn.Admin.API, http.MethodGet, slackBase+"/"+unused+"/alert-count", nil)
+		count, err := tn.Admin.API.GetSlackIntegrationAlertCountWithResponse(t.Context(), used)
+		require.NoError(t, err)
+		other, err := tn.Admin.API.GetSlackIntegrationAlertCountWithResponse(t.Context(), unused)
+		require.NoError(t, err)
 
 		// Assert
-		require.Equal(t, http.StatusOK, count.Status, string(count.Body))
-		require.Equal(t, 1, alertCountOf(t, count))
-		require.Equal(t, http.StatusOK, other.Status, string(other.Body))
-		require.Equal(t, 0, alertCountOf(t, other))
+		requireStatus(t, http.StatusOK, count.StatusCode(), count.Body)
+		require.EqualValues(t, 1, count.JSON200.AlertCount)
+		requireStatus(t, http.StatusOK, other.StatusCode(), other.Body)
+		require.EqualValues(t, 0, other.JSON200.AlertCount)
 	})
 
 	t.Run("should refuse an unknown integration, naming its id", func(t *testing.T) {
@@ -369,14 +381,15 @@ func TestSlackIntegration_AlertCount(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		unknown := uuid.NewString()
+		unknown := uuid.New()
 
 		// Action
-		res := fixture.RawCall(t, tn.Admin.API, http.MethodGet, slackBase+"/"+unknown+"/alert-count", nil)
+		res, err := tn.Admin.API.GetSlackIntegrationAlertCountWithResponse(t.Context(), unknown)
 
 		// Assert
-		require.Equal(t, http.StatusNotFound, res.Status, string(res.Body))
-		require.Contains(t, string(res.Body), "Slack integration with ID "+unknown+" not found")
+		require.NoError(t, err)
+		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		require.Contains(t, string(res.Body), "Slack integration with ID "+unknown.String()+" not found")
 	})
 }
 
@@ -390,60 +403,43 @@ func newWorkspace(t *testing.T, tn *harness.Tenant, teamName string, fragments .
 // installURL asks, as the tenant's admin, for the URL that sends the browser to Slack.
 func installURL(t *testing.T, tn *harness.Tenant, slug string) string {
 	t.Helper()
-	res := fixture.RawCall(t, tn.Admin.API, http.MethodGet, slackBase+"/install?slug="+url.QueryEscape(slug), nil)
-	require.Equalf(t, http.StatusOK, res.Status, "starting the Slack install returned %d: %s", res.Status, apierr.Body(res.Body))
-	return urlFromBody(t, res.Body)
+	res, err := tn.Admin.API.GetSlackInstallUrlWithResponse(t.Context(), &api.GetSlackInstallUrlParams{Slug: slug})
+	require.NoError(t, err)
+	require.NotNilf(t, res.JSON200, "starting the Slack install returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+	return *res.JSON200
 }
 
-// urlFromBody reads a URL the API returned as a bare string, quoted or not.
-func urlFromBody(t *testing.T, body []byte) string {
-	t.Helper()
-	var quoted string
-	if err := json.Unmarshal(body, &quoted); err == nil {
-		return quoted
-	}
-	return strings.TrimSpace(string(body))
-}
-
-// redirectBack is Slack sending the browser back to Infisical with a code, on the state
-// the install URL carried. The redirect is returned, not followed.
-func redirectBack(t *testing.T, tn *harness.Tenant, install, code string) fixture.RawResponse {
+// redirectBack sends the browser back from Slack with code, the way Slack does after the
+// user approves the install, without following the redirect Infisical answers with.
+func redirectBack(t *testing.T, tn *harness.Tenant, install, code string) *api.HandleSlackOAuthCallbackResponse {
 	t.Helper()
 	u, err := url.Parse(install)
 	require.NoError(t, err)
 	state := u.Query().Get("state")
 	require.NotEmpty(t, state, "the install URL carried no state: %s", install)
-	browser := tn.Anonymous(t, infisical.NoRedirects())
-	return fixture.RawCall(t, browser, http.MethodGet,
-		slackBase+"/oauth_redirect?code="+url.QueryEscape(code)+"&state="+url.QueryEscape(state), nil)
+	res, err := tn.Anonymous(t, infisical.NoRedirects()).HandleSlackOAuthCallbackWithResponse(t.Context(),
+		&api.HandleSlackOAuthCallbackParams{Code: &code, State: &state})
+	require.NoError(t, err)
+	return res
 }
 
 // installSlack installs a workspace of its own into the tenant under slug and returns the
 // new integration's id.
-func installSlack(t *testing.T, tn *harness.Tenant, slug, teamName string, fragments ...any) (string, *slack.ControlPlane) {
+func installSlack(t *testing.T, tn *harness.Tenant, slug, teamName string, fragments ...any) (uuid.UUID, *slack.ControlPlane) {
 	t.Helper()
 	ws := newWorkspace(t, tn, teamName, fragments...)
 	res := redirectBack(t, tn, installURL(t, tn, slug), ws.Code)
 	require.Equalf(t, http.StatusFound, res.Status, "installing Slack returned %d: %s", res.Status, apierr.Body(res.Body))
 	created := fixture.WorkflowIntegrationBySlug(t, tn, slug)
 	require.NotNilf(t, created, "no integration named %s after the install", slug)
-	return created.ID, ws
-}
-
-func alertCountOf(t *testing.T, res fixture.RawResponse) int {
-	t.Helper()
-	var out struct {
-		AlertCount int `json:"alertCount"`
-	}
-	require.NoError(t, json.Unmarshal(res.Body, &out), string(res.Body))
-	return out.AlertCount
+	return uuid.MustParse(created.ID), ws
 }
 
 // createSlackAlert makes an alert on the identity that posts to a channel through the
 // integration.
-func createSlackAlert(t *testing.T, tn *harness.Tenant, integrationID string, identity *harness.Principal) {
+func createSlackAlert(t *testing.T, tn *harness.Tenant, integrationID uuid.UUID, identity *harness.Principal) {
 	t.Helper()
-	res := fixture.RawCall(t, tn.Admin.API, http.MethodPost, "/api/v1/alerts", map[string]any{
+	body := jsonBody(t, map[string]any{
 		"name":         "auth changes " + id.Short(),
 		"resourceType": "identity.authentication",
 		"resourceId":   identity.ID.String(),
@@ -452,10 +448,12 @@ func createSlackAlert(t *testing.T, tn *harness.Tenant, integrationID string, id
 			"name":        "slack",
 			"channelType": "slack-app",
 			"config": map[string]any{
-				"workflowIntegrationId": integrationID,
+				"workflowIntegrationId": integrationID.String(),
 				"channels":              []map[string]any{{"id": "C0ALERTS1", "name": "alerts"}},
 			},
 		}},
 	})
-	require.Equalf(t, http.StatusOK, res.Status, "creating the Slack alert returned %d: %s", res.Status, apierr.Body(res.Body))
+	res, err := tn.Admin.API.CreateAlertWithBodyWithResponse(t.Context(), "application/json", body)
+	require.NoError(t, err)
+	require.Equalf(t, http.StatusOK, res.StatusCode(), "creating the Slack alert returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 }
