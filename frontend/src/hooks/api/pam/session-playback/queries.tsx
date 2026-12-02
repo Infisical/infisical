@@ -156,6 +156,9 @@ export const useDecryptedSessionLogs = (
 
           if (cancelled) return;
 
+          accBrokenRef.current = accBrokenRef.current.filter(
+            (marker) => marker.chunkIndex !== chunk.chunkIndex
+          );
           if (r.ok) {
             accChunkEventsRef.current.set(chunk.chunkIndex, r.events);
             accEventCountRef.current += r.events.length;
@@ -177,6 +180,8 @@ export const useDecryptedSessionLogs = (
             };
             accBrokenRef.current.push(marker);
             accChunkEventsRef.current.set(chunk.chunkIndex, [marker]);
+            // A download can fail while storage is briefly unreachable, so the next poll retries it
+            if (r.reason === "fetch") decryptedIndicesRef.current.delete(chunk.chunkIndex);
           }
         }
 

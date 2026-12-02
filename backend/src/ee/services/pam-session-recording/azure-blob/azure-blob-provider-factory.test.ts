@@ -8,6 +8,7 @@ import { TPamRecordingResolvedConfig } from "../pam-recording-storage-types";
 import { AzureBlobRecordingStorageProvider } from "./azure-blob-provider-factory";
 
 const ACCOUNT = "testaccount";
+const deleteIfExists = vi.fn(async () => ({ succeeded: true }));
 
 const buildConfig = (
   getProperties: () => Promise<{ contentLength?: number }>,
@@ -16,6 +17,7 @@ const buildConfig = (
   const blobClient = {
     getProperties,
     download,
+    deleteIfExists,
     url: `https://${ACCOUNT}.blob.core.windows.net/recordings/key`
   };
   const serviceClient = {
@@ -92,6 +94,7 @@ describe("AzureBlobRecordingStorageProvider", () => {
         ciphertextBytes: 42
       })
     ).rejects.toThrow("Uploaded chunk size does not match");
+    expect(deleteIfExists).toHaveBeenCalled();
   });
 
   it("rejects metadata for a chunk that was never uploaded", async () => {

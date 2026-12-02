@@ -168,9 +168,9 @@ export const validateAzureBlobStorageConnectionCredentials = async (config: TAzu
       await serviceClient.getProperties(azureCallOptions());
     }
   } catch (error) {
+    // The SDK error carries the outgoing request, auth header included, so only its summary is logged
     logger.warn(
-      { err: error },
-      `Azure Blob Storage credential check failed [orgId=${config.orgId}] [accountName=${accountName}]`
+      `Azure Blob Storage credential check failed [orgId=${config.orgId}] [accountName=${accountName}] [error=${describeAzureStorageError(error)}]`
     );
 
     if (error instanceof AxiosError) {

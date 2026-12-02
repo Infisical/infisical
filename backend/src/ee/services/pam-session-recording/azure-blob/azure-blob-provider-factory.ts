@@ -154,7 +154,7 @@ const mintBlobSasUrl = async (
       ? generateBlobSASQueryParameters(values, sharedKeyCredential)
       : generateBlobSASQueryParameters(values, await getUserDelegationKey(), accountName);
   } catch (err) {
-    logger.warn({ err, container }, `Azure SAS signing failed [container=${container}]`);
+    logger.warn(`Azure SAS signing failed [container=${container}] [error=${describeAzureStorageError(err)}]`);
     throw toAzureBadRequest(err, config, AzureRecordingAction.SignLink);
   }
 
@@ -171,7 +171,7 @@ export const AzureBlobRecordingStorageProvider: TPamRecordingStorageProvider = (
     try {
       exists = await containerClient.exists(azureCallOptions());
     } catch (err) {
-      logger.warn({ err, container }, `Azure container check failed [container=${container}]`);
+      logger.warn(`Azure container check failed [container=${container}] [error=${describeAzureStorageError(err)}]`);
       throw toAzureBadRequest(err, config, AzureRecordingAction.CheckContainer);
     }
     if (!exists) {
@@ -188,7 +188,7 @@ export const AzureBlobRecordingStorageProvider: TPamRecordingStorageProvider = (
         retryOptions: AZURE_RETRY_OPTIONS
       }).upload(body, body.length, azureCallOptions());
     } catch (err) {
-      logger.warn({ err, container, testKey }, `Azure test blob upload failed [container=${container}]`);
+      logger.warn(`Azure test blob upload failed [container=${container}] [error=${describeAzureStorageError(err)}]`);
       if (err instanceof BadRequestError) throw err;
       throw toAzureBadRequest(err, config, AzureRecordingAction.WriteTestBlob);
     }
@@ -196,7 +196,7 @@ export const AzureBlobRecordingStorageProvider: TPamRecordingStorageProvider = (
     try {
       await containerClient.getBlobClient(testKey).delete(azureCallOptions());
     } catch (err) {
-      logger.warn({ err, container, testKey }, `Azure test blob cleanup failed [testKey=${testKey}]`);
+      logger.warn(`Azure test blob cleanup failed [testKey=${testKey}] [error=${describeAzureStorageError(err)}]`);
     }
   },
 
@@ -245,6 +245,15 @@ export const AzureBlobRecordingStorageProvider: TPamRecordingStorageProvider = (
       throw toAzureBadRequest(err, config, AzureRecordingAction.ReadChunk);
     }
     if (contentLength !== ciphertextBytes) {
+      await serviceClient
+        .getContainerClient(container)
+        .getBlobClient(objectKey)
+        .deleteIfExists(azureCallOptions())
+        .catch((err: unknown) =>
+          logger.warn(
+            `Could not delete mis-sized Azure recording blob [objectKey=${objectKey}] [error=${describeAzureStorageError(err)}]`
+          )
+        );
       throw new BadRequestError({
         message: `Uploaded chunk size does not match [declared=${ciphertextBytes}, actual=${contentLength ?? "unknown"}]`
       });

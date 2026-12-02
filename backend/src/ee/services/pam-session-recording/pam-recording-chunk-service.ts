@@ -260,7 +260,12 @@ export const pamSessionChunkServiceFactory = ({
     const { verifyUploadedObject } = PAM_RECORDING_STORAGE_FACTORY_MAP[backend]();
     if (config && verifyUploadedObject && externalChunkObjectKey) {
       await verifyUploadedObject({ config, objectKey: externalChunkObjectKey, ciphertextBytes });
-      if (externalKeyframeObjectKey && keyframeSizeBytes) {
+      if (externalKeyframeObjectKey) {
+        if (!keyframeSizeBytes || keyframeSizeBytes <= 0 || keyframeSizeBytes > PAM_RECORDING_MAX_CHUNK_BYTES) {
+          throw new BadRequestError({
+            message: `Keyframe size out of range [bytes=${keyframeSizeBytes ?? 0}, max=${PAM_RECORDING_MAX_CHUNK_BYTES}]`
+          });
+        }
         await verifyUploadedObject({
           config,
           objectKey: externalKeyframeObjectKey,
