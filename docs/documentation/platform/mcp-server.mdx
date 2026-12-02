@@ -205,9 +205,6 @@ When an admin revokes a connection, Infisical records a **Revoke MCP Connection*
   <Accordion title="Why can't my MCP client sign in?">
     Infisical identifies a client during sign-in through its [OAuth client ID metadata document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/). If your client only supports dynamic client registration, it can't connect.
   </Accordion>
-  <Accordion title="Why isn't a connected client in the Connections list?">
-    If the member connected the client before the **Connections** list was added to Infisical, the client appears in the list the first time it renews its sign-in, which it does about once an hour while in use. Until then, the member who connected it can [disconnect the client](#disconnect-a-client).
-  </Accordion>
   <Accordion title="Do tool calls count against rate limits?">
     On Infisical Cloud, tool calls count against your plan's Secret [rate limit](/api-reference/overview/rate-limits#limits-on-infisical-cloud), per user instead of per IP address.
   </Accordion>
