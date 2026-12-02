@@ -41,6 +41,7 @@ import {
   AUTO_APPROVAL_LIMITS,
   findSubject,
   getConditionError,
+  getIdentitiesFailingAssigneeCheck,
   getRecordKind,
   getRequesterCheckKind,
   getRuleError,
@@ -149,6 +150,12 @@ const renderRequesterValue = (option: TRequesterCheckOption) => {
       <span className="truncate">{option.label}</span>
     </span>
   );
+};
+
+const formatNames = (names: string[]) => {
+  if (names.length === 1) return names[0];
+  if (names.length <= 3) return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
 };
 
 const ConditionRow = ({
@@ -378,6 +385,10 @@ export const AutoApprovalRuleCard = ({
     }))
   ];
 
+  const identityNamesFailingAssigneeCheck = getIdentitiesFailingAssigneeCheck(rule).map(
+    (value) => requesterOptions.find((option) => option.value === value)?.label ?? value
+  );
+
   const connectionIdByKind = new Map(
     rule.conditions.map((condition) => [
       getRecordKind(catalog, condition.connectionId, condition.subject),
@@ -545,6 +556,17 @@ export const AutoApprovalRuleCard = ({
               </Alert>
             );
           })}
+
+          {identityNamesFailingAssigneeCheck.length > 0 && (
+            <Alert variant="warning" className="py-1.5">
+              <ShieldAlert />
+              <AlertDescription className="text-xs">
+                Machine identities have no email, so requests from{" "}
+                {formatNames(identityNamesFailingAssigneeCheck)} can never pass the assignee check
+                in this rule.
+              </AlertDescription>
+            </Alert>
+          )}
 
           <DisabledReason reason={addConditionBlocker}>
             <DropdownMenu>

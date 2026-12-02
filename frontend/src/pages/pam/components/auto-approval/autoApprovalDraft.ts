@@ -272,6 +272,19 @@ export const getSubjectsMissingCheck = (
   });
 };
 
+export const getIdentitiesFailingAssigneeCheck = (rule: TDraftRule) => {
+  const hasAssigneeCheck = rule.conditions.some(
+    (condition) =>
+      !isRequesterSubject(condition.subject) &&
+      condition.constraint === ASSIGNED_TO_REQUESTER_CONSTRAINT
+  );
+  if (!hasAssigneeCheck) return [];
+  return rule.conditions
+    .filter(isRequesterCheck)
+    .flatMap((condition) => condition.values)
+    .filter((value) => getRequesterCheckKind(value) === RequesterCheckKind.Identity);
+};
+
 // A rule checks one connection per kind of record, so its conditions on the same field kind share a connection
 export const getRecordKind = (
   catalog: TAutoApprovalCatalogConnection[] | undefined,
