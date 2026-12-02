@@ -802,9 +802,7 @@ export const approvalPolicyServiceFactory = ({
       }
     }
 
-    if (isCertificatePolicyType(policyType)) {
-      assertStepsCanComplete(steps);
-    }
+    assertStepsCanComplete(steps);
 
     await $verifyPolicyActors({
       policyType,
@@ -1008,7 +1006,7 @@ export const approvalPolicyServiceFactory = ({
       });
     }
 
-    if (steps && isCertificatePolicyType(policyType)) {
+    if (steps) {
       assertStepsCanComplete(steps);
     }
 
