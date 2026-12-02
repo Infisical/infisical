@@ -1,7 +1,6 @@
-package teams_test
+package orgintegration_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -53,22 +52,24 @@ func installedTeams(t *testing.T, tn *harness.Tenant, channelID string) (integra
 	t.Helper()
 	tenant := newTeamsTenant(t, tn)
 	tenant.graph.Seed(t,
-		azure.WithApp(catalogAppID, teamsBotID),
+		azure.WithApp(catalogAppID, azure.TeamsBotID),
 		azure.WithTeam(azure.Team{
 			ID: "team-eng", DisplayName: "Engineering", InstalledApps: []string{catalogAppID},
 			Channels: []azure.Channel{{ID: channelID, DisplayName: "Alerts"}},
 		}),
 	)
 	slug := "teams-" + id.Short()
-	require.Equal(t, http.StatusOK, completeTeams(t, tn, tenant.id, slug, "code-"+id.Short()).Status)
+	requireComplete(t, completeTeams(t, tn, tenant.id, slug, "code-"+id.Short()))
 	return fixture.WorkflowIntegrationBySlug(t, tn, slug).ID
 }
 
 func TestProjectTeamsSettings(t *testing.T) {
+	t.Parallel()
 	h := harness.From(t)
-	configureTeams(t, h)
 
 	t.Run("should save Teams settings with an installed integration and read them back", func(t *testing.T) {
+		t.Parallel()
+
 		// Setup
 		tn := h.NewTenant(t)
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
@@ -96,12 +97,14 @@ func TestProjectTeamsSettings(t *testing.T) {
 	})
 
 	t.Run("should refuse a Teams integration that is not installed and save nothing", func(t *testing.T) {
+		t.Parallel()
+
 		// Setup
 		tn := h.NewTenant(t)
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		tenant := newTeamsTenant(t, tn)
 		slug := "teams-" + id.Short()
-		require.Equal(t, http.StatusOK, completeTeams(t, tn, tenant.id, slug, "code-"+id.Short()).Status)
+		requireComplete(t, completeTeams(t, tn, tenant.id, slug, "code-"+id.Short()))
 		pending := fixture.WorkflowIntegrationBySlug(t, tn, slug)
 		require.Equal(t, "pending", pending.Status)
 
@@ -121,10 +124,12 @@ func TestProjectTeamsSettings(t *testing.T) {
 }
 
 func TestProjectTeamsNotification(t *testing.T) {
+	t.Parallel()
 	h := harness.From(t)
-	configureTeams(t, h)
 
 	t.Run("should post an adaptive card to the configured channel when a secret access request opens", func(t *testing.T) {
+		t.Parallel()
+
 		// Setup
 		tn := h.NewTenant(t)
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
@@ -147,8 +152,8 @@ func TestProjectTeamsNotification(t *testing.T) {
 		})
 		requireStatus(t, http.StatusOK, saved.StatusCode(), saved.Body)
 		admin := fixture.FakenetAdmin(t, tn)
-		fakenet.Track(t, admin, azure.BotConnector.Host(), teamsAppID)
-		bot := azure.OpenBot(t, admin, teamsAppID)
+		fakenet.Track(t, admin, azure.BotConnector.Host(), azure.TeamsAppID)
+		bot := azure.OpenBot(t, admin, azure.TeamsAppID)
 
 		// Action
 		opened, err := requester.API.CreateAccessApprovalRequestWithBodyWithResponse(t.Context(),
@@ -169,11 +174,4 @@ func TestProjectTeamsNotification(t *testing.T) {
 		require.Len(t, activities[0].Attachments, 1)
 		require.Equal(t, "application/vnd.microsoft.card.adaptive", activities[0].Attachments[0].ContentType)
 	})
-}
-
-func jsonBody(t *testing.T, v any) *bytes.Reader {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	require.NoError(t, err)
-	return bytes.NewReader(raw)
 }
