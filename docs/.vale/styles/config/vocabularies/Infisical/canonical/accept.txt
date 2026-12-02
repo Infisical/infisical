@@ -65,6 +65,7 @@ winget
 Node.js
 Python
 Ruby
+Perl
 Java
 Golang
 Rust
@@ -465,6 +466,10 @@ ECS
 EdDSA
 EFS
 EKS
+AMI(?:s)?
+Auto Mode
+Nitro Sandbox(?:es)?
+Nitro Enclaves
 ELB
 ALB
 EST
@@ -475,6 +480,7 @@ FQDN(?:s)?
 GCM
 GKE
 GPG
+GPU(?:s)?
 GUID(?:s)?
 HIPAA
 HMAC

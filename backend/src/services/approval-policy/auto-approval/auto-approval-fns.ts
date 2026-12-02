@@ -1,3 +1,4 @@
+import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { TAiJudgeResult } from "@app/services/ai/ai-types";
 
@@ -12,6 +13,7 @@ import {
   TAutoApprovalEvidence,
   TAutoApprovalOutcome,
   TAutoApprovalSubject,
+  TAutoApprovalTestResult,
   TStoredAutoApproval
 } from "./auto-approval-types";
 
@@ -25,6 +27,22 @@ export type TAiConditionResult = { passed: boolean; reason: string | null; ai: T
 export const AUTO_APPROVAL_MAX_OPTIONS = 100;
 
 export const anyOf = (values: string[]) => values.join(" or ");
+
+export const includesIgnoreCase = (values: string[], value: string | null) =>
+  value !== null && values.some((candidate) => candidate.toLowerCase() === value.toLowerCase());
+
+export const testValueIsOneOf = (actual: string | null, values: string[], noun: string): TAutoApprovalTestResult =>
+  includesIgnoreCase(values, actual) ? { pass: true } : { pass: false, reason: `${noun} isn't ${anyOf(values)}` };
+
+export const createOptionsErrorWrapper =
+  (appName: string, getErrorMessage: (error: unknown) => string) =>
+  async <T>(what: string, fetch: () => Promise<T>) => {
+    try {
+      return await fetch();
+    } catch (error) {
+      throw new BadRequestError({ message: `Couldn't load ${what} from ${appName}: ${getErrorMessage(error)}` });
+    }
+  };
 
 export const describeAutoApprovalCondition = (subjectLabel: string, constraintLabel: string, values: string[]) =>
   [subjectLabel, constraintLabel, values.join(" or ")].filter(Boolean).join(" ");

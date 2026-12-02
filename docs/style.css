@@ -2926,3 +2926,8 @@ html.dark img[src*="/images/agent-vault-agents/opencode.svg"],
 html.dark img[src*="/images/agent-vault-agents/daytona.svg"] {
   filter: invert(1);
 }
+
+/* Turns the AWS logo's navy text white and keeps its orange (#FF9900) exact. */
+html.dark img[src*="/images/agent-vault-agents/aws.png"] {
+  filter: invert(1) hue-rotate(180deg) brightness(1.9);
+}

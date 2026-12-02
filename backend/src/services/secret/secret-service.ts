@@ -53,7 +53,12 @@ import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
 import { fnSecretsFromImports } from "../secret-import/secret-import-fns";
 import { TSecretTagDALFactory } from "../secret-tag/secret-tag-dal";
-import { getAllSecretReferences } from "../secret-v2-bridge/secret-reference-fns";
+import {
+  assertSecretReferencesWithinLimit,
+  countSecretReferences,
+  getAllSecretReferences,
+  MAX_SECRET_REFERENCES_PER_VALUE
+} from "../secret-v2-bridge/secret-reference-fns";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretV2BridgeServiceFactory } from "../secret-v2-bridge/secret-v2-bridge-service";
 import { TGetSecretKeyEnvironmentsDTO, TGetSecretReferencesTreeDTO } from "../secret-v2-bridge/secret-v2-bridge-types";
@@ -132,7 +137,7 @@ type TSecretServiceFactoryDep = {
   licenseService: TLicenseService;
   reminderService: Pick<TReminderServiceFactory, "createReminder">;
   secretVersionV2DAL: Pick<TSecretVersionV2DALFactory, "findOne">;
-  secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId" | "find">;
+  secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId" | "find" | "findOne">;
   kmsDataKeyService: TKmsDataKeyService;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
@@ -1602,6 +1607,7 @@ export const secretServiceFactory = ({
     secretReminderRepeatDays,
     secretMetadata
   }: TCreateSecretRawDTO) => {
+    assertSecretReferencesWithinLimit([{ secretKey: secretName, secretValue }]);
     const { botKey, shouldUseSecretV2Bridge } = await projectBotService.getBotKey(projectId);
     const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
       projectDAL.findById(projectId)
@@ -1723,6 +1729,70 @@ export const secretServiceFactory = ({
     };
   };
 
+  const $assertUpdatedSecretReferencesWithinLimit = async ({
+    projectId,
+    environment,
+    shouldUseSecretV2Bridge,
+    actor,
+    secrets
+  }: {
+    projectId: string;
+    environment: string;
+    shouldUseSecretV2Bridge: boolean;
+    actor: TActorContext;
+    secrets: { secretKey: string; secretPath: string; secretValue?: string; type?: SecretType }[];
+  }) => {
+    const overLimit = secrets.filter(
+      ({ secretValue }) =>
+        secretValue &&
+        countSecretReferences(secretValue, MAX_SECRET_REFERENCES_PER_VALUE) > MAX_SECRET_REFERENCES_PER_VALUE
+    );
+    if (!overLimit.length) return;
+    if (!shouldUseSecretV2Bridge) {
+      assertSecretReferencesWithinLimit(overLimit);
+      return;
+    }
+
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
+      type: KmsDataKey.SecretManager,
+      projectId
+    });
+    for (const secret of overLimit) {
+      // eslint-disable-next-line no-await-in-loop
+      const folder = await folderDAL.findBySecretPath(projectId, environment, secret.secretPath);
+      // A personal override is the caller's own row, so it needs no secret check.
+      const isPersonal = secret.type === SecretType.Personal;
+      const stored = folder
+        ? // eslint-disable-next-line no-await-in-loop
+          await secretV2BridgeDAL.findOne({
+            folderId: folder.id,
+            key: secret.secretKey,
+            type: isPersonal ? SecretType.Personal : SecretType.Shared,
+            ...(isPersonal ? { userId: actor.principal.id } : {})
+          })
+        : undefined;
+      if (stored && !isPersonal) {
+        permission.assert({
+          action: ProjectPermissionSecretActions.Edit,
+          subject: ProjectPermissionSub.Secrets,
+          fields: {
+            environment,
+            secretPath: secret.secretPath,
+            secretName: secret.secretKey,
+            secretTags: stored.tags?.map((tag) => tag.slug) ?? []
+          }
+        });
+      }
+      const storedValue = stored?.encryptedValue ? decryptor({ cipherTextBlob: stored.encryptedValue }).toString() : "";
+      // The stored value is counted first so the new one, which the caller controls, is only scanned one match past it.
+      const storedCount = countSecretReferences(storedValue);
+      if (countSecretReferences(secret.secretValue as string, storedCount) > storedCount) {
+        assertSecretReferencesWithinLimit([secret]);
+      }
+    }
+  };
+
   const updateSecretRaw = async ({
     secretName,
     projectId,
@@ -1742,6 +1812,13 @@ export const secretServiceFactory = ({
     secretMetadata
   }: TUpdateSecretRawDTO) => {
     const { botKey, shouldUseSecretV2Bridge } = await projectBotService.getBotKey(projectId);
+    await $assertUpdatedSecretReferencesWithinLimit({
+      projectId,
+      environment,
+      shouldUseSecretV2Bridge,
+      actor,
+      secrets: [{ secretKey: secretName, secretPath, secretValue, type }]
+    });
     const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
       projectDAL.findById(projectId)
     );
@@ -1938,6 +2015,7 @@ export const secretServiceFactory = ({
     tx,
     skipPostProcessing
   }: TCreateManySecretRawDTO & { tx?: Knex; skipPostProcessing?: boolean }) => {
+    assertSecretReferencesWithinLimit(inputSecrets);
     if (!projectSlug && !optionalProjectId)
       throw new BadRequestError({
         message: "Must provide either project slug or projectId"
@@ -2117,6 +2195,17 @@ export const secretServiceFactory = ({
     }
 
     const { botKey, shouldUseSecretV2Bridge } = await projectBotService.getBotKey(projectId);
+    await $assertUpdatedSecretReferencesWithinLimit({
+      projectId,
+      environment,
+      shouldUseSecretV2Bridge,
+      actor,
+      secrets: inputSecrets.map((secret) => ({
+        secretKey: secret.secretKey,
+        secretPath: secret.secretPath ?? secretPath,
+        secretValue: secret.secretValue
+      }))
+    });
     if (shouldUseSecretV2Bridge) {
       const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 

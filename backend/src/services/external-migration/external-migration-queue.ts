@@ -2,7 +2,9 @@ import { randomUUID } from "crypto";
 import pLimit from "p-limit";
 
 import { SecretEncryptionAlgo, SecretKeyEncoding } from "@app/db/schemas";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import { EventType, SecretApprovalEvent, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
@@ -16,8 +18,6 @@ import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
 import { TIdentityDALFactory } from "../identity/identity-dal";
 import { buildMemberActorContext } from "../membership/membership-fns";
-import { TNotificationServiceFactory } from "../notification/notification-service";
-import { NotificationType } from "../notification/notification-types";
 import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
 import { TProjectEnvServiceFactory } from "../project-env/project-env-service";
 import { TProjectDALFactory } from "../project/project-dal";
@@ -63,9 +63,10 @@ export type TExternalMigrationQueueFactoryDep = {
   folderVersionDAL: Pick<TSecretFolderVersionDALFactory, "create">;
 
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   secretChangeRequestService: Pick<TSecretChangeRequestServiceFactory, "createSecretApprovalSideEffects">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
+  licenseService: Pick<TLicenseService, "getPlan">;
   actorContextService: TActorContextService;
   userDAL: Pick<TUserDALFactory, "findById">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
@@ -91,9 +92,10 @@ export const externalMigrationQueueFactory = ({
   eventEmitter,
   folderVersionDAL,
   resourceMetadataDAL,
-  notificationService,
+  inAppNotificationService,
   secretChangeRequestService,
   auditLogService,
+  licenseService,
   actorContextService,
   userDAL,
   identityDAL
@@ -127,7 +129,7 @@ export const externalMigrationQueueFactory = ({
     const { data, actorEmail, importType, actorId, orgId } = job.data;
 
     try {
-      await notificationService.createUserNotifications([
+      await inAppNotificationService.createUserNotifications([
         {
           userId: actorId,
           orgId,
@@ -169,6 +171,7 @@ export const externalMigrationQueueFactory = ({
       );
       const { projectsNotImported } = await importDataIntoInfisicalFn({
         input: decryptedJson,
+        plan: await licenseService.getPlan(decryptedJson.actorOrgId),
         projectActor,
         projectDAL,
         projectEnvDAL,
@@ -198,7 +201,7 @@ export const externalMigrationQueueFactory = ({
         );
       }
 
-      await notificationService.createUserNotifications([
+      await inAppNotificationService.createUserNotifications([
         {
           userId: actorId,
           orgId,
@@ -217,7 +220,7 @@ export const externalMigrationQueueFactory = ({
         template: SmtpTemplates.ExternalImportSuccessful
       });
     } catch (err) {
-      await notificationService.createUserNotifications([
+      await inAppNotificationService.createUserNotifications([
         {
           userId: actorId,
           orgId,

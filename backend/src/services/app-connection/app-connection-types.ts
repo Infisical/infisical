@@ -274,12 +274,6 @@ import {
   TValidateHerokuConnectionCredentialsSchema
 } from "./heroku";
 import {
-  THpeIloConnection,
-  THpeIloConnectionConfig,
-  THpeIloConnectionInput,
-  TValidateHpeIloConnectionCredentialsSchema
-} from "./hpe-ilo";
-import {
   THumanitecConnection,
   THumanitecConnectionConfig,
   THumanitecConnectionInput,
@@ -333,6 +327,12 @@ import {
   TLdapConnectionInput,
   TValidateLdapConnectionCredentialsSchema
 } from "./ldap";
+import {
+  TLinearConnection,
+  TLinearConnectionConfig,
+  TLinearConnectionInput,
+  TValidateLinearConnectionCredentialsSchema
+} from "./linear";
 import {
   TLiteLLMConnection,
   TLiteLLMConnectionConfig,
@@ -448,6 +448,12 @@ import {
   TRailwayConnectionInput,
   TValidateRailwayConnectionCredentialsSchema
 } from "./railway";
+import {
+  TRedfishConnection,
+  TRedfishConnectionConfig,
+  TRedfishConnectionInput,
+  TValidateRedfishConnectionCredentialsSchema
+} from "./redfish";
 import {
   TRedisConnection,
   TRedisConnectionConfig,
@@ -689,12 +695,13 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TDaytonaConnection
   | TStripeConnection
   | TKeeperConnection
-  | THpeIloConnection
+  | TRedfishConnection
   | TServiceNowConnection
   | TS3CompatibleConnection
   | TJiraConnection
   | TClickHouseConnection
   | TIncidentIoConnection
+  | TLinearConnection
   | TRfc2136Connection
 );
 
@@ -800,12 +807,13 @@ export type TAppConnectionInput = { id: string } & (
   | TDaytonaConnectionInput
   | TStripeConnectionInput
   | TKeeperConnectionInput
-  | THpeIloConnectionInput
+  | TRedfishConnectionInput
   | TServiceNowConnectionInput
   | TS3CompatibleConnectionInput
   | TJiraConnectionInput
   | TClickHouseConnectionInput
   | TIncidentIoConnectionInput
+  | TLinearConnectionInput
   | TRfc2136ConnectionInput
 );
 
@@ -945,12 +953,13 @@ export type TAppConnectionConfig =
   | TDaytonaConnectionConfig
   | TStripeConnectionConfig
   | TKeeperConnectionConfig
-  | THpeIloConnectionConfig
+  | TRedfishConnectionConfig
   | TServiceNowConnectionConfig
   | TS3CompatibleConnectionConfig
   | TJiraConnectionConfig
   | TClickHouseConnectionConfig
   | TIncidentIoConnectionConfig
+  | TLinearConnectionConfig
   | TRfc2136ConnectionConfig;
 
 export type TValidateAppConnectionCredentialsSchema =
@@ -1047,12 +1056,13 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidateDaytonaConnectionCredentialsSchema
   | TValidateStripeConnectionCredentialsSchema
   | TValidateKeeperConnectionCredentialsSchema
-  | TValidateHpeIloConnectionCredentialsSchema
+  | TValidateRedfishConnectionCredentialsSchema
   | TValidateServiceNowConnectionCredentialsSchema
   | TValidateS3CompatibleConnectionCredentialsSchema
   | TValidateJiraConnectionCredentialsSchema
   | TValidateClickHouseConnectionCredentialsSchema
   | TValidateIncidentIoConnectionCredentialsSchema
+  | TValidateLinearConnectionCredentialsSchema
   | TValidateRfc2136ConnectionCredentialsSchema;
 
 export type TListAwsConnectionKmsKeys = {

@@ -45,7 +45,6 @@ import { registerGoDaddyConnectionRouter } from "./godaddy-connection-router";
 import { registerHasuraCloudConnectionRouter } from "./hasura-cloud-connection-router";
 import { registerHCVaultConnectionRouter } from "./hc-vault-connection-router";
 import { registerHerokuConnectionRouter } from "./heroku-connection-router";
-import { registerHpeIloConnectionRouter } from "./hpe-ilo-connection-router";
 import { registerHumanitecConnectionRouter } from "./humanitec-connection-router";
 import { registerImpervaConnectionRouter } from "./imperva-connection-router";
 import { registerIncidentIoConnectionRouter } from "./incident-io-connection-router";
@@ -55,6 +54,7 @@ import { registerKeeperConnectionRouter } from "./keeper-connection-router";
 import { registerKempLoadMasterConnectionRouter } from "./kemp-loadmaster-connection-router";
 import { registerLaravelForgeConnectionRouter } from "./laravel-forge-connection-router";
 import { registerLdapConnectionRouter } from "./ldap-connection-router";
+import { registerLinearConnectionRouter } from "./linear-connection-router";
 import { registerLiteLLMConnectionRouter } from "./litellm-connection-router";
 import { registerMicrosoftIntuneConnectionRouter } from "./microsoft-intune-connection-router";
 import { registerMongoDBConnectionRouter } from "./mongodb-connection-router";
@@ -76,6 +76,7 @@ import { registerPostgresConnectionRouter } from "./postgres-connection-router";
 import { registerPowerDnsConnectionRouter } from "./powerdns-connection-router";
 import { registerQoveryConnectionRouter } from "./qovery-connection-router";
 import { registerRailwayConnectionRouter } from "./railway-connection-router";
+import { registerRedfishConnectionRouter } from "./redfish-connection-router";
 import { registerRedisConnectionRouter } from "./redis-connection-router";
 import { registerRenderConnectionRouter } from "./render-connection-router";
 import { registerRfc2136ConnectionRouter } from "./rfc2136-connection-router";
@@ -198,11 +199,12 @@ export const APP_CONNECTION_REGISTER_ROUTER_MAP: Record<AppConnection, (server: 
     [AppConnection.Daytona]: registerDaytonaConnectionRouter,
     [AppConnection.Stripe]: registerStripeConnectionRouter,
     [AppConnection.Keeper]: registerKeeperConnectionRouter,
-    [AppConnection.HpeIloRedFish]: registerHpeIloConnectionRouter,
+    [AppConnection.Redfish]: registerRedfishConnectionRouter,
     [AppConnection.ServiceNow]: registerServiceNowConnectionRouter,
     [AppConnection.S3Compatible]: registerS3CompatibleConnectionRouter,
     [AppConnection.Jira]: registerJiraConnectionRouter,
     [AppConnection.ClickHouse]: registerClickHouseConnectionRouter,
     [AppConnection.IncidentIo]: registerIncidentIoConnectionRouter,
+    [AppConnection.Linear]: registerLinearConnectionRouter,
     [AppConnection.Rfc2136]: registerRfc2136ConnectionRouter
   };

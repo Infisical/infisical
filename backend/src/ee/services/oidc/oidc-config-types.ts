@@ -55,7 +55,6 @@ export type TOidcLoginDTO = {
 export type TGetOidcCfgDTO =
   | ({
       type: "external";
-      organizationId: string;
     } & TActorInput)
   | {
       type: "internal";
@@ -74,7 +73,6 @@ export type TCreateOidcCfgDTO = {
   clientId: string;
   clientSecret: string;
   isActive: boolean;
-  organizationId: string;
   manageGroupMemberships: boolean;
   jwtSignatureAlgorithm: OIDCJWTSignatureAlgorithm;
   mfaClaimName?: string;
@@ -93,7 +91,6 @@ export type TUpdateOidcCfgDTO = Partial<{
   clientId: string;
   clientSecret: string;
   isActive: boolean;
-  organizationId: string;
   manageGroupMemberships: boolean;
   jwtSignatureAlgorithm: OIDCJWTSignatureAlgorithm;
   mfaClaimName: string;
@@ -101,6 +98,4 @@ export type TUpdateOidcCfgDTO = Partial<{
 }> &
   TActorInput;
 
-export type TDeleteOidcCfgDTO = {
-  organizationId: string;
-} & TActorInput;
+export type TDeleteOidcCfgDTO = TActorInput;

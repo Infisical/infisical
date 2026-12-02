@@ -720,6 +720,7 @@
                   "documentation/platform/agent-vault/guides/modal",
                   "documentation/platform/agent-vault/guides/daytona",
                   "documentation/platform/agent-vault/guides/e2b",
+                  "documentation/platform/agent-vault/guides/aws-nitro-sandboxes",
                   {
                     "group": "Kubernetes",
                     "icon": "/images/stack/kubernetes.png",
@@ -1142,7 +1143,7 @@
                   "integrations/app-connections/hashicorp-vault",
                   "integrations/app-connections/hasura-cloud",
                   "integrations/app-connections/heroku",
-                  "integrations/app-connections/hpe-ilo",
+                  "integrations/app-connections/redfish",
                   "integrations/app-connections/humanitec",
                   "integrations/app-connections/imperva",
                   "integrations/app-connections/incident-io",
@@ -1153,6 +1154,7 @@
                   "integrations/app-connections/external-infisical",
                   "integrations/app-connections/laravel-forge",
                   "integrations/app-connections/ldap",
+                  "integrations/app-connections/linear",
                   "integrations/app-connections/litellm",
                   "integrations/app-connections/ssh",
                   "integrations/app-connections/mssql",
@@ -1537,7 +1539,19 @@
                     "pages": [
                       "api-reference/endpoints/organizations/ldap-sso/get-ldap-config",
                       "api-reference/endpoints/organizations/ldap-sso/update-ldap-config",
-                      "api-reference/endpoints/organizations/ldap-sso/create-ldap-config"
+                      "api-reference/endpoints/organizations/ldap-sso/create-ldap-config",
+                      "api-reference/endpoints/organizations/ldap-sso/delete-ldap-config",
+                      "api-reference/endpoints/organizations/ldap-sso/list-ldap-group-maps",
+                      "api-reference/endpoints/organizations/ldap-sso/create-ldap-group-map",
+                      "api-reference/endpoints/organizations/ldap-sso/delete-ldap-group-map",
+                      {
+                        "group": "Legacy",
+                        "pages": [
+                          "api-reference/endpoints/deprecated/ldap-sso/get-ldap-config",
+                          "api-reference/endpoints/deprecated/ldap-sso/update-ldap-config",
+                          "api-reference/endpoints/deprecated/ldap-sso/create-ldap-config"
+                        ]
+                      }
                     ]
                   },
                   {
@@ -1545,7 +1559,16 @@
                     "pages": [
                       "api-reference/endpoints/organizations/saml-sso/get-saml-config",
                       "api-reference/endpoints/organizations/saml-sso/update-saml-config",
-                      "api-reference/endpoints/organizations/saml-sso/create-saml-config"
+                      "api-reference/endpoints/organizations/saml-sso/create-saml-config",
+                      "api-reference/endpoints/organizations/saml-sso/delete-saml-config",
+                      {
+                        "group": "Legacy",
+                        "pages": [
+                          "api-reference/endpoints/deprecated/saml-sso/get-saml-config",
+                          "api-reference/endpoints/deprecated/saml-sso/update-saml-config",
+                          "api-reference/endpoints/deprecated/saml-sso/create-saml-config"
+                        ]
+                      }
                     ]
                   },
                   {
@@ -2206,15 +2229,15 @@
                         ]
                       },
                       {
-                        "group": "HPE iLO",
+                        "group": "Redfish",
                         "pages": [
-                          "api-reference/endpoints/app-connections/hpe-ilo/list",
-                          "api-reference/endpoints/app-connections/hpe-ilo/available",
-                          "api-reference/endpoints/app-connections/hpe-ilo/get-by-id",
-                          "api-reference/endpoints/app-connections/hpe-ilo/get-by-name",
-                          "api-reference/endpoints/app-connections/hpe-ilo/create",
-                          "api-reference/endpoints/app-connections/hpe-ilo/update",
-                          "api-reference/endpoints/app-connections/hpe-ilo/delete"
+                          "api-reference/endpoints/app-connections/redfish/list",
+                          "api-reference/endpoints/app-connections/redfish/available",
+                          "api-reference/endpoints/app-connections/redfish/get-by-id",
+                          "api-reference/endpoints/app-connections/redfish/get-by-name",
+                          "api-reference/endpoints/app-connections/redfish/create",
+                          "api-reference/endpoints/app-connections/redfish/update",
+                          "api-reference/endpoints/app-connections/redfish/delete"
                         ]
                       },
                       {
@@ -2324,6 +2347,18 @@
                           "api-reference/endpoints/app-connections/ldap/update",
                           "api-reference/endpoints/app-connections/ldap/delete",
                           "api-reference/endpoints/app-connections/ldap/list-groups"
+                        ]
+                      },
+                      {
+                        "group": "Linear",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/linear/list",
+                          "api-reference/endpoints/app-connections/linear/available",
+                          "api-reference/endpoints/app-connections/linear/get-by-id",
+                          "api-reference/endpoints/app-connections/linear/get-by-name",
+                          "api-reference/endpoints/app-connections/linear/create",
+                          "api-reference/endpoints/app-connections/linear/update",
+                          "api-reference/endpoints/app-connections/linear/delete"
                         ]
                       },
                       {
@@ -5026,7 +5061,8 @@
                   "sdks/languages/rust",
                   "sdks/languages/go",
                   "sdks/languages/php",
-                  "sdks/languages/ruby"
+                  "sdks/languages/ruby",
+                  "sdks/languages/perl"
                 ]
               }
             ]
@@ -5270,6 +5306,14 @@
     }
   },
   "redirects": [
+    {
+      "source": "/integrations/app-connections/hpe-ilo",
+      "destination": "/integrations/app-connections/redfish"
+    },
+    {
+      "source": "/api-reference/endpoints/app-connections/hpe-ilo/:slug*",
+      "destination": "/api-reference/endpoints/app-connections/redfish/:slug*"
+    },
     {
       "source": "/api-reference/endpoints/agent-vault-skills/add",
       "destination": "/api-reference/endpoints/agent-vault-access-bundles/add-skills"
