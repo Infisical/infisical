@@ -115,7 +115,7 @@ const buildService = (opts?: {
   const service = alertServiceFactory({
     alertHistoryDAL: { findLatestByAlertIds: async () => [] },
     alertDAL: {
-      transaction: async (cb: (tx: unknown) => unknown) => cb({}),
+      transaction: async (cb: (tx: unknown) => unknown) => cb({ raw: async () => undefined }),
       create: async (data: Record<string, unknown>) => {
         if (opts?.createError) throw opts.createError;
         const row = {

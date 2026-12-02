@@ -5,6 +5,7 @@ import { TableName, TAlertChannels, TAlerts, TAlertsInsert } from "@app/db/schem
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Event as TAuditEvent, EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, DatabaseError, NotFoundError } from "@app/lib/errors";
@@ -88,6 +89,8 @@ type TAlertWritePlan =
       kind: "create";
       alert: TAlertsInsert;
       channels: TPreparedChannelCreate[];
+      // Read before the transaction so refusing a create over the limit doesn't take a second connection.
+      resourceName?: string;
     }
   | {
       kind: "update";
@@ -357,24 +360,10 @@ export const alertServiceFactory = ({
       }
     }
 
-    if (dto.resourceId && provider.supportsMultipleAlertsPerEvent) {
-      const alertCount = await alertDAL.countForResource({
-        orgId: dto.actor.org.id,
-        projectId,
-        resourceType: dto.resourceType,
-        resourceId: dto.resourceId
-      });
-      if (alertCount >= MAX_ALERTS_PER_RESOURCE) {
-        const resourceName = (await $getResourceNames(provider, dto.actor.org.id, [dto.resourceId])).get(
-          dto.resourceId
-        );
-        throw new BadRequestError({
-          message: `${resourceName ? `'${resourceName}'` : "This resource"} can have at most ${MAX_ALERTS_PER_RESOURCE} alerts. Delete one before adding another.`
-        });
-      }
-    }
-
     const { plan, cipher } = await $planCreate(provider, event, condition, projectId, dto);
+    if (plan.kind === "create" && dto.resourceId && provider.supportsMultipleAlertsPerEvent) {
+      plan.resourceName = (await $getResourceNames(provider, dto.actor.org.id, [dto.resourceId])).get(dto.resourceId);
+    }
     return { plan, provider, cipher };
   };
 
@@ -499,8 +488,37 @@ export const alertServiceFactory = ({
   };
 
   // Everything that can be refused was checked while preparing, so this only writes.
+  // Counted under a lock in the insert's transaction, since the unique index doesn't cover these resources and two
+  // creates that each counted before the other committed would both get through.
+  const $assertAlertCapacity = async (
+    { alert, resourceName }: Extract<TAlertWritePlan, { kind: "create" }>,
+    tx: Knex
+  ) => {
+    const provider = $getProvider(alert.resourceType);
+    if (!alert.resourceId || !provider.supportsMultipleAlertsPerEvent) return;
+
+    await tx.raw("SELECT pg_advisory_xact_lock(?)", [
+      PgSqlLock.AlertsPerResource(alert.resourceType, alert.resourceId)
+    ]);
+    const alertCount = await alertDAL.countForResource(
+      {
+        orgId: alert.orgId,
+        projectId: alert.projectId,
+        resourceType: alert.resourceType,
+        resourceId: alert.resourceId
+      },
+      tx
+    );
+    if (alertCount < MAX_ALERTS_PER_RESOURCE) return;
+
+    throw new BadRequestError({
+      message: `${resourceName ? `'${resourceName}'` : "This resource"} can have at most ${MAX_ALERTS_PER_RESOURCE} alerts. Delete one before adding another.`
+    });
+  };
+
   const $applyPlan = async (plan: TAlertWritePlan, tx: Knex): Promise<TAlerts> => {
     if (plan.kind === "create") {
+      await $assertAlertCapacity(plan, tx);
       let createdAlert: TAlerts;
       try {
         createdAlert = await alertDAL.create(plan.alert, tx);

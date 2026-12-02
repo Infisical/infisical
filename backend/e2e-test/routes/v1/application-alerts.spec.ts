@@ -66,6 +66,18 @@ describe("Application alerts API", () => {
     expect(alerts.map((alert) => alert.name).sort()).toEqual(["30 days", "7 days"]);
   });
 
+  test("parallel creates can't go past the limit", async () => {
+    const responses = await Promise.all(
+      Array.from({ length: 25 }, (_, i) =>
+        createAlert({ body: expiryAlert(`parallel ${i + 1}`, `${i + 1}d`), authToken }).raw()
+      )
+    );
+
+    expect(responses.filter((res) => res.statusCode === 200)).toHaveLength(20);
+    expect(responses.filter((res) => res.statusCode === 400)).toHaveLength(5);
+    expect(await listAlerts({ resourceType: RESOURCE_TYPE, resourceId: application.id, authToken })).toHaveLength(20);
+  });
+
   test("an application can have at most 20 alerts", async () => {
     for (let i = 1; i <= 20; i += 1) {
       // eslint-disable-next-line no-await-in-loop -- the limit is checked against alerts already saved
