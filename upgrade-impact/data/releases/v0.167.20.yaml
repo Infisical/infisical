@@ -39,9 +39,10 @@ dbSchemaChanges:
       project's repositories into one finding. Duplicates are deleted, the merged
       finding keeps the most open status, and other triage becomes notes. Also adds
       a nullable createdByScanId column, foreign key, and partial index.
-    action: No manual action required; Infisical runs this migration during startup.
-      If startup fails during migration, keep the previous version running and
-      inspect migration logs before retrying.
+    action: Until every pod runs v0.167.20, do not remove secret scanning
+      repositories or data sources, since v0.167.19 deletes merged findings with
+      them. The same applies after a rollback. If the migration fails, retry the
+      upgrade.
     confidence: high
     evidence:
       - type: file
@@ -52,6 +53,14 @@ dbSchemaChanges:
         ref: backend/src/db/migrations/20261130120000_add-secret-scanning-finding-created-by-scan-id.ts
         path: backend/src/db/migrations/20261130120000_add-secret-scanning-finding-created-by-scan-id.ts
         description: Adds createdByScanId column, FK, and index
+      - type: url
+        ref: v0.167.19 resource delete
+        url: https://github.com/Infisical/infisical/blob/v0.167.19/backend/src/ee/services/secret-scanning-v2/secret-scanning-v2-service.ts#L1050-L1051
+        description: Removes a repository by cascading delete, taking its findings
+      - type: file
+        ref: backend/src/ee/services/secret-scanning-v2/AGENTS.md
+        path: backend/src/ee/services/secret-scanning-v2/AGENTS.md
+        description: v0.167.20 detaches findings before deletes; never rely on the cascade
   - title: OAuth authorizations table
     description: OAuth adds a new oauth_authorizations table. The migration sets a
       10 second lock timeout because its foreign keys block writes to

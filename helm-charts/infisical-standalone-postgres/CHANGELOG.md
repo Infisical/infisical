@@ -4,6 +4,7 @@ Changes:
 
 Upgrade notes:
 * HPE iLO app connection renamed to Redfish (`v0.167.20`): the `/api/v1/app-connections/hpe-ilo` endpoints are now `/api/v1/app-connections/redfish`, and API responses report `app` as `redfish` instead of `hpe-ilo`. Existing connections and HP iLO Local Account rotations keep working. Update API scripts that call the `hpe-ilo` endpoints or match `app: "hpe-ilo"` to use `redfish`.
+* Secret scanning findings merge (`v0.167.20`): a startup migration merges findings for the same secret value across a project's repositories into one finding. Do not remove repositories or data sources from secret scanning while any pod still runs `v0.167.19`, including after a rollback to it: `v0.167.19` deletes a merged finding with the repository it names, along with its locations in other repositories. If the migration fails, retry the upgrade rather than staying on `v0.167.19`.
 
 ## 1.12.9
 Changes:
