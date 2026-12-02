@@ -31,16 +31,18 @@ export const withoutNavItems = (
   itemIds: readonly string[]
 ): ShellNavSection[] => {
   const hidden = new Set(itemIds);
-  return sections.map((section) => ({
-    ...section,
-    items: section.items
-      .filter((item) => !hidden.has(item.id))
-      .map((item) => {
-        if (!item.children) return item;
-        const children = item.children.filter((child) => !hidden.has(child.id));
-        return { ...item, children: children.length > 1 ? children : undefined };
-      })
-  }));
+  return sections
+    .map((section) => ({
+      ...section,
+      items: section.items
+        .filter((item) => !hidden.has(item.id))
+        .map((item) => {
+          if (!item.children) return item;
+          const children = item.children.filter((child) => !hidden.has(child.id));
+          return { ...item, children: children.length > 1 ? children : undefined };
+        })
+    }))
+    .filter((section) => section.items.length > 0);
 };
 
 export const withoutNavItem = (location: ShellLocation, itemId: string): ShellLocation => {

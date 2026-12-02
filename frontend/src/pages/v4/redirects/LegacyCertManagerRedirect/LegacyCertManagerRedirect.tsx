@@ -1,4 +1,10 @@
-import { Navigate, useParams, useSearch } from "@tanstack/react-router";
+import { Button } from "@infisical/cipher/ui/button";
+import { EmptyState } from "@infisical/cipher/ui/empty";
+import { Navigate, useLocation, useParams, useSearch } from "@tanstack/react-router";
+
+import { PageTitle } from "@app/components/PageTitle";
+import { LEGACY_PKI_DEPRECATION_DATE } from "@app/const/legacyPkiDeprecation";
+import { keepInClassic, toV3Href } from "@app/helpers/v4Bridge";
 
 import { v4Path } from "../../links";
 
@@ -32,11 +38,7 @@ export const LegacyPoliciesRedirect = () => {
   );
 };
 
-const ToCertManagerPage = ({
-  page
-}: {
-  page: "applications" | "certificate-policies" | "inventory";
-}) => {
+const ToCertManagerPage = ({ page }: { page: "inventory" }) => {
   const { orgId } = useParams({ from: v4Path("/organizations/$orgId") });
   return (
     <Navigate
@@ -47,10 +49,34 @@ const ToCertManagerPage = ({
   );
 };
 
-export const LegacyCertificateTemplatesRedirect = () => (
-  <ToCertManagerPage page="certificate-policies" />
+const LegacyPkiNotice = ({ resource, title }: { resource: string; title: string }) => {
+  const { pathname } = useLocation();
+  const classicHref = toV3Href(pathname);
+  return (
+    <>
+      <PageTitle title={title} />
+      <EmptyState
+        icon="archive"
+        title={`${resource} are only in the classic app`}
+        description={`They're removed on ${LEGACY_PKI_DEPRECATION_DATE}.`}
+        actions={
+          <Button asChild>
+            <a href={classicHref} data-open-classic onClick={() => keepInClassic(classicHref)}>
+              Open in classic
+            </a>
+          </Button>
+        }
+      />
+    </>
+  );
+};
+
+export const LegacyCertificateTemplatesNotice = () => (
+  <LegacyPkiNotice resource="Certificate templates" title="Certificate templates" />
 );
 
-export const LegacySubscribersRedirect = () => <ToCertManagerPage page="applications" />;
+export const LegacySubscribersNotice = () => (
+  <LegacyPkiNotice resource="Subscribers" title="Subscribers" />
+);
 
 export const LegacyPkiCollectionRedirect = () => <ToCertManagerPage page="inventory" />;

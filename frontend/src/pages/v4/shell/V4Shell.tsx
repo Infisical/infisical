@@ -16,13 +16,15 @@ import {
   useRouterState
 } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import { keepInClassic, toV3Href } from "@app/helpers/v4Bridge";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { AccessRestricted } from "../access/ui";
 import { PreviewBadge } from "../agent-vault/preview-badge";
 import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupChecklist";
 import {
-  useHasCertManagerAdminNav,
+  useCertManagerAdminAccess,
   useHasProjectCertificateSyncs,
   usePendingRequestCount
 } from "../cert-manager/components/certificate";
@@ -54,6 +56,8 @@ import { ProjectGate } from "./project-gate";
 import { nameLabel, useProjectName } from "./resource-name";
 
 import styles from "./shell.module.css";
+
+const adminOnlyPkiPages = ["authorities", "policies", "profiles", "access", "audit", "settings"];
 
 const routeInternalLinks = (event: MouseEvent<HTMLElement>, go: (href: string) => void) => {
   const anchor = (event.target as HTMLElement).closest("a");
@@ -203,11 +207,16 @@ export const V4Shell = ({
   const chrome = useShellChrome(located.level === "agent-vault" ? located.projectId : undefined);
   const needsPkiNav = located.level === "pki" || paletteOpen;
   const hasCertificateSyncs = useHasProjectCertificateSyncs(orgId, needsPkiNav);
-  const hasCertManagerAdminNav = useHasCertManagerAdminNav(orgId, needsPkiNav);
+  const certManagerAdmin = useCertManagerAdminAccess(orgId, needsPkiNav);
   const pkiHidden = [
     ...(hasCertificateSyncs ? [] : ["syncs"]),
-    ...(hasCertManagerAdminNav ? [] : ["dashboard", "inventory", "discovery"])
+    ...(certManagerAdmin.denied
+      ? ["dashboard", "inventory", "discovery", ...adminOnlyPkiPages]
+      : [])
   ];
+  const adminOnlyPage =
+    located.level === "pki" &&
+    [located.group, located.current].find((item) => item && adminOnlyPkiPages.includes(item.id));
   const agentVaultNav = useAgentVaultNav(
     orgId,
     located.level === "agent-vault" ? located.projectId : undefined
@@ -332,6 +341,15 @@ export const V4Shell = ({
       : undefined;
   let content = children;
   if (switching) content = <Loader size="page" label="Loading organization" />;
+  else if (adminOnlyPage && certManagerAdmin.isPending)
+    content = <Loader size="page" label="Checking access" />;
+  else if (adminOnlyPage && certManagerAdmin.denied)
+    content = (
+      <>
+        <PageTitle title={adminOnlyPage.label} />
+        <AccessRestricted requirement="Cert Manager admin" />
+      </>
+    );
   else if (at.projectId)
     content = (
       <ProjectGate key={at.projectId} projectId={at.projectId}>
