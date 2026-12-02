@@ -813,3 +813,69 @@ describe("tokenServiceFactory — refresh token rotation", () => {
     expect(await refresh(original)).toBeDefined();
   });
 });
+
+describe("tokenServiceFactory — marking a session used", () => {
+  const build = () => {
+    const tokenDAL = { updateTokenSessionLastUsed: vi.fn().mockResolvedValue(undefined) };
+    const service = tokenServiceFactory({
+      tokenDAL: tokenDAL as never,
+      userDAL: {} as never,
+      orgDAL: {} as never,
+      actorContextService: {} as never,
+      membershipUserDAL: {} as never,
+      keyStore: {} as never
+    });
+    return { service, tokenDAL };
+  };
+
+  test("a session used in the last 5 minutes isn't written again", async () => {
+    const { service, tokenDAL } = build();
+
+    await service.markSessionUsed("session-id", new Date(Date.now() - 60 * 1000));
+
+    expect(tokenDAL.updateTokenSessionLastUsed).not.toHaveBeenCalled();
+  });
+
+  test("a session last used more than 5 minutes ago is written", async () => {
+    const { service, tokenDAL } = build();
+
+    await service.markSessionUsed("session-id", new Date(Date.now() - 10 * 60 * 1000));
+
+    expect(tokenDAL.updateTokenSessionLastUsed).toHaveBeenCalledWith("session-id", expect.any(Date));
+  });
+});
+
+describe("tokenServiceFactory — reusing a session", () => {
+  const build = () => {
+    const tokenDAL = {
+      findOneTokenSession: vi.fn().mockResolvedValue({ id: "session-id" }),
+      insertTokenSession: vi.fn()
+    };
+    const service = tokenServiceFactory({
+      tokenDAL: tokenDAL as never,
+      userDAL: {} as never,
+      orgDAL: {} as never,
+      actorContextService: {} as never,
+      membershipUserDAL: {} as never,
+      keyStore: {} as never
+    });
+    return { service, tokenDAL };
+  };
+  const details = { userId: "user-id", ip: "203.0.113.1", userAgent: "Infisical OAuth - registered-client" };
+
+  test("the lookup can be told to skip MCP connections' sessions", async () => {
+    const { service, tokenDAL } = build();
+
+    await service.getUserTokenSession(details, undefined, { skipMcpSessions: true });
+
+    expect(tokenDAL.findOneTokenSession).toHaveBeenCalledWith(details, undefined, { skipMcpSessions: true });
+  });
+
+  test("other logins look up sessions as before", async () => {
+    const { service, tokenDAL } = build();
+
+    await service.getUserTokenSession(details);
+
+    expect(tokenDAL.findOneTokenSession).toHaveBeenCalledWith(details, undefined, { skipMcpSessions: false });
+  });
+});

@@ -488,6 +488,10 @@ export interface CertificateIssuanceFailedEvent {
     commonName?: string;
     applicationId?: string;
     applicationName?: string;
+    approvalRequestId?: string;
+    approvalPolicyName?: string;
+    requesterName?: string;
+    requesterEmail?: string;
     errorName: string;
     error: string;
   };
@@ -965,6 +969,10 @@ export interface RenewCertificate {
     externalConfiguration?: { reissue?: boolean };
     changedAttributes: TAuditLogRenewalChange[];
     status?: TAuditLogCertificateRequestStatus;
+    approvalRequestId?: string;
+    approvalPolicyName?: string;
+    requesterName?: string;
+    requesterEmail?: string;
   };
 }
 

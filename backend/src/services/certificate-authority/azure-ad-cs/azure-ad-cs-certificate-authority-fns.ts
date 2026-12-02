@@ -270,6 +270,7 @@ export const castDbEntryToAzureAdCsCertificateAuthority = (
     id: ca.id,
     type: CaType.AZURE_AD_CS,
     enableDirectIssuance: ca.enableDirectIssuance,
+    hasDeleteProtection: ca.hasDeleteProtection,
     name: ca.name,
     projectId: ca.projectId,
     credentials: ca.externalCa.credentials,
@@ -664,8 +665,10 @@ export const AzureAdCsCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
-    status
+    status,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     status: CaStatus;
     name: string;
     projectId: string;
@@ -697,6 +700,7 @@ export const AzureAdCsCertificateAuthorityFns = ({
           {
             projectId,
             enableDirectIssuance: false, // Always false for Azure ADCS CAs
+            hasDeleteProtection,
             name,
             status
           },
@@ -735,8 +739,10 @@ export const AzureAdCsCertificateAuthorityFns = ({
     status,
     configuration,
     actor,
-    name
+    name,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     id: string;
     status?: CaStatus;
     configuration: TUpdateAzureAdCsCertificateAuthorityDTO["configuration"];
@@ -787,12 +793,13 @@ export const AzureAdCsCertificateAuthorityFns = ({
         );
       }
 
-      if (name || status) {
+      if (name || status || hasDeleteProtection !== undefined) {
         await certificateAuthorityDAL.updateById(
           id,
           {
             name,
-            status
+            status,
+            hasDeleteProtection
           },
           tx
         );
