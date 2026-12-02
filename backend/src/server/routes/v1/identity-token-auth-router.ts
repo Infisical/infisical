@@ -363,7 +363,7 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
       }
     },
     handler: async (req) => {
-      const { identityTokenAuth, accessToken, identityAccessToken, identity } =
+      const { identityTokenAuth, accessToken, identityAccessToken, orgId } =
         await server.services.identityTokenAuth.createTokenAuthToken({
           actor: req.actor,
           identityId: req.params.identityId,
@@ -373,7 +373,7 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: identity.orgId,
+        orgId,
         event: {
           type: EventType.CREATE_TOKEN_IDENTITY_TOKEN_AUTH,
           metadata: {
@@ -387,10 +387,10 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
         .sendPostHogEvents({
           event: PostHogEventTypes.MachineIdentityTokenCreated,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: identity.orgId,
+          organizationId: orgId,
           properties: {
             identityId: identityTokenAuth.identityId,
-            orgId: identity.orgId
+            orgId
           }
         })
         .catch((error) => {

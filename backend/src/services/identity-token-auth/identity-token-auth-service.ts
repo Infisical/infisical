@@ -426,34 +426,59 @@ export const identityTokenAuthServiceFactory = ({
 
     // If the identity is a sub-org identity, then the scope is always the org.id, and if it's a root org identity, then we need to resolve the scope if a organizationSlug is specified
     let subOrganizationId = isSubOrgIdentity ? org.id : null;
+    let rootOrgScope: Awaited<ReturnType<typeof orgDAL.findById>> | null = null;
 
     if (organizationSlug && org.slug !== organizationSlug) {
       if (!isSubOrgIdentity) {
         const subOrg = await orgDAL.findOne({ rootOrgId: org.id, slug: organizationSlug });
 
-        if (!subOrg) {
+        if (subOrg) {
+          const subOrgMembership = await orgDAL.findEffectiveOrgMembership({
+            actorType: ActorType.IDENTITY,
+            actorId: identity.id,
+            orgId: subOrg.id
+          });
+
+          if (!subOrgMembership) {
+            throw new UnauthorizedError({
+              message: `Identity not authorized to access sub organization ${organizationSlug}`
+            });
+          }
+
+          subOrganizationId = subOrg.id;
+        } else if (
+          isActorSuperAdmin &&
+          actor.principal.type === ActorType.IDENTITY &&
+          identity.id === actor.principal.id
+        ) {
+          const rootOrg = await orgDAL.findOne({ slug: organizationSlug });
+
+          if (!rootOrg || rootOrg.rootOrgId) {
+            throw new NotFoundError({ message: `Organization with slug ${organizationSlug} not found` });
+          }
+
+          const rootOrgMembership = await orgDAL.findEffectiveOrgMembership({
+            actorType: ActorType.IDENTITY,
+            actorId: identity.id,
+            orgId: rootOrg.id
+          });
+
+          if (!rootOrgMembership) {
+            throw new UnauthorizedError({
+              message: `Identity not authorized to access organization ${organizationSlug}`
+            });
+          }
+
+          rootOrgScope = rootOrg;
+        } else {
           throw new NotFoundError({ message: `Sub organization with slug ${organizationSlug} not found` });
         }
-
-        const subOrgMembership = await orgDAL.findEffectiveOrgMembership({
-          actorType: ActorType.IDENTITY,
-          actorId: identity.id,
-          orgId: subOrg.id
-        });
-
-        if (!subOrgMembership) {
-          throw new UnauthorizedError({
-            message: `Identity not authorized to access sub organization ${organizationSlug}`
-          });
-        }
-
-        subOrganizationId = subOrg.id;
       }
     }
 
     const subOrgDetails =
       subOrganizationId && subOrganizationId !== org.id ? await orgDAL.findById(subOrganizationId) : null;
-    const tokenScopeOrg = subOrgDetails ?? org;
+    const tokenScopeOrg = rootOrgScope ?? subOrgDetails ?? org;
     const tokenRootOrgId = tokenScopeOrg.rootOrgId ?? tokenScopeOrg.id;
     const tokenParentOrgId = tokenScopeOrg.parentOrgId ?? tokenRootOrgId;
 
@@ -500,7 +525,7 @@ export const identityTokenAuthServiceFactory = ({
       return issued;
     });
 
-    return { accessToken, identityTokenAuth, identityAccessToken, identity };
+    return { accessToken, identityTokenAuth, identityAccessToken, identity, orgId: tokenScopeOrg.id };
   };
 
   const getTokenAuthTokens = async ({
