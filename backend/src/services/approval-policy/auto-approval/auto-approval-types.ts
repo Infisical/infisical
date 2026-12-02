@@ -6,6 +6,9 @@ import { AppConnection } from "@app/services/app-connection/app-connection-enums
 // Conditions on the requester's own account in a service carry this subject and no input
 export const AUTO_APPROVAL_REQUESTER_SUBJECT = "requester";
 
+// The check on the requester's own Infisical user and groups, which carries the requester subject and no connection
+export const AUTO_APPROVAL_REQUESTER_CONSTRAINT = "is-one-of";
+
 export const AUTO_APPROVAL_AI_SUBJECT = "ai";
 export const AUTO_APPROVAL_AI_SUBJECT_LABEL = "AI";
 export const AUTO_APPROVAL_AI_CONSTRAINT = "approves";
@@ -54,7 +57,11 @@ export type TAutoApprovalConstraint<TConn, TFacts> = {
   test: (facts: TFacts, values: string[], ctx: TAutoApprovalContext) => TAutoApprovalTestResult;
   // How the condition's description shows its values, such as a schedule's name for its ID
   describeValues?: (facts: TFacts, values: string[]) => string[];
+  // Other checks on the same record that a rule must also use, with the short name and the reason shown when missing
+  requires?: TAutoApprovalRequiredCheck[];
 };
+
+export type TAutoApprovalRequiredCheck = { constraint: string; name: string; reason: string };
 
 export type TAutoApprovalSubjectInput<TConn> = {
   label: string;
@@ -154,7 +161,7 @@ export type TAutoApprovalEvidence = {
   approvedByRuleId: string | null;
   inputs: (TParsedAutoApprovalInput & { stableId: string })[];
   subjects: {
-    connectionId: string;
+    connectionId: string | null;
     subject: string;
     inputId: string | null;
     // The service's data as fetched; kept for audit and never returned by the API

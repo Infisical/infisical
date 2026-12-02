@@ -4,9 +4,9 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ChefSyncListItemSchema, ChefSyncSchema } from "@app/ee/services/secret-sync/chef";
 import { OCIVaultSyncListItemSchema, OCIVaultSyncSchema } from "@app/ee/services/secret-sync/oci-vault";
 import { ApiDocsTags, SecretSyncs } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
 import { OnePassSyncListItemSchema, OnePassSyncSchema } from "@app/services/secret-sync/1password";
 import {
   AwsParameterStoreSyncListItemSchema,
@@ -44,6 +44,7 @@ import {
   CloudflareWorkersSyncSchema
 } from "@app/services/secret-sync/cloudflare-workers/cloudflare-workers-schemas";
 import { ConvexSyncListItemSchema, ConvexSyncSchema } from "@app/services/secret-sync/convex";
+import { CoolifySyncListItemSchema, CoolifySyncSchema } from "@app/services/secret-sync/coolify";
 import { DatabricksSyncListItemSchema, DatabricksSyncSchema } from "@app/services/secret-sync/databricks";
 import { DaytonaSyncListItemSchema, DaytonaSyncSchema } from "@app/services/secret-sync/daytona";
 import { DevinSyncListItemSchema, DevinSyncSchema } from "@app/services/secret-sync/devin";
@@ -121,6 +122,7 @@ const SecretSyncSchema = z.discriminatedUnion("destination", [
   RundeckSyncSchema,
   PortainerSyncSchema,
   JenkinsSyncSchema,
+  CoolifySyncSchema,
   ZabbixSyncSchema,
   RailwaySyncSchema,
   ChecklySyncSchema,
@@ -182,6 +184,7 @@ const SecretSyncOptionsSchema = z.discriminatedUnion("destination", [
   RundeckSyncListItemSchema,
   PortainerSyncListItemSchema,
   JenkinsSyncListItemSchema,
+  CoolifySyncListItemSchema,
   NetlifySyncListItemSchema,
   NorthflankSyncListItemSchema,
   BitbucketSyncListItemSchema,
@@ -251,10 +254,10 @@ export const registerSecretSyncRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const {
         query: { projectId },
-        permission
+        actor
       } = req;
 
-      const secretSyncs = await server.services.secretSync.listSecretSyncsByProjectId({ projectId }, permission);
+      const secretSyncs = await server.services.secretSync.listSecretSyncsByProjectId({ projectId }, actor);
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,

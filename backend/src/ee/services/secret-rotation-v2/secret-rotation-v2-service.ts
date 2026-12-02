@@ -1,17 +1,20 @@
-import { ForbiddenError, subject } from "@casl/ability";
 import { Knex } from "knex";
 import isEqual from "lodash.isequal";
 
-import { ActionProjectType, SecretType, TableName } from "@app/db/schemas";
+import { SecretType, TableName } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { EventModificationType } from "@app/domains/platform/events/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { hasSecretReadValueOrDescribePermission } from "@app/ee/services/permission/permission-fns";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
 import {
   ProjectPermissionSecretActions,
   ProjectPermissionSecretRotationActions,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+} from "@app/domains/platform/projects/ce/module";
+import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { auth0ClientSecretRotationFactory } from "@app/ee/services/secret-rotation-v2/auth0-client-secret/auth0-client-secret-rotation-fns";
 import { azureClientSecretRotationFactory } from "@app/ee/services/secret-rotation-v2/azure-client-secret/azure-client-secret-rotation-fns";
 import { clickhouseCredentialsRotationFactory } from "@app/ee/services/secret-rotation-v2/clickhouse-credentials/clickhouse-credentials-rotation-fns";
@@ -23,6 +26,8 @@ import { datadogApiKeyRotationFactory } from "@app/ee/services/secret-rotation-v
 import { datadogApplicationKeySecretRotationFactory } from "@app/ee/services/secret-rotation-v2/datadog-application-key-secret/datadog-application-key-secret-rotation-fns";
 import { fireworksApiKeyRotationFactory } from "@app/ee/services/secret-rotation-v2/fireworks-api-key/fireworks-api-key-rotation-fns";
 import { gcpServiceAccountKeyRotationFactory } from "@app/ee/services/secret-rotation-v2/gcp-service-account-key/gcp-service-account-key-rotation-fns";
+import { gitLabGroupAccessTokenRotationFactory } from "@app/ee/services/secret-rotation-v2/gitlab-group-access-token/gitlab-group-access-token-rotation-fns";
+import { gitLabServiceAccountTokenRotationFactory } from "@app/ee/services/secret-rotation-v2/gitlab-service-account-token/gitlab-service-account-token-rotation-fns";
 import { ldapPasswordRotationFactory } from "@app/ee/services/secret-rotation-v2/ldap-password/ldap-password-rotation-fns";
 import { salesforceOauthCredentialsRotationFactory } from "@app/ee/services/secret-rotation-v2/salesforce-oauth-credentials/salesforce-oauth-credentials-rotation-fns";
 import { SecretRotation, SecretRotationStatus } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
@@ -40,7 +45,8 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-fns";
 import {
   getSecretRotationConnectionApps,
-  SECRET_ROTATION_NAME_MAP
+  SECRET_ROTATION_NAME_MAP,
+  SECRET_ROTATIONS_ROTATED_ON_INTERVAL_CHANGE
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-maps";
 import {
   TCheckSecretRotationV2Credentials,
@@ -67,30 +73,27 @@ import {
 import { sqlCredentialsRotationFactory } from "@app/ee/services/secret-rotation-v2/shared/sql-credentials";
 import { snowflakeUserKeyPairRotationFactory } from "@app/ee/services/secret-rotation-v2/snowflake-user-key-pair/snowflake-user-key-pair-rotation-fns";
 import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { takeRowScanWindow } from "@app/lib/fn";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
+import { countOnPrimary, getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { recordSecretRotationOutcomeMetric, recordSecretRotationStatusChangeMetric } from "@app/lib/telemetry/metrics";
-import { OrderByDirection, OrgServiceActor } from "@app/lib/types";
+import { OrderByDirection } from "@app/lib/types";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { ActorType } from "@app/services/auth/auth-type";
-import { EventModificationType } from "@app/services/event-outbox/event-definition";
-import { TEventEmitter } from "@app/services/event-outbox/event-outbox-types";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { KmsDataKey } from "@app/services/kms/kms-types";
+import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TProjectBotServiceFactory } from "@app/services/project-bot/project-bot-service";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { previousSecretLocation } from "@app/services/secret-folder/secret-folder-events";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
-import { createSecretBlindIndexer } from "@app/services/secret-v2-bridge/secret-blind-index-fns";
 import { emitSecretsModified } from "@app/services/secret-v2-bridge/secret-events";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import {
@@ -102,6 +105,7 @@ import {
 } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
 import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { TSecretVersionV2TagDALFactory } from "@app/services/secret-v2-bridge/secret-version-tag-dal";
+import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
 import { SecretValidationRuleType } from "@app/services/secret-validation-rule/secret-validation-rule-enums";
 import { convertSecretRotationToValidationRuleProvider } from "@app/services/secret-validation-rule/secret-validation-rule-fns";
 import { TSecretValidationRuleServiceFactory } from "@app/services/secret-validation-rule/secret-validation-rule-service";
@@ -150,12 +154,13 @@ type TLocalAccountRotationGeneratedCredentials =
 export type TSecretRotationV2ServiceFactoryDep = {
   secretRotationV2DAL: TSecretRotationV2DALFactory;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getOrgPermission">;
+  secretsPermissionService: TSecretsPermissionService;
   projectBotService: Pick<TProjectBotServiceFactory, "getBotKey">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
   licenseService: TLicenseService;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "setItemWithExpiry" | "getItem">;
+  instanceConfigService: TInstanceConfigService;
   folderDAL: Pick<
     TSecretFolderDALFactory,
     "findBySecretPath" | "findBySecretPathMultiEnv" | "findSecretPathByFolderIds"
@@ -187,6 +192,7 @@ export type TSecretRotationV2ServiceFactoryDep = {
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "findConstraintsForGeneratedSecret">;
+  oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
 
 export type TSecretRotationV2ServiceFactory = ReturnType<typeof secretRotationV2ServiceFactory>;
@@ -234,7 +240,10 @@ const SECRET_ROTATION_FACTORY_MAP: Record<SecretRotation, TRotationFactoryImplem
   [SecretRotation.CloudflareR2AccessKey]: cloudflareR2AccessKeyRotationFactory as TRotationFactoryImplementation,
   [SecretRotation.StripeApiKey]: stripeApiKeyRotationFactory as TRotationFactoryImplementation,
   [SecretRotation.GcpServiceAccountKey]: gcpServiceAccountKeyRotationFactory as TRotationFactoryImplementation,
-  [SecretRotation.ClickHouseCredentials]: clickhouseCredentialsRotationFactory as TRotationFactoryImplementation
+  [SecretRotation.ClickHouseCredentials]: clickhouseCredentialsRotationFactory as TRotationFactoryImplementation,
+  [SecretRotation.GitLabServiceAccountToken]:
+    gitLabServiceAccountTokenRotationFactory as TRotationFactoryImplementation,
+  [SecretRotation.GitLabGroupAccessToken]: gitLabGroupAccessTokenRotationFactory as TRotationFactoryImplementation
 };
 
 export class SecretRotationInProgressError extends BadRequestError {
@@ -251,14 +260,15 @@ export const secretRotationV2ServiceFactory = ({
   secretVersionTagV2BridgeDAL,
   secretTagDAL,
   resourceMetadataDAL,
-  permissionService,
+  secretsPermissionService,
   appConnectionService,
   projectBotService,
   licenseService,
-  kmsService,
+  kmsDataKeyService,
   auditLogService,
   secretQueueService,
   keyStore,
+  instanceConfigService,
   queueService,
   folderCommitService,
   eventEmitter,
@@ -267,7 +277,8 @@ export const secretRotationV2ServiceFactory = ({
   gatewayV2Service,
   gatewayPoolService,
   telemetryService,
-  secretValidationRuleService
+  secretValidationRuleService,
+  oidcIssuerService
 }: TSecretRotationV2ServiceFactoryDep) => {
   const $resolvePasswordValidationContext = async ({
     projectId,
@@ -381,38 +392,34 @@ export const secretRotationV2ServiceFactory = ({
     const envSlug = overrides?.environment ?? rotation.environment?.slug;
     const secretPath = overrides?.secretPath ?? rotation.folder?.path;
     const hasAny = connectionId || envSlug || secretPath;
-    if (!hasAny) return ProjectPermissionSub.SecretRotation;
-    return subject(ProjectPermissionSub.SecretRotation, {
-      ...(envSlug && { environment: envSlug }),
-      ...(secretPath && { secretPath }),
-      ...(connectionId && { connectionId })
-    });
+    if (!hasAny) return { subject: ProjectPermissionSub.SecretRotation };
+    return {
+      subject: ProjectPermissionSub.SecretRotation,
+      fields: {
+        ...(envSlug && { environment: envSlug }),
+        ...(secretPath && { secretPath }),
+        ...(connectionId && { connectionId })
+      }
+    };
   };
 
   const listSecretRotationsByProjectId = async (
     { projectId, type }: TListSecretRotationsV2ByProjectId,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
-    const plan = await licenseService.getPlan(actor.orgId);
+    const plan = await licenseService.getPlan(actor.org.id);
 
     if (!plan.has(PlanFeature.SecretRotation))
       throw new BadRequestError({
         message: "Failed to access secret rotations due to plan restriction. Upgrade plan to access secret rotations."
       });
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionSecretRotationActions.Read,
-      ProjectPermissionSub.SecretRotation
-    );
+    permission.assert({
+      action: ProjectPermissionSecretRotationActions.Read,
+      subject: ProjectPermissionSub.SecretRotation
+    });
 
     const secretRotations = await secretRotationV2DAL.find({
       ...(type && { type }),
@@ -422,14 +429,14 @@ export const secretRotationV2ServiceFactory = ({
     return Promise.all(
       secretRotations
         .filter((rotation) =>
-          permission.can(ProjectPermissionSecretRotationActions.Read, getSecretRotationSubject(rotation))
+          permission.can({ action: ProjectPermissionSecretRotationActions.Read, ...getSecretRotationSubject(rotation) })
         )
-        .map((rotation) => expandSecretRotation(rotation, kmsService))
+        .map((rotation) => expandSecretRotation(rotation, kmsDataKeyService))
     );
   };
 
-  const findSecretRotationById = async ({ type, rotationId }: TFindSecretRotationV2ByIdDTO, actor: OrgServiceActor) => {
-    const plan = await licenseService.getPlan(actor.orgId);
+  const findSecretRotationById = async ({ type, rotationId }: TFindSecretRotationV2ByIdDTO, actor: TActorContext) => {
+    const plan = await licenseService.getPlan(actor.org.id);
 
     if (!plan.has(PlanFeature.SecretRotation))
       throw new BadRequestError({
@@ -443,35 +450,28 @@ export const secretRotationV2ServiceFactory = ({
         message: `Could not find ${SECRET_ROTATION_NAME_MAP[type]} Rotation with ID "${rotationId}"`
       });
 
-    const { projectId, connection } = secretRotation;
+    const { projectId } = secretRotation;
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+
+    permission.assert({
+      action: ProjectPermissionSecretRotationActions.Read,
+      ...getSecretRotationSubject(secretRotation)
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionSecretRotationActions.Read,
-      getSecretRotationSubject(secretRotation)
-    );
-
-    if (!getSecretRotationConnectionApps(type).includes(connection.app as AppConnection))
+    if (secretRotation.type !== type)
       throw new BadRequestError({
         message: `Secret Rotation with ID "${rotationId}" is not configured for ${SECRET_ROTATION_NAME_MAP[type]}`
       });
 
-    return expandSecretRotation(secretRotation, kmsService);
+    return expandSecretRotation(secretRotation, kmsDataKeyService);
   };
 
   const findSecretRotationGeneratedCredentialsById = async (
     { type, rotationId }: TFindSecretRotationV2ByIdDTO,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
-    const plan = await licenseService.getPlan(actor.orgId);
+    const plan = await licenseService.getPlan(actor.org.id);
 
     if (!plan.has(PlanFeature.SecretRotation))
       throw new BadRequestError({
@@ -486,23 +486,16 @@ export const secretRotationV2ServiceFactory = ({
         message: `Could not find ${SECRET_ROTATION_NAME_MAP[type]} Rotation with ID "${rotationId}"`
       });
 
-    const { projectId, connection, encryptedGeneratedCredentials } = secretRotation;
+    const { projectId, encryptedGeneratedCredentials } = secretRotation;
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+
+    permission.assert({
+      action: ProjectPermissionSecretRotationActions.ReadGeneratedCredentials,
+      ...getSecretRotationSubject(secretRotation)
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionSecretRotationActions.ReadGeneratedCredentials,
-      getSecretRotationSubject(secretRotation)
-    );
-
-    if (!getSecretRotationConnectionApps(type).includes(connection.app as AppConnection))
+    if (secretRotation.type !== type)
       throw new BadRequestError({
         message: `Secret Rotation with ID "${rotationId}" is not configured for ${SECRET_ROTATION_NAME_MAP[type]}`
       });
@@ -510,7 +503,7 @@ export const secretRotationV2ServiceFactory = ({
     const generatedCredentials = await decryptSecretRotationCredentials({
       projectId,
       encryptedGeneratedCredentials,
-      kmsService
+      kmsDataKeyService
     });
 
     return {
@@ -521,9 +514,9 @@ export const secretRotationV2ServiceFactory = ({
 
   const findSecretRotationByName = async (
     { type, rotationName, secretPath, environment, projectId }: TFindSecretRotationV2ByNameDTO,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
-    const plan = await licenseService.getPlan(actor.orgId);
+    const plan = await licenseService.getPlan(actor.org.id);
 
     if (!plan.has(PlanFeature.SecretRotation))
       throw new BadRequestError({
@@ -548,28 +541,21 @@ export const secretRotationV2ServiceFactory = ({
         message: `Could not find ${SECRET_ROTATION_NAME_MAP[type]} Rotation with name "${rotationName}"`
       });
 
-    const { connection, id: rotationId } = secretRotation;
+    const { id: rotationId } = secretRotation;
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+
+    permission.assert({
+      action: ProjectPermissionSecretRotationActions.Read,
+      ...getSecretRotationSubject(secretRotation)
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionSecretRotationActions.Read,
-      getSecretRotationSubject(secretRotation)
-    );
-
-    if (!getSecretRotationConnectionApps(type).includes(connection.app as AppConnection))
+    if (secretRotation.type !== type)
       throw new BadRequestError({
         message: `Secret Rotation with ID "${rotationId}" is not configured for ${SECRET_ROTATION_NAME_MAP[type]}`
       });
 
-    return expandSecretRotation(secretRotation, kmsService);
+    return expandSecretRotation(secretRotation, kmsDataKeyService);
   };
 
   const createSecretRotation = async (
@@ -582,23 +568,16 @@ export const secretRotationV2ServiceFactory = ({
       temporaryParameters,
       ...payload
     }: TCreateSecretRotationV2DTO,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
-    const plan = await licenseService.getPlan(actor.orgId);
+    const plan = await licenseService.getPlan(actor.org.id);
 
     if (!plan.has(PlanFeature.SecretRotation))
       throw new BadRequestError({
         message: "Failed to create secret rotation due to plan restriction. Upgrade plan to create secret rotations."
       });
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
     const { shouldUseSecretV2Bridge } = await projectBotService.getBotKey(projectId);
 
@@ -608,14 +587,24 @@ export const secretRotationV2ServiceFactory = ({
           "Project version does not support Secret Rotation V2. Please upgrade your project via the Infiscal Dashboard to gain access."
       });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionSecretRotationActions.Create,
-      getSecretRotationSubject({
+    permission.assert({
+      action: ProjectPermissionSecretRotationActions.Create,
+      ...getSecretRotationSubject({
         environment: { slug: environment },
         folder: { path: secretPath },
         connection: payload.connectionId ? { id: payload.connectionId } : undefined
       })
-    );
+    });
+
+    const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
+    if (resourceLimits.max(ResourceLimit.SecretRotationsPerProject) !== null) {
+      resourceLimits.assertWithin({
+        limit: ResourceLimit.SecretRotationsPerProject,
+        used: await countOnPrimary(secretRotationV2DAL, (tx) => secretRotationV2DAL.countByProject(projectId, tx)),
+        describe: (max) =>
+          `Project already has the maximum of ${max} secret rotations. Delete secret rotations you no longer use before creating another.`
+      });
+    }
 
     const folder = await folderDAL.findBySecretPath(projectId, environment, secretPath);
 
@@ -646,11 +635,13 @@ export const secretRotationV2ServiceFactory = ({
         rotationInterval: payload.rotationInterval
       } as TSecretRotationV2WithConnection,
       appConnectionDAL,
-      kmsService,
+      kmsDataKeyService,
       gatewayV2Service,
       gatewayPoolService,
       keyStore,
-      passwordValidationContext
+      instanceConfigService,
+      passwordValidationContext,
+      oidcIssuerService
     );
 
     // Perform ALL validation checks BEFORE rotating credentials on the external system.
@@ -681,16 +672,17 @@ export const secretRotationV2ServiceFactory = ({
         const encryptedGeneratedCredentials = await encryptSecretRotationCredentials({
           generatedCredentials: [newCredentials] as TSecretRotationV2GeneratedCredentials,
           projectId,
-          kmsService
+          kmsDataKeyService
         });
 
         // Resolved before the transaction opens, so a slow external KMS does not hold a connection
         // and the advisory lock while it answers.
-        const { encryptor } = await kmsService.createCipherPairWithDataKey({
-          type: KmsDataKey.SecretManager,
-          projectId
+        const { secretManager: projectCipher, blindIndexer } = await prepareSecretWriteCiphers({
+          kmsDataKeyService,
+          projectId,
+          orgId: actor.org.id
         });
-        const blindIndexer = await createSecretBlindIndexer({ projectId, orgId: actor.orgId, kmsService });
+        const { encryptor } = projectCipher;
 
         return secretRotationV2DAL.transaction(async (tx) => {
           await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.SecretRotationV2Creation(folder.id)]);
@@ -752,8 +744,8 @@ export const secretRotationV2ServiceFactory = ({
             folderCommitService,
             resourceMetadataDAL,
             actor: {
-              type: actor.type,
-              actorId: actor.id
+              type: actor.principal.type,
+              actorId: actor.principal.id
             }
           });
 
@@ -779,7 +771,7 @@ export const secretRotationV2ServiceFactory = ({
         excludeReplication: true
       });
 
-      return await expandSecretRotation(secretRotation, kmsService);
+      return await expandSecretRotation(secretRotation, kmsDataKeyService);
     } catch (err) {
       if (err instanceof DatabaseError) {
         const error = err.error as { code: string; message: string; table: string };
@@ -798,7 +790,8 @@ export const secretRotationV2ServiceFactory = ({
         throw err;
       }
 
-      if (err instanceof BadRequestError) throw err;
+      if (err instanceof BadRequestError || err instanceof RuleViolationError || err instanceof StateConflictError)
+        throw err;
 
       throw new BadRequestError({
         message: parseRotationErrorMessage(err)
@@ -806,15 +799,15 @@ export const secretRotationV2ServiceFactory = ({
     }
   };
 
-  const updateSecretRotation = async (dto: TUpdateSecretRotationV2DTO, actor: OrgServiceActor) => {
-    const plan = await licenseService.getPlan(actor.orgId);
+  const updateSecretRotation = async (dto: TUpdateSecretRotationV2DTO, actor: TActorContext) => {
+    const plan = await licenseService.getPlan(actor.org.id);
 
     if (!plan.has(PlanFeature.SecretRotation))
       throw new BadRequestError({
         message: "Failed to update secret rotation due to plan restriction. Upgrade plan to update secret rotations."
       });
 
-    const { type, rotationId, ...payload } = dto;
+    const { type, rotationId, auditLogInfo, ...payload } = dto;
 
     const secretRotation = await secretRotationV2DAL.findById(rotationId);
 
@@ -828,21 +821,25 @@ export const secretRotationV2ServiceFactory = ({
     const { folder, environment, projectId, folderId, connection } = secretRotation;
     const secretsMapping = secretRotation.secretsMapping as TSecretRotationV2["secretsMapping"];
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+
+    permission.assert({
+      action: ProjectPermissionSecretRotationActions.Edit,
+      ...getSecretRotationSubject(secretRotation)
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionSecretRotationActions.Edit,
-      getSecretRotationSubject(secretRotation)
-    );
+    const isRotatedOnIntervalChange =
+      SECRET_ROTATIONS_ROTATED_ON_INTERVAL_CHANGE.has(secretRotation.type as SecretRotation) &&
+      payload.rotationInterval !== undefined &&
+      payload.rotationInterval !== secretRotation.rotationInterval;
 
-    if (!getSecretRotationConnectionApps(type).includes(connection.app as AppConnection))
+    if (isRotatedOnIntervalChange)
+      permission.assert({
+        action: ProjectPermissionSecretRotationActions.RotateSecrets,
+        ...getSecretRotationSubject(secretRotation)
+      });
+
+    if (secretRotation.type !== type)
       throw new BadRequestError({
         message: `Secret Rotation with ID "${rotationId}" is not configured for ${SECRET_ROTATION_NAME_MAP[type]}`
       });
@@ -901,8 +898,8 @@ export const secretRotationV2ServiceFactory = ({
             folderCommitService,
             resourceMetadataDAL,
             actor: {
-              type: actor.type,
-              actorId: actor.id
+              type: actor.principal.type,
+              actorId: actor.principal.id
             }
           });
 
@@ -931,6 +928,46 @@ export const secretRotationV2ServiceFactory = ({
         });
       }
 
+      // logged before the immediate rotation below, which can throw after the update has committed
+      await auditLogService.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.UPDATE_SECRET_ROTATION,
+          metadata: {
+            rotationId,
+            rotationName: updatedSecretRotation.name,
+            type,
+            ...payload
+          }
+        }
+      });
+
+      if (isRotatedOnIntervalChange) {
+        try {
+          // reloaded from the primary so the new interval is seen and a rotation that finished while this update ran isn't overwritten with older credentials
+          const currentSecretRotation = await secretRotationV2DAL.transaction((tx) =>
+            secretRotationV2DAL.findById(rotationId, tx)
+          );
+          if (!currentSecretRotation)
+            throw new NotFoundError({ message: `Could not find secret rotation with ID ${rotationId}` });
+
+          // eslint-disable-next-line @typescript-eslint/no-use-before-define
+          const rotatedSecretRotation = await rotateGeneratedCredentials(currentSecretRotation, {
+            auditLogInfo,
+            isManualRotation: true
+          });
+
+          return await expandSecretRotation(rotatedSecretRotation, kmsDataKeyService);
+        } catch (error: unknown) {
+          throw new BadRequestError({
+            message: `The rotation interval was updated, but rotating the credentials for the new interval failed: ${
+              (error as Error)?.message ?? "Unknown error"
+            }. Rotate the secrets to try again.`
+          });
+        }
+      }
+
       // queue for rotation if adjusted time falls before next cron
       if (nextRotationAt && nextRotationAt.getTime() < getNextUtcRotationInterval().getTime()) {
         await queueService.queue(
@@ -941,7 +978,7 @@ export const secretRotationV2ServiceFactory = ({
         );
       }
 
-      return await expandSecretRotation(updatedSecretRotation, kmsService);
+      return await expandSecretRotation(updatedSecretRotation, kmsDataKeyService);
     } catch (err) {
       if (err instanceof DatabaseError) {
         const error = err.error as { code: string; message: string; table: string };
@@ -968,7 +1005,7 @@ export const secretRotationV2ServiceFactory = ({
 
   const deleteSecretRotation = async (
     { type, rotationId, deleteSecrets, revokeGeneratedCredentials }: TDeleteSecretRotationV2DTO,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
     const secretRotation = await secretRotationV2DAL.findById(rotationId);
 
@@ -980,21 +1017,14 @@ export const secretRotationV2ServiceFactory = ({
     const { folder, environment, projectId, encryptedGeneratedCredentials, connection, folderId, secretsMapping } =
       secretRotation;
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+
+    permission.assert({
+      action: ProjectPermissionSecretRotationActions.Delete,
+      ...getSecretRotationSubject(secretRotation)
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionSecretRotationActions.Delete,
-      getSecretRotationSubject(secretRotation)
-    );
-
-    if (!getSecretRotationConnectionApps(type).includes(connection.app as AppConnection))
+    if (secretRotation.type !== type)
       throw new BadRequestError({
         message: `Secret Rotation with ID "${rotationId}" is not configured for ${SECRET_ROTATION_NAME_MAP[type]}`
       });
@@ -1013,8 +1043,8 @@ export const secretRotationV2ServiceFactory = ({
             })),
             projectId,
             folderId,
-            actorId: actor.id, // not actually used since rotated secrets are shared
-            actorType: actor.type,
+            actorId: actor.principal.id, // not actually used since rotated secrets are shared
+            actorType: actor.principal.type,
             folderCommitService,
             secretVersionDAL: secretVersionV2BridgeDAL,
             tx
@@ -1029,7 +1059,7 @@ export const secretRotationV2ServiceFactory = ({
       });
 
     if (revokeGeneratedCredentials) {
-      const appConnection = await decryptAppConnection(connection, kmsService);
+      const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
 
       const passwordValidationContext = await $resolvePasswordValidationContext({
         projectId,
@@ -1044,17 +1074,19 @@ export const secretRotationV2ServiceFactory = ({
           connection: appConnection
         } as TSecretRotationV2WithConnection,
         appConnectionDAL,
-        kmsService,
+        kmsDataKeyService,
         gatewayV2Service,
         gatewayPoolService,
         keyStore,
-        passwordValidationContext
+        instanceConfigService,
+        passwordValidationContext,
+        oidcIssuerService
       );
 
       const generatedCredentials = await decryptSecretRotationCredentials({
         encryptedGeneratedCredentials,
         projectId,
-        kmsService
+        kmsDataKeyService
       });
 
       await rotationFactory.revokeCredentials(generatedCredentials, deleteTransaction);
@@ -1074,14 +1106,14 @@ export const secretRotationV2ServiceFactory = ({
       });
     }
 
-    return expandSecretRotation(secretRotation, kmsService);
+    return expandSecretRotation(secretRotation, kmsDataKeyService);
   };
 
   const moveSecretRotation = async (
     { type, rotationId, destinationEnvironment, destinationSecretPath, overwriteDestination }: TMoveSecretRotationV2DTO,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
-    const plan = await licenseService.getPlan(actor.orgId);
+    const plan = await licenseService.getPlan(actor.org.id);
 
     if (!plan.has(PlanFeature.SecretRotation))
       throw new BadRequestError({
@@ -1097,7 +1129,7 @@ export const secretRotationV2ServiceFactory = ({
 
     const { projectId, folderId: sourceFolderId, secretsMapping, folder, environment, connection } = secretRotation;
 
-    if (!getSecretRotationConnectionApps(type).includes(connection.app as AppConnection))
+    if (secretRotation.type !== type)
       throw new BadRequestError({
         message: `Secret Rotation with ID "${rotationId}" is not configured for ${SECRET_ROTATION_NAME_MAP[type]}`
       });
@@ -1109,19 +1141,12 @@ export const secretRotationV2ServiceFactory = ({
         message: "A rotation is currently in progress for this secret rotation. Please try again shortly."
       });
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionSecretRotationActions.Delete,
-      getSecretRotationSubject(secretRotation)
-    );
+    permission.assert({
+      action: ProjectPermissionSecretRotationActions.Delete,
+      ...getSecretRotationSubject(secretRotation)
+    });
 
     const destinationFolder = await folderDAL.findBySecretPath(
       projectId,
@@ -1139,22 +1164,23 @@ export const secretRotationV2ServiceFactory = ({
         message: "Source and destination locations are the same"
       });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionSecretRotationActions.Create,
-      getSecretRotationSubject(secretRotation, {
+    permission.assert({
+      action: ProjectPermissionSecretRotationActions.Create,
+      ...getSecretRotationSubject(secretRotation, {
         environment: destinationEnvironment,
         secretPath: destinationSecretPath
       })
-    );
+    });
 
     const mappedKeys = Object.values(secretsMapping as TSecretRotationV2["secretsMapping"]);
 
-    const { encryptor: secretManagerEncryptor, decryptor: secretManagerDecryptor } =
-      await kmsService.createCipherPairWithDataKey({
-        type: KmsDataKey.SecretManager,
-        projectId
-      });
-    const blindIndexer = await createSecretBlindIndexer({ projectId, orgId: actor.orgId, kmsService });
+    const { secretManager: projectCipher, blindIndexer } = await prepareSecretWriteCiphers({
+      kmsDataKeyService,
+      projectId,
+      orgId: actor.org.id
+    });
+
+    const { encryptor: secretManagerEncryptor, decryptor: secretManagerDecryptor } = projectCipher;
 
     const updatedRotation = await secretRotationV2DAL.transaction(async (tx) => {
       const conflictingRotation = await secretRotationV2DAL.findOne({
@@ -1183,21 +1209,22 @@ export const secretRotationV2ServiceFactory = ({
       if (conflictingDestinationSecrets.length && overwriteDestination) {
         // Require secret-level delete permission.
         conflictingDestinationSecrets.forEach((conflictingSecret) => {
-          ForbiddenError.from(permission).throwUnlessCan(
-            ProjectPermissionSecretActions.Delete,
-            subject(ProjectPermissionSub.Secrets, {
+          permission.assert({
+            action: ProjectPermissionSecretActions.Delete,
+            subject: ProjectPermissionSub.Secrets,
+            fields: {
               environment: destinationEnvironment,
               secretPath: destinationSecretPath,
               secretName: conflictingSecret.key,
               secretTags: conflictingSecret.tags?.map((el) => el.slug)
-            })
-          );
+            }
+          });
         });
 
         const overwrittenSecrets = await secretV2BridgeDAL.deleteMany(
           conflictingDestinationSecrets.map((s) => ({ key: s.key, type: SecretType.Shared })),
           destinationFolder.id,
-          actor.id,
+          actor.principal.id,
           tx
         );
         await emitSecretsModified(
@@ -1260,7 +1287,7 @@ export const secretRotationV2ServiceFactory = ({
 
         for await (const secret of sourceSecrets) {
           await fnUpdateMovedSecretReferences({
-            orgId: actor.orgId,
+            orgId: actor.org.id,
             projectId,
             sourceEnvironment: environment.slug,
             sourceSecretPath: folder.path,
@@ -1308,7 +1335,7 @@ export const secretRotationV2ServiceFactory = ({
     });
 
     return {
-      secretRotation: await expandSecretRotation(updatedRotation, kmsService),
+      secretRotation: await expandSecretRotation(updatedRotation, kmsDataKeyService),
       sourceEnvironment: environment.slug,
       sourceSecretPath: folder.path
     };
@@ -1385,12 +1412,12 @@ export const secretRotationV2ServiceFactory = ({
     }
 
     try {
-      const appConnection = await decryptAppConnection(connection, kmsService);
+      const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
 
       const generatedCredentials = await decryptSecretRotationCredentials({
         projectId,
         encryptedGeneratedCredentials,
-        kmsService
+        kmsDataKeyService
       });
 
       const inactiveIndex = (activeIndex + 1) % MAX_GENERATED_CREDENTIALS_LENGTH;
@@ -1411,11 +1438,13 @@ export const secretRotationV2ServiceFactory = ({
           connection: appConnection
         } as TSecretRotationV2WithConnection,
         appConnectionDAL,
-        kmsService,
+        kmsDataKeyService,
         gatewayV2Service,
         gatewayPoolService,
         keyStore,
-        passwordValidationContext
+        instanceConfigService,
+        passwordValidationContext,
+        oidcIssuerService
       );
 
       const updatedRotation = await rotationFactory.rotateCredentials(
@@ -1427,16 +1456,17 @@ export const secretRotationV2ServiceFactory = ({
           const encryptedUpdatedCredentials = await encryptSecretRotationCredentials({
             projectId,
             generatedCredentials: updatedCredentials as TSecretRotationV2GeneratedCredentials,
-            kmsService
+            kmsDataKeyService
           });
 
           // Resolved before the transaction opens, so a slow external KMS does not hold a connection
           // while it answers.
-          const { encryptor } = await kmsService.createCipherPairWithDataKey({
-            type: KmsDataKey.SecretManager,
-            projectId
+          const { secretManager: projectCipher, blindIndexer } = await prepareSecretWriteCiphers({
+            kmsDataKeyService,
+            projectId,
+            orgId: connection.orgId
           });
-          const blindIndexer = await createSecretBlindIndexer({ projectId, orgId: connection.orgId, kmsService });
+          const { encryptor } = projectCipher;
 
           let isRecovery = false;
           const rotated = await secretRotationV2DAL.transaction(async (tx) => {
@@ -1557,7 +1587,7 @@ export const secretRotationV2ServiceFactory = ({
       }
 
       if (isFinalAttempt) {
-        const { encryptor } = await kmsService.createCipherPairWithDataKey({
+        const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
           type: KmsDataKey.SecretManager,
           projectId
         });
@@ -1655,9 +1685,9 @@ export const secretRotationV2ServiceFactory = ({
 
   const rotateSecretRotation = async (
     { rotationId, type, auditLogInfo }: TRotateSecretRotationV2,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
-    const plan = await licenseService.getPlan(actor.orgId);
+    const plan = await licenseService.getPlan(actor.org.id);
 
     if (!plan.has(PlanFeature.SecretRotation))
       throw new BadRequestError({
@@ -1672,23 +1702,16 @@ export const secretRotationV2ServiceFactory = ({
         message: `Could not find ${SECRET_ROTATION_NAME_MAP[type]} Rotation with ID "${rotationId}"`
       });
 
-    const { projectId, connection } = secretRotation;
+    const { projectId } = secretRotation;
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+
+    permission.assert({
+      action: ProjectPermissionSecretRotationActions.RotateSecrets,
+      ...getSecretRotationSubject(secretRotation)
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionSecretRotationActions.RotateSecrets,
-      getSecretRotationSubject(secretRotation)
-    );
-
-    if (!getSecretRotationConnectionApps(type).includes(connection.app as AppConnection))
+    if (secretRotation.type !== type)
       throw new BadRequestError({
         message: `Secret Rotation with ID "${rotationId}" is not configured for ${SECRET_ROTATION_NAME_MAP[type]}`
       });
@@ -1704,7 +1727,7 @@ export const secretRotationV2ServiceFactory = ({
         isManualRotation: true
       });
 
-      return await expandSecretRotation(updatedRotation, kmsService);
+      return await expandSecretRotation(updatedRotation, kmsDataKeyService);
     } catch (err) {
       if (err instanceof SecretRotationInProgressError) throw err;
       throw new InternalServerError({
@@ -1715,9 +1738,9 @@ export const secretRotationV2ServiceFactory = ({
 
   const checkSecretRotationCredentials = async (
     { rotationId, type, auditLogInfo }: TCheckSecretRotationV2Credentials,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
-    const plan = await licenseService.getPlan(actor.orgId);
+    const plan = await licenseService.getPlan(actor.org.id);
 
     if (!plan.has(PlanFeature.SecretRotation))
       throw new BadRequestError({
@@ -1734,21 +1757,14 @@ export const secretRotationV2ServiceFactory = ({
 
     const { projectId, connection, encryptedGeneratedCredentials, activeIndex, folderId } = secretRotation;
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+
+    permission.assert({
+      action: ProjectPermissionSecretRotationActions.ReadGeneratedCredentials,
+      ...getSecretRotationSubject(secretRotation)
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionSecretRotationActions.ReadGeneratedCredentials,
-      getSecretRotationSubject(secretRotation)
-    );
-
-    if (!getSecretRotationConnectionApps(type).includes(connection.app as AppConnection))
+    if (secretRotation.type !== type)
       throw new BadRequestError({
         message: `Secret Rotation with ID "${rotationId}" is not configured for ${SECRET_ROTATION_NAME_MAP[type]}`
       });
@@ -1758,12 +1774,12 @@ export const secretRotationV2ServiceFactory = ({
     if (isRotationOccurring)
       throw new BadRequestError({ message: `A rotation is in progress. Please try again shortly.` });
 
-    const appConnection = await decryptAppConnection(connection, kmsService);
+    const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
 
     const generatedCredentials = await decryptSecretRotationCredentials({
       projectId,
       encryptedGeneratedCredentials,
-      kmsService
+      kmsDataKeyService
     });
 
     const activeCredentials = generatedCredentials?.[activeIndex];
@@ -1777,10 +1793,13 @@ export const secretRotationV2ServiceFactory = ({
         connection: appConnection
       } as TSecretRotationV2WithConnection,
       appConnectionDAL,
-      kmsService,
+      kmsDataKeyService,
       gatewayV2Service,
       gatewayPoolService,
-      keyStore
+      keyStore,
+      instanceConfigService,
+      undefined,
+      oidcIssuerService
     );
 
     if (!rotationFactory.checkActiveCredentials)
@@ -1822,24 +1841,18 @@ export const secretRotationV2ServiceFactory = ({
 
   const getDashboardSecretRotationCount = async (
     { projectId, environments, secretPath, search }: TGetDashboardSecretRotationV2Count,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
     // we don't check plan for dashboard like dynamic secret, actions will be prevented
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
     const permissiveEnvironments = environments.filter((environment) =>
-      permission.can(
-        ProjectPermissionSecretRotationActions.Read,
-        subject(ProjectPermissionSub.SecretRotation, { environment, secretPath })
-      )
+      permission.can({
+        action: ProjectPermissionSecretRotationActions.Read,
+        subject: ProjectPermissionSub.SecretRotation,
+        fields: { environment, secretPath }
+      })
     );
 
     if (!permissiveEnvironments.length) return 0;
@@ -1865,7 +1878,7 @@ export const secretRotationV2ServiceFactory = ({
 
     const rotationsForCount = secretRotations as (TSecretRotationV2PermissionContext & { name: string })[];
     const allowedRotations = rotationsForCount.filter((rotation) =>
-      permission.can(ProjectPermissionSecretRotationActions.Read, getSecretRotationSubject(rotation))
+      permission.can({ action: ProjectPermissionSecretRotationActions.Read, ...getSecretRotationSubject(rotation) })
     );
     const count = new Set(allowedRotations.map((r) => r.name)).size;
 
@@ -1883,24 +1896,18 @@ export const secretRotationV2ServiceFactory = ({
       orderBy = SecretsOrderBy.Name,
       orderDirection = OrderByDirection.ASC
     }: TGetDashboardSecretRotationsV2,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
     // we don't check plan for dashboard like dynamic secret, actions will be prevented
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
     const permissiveEnvironments = environments.filter((environment) =>
-      permission.can(
-        ProjectPermissionSecretRotationActions.Read,
-        subject(ProjectPermissionSub.SecretRotation, { environment, secretPath })
-      )
+      permission.can({
+        action: ProjectPermissionSecretRotationActions.Read,
+        subject: ProjectPermissionSub.SecretRotation,
+        fields: { environment, secretPath }
+      })
     );
 
     if (!permissiveEnvironments.length) return [];
@@ -1932,10 +1939,10 @@ export const secretRotationV2ServiceFactory = ({
 
     // Filter by per-rotation permission so connectionId (and other) restrictions are enforced.
     const secretRotations = secretRotationsRaw.filter((rotation: TSecretRotationV2PermissionContext) =>
-      permission.can(ProjectPermissionSecretRotationActions.Read, getSecretRotationSubject(rotation))
+      permission.can({ action: ProjectPermissionSecretRotationActions.Read, ...getSecretRotationSubject(rotation) })
     );
 
-    const { decryptor: secretManagerDecryptor } = await kmsService.createCipherPairWithDataKey({
+    const { decryptor: secretManagerDecryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.SecretManager,
       projectId
     });
@@ -1943,35 +1950,27 @@ export const secretRotationV2ServiceFactory = ({
     const secretRotationsWithSecrets = await Promise.all(
       secretRotations.map(async ({ secrets, ...rotation }) => {
         const decryptedSecrets = secrets.map((secret) => {
-          const canDescribeSecret = hasSecretReadValueOrDescribePermission(
-            permission,
-            ProjectPermissionSecretActions.DescribeSecret,
-            {
-              environment: rotation.environment.slug,
-              secretPath: rotation.folder.path,
-              secretName: secret.key,
-              // TODO: scott/akhil our mapper seems to not propagate children's children types
-              // @ts-expect-error eslint-disable-next-line @typescript-eslint/no-unsafe-call,@typescript-eslint/no-unsafe-assignment
-              secretTags: (secret.tags as { slug: string; name: string; color: string }[]).map((i) => i.slug)
-            }
-          );
+          const canDescribeSecret = SecretReadAccess.can(permission, ProjectPermissionSecretActions.DescribeSecret, {
+            environment: rotation.environment.slug,
+            secretPath: rotation.folder.path,
+            secretName: secret.key,
+            // TODO: scott/akhil our mapper seems to not propagate children's children types
+            // @ts-expect-error eslint-disable-next-line @typescript-eslint/no-unsafe-call,@typescript-eslint/no-unsafe-assignment
+            secretTags: (secret.tags as { slug: string; name: string; color: string }[]).map((i) => i.slug)
+          });
 
           if (!canDescribeSecret) {
             return null; // return null so we know to display empty row in dashboard
           }
 
-          const secretValueHidden = !hasSecretReadValueOrDescribePermission(
-            permission,
-            ProjectPermissionSecretActions.ReadValue,
-            {
-              environment: rotation.environment.slug,
-              secretPath: rotation.folder.path,
-              secretName: secret.key,
-              // TODO: scott/akhil our mapper seems to not propagate children's children types
-              // @ts-expect-error eslint-disable-next-line @typescript-eslint/no-unsafe-call,@typescript-eslint/no-unsafe-assignment
-              secretTags: (secret.tags as { slug: string; name: string; color: string }[]).map((i) => i.slug)
-            }
-          );
+          const secretValueHidden = !SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
+            environment: rotation.environment.slug,
+            secretPath: rotation.folder.path,
+            secretName: secret.key,
+            // TODO: scott/akhil our mapper seems to not propagate children's children types
+            // @ts-expect-error eslint-disable-next-line @typescript-eslint/no-unsafe-call,@typescript-eslint/no-unsafe-assignment
+            secretTags: (secret.tags as { slug: string; name: string; color: string }[]).map((i) => i.slug)
+          });
           return reshapeBridgeSecret(
             projectId,
             rotation.environment.slug,
@@ -1998,7 +1997,7 @@ export const secretRotationV2ServiceFactory = ({
           );
         });
 
-        const expandedRotation = await expandSecretRotation(rotation, kmsService);
+        const expandedRotation = await expandSecretRotation(rotation, kmsDataKeyService);
 
         return {
           ...expandedRotation,
@@ -2014,22 +2013,16 @@ export const secretRotationV2ServiceFactory = ({
 
   const getQuickSearchSecretRotations = async (
     { folderMappings, filters: { search, limit, offset, orderDirection }, projectId }: TQuickSearchSecretRotationsV2,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      projectId,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
     const permissiveFolderMappings = folderMappings.filter(({ path, environment }) =>
-      permission.can(
-        ProjectPermissionSecretRotationActions.Read,
-        subject(ProjectPermissionSub.SecretRotation, { environment, secretPath: path })
-      )
+      permission.can({
+        action: ProjectPermissionSecretRotationActions.Read,
+        subject: ProjectPermissionSub.SecretRotation,
+        fields: { environment, secretPath: path }
+      })
     );
 
     if (!permissiveFolderMappings.length) return { secretRotations: [], isLimitReached: false };
@@ -2063,7 +2056,7 @@ export const secretRotationV2ServiceFactory = ({
 
     // Filter by per-rotation permission so connectionId (and other) restrictions are enforced.
     const secretRotations = windowedSecretRotations.filter((rotation) =>
-      permission.can(ProjectPermissionSecretRotationActions.Read, getSecretRotationSubject(rotation))
+      permission.can({ action: ProjectPermissionSecretRotationActions.Read, ...getSecretRotationSubject(rotation) })
     ) as TSecretRotationV2[];
 
     return { secretRotations, isLimitReached };
@@ -2080,9 +2073,9 @@ export const secretRotationV2ServiceFactory = ({
         | SecretRotation.WindowsLocalAccount
         | SecretRotation.HpIloLocalAccount;
     },
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
-    const plan = await licenseService.getPlan(actor.orgId);
+    const plan = await licenseService.getPlan(actor.org.id);
 
     if (!plan.has(PlanFeature.SecretRotation))
       throw new BadRequestError({
@@ -2109,19 +2102,12 @@ export const secretRotationV2ServiceFactory = ({
     const { projectId, environment, folder, connection, encryptedGeneratedCredentials, parameters, folderId } =
       secretRotation;
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionSecretRotationActions.RotateSecrets,
-      getSecretRotationSubject(secretRotation)
-    );
+    permission.assert({
+      action: ProjectPermissionSecretRotationActions.RotateSecrets,
+      ...getSecretRotationSubject(secretRotation)
+    });
 
     const localAccountParams = parameters as TLocalAccountRotation["parameters"];
 
@@ -2150,13 +2136,13 @@ export const secretRotationV2ServiceFactory = ({
     const generatedCredentials = await decryptSecretRotationCredentials({
       projectId,
       encryptedGeneratedCredentials,
-      kmsService
+      kmsDataKeyService
     });
 
     const activeCredentials = generatedCredentials[
       secretRotation.activeIndex
     ] as TLocalAccountRotationGeneratedCredentials[number];
-    const appConnection = await decryptAppConnection(connection, kmsService);
+    const appConnection = await decryptAppConnection(connection, kmsDataKeyService);
 
     const passwordValidationContext = await $resolvePasswordValidationContext({
       projectId,
@@ -2177,11 +2163,13 @@ export const secretRotationV2ServiceFactory = ({
         connection: appConnection
       } as TSecretRotationV2WithConnection,
       appConnectionDAL,
-      kmsService,
+      kmsDataKeyService,
       gatewayV2Service,
       gatewayPoolService,
       keyStore,
-      passwordValidationContext
+      instanceConfigService,
+      passwordValidationContext,
+      oidcIssuerService
     );
 
     // Issue new credentials using login-as-root mode (app connection credentials)
@@ -2194,16 +2182,17 @@ export const secretRotationV2ServiceFactory = ({
         const encryptedUpdatedCredentials = await encryptSecretRotationCredentials({
           projectId,
           generatedCredentials: updatedCredentials as TSecretRotationV2GeneratedCredentials,
-          kmsService
+          kmsDataKeyService
         });
 
         // Resolved before the transaction opens, so a slow external KMS does not hold a connection
         // while it answers.
-        const { encryptor } = await kmsService.createCipherPairWithDataKey({
-          type: KmsDataKey.SecretManager,
-          projectId
+        const { secretManager: projectCipher, blindIndexer } = await prepareSecretWriteCiphers({
+          kmsDataKeyService,
+          projectId,
+          orgId: actor.org.id
         });
-        const blindIndexer = await createSecretBlindIndexer({ projectId, orgId: actor.orgId, kmsService });
+        const { encryptor } = projectCipher;
 
         let isRecovery = false;
         const reconciled = await secretRotationV2DAL.transaction(async (tx) => {
@@ -2272,7 +2261,7 @@ export const secretRotationV2ServiceFactory = ({
     return {
       message: `${type === SecretRotation.UnixLinuxLocalAccount ? "Unix/Linux Local Account" : "Windows Local Account"} rotation credentials reconciled successfully`,
       reconciled: true,
-      secretRotation: await expandSecretRotation(updatedRotation, kmsService)
+      secretRotation: await expandSecretRotation(updatedRotation, kmsDataKeyService)
     };
   };
 

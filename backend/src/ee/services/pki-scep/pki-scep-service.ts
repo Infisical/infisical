@@ -1,21 +1,23 @@
-import { ForbiddenError, subject } from "@casl/ability";
 import * as x509 from "@peculiar/x509";
 import { randomBytes } from "crypto";
 import { Knex } from "knex";
 
-import { ActionProjectType, ResourceType } from "@app/db/schemas";
-import { TCertManagerService } from "@app/domains/certificates/cert-manager/ce/module";
+import { ProjectType } from "@app/db/schemas";
+import {
+  TApplicationPermissionService,
+  TCertManagerService,
+  ApplicationEnrollmentPermissionActions,
+  ApplicationPermissionSub
+} from "@app/domains/certificates/cert-manager/ce/module";
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
 import {
   ProjectPermissionCertificateProfileActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
-import {
-  ResourcePermissionApplicationEnrollmentActions,
-  ResourcePermissionSub
-} from "@app/ee/services/permission/resource-permission";
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -23,8 +25,8 @@ import { asNonSharedBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
+import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
-import { ActorType } from "@app/services/auth/auth-type";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
@@ -32,9 +34,15 @@ import {
   assertCaInProfileProject,
   getCaCertChain
 } from "@app/services/certificate-authority/certificate-authority-fns";
-import { assertCaSupportsCustomExtensions } from "@app/services/certificate-authority/certificate-authority-maps";
+import {
+  assertCaSupportsCustomExtensions,
+  caSignsCsrAsSent
+} from "@app/services/certificate-authority/certificate-authority-maps";
 import { TCertificateIssuanceQueueFactory } from "@app/services/certificate-authority/certificate-issuance-queue";
-import { CertificateIssuanceOperation } from "@app/services/certificate-common/certificate-constants";
+import {
+  CertificateIssuanceOperation,
+  CertSubjectAlternativeNameType
+} from "@app/services/certificate-common/certificate-constants";
 import {
   extractAlgorithmsFromCSR,
   extractCertificateRequestFromCSR
@@ -42,26 +50,36 @@ import {
 import { recordCertificateIssuanceFailure } from "@app/services/certificate-common/certificate-issuance-audit-fns";
 import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";
 import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/certificate-policy-dal";
+import { describePolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
 import {
+  assertNoRenewalAwaitingApproval,
   holdCertificateRequestForApproval,
-  matchCertificateRequestApprovalPolicy
+  matchCertificateRequestApprovalPolicy,
+  RenewalAwaitingApprovalError
 } from "@app/services/certificate-request/certificate-request-approval-fns";
 import { TCertificateRequestDALFactory } from "@app/services/certificate-request/certificate-request-dal";
 import { TCertificateRequestServiceFactory } from "@app/services/certificate-request/certificate-request-service";
 import { CertificateRequestStatus } from "@app/services/certificate-request/certificate-request-types";
-import { applyProfileDefaults, resolveEffectiveTtl } from "@app/services/certificate-v3/certificate-v3-fns";
+import {
+  applyCommonNameDefaultSan,
+  applyProfileDefaults,
+  getCommonNameCopySubjectAltNames,
+  getSubjectAltNameTypes,
+  resolveEffectiveTtl,
+  toCommonNameDefaults
+} from "@app/services/certificate-v3/certificate-v3-fns";
 import { TCertificateV3ServiceFactory } from "@app/services/certificate-v3/certificate-v3-service";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
+import { getRenewedCertificateName } from "@app/services/certificate/certificate-fns";
+import { CertStatus } from "@app/services/certificate/certificate-types";
 import { TScepEnrollmentConfigDALFactory } from "@app/services/enrollment-config/scep-enrollment-config-dal";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TPkiApplicationProfileDALFactory } from "@app/services/pki-application/pki-application-profile-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { getProjectKmsCertificateKeyId } from "@app/services/project/project-fns";
 
 import { EventType, TAuditLogServiceFactory } from "../audit-log/audit-log-types";
 import { convertRawCertsToPkcs7 } from "../certificate-est/certificate-est-fns";
@@ -96,13 +114,23 @@ type TPkiScepServiceFactoryDep = {
   scepEnrollmentConfigDAL: Pick<TScepEnrollmentConfigDALFactory, "findById">;
   scepDynamicChallengeDAL: TScepDynamicChallengeDALFactory;
   scepTransactionDAL: TScepTransactionDALFactory;
-  certificateDAL: Pick<TCertificateDALFactory, "findOne" | "transaction" | "primaryNode">;
+  certificateDAL: Pick<
+    TCertificateDALFactory,
+    | "findOne"
+    | "findOneLiveFirst"
+    | "findByIdForUpdate"
+    | "transaction"
+    | "primaryNode"
+    | "hasRenewalAwaitingApproval"
+    | "findCertificateRequestIdsOfRenewalsAwaitingApproval"
+  >;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
   certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find" | "findById">;
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "findById" | "find" | "updateById" | "transaction">;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "findOne">;
-  projectDAL: Pick<TProjectDALFactory, "findOne" | "updateById" | "transaction" | "findById">;
-  kmsService: Pick<TKmsServiceFactory, "decryptWithKmsKey" | "generateKmsKey" | "createCipherPairWithDataKey">;
+  projectDAL: Pick<TProjectDALFactory, "findOne" | "findById">;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry" | "deleteItem">;
   licenseService: TLicenseService;
@@ -112,7 +140,8 @@ type TPkiScepServiceFactoryDep = {
   certificateRequestService: Pick<TCertificateRequestServiceFactory, "createCertificateRequest">;
   certificateIssuanceQueue: Pick<TCertificateIssuanceQueueFactory, "queueCertificateIssuance">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog" | "createCollapsedAuditLog">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getResourcePermission">;
+  projectPermissionService: TProjectPermissionService;
+  applicationPermissionService: TApplicationPermissionService;
   pkiApplicationProfileDAL: Pick<TPkiApplicationProfileDALFactory, "findOneByApplicationAndProfile">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "matchPolicy" | "createRequestFromPolicy">;
@@ -138,7 +167,8 @@ export const pkiScepServiceFactory = ({
   certificateRequestDAL,
   certificateBodyDAL,
   projectDAL,
-  kmsService,
+  kmsDataKeyService,
+  kmsKeyService,
   appConnectionDAL,
   keyStore,
   licenseService,
@@ -148,7 +178,8 @@ export const pkiScepServiceFactory = ({
   certificateRequestService,
   certificateIssuanceQueue,
   auditLogService,
-  permissionService,
+  projectPermissionService,
+  applicationPermissionService,
   pkiApplicationProfileDAL,
   pkiApplicationDAL,
   approvalPolicyService,
@@ -213,12 +244,8 @@ export const pkiScepServiceFactory = ({
       });
     }
 
-    const certificateManagerKmsId = await getProjectKmsCertificateKeyId({
-      projectId: profile.projectId,
-      projectDAL,
-      kmsService
-    });
-    const kmsDecryptor = await kmsService.decryptWithKmsKey({ kmsId: certificateManagerKmsId });
+    const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(profile.projectId);
+    const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId: certificateManagerKmsId });
     const raPrivateKeyDer = await kmsDecryptor({ cipherTextBlob: scepConfig.encryptedRaPrivateKey });
 
     const raCert = new x509.X509Certificate(scepConfig.raCertificate);
@@ -271,8 +298,8 @@ export const pkiScepServiceFactory = ({
         caCertId: ca.internalCa.activeCaCertId,
         certificateAuthorityDAL,
         certificateAuthorityCertDAL,
-        projectDAL,
-        kmsService
+        kmsDataKeyService,
+        kmsKeyService
       });
 
       const caCertObj = new x509.X509Certificate(caCert);
@@ -301,7 +328,7 @@ export const pkiScepServiceFactory = ({
       scepEnrollmentConfigDAL,
       scepDynamicChallengeDAL,
       appConnectionDAL,
-      kmsService,
+      kmsDataKeyService,
       keyStore
     });
 
@@ -481,8 +508,8 @@ export const pkiScepServiceFactory = ({
           certificateDAL,
           certificateAuthorityCertDAL,
           certificateAuthorityDAL,
-          projectDAL,
-          kmsService
+          kmsDataKeyService,
+          kmsKeyService
         });
         if (isRenewalViaPKCSReq) {
           // eslint-disable-next-line @typescript-eslint/no-use-before-define
@@ -672,13 +699,13 @@ export const pkiScepServiceFactory = ({
         certificateDAL,
         certificateAuthorityCertDAL,
         certificateAuthorityDAL,
-        projectDAL,
-        kmsService
+        kmsDataKeyService,
+        kmsKeyService
       }));
 
     const storedSignerCert =
       isValidSigner && signerCertObj
-        ? await certificateDAL.findOne(
+        ? await certificateDAL.findOneLiveFirst(
             { serialNumber: signerCertObj.serialNumber, caId: profile.caId! },
             certificateDAL.primaryNode()
           )
@@ -708,6 +735,7 @@ export const pkiScepServiceFactory = ({
     }
 
     const csrSanExt = csrObj.getExtension("2.5.29.17");
+    const csrPem = derToPem(Buffer.from(parsed.csr), "CERTIFICATE REQUEST");
     const signerSanExt = signerCertObj ? signerCertObj.getExtension("2.5.29.17") : null;
 
     const renewalAuth: TScepRenewalAuthResult = signerCertObj
@@ -721,6 +749,12 @@ export const pkiScepServiceFactory = ({
           csrSubjectName: csrObj.subjectName,
           signerCertSubjectName: signerCertObj.subjectName,
           csrSubjectAltNames: csrSanExt,
+          csrCommonNameCopySubjectAltNames: getCommonNameCopySubjectAltNames({
+            issuedSubjectAltNames: signerSanExt,
+            enrollmentType: EnrollmentType.SCEP,
+            csr: csrPem,
+            isCsrSignedAsSent: caSignsCsrAsSent(caType)
+          }),
           signerCertSubjectAltNames: signerSanExt
         })
       : { authorized: false, reason: ScepRenewalDenyReason.InvalidSigner };
@@ -782,19 +816,26 @@ export const pkiScepServiceFactory = ({
       });
     }
 
-    const csrPem = derToPem(Buffer.from(parsed.csr), "CERTIFICATE REQUEST");
-
-    // eslint-disable-next-line @typescript-eslint/no-use-before-define
-    const result = await issueOrQueueCertificate({
-      profile,
-      project,
-      caType,
-      parsed,
-      csrPem,
-      applicationId,
-      isRenewal: true,
-      clientIp
-    });
+    const result =
+      // eslint-disable-next-line @typescript-eslint/no-use-before-define
+      (await $findCertificateRenewedForSameKey({
+        projectId: profile.projectId,
+        renewedByCertificateId: storedSignerCert?.renewedByCertificateId,
+        csrPem
+      })) ??
+      // eslint-disable-next-line @typescript-eslint/no-use-before-define
+      (await issueOrQueueCertificate({
+        profile,
+        project,
+        caType,
+        parsed,
+        csrPem,
+        applicationId,
+        isRenewal: true,
+        originalCertificateId: storedSignerCert?.id,
+        renewalCommonNameSanTypes: renewalAuth.isCsrSanMatch ? [] : getSubjectAltNameTypes(signerSanExt),
+        clientIp
+      }));
 
     if (result.status === ScepIssuanceStatus.Pending) {
       void auditLogService.createAuditLog({
@@ -885,15 +926,12 @@ export const pkiScepServiceFactory = ({
     applicationId?: string,
     { awaitingApproval = false }: { awaitingApproval?: boolean } = {}
   ) => {
-    const existingTx = await scepTransactionDAL.findByProfileAndTransactionId(profileId, parsed.transactionId);
-    if (existingTx) return;
-
     const expiresAt = new Date();
     expiresAt.setHours(
       expiresAt.getHours() + (awaitingApproval ? SCEP_APPROVAL_TRANSACTION_EXPIRY_HOURS : SCEP_TRANSACTION_EXPIRY_HOURS)
     );
 
-    await scepTransactionDAL.create({
+    await scepTransactionDAL.createIfAbsent({
       profileId,
       transactionId: parsed.transactionId,
       senderNonce: parsed.senderNonce,
@@ -914,7 +952,10 @@ export const pkiScepServiceFactory = ({
     parsed,
     csrPem,
     ttl,
-    applicationId
+    applicationId,
+    isRenewal,
+    originalCertificateId,
+    renewalCommonNameSanTypes
   }: {
     profile: TScepContext["profile"];
     project: TScepContext["project"];
@@ -923,19 +964,21 @@ export const pkiScepServiceFactory = ({
     csrPem: string;
     ttl: string;
     applicationId?: string;
+    isRenewal: boolean;
+    originalCertificateId?: string;
+    renewalCommonNameSanTypes?: CertSubjectAlternativeNameType[];
   }): Promise<TIssuanceResult> => {
     // Internal CAs use direct signing
     if (caType === CaType.INTERNAL) {
       const result = await certificateV3Service.signCertificateFromProfile({
-        actor: ActorType.SCEP_ACCOUNT,
-        actorId: profile.id,
-        actorAuthMethod: null,
-        actorOrgId: project.orgId,
+        enrollment: { type: ActorType.SCEP_ACCOUNT, id: profile.id, orgId: project.orgId },
         profileId: profile.id,
         csr: csrPem,
         validity: { ttl },
         enrollmentType: EnrollmentType.SCEP,
-        applicationId
+        applicationId,
+        ...(isRenewal && { issuanceOperation: CertificateIssuanceOperation.RENEW, originalCertificateId }),
+        renewalCommonNameSanTypes
       });
 
       if (result.status === CertificateRequestStatus.PENDING_APPROVAL) {
@@ -974,6 +1017,27 @@ export const pkiScepServiceFactory = ({
       profile.defaults
     );
 
+    const approvalPolicy = await matchCertificateRequestApprovalPolicy(
+      { approvalPolicyService, approvalPolicyDAL },
+      {
+        projectId: profile.projectId,
+        profileName: profile.slug,
+        applicationId,
+        actor: ActorType.SCEP_ACCOUNT,
+        operation: isRenewal ? CertRequestPolicyOperation.Renewal : CertRequestPolicyOperation.Issuance
+      }
+    );
+
+    const { subjectAlternativeNames } = applyCommonNameDefaultSan({
+      defaults: renewalCommonNameSanTypes ? toCommonNameDefaults(renewalCommonNameSanTypes) : profile.defaults,
+      enrollmentType: EnrollmentType.SCEP,
+      commonName: approvalPolicy ? certRequestWithDefaults.commonName : certRequest.commonName,
+      subjectAlternativeNames: certRequest.subjectAlternativeNames,
+      isCsrSignedAsSent: caSignsCsrAsSent(caType)
+    });
+    certRequest.subjectAlternativeNames = subjectAlternativeNames;
+    certRequestWithDefaults.subjectAlternativeNames = subjectAlternativeNames;
+
     const validationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
       certRequestWithDefaults,
@@ -981,7 +1045,7 @@ export const pkiScepServiceFactory = ({
     );
     if (!validationResult.isValid) {
       throw new BadRequestError({
-        message: `Certificate request validation failed: ${validationResult.errors.join(", ")}`
+        message: describePolicyViolations(validationResult.errors)
       });
     }
     assertCaSupportsCustomExtensions(caType, validationResult.resolvedCustomExtensions?.length ?? 0);
@@ -995,21 +1059,13 @@ export const pkiScepServiceFactory = ({
       quotaDeps: { projectDAL, licenseService, certManagerService, keyStore }
     });
 
-    const approvalPolicy = await matchCertificateRequestApprovalPolicy(
-      { approvalPolicyService, approvalPolicyDAL },
-      { projectId: profile.projectId, profileName: profile.slug, applicationId, actor: ActorType.SCEP_ACCOUNT }
-    );
-
     const createScepCertificateRequest = (
       status: CertificateRequestStatus,
       recordedRequest: typeof certRequest,
       tx?: Knex
     ) =>
       certificateRequestService.createCertificateRequest({
-        actor: ActorType.SCEP_ACCOUNT,
-        actorId: profile.id,
-        actorAuthMethod: null,
-        actorOrgId: project.orgId,
+        enrollment: { type: ActorType.SCEP_ACCOUNT, id: profile.id, orgId: project.orgId },
         projectId: profile.projectId,
         caId: profile.caId!,
         profileId: profile.id,
@@ -1036,8 +1092,17 @@ export const pkiScepServiceFactory = ({
       });
 
     if (approvalPolicy) {
-      const { certificateRequestId, notifyApprovers } = await certificateRequestDAL.transaction((tx) =>
-        holdCertificateRequestForApproval(
+      const { certificateRequestId, notifyApprovers } = await certificateRequestDAL.transaction(async (tx) => {
+        let renewedCertificateName: string | undefined;
+        if (isRenewal && originalCertificateId) {
+          const original = await assertNoRenewalAwaitingApproval(
+            certificateDAL,
+            { certificateId: originalCertificateId, projectId: profile.projectId },
+            tx
+          );
+          renewedCertificateName = original ? getRenewedCertificateName(original) : undefined;
+        }
+        return holdCertificateRequestForApproval(
           { certificateRequestDAL, approvalPolicyService },
           {
             approvalPolicy,
@@ -1064,14 +1129,19 @@ export const pkiScepServiceFactory = ({
                 keyAlgorithm,
                 customExtensions: validationResult.resolvedCustomExtensions,
                 basicConstraints: certRequestWithDefaults.basicConstraints
-              }
+              },
+              ...(isRenewal &&
+                originalCertificateId && {
+                  renewalOfCertificateId: originalCertificateId,
+                  ...(renewedCertificateName && { renewalOfCertificateName: renewedCertificateName })
+                })
             },
             justification: `SCEP certificate request for ${certRequestWithDefaults.commonName || profile.slug}`,
             requester: { actor: ActorType.SCEP_ACCOUNT, actorId: profile.id, name: "SCEP Client", email: "" },
             tx
           }
-        )
-      );
+        );
+      });
 
       await notifyApprovers();
       await $recordScepTransaction(profile.id, parsed, certificateRequestId, applicationId, { awaitingApproval: true });
@@ -1100,7 +1170,8 @@ export const pkiScepServiceFactory = ({
       country: certRequest.country,
       state: certRequest.state,
       locality: certRequest.locality,
-      ...(applicationId && { applicationId })
+      ...(applicationId && { applicationId }),
+      ...(isRenewal && originalCertificateId && { isRenewal: true, originalCertificateId })
     });
 
     await $recordScepTransaction(profile.id, parsed, newCertRequest.id, applicationId);
@@ -1108,15 +1179,127 @@ export const pkiScepServiceFactory = ({
     return { status: ScepIssuanceStatus.Pending };
   };
 
+  // A device that sends a renewal again after it was issued, because the reply never reached it, is asking for a
+  // certificate it was already renewed to, so it gets that one instead of a second request and a second certificate.
+  // A device can renew from one certificate more than once, and each renewal links to the end of the chain, so the
+  // whole chain is searched and the latest match wins. Read from the primary, since the device can send again before
+  // a replica shows the new certificate.
+  const $findCertificateRenewedForSameKey = async ({
+    projectId,
+    renewedByCertificateId,
+    csrPem
+  }: {
+    projectId: string;
+    renewedByCertificateId?: string | null;
+    csrPem: string;
+  }): Promise<TIssuanceResult | null> => {
+    if (!renewedByCertificateId) return null;
+
+    const primary = certificateDAL.primaryNode();
+    const requestedPublicKey = Buffer.from(new x509.Pkcs10CertificateRequest(csrPem).publicKey.rawData);
+    const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(projectId);
+    const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId: certificateManagerKmsId });
+
+    let match: TIssuanceResult | null = null;
+    const visited = new Set<string>();
+    let nextCertificateId: string | null | undefined = renewedByCertificateId;
+    while (nextCertificateId && !visited.has(nextCertificateId)) {
+      visited.add(nextCertificateId);
+      // eslint-disable-next-line no-await-in-loop
+      const renewedCertificate = await certificateDAL.findOne({ id: nextCertificateId, projectId }, primary);
+      if (!renewedCertificate) break;
+      nextCertificateId = renewedCertificate.renewedByCertificateId;
+
+      if (
+        renewedCertificate.deletedAt ||
+        renewedCertificate.status === CertStatus.REVOKED ||
+        new Date() > new Date(renewedCertificate.notAfter)
+      ) {
+        continue;
+      }
+
+      // eslint-disable-next-line no-await-in-loop
+      const certBody = await certificateBodyDAL.findOne({ certId: renewedCertificate.id }, primary);
+      if (!certBody?.encryptedCertificate) continue;
+
+      const renewedCertObj = new x509.X509Certificate(
+        // eslint-disable-next-line no-await-in-loop
+        await kmsDecryptor({ cipherTextBlob: certBody.encryptedCertificate })
+      );
+      if (Buffer.from(renewedCertObj.publicKey.rawData).equals(requestedPublicKey)) {
+        match = {
+          status: ScepIssuanceStatus.Success,
+          issuedCertDer: Buffer.from(renewedCertObj.rawData),
+          certificateId: renewedCertificate.id,
+          serialNumber: renewedCertificate.serialNumber
+        };
+      }
+    }
+    return match;
+  };
+
+  // A device that sends a renewal again while it waits for approval is still asking for the same certificate. It's
+  // read from the primary, since the device can send again before a replica shows the held request.
+  const $findHeldRenewalOfSameKey = async ({
+    projectId,
+    originalCertificateId,
+    csrPem
+  }: {
+    projectId: string;
+    originalCertificateId: string;
+    csrPem: string;
+  }) => {
+    const primary = certificateDAL.primaryNode();
+    const heldRequestIds = await certificateDAL.findCertificateRequestIdsOfRenewalsAwaitingApproval(
+      { certificateId: originalCertificateId, projectId },
+      primary
+    );
+    const publicKey = Buffer.from(new x509.Pkcs10CertificateRequest(csrPem).publicKey.rawData);
+
+    for (const heldRequestId of heldRequestIds) {
+      // eslint-disable-next-line no-await-in-loop
+      const heldRequest = await certificateRequestDAL.findById(heldRequestId, primary);
+      if (
+        !heldRequest?.csr ||
+        heldRequest.status !== CertificateRequestStatus.PENDING_APPROVAL ||
+        heldRequest.enrollmentType !== EnrollmentType.SCEP
+      ) {
+        continue;
+      }
+      try {
+        const heldPublicKey = Buffer.from(new x509.Pkcs10CertificateRequest(heldRequest.csr).publicKey.rawData);
+        if (heldPublicKey.equals(publicKey)) return heldRequest.id;
+      } catch {
+        continue;
+      }
+    }
+    return null;
+  };
+
   const issueOrQueueCertificate = async ({
     isRenewal,
     clientIp,
     ...params
-  }: Omit<Parameters<typeof $issueOrQueueCertificate>[0], "ttl"> & { isRenewal: boolean; clientIp: string }) => {
+  }: Omit<Parameters<typeof $issueOrQueueCertificate>[0], "ttl"> & { clientIp: string }): Promise<TIssuanceResult> => {
     try {
       const { ttl } = await resolveIssuanceParams(params.profile);
-      return await $issueOrQueueCertificate({ ...params, ttl });
+      return await $issueOrQueueCertificate({ ...params, isRenewal, ttl });
     } catch (error) {
+      if (error instanceof RenewalAwaitingApprovalError && params.originalCertificateId) {
+        const heldRequestId = await $findHeldRenewalOfSameKey({
+          projectId: params.profile.projectId,
+          originalCertificateId: params.originalCertificateId,
+          csrPem: params.csrPem
+        });
+        if (heldRequestId) {
+          // The device may have sent this under a new transaction ID, which it then polls with.
+          await $recordScepTransaction(params.profile.id, params.parsed, heldRequestId, params.applicationId, {
+            awaitingApproval: true
+          });
+          return { status: ScepIssuanceStatus.Pending };
+        }
+      }
+
       let operation =
         params.caType === CaType.INTERNAL ? CertificateIssuanceOperation.SIGN : CertificateIssuanceOperation.ORDER;
       if (isRenewal) operation = CertificateIssuanceOperation.RENEW;
@@ -1144,7 +1327,8 @@ export const pkiScepServiceFactory = ({
             profileName: params.profile.slug,
             caId: params.profile.caId,
             commonName,
-            applicationId: params.applicationId
+            applicationId: params.applicationId,
+            originalCertificateId: params.originalCertificateId
           }
         }
       );
@@ -1241,12 +1425,8 @@ export const pkiScepServiceFactory = ({
           });
         }
 
-        const certificateManagerKmsId = await getProjectKmsCertificateKeyId({
-          projectId: profile.projectId,
-          projectDAL,
-          kmsService
-        });
-        const kmsDecryptor = await kmsService.decryptWithKmsKey({ kmsId: certificateManagerKmsId });
+        const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(profile.projectId);
+        const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId: certificateManagerKmsId });
         const decryptedCert = await kmsDecryptor({ cipherTextBlob: certBody.encryptedCertificate });
 
         const issuedCertDer = Buffer.from(new x509.X509Certificate(decryptedCert).rawData);
@@ -1290,14 +1470,7 @@ export const pkiScepServiceFactory = ({
     }
   };
 
-  const generateDynamicChallenge = async ({
-    profileId,
-    applicationId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TGenerateDynamicChallengeDTO) => {
+  const generateDynamicChallenge = async ({ profileId, applicationId, actor }: TGenerateDynamicChallengeDTO) => {
     const profile = await certificateProfileDAL.findByIdWithConfigs(profileId);
     if (!profile) {
       throw new NotFoundError({ message: "SCEP profile not found" });
@@ -1316,33 +1489,27 @@ export const pkiScepServiceFactory = ({
       }
       resolvedScepConfigId = junction.scepConfigId ?? null;
 
-      const { permission } = await permissionService.getResourcePermission({
+      const permission = await applicationPermissionService.getApplicationPermission({
         actor,
-        actorId,
         projectId: profile.projectId,
-        resourceType: ResourceType.CertificateApplication,
-        resourceId: applicationId,
-        actorAuthMethod,
-        actorOrgId
+        applicationId
       });
-      ForbiddenError.from(permission).throwUnlessCan(
-        ResourcePermissionApplicationEnrollmentActions.GenerateScepChallenge,
-        ResourcePermissionSub.ApplicationEnrollment
-      );
+      permission.assert({
+        action: ApplicationEnrollmentPermissionActions.GenerateScepChallenge,
+        subject: ApplicationPermissionSub.ApplicationEnrollment
+      });
     } else {
       resolvedScepConfigId = profile.scepConfigId ?? null;
-      const { permission } = await permissionService.getProjectPermission({
+      const permission = await projectPermissionService.getProjectPermission({
         actor,
-        actorId,
         projectId: profile.projectId,
-        actorAuthMethod,
-        actorOrgId,
-        actionProjectType: ActionProjectType.CertificateManager
+        type: ProjectType.CertificateManager
       });
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionCertificateProfileActions.Edit,
-        subject(ProjectPermissionSub.CertificateProfiles, { slug: profile.slug })
-      );
+      permission.assert({
+        action: ProjectPermissionCertificateProfileActions.Edit,
+        subject: ProjectPermissionSub.CertificateProfiles,
+        fields: { slug: profile.slug }
+      });
     }
 
     if (!resolvedScepConfigId) {

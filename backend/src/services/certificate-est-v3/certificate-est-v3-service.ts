@@ -1,10 +1,11 @@
 import * as x509 from "@peculiar/x509";
 
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { AuditLogInfo, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
 import { BadRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
-import { ActorType } from "@app/services/auth/auth-type";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import {
@@ -18,17 +19,19 @@ import { recordCertificateIssuanceFailure } from "@app/services/certificate-comm
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
 import { CertificateRequestStatus } from "@app/services/certificate-request/certificate-request-types";
-import { resolveEffectiveTtl } from "@app/services/certificate-v3/certificate-v3-fns";
+import {
+  getCommonNameCopySubjectAltNames,
+  getSubjectAltNameTypes,
+  resolveEffectiveTtl
+} from "@app/services/certificate-v3/certificate-v3-fns";
 import { TCertificateV3ServiceFactory } from "@app/services/certificate-v3/certificate-v3-service";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { isCertChainValid } from "@app/services/certificate/certificate-fns";
+import { getSerialNumberSpellings, isCertChainValid } from "@app/services/certificate/certificate-fns";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 import { TEstEnrollmentConfigDALFactory } from "@app/services/enrollment-config/est-enrollment-config-dal";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TPkiApplicationProfileDALFactory } from "@app/services/pki-application/pki-application-profile-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { getProjectKmsCertificateKeyId } from "@app/services/project/project-fns";
 
 import { convertRawCertsToPkcs7 } from "../../ee/services/certificate-est/certificate-est-fns";
 import { TCertificatePolicyDALFactory } from "../certificate-policy/certificate-policy-dal";
@@ -37,9 +40,10 @@ type TCertificateEstV3ServiceFactoryDep = {
   certificateV3Service: Pick<TCertificateV3ServiceFactory, "signCertificateFromProfile">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
   certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find" | "findById">;
-  certificateDAL: Pick<TCertificateDALFactory, "findOne" | "transaction">;
-  projectDAL: Pick<TProjectDALFactory, "findOne" | "updateById" | "transaction">;
-  kmsService: Pick<TKmsServiceFactory, "decryptWithKmsKey" | "generateKmsKey">;
+  certificateDAL: Pick<TCertificateDALFactory, "find" | "transaction">;
+  projectDAL: Pick<TProjectDALFactory, "findOne">;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
   licenseService: TLicenseService;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findByIdWithConfigs">;
   estEnrollmentConfigDAL: Pick<TEstEnrollmentConfigDALFactory, "findById">;
@@ -57,7 +61,8 @@ export const certificateEstV3ServiceFactory = ({
   certificateAuthorityDAL,
   certificateDAL,
   projectDAL,
-  kmsService,
+  kmsDataKeyService,
+  kmsKeyService,
   licenseService,
   certificateProfileDAL,
   estEnrollmentConfigDAL,
@@ -148,13 +153,9 @@ export const certificateEstV3ServiceFactory = ({
       return;
     }
 
-    const certificateManagerKmsId = await getProjectKmsCertificateKeyId({
-      projectId,
-      projectDAL,
-      kmsService
-    });
+    const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(projectId);
 
-    const kmsDecryptor = await kmsService.decryptWithKmsKey({
+    const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({
       kmsId: certificateManagerKmsId
     });
 
@@ -251,10 +252,7 @@ export const certificateEstV3ServiceFactory = ({
     });
 
     const result = await certificateV3Service.signCertificateFromProfile({
-      actor: ActorType.EST_ACCOUNT,
-      actorId: profileId,
-      actorAuthMethod: null,
-      actorOrgId: project.orgId,
+      enrollment: { type: ActorType.EST_ACCOUNT, id: profileId, orgId: project.orgId },
       profileId,
       csr,
       validity: { ttl },
@@ -342,8 +340,8 @@ export const certificateEstV3ServiceFactory = ({
       caId: profile.caId,
       certificateAuthorityCertDAL,
       certificateAuthorityDAL,
-      projectDAL,
-      kmsService
+      kmsDataKeyService,
+      kmsKeyService
     });
 
     const verifiedChains = await Promise.all(
@@ -364,11 +362,15 @@ export const certificateEstV3ServiceFactory = ({
     }
 
     // Transaction forces primary (not replica) so a just-revoked cert cannot slip through replica lag.
-    const storedCert = await certificateDAL.transaction(async (tx) =>
-      certificateDAL.findOne({ serialNumber: cert.serialNumber, caId: profile.caId }, tx)
+    const storedRecords = await certificateDAL.transaction((tx) =>
+      certificateDAL.find(
+        { $in: { serialNumber: getSerialNumberSpellings(cert.serialNumber) }, caId: profile.caId },
+        { tx, sort: [["deletedAt", "desc", "first"]] }
+      )
     );
+    const [storedCert] = storedRecords;
 
-    if (storedCert?.status === CertStatus.REVOKED) {
+    if (storedRecords.some((record) => record.status === CertStatus.REVOKED)) {
       throw new UnauthorizedError({ message: "Client certificate has been revoked" });
     }
 
@@ -378,6 +380,14 @@ export const certificateEstV3ServiceFactory = ({
       });
     }
 
+    // A client certificate from another profile or Application on the same CA, or one Infisical doesn't hold, still
+    // re-enrolls, but as a new certificate: there's no certificate of this Application's for it to renew.
+    const isSameEnrollment =
+      storedCert?.profileId === profileId && (storedCert.applicationId ?? null) === (applicationId ?? null);
+    const failureOperation = isSameEnrollment
+      ? { operation: CertificateIssuanceOperation.RENEW, originalCertificateId: storedCert.id }
+      : { operation: CertificateIssuanceOperation.SIGN };
+
     const $rejectReenrollCsr = async (message: string) => {
       const error = new BadRequestError({ message });
       await $recordEstFailure({
@@ -386,8 +396,7 @@ export const certificateEstV3ServiceFactory = ({
         csr,
         applicationId,
         auditLogInfo,
-        operation: CertificateIssuanceOperation.RENEW,
-        originalCertificateId: storedCert?.id
+        ...failureOperation
       });
       return error;
     };
@@ -397,21 +406,24 @@ export const certificateEstV3ServiceFactory = ({
       throw await $rejectReenrollCsr("Subject mismatch");
     }
 
-    let csrSanSet: Set<string> = new Set();
-    const csrSanExtension = csrObj.extensions.find((ext) => ext.type === "2.5.29.17");
-    if (csrSanExtension) {
-      const sanNames = new x509.GeneralNames(csrSanExtension.value);
-      csrSanSet = new Set([...sanNames.items.map((name) => `${name.type}-${name.value}`)]);
-    }
-
-    let certSanSet: Set<string> = new Set();
+    const toSanSet = (sanExtension?: x509.Extension | null): Set<string> =>
+      new Set(
+        sanExtension ? new x509.GeneralNames(sanExtension.value).items.map((name) => `${name.type}-${name.value}`) : []
+      );
+    const csrSanSet = toSanSet(csrObj.extensions.find((ext) => ext.type === "2.5.29.17"));
     const certSanExtension = cert.extensions.find((ext) => ext.type === "2.5.29.17");
-    if (certSanExtension) {
-      const sanNames = new x509.GeneralNames(certSanExtension.value);
-      certSanSet = new Set([...sanNames.items.map((name) => `${name.type}-${name.value}`)]);
-    }
+    const certSanSet = toSanSet(certSanExtension);
+    const commonNameCopySanExtension = getCommonNameCopySubjectAltNames({
+      issuedSubjectAltNames: certSanExtension,
+      enrollmentType: EnrollmentType.EST,
+      csr
+    });
+    const commonNameCopySanSet = commonNameCopySanExtension ? toSanSet(commonNameCopySanExtension) : null;
 
-    if (csrSanSet.size !== certSanSet.size || ![...csrSanSet].every((element) => certSanSet.has(element))) {
+    const matchesCertSans = (sanSet: Set<string>) =>
+      sanSet.size === certSanSet.size && [...sanSet].every((element) => certSanSet.has(element));
+    const isCsrSanMatch = matchesCertSans(csrSanSet);
+    if (!isCsrSanMatch && !(commonNameCopySanSet && matchesCertSans(commonNameCopySanSet))) {
       throw await $rejectReenrollCsr("Subject alternative names mismatch");
     }
 
@@ -422,24 +434,23 @@ export const certificateEstV3ServiceFactory = ({
         csr,
         applicationId,
         auditLogInfo,
-        operation: CertificateIssuanceOperation.RENEW,
-        originalCertificateId: storedCert?.id
+        ...failureOperation
       });
       throw error;
     });
 
     const result = await certificateV3Service.signCertificateFromProfile({
-      actor: ActorType.EST_ACCOUNT,
-      actorId: profileId,
-      actorAuthMethod: null,
-      actorOrgId: project.orgId,
+      enrollment: { type: ActorType.EST_ACCOUNT, id: profileId, orgId: project.orgId },
       profileId,
       csr,
       validity: { ttl },
       enrollmentType: EnrollmentType.EST,
       applicationId,
-      issuanceOperation: CertificateIssuanceOperation.RENEW,
-      originalCertificateId: storedCert?.id,
+      ...(isSameEnrollment && {
+        issuanceOperation: CertificateIssuanceOperation.RENEW,
+        originalCertificateId: storedCert.id
+      }),
+      renewalCommonNameSanTypes: isCsrSanMatch ? [] : getSubjectAltNameTypes(certSanExtension),
       auditLogInfo: auditLogInfo && {
         ...auditLogInfo,
         actor: { type: ActorType.EST_ACCOUNT, metadata: { profileId } }
@@ -511,8 +522,8 @@ export const certificateEstV3ServiceFactory = ({
       caCertId: ca.internalCa.activeCaCertId as string,
       certificateAuthorityDAL,
       certificateAuthorityCertDAL,
-      projectDAL,
-      kmsService
+      kmsDataKeyService,
+      kmsKeyService
     });
 
     let certificates: x509.X509Certificate[] = [];

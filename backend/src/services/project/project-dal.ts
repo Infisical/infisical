@@ -13,6 +13,7 @@ import {
   TProjects,
   TProjectsUpdate
 } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, DatabaseError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import {
@@ -24,7 +25,6 @@ import {
   TFindOpt
 } from "@app/lib/knex";
 
-import { ActorType } from "../auth/auth-type";
 import {
   hardDeleteApprovalSecretLinksInBatches,
   hardDeleteSecretReferencesInBatches,
@@ -283,6 +283,24 @@ export const projectDALFactory = (db: TDbClient) => {
       return marked;
     } catch (error) {
       throw new DatabaseError({ error, name: "Soft delete project environments" });
+    }
+  };
+
+  const countActiveByTypeInOrgTree = async (rootOrgId: string, type: ProjectType, tx?: Knex) => {
+    try {
+      const conn = tx || db.replicaNode();
+      const doc = await conn(TableName.Project)
+        .where({ type })
+        .whereNull("deleteAfter")
+        .whereIn(
+          "orgId",
+          conn(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
+        )
+        .count({ count: "id" })
+        .first();
+      return Number(doc?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count projects in organization tree" });
     }
   };
 
@@ -1130,6 +1148,7 @@ export const projectDALFactory = (db: TDbClient) => {
     hardDeleteProjectSecretsInBatches,
     softDeleteProjectEnvironments,
     countProjectEnvironments,
+    countActiveByTypeInOrgTree,
     findUserProjects,
     findActorProjects,
     findIdentityProjects,

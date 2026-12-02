@@ -18,7 +18,6 @@ import { extractDnParts } from "../certificate-authority/certificate-authority-f
 import type { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
 import type { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
 import type { TPkiCollectionItemDALFactory } from "../pki-collection/pki-collection-item-dal";
-import { getProjectKmsCertificateKeyId } from "../project/project-fns";
 import type { TCertificateBodyDALFactory } from "./certificate-body-dal";
 import type { TCertificateDALFactory } from "./certificate-dal";
 import type { TCertificateSecretDALFactory } from "./certificate-secret-dal";
@@ -35,6 +34,25 @@ import {
   TGetCertificateCredentialsDTO,
   TParsedCertificateBody
 } from "./certificate-types";
+
+const STORED_SERIAL_NUMBER_HEX_LENGTH = 40;
+
+export const toMinimalSerialNumber = (serialNumber: string) => serialNumber.toLowerCase().replace(/^0+(?=.)/, "");
+
+export const getSerialNumberSpellings = (serialNumber: string) => {
+  const minimal = toMinimalSerialNumber(serialNumber);
+  const byteAligned = minimal.length % 2 === 0 ? minimal : `0${minimal}`;
+  const withSignByte = /^[89a-f]/.test(byteAligned) ? [`00${byteAligned}`] : [];
+  return [
+    ...new Set([
+      serialNumber,
+      minimal,
+      byteAligned,
+      ...withSignByte,
+      minimal.padStart(STORED_SERIAL_NUMBER_HEX_LENGTH, "0")
+    ])
+  ];
+};
 
 export const keySizeToAlgorithms = (keySize: number): string[] => {
   const map: Record<number, string[]> = {
@@ -157,19 +175,15 @@ export const getCertificateCredentials = async ({
   certId,
   projectId,
   certificateSecretDAL,
-  projectDAL,
-  kmsService
+  kmsDataKeyService,
+  kmsKeyService
 }: TGetCertificateCredentialsDTO) => {
   const certificateSecret = await certificateSecretDAL.findOne({ certId });
   if (!certificateSecret)
     throw new NotFoundError({ message: `Certificate secret for certificate with ID '${certId}' not found` });
 
-  const keyId = await getProjectKmsCertificateKeyId({
-    projectId,
-    projectDAL,
-    kmsService
-  });
-  const kmsDecryptor = await kmsService.decryptWithKmsKey({
+  const keyId = await kmsDataKeyService.getProjectCertificateKmsKeyId(projectId);
+  const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({
     kmsId: keyId
   });
   const decryptedPrivateKey = await kmsDecryptor({
@@ -567,6 +581,10 @@ type TDeletableCertificate = {
 export const getCertificateDisplayName = (certificate: Omit<TDeletableCertificate, "deletedAt">) =>
   certificate.friendlyName || certificate.commonName || certificate.serialNumber;
 
+// How a renewal names the certificate it replaces, which can differ from the common name the renewal requests.
+export const getRenewedCertificateName = (certificate: { commonName?: string | null; altNames?: string | null }) =>
+  certificate.commonName || certificate.altNames?.split(",")[0]?.trim() || undefined;
+
 export const assertCertificateNotDeleted = (
   certificate: TDeletableCertificate,
   consequence = "It can no longer be renewed or changed."
@@ -575,6 +593,17 @@ export const assertCertificateNotDeleted = (
 
   throw new BadRequestError({
     message: `Certificate '${getCertificateDisplayName(certificate)}' was deleted on ${new Date(certificate.deletedAt).toISOString()}. ${consequence}`
+  });
+};
+
+export const assertCertificateNotRevoked = (
+  certificate: Omit<TDeletableCertificate, "deletedAt"> & { status: string; revokedAt?: Date | null }
+) => {
+  if (certificate.status !== CertStatus.REVOKED) return;
+
+  const revokedOn = certificate.revokedAt ? ` on ${new Date(certificate.revokedAt).toISOString()}` : "";
+  throw new BadRequestError({
+    message: `Certificate '${getCertificateDisplayName(certificate)}' was revoked${revokedOn}. It can no longer be renewed.`
   });
 };
 
@@ -622,17 +651,55 @@ export const softDeleteCertificates = async (
   };
 };
 
+// Stops before `excludeId`, so relinking a certificate that already replaced this one doesn't walk onto itself.
+// A chain that loops back on itself stops at the certificate whose replacement was already visited.
+export const findEndOfRenewalChain = async (
+  certificateDAL: Pick<TCertificateDALFactory, "findById">,
+  certificateId: string,
+  { tx, excludeId }: { tx?: Knex; excludeId?: string } = {}
+) => {
+  const visited = new Set([certificateId]);
+  let latestCertificateId = certificateId;
+  for (;;) {
+    // eslint-disable-next-line no-await-in-loop
+    const certificate = await certificateDAL.findById(latestCertificateId, tx);
+    const next = certificate?.renewedByCertificateId;
+    if (!next || next === excludeId || visited.has(next)) return latestCertificateId;
+    visited.add(next);
+    latestCertificateId = next;
+  }
+};
+
+// Returns the certificate the new one replaced, or null when it was left unlinked.
 export const linkRenewedCertificate = async (
   certificateDAL: Pick<TCertificateDALFactory, "findById" | "updateById">,
   originalCertificateId: string,
   renewedCertificateId: string,
   tx?: Knex
-) => {
-  const originalCertificate = await certificateDAL.findById(originalCertificateId, tx);
+): Promise<string | null> => {
+  // A certificate has one replacement, so renewing one that's already renewed (an EST or SCEP client that
+  // re-enrolls again with its old certificate) links the new certificate to the latest one in that chain.
+  const latestCertificateId = await findEndOfRenewalChain(certificateDAL, originalCertificateId, {
+    tx,
+    excludeId: renewedCertificateId
+  });
+  const latestCertificate = await certificateDAL.findById(latestCertificateId, tx);
 
-  if (originalCertificate?.orderId) {
-    await certificateDAL.updateById(renewedCertificateId, { orderId: originalCertificate.orderId }, tx);
+  // A chain that loops stops at a certificate that still has a replacement, which keeps its link.
+  if (latestCertificate?.renewedByCertificateId && latestCertificate.renewedByCertificateId !== renewedCertificateId) {
+    await certificateDAL.updateById(renewedCertificateId, { renewedFromCertificateId: null }, tx);
+    return null;
   }
 
-  await certificateDAL.updateById(originalCertificateId, { renewedByCertificateId: renewedCertificateId }, tx);
+  await certificateDAL.updateById(
+    renewedCertificateId,
+    {
+      renewedFromCertificateId: latestCertificateId,
+      ...(latestCertificate?.orderId && { orderId: latestCertificate.orderId })
+    },
+    tx
+  );
+
+  await certificateDAL.updateById(latestCertificateId, { renewedByCertificateId: renewedCertificateId }, tx);
+  return latestCertificateId;
 };

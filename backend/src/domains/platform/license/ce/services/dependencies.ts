@@ -10,13 +10,11 @@ export type TInstanceEntitlementsCache = {
 };
 
 export type TPlanCache = {
-  read(rootOrgId: string): Promise<{ plan: Plan | null; passThrough: boolean }>;
+  read(rootOrgId: string): Promise<{ plan: Plan | null; passThrough: boolean; stale: boolean }>;
   write(rootOrgId: string, plan: Plan): Promise<void>;
-  writeFallback(rootOrgId: string, plan: Plan): Promise<void>;
-  lastKnown(rootOrgId: string): Promise<{ plan: Plan; fetchedAt: number } | null>;
   markForRevalidation(rootOrgId: string, checkout: boolean): Promise<void>;
-  invalidate(rootOrgId: string): Promise<void>;
-  acquireRevalidateLock(rootOrgId: string): Promise<boolean>;
+  delete(rootOrgId: string): Promise<void>;
+  acquireRevalidateLock(rootOrgId: string): Promise<string | null>;
 };
 
 export type TUsageReportCache = {
@@ -26,10 +24,19 @@ export type TUsageReportCache = {
   recordReported(reportOrgId: string, meterKey: string, value: number): Promise<void>;
 };
 
+// Where a counted unit lives. projectId is null for units held at the org.
+export type TUsageAttribution = { orgId: string; projectId: string | null; count: number };
+
+// What a count is made of: rows add up to total minus users (users are counted but not attributed).
+export type TUsageBreakdown = { total: number; users: number; rows: TUsageAttribution[] };
+
 export type TUsageCounter = {
   readonly meter: Meter;
   // A null orgId counts the whole instance: a self-hosted license covers every org in the database.
   count(orgId: string | null): Promise<number>;
+  // Same scope and the same query rules as count (one shared query, or queries built on the same filter), so the
+  // billed figure and its explanation agree. Reads that run apart can differ by a change made between them.
+  breakdown(orgId: string | null): Promise<TUsageBreakdown>;
 };
 
 // All licensing decisions go through EE. No CE fallback on purpose, so the free tier stays EE-licensed.
@@ -44,8 +51,8 @@ export type TLicensePolicyService = {
   isOffline(): boolean;
   // Cloud only: a root org's plan. Throws when the License Server can't be read.
   fetchPlan(rootOrg: TEntitlementOrg): Promise<Plan>;
-  // Cloud only: what an org gets while the License Server is down.
-  fallbackPlan(): Plan;
+  // Cloud only: what an org gets when no plan is cached and none can be fetched.
+  freePlan(): Plan;
 };
 
 export type TUsageSource = "cloud" | "self-hosted";

@@ -1,7 +1,7 @@
 export const AgentVaultGuides = ({ children }) => {
   const AXES = {
     agent: { order: ["Claude Code", "Codex", "OpenCode", "OpenClaw", "Hermes", "Cursor"] },
-    compute: { order: ["Docker", "VM", "Kubernetes", "Modal", "Daytona", "E2B"] }
+    compute: { order: ["Docker", "VM", "Kubernetes", "AWS Nitro Sandboxes", "Modal", "Daytona", "E2B"] }
   };
 
   const LOGOS = {
@@ -12,6 +12,7 @@ export const AgentVaultGuides = ({ children }) => {
     OpenClaw: "/images/agent-vault-agents/openclaw.svg",
     Hermes: "/images/agent-vault-agents/hermes.png",
     Kubernetes: "/images/stack/kubernetes.png",
+    "AWS Nitro Sandboxes": "/images/agent-vault-agents/aws.png",
     Docker: "/images/agent-vault-agents/docker.svg",
     Modal: "/images/agent-vault-agents/modal.svg",
     Daytona: "/images/agent-vault-agents/daytona.svg",

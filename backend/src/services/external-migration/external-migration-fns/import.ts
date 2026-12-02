@@ -3,16 +3,16 @@ import path from "node:path";
 import slugify from "@sindresorhus/slugify";
 
 import { SecretType, TSecretFolders } from "@app/db/schemas";
+import { PlanLimit } from "@app/domains/platform/license/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { CommitType } from "@app/services/folder-commit/folder-commit-service";
-import { KmsDataKey } from "@app/services/kms/kms-types";
-import { createSecretBlindIndexer } from "@app/services/secret-v2-bridge/secret-blind-index-fns";
 import { TSecretEventScope } from "@app/services/secret-v2-bridge/secret-events";
 import { getAllSecretReferences } from "@app/services/secret-v2-bridge/secret-reference-fns";
 import { fnSecretBulkInsert } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
+import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
 
 import { TImportDataIntoInfisicalDTO } from "./envkey";
 
@@ -21,7 +21,7 @@ export const importDataIntoInfisicalFn = async ({
   projectEnvDAL,
   projectDAL,
   secretDAL,
-  kmsService,
+  kmsDataKeyService,
   secretVersionDAL,
   secretTagDAL,
   secretVersionTagDAL,
@@ -30,7 +30,9 @@ export const importDataIntoInfisicalFn = async ({
   folderVersionDAL,
   folderCommitService,
   eventEmitter,
-  input: { data, actor, actorId, actorOrgId, actorAuthMethod }
+  plan,
+  input: { data, actor, actorId, actorOrgId },
+  projectActor
 }: TImportDataIntoInfisicalDTO) => {
   // Import data to infisical
   if (!data || !data.projects) {
@@ -58,13 +60,11 @@ export const importDataIntoInfisicalFn = async ({
     for await (const project of data.projects) {
       const newProject = await projectService
         .createProject({
-          actor,
-          actorId,
-          actorOrgId,
-          actorAuthMethod,
+          actor: projectActor,
           projectName: project.name,
           createDefaultEnvs: false,
-          tx
+          tx,
+          plan
         })
         .catch((e) => {
           logger.error(e, `Failed to import to project [name:${project.name}]`);
@@ -92,6 +92,15 @@ export const importDataIntoInfisicalFn = async ({
             message: `Environment with slug '${slug}' already exists`,
             name: "CreateEnvironment"
           });
+        }
+
+        if (plan.isLimited(PlanLimit.Environments)) {
+          const projectEnvs = await projectEnvDAL.find({ projectId }, { tx });
+          if (plan.exceeds(PlanLimit.Environments, projectEnvs.length)) {
+            throw new BadRequestError({
+              message: `Project already has the ${plan.limit(PlanLimit.Environments)} environments your plan allows, so environment '${environment.name}' could not be imported. Upgrade your plan to import more environments.`
+            });
+          }
         }
 
         const lastPos = await projectEnvDAL.findLastEnvPosition(projectId, tx);
@@ -177,11 +186,6 @@ export const importDataIntoInfisicalFn = async ({
         });
       }
     }
-
-    // Useful for debugging:
-    // console.log("data.secrets", data.secrets);
-    // console.log("data.folders", data.folders);
-    // console.log("data.environment", data.environments);
 
     if (data.secrets && data.secrets.length > 0) {
       const mappedToEnvironmentId = new Map<
@@ -304,19 +308,13 @@ export const importDataIntoInfisicalFn = async ({
           });
         }
 
-        const { encryptor: secretManagerEncrypt } = await kmsService.createCipherPairWithDataKey(
-          {
-            type: KmsDataKey.SecretManager,
-            projectId: selectedScope.projectId
-          },
-          tx
-        );
-        const blindIndexer = await createSecretBlindIndexer({
+        const { secretManager, blindIndexer } = await prepareSecretWriteCiphers({
+          kmsDataKeyService,
           projectId: selectedScope.projectId,
           orgId: actorOrgId,
-          kmsService,
           tx
         });
+        const { encryptor: secretManagerEncrypt } = secretManager;
 
         const secretBatches = chunkArray(secrets, 2500);
         for await (const secretBatch of secretBatches) {

@@ -1,5 +1,5 @@
 import { ReactNode, useMemo, useState } from "react";
-import { SiPython, SiTypescript } from "react-icons/si";
+import { SiGo, SiPython, SiTypescript } from "react-icons/si";
 import { Link } from "@tanstack/react-router";
 import axios from "axios";
 import {
@@ -32,6 +32,7 @@ import {
   Item,
   ItemMedia,
   ItemTitle,
+  ProviderIcon,
   Tabs,
   TabsList,
   TabsTrigger
@@ -47,6 +48,7 @@ import {
 } from "@app/context";
 import { useDebounce } from "@app/hooks";
 import {
+  CREATE_SESSION_HANDLED_ERROR_CODES,
   useCreateAgentVaultSession,
   useListAgentVaultAccessBundles,
   useListAgentVaultProxies
@@ -55,13 +57,8 @@ import {
   TAgentVaultAccessBundleListItem,
   TAgentVaultMintedSession
 } from "@app/hooks/api/agentVault/types";
-import { ApiErrorTypes, TApiErrors } from "@app/hooks/api/types";
 
-import {
-  DashboardSessionForm,
-  isSessionServicesError,
-  TDashboardSessionInput
-} from "./DashboardSessionForm";
+import { DashboardSessionForm, TDashboardSessionInput } from "./DashboardSessionForm";
 import { CodeLanguage, highlight } from "./highlightCode";
 import {
   CopyPromptButton,
@@ -70,8 +67,9 @@ import {
   SandboxPlatformPanel,
   setupPrompt
 } from "./SandboxPlatformPanel";
-import { hasScriptLanguages, ScriptLanguage } from "./sandboxSnippets";
+import { hasScriptLanguages, resolveScriptLanguage, ScriptLanguage } from "./sandboxSnippets";
 import { formatSessionExpiry } from "./SessionExpiry";
+import { sessionFieldErrorOf } from "./sessionFormErrors";
 import {
   SessionMachineIdentityField,
   TSnippetIdentity,
@@ -95,7 +93,16 @@ type TCreateSessionTab = SnippetLanguage | typeof CREATE_NOW_TAB;
 const SNIPPET_CODE_LANGUAGES: Record<SnippetLanguage, CodeLanguage> = {
   [SnippetLanguage.TypeScript]: CodeLanguage.TypeScript,
   [SnippetLanguage.Python]: CodeLanguage.Python,
+  [SnippetLanguage.Go]: CodeLanguage.Go,
   [SnippetLanguage.Cli]: CodeLanguage.Shell
+};
+
+// One stored choice serves both the session snippets and the platform scripts, so the CLI
+// snippet and the Bash scripts share it.
+const SCRIPT_LANGUAGES: Partial<Record<TCreateSessionTab, ScriptLanguage>> = {
+  [SnippetLanguage.Python]: ScriptLanguage.Python,
+  [SnippetLanguage.Go]: ScriptLanguage.Go,
+  [SnippetLanguage.Cli]: ScriptLanguage.Bash
 };
 
 const TAB_STORAGE_KEY = "agentVaultCreateSessionTab";
@@ -208,8 +215,10 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
   const isOwnSandbox = platform === OWN_SANDBOX;
   const isCreateNow = isOwnSandbox && tab === CREATE_NOW_TAB;
   const language = tab === CREATE_NOW_TAB ? SnippetLanguage.Cli : tab;
-  const scriptLanguage =
-    tab === SnippetLanguage.Python ? ScriptLanguage.Python : ScriptLanguage.TypeScript;
+  const preferredScriptLanguage = SCRIPT_LANGUAGES[tab] ?? ScriptLanguage.TypeScript;
+  const scriptLanguage = isOwnSandbox
+    ? preferredScriptLanguage
+    : resolveScriptLanguage(platform, preferredScriptLanguage);
 
   const onPlatformPick = (value: TPlatformTab) => {
     setPlatform(value);
@@ -222,11 +231,18 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
     store(TAB_STORAGE_KEY, value);
   };
 
-  const onCreateNowSubmit = async ({ label, metadata, ttl, services }: TDashboardSessionInput) => {
+  const onCreateNowSubmit = async ({
+    label,
+    metadata,
+    ttl,
+    services,
+    skills
+  }: TDashboardSessionInput) => {
     try {
       const session = await createSession.mutateAsync({
         accessBundle: accessBundle?.name,
         services: services.length ? services : undefined,
+        skills: skills.length ? skills : undefined,
         ttl,
         label,
         metadata
@@ -235,15 +251,23 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
       setCreatedSession(session);
       return undefined;
     } catch (error) {
-      // The global request handler toasts every failure but a 400, which this dialog reports itself.
+      // The global request handler toasts every failure but these, which this dialog reports itself.
       const serverResponse = axios.isAxiosError(error)
-        ? (error.response?.data as TApiErrors | undefined)
+        ? (error.response?.data as { error?: unknown; message?: unknown } | undefined)
         : undefined;
-      if (serverResponse?.error !== ApiErrorTypes.BadRequestError) return undefined;
-      if (services.length && isSessionServicesError(serverResponse.message)) {
-        return { servicesError: serverResponse.message };
+      if (
+        typeof serverResponse?.error !== "string" ||
+        !CREATE_SESSION_HANDLED_ERROR_CODES.includes(serverResponse.error)
+      ) {
+        return undefined;
       }
-      createNotification({ title: "Bad Request", text: serverResponse.message, type: "error" });
+      const fieldErrors = sessionFieldErrorOf(serverResponse, { services, skills });
+      if (fieldErrors) return fieldErrors;
+      createNotification({
+        title: "Bad Request",
+        text: String(serverResponse.message),
+        type: "error"
+      });
       return undefined;
     }
   };
@@ -255,7 +279,13 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
     ...Object.values(SandboxPlatform).map((value) => ({
       value,
       name: PLATFORMS[value].name,
-      icon: <img src={PLATFORMS[value].logo} alt="" className="size-8 rounded-sm object-contain" />
+      icon: (
+        <ProviderIcon
+          icon={PLATFORMS[value].logo}
+          alt=""
+          className="size-8 rounded-sm object-contain"
+        />
+      )
     })),
     {
       value: OWN_SANDBOX,
@@ -301,7 +331,7 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
         />
         <FieldDescription>
           {isCreateNow
-            ? "Optional when you pick services below."
+            ? "Optional when you pick services or skills below."
             : "The services an agent can reach with this session."}
         </FieldDescription>
       </FieldContent>
@@ -380,6 +410,10 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
           <TabsTrigger value={SnippetLanguage.Python} disabled={isLocked}>
             <SiPython />
             Python
+          </TabsTrigger>
+          <TabsTrigger value={SnippetLanguage.Go} disabled={isLocked}>
+            <SiGo />
+            Go
           </TabsTrigger>
           <TabsTrigger value={SnippetLanguage.Cli} disabled={isLocked}>
             <TerminalIcon />
@@ -502,8 +536,8 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {platformDetails ? (
-                <img
-                  src={platformDetails.logo}
+                <ProviderIcon
+                  icon={platformDetails.logo}
                   alt=""
                   className="size-5 shrink-0 rounded-sm object-contain"
                 />
@@ -542,7 +576,9 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
                 key={platform}
                 platform={platform}
                 language={scriptLanguage}
-                onLanguageChange={onTabChange}
+                onLanguageChange={(value) =>
+                  onTabChange(value === ScriptLanguage.Bash ? SnippetLanguage.Cli : value)
+                }
                 siteUrl={siteUrl}
                 projectId={projectId}
                 accessBundle={accessBundleName}

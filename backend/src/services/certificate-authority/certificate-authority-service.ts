@@ -1,6 +1,7 @@
-import { ForbiddenError, subject } from "@casl/ability";
-
-import { ActionProjectType, TableName } from "@app/db/schemas";
+import { TableName, ProjectType } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   Meter,
   PlanFeature,
@@ -9,27 +10,33 @@ import {
   TLicenseService,
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
-import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
 import {
   ProjectPermissionCertificateActions,
   ProjectPermissionCertificateAuthorityActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
+import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
+import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { OrgServiceActor, TProjectPermission } from "@app/lib/types";
+import { TActorInput } from "@app/lib/types";
 import { isInstanceWidePkiQuota } from "@app/services/certificate-common/certificate-quota-scope";
+import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
+import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 
 import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
 import { TAppConnectionServiceFactory } from "../app-connection/app-connection-service";
 import { TCertificateProfileDALFactory } from "../certificate-profile/certificate-profile-dal";
 import { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
-import { recordCertificateRequestFailure } from "../certificate-request/certificate-request-fns";
+import {
+  attachIssuedCertificate,
+  recordCertificateRequestFailure,
+  TRecordCertificateRequestFailureDeps
+} from "../certificate-request/certificate-request-fns";
 import {
   CertificateRequestStatus,
   TAttachCertificateToRequestDTO,
@@ -40,7 +47,6 @@ import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal"
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { TCertificateSecretDALFactory } from "../certificate/certificate-secret-dal";
 import { CrlReason } from "../certificate/certificate-types";
-import { TKmsServiceFactory } from "../kms/kms-service";
 import { TPkiAlertV2QueueServiceFactory } from "../pki-alert-v2/pki-alert-v2-queue";
 import { TPkiSubscriberDALFactory } from "../pki-subscriber/pki-subscriber-dal";
 import { TPkiSyncDALFactory } from "../pki-sync/pki-sync-dal";
@@ -92,7 +98,12 @@ import { isExternalCaKeySource } from "./ca-key-source/ca-key-source-fns";
 import type { TCaKeySourceServiceFactory } from "./ca-key-source/ca-key-source-service";
 import { TCertificateAuthorityDALFactory } from "./certificate-authority-dal";
 import { CaType } from "./certificate-authority-enums";
-import { assertNoCertificateProfilesUsingCa, deleteCaAndReleaseExternalKey } from "./certificate-authority-fns";
+import { caNotFoundError, caTypeMismatchError, unsupportedCaTypeError } from "./certificate-authority-errors";
+import {
+  assertCaNotDeleteProtected,
+  assertNoCertificateProfilesUsingCa,
+  deleteCaAndReleaseExternalKey
+} from "./certificate-authority-fns";
 import { CERTIFICATE_AUTHORITIES_TYPE_MAP } from "./certificate-authority-maps";
 import { assertCertificateAuthorityQuota } from "./certificate-authority-quota-fns";
 import { TCertificateAuthoritySecretDALFactory } from "./certificate-authority-secret-dal";
@@ -133,15 +144,16 @@ import {
 } from "./venafi-tpp/venafi-tpp-certificate-authority-types";
 
 type TCertificateAuthorityServiceFactoryDep = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById">;
+  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById" | "findExistingIdsForKeyShare">;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     | "transaction"
+    | "primaryNode"
     | "create"
     | "findById"
     | "updateById"
-    | "deleteById"
+    | "delete"
     | "findOne"
     | "findByIdWithAssociatedCa"
     | "findWithAssociatedCa"
@@ -149,18 +161,23 @@ type TCertificateAuthorityServiceFactoryDep = {
     | "countInternalCasByOrgId"
     | "countCasByOrgId"
   >;
-  externalCertificateAuthorityDAL: Pick<TExternalCertificateAuthorityDALFactory, "create" | "update" | "findOne">;
+  externalCertificateAuthorityDAL: Pick<
+    TExternalCertificateAuthorityDALFactory,
+    "create" | "update" | "findOne" | "findDigiCertConfigurationForUpdate"
+  >;
   internalCertificateAuthorityService: TInternalCertificateAuthorityServiceFactory;
-  projectDAL: Pick<TProjectDALFactory, "findProjectBySlug" | "findOne" | "updateById" | "findById" | "transaction">;
+  projectDAL: Pick<TProjectDALFactory, "findById">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
-  certificateDAL: Pick<TCertificateDALFactory, "create" | "findById" | "findOne" | "transaction" | "updateById">;
+  projectPermissionService: TProjectPermissionService;
+  certificateDAL: Pick<
+    TCertificateDALFactory,
+    "create" | "findById" | "findOne" | "findOneLiveFirst" | "primaryNode" | "transaction" | "updateById"
+  >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create" | "findOne">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
-  kmsService: Pick<
-    TKmsServiceFactory,
-    "encryptWithKmsKey" | "generateKmsKey" | "createCipherPairWithDataKey" | "decryptWithKmsKey"
-  >;
+  kmsDataKeyService: TKmsDataKeyService;
+  instanceConfigService: TInstanceConfigService;
+  kmsKeyService: TKmsKeyService;
   pkiSubscriberDAL: Pick<TPkiSubscriberDALFactory, "findById">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById">;
@@ -168,7 +185,12 @@ type TCertificateAuthorityServiceFactoryDep = {
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
-    "findById" | "updateById" | "transitionFromPending" | "attachCertificate" | "setPendingMessage"
+    | "findById"
+    | "updateById"
+    | "transitionFromPending"
+    | "attachCertificate"
+    | "attachCertificateIfUnlinked"
+    | "setPendingMessage"
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
@@ -180,7 +202,11 @@ type TCertificateAuthorityServiceFactoryDep = {
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne" | "primaryNode">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
   certificateAlertEventEmitter: Pick<TCertificateAlertEventEmitter, "notify">;
-  auditLogService: Pick<TAuditLogServiceFactory, "createCollapsedAuditLog">;
+  auditLogService: Pick<TAuditLogServiceFactory, "createCollapsedAuditLog" | "createAuditLog">;
+  approvalRequestDAL: TRecordCertificateRequestFailureDeps["approvalRequestDAL"];
+  approvalPolicyDAL: TRecordCertificateRequestFailureDeps["approvalPolicyDAL"];
+  approvalPolicyService: TRecordCertificateRequestFailureDeps["approvalPolicyService"];
+  oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
 
 export type TCertificateAuthorityServiceFactory = ReturnType<typeof certificateAuthorityServiceFactory>;
@@ -189,7 +215,7 @@ export const certificateAuthorityServiceFactory = ({
   certificateAuthorityDAL,
   projectDAL,
   telemetryService,
-  permissionService,
+  projectPermissionService,
   internalCertificateAuthorityService,
   appConnectionDAL,
   appConnectionService,
@@ -197,7 +223,9 @@ export const certificateAuthorityServiceFactory = ({
   certificateDAL,
   certificateBodyDAL,
   certificateSecretDAL,
-  kmsService,
+  kmsDataKeyService,
+  instanceConfigService,
+  kmsKeyService,
   pkiSubscriberDAL,
   pkiSyncDAL,
   pkiSyncQueue,
@@ -214,7 +242,11 @@ export const certificateAuthorityServiceFactory = ({
   certificateAuthoritySecretDAL,
   pkiAlertV2Queue,
   certificateAlertEventEmitter,
-  auditLogService
+  auditLogService,
+  approvalRequestDAL,
+  approvalPolicyDAL,
+  approvalPolicyService,
+  oidcIssuerService
 }: TCertificateAuthorityServiceFactoryDep) => {
   const acmeFns = AcmeCertificateAuthorityFns({
     appConnectionDAL,
@@ -224,15 +256,17 @@ export const certificateAuthorityServiceFactory = ({
     certificateDAL,
     certificateBodyDAL,
     certificateSecretDAL,
-    kmsService,
+    kmsDataKeyService,
+    instanceConfigService,
+    kmsKeyService,
     pkiSubscriberDAL,
-    projectDAL,
     pkiSyncDAL,
     pkiSyncQueue,
     certificateProfileDAL,
     gatewayV2Service,
     gatewayPoolService,
-    keyStore
+    keyStore,
+    oidcIssuerService
   });
 
   const azureAdCsFns = AzureAdCsCertificateAuthorityFns({
@@ -243,9 +277,9 @@ export const certificateAuthorityServiceFactory = ({
     certificateDAL,
     certificateBodyDAL,
     certificateSecretDAL,
-    kmsService,
+    kmsDataKeyService,
+    kmsKeyService,
     pkiSubscriberDAL,
-    projectDAL,
     pkiSyncDAL,
     pkiSyncQueue,
     certificateProfileDAL
@@ -259,8 +293,8 @@ export const certificateAuthorityServiceFactory = ({
     certificateDAL,
     certificateBodyDAL,
     certificateSecretDAL,
-    kmsService,
-    projectDAL,
+    kmsDataKeyService,
+    kmsKeyService,
     certificateProfileDAL,
     gatewayV2Service,
     gatewayPoolService
@@ -274,8 +308,8 @@ export const certificateAuthorityServiceFactory = ({
     certificateDAL,
     certificateBodyDAL,
     certificateSecretDAL,
-    kmsService,
-    projectDAL,
+    kmsDataKeyService,
+    kmsKeyService,
     certificateProfileDAL,
     gatewayV2Service,
     gatewayPoolService
@@ -289,8 +323,9 @@ export const certificateAuthorityServiceFactory = ({
     certificateDAL,
     certificateBodyDAL,
     certificateSecretDAL,
-    kmsService,
-    projectDAL,
+    kmsDataKeyService,
+    instanceConfigService,
+    kmsKeyService,
     certificateProfileDAL
   });
 
@@ -302,8 +337,12 @@ export const certificateAuthorityServiceFactory = ({
     certificateDAL,
     certificateBodyDAL,
     certificateSecretDAL,
-    kmsService,
-    projectDAL
+    kmsDataKeyService,
+    kmsKeyService,
+    instanceConfigService,
+    oidcIssuerService,
+    gatewayV2Service,
+    gatewayPoolService
   });
   const godaddyFns = GoDaddyCertificateAuthorityFns({
     appConnectionDAL,
@@ -313,8 +352,8 @@ export const certificateAuthorityServiceFactory = ({
     certificateDAL,
     certificateBodyDAL,
     certificateSecretDAL,
-    kmsService,
-    projectDAL
+    kmsDataKeyService,
+    kmsKeyService
   });
   const awsAcmPublicCaFns = AwsAcmPublicCaCertificateAuthorityFns({
     appConnectionDAL,
@@ -324,30 +363,29 @@ export const certificateAuthorityServiceFactory = ({
     certificateDAL,
     certificateBodyDAL,
     certificateSecretDAL,
-    kmsService,
-    projectDAL,
+    kmsDataKeyService,
+    instanceConfigService,
+    kmsKeyService,
     certificateProfileDAL
   });
 
   const createCertificateAuthority = async (
-    { type, projectId, name, configuration, status }: TCreateCertificateAuthorityDTO,
-    actor: OrgServiceActor
+    { type, projectId, name, configuration, status, hasDeleteProtection }: TCreateCertificateAuthorityDTO,
+    actor: TActorContext
   ) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
+    const permission = await projectPermissionService.getProjectPermission({
+      actor,
       projectId,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateAuthorityActions.Create,
-      subject(ProjectPermissionSub.CertificateAuthorities, { name })
-    );
+    permission.assert({
+      action: ProjectPermissionCertificateAuthorityActions.Create,
+      subject: ProjectPermissionSub.CertificateAuthorities,
+      fields: { name }
+    });
 
-    const plan = await licenseService.getPlan(actor.orgId);
+    const plan = await licenseService.getPlan(actor.org.id);
 
     if (!plan.allows(PlanProduct.CertManager)) {
       throw new BadRequestError({
@@ -387,16 +425,17 @@ export const certificateAuthorityServiceFactory = ({
         ...internalConfig,
         isInternal: true,
         projectId,
-        name
+        name,
+        hasDeleteProtection
       });
 
       if (!ca.internalCa) {
         throw new BadRequestError({
-          message: "Failed to create internal certificate authority"
+          message: `Internal certificate authority '${name}' was saved without its CA configuration. Delete it and create it again.`
         });
       }
 
-      usageMeteringService.emit(actor.orgId, Meter.InternalCas);
+      usageMeteringService.emit(actor.org.id, Meter.InternalCas);
 
       const caSecret = await certificateAuthoritySecretDAL.findOne(
         { caId: ca.id },
@@ -407,6 +446,7 @@ export const certificateAuthorityServiceFactory = ({
         id: ca.id,
         type,
         enableDirectIssuance: ca.enableDirectIssuance,
+        hasDeleteProtection: ca.hasDeleteProtection,
         name: ca.name,
         projectId,
         status,
@@ -420,6 +460,7 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateAcmeCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
@@ -430,6 +471,7 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateAzureAdCsCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
@@ -440,6 +482,7 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateADCSCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
@@ -450,6 +493,7 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateAwsPcaCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
@@ -460,6 +504,7 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateDigiCertCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
@@ -469,6 +514,7 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateGoDaddyCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
@@ -478,6 +524,7 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateAwsAcmPublicCaCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
@@ -487,40 +534,38 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateVenafiTppCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
 
-    throw new BadRequestError({ message: "Invalid certificate authority type" });
+    throw unsupportedCaTypeError(type);
   };
 
-  const findCertificateAuthorityById = async ({ id, type }: { id: string; type: CaType }, actor: OrgServiceActor) => {
+  const findCertificateAuthorityById = async ({ id, type }: { id: string; type: CaType }, actor: TActorContext) => {
     const certificateAuthority = await certificateAuthorityDAL.findByIdWithAssociatedCa(id);
-
-    if (!certificateAuthority)
-      throw new NotFoundError({
-        message: `Could not find certificate authority with id "${id}"`
-      });
-
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
+    await assertPkiResourceInActorOrg({
+      projectDAL,
       projectId: certificateAuthority.projectId,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      actorOrgId: actor.org.id,
+      notFoundError: () => caNotFoundError(id)
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateAuthorityActions.Read,
-      subject(ProjectPermissionSub.CertificateAuthorities, { name: certificateAuthority.name })
-    );
+    const permission = await projectPermissionService.getProjectPermission({
+      actor,
+      projectId: certificateAuthority.projectId,
+      type: ProjectType.CertificateManager
+    });
+
+    permission.assert({
+      action: ProjectPermissionCertificateAuthorityActions.Read,
+      subject: ProjectPermissionSub.CertificateAuthorities,
+      fields: { name: certificateAuthority.name }
+    });
 
     if (type === CaType.INTERNAL) {
       if (!certificateAuthority.internalCa?.id) {
-        throw new NotFoundError({
-          message: `Internal certificate authority with id "${id}" not found`
-        });
+        throw caTypeMismatchError(id, CaType.INTERNAL);
       }
 
       const caSecret = await certificateAuthoritySecretDAL.findOne({ caId: id });
@@ -529,6 +574,7 @@ export const certificateAuthorityServiceFactory = ({
         id: certificateAuthority.id,
         type,
         enableDirectIssuance: certificateAuthority.enableDirectIssuance,
+        hasDeleteProtection: certificateAuthority.hasDeleteProtection,
         subject: ProjectPermissionSub.CertificateAuthorities,
         name: certificateAuthority.name,
         projectId: certificateAuthority.projectId,
@@ -538,9 +584,7 @@ export const certificateAuthorityServiceFactory = ({
     }
 
     if (certificateAuthority.externalCa?.type !== type) {
-      throw new NotFoundError({
-        message: `Could not find external certificate authority with id ${id} and type "${type}"`
-      });
+      throw caTypeMismatchError(id, type);
     }
 
     if (type === CaType.ACME) {
@@ -575,12 +619,12 @@ export const certificateAuthorityServiceFactory = ({
       return castDbEntryToVenafiTppCertificateAuthority(certificateAuthority);
     }
 
-    throw new BadRequestError({ message: "Invalid certificate authority type" });
+    throw unsupportedCaTypeError(type);
   };
 
   const findCertificateAuthorityByNameAndProjectId = async (
     { caName, type, projectId }: { caName: string; type: CaType; projectId: string },
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
     const certificateAuthority = await certificateAuthorityDAL.findByNameAndProjectIdWithAssociatedCa(
       caName,
@@ -592,19 +636,17 @@ export const certificateAuthorityServiceFactory = ({
         message: `Could not find certificate authority with name "${caName}" in project "${projectId}"`
       });
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
+    const permission = await projectPermissionService.getProjectPermission({
+      actor,
       projectId: certificateAuthority.projectId,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateAuthorityActions.Read,
-      subject(ProjectPermissionSub.CertificateAuthorities, { name: caName })
-    );
+    permission.assert({
+      action: ProjectPermissionCertificateAuthorityActions.Read,
+      subject: ProjectPermissionSub.CertificateAuthorities,
+      fields: { name: caName }
+    });
 
     if (type === CaType.INTERNAL) {
       if (!certificateAuthority.internalCa?.id) {
@@ -617,6 +659,7 @@ export const certificateAuthorityServiceFactory = ({
         id: certificateAuthority.id,
         type,
         enableDirectIssuance: certificateAuthority.enableDirectIssuance,
+        hasDeleteProtection: certificateAuthority.hasDeleteProtection,
         name: certificateAuthority.name,
         projectId: certificateAuthority.projectId,
         configuration: certificateAuthority.internalCa,
@@ -665,20 +708,17 @@ export const certificateAuthorityServiceFactory = ({
     throw new BadRequestError({ message: "Invalid certificate authority type" });
   };
 
-  const getCertificateAuthorityQuota = async ({ projectId }: { projectId: string }, actor: OrgServiceActor) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
+  const getCertificateAuthorityQuota = async ({ projectId }: { projectId: string }, actor: TActorContext) => {
+    const permission = await projectPermissionService.getProjectPermission({
+      actor,
       projectId,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateAuthorityActions.Read,
-      ProjectPermissionSub.CertificateAuthorities
-    );
+    permission.assert({
+      action: ProjectPermissionCertificateAuthorityActions.Read,
+      subject: ProjectPermissionSub.CertificateAuthorities
+    });
 
     const project = await projectDAL.findById(projectId);
     if (!project) throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
@@ -701,24 +741,21 @@ export const certificateAuthorityServiceFactory = ({
 
   const listCertificateAuthoritiesByProjectId = async (
     { projectId, type }: { projectId: string; type: CaType },
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
+    const permission = await projectPermissionService.getProjectPermission({
+      actor,
       projectId,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateAuthorityActions.Read,
-      ProjectPermissionSub.CertificateAuthorities
-    );
+    permission.assert({
+      action: ProjectPermissionCertificateAuthorityActions.Read,
+      subject: ProjectPermissionSub.CertificateAuthorities
+    });
 
     const permissionFilters = getProcessedPermissionRules(
-      permission,
+      permission.toAbility(),
       ProjectPermissionCertificateAuthorityActions.Read,
       ProjectPermissionSub.CertificateAuthorities
     );
@@ -739,6 +776,7 @@ export const certificateAuthorityServiceFactory = ({
           id: ca.id,
           type,
           enableDirectIssuance: ca.enableDirectIssuance,
+          hasDeleteProtection: ca.hasDeleteProtection,
           name: ca.name,
           projectId: ca.projectId,
           configuration: ca.internalCa,
@@ -778,39 +816,36 @@ export const certificateAuthorityServiceFactory = ({
       return venafiTppFns.listCertificateAuthorities({ projectId, permissionFilters });
     }
 
-    throw new BadRequestError({ message: "Invalid certificate authority type" });
+    throw unsupportedCaTypeError(type);
   };
 
   const updateCertificateAuthority = async (
-    { id, type, configuration, status, name }: TUpdateCertificateAuthorityDTO,
-    actor: OrgServiceActor
+    { id, type, configuration, status, name, hasDeleteProtection }: TUpdateCertificateAuthorityDTO,
+    actor: TActorContext
   ) => {
     const certificateAuthority = await certificateAuthorityDAL.findByIdWithAssociatedCa(id);
-
-    if (!certificateAuthority)
-      throw new NotFoundError({
-        message: `Could not find certificate authority with id "${id}"`
-      });
-
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
+    await assertPkiResourceInActorOrg({
+      projectDAL,
       projectId: certificateAuthority.projectId,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      actorOrgId: actor.org.id,
+      notFoundError: () => caNotFoundError(id)
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateAuthorityActions.Edit,
-      subject(ProjectPermissionSub.CertificateAuthorities, { name: certificateAuthority.name })
-    );
+    const permission = await projectPermissionService.getProjectPermission({
+      actor,
+      projectId: certificateAuthority.projectId,
+      type: ProjectType.CertificateManager
+    });
+
+    permission.assert({
+      action: ProjectPermissionCertificateAuthorityActions.Edit,
+      subject: ProjectPermissionSub.CertificateAuthorities,
+      fields: { name: certificateAuthority.name }
+    });
 
     if (type === CaType.INTERNAL) {
       if (!certificateAuthority.internalCa?.id) {
-        throw new NotFoundError({
-          message: `Internal certificate authority with id "${id}" not found`
-        });
+        throw caTypeMismatchError(id, CaType.INTERNAL);
       }
 
       const internalConfig = configuration as
@@ -827,6 +862,7 @@ export const certificateAuthorityServiceFactory = ({
         caId: certificateAuthority.id,
         status,
         name,
+        hasDeleteProtection,
         crlDistributionPointUrls: internalConfig?.crlDistributionPointUrls,
         disableManagedCrlDistributionPointUrl: internalConfig?.disableManagedCrlDistributionPointUrl,
         isOcspEnabled: internalConfig?.isOcspEnabled,
@@ -835,7 +871,8 @@ export const certificateAuthorityServiceFactory = ({
 
       if (!updatedCa.internalCa) {
         throw new BadRequestError({
-          message: "Failed to update internal certificate authority"
+          message:
+            "This internal certificate authority has no CA configuration, so it cannot be updated. Delete it and create it again."
         });
       }
 
@@ -844,6 +881,7 @@ export const certificateAuthorityServiceFactory = ({
           id: updatedCa.id,
           type,
           enableDirectIssuance: updatedCa.enableDirectIssuance,
+          hasDeleteProtection: updatedCa.hasDeleteProtection,
           name: updatedCa.name,
           projectId: updatedCa.projectId,
           configuration: updatedCa.internalCa,
@@ -853,13 +891,18 @@ export const certificateAuthorityServiceFactory = ({
       };
     }
 
+    if (certificateAuthority.externalCa?.type !== type) {
+      throw caTypeMismatchError(id, type);
+    }
+
     if (type === CaType.ACME) {
       return acmeFns.updateCertificateAuthority({
         id: certificateAuthority.id,
         configuration: configuration as TUpdateAcmeCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
@@ -869,7 +912,8 @@ export const certificateAuthorityServiceFactory = ({
         configuration: configuration as TUpdateAzureAdCsCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
@@ -879,7 +923,8 @@ export const certificateAuthorityServiceFactory = ({
         configuration: configuration as TUpdateADCSCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
@@ -889,7 +934,8 @@ export const certificateAuthorityServiceFactory = ({
         configuration: configuration as TUpdateAwsPcaCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
@@ -899,7 +945,8 @@ export const certificateAuthorityServiceFactory = ({
         configuration: configuration as TUpdateDigiCertCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
@@ -909,7 +956,8 @@ export const certificateAuthorityServiceFactory = ({
         configuration: configuration as TUpdateGoDaddyCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
@@ -919,7 +967,8 @@ export const certificateAuthorityServiceFactory = ({
         configuration: configuration as TUpdateAwsAcmPublicCaCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
@@ -929,34 +978,37 @@ export const certificateAuthorityServiceFactory = ({
         configuration: configuration as TUpdateVenafiTppCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
-    throw new BadRequestError({ message: "Invalid certificate authority type" });
+    throw unsupportedCaTypeError(type);
   };
 
-  const deleteCertificateAuthority = async ({ id, type }: { id: string; type: CaType }, actor: OrgServiceActor) => {
-    const certificateAuthority = await certificateAuthorityDAL.findByIdWithAssociatedCa(id);
-
-    if (!certificateAuthority)
-      throw new NotFoundError({
-        message: `Could not find certificate authority with id "${id}"`
-      });
-
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
+  const deleteCertificateAuthority = async ({ id, type }: { id: string; type: CaType }, actor: TActorContext) => {
+    const certificateAuthority = await certificateAuthorityDAL.findByIdWithAssociatedCa(
+      id,
+      certificateAuthorityDAL.primaryNode()
+    );
+    await assertPkiResourceInActorOrg({
+      projectDAL,
       projectId: certificateAuthority.projectId,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      actorOrgId: actor.org.id,
+      notFoundError: () => caNotFoundError(id)
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateAuthorityActions.Delete,
-      subject(ProjectPermissionSub.CertificateAuthorities, { name: certificateAuthority.name })
-    );
+    const permission = await projectPermissionService.getProjectPermission({
+      actor,
+      projectId: certificateAuthority.projectId,
+      type: ProjectType.CertificateManager
+    });
+
+    permission.assert({
+      action: ProjectPermissionCertificateAuthorityActions.Delete,
+      subject: ProjectPermissionSub.CertificateAuthorities,
+      fields: { name: certificateAuthority.name }
+    });
 
     if (!certificateAuthority.internalCa?.id && type === CaType.INTERNAL) {
       throw new BadRequestError({
@@ -970,21 +1022,24 @@ export const certificateAuthorityServiceFactory = ({
       });
     }
 
+    assertCaNotDeleteProtected(certificateAuthority);
     await assertNoCertificateProfilesUsingCa(certificateProfileDAL, certificateAuthority.id, certificateAuthority.name);
 
     const keyDetails = await deleteCaAndReleaseExternalKey({
       caId: certificateAuthority.id,
+      caName: certificateAuthority.name,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       caKeySourceService
     });
 
     if (type === CaType.INTERNAL) {
-      usageMeteringService.emit(actor.orgId, Meter.InternalCas);
+      usageMeteringService.emit(actor.org.id, Meter.InternalCas);
       return {
         id: certificateAuthority.id,
         type,
         enableDirectIssuance: certificateAuthority.enableDirectIssuance,
+        hasDeleteProtection: certificateAuthority.hasDeleteProtection,
         name: certificateAuthority.name,
         projectId: certificateAuthority.projectId,
         configuration: { ...certificateAuthority.internalCa, ...keyDetails },
@@ -1024,12 +1079,12 @@ export const certificateAuthorityServiceFactory = ({
       return castDbEntryToVenafiTppCertificateAuthority(certificateAuthority);
     }
 
-    throw new BadRequestError({ message: "Invalid certificate authority type" });
+    throw unsupportedCaTypeError(type);
   };
 
   const deprecatedUpdateCertificateAuthority = async (
     { caName, type, configuration, status, name, projectId }: TDeprecatedUpdateCertificateAuthorityDTO,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
     const certificateAuthority = await certificateAuthorityDAL.findByNameAndProjectIdWithAssociatedCa(
       caName,
@@ -1041,19 +1096,17 @@ export const certificateAuthorityServiceFactory = ({
         message: `Could not find certificate authority with name "${caName}" in project "${projectId}"`
       });
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
+    const permission = await projectPermissionService.getProjectPermission({
+      actor,
       projectId: certificateAuthority.projectId,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateAuthorityActions.Edit,
-      subject(ProjectPermissionSub.CertificateAuthorities, { name: certificateAuthority.name })
-    );
+    permission.assert({
+      action: ProjectPermissionCertificateAuthorityActions.Edit,
+      subject: ProjectPermissionSub.CertificateAuthorities,
+      fields: { name: certificateAuthority.name }
+    });
 
     if (type === CaType.INTERNAL) {
       if (!certificateAuthority.internalCa?.id) {
@@ -1079,6 +1132,7 @@ export const certificateAuthorityServiceFactory = ({
         id: updatedCa.id,
         type,
         enableDirectIssuance: updatedCa.enableDirectIssuance,
+        hasDeleteProtection: updatedCa.hasDeleteProtection,
         name: updatedCa.name,
         projectId: updatedCa.projectId,
         configuration: updatedCa.internalCa,
@@ -1171,11 +1225,12 @@ export const certificateAuthorityServiceFactory = ({
 
   const deprecatedDeleteCertificateAuthority = async (
     { caName, type, projectId }: { caName: string; type: CaType; projectId: string },
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
     const certificateAuthority = await certificateAuthorityDAL.findByNameAndProjectIdWithAssociatedCa(
       caName,
-      projectId
+      projectId,
+      certificateAuthorityDAL.primaryNode()
     );
 
     if (!certificateAuthority)
@@ -1183,19 +1238,17 @@ export const certificateAuthorityServiceFactory = ({
         message: `Could not find certificate authority with name "${caName}" in project "${projectId}"`
       });
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
+    const permission = await projectPermissionService.getProjectPermission({
+      actor,
       projectId: certificateAuthority.projectId,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateAuthorityActions.Delete,
-      subject(ProjectPermissionSub.CertificateAuthorities, { name: certificateAuthority.name })
-    );
+    permission.assert({
+      action: ProjectPermissionCertificateAuthorityActions.Delete,
+      subject: ProjectPermissionSub.CertificateAuthorities,
+      fields: { name: certificateAuthority.name }
+    });
 
     if (!certificateAuthority.internalCa?.id && type === CaType.INTERNAL) {
       throw new BadRequestError({
@@ -1209,21 +1262,24 @@ export const certificateAuthorityServiceFactory = ({
       });
     }
 
+    assertCaNotDeleteProtected(certificateAuthority);
     await assertNoCertificateProfilesUsingCa(certificateProfileDAL, certificateAuthority.id, certificateAuthority.name);
 
     const keyDetails = await deleteCaAndReleaseExternalKey({
       caId: certificateAuthority.id,
+      caName: certificateAuthority.name,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       caKeySourceService
     });
 
     if (type === CaType.INTERNAL) {
-      usageMeteringService.emit(actor.orgId, Meter.InternalCas);
+      usageMeteringService.emit(actor.org.id, Meter.InternalCas);
       return {
         id: certificateAuthority.id,
         type,
         enableDirectIssuance: certificateAuthority.enableDirectIssuance,
+        hasDeleteProtection: certificateAuthority.hasDeleteProtection,
         name: certificateAuthority.name,
         projectId: certificateAuthority.projectId,
         configuration: { ...certificateAuthority.internalCa, ...keyDetails },
@@ -1269,40 +1325,28 @@ export const certificateAuthorityServiceFactory = ({
   const getAzureAdcsTemplates = async ({
     caId,
     projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
+    actor
   }: {
     caId: string;
     projectId: string;
-    actor: OrgServiceActor["type"];
-    actorId: string;
-    actorAuthMethod: OrgServiceActor["authMethod"];
-    actorOrgId?: string;
+    actor: TActorContext;
   }) => {
     const certificateAuthority = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    if (certificateAuthority.projectId !== projectId) throw caNotFoundError(caId);
 
-    if (!certificateAuthority)
-      throw new NotFoundError({
-        message: `Could not find certificate authority with id "${caId}"`
-      });
-
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateAuthorityActions.Read,
-      subject(ProjectPermissionSub.CertificateAuthorities, {
+    permission.assert({
+      action: ProjectPermissionCertificateAuthorityActions.Read,
+      subject: ProjectPermissionSub.CertificateAuthorities,
+      fields: {
         name: certificateAuthority.name
-      })
-    );
+      }
+    });
 
     return azureAdCsFns.getTemplates({
       caId,
@@ -1313,40 +1357,28 @@ export const certificateAuthorityServiceFactory = ({
   const getADCSTemplates = async ({
     caId,
     projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
+    actor
   }: {
     caId: string;
     projectId: string;
-    actor: OrgServiceActor["type"];
-    actorId: string;
-    actorAuthMethod: OrgServiceActor["authMethod"];
-    actorOrgId?: string;
+    actor: TActorContext;
   }) => {
     const certificateAuthority = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    if (certificateAuthority.projectId !== projectId) throw caNotFoundError(caId);
 
-    if (!certificateAuthority)
-      throw new NotFoundError({
-        message: `Could not find certificate authority with id "${caId}"`
-      });
-
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateAuthorityActions.Read,
-      subject(ProjectPermissionSub.CertificateAuthorities, {
+    permission.assert({
+      action: ProjectPermissionCertificateAuthorityActions.Read,
+      subject: ProjectPermissionSub.CertificateAuthorities,
+      fields: {
         name: certificateAuthority.name
-      })
-    );
+      }
+    });
 
     return adcsFns.getCertificateTemplates({
       caId,
@@ -1357,16 +1389,10 @@ export const certificateAuthorityServiceFactory = ({
   const getCaById = async ({
     caId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     isInternal
   }: {
     caId: string;
-    actor: OrgServiceActor["type"];
-    actorId: string;
-    actorAuthMethod: OrgServiceActor["authMethod"];
-    actorOrgId?: string;
+    actor: TActorContext;
     isInternal?: boolean;
   }) => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
@@ -1375,21 +1401,19 @@ export const certificateAuthorityServiceFactory = ({
     }
 
     if (!isInternal) {
-      const { permission } = await permissionService.getProjectPermission({
+      const permission = await projectPermissionService.getProjectPermission({
         actor,
-        actorId,
         projectId: ca.projectId,
-        actorAuthMethod,
-        actorOrgId,
-        actionProjectType: ActionProjectType.CertificateManager
+        type: ProjectType.CertificateManager
       });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionCertificateAuthorityActions.Read,
-        subject(ProjectPermissionSub.CertificateAuthorities, {
+      permission.assert({
+        action: ProjectPermissionCertificateAuthorityActions.Read,
+        subject: ProjectPermissionSub.CertificateAuthorities,
+        fields: {
           name: ca.name
-        })
-      );
+        }
+      });
     }
 
     return ca;
@@ -1405,9 +1429,6 @@ export const certificateAuthorityServiceFactory = ({
     reason: CrlReason;
   }) => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
-    if (!ca) {
-      throw new NotFoundError({ message: `Could not find certificate authority with id "${caId}"` });
-    }
 
     const caType = (ca.externalCa?.type as CaType) ?? CaType.INTERNAL;
 
@@ -1443,39 +1464,34 @@ export const certificateAuthorityServiceFactory = ({
 
   const triggerCertificateRequestValidation = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     certificateRequestId
-  }: Omit<TProjectPermission, "projectId"> & { certificateRequestId: string }) => {
+  }: TActorInput & { certificateRequestId: string }) => {
     const certificateRequest = await certificateRequestDAL.findById(certificateRequestId);
     if (!certificateRequest) {
       throw new NotFoundError({ message: "Certificate request not found" });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId: certificateRequest.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
     const requestMetadata = (await resourceMetadataDAL.find({ certificateRequestId: certificateRequest.id })).map(
       ({ key, value }) => ({ key, value: value || "" })
     );
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateActions.Edit,
-      subject(ProjectPermissionSub.Certificates, {
+    permission.assert({
+      action: ProjectPermissionCertificateActions.Edit,
+      subject: ProjectPermissionSub.Certificates,
+      fields: {
         commonName: certificateRequest.commonName ?? undefined,
         altNames: Array.isArray(certificateRequest.altNames)
           ? (certificateRequest.altNames as { type: string; value: string }[]).map((san) => san.value)
           : undefined,
         metadata: requestMetadata
-      })
-    );
+      }
+    });
 
     if (certificateRequest.status !== CertificateRequestStatus.PENDING_VALIDATION) {
       throw new BadRequestError({
@@ -1501,19 +1517,46 @@ export const certificateAuthorityServiceFactory = ({
         errorMessage,
         operation,
         originalCertificateId,
-        error
+        error,
+        failureStage
       }: TUpdateCertificateRequestStatusDTO) => {
         const updated = await certificateRequestDAL.transitionFromPending(id, status, errorMessage);
         if (updated && status === CertificateRequestStatus.FAILED) {
           await recordCertificateRequestFailure(
-            { auditLogService, certificateAuthorityDAL, certificateProfileDAL, pkiApplicationDAL },
-            { certificateRequest: updated, operation, originalCertificateId, error }
+            {
+              auditLogService,
+              certificateAuthorityDAL,
+              certificateProfileDAL,
+              pkiApplicationDAL,
+              approvalRequestDAL,
+              approvalPolicyDAL,
+              approvalPolicyService
+            },
+            {
+              certificateRequest: updated,
+              operation,
+              originalCertificateId,
+              error,
+              failureStage,
+              notifyApprovers: true
+            }
           );
         }
         return updated;
       },
-      attachCertificateToRequest: async ({ certificateRequestId: id, certificateId }: TAttachCertificateToRequestDTO) =>
-        certificateRequestDAL.attachCertificate(id, certificateId)
+      attachCertificateToRequest: ({ certificateRequestId: id, certificateId }: TAttachCertificateToRequestDTO) =>
+        attachIssuedCertificate(
+          {
+            auditLogService,
+            approvalRequestDAL,
+            approvalPolicyDAL,
+            certificateDAL,
+            certificateProfileDAL,
+            pkiApplicationDAL,
+            certificateRequestDAL
+          },
+          { certificateRequestId: id, certificateId }
+        )
     };
 
     const result =
@@ -1522,7 +1565,7 @@ export const certificateAuthorityServiceFactory = ({
             {
               certificateAuthorityDAL,
               appConnectionDAL,
-              kmsService,
+              kmsDataKeyService,
               certificateRequestDAL,
               certificateRequestService,
               resourceMetadataDAL,
@@ -1538,7 +1581,7 @@ export const certificateAuthorityServiceFactory = ({
             {
               certificateAuthorityDAL,
               appConnectionDAL,
-              kmsService,
+              kmsDataKeyService,
               certificateRequestDAL,
               certificateRequestService,
               resourceMetadataDAL,

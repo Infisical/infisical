@@ -20,7 +20,12 @@ import {
   Skeleton
 } from "@app/components/v3";
 import { useOrganization } from "@app/context";
-import { CertRequestRequestData, TApprovalRequest } from "@app/hooks/api/approvalRequests";
+import {
+  CertRequestRequestData,
+  getRenewedCertificateName,
+  isCertRenewalRequest,
+  TApprovalRequest
+} from "@app/hooks/api/approvalRequests";
 import { useGetCertificateProfileById } from "@app/hooks/api/certificateProfiles";
 import {
   certKeyAlgorithmToNameMap,
@@ -30,6 +35,10 @@ import {
 import { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import { useGetCertificateRequest } from "@app/hooks/api/certificates/queries";
 import { CustomExtensionList } from "@app/pages/cert-manager/components/CustomExtensionList";
+import {
+  CertSubjectAlternativeNameType,
+  formatSANType
+} from "@app/pages/cert-manager/PoliciesPage/components/CertificatePoliciesTab/shared/certificate-constants";
 
 type Props = {
   request: TApprovalRequest;
@@ -85,11 +94,8 @@ export const CertificateDetailsSection = ({ request }: Props) => {
   const hasExtendedKeyUsages =
     certRequest?.extendedKeyUsages && certRequest.extendedKeyUsages.length > 0;
 
-  const filteredAltNames =
-    certRequest?.altNames?.filter(
-      (san: { type: string; value: string }) => san.value !== certRequest?.commonName
-    ) || [];
-  const hasAltNames = filteredAltNames.length > 0;
+  const altNames = certRequest?.altNames ?? [];
+  const hasAltNames = altNames.length > 0;
 
   // Use certificate request details for subject info and basic constraints (fallback to approval request data)
   const organization = certRequestDetails?.organization || certRequest?.organization;
@@ -109,7 +115,11 @@ export const CertificateDetailsSection = ({ request }: Props) => {
       <Card>
         <CardHeader>
           <CardTitle role="heading" aria-level={2}>
-            Request for {certRequest?.altNames?.[0]?.value || certRequest?.commonName || "-"}
+            {isCertRenewalRequest(requestData) ? "Renewal Request" : "Request"} for{" "}
+            {getRenewedCertificateName(requestData) ||
+              certRequest?.altNames?.[0]?.value ||
+              certRequest?.commonName ||
+              "-"}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -261,11 +271,14 @@ export const CertificateDetailsSection = ({ request }: Props) => {
             <div className="mt-4 border-t border-border-control pt-4">
               <p className="mb-3 text-xs text-muted">Subject Alternative Names (SANs)</p>
               <div className="flex flex-wrap gap-2">
-                {filteredAltNames.map((san: { type: string; value: string }) => (
+                {altNames.map((san: { type: string; value: string }) => (
                   <span
                     key={`${san.type}-${san.value}`}
                     className="rounded bg-surface-hover px-2.5 py-1 text-sm text-foreground-secondary"
                   >
+                    <span className="text-muted">
+                      {formatSANType(san.type as CertSubjectAlternativeNameType)}:
+                    </span>{" "}
                     {san.value}
                   </span>
                 ))}

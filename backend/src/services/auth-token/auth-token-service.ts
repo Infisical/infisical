@@ -1,15 +1,27 @@
-import { Knex } from "knex";
+import knex, { Knex } from "knex";
 
 import { OrgMembershipStatus, TAuthTokens, TAuthTokenSessions, TUsers } from "@app/db/schemas";
+import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType, AuthTokenType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { BadRequestError, ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
+import { DatabaseErrorCode } from "@app/lib/error-codes";
+import {
+  BadRequestError,
+  DatabaseError,
+  ForbiddenRequestError,
+  GatewayTimeoutError,
+  NotFoundError,
+  UnauthorizedError
+} from "@app/lib/errors";
+import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { chunkArray } from "@app/lib/fn/array";
+import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 
-import { ActorType, AuthModeJwtTokenPayload, AuthModeRefreshJwtTokenPayload, AuthTokenType } from "../auth/auth-type";
+import { AuthModeJwtTokenPayload, AuthModeRefreshJwtTokenPayload } from "../auth/auth-type";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TOrgDALFactory } from "../org/org-dal";
 import { TUserDALFactory } from "../user/user-dal";
@@ -26,11 +38,12 @@ import {
 type TAuthTokenServiceFactoryDep = {
   tokenDAL: TTokenDALFactory;
   userDAL: Pick<TUserDALFactory, "findById" | "transaction">;
-  orgDAL: Pick<TOrgDALFactory, "findOne" | "findById" | "findEffectiveOrgMembership">;
+  orgDAL: Pick<TOrgDALFactory, "findOne" | "findEffectiveOrgMembership">;
+  actorContextService: Pick<TActorContextService, "findActorOrg">;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "findOne">;
   keyStore: Pick<
     TKeyStoreFactory,
-    "setItemWithExpiry" | "setItemWithExpiryNX" | "getItem" | "deleteItem" | "acquireLock" | "ttl"
+    "setItemWithExpiry" | "setItemWithExpiryNX" | "getItem" | "getItemPrimary" | "deleteItem" | "acquireLock" | "ttl"
   >;
 };
 
@@ -39,6 +52,8 @@ export type TAuthTokenServiceFactory = ReturnType<typeof tokenServiceFactory>;
 // Per-chunk size for createTokensForUsers. Each insert row binds ~5 values, so a chunk
 // of this size stays well under Postgres's ~65k bind-parameter limit for a single statement.
 const CREATE_TOKENS_CHUNK_SIZE = 1000;
+
+const SESSION_LAST_USED_RESOLUTION_MS = 5 * 60 * 1000;
 
 const generateSixDigitToken = (): string => String(crypto.randomInt(10 ** 5, 10 ** 6 - 1));
 
@@ -113,7 +128,13 @@ export const getTokenConfig = (tokenType: TokenType) => {
 const isUserLocked = (user: Pick<TUsers, "isLocked" | "temporaryLockDateEnd">) =>
   Boolean(user.isLocked || (user.temporaryLockDateEnd && new Date() < user.temporaryLockDateEnd));
 
-export const tokenServiceFactory = ({ tokenDAL, userDAL, orgDAL, keyStore }: TAuthTokenServiceFactoryDep) => {
+export const tokenServiceFactory = ({
+  tokenDAL,
+  userDAL,
+  orgDAL,
+  actorContextService,
+  keyStore
+}: TAuthTokenServiceFactoryDep) => {
   const createTokenForUser = async ({ type, userId, orgId, aliasId, payload }: TCreateTokenForUserDTO) => {
     const { token, ...tkCfg } = getTokenConfig(type);
     const appCfg = getConfig();
@@ -235,19 +256,29 @@ export const tokenServiceFactory = ({ tokenDAL, userDAL, orgDAL, keyStore }: TAu
 
   const getUserTokenSession = async (
     { userId, ip, userAgent }: TIssueAuthTokenDTO,
-    tx?: Knex
+    tx?: Knex,
+    { skipMcpSessions = false }: { skipMcpSessions?: boolean } = {}
   ): Promise<TAuthTokenSessions | undefined> => {
-    let session = await tokenDAL.findOneTokenSession({ userId, ip, userAgent }, tx);
+    let session = await tokenDAL.findOneTokenSession({ userId, ip, userAgent }, tx, { skipMcpSessions });
     if (!session) {
       session = await tokenDAL.insertTokenSession(userId, ip, userAgent, tx);
     }
     return session;
   };
 
+  const createUserTokenSession = async (
+    { userId, ip, userAgent }: TIssueAuthTokenDTO,
+    tx?: Knex
+  ): Promise<TAuthTokenSessions | undefined> => tokenDAL.insertTokenSession(userId, ip, userAgent, tx);
+
   const clearTokenSessionById = async (userId: string, sessionId: string): Promise<TAuthTokenSessions | undefined> =>
     tokenDAL.incrementTokenSessionVersion(userId, sessionId);
 
-  const getUserTokenSessionById = async (id: string, userId: string) => tokenDAL.findOneTokenSession({ id, userId });
+  const getUserTokenSessionById = async (
+    id: string,
+    userId: string,
+    { readFromPrimary = false }: { readFromPrimary?: boolean } = {}
+  ) => tokenDAL.findOneTokenSession({ id, userId }, undefined, { readFromPrimary });
 
   const getTokenSessionByUser = async (userId: string) => tokenDAL.findTokenSessions({ userId });
 
@@ -258,6 +289,20 @@ export const tokenServiceFactory = ({ tokenDAL, userDAL, orgDAL, keyStore }: TAu
 
   const revokeSessionsByUserAgent = async (userAgent: string, tx?: Knex) =>
     tokenDAL.deleteTokenSession({ userAgent }, tx);
+
+  // A session's lastUsed otherwise moves only when its refresh token rotates, which an MCP client does about once an
+  // access token lifetime. `lastUsed` is what request auth already read, so a fresh session costs no query.
+  const markSessionUsed = async (sessionId: string, lastUsed: Date) => {
+    const staleBefore = new Date(Date.now() - SESSION_LAST_USED_RESOLUTION_MS);
+    if (lastUsed >= staleBefore) return;
+    await tokenDAL.updateTokenSessionLastUsed(sessionId, staleBefore);
+  };
+
+  const sessionNoLongerValid = () =>
+    new UnauthorizedError({
+      name: "InvalidToken",
+      message: "Your session is no longer valid, please re-authenticate"
+    });
 
   const validateRefreshToken = async (refreshToken?: string, opts?: { allowOauthClientToken?: boolean }) => {
     const appCfg = getConfig();
@@ -284,7 +329,11 @@ export const tokenServiceFactory = ({ tokenDAL, userDAL, orgDAL, keyStore }: TAu
       });
     }
 
-    const tokenVersion = await getUserTokenSessionById(decodedToken.tokenVersionId, decodedToken.userId);
+    const tokenVersion = await tokenDAL.findOneTokenSession(
+      { id: decodedToken.tokenVersionId, userId: decodedToken.userId },
+      undefined,
+      { readFromPrimary: true }
+    );
 
     if (!tokenVersion) {
       throw new UnauthorizedError({
@@ -294,18 +343,18 @@ export const tokenServiceFactory = ({ tokenDAL, userDAL, orgDAL, keyStore }: TAu
     }
 
     if (decodedToken.refreshVersion !== tokenVersion.refreshVersion) {
-      // Check grace period for multi-tab scenarios
-      const graceKey = KeyStorePrefixes.RefreshTokenGrace(tokenVersion.id);
-      const graceValue = await keyStore.getItem(graceKey);
-
-      if (graceValue && Number(graceValue) === decodedToken.refreshVersion) {
-        // Grace hit: old token used within grace window (e.g. another browser tab)
+      // Every version rotated away within the grace window keeps its own entry, so several tabs (or a slow
+      // request more than one rotation behind) still present an accepted token.
+      const graceValue = await keyStore.getItemPrimary(
+        KeyStorePrefixes.RefreshTokenGrace(tokenVersion.id, decodedToken.refreshVersion)
+      );
+      if (graceValue !== null) {
+        if (Number(graceValue) !== tokenVersion.accessVersion) throw sessionNoLongerValid();
         return { decodedToken, tokenVersion, isGraceHit: true };
       }
 
-      // Reuse detection: old token used outside grace window — potential theft
+      // An old token used outside the grace window is treated as stolen.
       await tokenDAL.deleteTokenSession({ id: tokenVersion.id, userId: decodedToken.userId });
-      await keyStore.deleteItem(graceKey);
 
       throw new UnauthorizedError({
         message: "Refresh token reuse detected. Session has been revoked for security.",
@@ -316,18 +365,64 @@ export const tokenServiceFactory = ({ tokenDAL, userDAL, orgDAL, keyStore }: TAu
     return { decodedToken, tokenVersion, isGraceHit: false };
   };
 
-  const rotateRefreshToken = async (decodedToken: AuthModeRefreshJwtTokenPayload, tokenVersion: TAuthTokenSessions) => {
+  const rotateRefreshToken = async (
+    decodedToken: AuthModeRefreshJwtTokenPayload,
+    tokenVersion: TAuthTokenSessions
+  ): Promise<
+    | { isGraceHit: true }
+    | { isGraceHit: false; newRefreshToken: string; updatedSession: { refreshVersion: number; id: string } }
+  > => {
     const appCfg = getConfig();
     const oldRefreshVersion = tokenVersion.refreshVersion;
 
-    // Store grace entry in Redis so the old token is still accepted briefly
-    const graceKey = KeyStorePrefixes.RefreshTokenGrace(tokenVersion.id);
-    await keyStore.setItemWithExpiry(graceKey, KeyStoreTtls.RefreshTokenGraceInSeconds, String(oldRefreshVersion));
+    const graceKey = KeyStorePrefixes.RefreshTokenGrace(tokenVersion.id, oldRefreshVersion);
+    const writeGraceEntry = (ttlInSeconds: number) =>
+      keyStore.setItemWithExpiry(graceKey, ttlInSeconds, String(tokenVersion.accessVersion));
+    // Brings the window back to the grace period from now. A failure is only logged: the pending entry still
+    // covers the window, for longer, and failing the request after the version moved would leave the client
+    // holding only its old token.
+    const settleGraceEntry = async () => {
+      try {
+        await writeGraceEntry(KeyStoreTtls.RefreshTokenGraceInSeconds);
+      } catch (error) {
+        logger.warn(error, `Failed to shorten the refresh token grace entry [sessionId=${tokenVersion.id}]`);
+      }
+    };
 
-    // Increment refreshVersion in DB
-    const updatedSession = await tokenDAL.incrementRefreshVersion(tokenVersion.id, decodedToken.userId);
-    if (!updatedSession)
-      throw new UnauthorizedError({ message: "Failed to rotate refresh token", name: "RotationFailed" });
+    // Written before the increment, with a TTL that outlives it: a concurrent request holding the old token
+    // that reads the new version must find the entry, or it would revoke the session as reuse.
+    await writeGraceEntry(KeyStoreTtls.RefreshTokenGracePendingInSeconds);
+
+    let updatedSession: Awaited<ReturnType<typeof tokenDAL.incrementRefreshVersion>>;
+    try {
+      updatedSession = await tokenDAL.incrementRefreshVersion(tokenVersion.id, decodedToken.userId, oldRefreshVersion);
+    } catch (error) {
+      if (
+        hasPostgresErrorCode(error, DatabaseErrorCode.LockNotAvailable) ||
+        hasPostgresErrorCode(error, DatabaseErrorCode.QueryCanceled) ||
+        (error instanceof DatabaseError && error.error instanceof knex.KnexTimeoutError)
+      ) {
+        throw new GatewayTimeoutError({ message: "Refreshing your session took too long. Try again.", error });
+      }
+      throw error;
+    }
+    if (!updatedSession) {
+      // This request's pending write may have landed after the winner settled the entry, so it is settled again
+      // before anything here can throw. Harmless if the session was signed out: the accessVersion check still
+      // refuses the entry.
+      await settleGraceEntry();
+      // Either a concurrent request with the same token rotated it first (a grace hit), or the session was
+      // revoked or signed out meanwhile, which also bumps accessVersion.
+      const current = await tokenDAL.findOneTokenSession(
+        { id: tokenVersion.id, userId: decodedToken.userId },
+        undefined,
+        { readFromPrimary: true }
+      );
+      if (!current || current.accessVersion !== tokenVersion.accessVersion) throw sessionNoLongerValid();
+      return { isGraceHit: true };
+    }
+
+    await settleGraceEntry();
 
     // Determine refresh token expiry
     let refreshTokenExpiresIn: string | number = appCfg.JWT_REFRESH_LIFETIME;
@@ -357,14 +452,8 @@ export const tokenServiceFactory = ({ tokenDAL, userDAL, orgDAL, keyStore }: TAu
       { expiresIn: refreshTokenExpiresIn }
     );
 
-    return { newRefreshToken, updatedSession };
+    return { isGraceHit: false, newRefreshToken, updatedSession };
   };
-
-  const sessionNoLongerValid = () =>
-    new UnauthorizedError({
-      name: "InvalidToken",
-      message: "Your session is no longer valid, please re-authenticate"
-    });
 
   const validateUserSessionFreshness = async ({
     userId,
@@ -392,7 +481,7 @@ export const tokenServiceFactory = ({ tokenDAL, userDAL, orgDAL, keyStore }: TAu
       throw new UnauthorizedError({ message: "Account is locked" });
     }
 
-    return { user };
+    return { user, session };
   };
 
   const assertActiveOrgMembership = async (userId: string, orgId: string, { acceptAnyStatus = false } = {}) => {
@@ -423,13 +512,11 @@ export const tokenServiceFactory = ({ tokenDAL, userDAL, orgDAL, keyStore }: TAu
   }) => {
     if (!organizationId) {
       if (subOrganizationId) throw new UnauthorizedError({ message: "Invalid token" });
-      return { orgId: "", orgName: "", rootOrgId: "", parentOrgId: "" };
+      return { orgId: "", orgName: "", rootOrgId: "", parentOrgId: "", org: null };
     }
 
     if (!subOrganizationId) {
-      const organization = await requestMemoize(requestMemoKeys.orgFindById(organizationId), () =>
-        orgDAL.findById(organizationId)
-      );
+      const organization = await actorContextService.findActorOrg(organizationId);
 
       if (!organization) {
         throw new UnauthorizedError({
@@ -442,13 +529,12 @@ export const tokenServiceFactory = ({ tokenDAL, userDAL, orgDAL, keyStore }: TAu
         orgId: organizationId,
         orgName: organization.name,
         rootOrgId: organizationId,
-        parentOrgId: organizationId
+        parentOrgId: organizationId,
+        org: organization
       };
     }
 
-    const subOrganization = await requestMemoize(requestMemoKeys.orgFindById(subOrganizationId), () =>
-      orgDAL.findById(subOrganizationId)
-    );
+    const subOrganization = await actorContextService.findActorOrg(subOrganizationId);
     if (!subOrganization) {
       throw new UnauthorizedError({
         message: `The sub-organization with ID '${subOrganizationId}' no longer exists. Log in again.`
@@ -467,24 +553,34 @@ export const tokenServiceFactory = ({ tokenDAL, userDAL, orgDAL, keyStore }: TAu
       orgId: subOrganization.id,
       orgName: subOrganization.name,
       rootOrgId: organizationId,
-      parentOrgId: subOrganization.parentOrgId as string
+      parentOrgId: subOrganization.parentOrgId,
+      org: subOrganization
     };
   };
 
   const fnValidateJwtIdentity = async (token: AuthModeJwtTokenPayload) => {
-    const { user } = await validateUserSessionFreshness({
+    const { user, session } = await validateUserSessionFreshness({
       userId: token.userId,
       tokenVersionId: token.tokenVersionId,
       accessVersion: token.accessVersion
     });
 
-    const { orgId, orgName, rootOrgId, parentOrgId } = await validateTokenOrgScope({
+    const { orgId, orgName, rootOrgId, parentOrgId, org } = await validateTokenOrgScope({
       userId: user.id,
       organizationId: token.organizationId,
       subOrganizationId: token.subOrganizationId
     });
 
-    return { user, tokenVersionId: token.tokenVersionId, orgId, orgName, rootOrgId, parentOrgId };
+    return {
+      user,
+      tokenVersionId: token.tokenVersionId,
+      sessionLastUsed: session.lastUsed,
+      orgId,
+      orgName,
+      rootOrgId,
+      parentOrgId,
+      org
+    };
   };
 
   const validateRefreshTokenAccess = async (decodedToken: AuthModeRefreshJwtTokenPayload) => {
@@ -584,11 +680,13 @@ export const tokenServiceFactory = ({ tokenDAL, userDAL, orgDAL, keyStore }: TAu
     createTokensForUsers,
     validateTokenForUser,
     getUserTokenSession,
+    createUserTokenSession,
     clearTokenSessionById,
     getTokenSessionByUser,
     revokeAllMySessions,
     revokeMySessionById,
     revokeSessionsByUserAgent,
+    markSessionUsed,
     validateRefreshToken,
     rotateRefreshToken,
     validateUserSessionFreshness,

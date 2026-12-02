@@ -90,6 +90,7 @@ export const approvalPolicyFormSchema = z
     enforcementLevel: z.nativeEnum(EnforcementLevel).default(EnforcementLevel.Hard),
     allowedSelfApprovals: z.boolean().default(true),
     bypassForMachineIdentities: z.boolean().optional().default(false),
+    enforceOnSecretImports: z.boolean().default(false),
     sequenceApprovers: z
       .object({
         user: userApproverSchema.array().default([]),
@@ -108,6 +109,7 @@ export const approvalPolicyFormSchema = z
       .optional(),
     maxTimePeriod: durationSchema,
     requestExpirationTime: durationSchema,
+    requireJustification: z.boolean().default(false),
     isDelegated: z.boolean().default(false),
     delegatedApproval: z
       .object({

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { ApiDocsTags, CERTIFICATES, PROJECTS } from "@app/lib/api-docs";
+import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { isUuidV4 } from "@app/lib/validator";
@@ -14,17 +15,20 @@ import { addNoCacheHeaders } from "@app/server/lib/caching";
 import { openApiHidden } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { ActorType, AuthMode } from "@app/services/auth/auth-type";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { validateCaDateField } from "@app/services/certificate-authority/certificate-authority-validators";
 import {
   CertExtendedKeyUsageType,
+  buildAltNamesSchema,
+  buildCustomExtensionsSchema,
   certificateAttributesSchema,
+  customExtensionRequestSchema,
   CertKeyUsageType,
   CertSubjectAlternativeNameType,
   csrSchema,
   CUSTOM_EXTENSIONS_WITH_CSR_ERROR_MESSAGE,
   resolvedCustomExtensionSchema,
+  subjectAlternativeNameSchema,
   subjectAttributeSchema
 } from "@app/services/certificate-common/certificate-constants";
 import { extractCertificateRequestFromCSR } from "@app/services/certificate-common/certificate-csr-utils";
@@ -44,6 +48,7 @@ import {
   SanitizedCertificateSchema
 } from "@app/services/certificate/certificate-schemas";
 import {
+  CertificateRevocationStatus,
   CertKeyAlgorithm,
   CertSignatureAlgorithm,
   CertStatus,
@@ -54,6 +59,7 @@ import { ResourceMetadataNonEncryptionSchema } from "@app/services/resource-meta
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { booleanSchema } from "../sanitizedSchemas";
+import { RevokeCertResponseSchemas, sendRevocationPendingApproval } from "./certificate-revoke-response";
 
 type CertificateServiceResponse = TCertificateIssuanceResponse | Omit<TCertificateIssuanceResponse, "privateKey">;
 
@@ -62,6 +68,57 @@ type CertificateServiceResponse = TCertificateIssuanceResponse | Omit<TCertifica
 // their format here (wildcards like *.example.com are valid); only bound the length, which
 // subjectAttributeSchema does against the varchar(255) columns they are persisted in.
 const subjectAttributeField = subjectAttributeSchema;
+
+const { shape: attributeShape } = certificateAttributesSchema;
+const describedCertificateAttributesSchema = certificateAttributesSchema.extend({
+  commonName: attributeShape.commonName.describe(CERTIFICATES.ATTRIBUTES.commonName),
+  organization: attributeShape.organization.describe(CERTIFICATES.ATTRIBUTES.organization),
+  organizationalUnit: attributeShape.organizationalUnit.describe(CERTIFICATES.ATTRIBUTES.organizationalUnit),
+  country: attributeShape.country.describe(CERTIFICATES.ATTRIBUTES.country),
+  state: attributeShape.state.describe(CERTIFICATES.ATTRIBUTES.state),
+  locality: attributeShape.locality.describe(CERTIFICATES.ATTRIBUTES.locality),
+  domainComponents: attributeShape.domainComponents.describe(CERTIFICATES.ATTRIBUTES.domainComponents),
+  keyUsages: attributeShape.keyUsages.describe(CERTIFICATES.ATTRIBUTES.keyUsages),
+  extendedKeyUsages: attributeShape.extendedKeyUsages.describe(CERTIFICATES.ATTRIBUTES.extendedKeyUsages),
+  altNames: buildAltNamesSchema(
+    subjectAlternativeNameSchema.extend({
+      type: subjectAlternativeNameSchema.shape.type.describe(CERTIFICATES.ATTRIBUTES.altNameType),
+      value: subjectAlternativeNameSchema.shape.value.describe(CERTIFICATES.ATTRIBUTES.altNameValue)
+    })
+  )
+    .optional()
+    .describe(CERTIFICATES.ATTRIBUTES.altNames),
+  signatureAlgorithm: attributeShape.signatureAlgorithm.describe(CERTIFICATES.ATTRIBUTES.signatureAlgorithm),
+  keyAlgorithm: attributeShape.keyAlgorithm.describe(CERTIFICATES.ATTRIBUTES.keyAlgorithm),
+  ttl: attributeShape.ttl.describe(CERTIFICATES.ATTRIBUTES.ttl),
+  basicConstraints: attributeShape.basicConstraints
+    .unwrap()
+    .extend({
+      isCA: attributeShape.basicConstraints.unwrap().shape.isCA.describe(CERTIFICATES.ATTRIBUTES.isCA),
+      pathLength: attributeShape.basicConstraints.unwrap().shape.pathLength.describe(CERTIFICATES.ATTRIBUTES.pathLength)
+    })
+    .optional()
+    .describe(CERTIFICATES.ATTRIBUTES.basicConstraints),
+  customExtensions: buildCustomExtensionsSchema(
+    customExtensionRequestSchema.extend({
+      oid: customExtensionRequestSchema.shape.oid.describe(CERTIFICATES.ATTRIBUTES.customExtensionOid),
+      value: customExtensionRequestSchema.shape.value.describe(CERTIFICATES.ATTRIBUTES.customExtensionValue),
+      critical: customExtensionRequestSchema.shape.critical.describe(CERTIFICATES.ATTRIBUTES.customExtensionCritical)
+    })
+  )
+    .optional()
+    .describe(CERTIFICATES.ATTRIBUTES.customExtensions)
+});
+
+const describedMetadataSchema = z
+  .array(
+    ResourceMetadataNonEncryptionSchema.element.extend({
+      key: ResourceMetadataNonEncryptionSchema.element.shape.key.describe(CERTIFICATES.CREATE.metadataKey),
+      value: ResourceMetadataNonEncryptionSchema.element.shape.value.describe(CERTIFICATES.CREATE.metadataValue)
+    })
+  )
+  .optional()
+  .describe(CERTIFICATES.CREATE.metadata);
 
 const extractCertificateData = (
   data: CertificateServiceResponse
@@ -154,19 +211,24 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       hide: false,
       operationId: "createCertificate",
       tags: [ApiDocsTags.PkiCertificates],
+      description: CERTIFICATES.CREATE.description,
       body: z
         .object({
-          profileId: z.string().uuid(),
-          applicationId: z.string().uuid().optional(),
-          csr: csrSchema.optional(),
-          attributes: certificateAttributesSchema
+          profileId: z.string().uuid().describe(CERTIFICATES.CREATE.profileId),
+          applicationId: z.string().uuid().optional().describe(CERTIFICATES.CREATE.applicationId),
+          csr: csrSchema.optional().describe(CERTIFICATES.CREATE.csr),
+          attributes: describedCertificateAttributesSchema
             .extend({
-              notBefore: validateCaDateField.optional(),
-              notAfter: validateCaDateField.optional()
+              notBefore: validateCaDateField.optional().describe(CERTIFICATES.ATTRIBUTES.notBefore),
+              notAfter: validateCaDateField.optional().describe(CERTIFICATES.ATTRIBUTES.notAfter)
             })
-            .optional(),
-          removeRootsFromChain: booleanSchema.default(false).optional(),
-          metadata: ResourceMetadataNonEncryptionSchema.optional()
+            .optional()
+            .describe(CERTIFICATES.CREATE.attributes),
+          removeRootsFromChain: booleanSchema
+            .default(false)
+            .optional()
+            .describe(CERTIFICATES.CREATE.removeRootsFromChain),
+          metadata: describedMetadataSchema
         })
         .refine(validateTtlAndDateFields, {
           message:
@@ -202,10 +264,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       }
 
       const profile = await server.services.certificateProfile.getProfileById({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         profileId: requestBody.profileId
       });
 
@@ -213,10 +272,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       if (profile?.caId) {
         const ca = await server.services.certificateAuthority.getCaById({
           caId: profile.caId,
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId,
+          actor: req.actor,
           isInternal: true
         });
         const caType = (ca?.externalCa?.type as CaType) ?? CaType.INTERNAL;
@@ -245,10 +301,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         };
 
         const data = await server.services.certificateV3.orderCertificate({
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId,
+          actor: req.actor,
           auditLogInfo: req.auditLogInfo,
           profileId: requestBody.profileId,
           applicationId: requestBody.applicationId,
@@ -278,9 +331,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         await server.services.telemetry.sendPostHogEvents({
           event: PostHogEventTypes.CertificateRequestCreated,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             projectId: data.projectId,
             applicationId: requestBody.applicationId,
             profileId: requestBody.profileId
@@ -299,10 +352,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         const extractedCsrData = extractCertificateRequestFromCSR(csr);
 
         const data = await server.services.certificateV3.signCertificateFromProfile({
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId,
+          actor: req.actor,
           auditLogInfo: req.auditLogInfo,
           profileId: requestBody.profileId,
           applicationId: requestBody.applicationId,
@@ -337,9 +387,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         await server.services.telemetry.sendPostHogEvents({
           event: PostHogEventTypes.CertificateRequestCreated,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             projectId: data.projectId,
             applicationId: requestBody.applicationId,
             profileId: requestBody.profileId
@@ -391,10 +441,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       const mappedCertificateRequest = mapEnumsForValidation(certificateRequestForService);
 
       const data = await server.services.certificateV3.issueCertificateFromProfile({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         auditLogInfo: req.auditLogInfo,
         profileId: requestBody.profileId,
         applicationId: requestBody.applicationId,
@@ -424,9 +471,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.CertificateRequestCreated,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: data.projectId,
           applicationId: requestBody.applicationId,
           profileId: requestBody.profileId
@@ -458,6 +505,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         200: z.object({
           status: z.nativeEnum(CertificateRequestStatus),
           certificate: z.string().nullable(),
+          certificateChain: z.string().nullable(),
           certificateId: z.string().nullable(),
           privateKey: z.string().nullable(),
           serialNumber: z.string().nullable(),
@@ -480,6 +528,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
             .optional(),
           metadata: z.array(z.object({ key: z.string(), value: z.string() })).optional(),
           customExtensions: z.array(resolvedCustomExtensionSchema).nullable().optional(),
+          applicationId: z.string().nullable().describe(CERTIFICATES.GET_REQUEST.applicationId),
+          applicationName: z.string().nullable().describe(CERTIFICATES.GET_REQUEST.applicationName),
+          profileName: z.string().nullable().describe(CERTIFICATES.GET_REQUEST.profileName),
           createdAt: z.date(),
           updatedAt: z.date()
         })
@@ -488,10 +539,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const { certificateRequest, projectId } = await server.services.certificateRequest.getCertificateFromRequest({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         certificateRequestId: req.params.requestId
       });
 
@@ -536,10 +584,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const result = await server.services.certificateAuthority.triggerCertificateRequestValidation({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         certificateRequestId: req.params.requestId
       });
 
@@ -632,10 +677,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       const projectId = req.internalCertManagerProjectId;
 
       const { certificateRequests, totalCount } = await server.services.certificateRequest.listCertificateRequests({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         projectId,
         offset: req.query.offset,
         limit: req.query.limit,
@@ -756,10 +798,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       const projectId = req.internalCertManagerProjectId;
 
       const { certificateRequests, totalCount } = await server.services.certificateRequest.listCertificateRequests({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         projectId,
         offset: filters.offset,
         limit: filters.limit,
@@ -850,7 +889,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           .min(1)
           .max(100)
           .optional()
-          .describe(PROJECTS.SEARCH_CERTIFICATES.applicationIds),
+          .describe(CERTIFICATES.SEARCH.applicationIds),
         enrollmentTypes: z
           .array(z.nativeEnum(EnrollmentType))
           .min(1)
@@ -924,17 +963,16 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           projectId: req.internalCertManagerProjectId,
           type: ProjectFilterType.ID
         },
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type,
+        actor: req.actor,
         ...filters,
         fromDate: createdAtFrom,
         toDate: createdAtTo,
         metadataFilter: metadata,
         sortBy,
         sortOrder,
-        excludeFriendlyNameFromSearch: true
+        excludeFriendlyNameFromSearch: true,
+        // applicationIds is capped at 100 above, so checking the caller's role in each of them is bounded.
+        authorizeByApplicationRoles: true
       });
     }
   });
@@ -965,10 +1003,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const { certificateRequest, projectId, cancelled, previousStatus, previousPendingMessage } =
         await server.services.certificateRequest.cancelCertificateRequest({
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId,
+          actor: req.actor,
           certificateRequestId: req.params.requestId
         });
 
@@ -1072,10 +1107,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       const mappedCertificateRequest = mapEnumsForValidation(certificateRequestForService);
 
       const data = await server.services.certificateV3.issueCertificateFromProfile({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         auditLogInfo: req.auditLogInfo,
         profileId: req.body.profileId,
         certificateRequest: mappedCertificateRequest,
@@ -1167,10 +1199,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const data = await server.services.certificateV3.signCertificateFromProfile({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         auditLogInfo: req.auditLogInfo,
         profileId: req.body.profileId,
         csr: req.body.csr,
@@ -1288,10 +1317,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       };
 
       const data = await server.services.certificateV3.orderCertificate({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         auditLogInfo: req.auditLogInfo,
         profileId: req.body.profileId,
         certificateOrder: certificateOrderObject,
@@ -1366,10 +1392,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
     handler: async (req) =>
       server.services.certificateV3.getRenewalPreview({
         certificateId: req.params.id,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       })
   });
 
@@ -1396,7 +1419,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
             .optional()
             .describe(CERTIFICATES.RENEW.renewalKeySource),
           csr: csrSchema.optional().describe(CERTIFICATES.RENEW.csr),
-          attributes: certificateAttributesSchema.optional().describe(CERTIFICATES.RENEW.attributes),
+          attributes: describedCertificateAttributesSchema.optional().describe(CERTIFICATES.RENEW.attributes),
           externalConfiguration: z
             .object({
               reissue: booleanSchema.optional().describe(CERTIFICATES.RENEW.reissue)
@@ -1422,10 +1445,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const data = await server.services.certificateV3.renewCertificate({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         auditLogInfo: req.auditLogInfo,
         certificateId: req.params.id,
         removeRootsFromChain: req.body?.removeRootsFromChain,
@@ -1461,9 +1481,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         await server.services.telemetry.sendPostHogEvents({
           event: PostHogEventTypes.CertificateRenewed,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             projectId: data.projectId
           }
         });
@@ -1514,10 +1534,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       if (req.body.enableAutoRenewal === false) {
         const data = await server.services.certificateV3.disableRenewalConfig({
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId,
+          actor: req.actor,
           certificateId: req.params.id
         });
 
@@ -1538,9 +1555,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         await server.services.telemetry.sendPostHogEvents({
           event: PostHogEventTypes.CertificateUpdated,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             projectId: data.projectId,
             updatedField: "renewal-config"
           }
@@ -1553,10 +1570,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
 
       if (req.body.renewBeforeDays !== undefined) {
         const data = await server.services.certificateV3.updateRenewalConfig({
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId,
+          actor: req.actor,
           certificateId: req.params.id,
           renewBeforeDays: req.body.renewBeforeDays
         });
@@ -1579,9 +1593,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         await server.services.telemetry.sendPostHogEvents({
           event: PostHogEventTypes.CertificateUpdated,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             projectId: data.projectId,
             updatedField: "renewal-config"
           }
@@ -1650,6 +1664,8 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
             applicationName: z.string().nullable().optional(),
             hasPrivateKey: z.boolean().describe(CERTIFICATES.GET.hasPrivateKey),
             canRenewFromCsr: z.boolean().describe(CERTIFICATES.GET.canRenewFromCsr),
+            enrollmentType: z.string().nullable().optional().describe(CERTIFICATES.GET.enrollmentType),
+            isRenewedByClient: z.boolean().describe(CERTIFICATES.GET.isRenewedByClient),
             latestRenewalCertificateId: z
               .string()
               .uuid()
@@ -1673,10 +1689,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       const { cert } = await server.services.certificate.getCert({
         id: req.params.id,
         includeDeleted: req.query.includeDeleted,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -1733,10 +1746,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       const result = await server.services.certificateV3.updateCertificate({
         certificateId: req.params.id,
         metadata: req.body.metadata,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       if (req.body.metadata) {
@@ -1758,9 +1768,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         await server.services.telemetry.sendPostHogEvents({
           event: PostHogEventTypes.CertificateUpdated,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             projectId: result.projectId,
             updatedField: "certificate"
           }
@@ -1793,10 +1803,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
     handler: async (req, reply) => {
       const { cert, applicationName, certPrivateKey } = await server.services.certificate.getCertPrivateKey({
         id: req.params.id,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -1817,9 +1824,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.CertificatePrivateKeyDownloaded,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: cert.projectId
         }
       });
@@ -1858,10 +1865,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       const { certificate, certificateChain, serialNumber, cert, privateKey, applicationName } =
         await server.services.certificate.getCertBundle({
           id: req.params.id,
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId
+          actor: req.actor
         });
 
       await server.services.auditLog.createAuditLog({
@@ -1882,10 +1886,10 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.CertificateExported,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
           format: "pem-bundle",
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: cert.projectId
         }
       });
@@ -1938,10 +1942,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const { certificate, certificateChain, privateKey, serialNumber, cert, profileName, caName, applicationName } =
         await server.services.certificate.importCert({
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId,
+          actor: req.actor,
           projectId: req.internalCertManagerProjectId,
           ...req.body
         });
@@ -1969,9 +1970,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.CertificateImported,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: cert.projectId,
           applicationId: req.body.applicationId
         }
@@ -1998,32 +1999,27 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       hide: false,
       operationId: "revokeCertificate",
       tags: [ApiDocsTags.PkiCertificates],
-      description: "Revoke",
+      description: CERTIFICATES.REVOKE.description,
       params: z.object({
         id: z.string().trim().describe(CERTIFICATES.REVOKE.id)
       }),
       body: z.object({
         revocationReason: z.nativeEnum(CrlReason).describe(CERTIFICATES.REVOKE.revocationReason)
       }),
-      response: {
-        200: z.object({
-          message: z.string().trim(),
-          serialNumber: z.string().trim().describe(CERTIFICATES.REVOKE.serialNumberRes),
-          revokedAt: z.date().describe(CERTIFICATES.REVOKE.revokedAt),
-          crlWarning: z.string().optional().describe(CERTIFICATES.REVOKE.crlWarning)
-        })
-      }
+      response: RevokeCertResponseSchemas
     },
-    handler: async (req) => {
+    handler: async (req, reply) => {
       const { id: identifier } = req.params;
-      const { revokedAt, cert, applicationName, ca, crlWarning } = await server.services.certificate.revokeCert({
+      const result = await server.services.certificate.revokeCert({
         ...(isUuidV4(identifier) ? { id: identifier } : { thumbprint: identifier }),
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         ...req.body
       });
+      if (result.status === CertificateRevocationStatus.PendingApproval) {
+        return sendRevocationPendingApproval(server, req, reply, result);
+      }
+
+      const { cert, applicationName, ca } = result;
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
@@ -2036,7 +2032,8 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
             serialNumber: cert.serialNumber,
             applicationId: cert.applicationId,
             applicationName,
-            revocationReason: req.body.revocationReason
+            revocationReason: req.body.revocationReason,
+            crlWarning: result.crlWarning
           }
         }
       });
@@ -2044,9 +2041,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.CertificateRevoked,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: ca.projectId,
           revocationReason: req.body.revocationReason
         }
@@ -2054,11 +2051,10 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
 
       return {
         message: "Successfully revoked certificate",
+        status: result.status,
         serialNumber: cert.serialNumber,
-        applicationId: cert.applicationId,
-        applicationName,
-        revokedAt,
-        crlWarning
+        revokedAt: result.revokedAt,
+        crlWarning: result.crlWarning
       };
     }
   });
@@ -2088,10 +2084,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const { deletedCert, applicationName, statusAtDeletion } = await server.services.certificate.deleteCert({
         id: req.params.id,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         auditLogInfo: req.auditLogInfo
       });
 
@@ -2117,9 +2110,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.CertificateDeleted,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: deletedCert.projectId
         }
       });
@@ -2157,10 +2150,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       const { certificate, application } = await server.services.certificate.assignCertificateToApplication({
         certificateId: req.params.id,
         applicationId: req.body.applicationId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -2209,10 +2199,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       const { certificate, certificateChain, serialNumber, cert, applicationName } =
         await server.services.certificate.getCertBody({
           id: req.params.id,
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId
+          actor: req.actor
         });
 
       await server.services.auditLog.createAuditLog({
@@ -2274,10 +2261,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         id: req.params.id,
         password: req.body.password,
         alias: req.body.alias,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -2298,10 +2282,10 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.CertificateExported,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
           format: "pkcs12",
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: cert.projectId
         }
       });

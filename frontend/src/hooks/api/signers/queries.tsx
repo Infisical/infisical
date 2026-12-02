@@ -8,6 +8,8 @@ import { ResourcePermissionResponse } from "@app/helpers/resourcePermissions";
 import {
   SignerStatus,
   TGetPublicKeyResponse,
+  TGetSigningActivityBySignerDTO,
+  TGetSigningActivityTrendDTO,
   TGetUserSignerPermissionDTO,
   TListEffectiveSignerMembersDTO,
   TListEffectiveSignerMembersResponse,
@@ -21,6 +23,8 @@ import {
   TListSigningOperationsResponse,
   TSigner,
   TSignerPolicy,
+  TSigningActivityBySigner,
+  TSigningActivityPeriod,
   TSigningOperationDetail,
   getOpenCertificateRequest
 } from "./types";
@@ -51,6 +55,10 @@ export const signerKeys = {
     [...signerKeys.list(filters.projectId), filters] as const,
   byId: (signerId: string) => [...signerKeys.all, "detail", signerId] as const,
   publicKey: (signerId: string) => [...signerKeys.all, "publicKey", signerId] as const,
+  activityTrend: (filters: TGetSigningActivityTrendDTO) =>
+    [...signerKeys.all, "activity-trend", filters] as const,
+  activityBySigner: (filters: TGetSigningActivityBySignerDTO) =>
+    [...signerKeys.all, "activity-by-signer", filters] as const,
   operations: (signerId: string) => [...signerKeys.all, "operations", signerId] as const,
   operationsWithOpts: (filters: TListSigningOperationsDTO) =>
     [...signerKeys.operations(filters.signerId), filters] as const,
@@ -80,7 +88,10 @@ export const fetchUserSignerPermissions = async ({ signerId }: TGetUserSignerPer
   return data.data;
 };
 
-export const useListSigners = (dto: TListSignersDTO) => {
+export const useListSigners = (
+  dto: TListSignersDTO,
+  { enabled = true }: { enabled?: boolean } = {}
+) => {
   const getPollInterval = useBackoffPollInterval(SIGNER_LIST_POLL_MS);
   return useQuery({
     queryKey: signerKeys.listWithOpts(dto),
@@ -91,13 +102,15 @@ export const useListSigners = (dto: TListSignersDTO) => {
         limit: String(dto.limit ?? 25)
       });
       if (dto.search) params.set("search", dto.search);
+      if (dto.orderBy) params.set("orderBy", dto.orderBy);
+      if (dto.orderDirection) params.set("orderDirection", dto.orderDirection);
 
       const { data } = await apiRequest.get<TListSignersResponse>(
         `/api/v1/cert-manager/signers?${params.toString()}`
       );
       return data;
     },
-    enabled: Boolean(dto.projectId),
+    enabled: Boolean(dto.projectId) && enabled,
     placeholderData: (previousData) => previousData,
     refetchInterval: (query) =>
       getPollInterval(
@@ -141,6 +154,48 @@ export const useGetSignerPublicKey = (signerId: string) => {
       return data;
     },
     enabled: Boolean(signerId)
+  });
+};
+
+export const useGetSigningActivityTrend = (
+  dto: TGetSigningActivityTrendDTO,
+  { enabled = true }: { enabled?: boolean } = {}
+) => {
+  return useQuery({
+    queryKey: signerKeys.activityTrend(dto),
+    queryFn: async () => {
+      const params = new URLSearchParams({ range: dto.range });
+      if (dto.signerIds?.length) params.set("signerIds", dto.signerIds.join(","));
+
+      const { data } = await apiRequest.get<{ periods: TSigningActivityPeriod[] }>(
+        `/api/v1/cert-manager/signers/activity-trend?${params.toString()}`
+      );
+      return data.periods;
+    },
+    enabled,
+    placeholderData: (previousData) => previousData
+  });
+};
+
+export const useGetSigningActivityBySigner = (
+  dto: TGetSigningActivityBySignerDTO,
+  { enabled = true }: { enabled?: boolean } = {}
+) => {
+  return useQuery({
+    queryKey: signerKeys.activityBySigner(dto),
+    queryFn: async () => {
+      const params = new URLSearchParams({ range: dto.range });
+      if (dto.signerIds?.length) params.set("signerIds", dto.signerIds.join(","));
+      if (dto.orderBy) params.set("orderBy", dto.orderBy);
+      if (dto.orderDirection) params.set("orderDirection", dto.orderDirection);
+
+      const { data } = await apiRequest.get<TSigningActivityBySigner>(
+        `/api/v1/cert-manager/signers/activity-by-signer?${params.toString()}`
+      );
+      return data;
+    },
+    enabled,
+    placeholderData: (previousData) => previousData
   });
 };
 

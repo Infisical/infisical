@@ -2718,6 +2718,10 @@ a.ifx-card__title:hover .ifx-card__chevron {
   color: var(--cli-muted);
 }
 
+.cli-cmd h3[id] {
+  scroll-margin-top: calc(var(--cli-top) + var(--cli-head) + 1rem);
+}
+
 .cli-row {
   padding: 0.875rem 0.75rem;
   margin: 0 -0.75rem;
@@ -3033,4 +3037,9 @@ button[aria-expanded="true"] > div:has(> img[src*="/stack-use-cases."]) {
 
 .ifx-avg__card-github .ifx-avqs__chip-icon {
   margin-right: 0;
+}
+
+/* Turns the AWS logo's navy text white and keeps its orange (#FF9900) exact. */
+html.dark img[src*="/images/agent-vault-agents/aws.png"] {
+  filter: invert(1) hue-rotate(180deg) brightness(1.9);
 }

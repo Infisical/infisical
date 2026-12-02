@@ -426,10 +426,11 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
 > = (
   secretRotation,
   appConnectionDAL,
-  kmsService,
+  kmsDataKeyService,
   gatewayV2Service,
   gatewayPoolService,
   _keyStore,
+  _instanceConfigService,
   passwordValidationContext
 ) => {
   const { connection, parameters, secretsMapping, activeIndex } = secretRotation;
@@ -470,8 +471,10 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
 
     let directSshError: string | undefined;
     try {
-      await executeWithPotentialGateway(verifyConfig, gatewayV2Service, async (targetHost, targetPort) => {
-        const client = await getSshConnectionClient(verifyConfig, targetHost, targetPort);
+      await executeWithPotentialGateway(verifyConfig, gatewayV2Service, async (targetHost, targetPort, addresses) => {
+        const client = await getSshConnectionClient(verifyConfig, targetHost, targetPort, {
+          targetAddresses: addresses
+        });
         client.destroy();
       });
       return;
@@ -496,8 +499,10 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
       await executeWithPotentialGateway(
         appConnConfig,
         gatewayV2Service,
-        async (targetHost, targetPort) => {
-          const client = await getSshConnectionClient(appConnConfig, targetHost, targetPort);
+        async (targetHost, targetPort, addresses) => {
+          const client = await getSshConnectionClient(appConnConfig, targetHost, targetPort, {
+            targetAddresses: addresses
+          });
           try {
             await verifySuLogin(client, targetUsername, targetPassword);
           } finally {
@@ -558,8 +563,10 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
       } as TSshConnectionConfig;
     }
 
-    await executeWithPotentialGateway(connectConfig, gatewayV2Service, async (targetHost, targetPort) => {
-      const client = await getSshConnectionClient(connectConfig, targetHost, targetPort);
+    await executeWithPotentialGateway(connectConfig, gatewayV2Service, async (targetHost, targetPort, addresses) => {
+      const client = await getSshConnectionClient(connectConfig, targetHost, targetPort, {
+        targetAddresses: addresses
+      });
 
       try {
         if (isSelfRotation && currentPassword) {

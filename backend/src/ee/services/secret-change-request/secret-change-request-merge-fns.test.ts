@@ -1,9 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
 
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
 import { BadRequestError } from "@app/lib/errors";
-import { ActorType } from "@app/services/auth/auth-type";
 import { SecretOperations } from "@app/services/secret/secret-types";
 
 import {
@@ -198,7 +198,7 @@ describe("notifySecretApprovalBypass", () => {
           { id: "user-3", email: "eve@example.com" }
         ])
       },
-      notificationService: { createUserNotifications: vi.fn().mockResolvedValue(undefined) },
+      inAppNotificationService: { createUserNotifications: vi.fn().mockResolvedValue(undefined) },
       smtpService: { sendMail: vi.fn().mockResolvedValue(undefined) }
     };
     const fns = secretApprovalRequestMergeFnsFactory(
@@ -224,7 +224,7 @@ describe("notifySecretApprovalBypass", () => {
     expect(deps.smtpService.sendMail).toHaveBeenCalledWith(
       expect.objectContaining({ recipients: ["bob@example.com", "eve@example.com"] })
     );
-    expect(deps.notificationService.createUserNotifications).toHaveBeenCalledWith([
+    expect(deps.inAppNotificationService.createUserNotifications).toHaveBeenCalledWith([
       expect.objectContaining({ userId: "user-2" }),
       expect.objectContaining({ userId: "user-3" })
     ]);

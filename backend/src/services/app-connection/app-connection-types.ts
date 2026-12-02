@@ -142,6 +142,12 @@ import {
   TValidateConvexConnectionCredentialsSchema
 } from "./convex";
 import {
+  TCoolifyConnection,
+  TCoolifyConnectionConfig,
+  TCoolifyConnectionInput,
+  TValidateCoolifyConnectionCredentialsSchema
+} from "./coolify";
+import {
   TDatabricksConnection,
   TDatabricksConnectionConfig,
   TDatabricksConnectionInput,
@@ -268,12 +274,6 @@ import {
   TValidateHerokuConnectionCredentialsSchema
 } from "./heroku";
 import {
-  THpeIloConnection,
-  THpeIloConnectionConfig,
-  THpeIloConnectionInput,
-  TValidateHpeIloConnectionCredentialsSchema
-} from "./hpe-ilo";
-import {
   THumanitecConnection,
   THumanitecConnectionConfig,
   THumanitecConnectionInput,
@@ -327,6 +327,12 @@ import {
   TLdapConnectionInput,
   TValidateLdapConnectionCredentialsSchema
 } from "./ldap";
+import {
+  TLinearConnection,
+  TLinearConnectionConfig,
+  TLinearConnectionInput,
+  TValidateLinearConnectionCredentialsSchema
+} from "./linear";
 import {
   TLiteLLMConnection,
   TLiteLLMConnectionConfig,
@@ -443,6 +449,12 @@ import {
   TValidateRailwayConnectionCredentialsSchema
 } from "./railway";
 import {
+  TRedfishConnection,
+  TRedfishConnectionConfig,
+  TRedfishConnectionInput,
+  TValidateRedfishConnectionCredentialsSchema
+} from "./redfish";
+import {
   TRedisConnection,
   TRedisConnectionConfig,
   TRedisConnectionInput,
@@ -454,6 +466,12 @@ import {
   TRenderConnectionInput,
   TValidateRenderConnectionCredentialsSchema
 } from "./render/render-connection-types";
+import {
+  TRfc2136Connection,
+  TRfc2136ConnectionConfig,
+  TRfc2136ConnectionInput,
+  TValidateRfc2136ConnectionCredentialsSchema
+} from "./rfc2136";
 import {
   TRundeckConnection,
   TRundeckConnectionConfig,
@@ -666,6 +684,7 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TRundeckConnection
   | TPortainerConnection
   | TJenkinsConnection
+  | TCoolifyConnection
   | THasuraCloudConnection
   | TQoveryConnection
   | TLiteLLMConnection
@@ -676,12 +695,14 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TDaytonaConnection
   | TStripeConnection
   | TKeeperConnection
-  | THpeIloConnection
+  | TRedfishConnection
   | TServiceNowConnection
   | TS3CompatibleConnection
   | TJiraConnection
   | TClickHouseConnection
   | TIncidentIoConnection
+  | TLinearConnection
+  | TRfc2136Connection
 );
 
 export type TAppConnectionRaw = NonNullable<Awaited<ReturnType<TAppConnectionDALFactory["findById"]>>>;
@@ -775,6 +796,7 @@ export type TAppConnectionInput = { id: string } & (
   | TRundeckConnectionInput
   | TPortainerConnectionInput
   | TJenkinsConnectionInput
+  | TCoolifyConnectionInput
   | THasuraCloudConnectionInput
   | TQoveryConnectionInput
   | TLiteLLMConnectionInput
@@ -785,12 +807,14 @@ export type TAppConnectionInput = { id: string } & (
   | TDaytonaConnectionInput
   | TStripeConnectionInput
   | TKeeperConnectionInput
-  | THpeIloConnectionInput
+  | TRedfishConnectionInput
   | TServiceNowConnectionInput
   | TS3CompatibleConnectionInput
   | TJiraConnectionInput
   | TClickHouseConnectionInput
   | TIncidentIoConnectionInput
+  | TLinearConnectionInput
+  | TRfc2136ConnectionInput
 );
 
 export type TSqlConnectionInput =
@@ -918,6 +942,7 @@ export type TAppConnectionConfig =
   | TRundeckConnectionConfig
   | TPortainerConnectionConfig
   | TJenkinsConnectionConfig
+  | TCoolifyConnectionConfig
   | THasuraCloudConnectionConfig
   | TQoveryConnectionConfig
   | TLiteLLMConnectionConfig
@@ -928,12 +953,14 @@ export type TAppConnectionConfig =
   | TDaytonaConnectionConfig
   | TStripeConnectionConfig
   | TKeeperConnectionConfig
-  | THpeIloConnectionConfig
+  | TRedfishConnectionConfig
   | TServiceNowConnectionConfig
   | TS3CompatibleConnectionConfig
   | TJiraConnectionConfig
   | TClickHouseConnectionConfig
-  | TIncidentIoConnectionConfig;
+  | TIncidentIoConnectionConfig
+  | TLinearConnectionConfig
+  | TRfc2136ConnectionConfig;
 
 export type TValidateAppConnectionCredentialsSchema =
   | TValidateAwsConnectionCredentialsSchema
@@ -1018,6 +1045,7 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidateRundeckConnectionCredentialsSchema
   | TValidatePortainerConnectionCredentialsSchema
   | TValidateJenkinsConnectionCredentialsSchema
+  | TValidateCoolifyConnectionCredentialsSchema
   | TValidateHasuraCloudConnectionCredentialsSchema
   | TValidateQoveryConnectionCredentialsSchema
   | TValidateLiteLLMConnectionCredentialsSchema
@@ -1028,12 +1056,14 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidateDaytonaConnectionCredentialsSchema
   | TValidateStripeConnectionCredentialsSchema
   | TValidateKeeperConnectionCredentialsSchema
-  | TValidateHpeIloConnectionCredentialsSchema
+  | TValidateRedfishConnectionCredentialsSchema
   | TValidateServiceNowConnectionCredentialsSchema
   | TValidateS3CompatibleConnectionCredentialsSchema
   | TValidateJiraConnectionCredentialsSchema
   | TValidateClickHouseConnectionCredentialsSchema
-  | TValidateIncidentIoConnectionCredentialsSchema;
+  | TValidateIncidentIoConnectionCredentialsSchema
+  | TValidateLinearConnectionCredentialsSchema
+  | TValidateRfc2136ConnectionCredentialsSchema;
 
 export type TListAwsConnectionKmsKeys = {
   connectionId: string;

@@ -1,6 +1,5 @@
 ---
 title: "CLI reference"
-hidden: true
 description: "Every Infisical CLI command, with its flags and examples."
 mode: "frame"
 ---
@@ -16,7 +15,7 @@ The CLI reference for agents is on a separate page. Read the [CLI reference for 
 <CLIPage
   title="CLI reference"
   description="Every Infisical CLI command, with its arguments, flags, and examples. Select a command or flag in a heading to jump to its details."
-  movedAnchors={{ sm: "secrets-manager", "sm-projects-list": "secrets-manager-projects-get", "sm-secrets-folders": "secrets-manager-folders", "sm-secrets-set": "secrets-manager-secrets-create", "sm-secrets-folders-create--flag-name": "secrets-manager-folders-create--arg-name", "sm-secrets-folders-delete--flag-name": "secrets-manager-folders-delete--arg-name", "sm-secrets-generate-example-env": "secrets-manager-secrets", "dynamic-secrets": "secrets-manager-dynamic-secrets", export: "secrets-manager-secrets-export", run: "secrets-manager-run", secrets: "secrets-manager-secrets", "secrets-folders": "secrets-manager-folders", "secrets-folders-create--flag-name": "secrets-manager-folders-create--arg-name", "secrets-folders-delete--flag-name": "secrets-manager-folders-delete--arg-name", "secrets-generate-example-env": "secrets-manager-secrets", "secrets-set": "secrets-manager-secrets-create" }}
+  movedAnchors={{ sm: "secrets-manager", "sm-projects-list": "secrets-manager-projects-get", "sm-secrets-folders": "secrets-manager-folders", "sm-secrets-set": "secrets-manager-secrets-create", "sm-secrets-folders-create--flag-name": "secrets-manager-folders-create--arg-name", "sm-secrets-folders-delete--flag-name": "secrets-manager-folders-delete--arg-name", "sm-secrets-generate-example-env": "secrets-manager-secrets", "dynamic-secrets": "secrets-manager-dynamic-secrets", export: "secrets-manager-secrets-export", run: "secrets-manager-run", secrets: "secrets-manager-secrets", "secrets-folders": "secrets-manager-folders", "secrets-folders-create--flag-name": "secrets-manager-folders-create--arg-name", "secrets-folders-delete--flag-name": "secrets-manager-folders-delete--arg-name", "secrets-generate-example-env": "secrets-manager-secrets", "secrets-set": "secrets-manager-secrets-create", "pam-agentic": "pam-access", "pam-agentic-access": "pam-access" }}
 >
 
 <CLICommand
@@ -179,7 +178,7 @@ Run the agent in the foreground, as [infisical agent](/cli/reference#agent) does
   command="agent-vault"
 >
 
-Run [Agent Vault](/documentation/platform/agent-vault/overview), which lets AI agents call services such as LLM providers, GitHub, and Slack without holding the credentials. A proxy adds the real credential to each request the agent sends. Run the proxy with [infisical agent-vault proxy](/cli/reference#agent-vault-proxy), usually where agent traffic leaves your network, and launch agents through it with [infisical agent-vault run](/cli/reference#agent-vault-run). Create and revoke sessions on their own with [infisical agent-vault sessions create](/cli/reference#agent-vault-sessions-create) and [infisical agent-vault sessions revoke](/cli/reference#agent-vault-sessions-revoke). Upload skills for those agents with [infisical agent-vault skills push](/cli/reference#agent-vault-skills-push). Reach database and SSH services from an agent with [infisical agent-vault connect](/cli/reference#agent-vault-connect).
+Run [Agent Vault](/documentation/platform/agent-vault/overview), which lets AI agents call services such as LLM providers, GitHub, and Slack without holding the credentials. A proxy adds the real credential to each request the agent sends. Run the proxy with [infisical agent-vault proxy](/cli/reference#agent-vault-proxy), usually where agent traffic leaves your network, and launch agents through it with [infisical agent-vault run](/cli/reference#agent-vault-run). Create and revoke sessions on their own with [infisical agent-vault sessions create](/cli/reference#agent-vault-sessions-create) and [infisical agent-vault sessions revoke](/cli/reference#agent-vault-sessions-revoke). Upload skills for those agents with [infisical agent-vault skills push](/cli/reference#agent-vault-skills-push), and list, download, and delete them with the other [infisical agent-vault skills](/cli/reference#agent-vault-skills) commands. Reach database and SSH services from an agent with [infisical agent-vault connect](/cli/reference#agent-vault-connect).
 
 `av` is an alias, so `infisical av run` works wherever `infisical agent-vault run` does.
 
@@ -292,7 +291,7 @@ The command also needs the proxy's address. You can provide it either by passing
 
 The command starts the agent with `HTTP_PROXY` and `HTTPS_PROXY` set to the proxy's address, and sets the [variables that make the agent's HTTP clients trust the proxy's certificate](/documentation/platform/agent-vault/certificate-trust). It also sets `INFISICAL_AGENT_VAULT_URL` to the URL of the Infisical instance that the proxy connects to, so the agent can [list the services its session can use](/documentation/platform/agent-vault/service-discovery#get-the-list) through the proxy. The agent inherits the rest of your environment, and the command exits with the agent's exit code. It also gives the agent `INFISICAL_AGENT_VAULT_SESSION_TOKEN`, `INFISICAL_AGENT_VAULT_PROXY_ADDRESS`, `INFISICAL_AGENT_VAULT_CA_FILE` (unless you pass `--no-ca-trust`), and `INFISICAL_DOMAIN` (unless it's already set), so the agent can run [infisical agent-vault connect](/cli/reference#agent-vault-connect).
 
-Before the agent starts, the command gets the [skills](/documentation/platform/agent-vault/skills) in the session's access bundle through the proxy, installs them in `~/.agents/skills`, and links them for Claude Code and Hermes. It also installs Agent Vault's [built-in skill](/documentation/platform/agent-vault/service-discovery#the-built-in-skill), `infisical-agent-vault`, which tells the agent how to work behind the proxy. The installed skills stay after the agent exits.
+Before the agent starts, the command gets the session's [skills](/documentation/platform/agent-vault/skills) through the proxy (the access bundle's, the ones picked from the project, and the ones sent with it), installs them in `~/.agents/skills`, and links them for Claude Code and Hermes. It also installs Agent Vault's [built-in skill](/documentation/platform/agent-vault/service-discovery#the-built-in-skill), `infisical-agent-vault`, which tells the agent how to work behind the proxy. The installed skills stay after the agent exits.
 
 - To install the skills in another folder, pass `--skills-dir`
 - To leave out only the built-in skill, pass `--no-agent-vault-skill`
@@ -430,7 +429,12 @@ If the session is already revoked or expired, the command still succeeds.
   command="agent-vault skills"
 >
 
-Manage the [skills](/documentation/platform/agent-vault/skills) that Agent Vault installs for agents. [infisical agent-vault skills push](/cli/reference#agent-vault-skills-push) adds a skill from a folder or publishes a new version of it.
+Manage the [skills](/documentation/platform/agent-vault/skills) that Agent Vault installs for agents:
+
+- [infisical agent-vault skills push](/cli/reference#agent-vault-skills-push) adds a skill from a folder or publishes a new version of it
+- [infisical agent-vault skills get](/cli/reference#agent-vault-skills-get) lists the skills in a project, or shows one skill and its files
+- [infisical agent-vault skills pull](/cli/reference#agent-vault-skills-pull) downloads a skill's files to a folder, so you can edit them and push them again
+- [infisical agent-vault skills delete](/cli/reference#agent-vault-skills-delete) deletes a skill
 
 </CLICommand>
 
@@ -473,19 +477,157 @@ The command reads the project the same way as [infisical agent-vault sessions cr
 </CLICommand>
 
 <CLICommand
+  id="agent-vault-skills-get"
+  command="agent-vault skills get"
+  usage="[name] [flags]"
+  args={[
+    { name: "name", usage: "[name]", description: "The name of the skill to show. Without it, the command lists every skill in the project." },
+  ]}
+  flags={[
+    { name: "--client-id", value: "<string>", type: "string", description: "The client ID of the machine identity to get the skills as. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`." },
+    { name: "--client-secret", value: "<string>", type: "string", description: "The client secret of the machine identity to get the skills as. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the skills, or the one skill and its files, as `json` or `yaml` instead of a table." },
+    { name: "--project-id", value: "<string>", type: "string", description: "The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects) that holds the skills. If you leave it out, the CLI reads `INFISICAL_AGENT_VAULT_PROJECT_ID`, then `INFISICAL_PROJECT_ID`." },
+  ]}
+  env={[
+    { name: "INFISICAL_AGENT_VAULT_PROJECT_ID", description: "The ID of the Agent Vault project that holds the skills. Used if `--project-id` isn't passed." },
+    { name: "INFISICAL_PROJECT_ID", description: "The ID of the Agent Vault project that holds the skills. Used if `--project-id` and `INFISICAL_AGENT_VAULT_PROJECT_ID` aren't set." },
+    { name: "INFISICAL_UNIVERSAL_AUTH_CLIENT_ID", description: "The client ID of the machine identity to get the skills as. Used if `--client-id` isn't passed." },
+    { name: "INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET", description: "The client secret of the machine identity to get the skills as. Used if `--client-secret` isn't passed." },
+    { name: "INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN", description: "A machine identity access token to get the skills as. Used if no client ID and client secret are set." },
+    { name: "INFISICAL_TOKEN", description: "A machine identity access token to get the skills as. Used if no client ID and client secret are set and `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` isn't set." },
+  ]}
+  examples={[
+    { title: "List the skills in a project", code: "infisical agent-vault skills get --project-id=<project-id>" },
+    { title: "Show one skill as JSON", code: "infisical agent-vault skills get code-review --project-id=<project-id> --output=json" },
+  ]}
+>
+
+List the skills in an Agent Vault project, or pass a skill's name to show one skill. Without a name, the command prints each skill's name, its latest version, and the access bundles it's in (for a member, only the ones granted to them):
+
+```text
+NAME             VERSION  ACCESS BUNDLES
+code-review      v4       code-review, release
+incident-triage  v1       -
+```
+
+With a name, the command prints the same details for that skill, followed by the paths of the files in its latest version:
+
+```text
+NAME         VERSION  ACCESS BUNDLES
+code-review  v4       code-review, release
+
+FILES
+  SKILL.md
+  checklist.md
+```
+
+To download the files, run [infisical agent-vault skills pull](/cli/reference#agent-vault-skills-pull).
+
+An admin of the project sees every skill. A member sees only the skills on the access bundles they've been granted. To run as a machine identity from a script or CI, pass `--client-id` and `--client-secret`, or set `INFISICAL_TOKEN` to the identity's access token. Without them, the command runs as your logged-in user.
+
+The command reads the project the same way as [infisical agent-vault skills push](/cli/reference#agent-vault-skills-push): from `--project-id`, then `INFISICAL_AGENT_VAULT_PROJECT_ID`, then `INFISICAL_PROJECT_ID`.
+
+</CLICommand>
+
+<CLICommand
+  id="agent-vault-skills-pull"
+  command="agent-vault skills pull"
+  usage="<name> [folder] [flags]"
+  args={[
+    { name: "name", usage: "<name>", required: true, description: "The name of the skill to download." },
+    { name: "folder", usage: "[folder]", description: "The folder to save the skill's files in. Defaults to a folder with the skill's name in the current directory." },
+  ]}
+  flags={[
+    { name: "--client-id", value: "<string>", type: "string", description: "The client ID of the machine identity to pull as. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`." },
+    { name: "--client-secret", value: "<string>", type: "string", description: "The client secret of the machine identity to pull as. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`." },
+    { name: "--force", type: "bool", description: "Replace the folder if it already exists. The folder then holds only the skill's files, so the command deletes every other file in it, including hidden files such as `.git`." },
+    { name: "--project-id", value: "<string>", type: "string", description: "The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects) that holds the skill. If you leave it out, the CLI reads `INFISICAL_AGENT_VAULT_PROJECT_ID`, then `INFISICAL_PROJECT_ID`." },
+    { name: "--version", value: "<int>", type: "int", description: "The version of the skill to download, instead of the latest. Only an admin of the project can download a version other than the latest." },
+  ]}
+  env={[
+    { name: "INFISICAL_AGENT_VAULT_PROJECT_ID", description: "The ID of the Agent Vault project that holds the skill. Used if `--project-id` isn't passed." },
+    { name: "INFISICAL_PROJECT_ID", description: "The ID of the Agent Vault project that holds the skill. Used if `--project-id` and `INFISICAL_AGENT_VAULT_PROJECT_ID` aren't set." },
+    { name: "INFISICAL_UNIVERSAL_AUTH_CLIENT_ID", description: "The client ID of the machine identity to pull as. Used if `--client-id` isn't passed." },
+    { name: "INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET", description: "The client secret of the machine identity to pull as. Used if `--client-secret` isn't passed." },
+    { name: "INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN", description: "A machine identity access token to pull as. Used if no client ID and client secret are set." },
+    { name: "INFISICAL_TOKEN", description: "A machine identity access token to pull as. Used if no client ID and client secret are set and `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` isn't set." },
+  ]}
+  examples={[
+    { title: "Pull the latest version of a skill", code: "infisical agent-vault skills pull code-review ./skills/code-review --project-id=<project-id>" },
+    { title: "Pull an earlier version over an existing folder", code: "infisical agent-vault skills pull code-review ./skills/code-review \\\n  --project-id=<project-id> \\\n  --version=3 \\\n  --force" },
+  ]}
+>
+
+Download a skill's files to a folder, so you can edit them and upload them again with [infisical agent-vault skills push](/cli/reference#agent-vault-skills-push). The command downloads the latest version unless you pass `--version`, and prints the version and the folder:
+
+```text
+code-review: v4 -> ./skills/code-review
+```
+
+If the folder already exists, the command stops without downloading anything, unless you pass `--force`.
+
+`pull` and `push` skip hidden files, so a skill's hidden files are lost if you pull it and push it again.
+
+<Warning>
+`--force` deletes everything in the folder that isn't part of the skill, including hidden files and folders such as `.git`.
+</Warning>
+
+An admin of the project can pull any version of any skill. A member can pull only the latest version of the skills on the access bundles they've been granted. To pull a skill, edit it, and push it again, you need the Admin role, because `skills push` needs it. To run as a machine identity from a script or CI, pass `--client-id` and `--client-secret`, or set `INFISICAL_TOKEN` to the identity's access token. Without them, the command runs as your logged-in user.
+
+The command reads the project the same way as [infisical agent-vault skills push](/cli/reference#agent-vault-skills-push): from `--project-id`, then `INFISICAL_AGENT_VAULT_PROJECT_ID`, then `INFISICAL_PROJECT_ID`.
+
+</CLICommand>
+
+<CLICommand
+  id="agent-vault-skills-delete"
+  command="agent-vault skills delete"
+  usage="<name> [flags]"
+  args={[
+    { name: "name", usage: "<name>", required: true, description: "The name of the skill to delete." },
+  ]}
+  flags={[
+    { name: "--client-id", value: "<string>", type: "string", description: "The client ID of the machine identity to delete as. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`." },
+    { name: "--client-secret", value: "<string>", type: "string", description: "The client secret of the machine identity to delete as. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the deleted skill as `json` or `yaml`." },
+    { name: "--project-id", value: "<string>", type: "string", required: true, description: "The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects) that holds the skill." },
+    { name: "--yes", short: "-y", type: "bool", description: "Delete without asking for confirmation. Required when there's no terminal to ask in, such as in a script or an agent." },
+  ]}
+  env={[
+    { name: "INFISICAL_UNIVERSAL_AUTH_CLIENT_ID", description: "The client ID of the machine identity to delete as. Used if `--client-id` isn't passed." },
+    { name: "INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET", description: "The client secret of the machine identity to delete as. Used if `--client-secret` isn't passed." },
+    { name: "INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN", description: "A machine identity access token to delete as. Used if no client ID and client secret are set." },
+    { name: "INFISICAL_TOKEN", description: "A machine identity access token to delete as. Used if no client ID and client secret are set and `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` isn't set." },
+  ]}
+  examples={[
+    { title: "Delete a skill", code: "infisical agent-vault skills delete code-review --project-id=<project-id>" },
+    { title: "Delete a skill from a script", code: "infisical agent-vault skills delete code-review --project-id=<project-id> --yes" },
+  ]}
+>
+
+Delete a skill and every version of it from an Agent Vault project. Infisical removes the skill from every access bundle, so agents don't get the skill the next time they start. Copies of the skill that the CLI already installed on agents' hosts stay until you delete them. The user or machine identity needs the Admin role in the Agent Vault project.
+
+The command asks you to type the skill's name before it deletes anything. To skip the question, pass `--yes`. If there's no terminal to ask in, such as in a script or an agent, and you don't pass `--yes`, the command deletes nothing, fails with `confirmation_required`, and prints the command to run again with `--yes`.
+
+The command needs `--project-id`, even if you've set the project in an environment variable.
+
+</CLICommand>
+
+<CLICommand
   id="bootstrap"
   command="bootstrap"
   usage="[flags]"
   flags={[
     { name: "--domain", value: "<string>", type: "string", required: true, description: "The URL of the Infisical instance to bootstrap. Can also be set with `INFISICAL_DOMAIN`, or the older `INFISICAL_API_URL`." },
     { name: "--email", value: "<string>", type: "string", required: true, description: "The email address of the admin user to create. Can also be set with `INFISICAL_ADMIN_EMAIL`." },
-    { name: "--ignore-if-bootstrapped", type: "bool", description: "Exit without an error message if bootstrapping fails, for example because the instance is already bootstrapped. Use it to make scripts safe to run twice." },
+    { name: "--ignore-if-bootstrapped", type: "bool", description: "Exit successfully without bootstrapping when the instance is already bootstrapped. Any other failure, such as a missing or wrong setup token, still exits with status `1`. Use it to make scripts safe to run twice." },
     { name: "--k8-secret-name", value: "<string>", type: "string", description: "The name of the Kubernetes secret to create or update. Required with `--output=k8-secret`." },
     { name: "--k8-secret-namespace", value: "<string>", type: "string", description: "The namespace of the Kubernetes secret. Required with `--output=k8-secret`." },
     { name: "--k8-secret-template", value: "<string>", type: "string", default: "{\"data\":{\"token\":\"{{.Identity.Credentials.Token}}\"}}", description: "A Go template that renders the secret's `data` and `stringData` as JSON, for `--output=k8-secret`. It can read the response fields, such as `.Identity.Credentials.Token`, `.Organization.ID`, and `.User.Email`, and use the `encodeBase64` function." },
     { name: "--organization", value: "<string>", type: "string", required: true, description: "The name of the organization to create. Can also be set with `INFISICAL_ADMIN_ORGANIZATION`." },
     { name: "--output", value: "<string>", type: "string", description: "Where to send the result. `k8-secret` writes it to a Kubernetes secret. Any other value, or none, prints it as JSON." },
     { name: "--password", value: "<string>", type: "string", required: true, description: "The password of the admin user to create. Can also be set with `INFISICAL_ADMIN_PASSWORD`." },
+    { name: "--setup-token", value: "<string>", type: "string", description: "The setup token of the instance. Required when the instance sets [`INSTANCE_SETUP_TOKEN`](/self-hosting/configuration/envars#param-instance-setup-token). Can also be set with `INSTANCE_SETUP_TOKEN`." },
   ]}
   examples={[
     { title: "Bootstrap an instance", code: "infisical bootstrap \\\n  --domain=https://infisical.example.com \\\n  --email=admin@example.com \\\n  --password=<password> \\\n  --organization=<organization>" },
@@ -507,7 +649,70 @@ With `--output=k8-secret`, the command writes the result to a Kubernetes secret 
   command="cert-manager"
 >
 
-Manage certificates with the Infisical Agent. [infisical cert-manager agent](/cli/reference#cert-manager-agent) runs the agent in certificate management mode.
+Work with [Certificate Management](/documentation/platform/pki/overview) from your terminal. The commands come in three groups:
+
+- [infisical cert-manager applications](/cli/reference#cert-manager-applications) finds the [applications](/documentation/platform/pki/applications/overview) you can access and the certificate profiles with API enrollment in each one
+- [infisical cert-manager certificates](/cli/reference#cert-manager-certificates) issues, lists, downloads, renews, revokes, and picks up certificates in an application, for one-off work and scripts
+- [infisical cert-manager agent](/cli/reference#cert-manager-agent) runs the Infisical Agent, which keeps the certificates a host needs issued and renewed
+
+The sections below apply to the `applications` and `certificates` commands. The agent reads how to authenticate and where to write its certificates from its configuration file.
+
+<br />
+<h3 id="authentication">Authentication</h3>
+
+The `applications` and `certificates` commands run as your logged-in user, or as a machine identity if you pass its access token with `--token` or set `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` or `INFISICAL_TOKEN`. The commands act only in the applications the user or machine identity can access, and its role in each application decides which commands it can run there. The commands don't accept service tokens. If `INFISICAL_TOKEN` holds a service token, they use your login instead, and fail if you aren't logged in.
+
+<br />
+### Output for scripts
+
+Pass `-o json` or `-o yaml` to print the result in that format instead of a table. A list is an array, and a single item is an object. A field with no value is `null`, and times are in RFC 3339 format in UTC. The table below lists each command's fields and says when a field appears only in some cases. `privateKey` appears only when you pass `--include-private-key`.
+
+After [certificates issue](/cli/reference#cert-manager-certificates-issue) or [certificates renew](/cli/reference#cert-manager-certificates-renew) succeeds, read `status`: `issued` means the certificate is ready, written to any files you passed and included in the output, and a pending status means you pick the certificate up later with its `certificateRequestId` (see [Pick up a pending certificate](#pick-up-a-pending-certificate)). A timeout prints no result: the command exits 1 and writes the error to stderr, with the code `certificate_request_pending` and the pickup command in `next`.
+
+| Command | Fields |
+| --- | --- |
+| [`applications get`](/cli/reference#cert-manager-applications-get) | `applicationId`, `applicationName`, `description` |
+| [`applications get <name-or-id>`](/cli/reference#cert-manager-applications-get) | `applicationId`, `applicationName`, `description`, and `profiles`, each with `profileId`, `profileName`, and `description` |
+| [`certificates issue`](/cli/reference#cert-manager-certificates-issue) and [`certificates renew`](/cli/reference#cert-manager-certificates-renew) | `status`, `certificateRequestId`, `certificateId`, `serialNumber`, `commonName`, `notBefore`, `notAfter`, `certificate`, `certificateChain`, `message`, and `privateKey` (`renew` adds `renewedFromCertificateId`, and the certificate's fields are `null` while the request is pending) |
+| [`certificates get`](/cli/reference#cert-manager-certificates-get) | `certificateId`, `commonName`, `serialNumber`, `status`, `profileName`, `notBefore`, `notAfter`, `keyAlgorithm`, `hasPrivateKey` |
+| [`certificates get <certificate-id>`](/cli/reference#cert-manager-certificates-get) | The list's fields, and `applicationId`, `applicationName`, `profileId`, `subjectAlternativeNames` (each with `type` and `value`), `organization`, `organizationalUnit`, `country`, `state`, `locality`, `domainComponents`, `signatureAlgorithm`, `keyUsages`, `extendedKeyUsages`, `isCA`, `pathLength`, `caName`, `revokedAt`, `revocationReason`, `renewedFromCertificateId`, `renewedByCertificateId`, `metadata` (each with `key` and `value`), `createdAt`, `certificate`, `certificateChain`, and `privateKey` |
+| [`certificates requests get`](/cli/reference#cert-manager-certificates-requests-get) | `certificateRequestId`, `status`, `commonName`, `profileName`, `certificateId`, `createdAt` |
+| [`certificates requests get <request-id>`](/cli/reference#cert-manager-certificates-requests-get) | `certificateRequestId`, `applicationId`, `applicationName`, `status`, `profileName`, `commonName`, `certificateId`, `message`, `createdAt`, `updatedAt`, and once the request is issued, `serialNumber`, `notBefore`, `notAfter`, `certificate`, `certificateChain`, and `privateKey` |
+| [`certificates revoke`](/cli/reference#cert-manager-certificates-revoke) | `certificateId`, `serialNumber`, `status` (`revoked` or `pending_approval`), `revocationReason`, `revokedAt`, `approvalRequestId`, and `crlWarning` (set when Infisical revoked the certificate at once but couldn't regenerate the certificate revocation list; it stays null after an approved revocation, even if regeneration failed) |
+
+<br />
+### Errors in scripts
+
+Every failure exits with status `1`. For the errors in the table below, the command prints what went wrong and, when there is one, the command to run next. With `-o json` or `-o yaml`, it prints these errors to standard error in that format instead, and `next` can be an empty array. Other failures, such as an unreachable Infisical, print plain text even with `-o json` or `-o yaml`:
+
+```json
+{"error": {"code": "application_not_found", "message": "Application \"paymnts-api\" doesn't exist, or you can't access it.", "next": ["infisical cert-manager applications get"]}}
+```
+
+`code` is one of the following:
+
+| Code | Meaning |
+| --- | --- |
+| `auth_required` | You aren't logged in, or the token is invalid or expired |
+| `permission_denied` | Your role in the application doesn't allow the action |
+| `application_not_found` | The application doesn't exist, or you can't access it |
+| `profile_not_found` | The profile isn't attached to the application (the message lists the profiles you can use) |
+| `profile_not_api_enabled` | The profile is attached to the application without API enrollment, so the CLI can't issue from it |
+| `profile_required` | `certificates issue` ran without `--certificate-profile`, and the application doesn't have exactly one profile with API enrollment |
+| `certificate_not_found` | The certificate doesn't exist, or you can read it but it belongs to another application, so nothing was changed. When Infisical won't let you read it, the code is `permission_denied` |
+| `certificate_request_not_found` | The certificate request doesn't exist, or you can read it but it belongs to another application. When Infisical won't let you read it, the code is `permission_denied` |
+| `certificate_request_pending` | The certificate request isn't issued yet, so nothing was written |
+| `certificate_request_rejected` | The certificate request was rejected or failed (the message has the reason) |
+| `certificate_revocation_pending` | The CLI couldn't confirm the revocation before `--timeout`: the request is still waiting for approval, or it was approved and the certificate isn't revoked yet. The message says which. Check the certificate's status before you revoke it again |
+| `certificate_revocation_rejected` | The revocation's approval request was rejected, expired, or cancelled, or too few of its approvers can still approve it. The approval request didn't revoke the certificate |
+| `private_key_unavailable` | You asked for the private key of a certificate whose key isn't in Infisical, such as one issued from a CSR, so nothing was written |
+| `certificate_unavailable` | The certificate request was issued, but its certificate was deleted from Infisical, so nothing was written |
+| `certificate_not_written` | The certificate is in Infisical, but the CLI couldn't write the files you asked for. `next` has the command that downloads it again |
+| `invalid_argument` | The certificate ID or request ID isn't a valid ID |
+| `invalid_flag_value` | A flag is missing or has a value the command can't use, such as a `--status` that isn't in the list or a `--output-certificate-file` that already exists |
+| `service_token_not_supported` | A service token was passed with `--token`, or `INFISICAL_TOKEN` holds one and you aren't logged in |
+| `confirmation_required` | `certificates revoke` ran without a terminal and without `--yes` |
+| `confirmation_declined` | What you typed at the revocation question didn't match, or you cancelled the question |
 
 </CLICommand>
 
@@ -530,6 +735,333 @@ Run the Infisical Agent in [certificate management mode](/documentation/platform
 On restart, the agent reuses each certificate it already issued instead of requesting a new one. It tracks each certificate in a hidden state file next to it, named `.<certificate-file>.infisical-agent-state.json`. The agent issues a new certificate if that file is missing, the certificate files changed on disk, or the certificate's configuration changed. Certificates configured with `certificate-id`, `csr`, or `csr-path` aren't reused.
 
 The configuration can't include secret templates. To render secrets as well, use [infisical agent](/cli/reference#agent). To pass the configuration without a file, set `INFISICAL_AGENT_CONFIG_BASE64` to the base64-encoded YAML.
+
+</CLICommand>
+
+<CLICommand
+  id="cert-manager-applications"
+  command="cert-manager applications"
+>
+
+Find the Certificate Management applications you can access, and the certificate profiles with API enrollment in each one.
+
+</CLICommand>
+
+<CLICommand
+  id="cert-manager-applications-get"
+  command="cert-manager applications get"
+  usage="[name-or-id] [flags]"
+  args={[
+    { name: "name-or-id", usage: "[name-or-id]", description: "The name or ID of the application to show. Without it, the command lists your applications." },
+  ]}
+  flags={[
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the applications as `json` or `yaml` instead of a table." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+  ]}
+  examples={[
+    { title: "List your applications", code: "infisical cert-manager applications get" },
+    { title: "Show an application and its profiles with API enrollment", code: "infisical cert-manager applications get payments-api" },
+  ]}
+>
+
+List the name, ID, and description of each application you can access, or show one application with its profiles that have API enrollment. Pass the application's name or ID to `--application`, and a profile's name to `--certificate-profile`.
+
+The CLI can only issue from a profile that has [API enrollment](/documentation/platform/pki/applications/enrollment-methods/api), so the command leaves out the application's other profiles. If the profile you need is missing, ask an admin of the application to configure API enrollment for it. Listing a profile doesn't mean you can issue from it: that needs the Admin or Operator [role in the application](/documentation/platform/pki/applications/overview#application-roles).
+
+</CLICommand>
+
+<CLICommand
+  id="cert-manager-certificates"
+  command="cert-manager certificates"
+>
+
+Issue, find, renew, and revoke certificates in an application. Every `certificates` command needs `--application` with the application's name or ID. The commands don't read the application from an environment variable or from `.infisical.yaml`.
+
+<br />
+### Issue a certificate
+
+Before you start:
+
+- Log in with [infisical login](/cli/reference#login) to the organization that has the application, or have an access token for a machine identity in it (see [Authentication](#authentication))
+- To issue certificates or download their private keys, you need the Admin or Operator [role in the application](/documentation/platform/pki/applications/overview#application-roles) (an Auditor can list certificates and download a certificate and its chain, but not its key)
+- The profile you issue from needs [API enrollment](/documentation/platform/pki/applications/enrollment-methods/api) in the application
+
+Find the application and its [certificate profiles](/documentation/platform/pki/settings/profiles) with API enrollment, then issue the certificate in that application:
+
+```bash
+# List your applications
+infisical cert-manager applications get
+
+# List the profiles with API enrollment in payments-api
+infisical cert-manager applications get payments-api
+
+# Issue a certificate, and write it, its private key, and its chain to files
+infisical cert-manager certificates issue --application payments-api --certificate-profile web --common-name app.example.com --output-certificate-file cert.pem --output-private-key-file key.pem --output-chain-file chain.pem
+```
+
+<br />
+### Private keys
+
+By default, Infisical generates the private key when it issues or renews a certificate. To keep the key on your machine, pass `--csr` with a certificate signing request (CSR), and Infisical issues the certificate for the key in the CSR.
+
+The CLI prints a private key only if you pass `--include-private-key`. To save the key, pass `--output-private-key-file`, and the CLI writes the key with mode `0600`. If a file passed to `--output-certificate-file`, `--output-private-key-file`, or `--output-chain-file` already exists, the command fails before it sends anything, unless you pass `--force`. A symlink in one of these paths must lead to an existing file or directory. On macOS and Windows, two new files whose names differ only in letter case count as the same file. Whether a directory can be written to is checked only when the files are written, after Infisical issues the certificate, and a failed write prints the command that downloads the certificate again. With `--force`, a replaced certificate or chain file keeps its mode and, on Linux and macOS, its owner and group, so run the command as a user allowed to set them, such as root. If it can't set them, it replaces no file and prints the command that downloads the certificate again. A replaced private key belongs to the user running the command, with mode `0600`.
+
+<br />
+<h3 id="issuer-limits">Issuer limits</h3>
+
+Some CAs set parts of the certificate themselves or don't support some flags. Infisical still checks every flag you pass against the profile's [certificate policy](/documentation/platform/pki/settings/policies) before it sends the request, so a value the CA won't apply can still make the command fail.
+
+| Flags | Limits |
+| --- | --- |
+| `--ttl`, `--not-before`, `--not-after` | [Microsoft ADCS](/documentation/platform/pki/ca/adcs) takes the validity from the CA's certificate template. [Azure ADCS (web enrollment)](/documentation/platform/pki/ca/azure-adcs) asks the CA for the `--ttl` you pass, and the CA applies it only if it has [custom validity periods](/documentation/platform/pki/ca/azure-adcs#custom-validity-periods) turned on. AWS Certificate Manager issues every certificate for 198 days: `certificates issue` rejects any other `--ttl`, and `certificates renew` doesn't apply it. No external CA receives `--not-before` or `--not-after` |
+| `--key-usage`, `--extended-key-usage` | Microsoft ADCS and Azure ADCS take the key usages and extended key usages from the template, and AWS Certificate Manager sets its own, so these CAs don't apply the flags |
+| `--is-ca`, `--path-length` | Of the external CAs, only AWS Private CA issues CA certificates. On any other, `certificates issue` with `--is-ca` or `--key-usage key_cert_sign` fails, and a Microsoft ADCS or Azure ADCS renewal doesn't apply `--is-ca` or `--path-length` |
+| Subject flags | Only Infisical's internal CA and self-signed profiles apply `--domain-component`, and no external CA receives the values. When Infisical generates the key, Microsoft ADCS and Azure ADCS receive only the common name, not `--organization`, `--organizational-unit`, `--country`, `--state`, or `--locality`. On a CA that signs your CSR as sent, such as Microsoft ADCS, pass a CSR whose subject has the values instead |
+| `--common-name`, `--subject-alternative-name` on renewal | An AWS Certificate Manager renewal keeps the certificate's names. To change them, run `certificates issue` with the names you want |
+| `--custom-extension`, `--critical-extension` | These work with Infisical's internal CA, self-signed profiles, Microsoft ADCS, and AWS Private CA. On any other CA, including Azure ADCS, `certificates issue` fails at once, and Infisical accepts a renewal but fails it before sending it to the CA. Microsoft ADCS copies an extension into the certificate only if the CA's `EnableRequestExtensionList` has its OID (see [Troubleshooting](/documentation/platform/pki/ca/adcs#troubleshooting)), and otherwise the request fails after the CA issues the certificate. When you renew with `--csr` on Microsoft ADCS, the CSR must already carry each custom extension the request ends up with, with the same value and criticality, or the renewal fails. To change an extension there, pass a CSR that has the new one, or let Infisical generate the key |
+
+<br />
+### Approvals and pending certificates
+
+If an [approval policy](/documentation/platform/pki/applications/approvals) covers the profile, or the CA takes time to issue the certificate, [certificates issue](/cli/reference#cert-manager-certificates-issue) and [certificates renew](/cli/reference#cert-manager-certificates-renew) wait up to `--timeout` (5 minutes by default) for the certificate, then write the files:
+
+- If the certificate isn't issued by then, the command writes nothing, prints the certificate request's ID, and fails with `certificate_request_pending`
+- With `--no-wait`, the command doesn't wait: it writes the files if Infisical issues the certificate right away, and otherwise writes nothing, prints the certificate request's ID, and returns
+
+A revocation that needs approval also waits up to `--timeout`. See [infisical cert-manager certificates revoke](/cli/reference#cert-manager-certificates-revoke) for what its timeout means.
+
+<br />
+<h3 id="pick-up-a-pending-certificate">Pick up a pending certificate</h3>
+
+A request in `pending_validation` is waiting on the CA. Usually the CA wants you to prove that you control the request's domains, such as with a DNS record or an email it sends, though some CAs report a request they're still processing this way. Check the request with the CA and complete any validation it asks for. Infisical keeps checking with the CA, and a user with [product-level](/documentation/platform/pki/concepts/access-control#product-level) permission to edit certificates can check right away with **Trigger Validation** in the application's **Certificate Requests** tab, where the CA supports it.
+
+Once Infisical issues the certificate, pick it up with [infisical cert-manager certificates requests get](/cli/reference#cert-manager-certificates-requests-get). Pass the same file flags as before, and `--remove-roots-from-chain` if you passed it:
+
+```bash
+# A certificate whose private key Infisical generated
+infisical cert-manager certificates requests get <request-id> --application payments-api --output-certificate-file cert.pem --output-private-key-file key.pem --output-chain-file chain.pem --wait
+
+# A certificate issued from your CSR: Infisical has no key, so use the key you made the CSR with
+infisical cert-manager certificates requests get <request-id> --application payments-api --output-certificate-file cert.pem --output-chain-file chain.pem --wait
+```
+
+</CLICommand>
+
+<CLICommand
+  id="cert-manager-certificates-get"
+  command="cert-manager certificates get"
+  usage="[certificate-id] [flags]"
+  args={[
+    { name: "certificate-id", usage: "[certificate-id]", description: "The ID of the certificate to show. Without it, the command lists the application's certificates." },
+  ]}
+  flags={[
+    { name: "--application", value: "<string>", type: "string", required: true, description: "The name or ID of the application. Find it with [infisical cert-manager applications get](/cli/reference#cert-manager-applications-get)." },
+    { name: "--certificate-profile", value: "<string>", type: "string", description: "List only the certificates issued from this profile, by name." },
+    { name: "--expires-within", value: "<string>", type: "string", description: "List only the certificates that expire within this time, such as `30d` or `12h`." },
+    { name: "--force", type: "bool", description: "Overwrite files that already exist. A symlink in an output path must lead to an existing file or directory. A replaced certificate or chain keeps its mode, owner, and group." },
+    { name: "--include-private-key", type: "bool", description: "Print the private key, and include it as `privateKey` in `-o json` or `-o yaml` output. Needs a certificate ID." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the certificates as `json` or `yaml` instead of a table." },
+    { name: "--output-certificate-file", value: "<string>", type: "string", description: "Write the certificate to this file. Needs a certificate ID." },
+    { name: "--output-chain-file", value: "<string>", type: "string", description: "Write the certificate chain to this file. Needs a certificate ID." },
+    { name: "--output-private-key-file", value: "<string>", type: "string", description: "Write the private key to this file, with mode `0600`. Needs a certificate ID." },
+    { name: "--status", value: "<string>", type: "string", description: "List only the certificates with this status: `active`, `expired`, `revoked`, or `renewed`." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+  ]}
+  examples={[
+    { title: "List an application's certificates", code: "infisical cert-manager certificates get --application payments-api" },
+    { title: "List the active certificates from a profile that expire within 30 days", code: "infisical cert-manager certificates get --application payments-api --certificate-profile web --status active --expires-within 30d" },
+    { title: "Download a certificate, its private key, and its chain", code: "infisical cert-manager certificates get <certificate-id> --application payments-api --output-certificate-file cert.pem --output-private-key-file key.pem --output-chain-file chain.pem" },
+  ]}
+>
+
+List the ID, common name, status, profile, and expiry of each certificate in the application, except deleted ones, or show one certificate. The `--certificate-profile`, `--status`, and `--expires-within` flags filter the list, so they don't work with a certificate ID.
+
+With a certificate ID, the command shows the certificate and prints its PEM. To save the certificate instead, pass the file flags.
+
+</CLICommand>
+
+<CLICommand
+  id="cert-manager-certificates-issue"
+  command="cert-manager certificates issue"
+  usage="[flags]"
+  flags={[
+    { name: "--application", value: "<string>", type: "string", required: true, description: "The name or ID of the application to issue in. Find it with [infisical cert-manager applications get](/cli/reference#cert-manager-applications-get)." },
+    { name: "--certificate-profile", value: "<string>", type: "string", description: "The name of the profile to issue from. Defaults to the application's only profile with API enrollment." },
+    { name: "--common-name", value: "<string>", type: "string", description: "The subject's common name (CN), such as `app.example.com`." },
+    { name: "--country", value: "<string>", type: "string", description: "The subject's country (C), as a two-letter code such as `US`." },
+    { name: "--critical-extension", value: "<stringArray>", type: "stringArray", repeatable: true, description: "The OID of a custom extension to mark critical. It sets no value, so for an OID the profile has no default value for, also pass `--custom-extension <oid>=<value>`." },
+    { name: "--csr", value: "<string>", type: "string", description: "The path to a PEM certificate signing request. Infisical issues the certificate for the key in the CSR and returns no private key. Can't be combined with the subject, subject alternative name, key, usage, and extension flags, `--output-private-key-file`, or `--include-private-key`, because the CSR already holds the subject, names, and key." },
+    { name: "--custom-extension", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A [custom extension](/documentation/platform/pki/settings/profiles#custom-extensions), as `<oid>=<value>`, with the value as text that Infisical encodes." },
+    { name: "--domain-component", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A domain component (DC) of the subject. Only some CAs apply it; see [Issuer limits](#issuer-limits)." },
+    { name: "--extended-key-usage", value: "<stringArray>", type: "stringArray", repeatable: true, description: "An extended key usage: `client_auth`, `server_auth`, `code_signing`, `email_protection`, `ocsp_signing`, `smart_card_logon`, `time_stamping`, or `any_purpose`." },
+    { name: "--force", type: "bool", description: "Overwrite files that already exist. A symlink in an output path must lead to an existing file or directory. A replaced certificate or chain keeps its mode, owner, and group." },
+    { name: "--include-private-key", type: "bool", description: "Print the private key, and include it as `privateKey` in `-o json` or `-o yaml` output." },
+    { name: "--is-ca", type: "bool", description: "Issue a CA certificate, if the profile's [certificate policy](/documentation/platform/pki/settings/policies) allows it. Most external CAs can't issue one; see [Issuer limits](#issuer-limits)." },
+    { name: "--key-algorithm", value: "<string>", type: "string", description: "The key algorithm, such as `RSA_2048` or `EC_prime256v1`." },
+    { name: "--key-usage", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A key usage: `digital_signature`, `key_encipherment`, `non_repudiation`, `data_encipherment`, `key_agreement`, `key_cert_sign`, `crl_sign`, `encipher_only`, or `decipher_only`." },
+    { name: "--locality", value: "<string>", type: "string", description: "The subject's locality (L)." },
+    { name: "--metadata", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A key and value to store on the certificate, as `key=value`." },
+    { name: "--no-wait", type: "bool", description: "Don't wait for an approval or a pending certificate. A certificate issued right away is written to any files you passed and returned as usual; a pending one returns its certificate request's ID for a later pickup." },
+    { name: "--not-after", value: "<string>", type: "string", description: "The end of the certificate's validity, in RFC 3339 format such as `2027-01-02T15:04:05Z`. Can't be combined with `--ttl`." },
+    { name: "--not-before", value: "<string>", type: "string", description: "The start of the certificate's validity, in RFC 3339 format such as `2026-01-02T15:04:05Z`. Can't be combined with `--ttl`." },
+    { name: "--organization", value: "<string>", type: "string", description: "The subject's organization (O)." },
+    { name: "--organizational-unit", value: "<string>", type: "string", description: "The subject's organizational unit (OU)." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the certificate as `json` or `yaml` instead of a table." },
+    { name: "--output-certificate-file", value: "<string>", type: "string", description: "Write the certificate to this file." },
+    { name: "--output-chain-file", value: "<string>", type: "string", description: "Write the certificate chain to this file." },
+    { name: "--output-private-key-file", value: "<string>", type: "string", description: "Write the private key to this file, with mode `0600`." },
+    { name: "--path-length", value: "<int>", type: "int", description: "The path length constraint of a CA certificate, from 0 to 255. Needs `--is-ca`." },
+    { name: "--remove-roots-from-chain", type: "bool", description: "Leave the root CA certificates out of the chain." },
+    { name: "--signature-algorithm", value: "<string>", type: "string", description: "The signature algorithm, such as `RSA-SHA256` or `ECDSA-SHA256`." },
+    { name: "--state", value: "<string>", type: "string", description: "The subject's state or province (ST)." },
+    { name: "--subject-alternative-name", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A subject alternative name (SAN): a DNS name, an IP address, an email address, or a URI. The CLI detects the type from the value." },
+    { name: "--timeout", value: "<duration>", type: "duration", default: "5m", description: "How long to wait for an approval or a pending certificate, such as `10m` or `1h`." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+    { name: "--ttl", value: "<string>", type: "string", description: "How long the certificate is valid, such as `90d` or `12h`. Can't be combined with `--not-before` or `--not-after`." },
+  ]}
+  examples={[
+    { title: "Issue a certificate with a private key from Infisical", code: "infisical cert-manager certificates issue --application payments-api --certificate-profile web --common-name app.example.com --subject-alternative-name app.example.com --output-certificate-file cert.pem --output-private-key-file key.pem --output-chain-file chain.pem" },
+    { title: "Issue a certificate for the key in your own CSR", code: "infisical cert-manager certificates issue --application payments-api --certificate-profile web --csr request.csr --output-certificate-file cert.pem --output-chain-file chain.pem" },
+    { title: "Print the result as JSON without waiting for an approval", code: "infisical cert-manager certificates issue --application payments-api --common-name app.example.com --no-wait -o json" },
+  ]}
+>
+
+Issue a certificate from one of the application's profiles. If you leave out a flag, the certificate gets the profile's default for that field. Some CAs don't apply some of these flags; see [Issuer limits](#issuer-limits).
+
+Without `--certificate-profile`, the command uses the application's only profile with API enrollment. If the application has none or several, the command fails with `profile_required`.
+
+Without the file flags, the command prints the certificate's PEM after the table.
+
+</CLICommand>
+
+<CLICommand
+  id="cert-manager-certificates-renew"
+  command="cert-manager certificates renew"
+  usage="<certificate-id> [flags]"
+  args={[
+    { name: "certificate-id", usage: "<certificate-id>", required: true, description: "The ID of the certificate to renew. Find it with [infisical cert-manager certificates get](/cli/reference#cert-manager-certificates-get)." },
+  ]}
+  flags={[
+    { name: "--application", value: "<string>", type: "string", required: true, description: "The name or ID of the application the certificate belongs to." },
+    { name: "--common-name", value: "<string>", type: "string", description: "A new common name (CN) for the subject." },
+    { name: "--country", value: "<string>", type: "string", description: "A new country (C) for the subject, as a two-letter code such as `US`." },
+    { name: "--critical-extension", value: "<stringArray>", type: "stringArray", repeatable: true, description: "The OID of a custom extension to mark critical. It sets no value, so also pass `--custom-extension <oid>=<value>` with the value the extension should have, including when you keep its current value. Like `--custom-extension`, it replaces the extensions the certificate was requested with, so pass every one you want to keep." },
+    { name: "--csr", value: "<string>", type: "string", description: "The path to a PEM certificate signing request. The renewed certificate is for the key in the CSR, and its subject and subject alternative names come from the CSR. Infisical returns no private key. Can't be combined with the subject, subject alternative name, key, and usage flags, `--output-private-key-file`, or `--include-private-key`. `--custom-extension` and `--critical-extension` still apply, though on Microsoft ADCS the CSR must already match them (see [Issuer limits](#issuer-limits))." },
+    { name: "--custom-extension", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A [custom extension](/documentation/platform/pki/settings/profiles#custom-extensions), as `<oid>=<value>`, with the value as text that Infisical encodes. The extensions you pass with this flag and `--critical-extension` replace the ones the certificate was requested with, so pass every one you want to keep." },
+    { name: "--domain-component", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A domain component (DC) of the subject. The values you pass replace the certificate's current ones, so pass every one you want to keep. Only some CAs apply it; see [Issuer limits](#issuer-limits)." },
+    { name: "--extended-key-usage", value: "<stringArray>", type: "stringArray", repeatable: true, description: "An extended key usage: `client_auth`, `server_auth`, `code_signing`, `email_protection`, `ocsp_signing`, `smart_card_logon`, `time_stamping`, or `any_purpose`. The values you pass replace the certificate's current ones, so pass every one you want to keep. Some CAs don't apply it; see [Issuer limits](#issuer-limits)." },
+    { name: "--force", type: "bool", description: "Overwrite files that already exist. A symlink in an output path must lead to an existing file or directory. A replaced certificate or chain keeps its mode, owner, and group." },
+    { name: "--include-private-key", type: "bool", description: "Print the new private key, and include it as `privateKey` in `-o json` or `-o yaml` output." },
+    { name: "--is-ca", type: "bool", description: "Make the renewed certificate a CA certificate, if the profile's certificate policy allows it. Some CAs don't apply it; see [Issuer limits](#issuer-limits)." },
+    { name: "--key-algorithm", value: "<string>", type: "string", description: "The key algorithm of the new key, such as `RSA_2048` or `EC_prime256v1`." },
+    { name: "--key-usage", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A key usage: `digital_signature`, `key_encipherment`, `non_repudiation`, `data_encipherment`, `key_agreement`, `key_cert_sign`, `crl_sign`, `encipher_only`, or `decipher_only`. The values you pass replace the certificate's current ones, so pass every one you want to keep. Some CAs don't apply it; see [Issuer limits](#issuer-limits)." },
+    { name: "--locality", value: "<string>", type: "string", description: "A new locality (L) for the subject." },
+    { name: "--no-wait", type: "bool", description: "Don't wait for an approval or a pending certificate. A certificate issued right away is written to any files you passed and returned as usual; a pending one returns its certificate request's ID for a later pickup." },
+    { name: "--organization", value: "<string>", type: "string", description: "A new organization (O) for the subject." },
+    { name: "--organizational-unit", value: "<string>", type: "string", description: "A new organizational unit (OU) for the subject." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the renewed certificate as `json` or `yaml` instead of a table." },
+    { name: "--output-certificate-file", value: "<string>", type: "string", description: "Write the renewed certificate to this file. Without `--csr`, also pass `--output-private-key-file` or `--include-private-key`: the renewed certificate has a new private key." },
+    { name: "--output-chain-file", value: "<string>", type: "string", description: "Write the certificate chain to this file." },
+    { name: "--output-private-key-file", value: "<string>", type: "string", description: "Write the new private key to this file, with mode `0600`." },
+    { name: "--path-length", value: "<int>", type: "int", description: "The path length constraint of a CA certificate, from 0 to 255. Needs `--is-ca`, unless the certificate you renew is already a CA certificate. Some CAs don't apply it; see [Issuer limits](#issuer-limits)." },
+    { name: "--remove-roots-from-chain", type: "bool", description: "Leave the root CA certificates out of the chain." },
+    { name: "--signature-algorithm", value: "<string>", type: "string", description: "The signature algorithm, such as `RSA-SHA256` or `ECDSA-SHA256`." },
+    { name: "--state", value: "<string>", type: "string", description: "A new state or province (ST) for the subject." },
+    { name: "--subject-alternative-name", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A subject alternative name (SAN): a DNS name, an IP address, an email address, or a URI. The CLI detects the type from the value. The values you pass replace the certificate's current ones, so pass every one you want to keep. Some CAs don't apply it; see [Issuer limits](#issuer-limits)." },
+    { name: "--timeout", value: "<duration>", type: "duration", default: "5m", description: "How long to wait for an approval or a pending certificate, such as `10m` or `1h`." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+    { name: "--ttl", value: "<string>", type: "string", description: "How long the renewed certificate is valid, such as `90d` or `12h`. Some CAs don't apply it; see [Issuer limits](#issuer-limits)." },
+  ]}
+  examples={[
+    { title: "Renew a certificate with a new key and overwrite the files", code: "infisical cert-manager certificates renew <certificate-id> --application payments-api --output-certificate-file cert.pem --output-private-key-file key.pem --output-chain-file chain.pem --force" },
+    { title: "Renew a certificate for 30 days with a new list of SANs", code: "infisical cert-manager certificates renew <certificate-id> --application payments-api --ttl 30d --subject-alternative-name app.example.com --subject-alternative-name new.example.com -o json" },
+    { title: "Renew a certificate for the key in your own CSR", code: "infisical cert-manager certificates renew <certificate-id> --application payments-api --csr request.csr --output-certificate-file cert.pem --force" },
+  ]}
+>
+
+Renew a certificate. Which certificates you can renew, and what to do with the old one afterward, is in [Certificate renewal](/documentation/platform/pki/applications/certificate-renewal).
+
+Without `--csr`, Infisical generates a new private key, so save it with `--output-private-key-file` along with `--output-certificate-file`. The fields you don't pass a flag for carry over as described in [How a renewal is built](/documentation/platform/pki/applications/certificate-renewal#how-a-renewal-is-built). With `--csr`, the renewed certificate is for the key in the CSR, and its subject and subject alternative names come from the CSR. Some CAs don't apply some of these flags; see [Issuer limits](#issuer-limits).
+
+</CLICommand>
+
+<CLICommand
+  id="cert-manager-certificates-requests"
+  command="cert-manager certificates requests"
+>
+
+List the application's certificate requests, and pick up the certificate of a request that was waiting for approval or for the CA.
+
+</CLICommand>
+
+<CLICommand
+  id="cert-manager-certificates-requests-get"
+  command="cert-manager certificates requests get"
+  usage="[request-id] [flags]"
+  args={[
+    { name: "request-id", usage: "[request-id]", description: "The ID of the certificate request to show, which [certificates issue](/cli/reference#cert-manager-certificates-issue) and [certificates renew](/cli/reference#cert-manager-certificates-renew) print. Without it, the command lists the application's requests." },
+  ]}
+  flags={[
+    { name: "--application", value: "<string>", type: "string", required: true, description: "The name or ID of the application the request belongs to." },
+    { name: "--force", type: "bool", description: "Overwrite files that already exist. A symlink in an output path must lead to an existing file or directory. A replaced certificate or chain keeps its mode, owner, and group." },
+    { name: "--include-private-key", type: "bool", description: "Print the private key, and include it as `privateKey` in `-o json` or `-o yaml` output. Needs a request ID." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the requests as `json` or `yaml` instead of a table." },
+    { name: "--output-certificate-file", value: "<string>", type: "string", description: "Write the certificate to this file. Needs a request ID." },
+    { name: "--output-chain-file", value: "<string>", type: "string", description: "Write the certificate chain to this file. Needs a request ID." },
+    { name: "--output-private-key-file", value: "<string>", type: "string", description: "Write the private key to this file, with mode `0600`. Needs a request ID." },
+    { name: "--remove-roots-from-chain", type: "bool", description: "Leave the root CA certificates out of the chain. Needs a request ID. Pass it again when you pick up a request you issued or renewed with it." },
+    { name: "--status", value: "<string>", type: "string", description: "List only the requests with this status: `pending_approval`, `pending`, `pending_validation`, `issued`, `failed`, or `rejected`. `pending` also matches `pending_approval` and `pending_validation`." },
+    { name: "--timeout", value: "<duration>", type: "duration", default: "5m", description: "How long `--wait` waits, such as `10m` or `1h`." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+    { name: "--wait", type: "bool", description: "If the request is pending, wait up to `--timeout` for Infisical to issue or reject it." },
+  ]}
+  examples={[
+    { title: "List the requests waiting for approval", code: "infisical cert-manager certificates requests get --application payments-api --status pending_approval" },
+    { title: "Wait for a request and write its certificate and Infisical-generated key to files (for a CSR, leave out --output-private-key-file)", code: "infisical cert-manager certificates requests get <request-id> --application payments-api --output-certificate-file cert.pem --output-private-key-file key.pem --output-chain-file chain.pem --wait --timeout 10m" },
+  ]}
+>
+
+List the application's certificate requests, newest first, or show one request. If the request is issued, the command writes or prints its certificate the same way as [infisical cert-manager certificates get](/cli/reference#cert-manager-certificates-get).
+
+If the request is still pending, the command writes nothing and fails with `certificate_request_pending`. Pass `--wait` to wait for the certificate instead. If the request was rejected or failed, the command fails with `certificate_request_rejected`.
+
+</CLICommand>
+
+<CLICommand
+  id="cert-manager-certificates-revoke"
+  command="cert-manager certificates revoke"
+  usage="<certificate-id> [flags]"
+  args={[
+    { name: "certificate-id", usage: "<certificate-id>", required: true, description: "The ID of the certificate to revoke. Find it with [infisical cert-manager certificates get](/cli/reference#cert-manager-certificates-get)." },
+  ]}
+  flags={[
+    { name: "--application", value: "<string>", type: "string", required: true, description: "The name or ID of the application the certificate belongs to." },
+    { name: "--no-wait", type: "bool", description: "If the revocation needs approval, print the approval request's ID right away instead of waiting for the decision." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the revocation as `json` or `yaml` instead of a message." },
+    { name: "--reason", value: "<string>", type: "string", required: true, description: "The reason for the revocation: `key_compromise`, `superseded`, `cessation_of_operation`, `affiliation_changed`, `ca_compromise`, `certificate_hold`, `privilege_withdrawn`, `a_a_compromise`, or `unspecified`." },
+    { name: "--timeout", value: "<duration>", type: "duration", default: "5m", description: "How long to wait for the revocation to be approved and for the certificate to read revoked, such as `10m` or `1h`." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+    { name: "--yes", short: "-y", type: "bool", description: "Revoke without asking for confirmation. Required when there's no terminal to ask in, such as in a script or an agent." },
+  ]}
+  examples={[
+    { title: "Revoke a certificate", code: "infisical cert-manager certificates revoke <certificate-id> --application payments-api --reason key_compromise" },
+    { title: "Revoke a certificate in a script", code: "infisical cert-manager certificates revoke <certificate-id> --application payments-api --reason superseded --yes" },
+  ]}
+>
+
+Revoke a certificate. The command asks you to type the certificate's common name, or its ID if it has no common name, before it revokes anything, unless you pass `--yes`.
+
+If a [revocation policy](/documentation/platform/pki/applications/approvals#revocation) covers the certificate's profile, the revocation needs approval, and the certificate isn't revoked until the request is approved:
+
+- By default, the command waits up to `--timeout` and fails with `certificate_revocation_pending` if it can't confirm by then that the certificate is revoked (no one has decided, or the approved revocation hasn't taken effect yet)
+- With `--no-wait`, the command prints the approval request's ID (`approvalRequestId`) right away
+- If the request is rejected, expires, or is cancelled, or too few of its approvers can still approve it, the command fails with `certificate_revocation_rejected`
+
+To follow a pending revocation, find the request under **Approval Requests** in Certificate Manager by the certificate's common name, or by its serial number if it has none. The list shows only pending requests at first: to find one that was already approved or rejected, open the filter beside the search box and clear **Pending**. To see whether the certificate is revoked, for example before you revoke it again, run [infisical cert-manager certificates get](/cli/reference#cert-manager-certificates-get): `infisical cert-manager certificates get <certificate-id> --application <name-or-id>`.
+
+If no revocation policy covers the profile, the revocation doesn't wait for approval. If Infisical revokes the certificate but can't regenerate the certificate revocation list, the command prints a warning, and `crlWarning` holds it in `-o json` or `-o yaml` output. After an approved revocation, the CLI can't see that warning, so `crlWarning` stays null.
+
+Without a revocation policy, only Application Admins can revoke a certificate. With one, Application Admins and Operators can request a revocation, and the policy's approvers need the Admin or Operator role.
 
 </CLICommand>
 
@@ -905,7 +1437,9 @@ To use a different organization for a single command, pass `--org` to that comma
   command="pam"
 >
 
-Connect to databases, servers, Kubernetes clusters, and cloud accounts managed by [Infisical Privileged Access Management (PAM)](/documentation/platform/pam/overview) from your terminal. A gateway supplies each account's credential, so you never see it, and every session is recorded. Open one account for yourself with [infisical pam access](/cli/reference#pam-access), or give an AI agent brokered access with [infisical pam agentic access](/cli/reference#pam-agentic-access).
+Connect to databases, servers, Kubernetes clusters, and cloud accounts managed by [Infisical Privileged Access Management (PAM)](/documentation/platform/pam/overview) from your terminal. A gateway supplies each account's credential, which never reaches your machine. The one exception is an AWS IAM account without a gateway, which gets temporary credentials on your machine. Infisical records every session.
+
+People and AI agents use the same commands. List the accounts you can access with [infisical pam accounts get](/cli/reference#pam-accounts-get), then open one with [infisical pam access](/cli/reference#pam-access), or run a single command against it with `infisical pam access <folder/account> -- <command>`. [PAM for AI agents](/documentation/platform/pam/ai-agents/overview) describes how an agent uses these commands.
 
 </CLICommand>
 
@@ -915,84 +1449,104 @@ Connect to databases, servers, Kubernetes clusters, and cloud accounts managed b
   usage="<path> [flags] [-- <command>]"
   args={[
     { name: "path", usage: "<path>", required: true, description: "The account to open, as `folder/account`. A leading `/` is optional." },
-    { name: "command", usage: "[-- <command>]", description: "A command to run on the target instead of opening a shell, after `--`. SSH accounts only." },
+    { name: "command", usage: "[-- <command>]", description: "A command to run once, after `--`. SSH accounts run it on the target. Database, Redis, Snowflake, Kubernetes, GCP, Azure, and AWS IAM accounts run it on your machine. The CLI exits with the command's exit code." },
   ]}
   flags={[
-    { name: "--duration", value: "<string>", type: "string", default: "1h", description: "How long the session lasts, in Go duration format such as `30m`, `1h`, or `2h30m`." },
-    { name: "--port", value: "<int>", type: "int", default: "0", description: "The port the local proxy listens on at `127.0.0.1`. `0` picks a free port. For SSH accounts, it applies only when a proxy runs. Has no effect on AWS IAM accounts." },
+    { name: "--auth-method", value: "<string>", type: "string", description: "Log in as a machine identity with this method: `universal-auth`, `kubernetes`, `azure`, `gcp-id-token`, `gcp-iam`, `aws-iam`, `oidc-auth`, `jwt-auth`, or `ldap-auth`. The CLI renews the machine identity's token while the session runs. Can also be set with `INFISICAL_AUTH_METHOD`." },
+    { name: "--client-id", value: "<string>", type: "string", description: "The machine identity's client ID, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`." },
+    { name: "--client-secret", value: "<string>", type: "string", description: "The machine identity's client secret, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`." },
+    { name: "--duration", value: "<string>", type: "string", default: "1h", description: "How long the session lasts, in Go duration format such as `30m`, `1h`, or `2h30m`. With a command after `--`, the CLI stops the command when the session ends. The account's template can cap the session at a shorter length. Also the duration of an access request the CLI files." },
+    { name: "--jwt", value: "<string>", type: "string", description: "The JWT to log in with, for `--auth-method=oidc-auth` or `jwt-auth`. Can also be set with `INFISICAL_JWT`." },
+    { name: "--ldap-password", value: "<string>", type: "string", description: "The LDAP password, for `--auth-method=ldap-auth`. Can also be set with `INFISICAL_LDAP_PASSWORD`." },
+    { name: "--ldap-username", value: "<string>", type: "string", description: "The LDAP username, for `--auth-method=ldap-auth`. Can also be set with `INFISICAL_LDAP_USERNAME`." },
+    { name: "--machine-identity-id", value: "<string>", type: "string", description: "The machine identity's ID, for every `--auth-method` except `universal-auth`. Can also be set with `INFISICAL_MACHINE_IDENTITY_ID`." },
+    { name: "--mfa-session", value: "<string>", type: "string", description: "The MFA session to use after a person completed verification in the browser. The MFA error gives the value and the link to open." },
+    { name: "--no-approval-request", type: "bool", description: "Don't file an access request when the account requires approval. The CLI exits with an error instead." },
+    { name: "--organization-slug", value: "<string>", type: "string", description: "The slug of a sub-organization to scope the machine identity's session to. Without it, the session uses the organization the machine identity was created in." },
+    { name: "--port", value: "<int>", type: "int", default: "0", description: "The port the local proxy listens on at `127.0.0.1`. `0` picks a free port. For SSH accounts, it applies only when a proxy runs. Has no effect on AWS IAM accounts without a gateway." },
     { name: "--proxy", type: "bool", description: "Start a local proxy for your own SSH, SCP, or SFTP client instead of opening a shell. It changes only SSH accounts, and you can't combine it with a command after `--`." },
-    { name: "--reason", value: "<string>", type: "string", description: "Why you're accessing the account, recorded for audit. If the account requires a reason and you don't pass one, the CLI prompts for it in an interactive terminal and fails otherwise." },
+    { name: "--reason", value: "<string>", type: "string", description: "Why you're accessing the account, recorded for audit and shown to approvers on an access request. If the account requires a reason and you don't pass one, the CLI prompts for it in a terminal and exits with an error otherwise." },
+    { name: "--service-account-key-file-path", value: "<string>", type: "string", description: "The path to a GCP service account key file, for `--auth-method=gcp-iam`. Can also be set with `INFISICAL_GCP_IAM_SERVICE_ACCOUNT_KEY_FILE_PATH`." },
+    { name: "--service-account-token-path", value: "<string>", type: "string", description: "The path to the Kubernetes service account token, for `--auth-method=kubernetes`. Required with that method. Can also be set with `INFISICAL_KUBERNETES_SERVICE_ACCOUNT_TOKEN_PATH`." },
     { name: "--target", value: "<string>", type: "string", description: "The host to connect to, for accounts that allow several hosts, such as Windows AD accounts." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to run as. Service tokens aren't accepted. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
   ]}
   examples={[
+    { title: "Run one query against a database", code: "infisical pam access prod/orders-db -- psql -c \"select count(*) from orders\"" },
+    { title: "Run one command on a server", code: "infisical pam access servers/prod-bastion -- systemctl status nginx" },
+    { title: "Run kubectl against a cluster", code: "infisical pam access prod/cluster -- kubectl get pods -A" },
+    { title: "Run gcloud as a GCP service account", code: "infisical pam access cloud/gcp-prod -- gcloud storage ls" },
+    { title: "Run the AWS CLI as an AWS IAM account", code: "infisical pam access cloud/aws-prod -- aws s3 ls" },
+    { title: "Use an environment variable in the command", code: "infisical pam access prod/cache -- sh -c 'redis-cli -u \"$INFISICAL_PAM_URL\" ping'" },
     { title: "Open a database session for two hours", code: "infisical pam access production/postgres-main --duration=2h" },
     { title: "Open a shell on a server", code: "infisical pam access servers/prod-bastion" },
-    { title: "Run one command on a server", code: "infisical pam access servers/prod-bastion -- systemctl status nginx" },
     { title: "Start a local SSH proxy", code: "infisical pam access servers/prod-bastion --proxy" },
   ]}
 >
 
-Open a session for one PAM account. The command runs as the user you logged in as with [infisical login](/cli/reference#login); it doesn't accept a machine identity. To open accounts for an agent, use [infisical pam agentic access](/cli/reference#pam-agentic-access).
+Open a session for one PAM account. The command runs as a machine identity if you set `--token`, `--auth-method`, `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` or `INFISICAL_TOKEN`, or `INFISICAL_AUTH_METHOD`, checked in that order. Otherwise, it runs as the user you logged in as with [infisical login](/cli/reference#login).
 
-SSH accounts connect you to a shell on the target. Pass a command after `--` to run only that command, or `--proxy` to start a local proxy instead. If no terminal is attached, the CLI starts the proxy instead of a shell.
+With a command after `--`, the CLI opens the session, runs the command once, ends the session, and exits with the command's exit code. SSH accounts run the command on the target. Database, Redis, Snowflake, Kubernetes, GCP, and Azure accounts run it on your machine, pointed at a local proxy:
 
-For database, Redis, Snowflake, Kubernetes, GCP, Azure, and Windows accounts, the CLI starts a local proxy on `127.0.0.1` and prints how to connect to it. For AWS IAM accounts, the CLI writes temporary credentials to your AWS credentials file instead. The page for each [account type](/documentation/platform/pam/accounts/account-types) describes how to connect. A proxy runs until you press `Ctrl+C` or the session expires, and the CLI then restores anything it changed, such as your kubeconfig.
+- `INFISICAL_PAM_HOST`, `INFISICAL_PAM_PORT`, and `INFISICAL_PAM_URL` hold the proxy's address and connection string
+- The variables each client reads are set too: `PGHOST`, `PGPORT`, `PGUSER`, and `PGDATABASE` for PostgreSQL and CockroachDB, `MYSQL_HOST` and `MYSQL_TCP_PORT` for MySQL, `SQLCMDSERVER`, `SQLCMDUSER`, and `SQLCMDDBNAME` for SQL Server, `SNOWSQL_ACCOUNT`, `SNOWSQL_USER`, and `SNOWSQL_PWD` for Snowflake, `KUBECONFIG` for Kubernetes, which points at a temporary file rather than your own kubeconfig, the `CLOUDSDK_PROXY_*`, `CLOUDSDK_AUTH_ACCESS_TOKEN_FILE`, and `CLOUDSDK_CORE_CUSTOM_CA_CERTS_FILE` settings for `gcloud`, and `AZURE_CONFIG_DIR` and `HTTPS_PROXY` for `az`, which the CLI signs in before it runs the command
+- Any username works and no password is needed (Oracle needs the placeholder password that `infisical pam accounts get <folder/account>` shows)
 
-If the account requires approval, the CLI offers to submit an access request in an interactive terminal. If it requires MFA, the CLI has you complete MFA in your browser before it continues.
+AWS IAM accounts with a gateway also run the command against a local proxy. The CLI sets `HTTPS_PROXY`, `AWS_CA_BUNDLE`, and placeholder credentials, and the gateway signs each AWS request. AWS IAM accounts without a gateway run the command with the session's temporary credentials in `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN`, and the CLI stops it when they expire.
+
+Your shell expands variables before the CLI sets them. To use one of these variables in the command, wrap the command in `sh -c '...'`. A `host` or `port` in a MySQL option file, such as `~/.my.cnf` or `/etc/my.cnf`, overrides `MYSQL_HOST` and `MYSQL_TCP_PORT`, and `mysql` then connects directly instead of through the proxy. Pass the address as flags instead: `-- sh -c 'mysql --no-defaults -h "$INFISICAL_PAM_HOST" -P "$INFISICAL_PAM_PORT" -e "select 1"'`. Windows accounts can't run a command after `--`. To use one from a script or an agent, start the RDP proxy in the background and open the `.rdp` file it prints with an RDP client.
+
+Without a command, SSH accounts connect you to a shell on the target. Pass `--proxy` to start a local proxy instead. If no terminal is attached, the CLI starts the proxy instead of a shell. For database, Redis, Snowflake, Kubernetes, GCP, Azure, and Windows accounts, and AWS IAM accounts with a gateway, the CLI starts a local proxy on `127.0.0.1` and prints how to connect to it. For AWS IAM accounts without a gateway, the CLI writes temporary credentials to your AWS credentials file instead. The page for each [account type](/documentation/platform/pam/accounts/account-types) describes how to connect. A proxy runs until you press `Ctrl+C` or the session expires, and the CLI then restores anything it changed, such as your kubeconfig. To use several database, Redis, or SSH accounts at once, such as to copy data between two databases, start a proxy for each in the background with its own `--port`, such as `infisical pam access prod/orders-db --port 15432 < /dev/null > orders-db.log 2>&1 &`. Stop each one with `kill`, which ends its session. Kubernetes and GCP proxies edit your shared kubeconfig and gcloud configuration, so stopping one breaks the others. For those accounts, run one command per account with `--` instead. In a terminal, Azure accounts and AWS IAM accounts with a gateway also open a shell that uses the proxy. `Ctrl+C` in that shell stops only the running command, so type `exit` to end the session.
+
+In a terminal, the CLI asks before it files an access request for an account that requires approval, and has you complete MFA in your browser. Without a terminal, such as when an AI agent runs it, the CLI never prompts:
+
+- **Approval:** the CLI files an access request with `--reason` and `--duration` and exits with an error saying the request is waiting (if a request is already waiting, it files nothing new). If an auto-approval rule approves the request, the CLI connects right away
+- **MFA:** the CLI exits with an error that has a link where a person completes verification
+- **Login:** if you aren't logged in or your login expired, the CLI exits with an error instead of starting a login
+
+To check whether a request was approved, run `infisical pam accounts get <folder/account>`. After approval, run the command again. After a person completes MFA, run the command again with `--mfa-session` and the value from the error.
+
+Every error says what went wrong. Most errors also give the command to run next. The CLI's own errors exit with `1`. A command that can't be started exits with `127`, and a command stopped by a signal exits with `128` plus the signal number.
 
 </CLICommand>
 
 <CLICommand
-  id="pam-agentic"
-  command="pam agentic"
+  id="pam-accounts"
+  command="pam accounts"
 >
 
-Run AI agents against PAM accounts. The agent reaches each account through a local proxy and never holds a credential. Start a run with [infisical pam agentic access](/cli/reference#pam-agentic-access), and see [AI agents](/documentation/platform/pam/ai-agents/overview) for how it works.
+List the PAM accounts you can access. Use [infisical pam accounts get](/cli/reference#pam-accounts-get).
 
 </CLICommand>
 
 <CLICommand
-  id="pam-agentic-access"
-  command="pam agentic access"
-  usage="[flags] -- <agent-command>"
+  id="pam-accounts-get"
+  command="pam accounts get"
+  usage="[path] [flags]"
   args={[
-    { name: "agent-command", usage: "<agent-command>", required: true, description: "The command that starts the agent, such as `claude`, after `--`. Everything after `--` is passed to it unchanged." },
+    { name: "path", usage: "[path]", description: "A folder, to list only its accounts, or one account to show, as `folder/account`. Without it, the command lists every account you can access." },
   ]}
   flags={[
-    { name: "--account", value: "<stringArray>", type: "stringArray", description: "An account to expose, as `folder/account`. Repeat the flag or separate paths with commas. Defaults to every account you can launch. If a named account can't be used, the command stops and says why." },
-    { name: "--agent", value: "<string>", type: "string", description: "The agent type, when the CLI can't detect it from the command name: `claude`, `codex`, `gemini`, or `generic`. It sets how the instructions are delivered." },
-    { name: "--auth-method", value: "<string>", type: "string", description: "Log in as a machine identity with this method: `universal-auth`, `kubernetes`, `azure`, `gcp-id-token`, `gcp-iam`, `aws-iam`, `oidc-auth`, `jwt-auth`, or `ldap-auth`. The CLI renews the machine identity's token for the whole run. Can also be set with `INFISICAL_AUTH_METHOD`." },
-    { name: "--client-id", value: "<string>", type: "string", description: "The machine identity's client ID, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`." },
-    { name: "--client-secret", value: "<string>", type: "string", description: "The machine identity's client secret, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`." },
-    { name: "--duration", value: "<string>", type: "string", default: "1h", description: "How long each PAM session can last, in Go duration format such as `30m`, `1h`, or `2h30m`. It must be positive." },
-    { name: "--jwt", value: "<string>", type: "string", description: "The JWT to log in with, for `--auth-method=oidc-auth` or `jwt-auth`. Can also be set with `INFISICAL_JWT`." },
-    { name: "--ldap-password", value: "<string>", type: "string", description: "The LDAP password, for `--auth-method=ldap-auth`. Can also be set with `INFISICAL_LDAP_PASSWORD`." },
-    { name: "--ldap-username", value: "<string>", type: "string", description: "The LDAP username, for `--auth-method=ldap-auth`. Can also be set with `INFISICAL_LDAP_USERNAME`." },
-    { name: "--log-file", value: "<string>", type: "string", description: "A file to write proxy logs to while the agent runs. Without it, proxy logs are discarded." },
-    { name: "--machine-identity-id", value: "<string>", type: "string", description: "The machine identity's ID, for every `--auth-method` except `universal-auth`. Can also be set with `INFISICAL_MACHINE_IDENTITY_ID`." },
-    { name: "--no-approval-request", type: "bool", description: "Don't raise access requests for accounts that need approval, and leave those accounts out of the run. By default, the CLI raises a request the first time the agent connects to one, and the account works once a reviewer approves it." },
-    { name: "--no-sandbox", type: "bool", description: "Run the agent without the OS sandbox, so it can read your Infisical login and other credential files. Required on hosts with no sandbox, such as Windows." },
-    { name: "--organization-slug", value: "<string>", type: "string", description: "The slug of a sub-organization to scope the machine identity's session to. Without it, the session uses the organization the machine identity was created in. Can also be set with `INFISICAL_AUTH_ORGANIZATION_SLUG`." },
-    { name: "--reason", value: "<string>", type: "string", description: "Why the agent needs access, recorded for audit. The CLI can't prompt for a reason while the agent is running in the terminal, so accounts that require a reason need this flag." },
-    { name: "--service-account-key-file-path", value: "<string>", type: "string", description: "The path to a GCP service account key file, for `--auth-method=gcp-iam`. Can also be set with `INFISICAL_GCP_IAM_SERVICE_ACCOUNT_KEY_FILE_PATH`." },
-    { name: "--service-account-token-path", value: "<string>", type: "string", description: "The path to the Kubernetes service account token, for `--auth-method=kubernetes`. Required with that method. Can also be set with `INFISICAL_KUBERNETES_SERVICE_ACCOUNT_TOKEN_PATH`." },
-    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to run as. Service tokens aren't accepted. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the accounts as `json` or `yaml` instead of a table." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to run as. The command also accepts the other machine identity flags of [infisical pam access](/cli/reference#pam-access), such as `--auth-method`." },
   ]}
   examples={[
-    { title: "Run Claude Code with every account you can launch", code: "infisical pam agentic access -- claude" },
-    { title: "Run Codex with two accounts", code: "infisical pam agentic access --account=prod/orders-db,prod/bastion -- codex --model gpt-5" },
-    { title: "Record a reason and keep proxy logs", code: "infisical pam agentic access --reason=\"investigating INC-4021\" --log-file=/tmp/pam.log -- claude" },
-    { title: "Run your own agent as a machine identity", code: "export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>\nexport INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>\ninfisical pam agentic access --auth-method=universal-auth -- python triage_agent.py" },
+    { title: "List the accounts you can access", code: "infisical pam accounts get" },
+    { title: "List the accounts in one folder", code: "infisical pam accounts get prod" },
+    { title: "Show how to connect to one account", code: "infisical pam accounts get prod/orders-db" },
+    { title: "List the accounts as JSON", code: "infisical pam accounts get -o json" },
   ]}
 >
 
-Start a local proxy for each PAM account you can launch, then start an AI agent with instructions for reaching them. Everything after `--` is the command that starts the agent. The `--` is required when that command has flags of its own.
+List the PAM accounts you can access, with each account's type and access status. The status is one of:
 
-The CLI gives each account its own port on `127.0.0.1`, and the agent connects through those ports without ever holding a credential. The CLI skips accounts that require MFA and accounts of [types agentic access doesn't support](/documentation/platform/pam/ai-agents/run#supported-account-types), and lists each skipped account with the reason. To open a skipped account, use [infisical pam access](/cli/reference#pam-access).
+- `ready`: run `infisical pam access` on it now
+- `needs approval` (`needs_approval` in JSON): `infisical pam access` files an access request for a person to approve
+- `pending`: a request is waiting for approval
+- `approved`: approved access is active until the time shown
+- `unavailable`: the account can't be used right now. Name the account to see why, or read `disabledReason` with `-o json`
 
-The CLI [adds instructions for reaching the accounts](/documentation/platform/pam/ai-agents/instructions) to the agent's system prompt or to a file such as `AGENTS.md`, depending on the agent. It runs the agent in an [OS sandbox](/documentation/platform/pam/ai-agents/run#sandbox), which stops the agent from reading your Infisical login. On a host without a sandbox, the command fails unless you pass `--no-sandbox`.
-
-The run authenticates with `--token` when one is set, then as a machine identity when `--auth-method` is set, and otherwise as the user you logged in as with [infisical login](/cli/reference#login).
+Name one account as `folder/account` to see its details, any reason or MFA it requires, and a command that connects to it. A bare account name finds the account in any folder. With `-o json`, each account also has an `example` field holding that command, which is empty for an unavailable account.
 
 </CLICommand>
 

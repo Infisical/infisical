@@ -26,7 +26,7 @@ export const windowsLocalAccountRotationFactory: TRotationFactory<
   TWindowsLocalAccountRotationWithConnection,
   TWindowsLocalAccountRotationGeneratedCredentials,
   TWindowsLocalAccountRotationInput["temporaryParameters"]
-> = (secretRotation, _appConnectionDAL, _kmsService, gatewayV2Service, gatewayPoolService) => {
+> = (secretRotation, _appConnectionDAL, _dataKeyService, gatewayV2Service, gatewayPoolService) => {
   const { connection, parameters, secretsMapping, activeIndex } = secretRotation;
   const { username, passwordRequirements, rotationMethod = WindowsLocalAccountRotationMethod.LoginAsRoot } = parameters;
 
@@ -59,9 +59,20 @@ export const windowsLocalAccountRotationFactory: TRotationFactory<
       }
     };
 
-    await executeSmbWithPotentialGateway(verifyConfig, gatewayV2Service, async (targetHost, targetPort) => {
-      await verifyWindowsCredentials(targetHost, targetPort, targetUsername, targetPassword, undefined);
-    });
+    await executeSmbWithPotentialGateway(
+      verifyConfig,
+      gatewayV2Service,
+      async (targetHost, targetPort, targetAddress) => {
+        await verifyWindowsCredentials(
+          targetHost,
+          targetPort,
+          targetUsername,
+          targetPassword,
+          undefined,
+          targetAddress
+        );
+      }
+    );
   };
 
   const $rotatePassword = async (currentPassword?: string): Promise<{ username: string; password: string }> => {
@@ -109,15 +120,20 @@ export const windowsLocalAccountRotationFactory: TRotationFactory<
       connectConfig.credentials.domain = undefined;
     }
 
-    await executeSmbWithPotentialGateway(connectConfig, gatewayV2Service, async (targetHost, targetPort) => {
-      const configWithProxiedHost: SmbRpcConfig = {
-        ...smbConfig,
-        host: targetHost,
-        port: targetPort
-      };
+    await executeSmbWithPotentialGateway(
+      connectConfig,
+      gatewayV2Service,
+      async (targetHost, targetPort, targetAddress) => {
+        const configWithProxiedHost: SmbRpcConfig = {
+          ...smbConfig,
+          host: targetHost,
+          port: targetPort,
+          ipAddress: targetAddress
+        };
 
-      await changeWindowsPassword(configWithProxiedHost, username, newPassword);
-    });
+        await changeWindowsPassword(configWithProxiedHost, username, newPassword);
+      }
+    );
 
     await $verifyCredentials(username, newPassword);
 

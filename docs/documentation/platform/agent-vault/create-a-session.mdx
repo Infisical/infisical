@@ -8,7 +8,7 @@ import MachineIdentitySetup from "/snippets/agent-vault/MachineIdentitySetup.mdx
 
 A [session](/documentation/platform/agent-vault/sessions) gives an agent access to services in an [Agent Vault project](/documentation/platform/agent-vault/projects) until the session expires or someone [revokes it](/documentation/platform/agent-vault/revoke-a-session).
 
-You can create a session in the [Infisical dashboard](#create-a-session-in-the-dashboard), with the [Infisical CLI](#create-a-session-with-the-cli), through the [API](#create-a-session-with-the-api), or with the [Python](#create-a-session-with-the-python-sdk) or [Node.js](#create-a-session-with-the-node-js-sdk) SDK. Each one returns a session token that the agent uses to authenticate to the [proxy](/documentation/platform/agent-vault/proxies).
+You can create a session in the [Infisical dashboard](#create-a-session-in-the-dashboard), with the [Infisical CLI](#create-a-session-with-the-cli), through the [API](#create-a-session-with-the-api), or with the [Python](#create-a-session-with-the-python-sdk), [Node.js](#create-a-session-with-the-node-js-sdk), or [Go](#create-a-session-with-the-go-sdk) SDK. Each one returns a session token that the agent uses to authenticate to the [proxy](/documentation/platform/agent-vault/proxies).
 
 <Tip>
 The way you create sessions depends on [where you start your agents](/documentation/platform/agent-vault/how-it-works#orchestrators).
@@ -36,10 +36,10 @@ If a scheduled job, CI, or your own code creates sessions, it creates them as a 
         Select **Your Own Sandbox**, then select the **Create Now** tab.
       </Step>
       <Step>
-        In **Access Bundle**, select the bundle the agent should use. In **Services**, select any other services the agent should reach. You can pick a bundle, services, or both. Optionally, enter a **Label** that says what the session is for. Set a duration under **Expires**, then select **Create Session**.
+        In **Access Bundle**, select the bundle the agent should use. In **Services**, select any other services the agent should reach. In **Skills**, select any skills from the project that the agent should get. You can pick a bundle, services, skills, or any mix of them. Optionally, enter a **Label** that says what the session is for. Set a duration under **Expires**, then select **Create Session**.
 
         <Frame>
-          <img src="/images/platform/agent-vault/session-create.png" alt="The Create Now tab of the Your Own Sandbox dialog, with the on-call access bundle and the vercel service picked, Incident bot as the label, and a seven day expiry" />
+          <img src="/images/platform/agent-vault/session-create.png" alt="The Create Now tab of the Your Own Sandbox dialog, with the on-call access bundle, the vercel service and the triage-notes skill picked, Incident bot as the label, and a seven day expiry" />
         </Frame>
       </Step>
       <Step>
@@ -143,7 +143,7 @@ If a scheduled job, CI, or your own code creates sessions, it creates them as a 
       -d '{"projectId": "<project-id>", "accessBundle": "<access-bundle-name>", "ttl": "1h", "label": "nightly deploy"}'
     ```
 
-    To give the session other services from the project, list their names in `services`, such as `"services": ["github", "linear"]`.
+    To give the session other services from the project, list their names in `services`, such as `"services": ["github", "linear"]`. To give it skills from the project, list their names in `skills`, such as `"skills": ["code-review"]`. You can also [send skills with the session](/documentation/platform/agent-vault/skills#send-skills-with-a-session).
 
     The response includes the session's ID, project ID, label, token, and expiry time:
 
@@ -216,6 +216,34 @@ If a scheduled job, CI, or your own code creates sessions, it creates them as a 
     If you self-host Infisical, pass `siteUrl` with the address of your instance to `new InfisicalSDK()`. `session.token` holds the session token, and `session.id` holds the ID you need to [revoke the session](/documentation/platform/agent-vault/revoke-a-session). You can't retrieve the session token again.
 
     The SDK requires `@infisical/sdk` version 5.3.0 or newer. For every method and parameter, see the [Node.js SDK reference](/sdks/languages/node#agentvault-sessions).
+  </Tab>
+  <Tab title="Go SDK" id="create-a-session-with-the-go-sdk">
+    Set up a machine identity for your code:
+
+    <MachineIdentitySetup />
+
+    Log in as the machine identity, then call `AgentVault().Sessions().Create`:
+
+    ```go
+    import infisical "github.com/infisical/go-sdk"
+
+    client := infisical.NewInfisicalClient(context.Background(), infisical.Config{})
+    _, err := client.Auth().UniversalAuthLogin("<client-id>", "<client-secret>")
+    if err != nil {
+      return err
+    }
+
+    session, err := client.AgentVault().Sessions().Create(infisical.AgentVaultCreateSessionOptions{
+      ProjectID:    "<project-id>",
+      AccessBundle: "<access-bundle-name>",
+      TTL:          "1h",
+      Label:        "nightly deploy",
+    })
+    ```
+
+    If you self-host Infisical, set `SiteUrl` in `infisical.Config` to the address of your instance. `session.Token` holds the session token, and `session.ID` holds the ID you need to [revoke the session](/documentation/platform/agent-vault/revoke-a-session). You can't retrieve the session token again.
+
+    The SDK requires `github.com/infisical/go-sdk` version 0.10.0 or newer. For every method and parameter, see the [Go SDK reference](/sdks/languages/go#agent-vault-sessions).
   </Tab>
 </Tabs>
 
@@ -351,7 +379,7 @@ To give an agent a new session every time it runs, start the agent as a machine 
 
 To run agents on many machines, give every machine the same script or command and point them all at the same proxy. Each run gets its own session, so you can see and revoke each run separately on the **Sessions** page. You don't need a proxy for each machine, but the proxy has to be in the same Agent Vault project as the sessions.
 
-To run agents in a sandbox, follow the guide for [Modal](/documentation/platform/agent-vault/guides/modal), [Daytona](/documentation/platform/agent-vault/guides/daytona), or [E2B](/documentation/platform/agent-vault/guides/e2b).
+To run agents in a sandbox, a container, or a Kubernetes cluster, follow the guide for [Modal](/documentation/platform/agent-vault/guides/modal), [Daytona](/documentation/platform/agent-vault/guides/daytona), [E2B](/documentation/platform/agent-vault/guides/e2b), [AWS Nitro Sandboxes](/documentation/platform/agent-vault/guides/aws-nitro-sandboxes), [Docker](/documentation/platform/agent-vault/guides/docker), or [Kubernetes](/documentation/platform/agent-vault/guides/kubernetes).
 
 ## Verify the session works
 
@@ -365,11 +393,17 @@ In your Agent Vault project, go to **Sessions**. If you're an admin of the proje
   <Accordion title="Creating the session fails with &quot;No access bundle named ... is granted to you&quot;">
     The user or machine identity doesn't have a grant on the access bundle, the name you sent is wrong, or the access bundle is in a different project from the one you sent. Check the name on the project's **Access Bundles** page, and [grant the bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) to whoever creates the session.
   </Accordion>
-  <Accordion title="Creating the session fails with &quot;You can't name a service called ...&quot;">
+  <Accordion title="Creating the session fails with &quot;You can't use a service called ...&quot;">
     No access bundle granted to whoever creates the session holds the service, or no service in the project has that name. Check the name on the project's **Services** page, and [grant an access bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) that holds the service to whoever creates the session.
   </Accordion>
   <Accordion title="Creating the session fails with 422 and &quot;More than one service in this session is named ...&quot;">
     Two of the session's services have the same name. This happens if you list a service twice, or if you list a service from the project and an [inline service](/documentation/platform/agent-vault/inline-services) with the same name. Remove one of the two, or give the inline service a different name.
+  </Accordion>
+  <Accordion title="Creating the session fails with &quot;You can't use a skill called ...&quot;">
+    No access bundle granted to whoever creates the session holds the skill, or no skill in the project has that name. Check the name on the project's **Skills** page, and [grant an access bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) that holds the skill to whoever creates the session.
+  </Accordion>
+  <Accordion title="Creating the session fails with 422 and &quot;More than one skill in this session is named ...&quot;">
+    Two of the session's skills have the same name. This happens if you list a skill twice, or if you list a skill from the project and [send a skill](/documentation/platform/agent-vault/skills#send-skills-with-a-session) whose `SKILL.md` has the same `name`. Remove one of the two, or rename the skill you send.
   </Accordion>
   <Accordion title="The CLI hangs or fails before the agent starts">
     If the output mentions logging in, the CLI didn't find the machine identity's credentials. Check that `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` and `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET` are set in the job's environment. Cron starts jobs with an almost empty environment, so load the variables in the cron job, as the [cron example](#create-a-session-for-each-run-automatically) shows.

@@ -38,6 +38,8 @@ export enum TableName {
   PkiScepEnrollmentConfig = "pki_scep_enrollment_configs",
   PkiScepTransaction = "pki_scep_transactions",
   PkiScepDynamicChallenge = "pki_scep_dynamic_challenges",
+  PkiMicrosoftAutoenrollmentConfig = "pki_microsoft_autoenrollment_configs",
+  PkiMicrosoftAutoenrollmentRequest = "pki_microsoft_autoenrollment_requests",
   PkiSubscriber = "pki_subscribers",
   PkiAlert = "pki_alerts",
   PkiAlertsV2 = "pki_alerts_v2",
@@ -52,6 +54,7 @@ export enum TableName {
   AlertChannelMembership = "alert_channel_memberships",
   AlertHistory = "alert_history",
   AlertHistoryTarget = "alert_history_target",
+  AlertSlackMessage = "alert_slack_messages",
   EventOutbox = "event_outbox",
   Groups = "groups",
   GroupProjectMembership = "group_project_memberships",
@@ -226,6 +229,7 @@ export enum TableName {
   SecretScanningResource = "secret_scanning_resources",
   SecretScanningScan = "secret_scanning_scans",
   SecretScanningFinding = "secret_scanning_findings",
+  SecretScanningFindingLocation = "secret_scanning_finding_locations",
   SecretScanningConfig = "secret_scanning_configs",
 
   Membership = "memberships",
@@ -288,6 +292,7 @@ export enum TableName {
   AgentVaultSessionAccessBundle = "agent_vault_session_access_bundles",
   AgentVaultSessionInlineService = "agent_vault_session_inline_services",
   AgentVaultSessionService = "agent_vault_session_services",
+  AgentVaultSessionSkill = "agent_vault_session_skills",
   AgentVaultSessionStats = "agent_vault_session_stats",
   AgentVaultDelegation = "agent_vault_delegations",
   AgentVaultDelegationSubject = "agent_vault_delegation_subjects",
@@ -297,6 +302,7 @@ export enum TableName {
   AgentVaultSkillVersion = "agent_vault_skill_versions",
   AgentVaultAccessBundleSkill = "agent_vault_access_bundle_skills",
   AgentVaultAccessBundleService = "agent_vault_access_bundle_services",
+  AgentVaultHook = "agent_vault_hooks",
   // Dropped; kept only for the migrations that create and drop it.
   AgentVaultSessionLogChunk = "agent_vault_session_log_chunks",
 
@@ -361,6 +367,7 @@ export enum TableName {
 
   // OAuth 2.0 authorization server (Infisical as an OAuth provider)
   OauthClient = "oauth_clients",
+  OauthAuthorization = "oauth_authorizations",
 
   // Honey Tokens
   HoneyTokenConfig = "honey_token_configs",
@@ -513,17 +520,6 @@ const ADMIN_MEMBER_ONLY_PRODUCT_LABELS: Partial<Record<ProjectType, string>> = {
 
 export const getAdminMemberOnlyProductLabel = (projectType?: string | null) =>
   projectType ? ADMIN_MEMBER_ONLY_PRODUCT_LABELS[projectType as ProjectType] : undefined;
-
-export enum ActionProjectType {
-  SecretManager = ProjectType.SecretManager,
-  CertificateManager = ProjectType.CertificateManager,
-  KMS = ProjectType.KMS,
-  SecretScanning = ProjectType.SecretScanning,
-  PAM = ProjectType.PAM,
-  AgentVault = ProjectType.AgentVault,
-  // project operations that happen on all types
-  Any = "any"
-}
 
 export enum OrganizationActionScope {
   ChildOrganization = "child-organization-only",

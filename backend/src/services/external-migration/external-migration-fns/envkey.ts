@@ -2,13 +2,15 @@ import sjcl from "sjcl";
 import tweetnacl from "tweetnacl";
 import tweetnaclUtil from "tweetnacl-util";
 
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { Plan } from "@app/domains/platform/license/ce/module";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
-import { TEventEmitter } from "@app/services/event-outbox/event-outbox-types";
 
 import { TFolderCommitServiceFactory } from "../../folder-commit/folder-commit-service";
-import { TKmsServiceFactory } from "../../kms/kms-service";
 import { TProjectEnvDALFactory } from "../../project-env/project-env-dal";
 import { TProjectEnvServiceFactory } from "../../project-env/project-env-service";
 import { TProjectDALFactory } from "../../project/project-dal";
@@ -26,7 +28,7 @@ import { InfisicalImportData, TEnvKeyExportJSON, TImportInfisicalDataCreate } fr
 export type TImportDataIntoInfisicalDTO = {
   projectDAL: Pick<TProjectDALFactory, "transaction">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "find" | "findLastEnvPosition" | "create" | "findOne">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
 
   secretDAL: Pick<TSecretV2BridgeDALFactory, "insertMany" | "upsertSecretReferences" | "findBySecretKeys" | "find">;
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "insertMany" | "create">;
@@ -42,8 +44,10 @@ export type TImportDataIntoInfisicalDTO = {
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
   eventEmitter: TEventEmitter;
   folderVersionDAL: Pick<TSecretFolderVersionDALFactory, "create">;
+  plan: Plan;
 
   input: TImportInfisicalDataCreate;
+  projectActor: TActorContext;
 };
 
 const { codec, hash } = sjcl;

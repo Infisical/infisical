@@ -1,28 +1,24 @@
-import { ForbiddenError, subject } from "@casl/ability";
-
-import { ActionProjectType, SecretType, TableName } from "@app/db/schemas";
+import { SecretType, TableName } from "@app/db/schemas";
 import { THoneyTokens } from "@app/db/schemas/honey-tokens";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
-import {
-  ProjectPermissionHoneyTokenActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+import { ProjectPermissionHoneyTokenActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
-import { OrderByDirection, OrgServiceActor } from "@app/lib/types";
+import { OrderByDirection } from "@app/lib/types";
 import { findProjectAdminUserIds } from "@app/services/alert/alert-principal-scope-fns";
 import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { ActorType } from "@app/services/auth/auth-type";
-import { TEventEmitter } from "@app/services/event-outbox/event-outbox-types";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { KmsDataKey } from "@app/services/kms/kms-types";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectBotServiceFactory } from "@app/services/project-bot/project-bot-service";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
@@ -31,11 +27,11 @@ import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
-import { createSecretBlindIndexer } from "@app/services/secret-v2-bridge/secret-blind-index-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import { fnSecretBulkDelete, fnSecretBulkInsert } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
 import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { TSecretVersionV2TagDALFactory } from "@app/services/secret-v2-bridge/secret-version-tag-dal";
+import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
 import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
@@ -46,7 +42,6 @@ import { WebhookEvents } from "@app/services/webhook/webhook-types";
 
 import { EventType, TAuditLogServiceFactory } from "../audit-log/audit-log-types";
 import { THoneyTokenConfigDALFactory } from "../honey-token-config/honey-token-config-dal";
-import { TPermissionServiceFactory } from "../permission/permission-service-types";
 import { THoneyTokenDALFactory } from "./honey-token-dal";
 import { HoneyTokenEventType, HoneyTokenStatus, HoneyTokenType } from "./honey-token-enums";
 import { THoneyTokenEventDALFactory } from "./honey-token-event-dal";
@@ -96,9 +91,10 @@ export type THoneyTokenServiceFactoryDep = {
     THoneyTokenEventDALFactory,
     "create" | "find" | "countByHoneyTokenId" | "findByHoneyTokenId"
   >;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
+  secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
+  instanceConfigService: TInstanceConfigService;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
@@ -123,8 +119,8 @@ export type THoneyTokenServiceFactoryDep = {
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForResource">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  alertService: Pick<TAlertServiceFactory, "deleteAlertsForResource" | "deleteAlertsForDeletedResource">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findAllProjectMembers">;
   orgDAL: Pick<TOrgDALFactory, "findMembership" | "findActorsWithActiveOrgAccess">;
   userDAL: Pick<TUserDALFactory, "find">;
@@ -152,9 +148,10 @@ export const honeyTokenServiceFactory = ({
   honeyTokenDAL,
   honeyTokenConfigDAL,
   honeyTokenEventDAL,
-  permissionService,
+  secretsPermissionService,
   licenseService,
-  kmsService,
+  kmsDataKeyService,
+  instanceConfigService,
   appConnectionDAL,
   appConnectionService,
   projectDAL,
@@ -174,20 +171,21 @@ export const honeyTokenServiceFactory = ({
   auditLogService,
   keyStore,
   alertService,
-  notificationService,
+  inAppNotificationService,
   projectMembershipDAL,
   orgDAL,
   userDAL
 }: THoneyTokenServiceFactoryDep) => {
   const honeyTokenProviderHooksByType = getHoneyTokenServiceHooksByType({
-    kmsService,
+    kmsDataKeyService,
+    instanceConfigService,
     appConnectionDAL,
     honeyTokenDAL,
     honeyTokenConfigDAL
   });
 
   const $getOrgAppConnection =
-    ({ type, projectId, actor }: { type: HoneyTokenType; projectId: string; actor: OrgServiceActor }) =>
+    ({ type, projectId, actor }: { type: HoneyTokenType; projectId: string; actor: TActorContext }) =>
     async (connectionId: string) => {
       const provider = getHoneyTokenProviderDefinition(type);
       const appConnection = await appConnectionService.validateAppConnectionUsageById(
@@ -208,22 +206,16 @@ export const honeyTokenServiceFactory = ({
 
   const $create = async (
     { projectId, type, config, name, description, secretsMapping, environment, secretPath }: THoneyTokenCreateInput,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
     const canonicalPath = prefixWithSlash(removeTrailingSlash(secretPath));
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    permission.assert({
+      action: ProjectPermissionHoneyTokenActions.Create,
+      subject: ProjectPermissionSub.HoneyTokens,
+      fields: { environment, secretPath: canonicalPath }
     });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionHoneyTokenActions.Create,
-      subject(ProjectPermissionSub.HoneyTokens, { environment, secretPath: canonicalPath })
-    );
 
     const folder = await folderDAL.findBySecretPath(projectId, environment, secretPath);
 
@@ -239,7 +231,7 @@ export const honeyTokenServiceFactory = ({
       throw new BadRequestError({ message: "Unsupported honey token type" });
     }
 
-    const plan = await licenseService.getPlan(actor.orgId);
+    const plan = await licenseService.getPlan(actor.org.id);
     if (!plan.has(PlanFeature.HoneyTokens)) {
       throw new BadRequestError({
         message: "Failed to create honey token due to plan restriction. Upgrade plan to use honey tokens."
@@ -248,7 +240,7 @@ export const honeyTokenServiceFactory = ({
 
     if (plan.isLimited(PlanLimit.HoneyTokens)) {
       // From the primary: a replica behind the previous lock holder's commit would undercount.
-      const honeyTokensCreated = await honeyTokenDAL.transaction((tx) => honeyTokenDAL.countByOrgId(actor.orgId, tx));
+      const honeyTokensCreated = await honeyTokenDAL.transaction((tx) => honeyTokenDAL.countByOrgId(actor.org.id, tx));
       if (plan.exceeds(PlanLimit.HoneyTokens, honeyTokensCreated)) {
         throw new BadRequestError({
           message: `Failed to create honey token because your organization has reached its honey token limit (${honeyTokensCreated}/${plan.limit(PlanLimit.HoneyTokens)}).`
@@ -266,7 +258,7 @@ export const honeyTokenServiceFactory = ({
 
     const { target, orgConnection } = await providerHooks.prepareCreate({
       config,
-      orgId: actor.orgId,
+      orgId: actor.org.id,
       getAppConnection: $getOrgAppConnection({ type: providerType, projectId, actor })
     });
 
@@ -307,7 +299,7 @@ export const honeyTokenServiceFactory = ({
     if (orgConnection) {
       // Checked before any credentials exist, so a stack that is not deployed never leaves an IAM user behind.
       stackDeployment = providerHooks.verifyDeployment
-        ? await providerHooks.verifyDeployment({ ...orgConnection, orgId: actor.orgId })
+        ? await providerHooks.verifyDeployment({ ...orgConnection, orgId: actor.org.id })
         : undefined;
 
       if (stackDeployment && !stackDeployment.deployed) {
@@ -325,20 +317,17 @@ export const honeyTokenServiceFactory = ({
     // to revoke them or they are left behind with no row to find them by.
     let honeyToken: THoneyTokens;
     try {
-      const { encryptor: credentialEncryptor } = await kmsService.createCipherPairWithDataKey({
-        type: KmsDataKey.SecretManager,
-        projectId
+      const { secretManager: projectCipher, blindIndexer } = await prepareSecretWriteCiphers({
+        kmsDataKeyService,
+        projectId,
+        orgId: actor.org.id
       });
+      const { encryptor: credentialEncryptor } = projectCipher;
 
       const encryptedCredentials = credentialEncryptor({
         plainText: Buffer.from(JSON.stringify(honeyTokenCredentials))
       }).cipherTextBlob;
-
-      const { encryptor: secretEncryptor } = await kmsService.createCipherPairWithDataKey({
-        type: KmsDataKey.SecretManager,
-        projectId
-      });
-      const blindIndexer = await createSecretBlindIndexer({ projectId, orgId: actor.orgId, kmsService });
+      const { encryptor: secretEncryptor } = projectCipher;
 
       const secretEntries = Object.entries(secretsMapping).map(([credentialField, secretKey]) => {
         const credentialValue = honeyTokenCredentials[credentialField];
@@ -364,7 +353,7 @@ export const honeyTokenServiceFactory = ({
             encryptedCredentials,
             secretsMapping,
             tokenIdentifier,
-            createdByUserId: actor.id
+            createdByUserId: actor.principal.id
           },
           tx
         );
@@ -385,7 +374,7 @@ export const honeyTokenServiceFactory = ({
           folderId: folder.id,
           eventEmitter,
           eventScope: { projectId, environment, secretPath: folder.path },
-          orgId: actor.orgId,
+          orgId: actor.org.id,
           inputSecrets: inputSecretsWithBlindIndex,
           secretDAL,
           secretVersionDAL,
@@ -394,8 +383,8 @@ export const honeyTokenServiceFactory = ({
           folderCommitService,
           resourceMetadataDAL,
           actor: {
-            type: actor.type as ActorType,
-            actorId: actor.id
+            type: actor.principal.type,
+            actorId: actor.principal.id
           },
           tx
         });
@@ -414,7 +403,7 @@ export const honeyTokenServiceFactory = ({
         .catch((revokeErr: unknown) => {
           logger.error(
             { err: revokeErr, tokenIdentifier },
-            `Failed to clean up honey token credentials after create failed [orgId=${actor.orgId}] [tokenIdentifier=${tokenIdentifier}]`
+            `Failed to clean up honey token credentials after create failed [orgId=${actor.org.id}] [tokenIdentifier=${tokenIdentifier}]`
           );
         });
       throw err;
@@ -422,7 +411,7 @@ export const honeyTokenServiceFactory = ({
 
     await secretDAL.invalidateSecretCacheByProjectId(projectId);
     await secretQueueService.syncSecrets({
-      orgId: actor.orgId,
+      orgId: actor.org.id,
       secretPath,
       projectId,
       environmentSlug: environment,
@@ -438,10 +427,10 @@ export const honeyTokenServiceFactory = ({
 
   // One creation per org at a time: concurrent requests would all pass the limit check before any of them
   // commits, each creating a user in the provider account.
-  const create = async (input: THoneyTokenCreateInput, actor: OrgServiceActor) => {
+  const create = async (input: THoneyTokenCreateInput, actor: TActorContext) => {
     let lock: Awaited<ReturnType<typeof keyStore.acquireLock>>;
     try {
-      lock = await keyStore.acquireLock([KeyStorePrefixes.HoneyTokenCreateLock(actor.orgId)], CREATE_LOCK_TTL_MS, {
+      lock = await keyStore.acquireLock([KeyStorePrefixes.HoneyTokenCreateLock(actor.org.id)], CREATE_LOCK_TTL_MS, {
         retryCount: 25,
         retryDelay: 400,
         retryJitter: 50
@@ -476,7 +465,7 @@ export const honeyTokenServiceFactory = ({
 
   const updateHoneyToken = async (
     { honeyTokenId, name, description, secretsMapping }: THoneyTokenUpdateInput,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
     const honeyToken = await honeyTokenDAL.findLiveById(honeyTokenId);
     if (!honeyToken) {
@@ -486,23 +475,17 @@ export const honeyTokenServiceFactory = ({
     const { projectId } = honeyToken;
     const folderWithEnv = await $findHoneyTokenFolder(honeyToken);
     const eventScope = { projectId, environment: folderWithEnv.environmentSlug, secretPath: folderWithEnv.path };
-    const { permission: updatePermission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
-    });
-    ForbiddenError.from(updatePermission).throwUnlessCan(
-      ProjectPermissionHoneyTokenActions.Edit,
-      subject(ProjectPermissionSub.HoneyTokens, {
+    const { permission: updatePermission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    updatePermission.assert({
+      action: ProjectPermissionHoneyTokenActions.Edit,
+      subject: ProjectPermissionSub.HoneyTokens,
+      fields: {
         environment: folderWithEnv.environmentSlug,
         secretPath: folderWithEnv.path
-      })
-    );
+      }
+    });
 
-    const updatePlan = await licenseService.getPlan(actor.orgId);
+    const updatePlan = await licenseService.getPlan(actor.org.id);
     if (!updatePlan.has(PlanFeature.HoneyTokens)) {
       throw new BadRequestError({
         message: "Failed to update honey token due to plan restriction. Upgrade plan to use honey tokens."
@@ -566,20 +549,19 @@ export const honeyTokenServiceFactory = ({
 
       const oldSecretKeys = Object.values(oldMapping);
 
-      const { decryptor } = await kmsService.createCipherPairWithDataKey({
-        type: KmsDataKey.SecretManager,
-        projectId
+      const { secretManager: projectCipher, blindIndexer } = await prepareSecretWriteCiphers({
+        kmsDataKeyService,
+        projectId,
+        orgId: actor.org.id
       });
+
+      const { decryptor } = projectCipher;
 
       const decryptedCredentials = JSON.parse(
         decryptor({ cipherTextBlob: honeyToken.encryptedCredentials }).toString()
       ) as Record<string, string>;
 
-      const { encryptor: secretEncryptor } = await kmsService.createCipherPairWithDataKey({
-        type: KmsDataKey.SecretManager,
-        projectId
-      });
-      const blindIndexer = await createSecretBlindIndexer({ projectId, orgId: actor.orgId, kmsService });
+      const { encryptor: secretEncryptor } = projectCipher;
 
       const secretEntries = Object.entries(nextSecretsMapping).map(([credentialField, secretKey]) => {
         const credentialValue = decryptedCredentials[credentialField];
@@ -599,7 +581,7 @@ export const honeyTokenServiceFactory = ({
           eventScope,
           projectId,
           inputSecrets: oldSecretKeys.map((key) => ({ type: SecretType.Shared, secretKey: key })),
-          actorId: actor.id,
+          actorId: actor.principal.id,
           secretDAL,
           secretQueueService,
           folderCommitService,
@@ -623,7 +605,7 @@ export const honeyTokenServiceFactory = ({
           folderId: honeyToken.folderId,
           eventEmitter,
           eventScope,
-          orgId: actor.orgId,
+          orgId: actor.org.id,
           inputSecrets: inputSecretsWithBlindIndex,
           secretDAL,
           secretVersionDAL,
@@ -632,8 +614,8 @@ export const honeyTokenServiceFactory = ({
           folderCommitService,
           resourceMetadataDAL,
           actor: {
-            type: actor.type as ActorType,
-            actorId: actor.id
+            type: actor.principal.type,
+            actorId: actor.principal.id
           },
           tx
         });
@@ -658,7 +640,7 @@ export const honeyTokenServiceFactory = ({
     const [folderInfo] = await folderDAL.findSecretPathByFolderIds(projectId, [honeyToken.folderId]);
     if (folderInfo && hasSecretsMappingChanges) {
       await secretQueueService.syncSecrets({
-        orgId: actor.orgId,
+        orgId: actor.org.id,
         secretPath: folderInfo.path,
         projectId,
         environmentSlug: folderInfo.environmentSlug,
@@ -673,7 +655,7 @@ export const honeyTokenServiceFactory = ({
     };
   };
 
-  const revokeHoneyToken = async ({ honeyTokenId }: THoneyTokenByIdInput, actor: OrgServiceActor) => {
+  const revokeHoneyToken = async ({ honeyTokenId }: THoneyTokenByIdInput, actor: TActorContext) => {
     const honeyToken = await honeyTokenDAL.findLiveById(honeyTokenId);
     if (!honeyToken) {
       throw new NotFoundError({ message: `Honey token with ID "${honeyTokenId}" not found` });
@@ -682,23 +664,17 @@ export const honeyTokenServiceFactory = ({
     const { projectId } = honeyToken;
     const folderWithEnv = await $findHoneyTokenFolder(honeyToken);
     const eventScope = { projectId, environment: folderWithEnv.environmentSlug, secretPath: folderWithEnv.path };
-    const { permission: revokePermission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
-    });
-    ForbiddenError.from(revokePermission).throwUnlessCan(
-      ProjectPermissionHoneyTokenActions.Revoke,
-      subject(ProjectPermissionSub.HoneyTokens, {
+    const { permission: revokePermission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    revokePermission.assert({
+      action: ProjectPermissionHoneyTokenActions.Revoke,
+      subject: ProjectPermissionSub.HoneyTokens,
+      fields: {
         environment: folderWithEnv.environmentSlug,
         secretPath: folderWithEnv.path
-      })
-    );
+      }
+    });
 
-    const revokePlan = await licenseService.getPlan(actor.orgId);
+    const revokePlan = await licenseService.getPlan(actor.org.id);
     if (!revokePlan.has(PlanFeature.HoneyTokens)) {
       throw new BadRequestError({
         message: "Failed to revoke honey token due to plan restriction. Upgrade plan to use honey tokens."
@@ -710,7 +686,7 @@ export const honeyTokenServiceFactory = ({
     }
     const type = assertSupportedHoneyTokenType(honeyToken.type);
 
-    const { decryptor } = await kmsService.createCipherPairWithDataKey({
+    const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.SecretManager,
       projectId
     });
@@ -724,7 +700,7 @@ export const honeyTokenServiceFactory = ({
 
     const target = await providerHooks.getRevokeTarget({
       honeyToken,
-      orgId: actor.orgId,
+      orgId: actor.org.id,
       getAppConnection: $getOrgAppConnection({ type, projectId, actor })
     });
 
@@ -744,7 +720,7 @@ export const honeyTokenServiceFactory = ({
         eventScope,
         projectId,
         inputSecrets: secretKeys.map((key) => ({ type: SecretType.Shared, secretKey: key })),
-        actorId: actor.id,
+        actorId: actor.principal.id,
         secretDAL,
         secretQueueService,
         folderCommitService,
@@ -757,13 +733,13 @@ export const honeyTokenServiceFactory = ({
         {
           status: HoneyTokenStatus.Revoked,
           revokedAt: new Date(),
-          revokedByUserId: actor.id
+          revokedByUserId: actor.principal.id
         },
         tx
       );
 
       await alertService.deleteAlertsForResource(
-        { orgId: actor.orgId, projectId, resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceId: honeyTokenId },
+        { orgId: actor.org.id, projectId, resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceId: honeyTokenId },
         tx
       );
     });
@@ -773,7 +749,7 @@ export const honeyTokenServiceFactory = ({
     const [folderInfo] = await folderDAL.findSecretPathByFolderIds(projectId, [honeyToken.folderId]);
     if (folderInfo) {
       await secretQueueService.syncSecrets({
-        orgId: actor.orgId,
+        orgId: actor.org.id,
         secretPath: folderInfo.path,
         projectId,
         environmentSlug: folderInfo.environmentSlug,
@@ -785,28 +761,69 @@ export const honeyTokenServiceFactory = ({
     return { honeyTokenId, honeyToken, folderInfo };
   };
 
-  const resetHoneyToken = async ({ honeyTokenId }: THoneyTokenByIdInput, actor: OrgServiceActor) => {
+  const deleteHoneyToken = async ({ honeyTokenId }: THoneyTokenByIdInput, actor: TActorContext) => {
+    const honeyToken = await honeyTokenDAL.findLiveById(honeyTokenId);
+    if (!honeyToken) {
+      throw new NotFoundError({ message: `Honey token with ID "${honeyTokenId}" not found` });
+    }
+
+    const folderWithEnv = await $findHoneyTokenFolder(honeyToken);
+    const { permission: deletePermission } = await secretsPermissionService.getSecretsPermission({
+      actor,
+      projectId: honeyToken.projectId
+    });
+    const honeyTokenFields = { environment: folderWithEnv.environmentSlug, secretPath: folderWithEnv.path };
+    // Deleting only removes the record of a token that revoke already disabled, so it shares revoke's permission.
+    // Read is required too, because the response returns the token.
+    deletePermission.assert({
+      action: ProjectPermissionHoneyTokenActions.Read,
+      subject: ProjectPermissionSub.HoneyTokens,
+      fields: honeyTokenFields
+    });
+    deletePermission.assert({
+      action: ProjectPermissionHoneyTokenActions.Revoke,
+      subject: ProjectPermissionSub.HoneyTokens,
+      fields: honeyTokenFields
+    });
+
+    await honeyTokenDAL.transaction(async (tx) => {
+      // The status is checked on the primary in the delete itself, since the replica read above can still see a
+      // token revoked moments ago as active.
+      const deleted = await honeyTokenDAL.delete({ id: honeyTokenId, status: HoneyTokenStatus.Revoked }, tx);
+      if (!deleted.length) {
+        throw new BadRequestError({
+          message: `Honey token "${honeyToken.name}" must be revoked before it can be deleted`
+        });
+      }
+
+      await alertService.deleteAlertsForDeletedResource(
+        { resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceId: honeyTokenId },
+        tx
+      );
+    });
+
+    return { honeyToken: { ...honeyToken, config: getHoneyTokenConfig(honeyToken) }, folderInfo: folderWithEnv };
+  };
+
+  const resetHoneyToken = async ({ honeyTokenId }: THoneyTokenByIdInput, actor: TActorContext) => {
     const honeyToken = await honeyTokenDAL.findLiveById(honeyTokenId);
     if (!honeyToken) {
       throw new NotFoundError({ message: `Honey token with ID "${honeyTokenId}" not found` });
     }
 
     const [folderWithEnv] = await folderDAL.findSecretPathByFolderIds(honeyToken.projectId, [honeyToken.folderId]);
-    const { permission: resetPermission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
+    const { permission: resetPermission } = await secretsPermissionService.getSecretsPermission({
+      actor,
       projectId: honeyToken.projectId
     });
-    ForbiddenError.from(resetPermission).throwUnlessCan(
-      ProjectPermissionHoneyTokenActions.Reset,
-      subject(ProjectPermissionSub.HoneyTokens, {
+    resetPermission.assert({
+      action: ProjectPermissionHoneyTokenActions.Reset,
+      subject: ProjectPermissionSub.HoneyTokens,
+      fields: {
         environment: folderWithEnv?.environmentSlug ?? "",
         secretPath: folderWithEnv?.path ?? "/"
-      })
-    );
+      }
+    });
 
     assertSupportedHoneyTokenType(honeyToken.type);
 
@@ -818,7 +835,7 @@ export const honeyTokenServiceFactory = ({
       status: HoneyTokenStatus.Active,
       lastResetAt: new Date(),
       lastTriggeredAt: null,
-      resetByUserId: actor.id
+      resetByUserId: actor.principal.id
     });
 
     return { honeyToken: { ...updated, config: getHoneyTokenConfig(updated) } };
@@ -836,29 +853,23 @@ export const honeyTokenServiceFactory = ({
       secretPath: string;
       search?: string;
     },
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
-    const { permission: readPermission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
-    });
+    const { permission: readPermission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
     const canonicalSecretPath = prefixWithSlash(removeTrailingSlash(secretPath));
     const folders = await folderDAL.findBySecretPathMultiEnv(projectId, environments, secretPath);
     if (!folders.length) return 0;
 
     const allowedFolders = folders.filter((f) =>
-      readPermission.can(
-        ProjectPermissionHoneyTokenActions.Read,
-        subject(ProjectPermissionSub.HoneyTokens, {
+      readPermission.can({
+        action: ProjectPermissionHoneyTokenActions.Read,
+        subject: ProjectPermissionSub.HoneyTokens,
+        fields: {
           environment: f.environment.slug,
           secretPath: canonicalSecretPath
-        })
-      )
+        }
+      })
     );
     if (!allowedFolders.length) return 0;
 
@@ -866,27 +877,20 @@ export const honeyTokenServiceFactory = ({
     return honeyTokenDAL.countByFolderIds(folderIds, search);
   };
 
-  const getOrgHoneyTokenLimit = async ({ projectId }: { projectId: string }, actor: OrgServiceActor) => {
-    const { permission: limitPermission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
+  const getOrgHoneyTokenLimit = async ({ projectId }: { projectId: string }, actor: TActorContext) => {
+    const { permission: limitPermission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    limitPermission.assert({
+      action: ProjectPermissionHoneyTokenActions.Read,
+      subject: ProjectPermissionSub.HoneyTokens
     });
-    ForbiddenError.from(limitPermission).throwUnlessCan(
-      ProjectPermissionHoneyTokenActions.Read,
-      ProjectPermissionSub.HoneyTokens
-    );
 
-    const limitPlan = await licenseService.getPlan(actor.orgId);
+    const limitPlan = await licenseService.getPlan(actor.org.id);
     if (!limitPlan.has(PlanFeature.HoneyTokens)) {
       throw new BadRequestError({
         message: "Failed to access honey token limits due to plan restriction. Upgrade plan to use honey tokens."
       });
     }
-    const used = await honeyTokenDAL.countByOrgId(actor.orgId);
+    const used = await honeyTokenDAL.countByOrgId(actor.org.id);
 
     return {
       used,
@@ -896,29 +900,23 @@ export const honeyTokenServiceFactory = ({
 
   const getDashboardHoneyTokens = async (
     { projectId, environments, secretPath, search, orderBy, orderDirection, limit, offset }: THoneyTokenListInput,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
-    const { permission: readPermission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
-      projectId
-    });
+    const { permission: readPermission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
     const canonicalSecretPath = prefixWithSlash(removeTrailingSlash(secretPath));
     const folders = await folderDAL.findBySecretPathMultiEnv(projectId, environments, secretPath);
     if (!folders.length) return [];
 
     const allowedFolders = folders.filter((f) =>
-      readPermission.can(
-        ProjectPermissionHoneyTokenActions.Read,
-        subject(ProjectPermissionSub.HoneyTokens, {
+      readPermission.can({
+        action: ProjectPermissionHoneyTokenActions.Read,
+        subject: ProjectPermissionSub.HoneyTokens,
+        fields: {
           environment: f.environment.slug,
           secretPath: canonicalSecretPath
-        })
-      )
+        }
+      })
     );
     if (!allowedFolders.length) return [];
 
@@ -943,28 +941,25 @@ export const honeyTokenServiceFactory = ({
     return honeyTokens;
   };
 
-  const getCredentials = async ({ honeyTokenId }: THoneyTokenByIdInput, actor: OrgServiceActor) => {
+  const getCredentials = async ({ honeyTokenId }: THoneyTokenByIdInput, actor: TActorContext) => {
     const honeyToken = await honeyTokenDAL.findLiveById(honeyTokenId);
     if (!honeyToken) {
       throw new NotFoundError({ message: `Honey token with ID "${honeyTokenId}" not found` });
     }
 
     const [folderWithEnv] = await folderDAL.findSecretPathByFolderIds(honeyToken.projectId, [honeyToken.folderId]);
-    const { permission: credentialPermission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
+    const { permission: credentialPermission } = await secretsPermissionService.getSecretsPermission({
+      actor,
       projectId: honeyToken.projectId
     });
-    ForbiddenError.from(credentialPermission).throwUnlessCan(
-      ProjectPermissionHoneyTokenActions.ReadCredentials,
-      subject(ProjectPermissionSub.HoneyTokens, {
+    credentialPermission.assert({
+      action: ProjectPermissionHoneyTokenActions.ReadCredentials,
+      subject: ProjectPermissionSub.HoneyTokens,
+      fields: {
         environment: folderWithEnv?.environmentSlug ?? "",
         secretPath: folderWithEnv?.path ?? "/"
-      })
-    );
+      }
+    });
 
     if (honeyToken.status === HoneyTokenStatus.Revoked) {
       throw new BadRequestError({ message: "Cannot retrieve credentials for a revoked honey token" });
@@ -992,7 +987,7 @@ export const honeyTokenServiceFactory = ({
 
       if (!project || !folderInfo) return;
 
-      const { decryptor: secretManagerDecryptor } = await kmsService.createCipherPairWithDataKey({
+      const { decryptor: secretManagerDecryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
         type: KmsDataKey.SecretManager,
         projectId: honeyToken.projectId
       });
@@ -1043,7 +1038,7 @@ export const honeyTokenServiceFactory = ({
       const link = `/organizations/${orgId}/projects/secret-management/${honeyToken.projectId}/overview?${query.toString()}`;
       const sourceIp = eventMetadata.sourceIp ?? "an unknown IP address";
 
-      await notificationService.createUserNotifications(
+      await inAppNotificationService.createUserNotifications(
         [...adminUserIds].map((userId) => ({
           userId,
           orgId,
@@ -1201,28 +1196,25 @@ export const honeyTokenServiceFactory = ({
     return { acknowledged: true };
   };
 
-  const getHoneyTokenById = async ({ honeyTokenId }: THoneyTokenByIdInput, actor: OrgServiceActor) => {
+  const getHoneyTokenById = async ({ honeyTokenId }: THoneyTokenByIdInput, actor: TActorContext) => {
     const honeyToken = await honeyTokenDAL.findLiveById(honeyTokenId);
     if (!honeyToken) {
       throw new NotFoundError({ message: `Honey token with ID "${honeyTokenId}" not found` });
     }
 
     const [folderWithEnv] = await folderDAL.findSecretPathByFolderIds(honeyToken.projectId, [honeyToken.folderId]);
-    const { permission: readPermission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
+    const { permission: readPermission } = await secretsPermissionService.getSecretsPermission({
+      actor,
       projectId: honeyToken.projectId
     });
-    ForbiddenError.from(readPermission).throwUnlessCan(
-      ProjectPermissionHoneyTokenActions.Read,
-      subject(ProjectPermissionSub.HoneyTokens, {
+    readPermission.assert({
+      action: ProjectPermissionHoneyTokenActions.Read,
+      subject: ProjectPermissionSub.HoneyTokens,
+      fields: {
         environment: folderWithEnv?.environmentSlug ?? "",
         secretPath: folderWithEnv?.path ?? "/"
-      })
-    );
+      }
+    });
 
     const allInFolder = await honeyTokenDAL.findByFolderIds([honeyToken.folderId]);
     const match = allInFolder.find((ht) => ht.id === honeyTokenId);
@@ -1240,31 +1232,25 @@ export const honeyTokenServiceFactory = ({
     };
   };
 
-  const getHoneyTokenEvents = async (
-    { honeyTokenId, offset, limit }: THoneyTokenEventsInput,
-    actor: OrgServiceActor
-  ) => {
+  const getHoneyTokenEvents = async ({ honeyTokenId, offset, limit }: THoneyTokenEventsInput, actor: TActorContext) => {
     const honeyToken = await honeyTokenDAL.findLiveById(honeyTokenId);
     if (!honeyToken) {
       throw new NotFoundError({ message: `Honey token with ID "${honeyTokenId}" not found` });
     }
 
     const [folderWithEnv] = await folderDAL.findSecretPathByFolderIds(honeyToken.projectId, [honeyToken.folderId]);
-    const { permission: eventsPermission } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      actionProjectType: ActionProjectType.SecretManager,
+    const { permission: eventsPermission } = await secretsPermissionService.getSecretsPermission({
+      actor,
       projectId: honeyToken.projectId
     });
-    ForbiddenError.from(eventsPermission).throwUnlessCan(
-      ProjectPermissionHoneyTokenActions.Read,
-      subject(ProjectPermissionSub.HoneyTokens, {
+    eventsPermission.assert({
+      action: ProjectPermissionHoneyTokenActions.Read,
+      subject: ProjectPermissionSub.HoneyTokens,
+      fields: {
         environment: folderWithEnv?.environmentSlug ?? "",
         secretPath: folderWithEnv?.path ?? "/"
-      })
-    );
+      }
+    });
 
     const since = honeyToken.lastResetAt ?? undefined;
 
@@ -1280,6 +1266,7 @@ export const honeyTokenServiceFactory = ({
     create,
     updateHoneyToken,
     revokeHoneyToken,
+    deleteHoneyToken,
     resetHoneyToken,
     getCredentials,
     getHoneyTokenById,

@@ -1,4 +1,5 @@
 import { TCertificateRequests } from "@app/db/schemas";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { logger } from "@app/lib/logger";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -10,7 +11,6 @@ import {
   getIssuanceAlertEvent,
   TCertificateAlertEventEmitter
 } from "@app/services/certificate/certificate-alert-events";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 
@@ -37,6 +37,7 @@ import {
   TDigiCertCertificateAuthorityFns
 } from "./digicert-certificate-authority-fns";
 import { DigiCertCertificateRequestMetadataSchema } from "./digicert-certificate-authority-schemas";
+import { appendDomainValidationFailures, DOMAIN_VALIDATION_FAILURES_PREFIX } from "./digicert-domain-validation";
 
 export type TDigiCertCertificateRequestServiceDep = {
   updateCertificateRequestStatus: (args: TUpdateCertificateRequestStatusDTO) => Promise<unknown>;
@@ -57,13 +58,14 @@ export type TDigiCertOrderMetadata = {
     isRenewal?: boolean;
     originalCertificateId?: string;
     previousCertificateId?: number;
+    domainValidationFailures?: string[];
   };
 };
 
 export type TProcessDigiCertRequestDeps = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "updateById" | "setPendingMessage">;
   certificateRequestService: TDigiCertCertificateRequestServiceDep;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
@@ -82,7 +84,7 @@ export type TProcessDigiCertRequestResult =
 
 const getOrCreateClient = async (
   request: TCertificateRequests,
-  deps: Pick<TProcessDigiCertRequestDeps, "certificateAuthorityDAL" | "appConnectionDAL" | "kmsService">,
+  deps: Pick<TProcessDigiCertRequestDeps, "certificateAuthorityDAL" | "appConnectionDAL" | "kmsDataKeyService">,
   clientCache?: Map<string, TDigiCertApiClient>
 ): Promise<TDigiCertApiClient> => {
   if (!request.caId) {
@@ -103,7 +105,7 @@ const getOrCreateClient = async (
     orgId: appConnection.orgId,
     projectId: appConnection.projectId,
     encryptedCredentials: appConnection.encryptedCredentials,
-    kmsService: deps.kmsService
+    kmsDataKeyService: deps.kmsDataKeyService
   })) as TDigiCertConnection["credentials"];
 
   const client = createDigiCertApiClient(credentials.apiKey, getDigiCertApiBaseUrl(credentials));
@@ -233,7 +235,11 @@ export const processDigiCertPendingValidationRequest = async (
       status: CertificateRequestStatus.FAILED,
       operation: parsed.digicert.isRenewal ? CertificateIssuanceOperation.RENEW : CertificateIssuanceOperation.ORDER,
       originalCertificateId: parsed.digicert.originalCertificateId,
-      errorMessage: `DigiCert order ${orderStatus}`
+      errorMessage: appendDomainValidationFailures(
+        `DigiCert order ${orderStatus}`,
+        parsed.digicert.domainValidationFailures,
+        DOMAIN_VALIDATION_FAILURES_PREFIX
+      )
     });
     logger.info(`DigiCert order terminal state [certificateRequestId=${request.id}] [status=${orderStatus}]`);
     return {
@@ -259,7 +265,11 @@ export const processDigiCertPendingValidationRequest = async (
       status: CertificateRequestStatus.FAILED,
       operation: parsed.digicert.isRenewal ? CertificateIssuanceOperation.RENEW : CertificateIssuanceOperation.ORDER,
       originalCertificateId: parsed.digicert.originalCertificateId,
-      errorMessage
+      errorMessage: appendDomainValidationFailures(
+        errorMessage,
+        parsed.digicert.domainValidationFailures,
+        DOMAIN_VALIDATION_FAILURES_PREFIX
+      )
     });
     logger.info(`DigiCert validation timed out [certificateRequestId=${request.id}]`);
     return { status: CertificateRequestStatus.FAILED, orderStatus: "timeout", reason: "timeout" };
@@ -278,9 +288,15 @@ export const processDigiCertPendingValidationRequest = async (
 
   try {
     const validationDetail = lastCheckStatus && lastCheckStatus !== orderStatus ? `, ${lastCheckStatus}` : "";
+    const domainValidationFailures = parsed.digicert.domainValidationFailures ?? [];
     await deps.certificateRequestDAL.setPendingMessage(
       request.id,
-      `DigiCert is processing the request — order #${parsed.digicert.orderId} (status: ${orderStatus}${validationDetail})`
+      [
+        `DigiCert is processing the request — order #${parsed.digicert.orderId} (status: ${orderStatus}${validationDetail})`,
+        ...(domainValidationFailures.length
+          ? [`${DOMAIN_VALIDATION_FAILURES_PREFIX} ${domainValidationFailures.join(". ")}`]
+          : [])
+      ].join(". ")
     );
   } catch (error) {
     logger.warn(error, `Failed to update DigiCert pendingMessage [certificateRequestId=${request.id}]`);

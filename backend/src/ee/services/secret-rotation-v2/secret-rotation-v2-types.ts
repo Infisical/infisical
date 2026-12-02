@@ -1,9 +1,11 @@
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo } from "@app/ee/services/audit-log/audit-log-types";
 import { TSqlCredentialsRotationGeneratedCredentials } from "@app/ee/services/secret-rotation-v2/shared/sql-credentials/sql-credentials-rotation-types";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { OrderByDirection } from "@app/lib/types";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
+import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TConstraints } from "@app/services/secret-validation-rule/secret-validation-rule-types";
 import { SecretsOrderBy } from "@app/services/secret/secret-types";
 
@@ -99,6 +101,19 @@ import {
   TGcpServiceAccountKeyRotationListItem,
   TGcpServiceAccountKeyRotationWithConnection
 } from "./gcp-service-account-key";
+import {
+  TGitLabGroupAccessTokenRotation,
+  TGitLabGroupAccessTokenRotationInput,
+  TGitLabGroupAccessTokenRotationListItem,
+  TGitLabGroupAccessTokenRotationWithConnection
+} from "./gitlab-group-access-token";
+import {
+  TGitLabServiceAccountTokenRotation,
+  TGitLabServiceAccountTokenRotationGeneratedCredentials,
+  TGitLabServiceAccountTokenRotationInput,
+  TGitLabServiceAccountTokenRotationListItem,
+  TGitLabServiceAccountTokenRotationWithConnection
+} from "./gitlab-service-account-token";
 import {
   THpIloRotation,
   THpIloRotationGeneratedCredentials,
@@ -254,7 +269,9 @@ export type TSecretRotationV2 =
   | TCloudflareR2AccessKeyRotation
   | TStripeApiKeyRotation
   | TGcpServiceAccountKeyRotation
-  | TClickHouseCredentialsRotation;
+  | TClickHouseCredentialsRotation
+  | TGitLabServiceAccountTokenRotation
+  | TGitLabGroupAccessTokenRotation;
 
 export type TSecretRotationV2WithConnection =
   | TPostgresCredentialsRotationWithConnection
@@ -287,7 +304,9 @@ export type TSecretRotationV2WithConnection =
   | TCloudflareR2AccessKeyRotationWithConnection
   | TStripeApiKeyRotationWithConnection
   | TGcpServiceAccountKeyRotationWithConnection
-  | TClickHouseCredentialsRotationWithConnection;
+  | TClickHouseCredentialsRotationWithConnection
+  | TGitLabServiceAccountTokenRotationWithConnection
+  | TGitLabGroupAccessTokenRotationWithConnection;
 
 export type TSecretRotationV2GeneratedCredentials =
   | TSqlCredentialsRotationGeneratedCredentials
@@ -315,7 +334,8 @@ export type TSecretRotationV2GeneratedCredentials =
   | TCloudflareApiTokenRotationGeneratedCredentials
   | TCloudflareR2AccessKeyRotationGeneratedCredentials
   | TStripeApiKeyRotationGeneratedCredentials
-  | TGcpServiceAccountKeyRotationGeneratedCredentials;
+  | TGcpServiceAccountKeyRotationGeneratedCredentials
+  | TGitLabServiceAccountTokenRotationGeneratedCredentials;
 
 export type TSecretRotationV2Input =
   | TPostgresCredentialsRotationInput
@@ -348,7 +368,9 @@ export type TSecretRotationV2Input =
   | TCloudflareR2AccessKeyRotationInput
   | TStripeApiKeyRotationInput
   | TGcpServiceAccountKeyRotationInput
-  | TClickHouseCredentialsRotationInput;
+  | TClickHouseCredentialsRotationInput
+  | TGitLabServiceAccountTokenRotationInput
+  | TGitLabGroupAccessTokenRotationInput;
 
 export type TSecretRotationV2ListItem =
   | TPostgresCredentialsRotationListItem
@@ -381,7 +403,9 @@ export type TSecretRotationV2ListItem =
   | TCloudflareR2AccessKeyRotationListItem
   | TStripeApiKeyRotationListItem
   | TGcpServiceAccountKeyRotationListItem
-  | TClickHouseCredentialsRotationListItem;
+  | TClickHouseCredentialsRotationListItem
+  | TGitLabServiceAccountTokenRotationListItem
+  | TGitLabGroupAccessTokenRotationListItem;
 
 export type TSecretRotationV2TemporaryParameters =
   | TLdapPasswordRotationInput["temporaryParameters"]
@@ -433,6 +457,7 @@ export type TUpdateSecretRotationV2DTO = Partial<
 > & {
   rotationId: string;
   type: SecretRotation;
+  auditLogInfo: AuditLogInfo;
 };
 
 export type TDeleteSecretRotationV2DTO = {
@@ -554,11 +579,13 @@ export type TRotationFactory<
 > = (
   secretRotation: T,
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById" | "transaction">,
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">,
+  kmsDataKeyService: TKmsDataKeyService,
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">,
   keyStore: Pick<TKeyStoreFactory, "acquireLock">,
-  passwordValidationContext?: TRotationPasswordValidationContext
+  instanceConfigService: TInstanceConfigService,
+  passwordValidationContext?: TRotationPasswordValidationContext,
+  oidcIssuerService?: Pick<TOidcIssuerServiceFactory, "signToken">
 ) => {
   issueCredentials: TRotationFactoryIssueCredentials<C, P>;
   revokeCredentials: TRotationFactoryRevokeCredentials<C>;

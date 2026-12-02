@@ -90,13 +90,16 @@ export enum AppConnection {
   Daytona = "daytona",
   Stripe = "stripe",
   Keeper = "keeper",
-  HpeIloRedFish = "hpe-ilo",
+  Redfish = "redfish",
   ServiceNow = "servicenow",
   S3Compatible = "s3-compatible",
   Jira = "jira",
   ClickHouse = "clickhouse",
   IncidentIo = "incident-io",
-  Jenkins = "jenkins"
+  Linear = "linear",
+  Jenkins = "jenkins",
+  Coolify = "coolify",
+  Rfc2136 = "rfc2136"
 }
 
 export enum AWSRegion {

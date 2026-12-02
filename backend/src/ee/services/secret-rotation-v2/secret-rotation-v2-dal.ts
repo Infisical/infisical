@@ -13,6 +13,7 @@ import {
   sqlNestRelationships,
   TFindOpt
 } from "@app/lib/knex";
+import { fromStoredAppConnectionApp } from "@app/services/app-connection/app-connection-stored-app";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 
 export type TSecretRotationV2DALFactory = ReturnType<typeof secretRotationV2DALFactory>;
@@ -125,7 +126,7 @@ const expandSecretRotation = <T extends Awaited<ReturnType<typeof baseSecretRota
     connectionId,
     environment: { id: envId, name: envName, slug: envSlug },
     connection: {
-      app: connectionApp,
+      app: fromStoredAppConnectionApp(connectionApp),
       id: connectionId,
       name: connectionName,
       orgId: connectionOrgId,
@@ -661,6 +662,18 @@ export const secretRotationV2DALFactory = (
     }
   };
 
+  const countByEnvId = async (envId: string, tx?: Knex) => {
+    try {
+      const [doc] = await (tx || db.replicaNode())(TableName.SecretRotationV2)
+        .join(TableName.SecretFolder, `${TableName.SecretRotationV2}.folderId`, `${TableName.SecretFolder}.id`)
+        .where(`${TableName.SecretFolder}.envId`, envId)
+        .count({ count: `${TableName.SecretRotationV2}.id` });
+      return Number(doc?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count secret rotations by environment" });
+    }
+  };
+
   const countByProject = async (projectId: string, tx?: Knex) => {
     try {
       const result = await (tx || db.replicaNode())(TableName.SecretRotationV2)
@@ -695,6 +708,7 @@ export const secretRotationV2DALFactory = (
     findByProjectAndDateRange,
     findByProject,
     countByProject,
+    countByEnvId,
     findSecretRotationsToQueue
   };
 };

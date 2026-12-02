@@ -2,7 +2,7 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import { SigningAlgorithm } from "@app/lib/crypto/sign/types";
-import { TProjectPermission } from "@app/lib/types";
+import { OrderByDirection, TActorInput } from "@app/lib/types";
 
 import {
   TCodeSigningRequestScopeInput,
@@ -10,9 +10,9 @@ import {
 } from "../approval-policy/code-signing/code-signing-policy-types";
 import { CaType } from "../certificate-authority/certificate-authority-enums";
 import { CertKeyAlgorithm, CrlReason } from "../certificate/certificate-types";
-import { CertKeySource, SignerStatus, SigningOperationStatus } from "./signer-enums";
+import { CertKeySource, SignerOrderBy, SignerStatus, SigningOperationStatus } from "./signer-enums";
 
-type TActorPermission = Omit<TProjectPermission, "projectId">;
+type TActorPermission = TActorInput;
 
 export type TCreateSignerMemberInput = {
   kind: "user" | "identity" | "group";
@@ -69,7 +69,8 @@ export type TCreateSignerDTO = {
   approvalPolicy?: TCreateSignerApprovalPolicyInput;
   certificate?: TSignerCertificateInput;
   externalConfiguration?: TSignerExternalConfigurationInput;
-} & TProjectPermission;
+  projectId: string;
+} & TActorInput;
 
 export type TUpdateSignerDTO = {
   signerId: string;
@@ -90,7 +91,10 @@ export type TListSignersDTO = {
   offset?: number;
   limit?: number;
   search?: string;
-} & TProjectPermission;
+  orderBy?: SignerOrderBy;
+  orderDirection?: OrderByDirection;
+  projectId: string;
+} & TActorInput;
 
 export type TSignDataDTO = {
   signerId: string;
@@ -112,6 +116,34 @@ export type TSignDataDTO = {
 export type TGetPublicKeyDTO = {
   signerId: string;
 } & TActorPermission;
+
+export enum SigningActivityRange {
+  SevenDays = "7d",
+  ThirtyDays = "30d",
+  SixMonths = "6m"
+}
+
+export enum SigningActivityOrderBy {
+  Total = "total",
+  Failed = "failed"
+}
+
+export const MAX_SIGNING_ACTIVITY_SIGNERS = 7;
+
+export type TGetSigningActivityTrendDTO = {
+  range: SigningActivityRange;
+  signerId?: string;
+  signerIds?: string[];
+  projectId: string;
+} & TActorInput;
+
+export type TGetSigningActivityBySignerDTO = {
+  range: SigningActivityRange;
+  signerIds?: string[];
+  orderBy: SigningActivityOrderBy;
+  orderDirection: OrderByDirection;
+  projectId: string;
+} & TActorInput;
 
 export type TListSigningOperationsDTO = {
   signerId: string;

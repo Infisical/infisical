@@ -23,7 +23,19 @@
     "eyebrows": "breadcrumbs"
   },
   "thumbnails": {
-    "appearance": "light"
+    "preset": "classic",
+    "appearance": "light",
+    "background": "https://infisical.com/docs/images/docs-preview-yellow.png",
+    "fonts": {
+      "family": "Alliance",
+      "source": "/fonts/AllianceNo2-Regular.woff",
+      "format": "woff"
+    },
+    "eyebrow": {
+      "source": "group",
+      "style": "plain",
+      "color": "#000000"
+    }
   },
   "icons": {
     "library": "lucide"
@@ -167,6 +179,8 @@
                       "documentation/platform/secret-rotation/dbt-service-token",
                       "documentation/platform/secret-rotation/fireworks-api-key",
                       "documentation/platform/secret-rotation/gcp-service-account-key",
+                      "documentation/platform/secret-rotation/gitlab-group-access-token",
+                      "documentation/platform/secret-rotation/gitlab-service-account-token",
                       "documentation/platform/secret-rotation/hp-ilo-local-account",
                       "documentation/platform/secret-rotation/ldap-password",
                       "documentation/platform/secret-rotation/litellm-api-key",
@@ -211,9 +225,11 @@
                       "documentation/platform/dynamic-secrets/mongo-atlas",
                       "documentation/platform/dynamic-secrets/mssql",
                       "documentation/platform/dynamic-secrets/mysql",
+                      "documentation/platform/dynamic-secrets/neon",
                       "documentation/platform/dynamic-secrets/oauth2",
                       "documentation/platform/dynamic-secrets/openrouter",
                       "documentation/platform/dynamic-secrets/oracle",
+                      "documentation/platform/dynamic-secrets/planetscale",
                       "documentation/platform/dynamic-secrets/postgresql",
                       "documentation/platform/dynamic-secrets/rabbit-mq",
                       "documentation/platform/dynamic-secrets/redis",
@@ -230,13 +246,8 @@
                     "group": "Honey tokens",
                     "root": "documentation/platform/honey-tokens/overview",
                     "pages": [
-                      {
-                        "group": "AWS",
-                        "pages": [
-                          "documentation/platform/honey-tokens/aws/setup",
-                          "documentation/platform/honey-tokens/aws/usage"
-                        ]
-                      }
+                      "documentation/platform/honey-tokens/usage",
+                      "documentation/platform/honey-tokens/own-aws-account"
                     ]
                   }
                 ]
@@ -245,6 +256,7 @@
                 "group": "Integrations",
                 "pages": [
                   "integrations/overview",
+                  "documentation/platform/mcp-server",
                   {
                     "group": "Frameworks",
                     "pages": [
@@ -350,6 +362,7 @@
                       "integrations/secret-syncs/cloudflare-secrets-store",
                       "integrations/secret-syncs/cloudflare-workers",
                       "integrations/secret-syncs/convex",
+                      "integrations/secret-syncs/coolify",
                       "integrations/secret-syncs/databricks",
                       "integrations/secret-syncs/daytona",
                       "integrations/secret-syncs/devin",
@@ -497,7 +510,8 @@
                           "documentation/platform/pki/guides/applications/jamf-pro-scep",
                           "documentation/platform/pki/guides/applications/microsoft-intune-scep"
                         ]
-                      }
+                      },
+                      "documentation/platform/pki/applications/enrollment-methods/microsoft-autoenrollment"
                     ]
                   },
                   "documentation/platform/pki/applications/certificates",
@@ -645,16 +659,7 @@
                   "documentation/platform/pam/access-requests/break-glass"
                 ]
               },
-              {
-                "group": "AI agents",
-                "pages": [
-                  "documentation/platform/pam/ai-agents/overview",
-                  "documentation/platform/pam/ai-agents/run",
-                  "documentation/platform/pam/ai-agents/instructions",
-                  "documentation/platform/pam/ai-agents/unattended",
-                  "documentation/platform/pam/ai-agents/review"
-                ]
-              },
+              "documentation/platform/pam/ai-agents/overview",
               {
                 "group": "Credential rotation",
                 "pages": [
@@ -674,7 +679,8 @@
                     "root": "documentation/platform/pam/sessions/overview",
                     "pages": [
                       "documentation/platform/pam/sessions/session-recording",
-                      "documentation/platform/pam/sessions/external-storage"
+                      "documentation/platform/pam/sessions/external-storage",
+                      "documentation/platform/pam/sessions/activity-streaming"
                     ]
                   },
                   "documentation/platform/pam/auditing",
@@ -753,6 +759,7 @@
                           "documentation/platform/agent-vault/guides/kubernetes-setup"
                         ]
                       },
+                      "documentation/platform/agent-vault/guides/aws-nitro-sandboxes",
                       "documentation/platform/agent-vault/guides/modal",
                       "documentation/platform/agent-vault/guides/daytona",
                       "documentation/platform/agent-vault/guides/e2b"
@@ -791,7 +798,14 @@
                       }
                     ]
                   },
-                  "documentation/platform/agent-vault/variables",
+                  {
+                    "group": "Variables",
+                    "root": "documentation/platform/agent-vault/variables",
+                    "pages": [
+                      "documentation/platform/agent-vault/text-variables",
+                      "documentation/platform/agent-vault/oauth-variables"
+                    ]
+                  },
                   "documentation/platform/agent-vault/skills"
                 ]
               },
@@ -1151,6 +1165,7 @@
                   "integrations/app-connections/cloud-66",
                   "integrations/app-connections/cloudflare",
                   "integrations/app-connections/convex",
+                  "integrations/app-connections/coolify",
                   "integrations/app-connections/databricks",
                   "integrations/app-connections/datadog",
                   "integrations/app-connections/daytona",
@@ -1160,6 +1175,7 @@
                   "integrations/app-connections/digital-ocean",
                   "integrations/app-connections/doppler",
                   "integrations/app-connections/dns-made-easy",
+                  "integrations/app-connections/rfc2136",
                   "integrations/app-connections/f5-big-ip",
                   "integrations/app-connections/fireworks",
                   "integrations/app-connections/flyio",
@@ -1171,7 +1187,7 @@
                   "integrations/app-connections/hashicorp-vault",
                   "integrations/app-connections/hasura-cloud",
                   "integrations/app-connections/heroku",
-                  "integrations/app-connections/hpe-ilo",
+                  "integrations/app-connections/redfish",
                   "integrations/app-connections/humanitec",
                   "integrations/app-connections/imperva",
                   "integrations/app-connections/incident-io",
@@ -1182,6 +1198,7 @@
                   "integrations/app-connections/external-infisical",
                   "integrations/app-connections/laravel-forge",
                   "integrations/app-connections/ldap",
+                  "integrations/app-connections/linear",
                   "integrations/app-connections/litellm",
                   "integrations/app-connections/ssh",
                   "integrations/app-connections/mssql",
@@ -1557,7 +1574,8 @@
                     "pages": [
                       "api-reference/endpoints/organizations/oidc-sso/get-oidc-config",
                       "api-reference/endpoints/organizations/oidc-sso/update-oidc-config",
-                      "api-reference/endpoints/organizations/oidc-sso/create-oidc-config"
+                      "api-reference/endpoints/organizations/oidc-sso/create-oidc-config",
+                      "api-reference/endpoints/organizations/oidc-sso/delete-oidc-config"
                     ]
                   },
                   {
@@ -1565,7 +1583,19 @@
                     "pages": [
                       "api-reference/endpoints/organizations/ldap-sso/get-ldap-config",
                       "api-reference/endpoints/organizations/ldap-sso/update-ldap-config",
-                      "api-reference/endpoints/organizations/ldap-sso/create-ldap-config"
+                      "api-reference/endpoints/organizations/ldap-sso/create-ldap-config",
+                      "api-reference/endpoints/organizations/ldap-sso/delete-ldap-config",
+                      "api-reference/endpoints/organizations/ldap-sso/list-ldap-group-maps",
+                      "api-reference/endpoints/organizations/ldap-sso/create-ldap-group-map",
+                      "api-reference/endpoints/organizations/ldap-sso/delete-ldap-group-map",
+                      {
+                        "group": "Legacy",
+                        "pages": [
+                          "api-reference/endpoints/deprecated/ldap-sso/get-ldap-config",
+                          "api-reference/endpoints/deprecated/ldap-sso/update-ldap-config",
+                          "api-reference/endpoints/deprecated/ldap-sso/create-ldap-config"
+                        ]
+                      }
                     ]
                   },
                   {
@@ -1573,7 +1603,32 @@
                     "pages": [
                       "api-reference/endpoints/organizations/saml-sso/get-saml-config",
                       "api-reference/endpoints/organizations/saml-sso/update-saml-config",
-                      "api-reference/endpoints/organizations/saml-sso/create-saml-config"
+                      "api-reference/endpoints/organizations/saml-sso/create-saml-config",
+                      "api-reference/endpoints/organizations/saml-sso/delete-saml-config",
+                      {
+                        "group": "Legacy",
+                        "pages": [
+                          "api-reference/endpoints/deprecated/saml-sso/get-saml-config",
+                          "api-reference/endpoints/deprecated/saml-sso/update-saml-config",
+                          "api-reference/endpoints/deprecated/saml-sso/create-saml-config"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "group": "Email Domains",
+                    "pages": [
+                      "api-reference/endpoints/organizations/email-domains/list",
+                      "api-reference/endpoints/organizations/email-domains/create",
+                      "api-reference/endpoints/organizations/email-domains/verify",
+                      "api-reference/endpoints/organizations/email-domains/delete"
+                    ]
+                  },
+                  {
+                    "group": "SSO Settings",
+                    "pages": [
+                      "api-reference/endpoints/organizations/sso-settings/get",
+                      "api-reference/endpoints/organizations/sso-settings/update"
                     ]
                   },
                   {
@@ -1966,6 +2021,18 @@
                         ]
                       },
                       {
+                        "group": "Coolify",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/coolify/list",
+                          "api-reference/endpoints/app-connections/coolify/available",
+                          "api-reference/endpoints/app-connections/coolify/get-by-id",
+                          "api-reference/endpoints/app-connections/coolify/get-by-name",
+                          "api-reference/endpoints/app-connections/coolify/create",
+                          "api-reference/endpoints/app-connections/coolify/update",
+                          "api-reference/endpoints/app-connections/coolify/delete"
+                        ]
+                      },
+                      {
                         "group": "Databricks",
                         "pages": [
                           "api-reference/endpoints/app-connections/databricks/list",
@@ -2041,6 +2108,18 @@
                           "api-reference/endpoints/app-connections/digital-ocean/create",
                           "api-reference/endpoints/app-connections/digital-ocean/update",
                           "api-reference/endpoints/app-connections/digital-ocean/delete"
+                        ]
+                      },
+                      {
+                        "group": "DNS Server (RFC 2136)",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/rfc2136/list",
+                          "api-reference/endpoints/app-connections/rfc2136/available",
+                          "api-reference/endpoints/app-connections/rfc2136/get-by-id",
+                          "api-reference/endpoints/app-connections/rfc2136/get-by-name",
+                          "api-reference/endpoints/app-connections/rfc2136/create",
+                          "api-reference/endpoints/app-connections/rfc2136/update",
+                          "api-reference/endpoints/app-connections/rfc2136/delete"
                         ]
                       },
                       {
@@ -2194,15 +2273,15 @@
                         ]
                       },
                       {
-                        "group": "HPE iLO",
+                        "group": "Redfish",
                         "pages": [
-                          "api-reference/endpoints/app-connections/hpe-ilo/list",
-                          "api-reference/endpoints/app-connections/hpe-ilo/available",
-                          "api-reference/endpoints/app-connections/hpe-ilo/get-by-id",
-                          "api-reference/endpoints/app-connections/hpe-ilo/get-by-name",
-                          "api-reference/endpoints/app-connections/hpe-ilo/create",
-                          "api-reference/endpoints/app-connections/hpe-ilo/update",
-                          "api-reference/endpoints/app-connections/hpe-ilo/delete"
+                          "api-reference/endpoints/app-connections/redfish/list",
+                          "api-reference/endpoints/app-connections/redfish/available",
+                          "api-reference/endpoints/app-connections/redfish/get-by-id",
+                          "api-reference/endpoints/app-connections/redfish/get-by-name",
+                          "api-reference/endpoints/app-connections/redfish/create",
+                          "api-reference/endpoints/app-connections/redfish/update",
+                          "api-reference/endpoints/app-connections/redfish/delete"
                         ]
                       },
                       {
@@ -2310,7 +2389,20 @@
                           "api-reference/endpoints/app-connections/ldap/get-by-name",
                           "api-reference/endpoints/app-connections/ldap/create",
                           "api-reference/endpoints/app-connections/ldap/update",
-                          "api-reference/endpoints/app-connections/ldap/delete"
+                          "api-reference/endpoints/app-connections/ldap/delete",
+                          "api-reference/endpoints/app-connections/ldap/list-groups"
+                        ]
+                      },
+                      {
+                        "group": "Linear",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/linear/list",
+                          "api-reference/endpoints/app-connections/linear/available",
+                          "api-reference/endpoints/app-connections/linear/get-by-id",
+                          "api-reference/endpoints/app-connections/linear/get-by-name",
+                          "api-reference/endpoints/app-connections/linear/create",
+                          "api-reference/endpoints/app-connections/linear/update",
+                          "api-reference/endpoints/app-connections/linear/delete"
                         ]
                       },
                       {
@@ -3049,6 +3141,7 @@
                     "group": "Secret imports",
                     "pages": [
                       "api-reference/endpoints/secret-imports/list",
+                      "api-reference/endpoints/secret-imports/get-by-id",
                       "api-reference/endpoints/secret-imports/create",
                       "api-reference/endpoints/secret-imports/update",
                       "api-reference/endpoints/secret-imports/delete",
@@ -3209,6 +3302,32 @@
                           "api-reference/endpoints/secret-rotations/gcp-service-account-key/list",
                           "api-reference/endpoints/secret-rotations/gcp-service-account-key/rotate-secrets",
                           "api-reference/endpoints/secret-rotations/gcp-service-account-key/update"
+                        ]
+                      },
+                      {
+                        "group": "GitLab group access token",
+                        "pages": [
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/create",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/delete",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/get-by-id",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/get-by-name",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/get-generated-credentials-by-id",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/list",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/rotate-secrets",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/update"
+                        ]
+                      },
+                      {
+                        "group": "GitLab service account token",
+                        "pages": [
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/create",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/delete",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/get-by-id",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/get-by-name",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/get-generated-credentials-by-id",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/list",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/rotate-secrets",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/update"
                         ]
                       },
                       {
@@ -3683,6 +3802,20 @@
                           "api-reference/endpoints/secret-syncs/convex/sync-secrets",
                           "api-reference/endpoints/secret-syncs/convex/import-secrets",
                           "api-reference/endpoints/secret-syncs/convex/remove-secrets"
+                        ]
+                      },
+                      {
+                        "group": "Coolify",
+                        "pages": [
+                          "api-reference/endpoints/secret-syncs/coolify/list",
+                          "api-reference/endpoints/secret-syncs/coolify/get-by-id",
+                          "api-reference/endpoints/secret-syncs/coolify/get-by-name",
+                          "api-reference/endpoints/secret-syncs/coolify/create",
+                          "api-reference/endpoints/secret-syncs/coolify/update",
+                          "api-reference/endpoints/secret-syncs/coolify/delete",
+                          "api-reference/endpoints/secret-syncs/coolify/sync-secrets",
+                          "api-reference/endpoints/secret-syncs/coolify/import-secrets",
+                          "api-reference/endpoints/secret-syncs/coolify/remove-secrets"
                         ]
                       },
                       {
@@ -4297,6 +4430,15 @@
                               "api-reference/endpoints/pki/applications/enrollment/set-scep",
                               "api-reference/endpoints/pki/applications/enrollment/clear-scep"
                             ]
+                          },
+                          {
+                            "group": "Microsoft Autoenrollment",
+                            "pages": [
+                              "api-reference/endpoints/pki/applications/enrollment/set-microsoft-autoenrollment",
+                              "api-reference/endpoints/pki/applications/enrollment/clear-microsoft-autoenrollment",
+                              "api-reference/endpoints/pki/applications/enrollment/reenroll-microsoft-autoenrollment",
+                              "api-reference/endpoints/pki/applications/enrollment/get-microsoft-autoenrollment-service-principal"
+                            ]
                           }
                         ]
                       },
@@ -4744,7 +4886,9 @@
                       "api-reference/endpoints/agent-vault-variables/create",
                       "api-reference/endpoints/agent-vault-variables/update",
                       "api-reference/endpoints/agent-vault-variables/delete",
-                      "api-reference/endpoints/agent-vault-variables/get-value"
+                      "api-reference/endpoints/agent-vault-variables/get-value",
+                      "api-reference/endpoints/agent-vault-variables/start-oauth-sign-in",
+                      "api-reference/endpoints/agent-vault-variables/complete-oauth-sign-in"
                     ]
                   },
                   {
@@ -4760,6 +4904,16 @@
                       "api-reference/endpoints/agent-vault-skills/update",
                       "api-reference/endpoints/agent-vault-skills/restore-version",
                       "api-reference/endpoints/agent-vault-skills/list-session-skills"
+                    ]
+                  },
+                  {
+                    "group": "Hooks",
+                    "pages": [
+                      "api-reference/endpoints/agent-vault-hooks/list",
+                      "api-reference/endpoints/agent-vault-hooks/get",
+                      "api-reference/endpoints/agent-vault-hooks/create",
+                      "api-reference/endpoints/agent-vault-hooks/update",
+                      "api-reference/endpoints/agent-vault-hooks/delete"
                     ]
                   },
                   {
@@ -4923,7 +5077,8 @@
                   {
                     "group": "Instance",
                     "pages": [
-                      "api-reference/endpoints/instance/status"
+                      "api-reference/endpoints/instance/status",
+                      "api-reference/endpoints/instance/aws-deployment-metadata"
                     ]
                   }
                 ]
@@ -4950,7 +5105,8 @@
                   "sdks/languages/rust",
                   "sdks/languages/go",
                   "sdks/languages/php",
-                  "sdks/languages/ruby"
+                  "sdks/languages/ruby",
+                  "sdks/languages/perl"
                 ]
               }
             ]
@@ -5194,6 +5350,14 @@
     }
   },
   "redirects": [
+    {
+      "source": "/integrations/app-connections/hpe-ilo",
+      "destination": "/integrations/app-connections/redfish"
+    },
+    {
+      "source": "/api-reference/endpoints/app-connections/hpe-ilo/:slug*",
+      "destination": "/api-reference/endpoints/app-connections/redfish/:slug*"
+    },
     {
       "source": "/api-reference/endpoints/agent-vault-skills/add",
       "destination": "/api-reference/endpoints/agent-vault-access-bundles/add-skills"
@@ -5564,11 +5728,35 @@
     },
     {
       "source": "/documentation/platform/pam/ai-agents/sandbox",
-      "destination": "/documentation/platform/pam/ai-agents/run#sandbox"
+      "destination": "/documentation/platform/pam/ai-agents/overview"
+    },
+    {
+      "source": "/documentation/platform/pam/ai-agents/run",
+      "destination": "/documentation/platform/pam/ai-agents/overview#agent-workflow"
+    },
+    {
+      "source": "/documentation/platform/pam/ai-agents/instructions",
+      "destination": "/documentation/platform/pam/ai-agents/overview#tell-the-agent-about-pam"
+    },
+    {
+      "source": "/documentation/platform/pam/ai-agents/unattended",
+      "destination": "/documentation/platform/pam/ai-agents/overview#run-an-agent-as-a-machine-identity"
+    },
+    {
+      "source": "/documentation/platform/pam/ai-agents/review",
+      "destination": "/documentation/platform/pam/ai-agents/overview#review-and-stop-an-agent"
     },
     {
       "source": "/documentation/platform/pam/dependencies/overview",
       "destination": "/documentation/platform/pam/credential-rotation/windows#dependencies"
+    },
+    {
+      "source": "/documentation/platform/honey-tokens/aws/setup",
+      "destination": "/documentation/platform/honey-tokens/own-aws-account"
+    },
+    {
+      "source": "/documentation/platform/honey-tokens/aws/usage",
+      "destination": "/documentation/platform/honey-tokens/usage"
     },
     {
       "source": "/documentation/platform/pam/recording-storage",

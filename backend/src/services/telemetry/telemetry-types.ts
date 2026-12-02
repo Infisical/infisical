@@ -30,9 +30,9 @@ import {
   SecretScanningFindingStatus,
   SecretScanningScanType
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
+import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { EnforcementLevel, SecretSharingAccessType } from "@app/lib/types";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { ActorType, AuthMethod } from "@app/services/auth/auth-type";
 import { CertificateIssuanceOperation } from "@app/services/certificate-common/certificate-constants";
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 import { WebhookType } from "@app/services/webhook/webhook-types";
@@ -99,6 +99,7 @@ export enum PostHogEventTypes {
   SecretImportCreated = "Secret Import Created",
   SecretShared = "Secret Shared",
   SharedSecretViewed = "Shared Secret Viewed",
+  SharedSecretLinkOpened = "Shared Secret Link Opened",
   SecretRollbackPerformed = "Secret Rollback Performed",
   SecretRevertPerformed = "Secret Revert Performed",
   WebhookCreated = "Webhook Created",
@@ -152,6 +153,7 @@ export enum PostHogEventTypes {
   HoneyTokenCreated = "Honey Token Created",
   HoneyTokenUpdated = "Honey Token Updated",
   HoneyTokenRevoked = "Honey Token Revoked",
+  HoneyTokenDeleted = "Honey Token Deleted",
   HoneyTokenReset = "Honey Token Reset",
   HoneyTokenTriggered = "Honey Token Triggered",
 
@@ -325,6 +327,7 @@ export enum PostHogEventTypes {
   AgentVaultVariableCreated = "Agent Vault Variable Created",
   AgentVaultVariableUpdated = "Agent Vault Variable Updated",
   AgentVaultVariableDeleted = "Agent Vault Variable Deleted",
+  AgentVaultOauthVariableConnected = "Agent Vault OAuth Variable Connected",
   AgentVaultSkillCreated = "Agent Vault Skill Created",
   AgentVaultSkillVersionPublished = "Agent Vault Skill Version Published",
   AgentVaultSkillDeleted = "Agent Vault Skill Deleted",
@@ -807,6 +810,15 @@ export type TSharedSecretViewedEvent = {
   };
 };
 
+export type TSharedSecretLinkOpenedEvent = {
+  event: PostHogEventTypes.SharedSecretLinkOpened;
+  properties: {
+    accessType: SecretSharingAccessType;
+    expiresAt: string;
+    hasPassword: boolean;
+  };
+};
+
 export type TSecretRevertPerformedEvent = {
   event: PostHogEventTypes.SecretRevertPerformed;
   properties: {
@@ -866,6 +878,7 @@ export type TSecretApprovalPolicyCreatedEvent = {
     secretPath: string;
     approvals: number;
     enforcementLevel: EnforcementLevel;
+    enforceOnSecretImports?: boolean;
   };
 };
 
@@ -1323,6 +1336,15 @@ export type THoneyTokenUpdatedEvent = {
 
 export type THoneyTokenRevokedEvent = {
   event: PostHogEventTypes.HoneyTokenRevoked;
+  properties: {
+    honeyTokenId: string;
+    type: string;
+    projectId: string;
+  };
+};
+
+export type THoneyTokenDeletedEvent = {
+  event: PostHogEventTypes.HoneyTokenDeleted;
   properties: {
     honeyTokenId: string;
     type: string;
@@ -1932,6 +1954,7 @@ export type TFolderAccessGrantEvent = {
     actorType: ActorType.USER | ActorType.IDENTITY;
     permission: SecretFolderRole;
     isTemporary: boolean;
+    isPermissionRecursive: boolean;
   };
 };
 
@@ -2385,6 +2408,7 @@ export type TSecretApprovalPolicyUpdatedEvent = {
   properties: {
     policyId: string;
     projectId?: string;
+    enforceOnSecretImports?: boolean;
   };
 };
 
@@ -2496,7 +2520,14 @@ export type TAgentVaultServiceDeletedEvent = {
 
 export type TAgentVaultVariableCreatedEvent = {
   event: PostHogEventTypes.AgentVaultVariableCreated;
-  properties: TAgentVaultEventBase & { variableId: string; scope: string };
+  // type: text or oauth.
+  properties: TAgentVaultEventBase & { variableId: string; scope: string; type: string };
+};
+
+// Backend-owned: an OAuth variable that got tokens. method: sign-in, reconnect or import.
+export type TAgentVaultOauthVariableConnectedEvent = {
+  event: PostHogEventTypes.AgentVaultOauthVariableConnected;
+  properties: TAgentVaultEventBase & { variableId: string; method: string };
 };
 
 export type TAgentVaultVariableUpdatedEvent = {
@@ -2586,6 +2617,8 @@ export type TAgentVaultSessionCreatedEvent = {
     accessBundleId: string | null;
     inlineServiceCount: number;
     namedServiceCount: number;
+    inlineSkillCount: number;
+    namedSkillCount: number;
     // How many metadata entries the session was created with. Never the keys or values.
     metadataCount: number;
     ttlSeconds: number | null;
@@ -2712,6 +2745,7 @@ export type TAgentVaultPostHogEvent =
   | TAgentVaultVariableCreatedEvent
   | TAgentVaultVariableUpdatedEvent
   | TAgentVaultVariableDeletedEvent
+  | TAgentVaultOauthVariableConnectedEvent
   | TAgentVaultSkillCreatedEvent
   | TAgentVaultSkillVersionPublishedEvent
   | TAgentVaultSkillDeletedEvent
@@ -2745,7 +2779,7 @@ export type TAgentVaultActorPostHogEvent = Exclude<
 >;
 
 // A trial is burned per PRODUCT, not per (product, plan): the trial-history gate discards plan_key
-// (see licenseV2Service.getOverview), and the license server 409s a repeat. So TrialStarted fires at
+// (see TrialHistory.productKeys in the Billing domain), and the license server 409s a repeat. So TrialStarted fires at
 // most once per (org, product) for the lifetime of the org. TrialCardRequired carries no such
 // guarantee: abandoning the card-setup checkout grants nothing and retrying is safe, so the same org
 // can emit it repeatedly for one product. Anything consuming these downstream must account for that.
@@ -2840,6 +2874,7 @@ export type TPostHogEvent = {
   | TSecretImportCreatedEvent
   | TSecretSharedEvent
   | TSharedSecretViewedEvent
+  | TSharedSecretLinkOpenedEvent
   | TSecretRollbackPerformedEvent
   | TSecretRevertPerformedEvent
   | TWebhookCreatedEvent
@@ -2875,6 +2910,7 @@ export type TPostHogEvent = {
   | THoneyTokenCreatedEvent
   | THoneyTokenUpdatedEvent
   | THoneyTokenRevokedEvent
+  | THoneyTokenDeletedEvent
   | THoneyTokenResetEvent
   | THoneyTokenTriggeredEvent
   | TCaCreatedEvent

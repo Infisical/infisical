@@ -1,12 +1,13 @@
 /* eslint-disable no-await-in-loop */
 import https from "https";
 
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { request } from "@app/lib/config/request";
 import { isValidAzureAppConfigurationUrl } from "@app/lib/validator";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { getAzureConnectionAccessToken } from "@app/services/app-connection/azure-key-vault/azure-key-vault-connection-fns";
 import { isAzureKeyVaultReference } from "@app/services/integration-auth/integration-sync-secret-fns";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
@@ -17,8 +18,9 @@ import { TAzureAppConfigurationSyncWithCredentials } from "./azure-app-configura
 
 type TAzureAppConfigurationSyncFactoryDeps = {
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
+  instanceConfigService: TInstanceConfigService;
 };
 
 interface AzureAppConfigKeyValue {
@@ -28,9 +30,10 @@ interface AzureAppConfigKeyValue {
 }
 
 export const azureAppConfigurationSyncFactory = ({
-  kmsService,
+  kmsDataKeyService,
   appConnectionDAL,
-  oidcIssuerService
+  oidcIssuerService,
+  instanceConfigService
 }: TAzureAppConfigurationSyncFactoryDeps) => {
   const $getCompleteAzureAppConfigValues = async (accessToken: string, baseURL: string, url: string) => {
     let result: AzureAppConfigKeyValue[] = [];
@@ -88,8 +91,9 @@ export const azureAppConfigurationSyncFactory = ({
     const { accessToken } = await getAzureConnectionAccessToken(
       secretSync.connectionId,
       appConnectionDAL,
-      kmsService,
-      oidcIssuerService
+      kmsDataKeyService,
+      oidcIssuerService,
+      instanceConfigService
     );
 
     const azureAppConfigValuesUrl = `/kv?api-version=2023-11-01${
@@ -178,8 +182,9 @@ export const azureAppConfigurationSyncFactory = ({
     const { accessToken } = await getAzureConnectionAccessToken(
       secretSync.connectionId,
       appConnectionDAL,
-      kmsService,
-      oidcIssuerService
+      kmsDataKeyService,
+      oidcIssuerService,
+      instanceConfigService
     );
 
     const azureAppConfigValuesUrl = `/kv?api-version=2023-11-01${
@@ -214,8 +219,9 @@ export const azureAppConfigurationSyncFactory = ({
     const { accessToken } = await getAzureConnectionAccessToken(
       secretSync.connectionId,
       appConnectionDAL,
-      kmsService,
-      oidcIssuerService
+      kmsDataKeyService,
+      oidcIssuerService,
+      instanceConfigService
     );
 
     const secretMap: TSecretMap = {};

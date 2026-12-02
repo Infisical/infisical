@@ -2,6 +2,8 @@ import { Knex } from "knex";
 
 import { TApprovalRequestApprovals, TApprovalRequests } from "@app/db/schemas";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
+import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
+import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 
 import {
   ApprovalPolicyType,
@@ -18,7 +20,12 @@ import {
   TApprovalRequestStepsDALFactory
 } from "./approval-request-dal";
 import { TAutoApprovalEvidence } from "./auto-approval/auto-approval-types";
+import {
+  getRenewedCertificateId,
+  getRenewedCertificateNameOfRequest
+} from "./cert-request/cert-request-policy-schemas";
 import { TCertRequestRequestData } from "./cert-request/cert-request-policy-types";
+import { TCertRevocationRequestData } from "./cert-revocation/cert-revocation-policy-types";
 import { TCodeSigningRequestData } from "./code-signing/code-signing-policy-types";
 
 export interface TCreateApprovalRequestWithStepsParams {
@@ -224,13 +231,26 @@ export const resolveStepApproverUserIds = async (
     if (approver.type === ApproverType.User) {
       userIds.add(approver.id);
     } else if (approver.type === ApproverType.Group) {
-      const members = await userGroupMembershipDAL.find({ groupId: approver.id });
+      const members = await requestMemoize(requestMemoKeys.groupMembers(approver.id), () =>
+        userGroupMembershipDAL.find({ groupId: approver.id })
+      );
       members.forEach((member) => userIds.add(member.userId));
     }
   }
 
   return userIds;
 };
+
+// An approval request has no name, so an audit event names it by who asked and under which policy.
+export const getApprovalRequestAuditLabel = (
+  request: Pick<TApprovalRequests, "id" | "requesterName" | "requesterEmail">,
+  policy: { name: string } | undefined | null
+) => ({
+  approvalRequestId: request.id,
+  approvalPolicyName: policy?.name,
+  requesterName: request.requesterName,
+  requesterEmail: request.requesterEmail || undefined
+});
 
 export const getApprovalRequestSubjectMetadata = (
   request: Pick<TApprovalRequests, "type" | "requestData">
@@ -239,8 +259,22 @@ export const getApprovalRequestSubjectMetadata = (
   if (!requestData) return {};
 
   if (request.type === ApprovalPolicyType.CertRequest) {
-    const { certificateRequestId, certificateRequest, profileName } = requestData as TCertRequestRequestData;
-    return { certificateRequestId, commonName: certificateRequest?.commonName, profileName };
+    const certRequestData = requestData as TCertRequestRequestData;
+    const { certificateRequestId, certificateRequest, profileName } = certRequestData;
+    const renewedCertificateId = getRenewedCertificateId(certRequestData);
+    const renewedCertificateName = getRenewedCertificateNameOfRequest(certRequestData);
+    return {
+      certificateRequestId,
+      ...(renewedCertificateId && { certificateId: renewedCertificateId }),
+      ...(renewedCertificateName && { certificateName: renewedCertificateName }),
+      commonName: certificateRequest?.commonName,
+      profileName
+    };
+  }
+
+  if (request.type === ApprovalPolicyType.CertRevocation) {
+    const { certificateId, commonName, profileName } = requestData as TCertRevocationRequestData;
+    return { certificateId, commonName, profileName };
   }
 
   if (request.type === ApprovalPolicyType.CertCodeSigning) {
