@@ -10,7 +10,8 @@ export const ProjectDeletedEventV1 = EventDefinition.define({
   action: "deleted",
   version: 1,
   data: z.object({
-    projectId: z.string().uuid(),
+    // Projects created before the Postgres migration keep 24-character Mongo ids.
+    projectId: z.string(),
     orgId: z.string().uuid(),
     type: z.string()
   })
