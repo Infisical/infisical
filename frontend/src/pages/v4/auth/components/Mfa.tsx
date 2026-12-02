@@ -195,7 +195,8 @@ export const Mfa = ({
         return;
       } catch {
         toast.error(
-          "Your identity was verified, but two-factor setup couldn't be completed. You can set up recovery codes later from your account security settings."
+          "Your identity was verified, but two-factor setup couldn't be completed. You can set up recovery codes later from your account security settings.",
+          { duration: Infinity }
         );
       }
     }

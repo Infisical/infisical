@@ -146,7 +146,8 @@ const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: (
       toast({
         tone: "bad",
         title: `Machine identity ${verb}, but applying the policy grant failed`,
-        description: "You can add it from the identity page."
+        description: "You can add it from the identity page.",
+        duration: Infinity
       });
     try {
       if (isAgentVault) {
@@ -161,7 +162,8 @@ const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: (
           toast({
             tone: "bad",
             title: "Machine identity created, but attaching Universal Auth failed",
-            description: "Add an auth method from the identity page."
+            description: "Add an auth method from the identity page.",
+            duration: Infinity
           });
         else saved("Successfully created machine identity");
         finish();
@@ -202,7 +204,8 @@ const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: (
         toast({
           tone: "bad",
           title: "Machine identity created, but attaching Universal Auth failed",
-          description: "Add an auth method from the identity page."
+          description: "Add an auth method from the identity page.",
+          duration: Infinity
         });
       }
       if (await grantTemplates(created.id)) saved("Successfully created machine identity");

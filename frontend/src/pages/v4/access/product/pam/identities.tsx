@@ -122,7 +122,8 @@ const AddIdentityForm = ({
         toast({
           tone: "bad",
           title: "Machine identity created, but attaching Universal Auth failed",
-          description: "Add an auth method from the identity page."
+          description: "Add an auth method from the identity page.",
+          duration: Infinity
         });
       }
       onClose();

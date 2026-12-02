@@ -109,7 +109,8 @@ export const AddMemberDialog = ({
           toast({
             tone: "bad",
             title: `Couldn't add ${names.join(", ")}`,
-            description: "Grant them access from Access Control, then try again."
+            description: "Grant them access from Access Control, then try again.",
+            duration: Infinity
           });
         }
       } else {
