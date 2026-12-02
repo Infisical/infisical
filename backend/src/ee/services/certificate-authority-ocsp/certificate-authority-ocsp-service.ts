@@ -77,7 +77,12 @@ type TResolvedCaCertificate = {
 
 const caCertificateCache = new Map<string, TResolvedCaCertificate>();
 
-type TOcspOutcome = { result: TOcspResponseResult; status: TOcspStatusLabel; certStatus: TOcspCertStatusLabel };
+type TOcspOutcome = {
+  result: TOcspResponseResult;
+  status: TOcspStatusLabel;
+  certStatus: TOcspCertStatusLabel;
+  shedReason?: TOcspShedReasonLabel;
+};
 
 const inFlightResponses = new Map<string, Promise<TOcspOutcome>>();
 
@@ -319,7 +324,8 @@ export const certificateAuthorityOcspServiceFactory = ({
         return {
           result: { response: buildOcspErrorResponse(OcspResponseStatus.TryLater), maxAgeSeconds: 0 },
           status: "try_later",
-          certStatus: "none"
+          certStatus: "none",
+          shedReason
         };
       }
 
@@ -357,8 +363,8 @@ export const certificateAuthorityOcspServiceFactory = ({
 
     const inFlight = inFlightResponses.get(inFlightKey);
     if (inFlight) {
-      const { result, status, certStatus } = await inFlight;
-      recordOcspResponseMetric({ status, certStatus, cache: "coalesced" });
+      const { result, status, certStatus, shedReason } = await inFlight;
+      recordOcspResponseMetric({ status, certStatus, cache: "coalesced", shedReason });
       return result;
     }
 
