@@ -2255,7 +2255,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections117AppHpeIlo ListAppConnections200JSONResponseBodyAppConnections117App = "hpe-ilo"
+	ListAppConnections200JSONResponseBodyAppConnections117AppRedfish ListAppConnections200JSONResponseBodyAppConnections117App = "redfish"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117Method.
@@ -9305,7 +9305,6 @@ const (
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppHashicorpVault        ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "hashicorp-vault"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppHasuraCloud           ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "hasura-cloud"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppHeroku                ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "heroku"
-	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppHpeIlo                ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "hpe-ilo"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppHumanitec             ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "humanitec"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppImperva               ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "imperva"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppIncidentIo            ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "incident-io"
@@ -9340,6 +9339,7 @@ const (
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppPowerdns              ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "powerdns"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppQovery                ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "qovery"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppRailway               ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "railway"
+	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppRedfish               ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "redfish"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppRedis                 ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "redis"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppRender                ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "render"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppRfc2136               ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "rfc2136"
@@ -9426,7 +9426,6 @@ const (
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppHashicorpVault        GetPkiDiscovery200JSONResponseBodyConnectionsApp = "hashicorp-vault"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppHasuraCloud           GetPkiDiscovery200JSONResponseBodyConnectionsApp = "hasura-cloud"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppHeroku                GetPkiDiscovery200JSONResponseBodyConnectionsApp = "heroku"
-	GetPkiDiscovery200JSONResponseBodyConnectionsAppHpeIlo                GetPkiDiscovery200JSONResponseBodyConnectionsApp = "hpe-ilo"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppHumanitec             GetPkiDiscovery200JSONResponseBodyConnectionsApp = "humanitec"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppImperva               GetPkiDiscovery200JSONResponseBodyConnectionsApp = "imperva"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppIncidentIo            GetPkiDiscovery200JSONResponseBodyConnectionsApp = "incident-io"
@@ -9461,6 +9460,7 @@ const (
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppPowerdns              GetPkiDiscovery200JSONResponseBodyConnectionsApp = "powerdns"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppQovery                GetPkiDiscovery200JSONResponseBodyConnectionsApp = "qovery"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppRailway               GetPkiDiscovery200JSONResponseBodyConnectionsApp = "railway"
+	GetPkiDiscovery200JSONResponseBodyConnectionsAppRedfish               GetPkiDiscovery200JSONResponseBodyConnectionsApp = "redfish"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppRedis                 GetPkiDiscovery200JSONResponseBodyConnectionsApp = "redis"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppRender                GetPkiDiscovery200JSONResponseBodyConnectionsApp = "render"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppRfc2136               GetPkiDiscovery200JSONResponseBodyConnectionsApp = "rfc2136"
@@ -10684,7 +10684,6 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsHashicorpVault        ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "hashicorp-vault"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsHasuraCloud           ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "hasura-cloud"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsHeroku                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "heroku"
-	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsHpeIlo                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "hpe-ilo"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsHumanitec             ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "humanitec"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsImperva               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "imperva"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsIncidentIo            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "incident-io"
@@ -10719,6 +10718,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsPowerdns              ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "powerdns"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsQovery                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "qovery"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsRailway               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "railway"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsRedfish               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "redfish"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsRedis                 ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "redis"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsRender                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "render"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsRfc2136               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "rfc2136"
@@ -10789,7 +10789,6 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionHashicorpVault        ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "hashicorp-vault"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionHasuraCloud           ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "hasura-cloud"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionHeroku                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "heroku"
-	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionHpeIlo                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "hpe-ilo"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionHumanitec             ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "humanitec"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionImperva               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "imperva"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionIncidentIo            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "incident-io"
@@ -10824,6 +10823,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionPowerdns              ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "powerdns"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionQovery                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "qovery"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionRailway               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "railway"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionRedfish               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "redfish"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionRedis                 ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "redis"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionRender                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "render"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionRfc2136               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "rfc2136"
@@ -11251,8 +11251,8 @@ const (
 
 // Defines values for ListProjectSecretsDetails200JSONResponseBodySecretRotations18ConnectionApp.
 const (
-	ListProjectSecretsDetails200JSONResponseBodySecretRotations18ConnectionAppHpeIlo ListProjectSecretsDetails200JSONResponseBodySecretRotations18ConnectionApp = "hpe-ilo"
-	ListProjectSecretsDetails200JSONResponseBodySecretRotations18ConnectionAppSsh    ListProjectSecretsDetails200JSONResponseBodySecretRotations18ConnectionApp = "ssh"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations18ConnectionAppRedfish ListProjectSecretsDetails200JSONResponseBodySecretRotations18ConnectionApp = "redfish"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations18ConnectionAppSsh     ListProjectSecretsDetails200JSONResponseBodySecretRotations18ConnectionApp = "ssh"
 )
 
 // Defines values for ListProjectSecretsDetails200JSONResponseBodySecretRotations18ParametersRotationMethod.
@@ -24403,19 +24403,19 @@ type ListAppConnections200JSONResponseBodyAppConnections117 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections117App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Hostname The hostname or IP address of the HPE iLO management interface (e.g., 'ilo.example.com').
+		// Hostname The hostname or IP address of the server's Redfish service (e.g., 'bmc.example.com').
 		Hostname string `json:"hostname"`
 
-		// Port The HTTPS port of the HPE iLO Redfish API (default: 443).
+		// Port The HTTPS port of the Redfish service (default: 443).
 		Port *int `json:"port,omitempty"`
 
-		// SslCertificate The CA certificate (PEM format) used to verify the iLO interface's TLS certificate.
+		// SslCertificate The CA certificate (PEM format) used to verify the Redfish service's TLS certificate.
 		SslCertificate *string `json:"sslCertificate,omitempty"`
 
-		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for iLO interfaces using self-signed certificates.
+		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Redfish services using self-signed certificates.
 		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
 
-		// Username The iLO local account username used to authenticate with the Redfish API.
+		// Username The username of the local account used to authenticate with the Redfish service.
 		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`

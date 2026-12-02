@@ -157,7 +157,7 @@ export type TAuditLogAppConnection =
   | "daytona"
   | "stripe"
   | "keeper"
-  | "hpe-ilo"
+  | "redfish"
   | "servicenow"
   | "s3-compatible"
   | "jira"
