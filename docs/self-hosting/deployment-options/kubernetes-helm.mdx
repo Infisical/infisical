@@ -667,7 +667,7 @@ ingress-nginx:
           - protocol: TCP
             port: 9464
       ```
-    - **In-cluster clients:** If the Infisical Secrets Operator, Agent Injector, CSI provider, or CLI pods call the Infisical Service directly instead of the ingress hostname, allow their namespace:
+    - **In-cluster clients:** If in-cluster clients call the Infisical Service directly instead of the ingress hostname, allow the namespace their requests come from. That's the operator's or CSI provider's own namespace, and the workload's namespace for agents that the Agent Injector adds to your pods and for CLI pods:
       ```yaml
       - from:
           - namespaceSelector:
