@@ -336,7 +336,7 @@ kubectl apply -f infisical-auth.yaml
 
 #### Authenticate as a Kubernetes service account
 
-With `workloadIdentity`, the operator creates a short-lived token (10 minutes) for the Kubernetes service account you reference, exchanges it with Google's Security Token Service through Workload Identity, and requests an ID token for the Google service account set in the service account's `iam.gke.io/gcp-service-account` annotation. It then logs in to Infisical with that ID token.
+With `workloadIdentity`, the operator creates a short-lived token for the Kubernetes service account you reference, exchanges it with Google's Security Token Service through Workload Identity, and requests an ID token for the Google service account set in the service account's `iam.gke.io/gcp-service-account` annotation. It then logs in to Infisical with that ID token.
 
 The operator's own service account needs no Google permissions for this. Google only issues the ID token if the Google service account allows the Kubernetes service account to use it.
 
