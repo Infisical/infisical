@@ -75,13 +75,13 @@ For each agent run, your orchestrator does the following:
 
 A standard container shares the node's Linux kernel. If an agent ran code that exploited a bug in that kernel, the code could reach the node and every pod on it. To give agent pods a stronger boundary, run them with a different container runtime by setting `runtimeClassName` in the pod spec. Everything else on this page stays the same at every isolation level.
 
-| | Standard runtime | gVisor | Kata Containers |
-|---|---|---|---|
-| Boundary | Shares the node's kernel | A kernel that runs in user space handles the agent's system calls | Each pod runs in its own lightweight virtual machine |
-| Use it when | Agents only run tools and code you trust | Agents run generated or downloaded code | Agents run code from untrusted sources, or from several customers on the same nodes |
-| What the nodes need | Nothing | [gVisor](https://gvisor.dev/docs/user_guide/containerd/quick_start/) installed and registered with containerd, and a RuntimeClass | Hardware virtualization, [Kata Containers](https://github.com/kata-containers/kata-containers/blob/main/docs/install/README.md) installed, and a RuntimeClass |
-| Managed options | Every cluster | [GKE Sandbox](https://cloud.google.com/kubernetes-engine/docs/concepts/sandbox-pods) | [AKS Pod Sandboxing](https://learn.microsoft.com/en-us/azure/aks/use-pod-sandboxing) |
-| Costs | None | Slower file and network I/O, and some system calls aren't supported, so some software won't run | More memory per pod and slower pod startup |
+| | Standard runtime | gVisor | Kata Containers | Nitro Sandboxes |
+|---|---|---|---|---|
+| Boundary | Shares the node's kernel | A kernel that runs in user space handles the agent's system calls | Each pod runs in its own lightweight virtual machine | Each pod runs in its own lightweight virtual machine, which the AWS Nitro hypervisor isolates |
+| Use it when | Agents only run tools and code you trust | Agents run generated or downloaded code | Agents run code from untrusted sources, or from several customers on the same nodes | The same cases as Kata, on Amazon EKS |
+| What the nodes need | Nothing | [gVisor](https://gvisor.dev/docs/user_guide/containerd/quick_start/) installed and registered with containerd, and a RuntimeClass | Hardware virtualization, [Kata Containers](https://github.com/kata-containers/kata-containers/blob/main/docs/install/README.md) installed, and a RuntimeClass | Nothing on EKS Auto Mode, which includes the RuntimeClass |
+| Managed options | Every cluster | [GKE Sandbox](https://cloud.google.com/kubernetes-engine/docs/concepts/sandbox-pods) | [AKS Pod Sandboxing](https://learn.microsoft.com/en-us/azure/aks/use-pod-sandboxing) | [AWS Nitro Sandboxes](/documentation/platform/agent-vault/guides/aws-nitro-sandboxes) |
+| Costs | None | Slower file and network I/O, and some system calls aren't supported, so some software won't run | More memory per pod and slower pod startup | More memory per pod, no GPUs, and about half the CPU on instance types with two threads per core |
 
 <Warning>
   Kata Containers only runs on nodes with hardware virtualization (KVM), and most cloud VMs don't provide it:
@@ -90,6 +90,8 @@ A standard container shares the node's Linux kernel. If an agent ran code that e
   - **Not supported:** standard EC2 instance types, EKS on Fargate, and GKE Autopilot
 
   To check a node, run `ls /dev/kvm` on it. If the file doesn't exist, Kata pods can't start on that node.
+
+  On Amazon EKS, [AWS Nitro Sandboxes](/documentation/platform/agent-vault/guides/aws-nitro-sandboxes) run each pod in its own virtual machine on standard EC2 instance types.
 </Warning>
 
 An isolation level limits what a process can reach after it escapes its container. It doesn't limit what requests the agent can make with its session's access. Agent Vault and the network policies control that access.

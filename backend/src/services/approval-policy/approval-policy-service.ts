@@ -14,6 +14,7 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
@@ -32,7 +33,6 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
@@ -112,7 +112,7 @@ type TApprovalPolicyServiceFactoryDep = {
   userGroupMembershipDAL: TUserGroupMembershipDALFactory;
   slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
   kmsDataKeyService: TKmsDataKeyService;
-  notificationService: TNotificationServiceFactory;
+  inAppNotificationService: TInAppNotificationService;
   orgPermissionService: TOrgPermissionService;
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
@@ -173,7 +173,7 @@ export const approvalPolicyServiceFactory = ({
   userGroupMembershipDAL,
   slackIntegrationDAL,
   kmsDataKeyService,
-  notificationService,
+  inAppNotificationService,
   orgPermissionService,
   projectPermissionService,
   applicationPermissionService,
@@ -199,7 +199,7 @@ export const approvalPolicyServiceFactory = ({
   const $notificationDeps = {
     userGroupMembershipDAL,
     userDAL,
-    notificationService,
+    inAppNotificationService,
     smtpService,
     slackIntegrationDAL,
     kmsDataKeyService
@@ -1028,7 +1028,7 @@ export const approvalPolicyServiceFactory = ({
       : undefined;
 
     const updatedPolicy = await approvalPolicyDAL.transaction(async (tx) => {
-      await approvalPolicyDAL.findByIdForUpdate(policyId, tx);
+      const lockedPolicy = await approvalPolicyDAL.findByIdForUpdate(policyId, tx);
       const updateDoc: Partial<TApprovalPolicies> = {};
 
       if (name !== undefined) {
@@ -1044,7 +1044,16 @@ export const approvalPolicyServiceFactory = ({
       }
 
       if (constraints !== undefined) {
-        updateDoc.constraints = { version: 1, constraints };
+        const { updateConstraints } = resources[policy.type as ApprovalPolicyType] ?? {};
+        updateDoc.constraints = {
+          version: 1,
+          constraints: updateConstraints
+            ? updateConstraints(
+                (lockedPolicy?.constraints as TApprovalPolicy["constraints"] | null | undefined)?.constraints,
+                constraints
+              )
+            : constraints
+        };
       }
 
       if (bypassForMachineIdentities !== undefined) {
@@ -2004,8 +2013,11 @@ export const approvalPolicyServiceFactory = ({
       await $emitEvent({ event: ApprovalNotificationEvent.Rejected, request: rejected }, tx);
     });
 
-    const finalSteps = await approvalRequestDAL.findStepsByRequestId(requestId);
-    const finalRequest = await approvalRequestDAL.findById(requestId);
+    // The rejection just committed, and a replica may still show the request pending. The post-rejection routine and
+    // the response both go by its status, so read it from the primary.
+    const primary = approvalPolicyDAL.primaryNode();
+    const finalSteps = await approvalRequestDAL.findStepsByRequestId(requestId, primary);
+    const finalRequest = await approvalRequestDAL.findById(requestId, primary);
 
     if (finalRequest) {
       const resource = $resource(finalRequest.type as ApprovalPolicyType);

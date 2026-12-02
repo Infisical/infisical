@@ -46,7 +46,27 @@ func NewApprovalPolicy(tt *testing.T, app Application, profile Profile, approver
 // step is approved in turn, and returns the policy's id.
 func NewStepsApprovalPolicy(tt *testing.T, app Application, profile Profile, steps ...ApprovalStep) uuid.UUID {
 	tt.Helper()
-	res, err := app.project.tn.Admin.API.CreateCertRequestApprovalPolicyWithResponse(tt.Context(), ApprovalPolicyBody(app, profile, steps...))
+	return createApprovalPolicy(tt, app, profile, nil, steps...)
+}
+
+// NewOperationApprovalPolicy holds the application's profile's requests for operation for
+// one approval from approver.
+func NewOperationApprovalPolicy(tt *testing.T, app Application, profile Profile, operation api.CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation, approver uuid.UUID) {
+	tt.Helper()
+	createApprovalPolicy(tt, app, profile, &operation, ApprovalStep{RequiredApprovals: 1, Approvers: []Approver{UserApprover(approver)}})
+}
+
+// createApprovalPolicy creates a policy on the application's profile. With no operation
+// the server makes it an issuance policy.
+func createApprovalPolicy(tt *testing.T, app Application, profile Profile, operation *api.CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation, steps ...ApprovalStep) uuid.UUID {
+	tt.Helper()
+	body := ApprovalPolicyBody(app, profile, steps...)
+	if operation != nil {
+		body.Constraints = &struct {
+			Operation *api.CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation `json:"operation,omitempty"`
+		}{Operation: operation}
+	}
+	res, err := app.project.tn.Admin.API.CreateCertRequestApprovalPolicyWithResponse(tt.Context(), body)
 	require.NoError(tt, err)
 	require.NotNilf(tt, res.JSON200, "creating the approval policy returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return res.JSON200.Policy.Id

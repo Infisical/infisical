@@ -439,6 +439,7 @@ export const secretAccessApprovalPolicyServiceFactory = ({
     approvalsRequired,
     maxTimePeriod,
     requestExpirationTime,
+    requireJustification,
     delegatedApproval
   }: TCreateAccessApprovalPolicy) => {
     const project = await projectDAL.findProjectBySlug(projectSlug, actor.org.id);
@@ -517,7 +518,8 @@ export const secretAccessApprovalPolicyServiceFactory = ({
             constraints: {
               allowedSelfApprovals,
               requestExpirationTime: requestExpirationTime ?? null,
-              maxTimePeriod: maxTimePeriod ?? null
+              maxTimePeriod: maxTimePeriod ?? null,
+              requireJustification: requireJustification ?? false
             }
           }
         },
@@ -552,6 +554,7 @@ export const secretAccessApprovalPolicyServiceFactory = ({
       bypassForMachineIdentities: false,
       maxTimePeriod: maxTimePeriod ?? null,
       requestExpirationTime: requestExpirationTime ?? null,
+      requireJustification: requireJustification ?? false,
       environment: envs[0],
       environments: envs,
       projectId: project.id,
@@ -573,6 +576,7 @@ export const secretAccessApprovalPolicyServiceFactory = ({
     environments,
     maxTimePeriod,
     requestExpirationTime,
+    requireJustification,
     delegatedApproval
   }: TUpdateAccessApprovalPolicy) => {
     const policy = await $findPolicyById(
@@ -667,7 +671,8 @@ export const secretAccessApprovalPolicyServiceFactory = ({
               allowedSelfApprovals,
               requestExpirationTime:
                 requestExpirationTime === undefined ? current.requestExpirationTime : requestExpirationTime,
-              maxTimePeriod: maxTimePeriod === undefined ? current.maxTimePeriod : maxTimePeriod
+              maxTimePeriod: maxTimePeriod === undefined ? current.maxTimePeriod : maxTimePeriod,
+              requireJustification: requireJustification ?? current.requireJustification
             }
           }
         },

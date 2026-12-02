@@ -166,6 +166,21 @@ type enrollment struct {
 	cert     *x509.Certificate
 }
 
+// String describes a CertRep for a failed assertion. smallstep's FailInfo.String panics on a
+// reply without a failInfo, such as PENDING or SUCCESS, so it is read only on a FAILURE.
+func (e enrollment) String() string {
+	switch e.status {
+	case scep.SUCCESS:
+		return "SUCCESS"
+	case scep.PENDING:
+		return "PENDING"
+	case scep.FAILURE:
+		return "FAILURE " + e.failInfo.String()
+	default:
+		return "pkiStatus " + string(e.status)
+	}
+}
+
 // request is a PKCSReq: the message, the RA it is encrypted to, and the key its CSR
 // was made on.
 type request struct {
@@ -231,7 +246,25 @@ func (p scepProfile) certPoll(t *testing.T, earlier request, signer device) *sce
 		Subject asn1.RawValue
 	}{asn1.RawValue{FullBytes: p.ca.RawSubject}, asn1.RawValue{FullBytes: earlier.msg.CSR.RawSubject}})
 	require.NoError(t, err)
-	enveloped, err := pkcs7.Encrypt(payload, []*x509.Certificate{earlier.ra})
+	raw := signedMessage(t, payload, earlier.ra, signer, scep.CertPoll, earlier.msg.TransactionID)
+	return &scep.PKIMessage{Raw: raw, MessageType: scep.CertPoll, TransactionID: earlier.msg.TransactionID}
+}
+
+// underNewTransaction is an earlier request's CSR sent again as a new transaction, as a
+// client that starts over instead of polling sends it (RFC 8894, section 5.2).
+func underNewTransaction(t *testing.T, earlier request, signer device) request {
+	t.Helper()
+	transactionID := scep.TransactionID("resend-" + id.Short())
+	raw := signedMessage(t, earlier.msg.CSR.Raw, earlier.ra, signer, earlier.msg.MessageType, transactionID)
+	msg := &scep.PKIMessage{Raw: raw, MessageType: earlier.msg.MessageType, TransactionID: transactionID, CSRReqMessage: earlier.msg.CSRReqMessage}
+	return request{msg: msg, ra: earlier.ra, key: earlier.key}
+}
+
+// signedMessage encrypts a payload to the RA and signs it as signer, as a message of
+// msgType in the transaction.
+func signedMessage(t *testing.T, payload []byte, ra *x509.Certificate, signer device, msgType scep.MessageType, transactionID scep.TransactionID) []byte {
+	t.Helper()
+	enveloped, err := pkcs7.Encrypt(payload, []*x509.Certificate{ra})
 	require.NoError(t, err)
 	signed, err := pkcs7.NewSignedData(enveloped)
 	require.NoError(t, err)
@@ -240,32 +273,38 @@ func (p scepProfile) certPoll(t *testing.T, earlier request, signer device) *sce
 	require.NoError(t, err)
 	require.NoError(t, signed.AddSigner(signer.cert, signer.key, pkcs7.SignerInfoConfig{
 		ExtraSignedAttributes: []pkcs7.Attribute{
-			{Type: oidTransactionID, Value: earlier.msg.TransactionID},
-			{Type: oidMessageType, Value: scep.CertPoll},
+			{Type: oidTransactionID, Value: transactionID},
+			{Type: oidMessageType, Value: msgType},
 			{Type: oidSenderNonce, Value: nonce},
 		},
 	}))
 	raw, err := signed.Finish()
 	require.NoError(t, err)
-	return &scep.PKIMessage{Raw: raw, MessageType: scep.CertPoll, TransactionID: earlier.msg.TransactionID}
+	return raw
 }
 
 // post sends a PKIOperation as a POST body, which is how sscep and any client that
 // sees POSTPKIOperation in GetCACaps sends one.
 func (p scepProfile) post(t *testing.T, message []byte) []byte {
 	t.Helper()
+	status, body := p.send(t, message)
+	require.Equalf(t, http.StatusOK, status, "PKIOperation returned %d: %s", status, apierr.Body(body))
+	return body
+}
+
+// send posts a PKIOperation and returns the HTTP status and body, whatever they are.
+func (p scepProfile) send(t *testing.T, message []byte) (int, []byte) {
+	t.Helper()
 	if p.app.ID == uuid.Nil {
 		res, err := p.api.PostScepOperationWithBodyWithResponse(t.Context(), p.profile.ID,
 			&api.PostScepOperationParams{Operation: new("PKIOperation")}, "application/x-pki-message", bytes.NewReader(message))
 		require.NoError(t, err)
-		require.Equalf(t, http.StatusOK, res.StatusCode(), "PKIOperation returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-		return res.Body
+		return res.StatusCode(), res.Body
 	}
 	res, err := p.api.PostScepApplicationOperationWithBodyWithResponse(t.Context(), p.app.ID, p.profile.ID,
 		&api.PostScepApplicationOperationParams{Operation: new("PKIOperation")}, "application/x-pki-message", bytes.NewReader(message))
 	require.NoError(t, err)
-	require.Equalf(t, http.StatusOK, res.StatusCode(), "PKIOperation returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-	return res.Body
+	return res.StatusCode(), res.Body
 }
 
 // enroll sends a PKCSReq over POST and reads the CertRep it gets back.

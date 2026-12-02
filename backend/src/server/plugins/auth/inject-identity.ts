@@ -32,6 +32,8 @@ export type TAuthMode =
       actorType: ActorType.USER;
       userId: string;
       tokenVersionId: string; // the session id of token used
+      // Set for OAuth tokens, whose MCP tool calls keep it current (markSessionUsed).
+      sessionLastUsed?: Date;
       user: TUsers;
       orgId: string;
       rootOrgId: string;
@@ -368,7 +370,7 @@ export const injectIdentity = fp(
             });
           }
 
-          const { user, tokenVersionId, orgId, orgName, rootOrgId, parentOrgId, org } =
+          const { user, tokenVersionId, sessionLastUsed, orgId, orgName, rootOrgId, parentOrgId, org } =
             await server.services.authToken.fnValidateJwtIdentity(token);
           requestContext.set(RequestContextKey.OrgId, orgId);
           requestContext.set(RequestContextKey.OrgName, orgName);
@@ -385,6 +387,7 @@ export const injectIdentity = fp(
             user,
             userId: user.id,
             tokenVersionId,
+            sessionLastUsed,
             actorType,
             orgId,
             rootOrgId,

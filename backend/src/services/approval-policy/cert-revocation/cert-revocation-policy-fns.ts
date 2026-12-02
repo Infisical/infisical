@@ -1,7 +1,5 @@
 import { approverKey, TApproverEntry } from "../approval-policy-fns";
-
-// The users who can approve through each approver entry, keyed by approverKey.
-export type TApprovingPeople = Map<string, Set<string>>;
+import { TApprovingPeople } from "../pki-approvers/application-approver-checks";
 
 export const findPeopleWhoCanApprove = (approvers: TApproverEntry[], people: TApprovingPeople) =>
   new Set(approvers.flatMap((approver) => [...(people.get(approverKey(approver)) ?? [])]));

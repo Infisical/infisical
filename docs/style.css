@@ -2709,6 +2709,10 @@ a.ifx-card__title:hover .ifx-card__chevron {
   color: var(--cli-muted);
 }
 
+.cli-cmd h3[id] {
+  scroll-margin-top: calc(var(--cli-top) + var(--cli-head) + 1rem);
+}
+
 .cli-row {
   padding: 0.875rem 0.75rem;
   margin: 0 -0.75rem;
@@ -2925,4 +2929,9 @@ html.dark img[src*="/images/agent-vault-agents/hermes.png"],
 html.dark img[src*="/images/agent-vault-agents/opencode.svg"],
 html.dark img[src*="/images/agent-vault-agents/daytona.svg"] {
   filter: invert(1);
+}
+
+/* Turns the AWS logo's navy text white and keeps its orange (#FF9900) exact. */
+html.dark img[src*="/images/agent-vault-agents/aws.png"] {
+  filter: invert(1) hue-rotate(180deg) brightness(1.9);
 }

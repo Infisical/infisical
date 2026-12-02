@@ -8,6 +8,7 @@ import { SignerPermissionActions, SignerPermissionSub } from "@app/domains/certi
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError, PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { ExecutionError, ExecutionStats, ResourceLockedError } from "@app/lib/red-lock";
@@ -20,7 +21,6 @@ import {
 } from "../certificate-authority/digicert/digicert-certificate-authority-enums";
 import { getCertificateCredentials } from "../certificate/certificate-fns";
 import { CertKeyAlgorithm, CertStatus, CrlReason } from "../certificate/certificate-types";
-import { NotificationType } from "../notification/notification-types";
 import { TSignerWithCertificate } from "./signer-dal";
 import {
   CertKeySource,
@@ -276,7 +276,7 @@ const buildService = ({
     membershipDAL,
     membershipRoleDAL,
     userGroupMembershipDAL: { find: vi.fn().mockResolvedValue([{ groupId: "group-1", userId: GROUP_ADMIN_USER_ID }]) },
-    notificationService: { createUserNotifications: vi.fn().mockResolvedValue(undefined) },
+    inAppNotificationService: { createUserNotifications: vi.fn().mockResolvedValue(undefined) },
     orgDAL: {
       findMembership: vi.fn(async ({ $in }: { $in: { actorUserId: string[] } }) =>
         $in.actorUserId.map((actorUserId) => ({ actorUserId, isActive: true, status: "accepted" }))
@@ -591,7 +591,7 @@ describe("signerService.revokeCertificate", () => {
         status: SignerRevocationStatus.Rejected,
         failureReason: "The CA does not accept this revocation reason."
       });
-      const [notifications] = deps.notificationService.createUserNotifications.mock.calls[0] as [
+      const [notifications] = deps.inAppNotificationService.createUserNotifications.mock.calls[0] as [
         { userId: string; type: string; body: string; orgId: string }[]
       ];
       expect(notifications.map(({ userId }) => userId).sort()).toEqual([ADMIN_USER_ID, GROUP_ADMIN_USER_ID].sort());
@@ -624,7 +624,7 @@ describe("signerService.revokeCertificate", () => {
     expect(signer().status).toBe(SignerStatus.RevocationPending);
     expect(revocation().status).toBe(SignerRevocationStatus.Failed);
     expect(revocation().failureReason).toContain("didn't finish");
-    expect(deps.notificationService.createUserNotifications).not.toHaveBeenCalled();
+    expect(deps.inAppNotificationService.createUserNotifications).not.toHaveBeenCalled();
 
     await revoke(service);
 
@@ -742,7 +742,7 @@ describe("signerService DigiCert revoke", () => {
 
     expect(revocation().status).toBe(SignerRevocationStatus.Rejected);
     expect(signer().status).toBe(SignerStatus.Active);
-    expect(deps.notificationService.createUserNotifications).toHaveBeenCalledTimes(1);
+    expect(deps.inAppNotificationService.createUserNotifications).toHaveBeenCalledTimes(1);
   });
 
   it("leaves a revocation alone once it's settled", async () => {
@@ -757,7 +757,7 @@ describe("signerService DigiCert revoke", () => {
     await service.syncPendingRevocations();
 
     expect(deps.signerDAL.updateById).not.toHaveBeenCalled();
-    expect(deps.notificationService.createUserNotifications).not.toHaveBeenCalled();
+    expect(deps.inAppNotificationService.createUserNotifications).not.toHaveBeenCalled();
   });
 });
 
@@ -867,7 +867,7 @@ describe("signerService revoke refusal notification recipients", () => {
 
     expect(deps.membershipDAL.find).toHaveBeenCalledWith(expect.objectContaining({ isActive: true }));
     expect(deps.userGroupMembershipDAL.find).not.toHaveBeenCalled();
-    expect(deps.notificationService.createUserNotifications).not.toHaveBeenCalled();
+    expect(deps.inAppNotificationService.createUserNotifications).not.toHaveBeenCalled();
   });
 });
 
@@ -978,7 +978,7 @@ describe("signerService revoke on a CA that can't revoke", () => {
     expect(deps.signerIssuanceService.cancelPendingDigiCertReissue).not.toHaveBeenCalled();
     expect(deps.signerRevocationDAL.create).not.toHaveBeenCalled();
     expect(deps.signerIssuanceService.cancelOpenRequests).not.toHaveBeenCalled();
-    expect(deps.notificationService.createUserNotifications).not.toHaveBeenCalled();
+    expect(deps.inAppNotificationService.createUserNotifications).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -1059,7 +1059,7 @@ describe("signerService revoking again after an unknown outcome", () => {
     expect(revocation().status).toBe(SignerRevocationStatus.Failed);
     expect(revocation().failureReason).toContain("may still be pending");
     expect(signer().status).toBe(SignerStatus.RevocationPending);
-    expect(deps.notificationService.createUserNotifications).not.toHaveBeenCalled();
+    expect(deps.inAppNotificationService.createUserNotifications).not.toHaveBeenCalled();
   });
 });
 
