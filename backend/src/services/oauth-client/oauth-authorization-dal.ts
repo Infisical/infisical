@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { AccessScope, TableName, TOauthAuthorizationsInsert } from "@app/db/schemas";
+import { AccessScope, OrgMembershipStatus, TableName, TOauthAuthorizationsInsert } from "@app/db/schemas";
 import { DatabaseErrorCode } from "@app/lib/error-codes/database";
 import { DatabaseError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
@@ -30,6 +30,33 @@ export type TOauthAuthorizationRow = {
 export const oauthAuthorizationDALFactory = (db: TDbClient) => {
   const oauthAuthorizationOrm = ormify(db, TableName.OauthAuthorization);
 
+  const $isOrgMember = (knex: Knex) => {
+    const sessionUserId = `${TableName.AuthTokenSession}.userId`;
+    const membership = {
+      sql: `SELECT 1 FROM ?? AS m WHERE m.scope = ? AND m."scopeOrgId" = ?? AND (m.status = ? OR m.status IS NULL)`,
+      bindings: [
+        TableName.Membership,
+        AccessScope.Organization,
+        `${TableName.OauthAuthorization}.orgId`,
+        OrgMembershipStatus.Accepted
+      ]
+    };
+    const direct = {
+      sql: `${membership.sql} AND m."actorUserId" = ??`,
+      bindings: [...membership.bindings, sessionUserId]
+    };
+    const viaGroup = {
+      sql: `${membership.sql} AND m."actorGroupId" IN (SELECT ugm."groupId" FROM ?? AS ugm WHERE ugm."userId" = ??)`,
+      bindings: [...membership.bindings, TableName.UserGroupMembership, sessionUserId]
+    };
+    // The same rule as assertActiveOrgMembership, which every token passes: an accepted membership, direct or through a
+    // group, that is active, where a direct one decides over the groups.
+    return knex.raw(
+      `CASE WHEN EXISTS (${direct.sql}) THEN EXISTS (${direct.sql} AND m."isActive") ELSE EXISTS (${viaGroup.sql} AND m."isActive") END AS "isOrgMember"`,
+      [...direct.bindings, ...direct.bindings, ...viaGroup.bindings]
+    );
+  };
+
   const $selectRow = (knex: Knex, query: Knex.QueryBuilder) =>
     query
       .join(TableName.AuthTokenSession, `${TableName.AuthTokenSession}.id`, `${TableName.OauthAuthorization}.sessionId`)
@@ -48,15 +75,7 @@ export const oauthAuthorizationDALFactory = (db: TDbClient) => {
         knex.ref("lastName").withSchema(TableName.Users),
         // Listed either way: a removed member's tokens stop working, but their sessions survive and work again if they
         // are added back, so an admin has to be able to see and revoke them.
-        knex.raw(
-          `EXISTS (SELECT 1 FROM ?? AS m WHERE m.scope = ? AND m."scopeOrgId" = ?? AND m."actorUserId" = ??) AS "isOrgMember"`,
-          [
-            TableName.Membership,
-            AccessScope.Organization,
-            `${TableName.OauthAuthorization}.orgId`,
-            `${TableName.AuthTokenSession}.userId`
-          ]
-        )
+        $isOrgMember(knex)
       );
 
   // Returns false when the session or org was deleted after the caller read it, so the caller can refuse the grant
