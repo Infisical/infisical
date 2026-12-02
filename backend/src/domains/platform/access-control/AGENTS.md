@@ -11,7 +11,7 @@ permission from what Access Control returns.
   brings back its current name (`ActorGrants.actorName`, for `{{identity.username}}` conditions) in the same
   round trip; nothing reads the name per request, so don't add that read to the auth plugin. New code reads them only through `actorGrantsService`,
   `roleService`, `groupService` and `membershipService`. Listings that join a group's name and filter, sort and page
-  by it (`groupService.listGroupMemberships` / `findGroupMembership`) read through `GroupMembershipReadStore`, a
+  by it (`groupService.listGroupMemberships` / `findGroupMembership`) read through `MembershipStore`, a
   read-only shape (`TGroupMembershipView`) rather than a model; scope owners authorize before calling them.
 - **`ActorGrants` is what an actor holds at one scope**, groups expanded. `active(now)` gives the `Grant`s in force
   (expired temporary roles and privileges dropped on every read, whatever a cache holds); `distinctActiveGrants`
@@ -50,7 +50,7 @@ permission from what Access Control returns.
   Org and resource grants are read on every call.
 - **Actors:** memberships, grants and privileges name their holder with `Actor` (`domains/lib/actor-context`); permission reads take `TPrincipalActor`, privilege writes `Actor<TPrivilegeHolderKind>`. Every kind-to-column mapping lives in `ce/data-access/actor-columns.ts` (exhaustive records), so adding a kind is a compile error until each store maps it. The steps for a new kind are in `src/domains/AGENTS.md` (Actors).
 - **Writes go through `membershipService`** (`MembershipStore` over `memberships` + `membership_roles`,
-  `MembershipQueryStore` for the counts and access checks a write depends on, `PrivilegeWriteStore`). It stores rows
+  including the counts and access checks a write depends on, and `PrivilegeStore`). It stores rows
   and enforces only rules about the rows: at least one permanent role, temporary roles need a start and a range,
   custom role slugs resolve to the scope's roles, an actor added to a project must still reach its org
   (`parentAccess`), and a role the owner names in `mustRetainRole` stays held. What a role means, who may change a

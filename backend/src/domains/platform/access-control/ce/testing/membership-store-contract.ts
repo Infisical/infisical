@@ -351,7 +351,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
-  describe(`MembershipQueryStore contract (${name})`, () => {
+  describe(`MembershipStore access checks contract (${name})`, () => {
     describe("countLiveRoleHolders", () => {
       test("should count only active users holding the org role permanently", async () => {
         // Setup
@@ -484,7 +484,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
-  describe(`MembershipQueryStore.findActorsWithOrgAccess contract (${name})`, () => {
+  describe(`MembershipStore.findActorsWithOrgAccess contract (${name})`, () => {
     test("should count any org row, direct or through a group, whatever its status", async () => {
       // Setup
       const { seed, membershipStore, orgId, newUser } = await arrange();
@@ -626,7 +626,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
-  describe(`PrivilegeWriteStore contract (${name})`, () => {
+  describe(`PrivilegeStore writes contract (${name})`, () => {
     test("should delete the actor's privileges in the project and nowhere else", async () => {
       // Setup
       const { seed, privilegeStore, orgId, projectId, projectScope, newProject, newUser } = await arrange();
