@@ -53,7 +53,9 @@ const ToCertManagerPage = ({ page }: { page: "inventory" }) => {
 const LegacyPkiNotice = ({ resource }: { resource: string }) => {
   const { pathname } = useLocation();
   const classicHref = toV3Href(pathname);
-  useEffect(() => keepInClassic(classicHref), [classicHref]);
+  useEffect(() => {
+    keepInClassic(classicHref);
+  }, [classicHref]);
   return (
     <>
       <PageTitle title={resource} />
