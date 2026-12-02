@@ -24,13 +24,20 @@ export type TEncryptionStrategyOption = { enabled: boolean; strategy: RootKeyEnc
 
 export type TRootKeyStatus = {
   encryptionStrategy: string | null;
-  active: { label: string | null; activatedAt: Date };
-  staged: { label: string | null; createdAt: Date } | null;
-  expiring: { label: string | null; supersededAt: Date; lastResolvedAt: Date | null; expiresAt: Date } | null;
+  active: { label: string | null; name: string | null; activatedAt: Date };
+  staged: { label: string | null; name: string | null; createdAt: Date } | null;
+  expiring: {
+    label: string | null;
+    name: string | null;
+    supersededAt: Date;
+    lastResolvedAt: Date | null;
+    expiresAt: Date;
+  } | null;
 };
 
 export type TRotationHistoryEntry = {
   label: string;
+  name: string | null;
   activatedAt: Date;
   supersededAt: Date | null;
   retiredAt: Date | null;
@@ -38,10 +45,16 @@ export type TRotationHistoryEntry = {
 
 export type TCreatedRotation = {
   label: string;
+  name: string | null;
   // Returned exactly once. Never stored, never logged.
   key: string;
   // Set when the previous rotation's key hasn't been removed yet: applying this key removes it right away.
-  removesExpiringKey?: { label: string | null; lastResolvedAt: Date | null };
+  removesExpiringKey?: { label: string | null; name: string | null; lastResolvedAt: Date | null };
+};
+
+export type TUpdatedRotation = {
+  label: string;
+  name: string | null;
 };
 
 export type TKmsRootKeyService = {
@@ -55,7 +68,8 @@ export type TKmsRootKeyService = {
     rotations: TRotationHistoryEntry[];
     totalCount: number;
   }>;
-  createRotation(input: { replaceStaged?: boolean }): Promise<TCreatedRotation>;
+  createRotation(input: { replaceStaged?: boolean; name?: string | null }): Promise<TCreatedRotation>;
+  updateKeyName(input: { label: string; name: string | null }): Promise<TUpdatedRotation>;
   deleteStagedKey(input: { label: string }): Promise<void>;
   deleteExpiringKey(input: { label: string; force?: boolean }): Promise<void>;
   removeInactiveKeys(): Promise<void>;
@@ -115,7 +129,11 @@ export class KmsRootKeyService implements TKmsRootKeyService {
       ringNow.assertNoRotationInProgress();
       const activeNow = ringNow.requireActive();
       activeNow.assertWrappedAs(active.encryptedRootKey);
-      activeNow.rewrap(encryptedRootKey, strategy, currentKekLabel);
+      const history =
+        strategy === RootKeyEncryptionStrategy.Software && currentKekLabel
+          ? await stores.kekHistoryStore.findActiveByLabel(currentKekLabel)
+          : null;
+      activeNow.rewrap(encryptedRootKey, strategy, currentKekLabel, history?.kekName ?? null);
       await stores.rootKeyConfigStore.save(activeNow);
     });
   }
@@ -131,6 +149,7 @@ export class KmsRootKeyService implements TKmsRootKeyService {
     const totalCount = await this.stores.kekHistoryStore.count(options);
     const rotations: TRotationHistoryEntry[] = rows.map((row) => ({
       label: row.kekLabel,
+      name: row.kekName,
       activatedAt: row.activatedAt,
       supersededAt: row.supersededAt,
       retiredAt: row.retiredAt
@@ -139,7 +158,14 @@ export class KmsRootKeyService implements TKmsRootKeyService {
   }
 
   // Inert by design: the active key is untouched until a pod boots with the new value.
-  async createRotation({ replaceStaged = false }: { replaceStaged?: boolean }): Promise<TCreatedRotation> {
+  async createRotation({
+    replaceStaged = false,
+    name
+  }: {
+    replaceStaged?: boolean;
+    name?: string | null;
+  }): Promise<TCreatedRotation> {
+    const normalizedName = RootKeyConfig.normalizeName(name);
     const ringBefore = await this.readRing();
     ringBefore.assertCanStage(replaceStaged);
 
@@ -154,7 +180,11 @@ export class KmsRootKeyService implements TKmsRootKeyService {
 
       const key = crypto.randomBytes(32).toString("base64");
       const kek = InstanceEncryptionKey.fromRotationValue(key);
-      const row = RootKeyConfig.stage({ encryptedRootKey: kek.wrapRootKey(this.rootKey), kekLabel: kek.label });
+      const row = RootKeyConfig.stage({
+        encryptedRootKey: kek.wrapRootKey(this.rootKey),
+        kekLabel: kek.label,
+        kekName: normalizedName
+      });
       await stores.rootKeyConfigStore.insert(row);
       return { row, retained: ring.retained, key, label: kek.label };
     });
@@ -162,11 +192,49 @@ export class KmsRootKeyService implements TKmsRootKeyService {
     logger.info(`Encryption key rotation staged [rotationId=${result.row.id}] [label=${result.label}]`);
     return {
       label: result.label,
+      name: result.row.kekName,
       key: result.key,
       ...(result.retained
-        ? { removesExpiringKey: { label: result.retained.kekLabel, lastResolvedAt: result.retained.lastResolvedAt } }
+        ? {
+            removesExpiringKey: {
+              label: result.retained.kekLabel,
+              name: result.retained.kekName,
+              lastResolvedAt: result.retained.lastResolvedAt
+            }
+          }
         : {})
     };
+  }
+
+  async updateKeyName({ label, name }: { label: string; name: string | null }): Promise<TUpdatedRotation> {
+    const normalizedName = RootKeyConfig.normalizeName(name);
+    const { currentKekLabel } = this.rootKeyWrappings;
+
+    return this.transactionRunner.run(async ({ stores }) => {
+      await stores.locks.rootKey();
+      const configs = (await stores.rootKeyConfigStore.findAll()).filter(
+        (config) =>
+          config.kekLabel === label ||
+          (config.isActive &&
+            config.strategy === RootKeyEncryptionStrategy.Software &&
+            !config.kekLabel &&
+            label === currentKekLabel)
+      );
+      const updatedHistoryCount = await stores.kekHistoryStore.updateNameByLabel(label, normalizedName);
+
+      if (configs.length === 0 && updatedHistoryCount === 0) {
+        throw new EntityNotFoundError({ message: `Encryption key with label '${label}' not found.` });
+      }
+
+      for (const config of configs) {
+        config.labelWith(label);
+        config.rename(normalizedName);
+        // eslint-disable-next-line no-await-in-loop -- at most three rows in kms_root_config
+        await stores.rootKeyConfigStore.save(config);
+      }
+
+      return { label, name: normalizedName };
+    });
   }
 
   async deleteStagedKey({ label }: { label: string }) {

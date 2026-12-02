@@ -12,6 +12,7 @@ import { TAlertChannelDALFactory } from "./alert-channel-dal";
 import { TAlertChannelRecipientDALFactory } from "./alert-channel-recipient-dal";
 import { AlertChannelType, TAlertChannelDeps, TAlertRecipient, TChannelTargetResult } from "./alert-channel-types";
 import { AlertMessageUpdateFailedEventV1 } from "./alert-events";
+import { alertDescriptionField } from "./alert-format-fns";
 import { getDedupCutoff, TAlertHistoryDALFactory } from "./alert-history-dal";
 import { TAlertMessageResolutionService } from "./alert-message-resolution-fns";
 import { getRecipientScope } from "./alert-principal-scope-fns";
@@ -94,6 +95,8 @@ export const alertEngineFactory = ({
       condition: alert.condition
     };
     const viewUrl = await provider.buildViewUrl(alertContext);
+    // Attached here, not by providers, because it belongs to the alert row and a provider that forgot it would drop it.
+    const descriptionField = provider.sendsAlertDescription ? alertDescriptionField(alert.description) : {};
 
     const { decryptor } = await getAlertChannelCipher(kmsDataKeyService, {
       orgId: alert.orgId,
@@ -142,10 +145,11 @@ export const alertEngineFactory = ({
           due.map((target) => target.target),
           viewUrl
         );
+        const describedPayload = { ...builtPayload, alert: { ...builtPayload.alert, ...descriptionField } };
         const payload =
           builtPayload.items.length === 1 && provider.messageResolver?.openingEvents.includes(alert.eventType)
-            ? { ...builtPayload, resolvableTargetId: builtPayload.items[0].id }
-            : builtPayload;
+            ? { ...describedPayload, resolvableTargetId: builtPayload.items[0].id }
+            : describedPayload;
 
         try {
           if (definition.directed) {
