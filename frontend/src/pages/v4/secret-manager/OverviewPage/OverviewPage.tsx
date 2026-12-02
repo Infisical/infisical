@@ -510,24 +510,24 @@ export const OverviewPage = () => {
           })
         )
       )
-      .map((entry) => ({ environment: entry.environment ?? "", path })),
-    ...(wide
-      ? Object.values(folderTree ?? {})
-          .flatMap((environment) =>
-            environment.folders.map((folder) => ({
-              environment: environment.slug,
-              path: folder.path
-            }))
-          )
-          .filter((scope) => !overviewHolds(scope))
-      : [])
+      .map((entry) => ({ environment: entry.environment ?? "", path }))
   ].filter(
     (scope, index, all) =>
       all.findIndex(
         (entry) => entry.environment === scope.environment && entry.path === scope.path
       ) === index
   );
-  const breadth = useScopeSecrets(projectId, breadthScopes);
+  const folderScopes = wide
+    ? Object.values(folderTree ?? {})
+        .flatMap((environment) =>
+          environment.folders.map((folder) => ({
+            environment: environment.slug,
+            path: folder.path
+          }))
+        )
+        .filter((scope) => !overviewHolds(scope))
+    : [];
+  const breadth = useScopeSecrets(projectId, breadthScopes, folderScopes);
   const foreignImports = adapter.useImportedSecrets({
     projectId,
     path,

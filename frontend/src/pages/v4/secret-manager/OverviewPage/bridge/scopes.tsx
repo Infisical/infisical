@@ -54,12 +54,64 @@ const ScopeFetcher = memo(
   }
 );
 
-export const useScopeSecrets = (projectId: string, scopes: readonly ScopeRef[]) => {
+const EnvironmentFetcher = memo(
+  ({
+    projectId,
+    environment,
+    onResult,
+    onFailed
+  }: {
+    projectId: string;
+    environment: string;
+    onResult: (environment: string, byPath: Record<string, SecretV3RawSanitized[]>) => void;
+    onFailed: (environment: string) => void;
+  }) => {
+    const { data, error } = useV4Adapter("secrets").useSecretsBelow({ projectId, environment });
+    const last = useRef("");
+    useEffect(() => {
+      if (!data) return;
+      const signature = JSON.stringify(data);
+      if (signature === last.current) return;
+      last.current = signature;
+      onResult(environment, data);
+    }, [data]);
+    useEffect(() => {
+      if (error && !data) onFailed(environment);
+    }, [error, data]);
+    return null;
+  }
+);
+
+export const useScopeSecrets = (
+  projectId: string,
+  scopes: readonly ScopeRef[],
+  below: readonly ScopeRef[] = []
+) => {
   const [loaded, setLoaded] = useState<Record<string, SecretV3RawSanitized[]>>({});
   const [failed, setFailed] = useState<string[]>([]);
-  const results: ScopeSecrets[] = scopes
-    .filter((scope) => scopeKey(scope) in loaded)
-    .map((scope) => ({ ...scope, secrets: loaded[scopeKey(scope)] }));
+  const [environments, setEnvironments] = useState<
+    Record<string, Record<string, SecretV3RawSanitized[]>>
+  >({});
+  const [failedEnvironments, setFailedEnvironments] = useState<string[]>([]);
+  const requested = new Set(scopes.map(scopeKey));
+  const extra = below.filter((scope) => !requested.has(scopeKey(scope)));
+  const belowEnvironments = [...new Set(extra.map((scope) => scope.environment))].filter(
+    (environment) => !failedEnvironments.includes(environment)
+  );
+  const fromEnvironment = (scope: ScopeRef) =>
+    !requested.has(scopeKey(scope)) && belowEnvironments.includes(scope.environment);
+  const perScope = [...scopes, ...extra.filter((scope) => !fromEnvironment(scope))];
+  const secretsOf = (scope: ScopeRef) => {
+    if (fromEnvironment(scope)) {
+      const byPath = environments[scope.environment];
+      return byPath && (byPath[scope.path] ?? []);
+    }
+    return loaded[scopeKey(scope)];
+  };
+  const results: ScopeSecrets[] = [...scopes, ...extra].flatMap((scope) => {
+    const secrets = secretsOf(scope);
+    return secrets ? [{ ...scope, secrets }] : [];
+  });
   const arrived = useRef<Record<string, SecretV3RawSanitized[]>>({});
   const flushTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const scheduleFlush = useCallback(() => {
@@ -89,20 +141,42 @@ export const useScopeSecrets = (projectId: string, scopes: readonly ScopeRef[]) 
     (key: string) => setFailed((current) => (current.includes(key) ? current : [...current, key])),
     []
   );
-  const fetchers = scopes.map((scope) => (
-    <ScopeFetcher
-      key={scopeKey(scope)}
-      projectId={projectId}
-      environment={scope.environment}
-      path={scope.path}
-      onResult={onResult}
-      onFailed={onFailed}
-    />
-  ));
+  const onEnvironmentResult = useCallback(
+    (environment: string, byPath: Record<string, SecretV3RawSanitized[]>) =>
+      setEnvironments((current) => ({ ...current, [environment]: byPath })),
+    []
+  );
+  const onEnvironmentFailed = useCallback(
+    (environment: string) =>
+      setFailedEnvironments((current) =>
+        current.includes(environment) ? current : [...current, environment]
+      ),
+    []
+  );
+  const fetchers = [
+    ...belowEnvironments.map((environment) => (
+      <EnvironmentFetcher
+        key={`below\u0000${environment}`}
+        projectId={projectId}
+        environment={environment}
+        onResult={onEnvironmentResult}
+        onFailed={onEnvironmentFailed}
+      />
+    )),
+    ...perScope.map((scope) => (
+      <ScopeFetcher
+        key={scopeKey(scope)}
+        projectId={projectId}
+        environment={scope.environment}
+        path={scope.path}
+        onResult={onResult}
+        onFailed={onFailed}
+      />
+    ))
+  ];
   const state = (scope: ScopeRef): ScopeState => {
-    const key = scopeKey(scope);
-    if (key in loaded) return "loaded";
-    return failed.includes(key) ? "failed" : "loading";
+    if (secretsOf(scope)) return "loaded";
+    return failed.includes(scopeKey(scope)) ? "failed" : "loading";
   };
   return { scopes: results, fetchers, state };
 };

@@ -455,6 +455,17 @@ export const secretsFlowsDemo: SecretsFlowsAdapter = {
       error: null
     };
   },
+  useSecretsBelow: ({ projectId, environment, enabled = true }) => {
+    const state = useStore().use();
+    if (!enabled) return { data: undefined, isPending: true, error: null };
+    const byPath: Record<string, ReturnType<typeof sanitize>[]> = {};
+    state.secrets
+      .filter((secret) => secret.projectId === projectId && secret.env === environment)
+      .forEach((secret) => {
+        (byPath[secret.path] ??= []).push(sanitize(secret));
+      });
+    return { data: byPath, isPending: false, error: null };
+  },
   useFetchSecretsAt: () => {
     const store = useStore();
     return ({ projectId, environment, secretPath = "/" }) =>

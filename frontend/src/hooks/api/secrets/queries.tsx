@@ -48,6 +48,11 @@ export const secretKeys = {
       },
       "secrets"
     ] as const,
+  getProjectSecretsBelow: ({
+    projectId,
+    environment
+  }: Pick<TGetProjectSecretsKey, "projectId" | "environment">) =>
+    [{ projectId, environment, recursive: true }, "secrets"] as const,
   getProjectSecretExportPreflight: ({
     projectId,
     environment,
@@ -79,7 +84,8 @@ export const fetchProjectSecrets = async ({
   secretPath,
   includeImports,
   expandSecretReferences,
-  viewSecretValue
+  viewSecretValue,
+  recursive
 }: TGetProjectSecretsKey) => {
   const { data } = await apiRequest.get<SecretV3RawResponse>("/api/v4/secrets", {
     params: {
@@ -88,7 +94,8 @@ export const fetchProjectSecrets = async ({
       secretPath,
       viewSecretValue,
       expandSecretReferences,
-      include_imports: includeImports
+      include_imports: includeImports,
+      recursive
     }
   });
 
@@ -210,6 +217,29 @@ export const useGetProjectSecrets = ({
       (data: Awaited<ReturnType<typeof fetchProjectSecrets>>) => mergePersonalSecrets(data.secrets),
       []
     )
+  });
+
+export const useGetProjectSecretsBelow = ({
+  projectId,
+  environment,
+  enabled = true
+}: Pick<TGetProjectSecretsKey, "projectId" | "environment"> & { enabled?: boolean }) =>
+  useQuery({
+    enabled: Boolean(projectId && environment) && enabled,
+    queryKey: secretKeys.getProjectSecretsBelow({ projectId, environment }),
+    queryFn: () =>
+      fetchProjectSecrets({ projectId, environment, secretPath: "/", recursive: true }),
+    // mutations invalidate the per-folder keys only, so refetch on every mount to stay current
+    staleTime: 0,
+    select: useCallback((data: Awaited<ReturnType<typeof fetchProjectSecrets>>) => {
+      const byPath: Record<string, SecretV3Raw[]> = {};
+      data.secrets.forEach((secret) => {
+        (byPath[secret.secretPath] ??= []).push(secret);
+      });
+      return Object.fromEntries(
+        Object.entries(byPath).map(([path, secrets]) => [path, mergePersonalSecrets(secrets)])
+      );
+    }, [])
   });
 
 export const useGetProjectSecretsAllEnv = ({
