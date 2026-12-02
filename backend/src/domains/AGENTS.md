@@ -49,7 +49,7 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 | `lib/transactions/` | `TransactionRunner`, `TTransaction`, `TTransactionRunner`, `TStoreLocks`, `sealKnexTransaction`, `unsealTransaction` | `InMemoryTransactionRunner` |
 | `lib/key-store/` | `TDomainKeyStore` | `InMemoryKeyStore` |
 | `lib/jobs/` | `TDomainQueue`, `TDomainCron` | `FakeQueue` |
-| `lib/actor-context/` | `TActorContext`, `ActorContextMemo`, `Actor` (the one reference to whoever holds access, user, identity or group, in memberships, grants and privileges; add a kind here rather than a new actor type), `TRoleHolder` (an `Actor` narrowed to user or identity), `roleHolderOf` (the user or identity whose roles decide, the assumed actor inside its project; refuses any other principal) | |
+| `lib/actor-context/` | `TActorContext`, `ActorContextMemo`, and `Actor<K>` (the one reference to whoever holds access in memberships, grants and privileges; see "Actors" below), `TActorKind`, the capability kinds `TPrincipalActorKind`, `TPrivilegeHolderKind`, `TGroupMemberKind`, and `TPrincipalActor` | |
 | `lib/data-access/` | `ReadFrom`, `TReadOptions`, `TStoreConnection`, `poolStoreConnection`, `singleStoreConnection`, `findOnReplicaThenPrimary`, `toCount` and other row helpers every store needs | |
 | `lib/testing/integration/` | The integration harness: Postgres (`setupIntegration`) and Redis (`setupRedis`, a fresh logical database per test) | |
 
@@ -323,11 +323,34 @@ whenever the pod dies in between.
 - Take `eventEmitterService: TEventEmitterService` in your module deps; `domains.ts` builds Events first. Define your events
   with `EventDefinition.define` in your own domain.
 
-### Recording audit logs
+### Actors
+
+`TPrincipal` (`lib/auth/principal.ts`) is who is calling; `Actor` (`lib/actor-context/actor.ts`) is who holds access.
+Keep them apart: a SCIM client or ACME account calls the API but never holds access, and a group holds access but never
+calls. Inside `src/domains` import `Actor` and its types from `@app/domains/lib/actor-context`; legacy code imports them
+through Access Control's `ce/module`.
+
+- Build an actor with `Actor.user/identity/group(id)` or `Actor.fromPrincipal(principal, { projectId })` (the caller,
+  or the actor it assumed inside that project), never an object literal. Cache records hold `actor.toJSON()`, never an
+  instance; cache keys use `actor.key` (`type:id`).
+- Type a parameter on the capability it needs, not on a list of kinds: `TPrincipalActor` (permission-checked as itself),
+  `Actor<TPrivilegeHolderKind>` (holds an additional privilege), `Actor<TGroupMemberKind>` (put in a group), or plain
+  `Actor` (any holder). Narrow with `actor.isPrincipalActor()`; `isGroup` stays a getter, never a guard, so
+  `filter((a) => !a.isGroup)` keeps working.
+- Stores map a kind to its column through exhaustive records (`MEMBERSHIP_ACTOR_COLUMNS`, `PRIVILEGE_ACTOR_COLUMNS`,
+  `GROUP_MEMBER_TABLES`, `ATTRIBUTE_OWNER_COLUMNS` in `access-control/ce/data-access/actor-columns.ts`), never a
+  user-else-identity ternary, so a new kind fails to compile wherever it needs a column.
+- To add a kind (a gateway, a relay): add it to `TActorKind` and to each capability kind that applies; add
+  `Actor.<kind>()` and its label; accept its principal in `Actor.fromPrincipal`; add a `memberships` column with a
+  foreign key to its table, extend the one-actor check, and add it to the column records; let the scope owner say which
+  roles it may hold; add its value to the `membership.removed` event's actor enum (additive). Event schemas keep their
+  own literals (`"group"`) and are never replaced by `Actor`.
 
 Record through `auditLogRecorderService.record(actor, { event, projectId? })` (see `platform/audit-log/AGENTS.md`)
 after your transaction commits, never inside `run`. Don't read the plan, the project's retention or the audit
 settings to do it: `actor.audit` (`TActorAuditConfig`) carries them, filled in at the top level. Organizations'
+### Recording audit logs
+
 `actorContextService` builds only `TActorContextBase` (principal and org); `server/lib/actor-context-builder.ts`
 adds `audit`, so a test that builds contexts from Organizations' service wraps it with
 `ActorContextServiceWithFakeAudit`, and a hand-built context sets `audit: new FakeActorAuditConfig()`.

@@ -48,6 +48,7 @@ permission from what Access Control returns.
   data 10 min) while their fingerprint (memberships at the org, project and its resources, role assignments, custom
   roles, project privileges, attributes, an identity's name) is unchanged, so a membership or role change needs no invalidation call.
   Org and resource grants are read on every call.
+- **Actors:** memberships, grants and privileges name their holder with `Actor` (`domains/lib/actor-context`); permission reads take `TPrincipalActor`, privilege writes `Actor<TPrivilegeHolderKind>`. Every kind-to-column mapping lives in `ce/data-access/actor-columns.ts` (exhaustive records), so adding a kind is a compile error until each store maps it. The steps for a new kind are in `src/domains/AGENTS.md` (Actors).
 - **Writes go through `membershipService`** (`MembershipStore` over `memberships` + `membership_roles`,
   `MembershipQueryStore` for the counts and access checks a write depends on, `PrivilegeWriteStore`). It stores rows
   and enforces only rules about the rows: at least one permanent role, temporary roles need a start and a range,
