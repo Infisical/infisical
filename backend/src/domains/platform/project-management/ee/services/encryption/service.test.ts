@@ -106,6 +106,19 @@ describe("ProjectEncryptionService", () => {
     expect(kms.calls).toEqual(["update:external"]);
   });
 
+  test("should keep the project on Infisical's own key when an admin switches it to the internal KMS", async () => {
+    // Setup
+    const { service, actor, projectId, kms } = await arrange();
+
+    // Action
+    const result = await service.updateKmsKey({ actor, projectId, kms: { type: KmsType.Internal } });
+
+    // Assert
+    expect(result.secretManagerKmsKey.isExternal).toBe(false);
+    expect((await service.getKmsKey({ actor, projectId })).secretManagerKmsKey.id).toBe(INTERNAL_KEY.id);
+    expect(kms.calls).toEqual(["update:internal"]);
+  });
+
   test("should refuse a member without KMS edit rights a key change, and leave the key as it was", async () => {
     // Setup
     const { service, actor, projectId, kms } = await arrange({ role: ProjectMembershipRole.Viewer });
