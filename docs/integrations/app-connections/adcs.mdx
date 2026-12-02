@@ -15,7 +15,7 @@ Connect Infisical to Microsoft Active Directory Certificate Services (AD CS) thr
   - **TCP 135** (RPC endpoint mapper) and the server's **dynamic RPC port range** (default `49152-65535`) for MS-WCCE/MS-CSRA over DCOM
   - **TCP 445** (SMB) only if you rely on automatic CA-name discovery (reads the CA name over the Remote Registry service)
 - For the Kerberos method:
-  - An Infisical Gateway running v0.45.16 or later
+  - An Infisical Gateway running v0.45.17 or later
   - An account with AES Kerberos keys (if the account's password hasn't changed in years, change the password once to create the keys)
   - Network reachability from the Gateway to a domain controller on TCP 88
   - A Gateway host that uses your Active Directory DNS (otherwise, enter a domain controller's IP address in **KDC Address**, enter the CA server's IP address in **CA Host**, and set **SPN**)
