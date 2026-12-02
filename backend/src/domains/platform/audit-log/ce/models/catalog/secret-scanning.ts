@@ -116,13 +116,19 @@ export interface SecretScanningFindingLocationListEvent {
     findingRule: string;
     resourceId: string;
     resourceName: string;
+    resources?: { id: string; name: string }[];
     count: number;
   };
 }
 
 export interface SecretScanningFindingUpdateEvent {
   type: EventType.SECRET_SCANNING_FINDING_UPDATE;
-  metadata: TAuditLogSecretScanningFindingUpdate & { findingRule: string; resourceId: string; resourceName: string };
+  metadata: TAuditLogSecretScanningFindingUpdate & {
+    findingRule: string;
+    resourceId: string;
+    resourceName: string;
+    resources?: { id: string; name: string }[];
+  };
 }
 
 export interface SecretScanningConfigUpdateEvent {

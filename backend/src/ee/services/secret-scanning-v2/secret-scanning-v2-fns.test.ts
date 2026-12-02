@@ -378,7 +378,7 @@ const buildOutcome = ({
           reopenedFindings: Array.from({ length: reopened }, (_, i) => ({ id: `reopened-${i}`, rule: "rule" }))
         })),
         countByScanId: vi.fn(async () => counts),
-        countUnresolvedCreatedByScanId: vi.fn(async () => createdUnresolved)
+        countNewUnresolvedByScanId: vi.fn(async () => createdUnresolved)
       },
       locations: {
         findScannedByCommits: vi.fn(async () => coveredLocations)

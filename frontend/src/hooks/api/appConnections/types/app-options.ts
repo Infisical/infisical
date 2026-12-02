@@ -347,8 +347,8 @@ export type TF5BigIpConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.F5BigIp;
 };
 
-export type THpeIloConnectionOption = TAppConnectionOptionBase & {
-  app: AppConnection.HpeIloRedFish;
+export type TRedfishConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Redfish;
 };
 
 export type TConvexConnectionOption = TAppConnectionOptionBase & {
@@ -389,6 +389,10 @@ export type TServiceNowConnectionOption = TAppConnectionOptionBase & {
 
 export type TS3CompatibleConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.S3Compatible;
+};
+
+export type TAzureBlobStorageConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.AzureBlobStorage;
 };
 
 export type TJiraConnectionOption = TAppConnectionOptionBase & {
@@ -500,7 +504,7 @@ export type TAppConnectionOption =
   | TSnowflakeConnectionOption
   | TDatadogConnectionOption
   | TF5BigIpConnectionOption
-  | THpeIloConnectionOption
+  | TRedfishConnectionOption
   | TConvexConnectionOption
   | TTriggerDevConnectionOption
   | TRundeckConnectionOption
@@ -514,6 +518,7 @@ export type TAppConnectionOption =
   | TDaytonaConnectionOption
   | TServiceNowConnectionOption
   | TS3CompatibleConnectionOption
+  | TAzureBlobStorageConnectionOption
   | TJiraConnectionOption
   | TClickHouseConnectionOption
   | TIncidentIoConnectionOption
@@ -603,7 +608,7 @@ export type TAppConnectionOptionMap = {
   [AppConnection.Snowflake]: TSnowflakeConnectionOption;
   [AppConnection.Datadog]: TDatadogConnectionOption;
   [AppConnection.F5BigIp]: TF5BigIpConnectionOption;
-  [AppConnection.HpeIloRedFish]: THpeIloConnectionOption;
+  [AppConnection.Redfish]: TRedfishConnectionOption;
   [AppConnection.Convex]: TConvexConnectionOption;
   [AppConnection.TriggerDev]: TTriggerDevConnectionOption;
   [AppConnection.Rundeck]: TRundeckConnectionOption;
@@ -617,6 +622,7 @@ export type TAppConnectionOptionMap = {
   [AppConnection.Daytona]: TDaytonaConnectionOption;
   [AppConnection.ServiceNow]: TServiceNowConnectionOption;
   [AppConnection.S3Compatible]: TS3CompatibleConnectionOption;
+  [AppConnection.AzureBlobStorage]: TAzureBlobStorageConnectionOption;
   [AppConnection.Jira]: TJiraConnectionOption;
   [AppConnection.ClickHouse]: TClickHouseConnectionOption;
   [AppConnection.IncidentIo]: TIncidentIoConnectionOption;

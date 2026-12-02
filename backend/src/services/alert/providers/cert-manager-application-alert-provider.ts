@@ -173,6 +173,7 @@ export const certManagerApplicationAlertProviderFactory = ({
 
   return {
     resourceType: CERT_MANAGER_APPLICATION_RESOURCE_TYPE,
+    sendsAlertDescription: true,
     events: [
       {
         key: CertificateApplicationAlertEvent.Expiry,
