@@ -79,11 +79,11 @@ enum FormStep {
 const getDefaultConfig = (type: SecretScanningDataSource) => {
   switch (type) {
     case SecretScanningDataSource.GitHub:
-      return { isScanMergeCommitsEnabled: false };
+      return { isScanMergeCommitsEnabled: true };
     case SecretScanningDataSource.Bitbucket:
-      return { isScanMergeCommitsEnabled: false, workspaceSlug: "" };
+      return { isScanMergeCommitsEnabled: true, workspaceSlug: "" };
     case SecretScanningDataSource.GitLab:
-      return { isScanMergeCommitsEnabled: false, scope: GitLabDataSourceScope.Account };
+      return { isScanMergeCommitsEnabled: true, scope: GitLabDataSourceScope.Account };
     default:
       throw new Error(`Unhandled data source type: ${type}`);
   }
