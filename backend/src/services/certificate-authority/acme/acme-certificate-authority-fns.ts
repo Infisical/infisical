@@ -88,9 +88,14 @@ import {
   TCreateAcmeCertificateAuthorityDTO,
   TUpdateAcmeCertificateAuthorityDTO
 } from "./acme-certificate-authority-types";
-import { azureDnsDeleteTxtRecord, azureDnsInsertTxtRecord } from "./dns-providers/azure-dns";
+import {
+  AZURE_DNS_RECORD_LOCK_TTL_MS,
+  azureDnsAppendTxtRecord,
+  azureDnsRemoveTxtRecord
+} from "./dns-providers/azure-dns";
 import { cloudflareDeleteTxtRecord, cloudflareInsertTxtRecord } from "./dns-providers/cloudflare";
 import { dnsMadeEasyDeleteTxtRecord, dnsMadeEasyInsertTxtRecord } from "./dns-providers/dns-made-easy";
+import { withDnsRecordLock } from "./dns-providers/dns-record-lock";
 import {
   gcpCloudDnsDeleteTxtRecord,
   gcpCloudDnsInsertTxtRecord,
@@ -559,6 +564,21 @@ export const executeAcmeOrder = async (
     return dnsMadeEasyZoneName;
   };
   const challengeRecords = new Map<string, { recordName: string; recordValue: string }>();
+  // An apex and its wildcard share one challenge name and are set up in parallel, so the second etag-checked write
+  // would fail without the lock. Cleanup passes no abort signal: a timed-out order must still remove its record.
+  const withAzureDnsRecordLock = (recordName: string, operation: () => Promise<void>, lockAbortSignal?: AbortSignal) =>
+    withDnsRecordLock(
+      {
+        providerName: "Azure DNS",
+        connectionId: connection.id,
+        zoneId: hostedZoneId,
+        name: recordName,
+        lockTtlMs: AZURE_DNS_RECORD_LOCK_TTL_MS,
+        abortSignal: lockAbortSignal
+      },
+      keyStore,
+      operation
+    );
 
   await reportProgress("Submitting order to the certificate authority");
 
@@ -625,12 +645,18 @@ export const executeAcmeOrder = async (
           break;
         }
         case AcmeDnsProvider.AzureDNS: {
-          await azureDnsInsertTxtRecord(
-            connection as TAzureDnsConnection,
-            acmeCa.configuration.dnsProviderConfig.hostedZoneId,
+          await withAzureDnsRecordLock(
             recordName,
-            recordValue,
-            oidcIssuerService
+            () =>
+              azureDnsAppendTxtRecord(
+                connection as TAzureDnsConnection,
+                acmeCa.configuration.dnsProviderConfig.hostedZoneId,
+                recordName,
+                recordValue,
+                oidcIssuerService,
+                abortSignal
+              ),
+            abortSignal
           );
           break;
         }
@@ -730,12 +756,14 @@ export const executeAcmeOrder = async (
           break;
         }
         case AcmeDnsProvider.AzureDNS: {
-          await azureDnsDeleteTxtRecord(
-            connection as TAzureDnsConnection,
-            acmeCa.configuration.dnsProviderConfig.hostedZoneId,
-            recordName,
-            recordValue,
-            oidcIssuerService
+          await withAzureDnsRecordLock(recordName, () =>
+            azureDnsRemoveTxtRecord(
+              connection as TAzureDnsConnection,
+              acmeCa.configuration.dnsProviderConfig.hostedZoneId,
+              recordName,
+              recordValue,
+              oidcIssuerService
+            )
           );
           break;
         }

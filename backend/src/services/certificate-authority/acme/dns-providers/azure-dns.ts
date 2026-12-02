@@ -9,44 +9,8 @@ import {
 import { TAzureDnsConnection } from "@app/services/app-connection/azure-dns/azure-dns-connection-types";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
-export const azureDnsInsertTxtRecord = async (
-  connection: TAzureDnsConnection,
-  hostedZoneId: string,
-  recordName: string,
-  value: string,
-  oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">
-) => {
-  validateAzureDnsZoneResourceId(hostedZoneId);
-
-  try {
-    const accessToken = await getAzureDnsConnectionAccessToken(connection, oidcIssuerService);
-
-    // e.g., /subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Network/dnsZones/{zoneName}
-    await request.put(
-      `https://management.azure.com${hostedZoneId}/TXT/${encodeURIComponent(recordName)}?api-version=2018-05-01`,
-      {
-        properties: {
-          TTL: 60,
-          TXTRecords: [{ value: [value.replace(/"/g, "")] }]
-        }
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-          Accept: "application/json"
-        }
-      }
-    );
-  } catch (error) {
-    if (isAxiosError(error)) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-      const errorMessage = (error.response?.data?.error?.message || error.message || "Unknown error") as string;
-      throw new Error(typeof errorMessage === "string" ? errorMessage : String(errorMessage));
-    }
-    throw error;
-  }
-};
+// Covers the token request plus one read and one write; the etag check still guards a write that outlives the lock.
+export const AZURE_DNS_RECORD_LOCK_TTL_MS = 60_000;
 
 type TAzureTxtRecordSet = {
   etag?: string;
@@ -108,7 +72,7 @@ export const azureDnsAppendTxtRecord = async (
   }
 };
 
-export const azureDnsDeleteTxtRecord = async (
+export const azureDnsRemoveTxtRecord = async (
   connection: TAzureDnsConnection,
   hostedZoneId: string,
   recordName: string,
@@ -116,25 +80,50 @@ export const azureDnsDeleteTxtRecord = async (
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">
 ) => {
   validateAzureDnsZoneResourceId(hostedZoneId);
+  const unquotedValue = value.replaceAll('"', "");
+  const recordUrl = `https://management.azure.com${hostedZoneId}/TXT/${encodeURIComponent(recordName)}?api-version=2018-05-01`;
 
   try {
     const accessToken = await getAzureDnsConnectionAccessToken(connection, oidcIssuerService);
+    const headers = { Authorization: `Bearer ${accessToken}`, Accept: "application/json" };
 
-    await request.delete(
-      `https://management.azure.com${hostedZoneId}/TXT/${encodeURIComponent(recordName)}?api-version=2018-05-01`,
-      {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          Accept: "application/json"
-        }
+    let existing: TAzureTxtRecordSet;
+    try {
+      existing = (await request.get<TAzureTxtRecordSet>(recordUrl, { headers })).data;
+    } catch (error) {
+      if (isAxiosError(error) && error.response?.status === 404) {
+        logger.warn({ hostedZoneId, recordName }, "TXT record not found for deletion");
+        return;
       }
+      throw error;
+    }
+
+    const existingRecords = existing.properties?.TXTRecords ?? [];
+    const remainingRecords = existingRecords.filter((record) => record.value.join("") !== unquotedValue);
+    if (remainingRecords.length === existingRecords.length) {
+      logger.warn({ hostedZoneId, recordName }, "TXT record value not found for deletion");
+      return;
+    }
+
+    const conditionalHeaders = existing.etag ? { "If-Match": existing.etag } : {};
+    if (remainingRecords.length === 0) {
+      await request.delete(recordUrl, { headers: { ...headers, ...conditionalHeaders } });
+      return;
+    }
+
+    await request.put(
+      recordUrl,
+      {
+        properties: {
+          ...(existing.properties?.metadata ? { metadata: existing.properties.metadata } : {}),
+          TTL: existing.properties?.TTL ?? 60,
+          TXTRecords: remainingRecords
+        }
+      },
+      { headers: { ...headers, "Content-Type": "application/json", ...conditionalHeaders } }
     );
   } catch (error) {
     if (isAxiosError(error)) {
-      if (error.response?.status === 404) {
-        logger.warn({ hostedZoneId, recordName, value }, "TXT record not found for deletion");
-        return;
-      }
       // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
       const errorMessage = (error.response?.data?.error?.message || error.message || "Unknown error") as string;
       throw new Error(typeof errorMessage === "string" ? errorMessage : String(errorMessage));
