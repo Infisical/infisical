@@ -5,6 +5,7 @@ import { Cluster, Redis } from "ioredis";
 import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TBlocklistService } from "@app/domains/domains";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -165,7 +166,6 @@ import { TMembershipUserServiceFactory } from "@app/services/membership-user/mem
 import { TMfaRecoveryCodeServiceFactory } from "@app/services/mfa-recovery-code/mfa-recovery-code-service";
 import { TMfaSessionServiceFactory } from "@app/services/mfa-session/mfa-session-service";
 import { TMicrosoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
 import { TOauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
 import { TOfflineUsageReportServiceFactory } from "@app/services/offline-usage-report/offline-usage-report-service";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
@@ -239,6 +239,8 @@ declare module "@fastify/request-context" {
       name: string;
       slug: string;
     };
+    // Every project this request resolved access to, by id, so its audit logs need no project read.
+    projectAuditConfigs?: Record<string, { orgId: string; name: string; retentionDays: number | null }>;
     identityAuthInfo?: {
       identityId: string;
       identityName: string;
@@ -398,6 +400,7 @@ declare module "fastify" {
     scim: TScimServiceFactory;
     ldap: TLdapConfigServiceFactory;
     auditLog: TAuditLogServiceFactory;
+    auditLogRecorderService: TAuditLogRecorderService;
     auditLogStream: TAuditLogStreamServiceFactory;
     auditLogSettings: TAuditLogSettingsServiceFactory;
     certificate: TCertificateServiceFactory;
@@ -512,7 +515,6 @@ declare module "fastify" {
     projectEvents: TProjectEventsService;
     projectEventsSSE: TProjectEventsSSEService;
     identityAuthTemplate: TIdentityAuthTemplateServiceFactory;
-    notification: TNotificationServiceFactory;
     alert: TAlertServiceFactory;
     alertChannelTest: TAlertChannelTestServiceFactory;
     announcement: TAnnouncementServiceFactory;

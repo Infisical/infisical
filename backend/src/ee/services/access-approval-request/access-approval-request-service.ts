@@ -79,7 +79,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
   approvalPolicyDAL,
   delegatedApprovalService,
   smtpService,
-  notificationService,
+  inAppNotificationService,
   kmsDataKeyService,
   projectSlackConfigDAL,
   microsoftTeamsService,
@@ -382,6 +382,12 @@ export const secretAccessApprovalRequestServiceFactory = ({
       throw new BadRequestError({ message: constraintValidation.errors?.join("; ") ?? "Policy constraints not met" });
     }
 
+    if (policy.constraints.constraints.requireJustification && !note?.trim()) {
+      throw new BadRequestError({
+        message: `Policy '${policy.name}' requires a note explaining why you need access. Add a note and submit the request again.`
+      });
+    }
+
     const activeGrant = await secretAccessApprovalGlobalResource.canAccess(projectId, requestedByUserId, {
       envId,
       secretPath,
@@ -474,7 +480,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
           kmsDataKeyService,
           microsoftTeamsService,
           projectMicrosoftTeamsConfigDAL,
-          notificationService,
+          inAppNotificationService,
           smtpService
         }
       );
@@ -686,7 +692,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
             secretPath: verifyRequestedPermissions({ permissions: data.permissions }).secretPath,
             bypassReason: trimmedBypassReason
           },
-          { userDAL, userGroupMembershipDAL, notificationService, smtpService }
+          { userDAL, userGroupMembershipDAL, inAppNotificationService, smtpService }
         );
       }
 
@@ -813,7 +819,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
             kmsDataKeyService,
             microsoftTeamsService,
             projectMicrosoftTeamsConfigDAL,
-            notificationService,
+            inAppNotificationService,
             smtpService
           }
         );

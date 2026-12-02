@@ -1,4 +1,5 @@
 import { AccessScope, ProjectMembershipRole } from "@app/db/schemas";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import {
   OrgPermissionAdminConsoleAction,
   OrgPermissionSubjects,
@@ -10,8 +11,6 @@ import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
-import { TNotificationServiceFactory } from "../notification/notification-service";
-import { NotificationType } from "../notification/notification-types";
 import { TProjectMembershipDALFactory } from "../project-membership/project-membership-dal";
 import { TProjectDALFactory } from "../project/project-dal";
 import { SmtpTemplates, TSmtpService } from "../smtp/smtp-service";
@@ -25,7 +24,7 @@ type TOrgAdminServiceFactoryDep = {
   membershipUserDAL: TMembershipUserDALFactory;
   membershipRoleDAL: TMembershipRoleDALFactory;
   smtpService: Pick<TSmtpService, "sendMail">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
 };
 
 export type TOrgAdminServiceFactory = ReturnType<typeof orgAdminServiceFactory>;
@@ -35,7 +34,7 @@ export const orgAdminServiceFactory = ({
   projectDAL,
   projectMembershipDAL,
   smtpService,
-  notificationService,
+  inAppNotificationService,
   membershipUserDAL,
   membershipRoleDAL,
   orgDAL
@@ -113,7 +112,7 @@ export const orgAdminServiceFactory = ({
     const actorEmail = projectMembers.find((el) => el.userId === actorId)?.user?.username;
 
     if (actorEmail) {
-      await notificationService.createUserNotifications(
+      await inAppNotificationService.createUserNotifications(
         projectAdmins.map((member) => ({
           userId: member.userId,
           orgId: project.orgId,

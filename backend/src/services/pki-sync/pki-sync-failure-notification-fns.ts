@@ -1,6 +1,5 @@
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { logger } from "@app/lib/logger";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
@@ -27,7 +26,7 @@ export const notifyPkiSyncFailure = async (
     pkiSyncDAL: Pick<TPkiSyncDALFactory, "findFailureNotificationRecipients">;
     projectDAL: Pick<TProjectDALFactory, "findById">;
     pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
-    notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+    inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   }
 ) => {
   const { applicationId } = pkiSync;
@@ -50,7 +49,7 @@ export const notifyPkiSyncFailure = async (
     const basePath = `/organizations/${project.orgId}/cert-manager`;
     const link = `${basePath}/applications/${encodeURIComponent(application.name)}?selectedTab=syncs`;
 
-    await deps.notificationService.createUserNotifications(
+    await deps.inAppNotificationService.createUserNotifications(
       recipients.map((userId) => ({
         userId,
         orgId: project.orgId,

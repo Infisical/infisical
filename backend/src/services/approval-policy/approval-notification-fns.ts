@@ -1,9 +1,9 @@
 import { TApprovalRequests } from "@app/db/schemas";
+import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
 import { sendSlackNotification } from "@app/services/slack/slack-fns";
 import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
@@ -23,7 +23,7 @@ const SELF_APPROVAL_BLOCKED_TYPES = new Set([ApprovalPolicyType.PamAccess, Appro
 export type TApprovalNotificationDeps = {
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   userDAL: Pick<TUserDALFactory, "find">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   smtpService: Pick<TSmtpService, "sendMail">;
   slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -78,12 +78,12 @@ const deliverToUsers = async (
   content: TApprovalNotification,
   recipientIds: Set<string>,
   request: TApprovalRequests,
-  { userDAL, notificationService, smtpService }: TApprovalNotificationDeps
+  { userDAL, inAppNotificationService, smtpService }: TApprovalNotificationDeps
 ) => {
   if (recipientIds.size === 0) return;
 
   if (content.inApp) {
-    await notificationService.createUserNotifications(
+    await inAppNotificationService.createUserNotifications(
       [...recipientIds].map((userId) => ({ userId, orgId: request.organizationId, ...content.inApp! }))
     );
   }

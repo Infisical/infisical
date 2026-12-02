@@ -718,6 +718,7 @@
                   "documentation/platform/agent-vault/guides/modal",
                   "documentation/platform/agent-vault/guides/daytona",
                   "documentation/platform/agent-vault/guides/e2b",
+                  "documentation/platform/agent-vault/guides/aws-nitro-sandboxes",
                   {
                     "group": "Kubernetes",
                     "icon": "/images/stack/kubernetes.png",
@@ -5032,7 +5033,8 @@
                   "sdks/languages/rust",
                   "sdks/languages/go",
                   "sdks/languages/php",
-                  "sdks/languages/ruby"
+                  "sdks/languages/ruby",
+                  "sdks/languages/perl"
                 ]
               }
             ]
