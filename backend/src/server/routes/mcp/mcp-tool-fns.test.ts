@@ -158,6 +158,17 @@ describe("MCP connection last used", () => {
     expect(markSessionUsed).not.toHaveBeenCalled();
   });
 
+  test("a call from a user the org check refuses, such as a removed member, doesn't count as use", async () => {
+    const markSessionUsed = vi.fn().mockResolvedValue(undefined);
+    await callTool({
+      run: async () => ({}),
+      markSessionUsed,
+      getOrgPermission: () => Promise.reject(new ForbiddenRequestError({ message: "User is not a member" }))
+    });
+
+    expect(markSessionUsed).not.toHaveBeenCalled();
+  });
+
   test("failing to record use doesn't fail the tool call", async () => {
     const { result } = await callTool({
       run: async () => ({ ok: true }),

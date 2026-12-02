@@ -73,7 +73,9 @@ export const createMcpToolContext = (
     }
   };
 
-  // Feeds Last Used on the organization's MCP connections list. Bookkeeping must never fail or slow a tool call.
+  // Feeds Last Used on the organization's MCP connections list, so it runs only once the user is known to still be a
+  // member: a removed member's refused calls must not make the connection look active. Bookkeeping must never fail or
+  // slow a tool call.
   const markConnectionUsed = () => {
     if (req.auth.authMode !== AuthMode.OAUTH) return;
     const { tokenVersionId, sessionLastUsed } = req.auth;
@@ -101,7 +103,6 @@ export const createMcpToolContext = (
       } catch (error) {
         return toToolError(error);
       }
-      markConnectionUsed();
 
       try {
         // Scopes narrow a delegated token through the request context. Refuse rather than run unnarrowed if a
@@ -116,6 +117,7 @@ export const createMcpToolContext = (
           actor: req.actor,
           scope: OrganizationActionScope.ParentOrganization
         });
+        markConnectionUsed();
 
         return { content: [{ type: "text" as const, text: JSON.stringify(await run(args)) }] };
       } catch (error) {
