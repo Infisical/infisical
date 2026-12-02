@@ -43,6 +43,7 @@ import { ChangeRequestWebhookAction } from "@app/services/webhook/webhook-types"
 import { BypasserType } from "../access-approval-policy/access-approval-policy-types";
 import { TSecretChangePolicy } from "../secret-change-policy/secret-change-policy-types";
 import { pickApprovalCommitColumns, secretApprovalRequestCommitFnsFactory } from "./secret-change-request-commit-fns";
+import { SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS } from "./secret-change-request-constants";
 import {
   buildSecretApprovalCommitValueAccess,
   formatSecretApprovalCommitsV2Bridge
@@ -70,7 +71,6 @@ import {
 import {
   ApprovalStatus,
   RequestState,
-  SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS,
   TApprovalRequestCountDTO,
   TApprovalRequestUser,
   TListApprovalsDTO,
@@ -372,6 +372,7 @@ export const secretChangeRequestServiceFactory = ({
 
     const storedAutoApproval = (await autoApprovalService.findByPolicyIds([policy.id], tx)).get(policy.id);
     if (autoApprovalService.hasRuleWithoutInputs(storedAutoApproval)) {
+      // a rule without inputs can be auto approved without any ticket, so we can send this to a background job
       await emitSecretChangeRequestAutoApprovalRequested(eventEmitter, { approvalRequestId: approvalRequest.id }, tx);
     }
 
@@ -711,6 +712,7 @@ export const secretChangeRequestServiceFactory = ({
         tx
       );
       if (decision === ApprovalRequestApprovalDecision.Rejected && locked.autoApprovedAt) {
+        // a decision that is rejected takes precedence, even when a request is auto-approved
         await approvalRequestDAL.updateById(approvalRequest.id, { autoApprovedAt: null }, tx);
       }
       return upserted;
@@ -858,7 +860,7 @@ export const secretChangeRequestServiceFactory = ({
     return { ...toSecretChangeRequestBase(updated), policyId: policy.id, projectId: approvalRequest.projectId };
   };
 
-  const $isRequestOpener = (
+  const $wasOpenedBy = (
     approvalRequest: Pick<TApprovalRequests, "requesterId" | "machineIdentityId">,
     actor: TActorInput["actor"]
   ) =>
@@ -1018,7 +1020,7 @@ export const secretChangeRequestServiceFactory = ({
       throw new NotFoundError({ message: `Secret approval request with ID '${approvalId}' not found` });
     }
     await secretsPermissionService.getSecretsPermission({ actor, projectId: approvalRequest.projectId });
-    if (!$isRequestOpener(approvalRequest, actor)) {
+    if (!$wasOpenedBy(approvalRequest, actor)) {
       throw new ForbiddenRequestError({
         message:
           "Only the user or machine identity that opened this secret approval request can submit it for auto-approval."
@@ -1040,13 +1042,15 @@ export const secretChangeRequestServiceFactory = ({
       });
     }
 
+    const primary = secretChangeRequestDAL.primaryNode();
     return $runAutoApproval({
       approvalRequest,
       secretChangeRequest,
       policy,
       stored,
       values: autoApprovalInputs,
-      countAttempt: true
+      countAttempt: true,
+      db: primary
     });
   };
 
@@ -1197,7 +1201,7 @@ export const secretChangeRequestServiceFactory = ({
       projectId
     });
 
-    const isOpener = $isRequestOpener(approvalRequest, actor);
+    const isOpener = $wasOpenedBy(approvalRequest, actor);
     const canViewAutoApprovalResults = isReviewer || permission.hasRole({ slug: ProjectMembershipRole.Admin });
     const storedAutoApproval =
       policy && (isOpener || !approvalRequest.autoApprovalEvidence)

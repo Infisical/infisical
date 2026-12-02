@@ -18,12 +18,9 @@ import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "@app/services/secret/secret-
 import { SecretOperations } from "@app/services/secret/secret-types";
 import { ChangeRequestWebhookAction } from "@app/services/webhook/webhook-types";
 
+import { SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS } from "./secret-change-request-constants";
 import { secretChangeRequestServiceFactory } from "./secret-change-request-service";
-import {
-  ApprovalStatus,
-  RequestState,
-  SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS
-} from "./secret-change-request-types";
+import { ApprovalStatus, RequestState } from "./secret-change-request-types";
 
 const buildSecretApprovalCommits = vi.fn();
 const resolveRequester = vi.fn();
@@ -1467,6 +1464,7 @@ describe("secretChangeRequest submitAutoApproval", () => {
         orgId: "org-1",
         projectId: "project-1",
         requester: { type: "user", id: "user-1" },
+        tx: PRIMARY,
         ctx: {
           requester: { email: null },
           request: {
@@ -1538,7 +1536,7 @@ describe("secretChangeRequest submitAutoApproval", () => {
     await isRecordUsed(record);
     expect(deps.approvalRequestDAL.hasAutoApprovedRequestLinkingRecord).toHaveBeenCalledWith(
       { policyId: "policy-1", ...record },
-      undefined
+      PRIMARY
     );
   });
 

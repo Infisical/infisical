@@ -58,8 +58,6 @@ import { TSecretChangeRequestDALFactory } from "./secret-change-request-dal";
 import { TFormattedSecretApprovalCommitV2Bridge } from "./secret-change-request-details-fns";
 import { TMergedSecretsV2Bridge } from "./secret-change-request-merge-fns";
 
-export const SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS = 3;
-
 export enum RequestState {
   Open = "open",
   Closed = "close"
