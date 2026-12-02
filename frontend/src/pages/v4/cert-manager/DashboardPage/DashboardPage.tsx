@@ -322,7 +322,7 @@ const Dashboard = () => {
 
 export const DashboardPage = () => (
   <>
-    <PageTitle title="Dashboard" />
+    <PageTitle title="Certificate dashboard" />
     <Dashboard />
   </>
 );
