@@ -187,12 +187,10 @@ const dependencyDetails = (dependency: TPamAccountDependency): DataListItem[] =>
   };
   const runAs = read("runAsAccount");
   return [
-    ...(runAs
-      ? [["Runs as", <MiddleTruncate key="runAs" text={runAs} mono />] as DataListItem]
-      : []),
+    ...(runAs ? [["Runs as", runAs] as DataListItem] : []),
     ...(DEPENDENCY_FIELDS[dependency.type] ?? []).flatMap(({ key, label }): DataListItem[] => {
       const value = read(key);
-      return value ? [[label, <MiddleTruncate key={key} text={value} mono />]] : [];
+      return value ? [[label, value]] : [];
     }),
     [
       "Last rotation",
