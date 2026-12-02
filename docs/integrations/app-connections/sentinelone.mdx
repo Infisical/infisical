@@ -9,7 +9,7 @@ import ConnectionFormFields from "/snippets/app-connections/sentinelone/form-fie
 A SentinelOne connection authenticates Infisical to your SentinelOne management console with an API token, so Infisical can read the endpoints that SentinelOne protects. [PAM](/documentation/platform/pam/overview) device posture checks use this connection to confirm that a user's device runs SentinelOne with protection on and no active threats before granting access.
 
 <Note>
-    This guide only authenticates Infisical with SentinelOne. Once the app connection is ready, you can [use it to set up integrations](#step-3-configure-integrations).
+    This guide only authenticates Infisical with SentinelOne. Once the app connection is ready, you can [use it for device posture checks](#step-3-require-device-posture).
 </Note>
 
 ## Prerequisites
@@ -25,7 +25,7 @@ Infisical needs the API token of a SentinelOne service user that can view endpoi
         In the SentinelOne management console, go to **Settings** > **Users** > **Service Users** and create a service user, such as `infisical`.
     </Step>
     <Step>
-        Give the service user the **Viewer** role at **Account** scope. A service user at **Site** scope only sees the devices in that site.
+        Give the service user a role at **Account** scope that can only view endpoints: create a custom role with just the **Endpoints** > **View** permission. The built-in **Viewer** role also works, but it can also view threats, policies, and users. A service user at **Site** scope only sees the devices in that site.
     </Step>
     <Step>
         Choose when the token expires, then copy the API token. SentinelOne shows it only once.
@@ -66,6 +66,6 @@ When you select **Connect to SentinelOne**, Infisical checks that the token can 
     Your SentinelOne app connection is ready to use.
 </Check>
 
-## Step 3: Configure integrations
+## Step 3: Require device posture
 
 Now that your SentinelOne app connection is configured, you can use it in [PAM device posture checks](/documentation/platform/pam/templates/device-posture) to require that users connect from a device that SentinelOne protects.

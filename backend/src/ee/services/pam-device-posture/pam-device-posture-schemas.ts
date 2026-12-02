@@ -1,6 +1,8 @@
 import RE2 from "re2";
 import { z } from "zod";
 
+import { auditSafeText } from "@app/server/lib/schemas";
+
 import {
   PamDevicePlatform,
   PamDevicePostureCheck,
@@ -59,12 +61,13 @@ export type TPamDevicePostureProviderConfig = z.infer<typeof PamDevicePosturePro
 export type TPamDevicePosturePolicy = z.infer<typeof PamDevicePosturePolicySchema>;
 
 export const PamDeviceInfoSchema = z.object({
-  serialNumber: z.string().trim().min(1).max(128),
+  serialNumber: auditSafeText(z.string().trim().min(1).max(128)),
   platform: z.nativeEnum(PamDevicePlatform),
-  model: z.string().trim().max(256).optional(),
-  osName: z.string().trim().max(128).optional(),
-  osVersion: z.string().trim().max(64).optional(),
-  hostname: z.string().trim().max(256).optional()
+  model: auditSafeText(z.string().trim().max(256)).optional(),
+  osName: auditSafeText(z.string().trim().max(128)).optional(),
+  osVersion: auditSafeText(z.string().trim().max(64)).optional(),
+  hostname: auditSafeText(z.string().trim().max(256)).optional(),
+  agentId: auditSafeText(z.string().trim().max(128)).optional()
 });
 
 export type TPamDeviceInfo = z.infer<typeof PamDeviceInfoSchema>;

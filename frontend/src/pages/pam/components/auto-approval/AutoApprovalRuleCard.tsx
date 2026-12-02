@@ -248,11 +248,16 @@ const ConditionRow = ({
           </TooltipTrigger>
           <TooltipContent className="max-w-64">
             Uses the checks in the account template&apos;s Require Device Posture policy. Access
-            this rule approves only works from the device that was checked.
+            this rule approves is limited to the serial number the user&apos;s computer reported.
           </TooltipContent>
         </Tooltip>
       </>,
-      null
+      rule.conditions.length === 1 ? (
+        <p className="px-1.5 text-xs text-warning">
+          A user who knows a compliant company device&apos;s serial number and ID could pass this
+          check. Add a condition the requester can&apos;t control, such as Requester is.
+        </p>
+      ) : null
     );
   }
 

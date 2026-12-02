@@ -9,7 +9,13 @@ import {
   PamDevicePostureErrorCode,
   PamDeviceVerificationStatus
 } from "./pam-device-posture-enums";
-import { enforceDevicePosture, getBoundGrants, getUnboundGrant } from "./pam-device-posture-service";
+import {
+  enforceDevicePosture,
+  getBoundGrants,
+  getDeviceVerificationMismatch,
+  getUnboundGrant,
+  PamDeviceVerificationMismatch
+} from "./pam-device-posture-service";
 
 const bound = (serial: string, minutes = 60) => ({
   attributes: { deviceSerialNumber: serial },
@@ -159,5 +165,29 @@ describe("enforceDevicePosture", () => {
       PamDevicePostureErrorCode.PostureFailed
     );
     expect(await run(row(), { boundSerialNumbers: ["S1"] })).toMatchObject({ id: "ver-1" });
+  });
+});
+
+describe("getDeviceVerificationMismatch", () => {
+  const target = { userId: "u1", accountId: "a1", accessType: PamAccessType.Session };
+  const check = (overrides: Record<string, unknown> = {}) =>
+    ({ userId: "u1", accountId: "a1", accessType: "session", completedAt: new Date(), ...overrides }) as never;
+
+  test("accepts a fresh check for the same user, account and action", () => {
+    expect(getDeviceVerificationMismatch(check(), target)).toBeNull();
+  });
+
+  test("names why a check can't be used", () => {
+    expect(getDeviceVerificationMismatch(null, target)).toBe(PamDeviceVerificationMismatch.NotFound);
+    expect(getDeviceVerificationMismatch(check({ userId: "u2" }), target)).toBe(PamDeviceVerificationMismatch.NotFound);
+    expect(getDeviceVerificationMismatch(check({ accountId: "a2" }), target)).toBe(
+      PamDeviceVerificationMismatch.OtherTarget
+    );
+    expect(getDeviceVerificationMismatch(check({ accessType: "credential" }), target)).toBe(
+      PamDeviceVerificationMismatch.OtherTarget
+    );
+    expect(getDeviceVerificationMismatch(check({ completedAt: new Date(Date.now() - 6 * 60_000) }), target)).toBe(
+      PamDeviceVerificationMismatch.Expired
+    );
   });
 });

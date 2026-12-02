@@ -21,10 +21,13 @@ import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permissi
 import { resolveAccessControls } from "../pam/pam-policies";
 import {
   PAM_DEVICE_POSTURE_CHECK_LABELS,
+  PAM_DEVICE_POSTURE_PROVIDER_NAMES,
+  PAM_DEVICE_POSTURE_ERROR_MESSAGE,
   PAM_DEVICE_POSTURE_FAILED_MESSAGE,
   PAM_DEVICE_POSTURE_WRONG_DEVICE_MESSAGE,
   PAM_DEVICE_VERIFICATION_CODE_TTL_MS,
   PAM_DEVICE_VERIFICATION_VALIDITY_MS,
+  PamDevicePlatform,
   PamDevicePostureCheck,
   PamDevicePostureErrorCode,
   PamDevicePostureProvider,
@@ -90,6 +93,8 @@ export const toVerificationResponse = (
       (check) => check.check === PamDevicePostureCheck.ApprovedDevice && !check.passed
     );
     message = isWrongDevice ? PAM_DEVICE_POSTURE_WRONG_DEVICE_MESSAGE : PAM_DEVICE_POSTURE_FAILED_MESSAGE;
+  } else if (row.status === PamDeviceVerificationStatus.Error) {
+    message = PAM_DEVICE_POSTURE_ERROR_MESSAGE;
   }
   return {
     id: row.id,
@@ -138,6 +143,26 @@ const requireVerification = (accountId: string, accessType: PamAccessType, messa
     details: { code: PamDevicePostureErrorCode.VerificationRequired, accountId, accessType }
   });
 
+export enum PamDeviceVerificationMismatch {
+  NotFound = "not-found",
+  OtherTarget = "other-target",
+  Expired = "expired"
+}
+
+// Whether a completed device check can authorize this user's action on this account
+export const getDeviceVerificationMismatch = (
+  row: TVerificationRow | undefined | null,
+  { userId, accountId, accessType }: { userId: string; accountId: string; accessType: PamAccessType }
+) => {
+  if (!row || row.userId !== userId) return PamDeviceVerificationMismatch.NotFound;
+  if (row.accountId !== accountId || (row.accessType ?? PamAccessType.Session) !== accessType) {
+    return PamDeviceVerificationMismatch.OtherTarget;
+  }
+  const isFresh =
+    row.completedAt && Date.now() - new Date(row.completedAt).getTime() <= PAM_DEVICE_VERIFICATION_VALIDITY_MS;
+  return isFresh ? null : PamDeviceVerificationMismatch.Expired;
+};
+
 export const enforceDevicePosture = async (
   { pamDeviceVerificationDAL }: { pamDeviceVerificationDAL: Pick<TPamDeviceVerificationDALFactory, "findById"> },
   {
@@ -172,19 +197,18 @@ export const enforceDevicePosture = async (
   if (!deviceVerificationId) throw requireVerification(account.id, accessType, `${message} ${CLI_UPGRADE_HINT}`);
 
   const row = await pamDeviceVerificationDAL.findById(deviceVerificationId);
-  if (!row || row.userId !== actorId) {
+  const mismatch = getDeviceVerificationMismatch(row, { userId: actorId, accountId: account.id, accessType });
+  if (mismatch === PamDeviceVerificationMismatch.NotFound) {
     throw requireVerification(account.id, accessType, `${message} The device check you sent wasn't found.`);
   }
-  if (row.accountId !== account.id || (row.accessType ?? PamAccessType.Session) !== accessType) {
+  if (mismatch === PamDeviceVerificationMismatch.OtherTarget) {
     throw requireVerification(
       account.id,
       accessType,
       `${message} The device check you sent was for another account or action.`
     );
   }
-  const isFresh =
-    row.completedAt && Date.now() - new Date(row.completedAt).getTime() <= PAM_DEVICE_VERIFICATION_VALIDITY_MS;
-  if (!isFresh) {
+  if (mismatch === PamDeviceVerificationMismatch.Expired || !row) {
     throw requireVerification(account.id, accessType, `${message} The device check you sent has expired.`);
   }
 
@@ -331,6 +355,30 @@ export const pamDevicePostureServiceFactory = ({
       } else if (!result.passed) {
         status = PamDeviceVerificationStatus.Failed;
       }
+    }
+
+    // A serial is printed on the hardware, so SentinelOne's agent ID (the Mac's hardware UUID) must match too
+    if (templatePolicy && status !== PamDeviceVerificationStatus.Error) {
+      const normalize = (id?: string | null) => id?.trim().toLowerCase().replaceAll("-", "") || null;
+      const reported = normalize(device.agentId);
+      templatePolicy.providers.forEach((config) => {
+        const entry = facts[config.connectionId];
+        if (!entry || "error" in entry || !entry.facts.found) return;
+        const known = normalize(entry.facts.agentId);
+        if (entry.facts.platform !== PamDevicePlatform.MacOS && !reported) return;
+        const matches = Boolean(reported && known && reported === known);
+        let detail = "This device's ID matches SentinelOne's record for this serial number.";
+        if (!reported) detail = "The Infisical CLI didn't send this device's ID. Update the CLI to the latest version.";
+        else if (!matches) detail = "This device's ID doesn't match SentinelOne's record for this serial number.";
+        checks.push({
+          provider: PAM_DEVICE_POSTURE_PROVIDER_NAMES[config.provider],
+          check: PamDevicePostureCheck.DeviceIdentity,
+          label: PAM_DEVICE_POSTURE_CHECK_LABELS[PamDevicePostureCheck.DeviceIdentity],
+          passed: matches,
+          detail
+        });
+        if (!matches) status = PamDeviceVerificationStatus.Failed;
+      });
     }
 
     if (boundSerialNumbers && status !== PamDeviceVerificationStatus.Error) {
@@ -485,6 +533,7 @@ export const pamDevicePostureServiceFactory = ({
     if (!row) throw new NotFoundError({ message: "No pending device verification matches that code." });
     if (row.userId !== actor.principal.id) {
       throw new ForbiddenRequestError({
+        name: PamDevicePostureErrorCode.CodeOwnedByAnotherUser,
         message: "That code was started by another user. Start again from your browser."
       });
     }

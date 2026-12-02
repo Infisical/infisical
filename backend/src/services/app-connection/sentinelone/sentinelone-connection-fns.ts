@@ -20,7 +20,7 @@ const SENTINEL_ONE_PAGE_SIZE = 50;
 const SENTINEL_ONE_MAX_PAGES = 5;
 const SENTINEL_ONE_MIN_SERIAL_LENGTH = 2;
 const SENTINEL_ONE_REQUIRED_ROLE_MESSAGE =
-  "The token's service user needs a role that can view endpoints, such as Viewer at Account scope";
+  "The token's service user needs a role that can view endpoints, such as a custom role with Endpoints > View at Account scope";
 
 type TSentinelOneRequestConfig = Pick<TSentinelOneConnectionConfig, "credentials">;
 
@@ -130,6 +130,7 @@ const pickAgent = (agents: TRawSentinelOneAgent[], serialNumber: string) =>
 
 const toSentinelOneAgent = (raw: TRawSentinelOneAgent): TSentinelOneAgent => ({
   id: String(raw.id ?? ""),
+  uuid: raw.uuid ?? null,
   serialNumber: String(raw.serialNumber ?? ""),
   computerName: raw.computerName ?? null,
   modelName: raw.modelName ?? null,

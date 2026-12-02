@@ -465,7 +465,8 @@ export const useAccessPamAccount = () => {
         deviceVerificationId
       });
       return data;
-    }
+    },
+    meta: { handledErrorCodes: ["SESSION_MFA_REQUIRED", PAM_DEVICE_VERIFICATION_REQUIRED] }
   });
 };
 

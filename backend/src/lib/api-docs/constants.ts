@@ -3711,7 +3711,7 @@ export const AppConnections = {
     SENTINEL_ONE: {
       instanceUrl: "The URL of your SentinelOne management console (e.g., 'https://usea1-acme.sentinelone.net').",
       apiToken:
-        "The API token of a SentinelOne service user that can view endpoints, such as one with the Viewer role at Account scope."
+        "The API token of a SentinelOne service user that can view endpoints, such as one with a custom role that has only the Endpoints > View permission at Account scope. The built-in Viewer role also works."
     },
     LINEAR: {
       apiKey:

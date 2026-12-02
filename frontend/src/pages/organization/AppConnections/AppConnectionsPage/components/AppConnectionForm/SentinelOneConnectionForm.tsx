@@ -144,8 +144,8 @@ export const SentinelOneConnectionForm = ({ appConnection, onSubmit }: Props) =>
                     <Info />
                   </TooltipTrigger>
                   <TooltipContent className="max-w-sm">
-                    The API token of a SentinelOne service user with the Viewer role at Account
-                    scope.
+                    The API token of a SentinelOne service user whose role can view endpoints, such
+                    as a custom role with only Endpoints &gt; View at Account scope.
                   </TooltipContent>
                 </Tooltip>
               </FieldLabel>

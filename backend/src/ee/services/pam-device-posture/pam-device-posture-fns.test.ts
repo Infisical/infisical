@@ -7,7 +7,11 @@ import {
   evaluateSentinelOneChecks,
   toSentinelOneDeviceFacts
 } from "./pam-device-posture-fns";
-import { PamDevicePosturePolicySchema, TPamSentinelOnePostureProvider } from "./pam-device-posture-schemas";
+import {
+  PamDeviceInfoSchema,
+  PamDevicePosturePolicySchema,
+  TPamSentinelOnePostureProvider
+} from "./pam-device-posture-schemas";
 
 const CONNECTION_ID = "6c3f6a8e-1b1a-4a55-9a8a-0b4f2a2f3c11";
 
@@ -153,4 +157,20 @@ test("compareVersions compares numerically", () => {
   expect(compareVersions("15.10", "15.9")).toBeGreaterThan(0);
   expect(compareVersions("10.0.22631", "10.0.22631.0")).toBe(0);
   expect(compareVersions("14.6.1", "15.0")).toBeLessThan(0);
+});
+
+describe("device identity inputs", () => {
+  test("keeps the SentinelOne agent ID in the facts", () => {
+    expect(facts({ uuid: "63709730-6D64-5007-A0F5-D02543316350" }).agentId).toBe(
+      "63709730-6D64-5007-A0F5-D02543316350"
+    );
+  });
+
+  test("rejects control characters in device fields", () => {
+    expect(PamDeviceInfoSchema.safeParse({ serialNumber: "AB\u0000CD", platform: "macos" }).success).toBe(false);
+    expect(PamDeviceInfoSchema.safeParse({ serialNumber: "AB\nCD", platform: "macos" }).success).toBe(false);
+    expect(
+      PamDeviceInfoSchema.safeParse({ serialNumber: "C02X", platform: "macos", agentId: "63709730" }).success
+    ).toBe(true);
+  });
 });

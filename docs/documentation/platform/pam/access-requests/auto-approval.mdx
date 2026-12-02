@@ -143,7 +143,7 @@ For an account whose template doesn't require device posture, the condition neve
 If a rule with a device condition approves a request, the access is limited to the serial number of the device that was checked, and each session and credential reveal needs a new device check that reports that serial number. If the requester has another active grant for the account that no device rule approved, that grant allows any device. The serial number is reported by the computer, so see [Device identification](/documentation/platform/pam/templates/device-posture#device-identification) for what the check proves.
 
 <Warning>
-  Infisical trusts the serial number the requester's computer sends. A requester who knows the serial number of another company device that passes the checks can send it and get their request approved without an approver. Combine the device condition with a condition the requester can't control, such as **Requester is**, or keep device-only rules off folders whose accounts need an approver.
+  Infisical trusts the serial number and device ID the requester's computer sends. A requester who knows both for another company device that passes the checks can send them and get their request approved without an approver. Combine the device condition with a condition the requester can't control, such as **Requester is**, or keep device-only rules off folders whose accounts need an approver.
 </Warning>
 
 ## AI checks

@@ -10,7 +10,7 @@ import {
 } from "@app/ee/services/pam-device-posture/pam-device-posture-schemas";
 import { PamAccessType } from "@app/ee/services/pam/pam-enums";
 import { AuthMode } from "@app/lib/auth/actor-types";
-import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { pamDeviceCheckLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 const failedChecks = (checks: unknown) =>
@@ -106,7 +106,7 @@ export const registerPamDeviceVerificationRouter = async (server: FastifyZodProv
   server.route({
     method: "POST",
     url: "/check",
-    config: { rateLimit: writeLimit },
+    config: { rateLimit: pamDeviceCheckLimit },
     schema: {
       operationId: "checkPamDevice",
       description:
@@ -162,7 +162,7 @@ export const registerPamDeviceVerificationRouter = async (server: FastifyZodProv
   server.route({
     method: "POST",
     url: "/complete",
-    config: { rateLimit: writeLimit },
+    config: { rateLimit: pamDeviceCheckLimit },
     schema: {
       operationId: "completePamDeviceVerification",
       description: "Complete a browser device verification from the Infisical CLI on the device being checked.",

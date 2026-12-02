@@ -24,6 +24,7 @@ export type TSentinelOneDeviceFacts = {
   activeThreats: number | null;
   operationalState: string | null;
   encrypted: boolean | null;
+  agentId: string | null;
 };
 
 // Facts per connection, or the reason the provider couldn't be read
@@ -53,6 +54,7 @@ export const toSentinelOneDeviceFacts = ({
 }: {
   serial: string;
   agent: {
+    uuid?: string | null;
     modelName: string | null;
     osType: string | null;
     osName: string | null;
@@ -77,7 +79,8 @@ export const toSentinelOneDeviceFacts = ({
       infected: null,
       activeThreats: null,
       operationalState: null,
-      encrypted: null
+      encrypted: null,
+      agentId: null
     };
   }
 
@@ -93,7 +96,8 @@ export const toSentinelOneDeviceFacts = ({
     infected: agent.infected,
     activeThreats: agent.activeThreats,
     operationalState: agent.operationalState,
-    encrypted: agent.encryptedApplications
+    encrypted: agent.encryptedApplications,
+    agentId: agent.uuid ?? null
   };
 };
 

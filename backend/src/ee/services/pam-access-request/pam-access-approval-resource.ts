@@ -70,9 +70,8 @@ import {
   noRevealableCredentialMessage,
   normalizeCredentialAuthMethod
 } from "../pam-account/pam-account-schemas";
-import { PAM_DEVICE_VERIFICATION_VALIDITY_MS } from "../pam-device-posture/pam-device-posture-enums";
 import { TDevicePostureFacts } from "../pam-device-posture/pam-device-posture-fns";
-import { enforceDevicePosture } from "../pam-device-posture/pam-device-posture-service";
+import { enforceDevicePosture, getDeviceVerificationMismatch } from "../pam-device-posture/pam-device-posture-service";
 import { TPamDeviceVerificationDALFactory } from "../pam-device-posture/pam-device-verification-dal";
 import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
 import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
@@ -156,7 +155,6 @@ type TBreakGlassSubject = {
 const requestDataOf = (request: { requestData?: unknown }) =>
   (request.requestData as { version: number; requestData: TPamAccessRequestData } | null)?.requestData ?? null;
 
-// Everything PAM-specific about its approvals; the lifecycle itself lives in approval-policy-service
 export const getAutoApprovedDeviceSerialNumber = (evidence: unknown) => {
   const typed = evidence as TAutoApprovalEvidence | null;
   const rule = typed?.rules?.find((candidate) => candidate.id === typed.approvedByRuleId);
@@ -167,6 +165,7 @@ export const getAutoApprovedDeviceSerialNumber = (evidence: unknown) => {
   return typeof facts?.serialNumber === "string" ? facts.serialNumber : null;
 };
 
+// Everything PAM-specific about its approvals; the lifecycle itself lives in approval-policy-service
 export const pamAccessApprovalResourceFactory = ({
   approvalPolicyDAL,
   userGroupMembershipDAL,
@@ -582,17 +581,12 @@ export const pamAccessApprovalResourceFactory = ({
     const policy = resolveAccessControls(account?.templatePolicies).devicePosture;
     if (!policy) return null;
     const row = await pamDeviceVerificationDAL.findById(deviceVerificationId);
-    if (
-      !row ||
-      row.userId !== actor.id ||
-      row.accountId !== accountId ||
-      row.accessType !== (accessType ?? PamAccessType.Session) ||
-      !row.completedAt ||
-      !row.deviceSerialNumber ||
-      Date.now() - new Date(row.completedAt).getTime() > PAM_DEVICE_VERIFICATION_VALIDITY_MS
-    ) {
-      return null;
-    }
+    const mismatch = getDeviceVerificationMismatch(row, {
+      userId: actor.id,
+      accountId,
+      accessType: accessType ?? PamAccessType.Session
+    });
+    if (mismatch || !row?.deviceSerialNumber) return null;
     return {
       verificationId: row.id,
       serialNumber: row.deviceSerialNumber,
