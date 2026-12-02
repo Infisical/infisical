@@ -355,7 +355,8 @@ describe("updateSlackAppMessage", () => {
 
     const result = await updateSlackAppMessage(setup.deps, target);
 
-    expect(result).toEqual({ result: SlackMessageUpdateResult.Gone, error: expect.stringMatching(/no longer exists/) });
+    expect(result.result).toBe(SlackMessageUpdateResult.Gone);
+    expect(result.error).toMatch(/no longer exists/);
     expect(setup.chatDeliveryService.updates).toHaveLength(0);
   });
 
