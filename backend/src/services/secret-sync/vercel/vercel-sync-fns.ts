@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import { AxiosError, isAxiosError } from "axios";
 import pLimit from "p-limit";
+import RE2 from "re2";
 
 import { isRetryableRequestError, request } from "@app/lib/config/request";
 import { chunkArray } from "@app/lib/fn";
@@ -31,6 +32,9 @@ const MIN_RATE_LIMIT_DELAY_MS = 3000;
 const RATE_LIMIT_JITTER_RATIO = 0.5;
 const ONGOING_UPDATE_DELAY_MS = 1000;
 const WRITE_BATCH_SIZE = 100;
+// A replaced shared env var is deleted before its replacement is written, so a failed create leaves those keys
+// missing until the sync is retried. Replacing a few at a time keeps that to a few keys.
+const REPLACEMENT_BATCH_SIZE = 10;
 const DECRYPT_CONCURRENCY = 5;
 // Vercel rejects a shared env var update with more than 50 ids.
 const SHARED_ENV_UPDATE_BATCH_SIZE = 50;
@@ -41,6 +45,25 @@ const SHARED_ENV_MAX_PAGES = 1000;
 // failure. The message shown to the user is the one Vercel returned.
 // the env_size_too_large is a new set of errors that we are seeing, but are not documented yet but it happening in some cases
 const NON_RETRYABLE_VERCEL_ERRORS = new Set(["bad_request", "env_key_invalid_characters", "envs_size_too_large"]);
+
+const VERCEL_ENV_VAR_NAME_PATTERN = new RE2(/^[A-Za-z_][A-Za-z0-9_]*$/);
+
+const VERCEL_ENV_VAR_NAME_RULE =
+  "Vercel environment variable names can only contain letters, digits, and underscores, and can't start with a digit.";
+
+// Checked before anything is written, so a bad name can't leave a sync half applied.
+const assertVercelEnvVarNames = (names: string[]) => {
+  const invalidNames = names.filter((name) => !VERCEL_ENV_VAR_NAME_PATTERN.test(name));
+  if (!invalidNames.length) return;
+
+  throw new SecretSyncError({
+    secretKey: invalidNames[0],
+    shouldRetry: false,
+    message: `${VERCEL_ENV_VAR_NAME_RULE} Rename the secrets that failed this check: ${invalidNames
+      .map((name) => `"${name}"`)
+      .join(", ")}.`
+  });
+};
 
 const sleep = async (ms: number) =>
   new Promise((resolve) => {
@@ -685,6 +708,7 @@ const getTeamDetachUpdate = (envVar: VercelSharedEnvVar, destinationConfig: Team
 export const VercelSyncFns = {
   syncSecrets: async (secretSync: TVercelSyncWithCredentials, payload: TSecretSyncPayload) => {
     const secretMap = payload.flatten();
+    assertVercelEnvVarNames(Object.keys(secretMap));
     const { apiToken } = secretSync.connection.credentials;
     if (secretSync.destinationConfig.scope === VercelSyncScope.Team) {
       const teamDestinationConfig = secretSync.destinationConfig;
@@ -752,9 +776,10 @@ export const VercelSyncFns = {
       }
 
       await updateTeamSharedEnvVars(apiToken, teamDestinationConfig, detachUpdates, "detach scope from shared env var");
-      // Deleting only the records each batch replaces, just before writing it, means a failed batch can't
-      // take the variables of later batches with it.
-      for await (const batch of chunkArray(creates, WRITE_BATCH_SIZE)) {
+      for await (const batch of chunkArray(
+        creates.filter(({ replaced }) => replaced.length),
+        REPLACEMENT_BATCH_SIZE
+      )) {
         await deleteTeamSharedEnvVars(
           apiToken,
           teamDestinationConfig,
@@ -766,7 +791,14 @@ export const VercelSyncFns = {
           batch.map(({ key, value }) => ({ key, value }))
         );
       }
-      await deleteTeamSharedEnvVars(apiToken, teamDestinationConfig, deletesBeforeUpdate);
+      await createTeamSharedEnvVars(
+        apiToken,
+        teamDestinationConfig,
+        creates.filter(({ replaced }) => !replaced.length).map(({ key, value }) => ({ key, value }))
+      );
+      if (deletesBeforeUpdate.length) {
+        await deleteTeamSharedEnvVars(apiToken, teamDestinationConfig, deletesBeforeUpdate);
+      }
       await updateTeamSharedEnvVars(apiToken, teamDestinationConfig, valueUpdates, "update shared env var");
 
       if (secretSync.syncOptions.disableSecretDeletion) return;

@@ -159,6 +159,17 @@ describe("Vercel errors that retrying can't fix", () => {
 });
 
 describe("Vercel project sync batching", () => {
+  it("refuses names Vercel can't accept before writing anything", async () => {
+    const error = await VercelSyncFns.syncSecrets(sync, payloadOf(["GOOD", "1_STARTS_WITH_DIGIT", "HAS-DASH"])).catch(
+      (e: unknown) => e
+    );
+
+    expect(error).toMatchObject({ secretKey: "1_STARTS_WITH_DIGIT", shouldRetry: false });
+    expect((error as Error).message).toContain('"1_STARTS_WITH_DIGIT", "HAS-DASH"');
+    expect(get).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it("upserts every key in batches of 100 without reading values", async () => {
     const keys = Array.from({ length: 250 }, (_, i) => `KEY_${i}`);
     get.mockResolvedValue({ data: { envs: [record("KEY_0")] } });
@@ -226,15 +237,15 @@ describe("Vercel project sync batching", () => {
     post.mockResolvedValue({
       data: {
         failed: [
-          { error: { code: "env_key_invalid_characters", message: "Invalid name", envVarKey: "BAD 1" } },
-          { error: { code: "env_key_invalid_characters", message: "Invalid name", envVarKey: "BAD 2" } }
+          { error: { code: "env_key_invalid_characters", message: "Invalid name", envVarKey: "BAD_1" } },
+          { error: { code: "env_key_invalid_characters", message: "Invalid name", envVarKey: "BAD_2" } }
         ]
       }
     });
 
-    const error = await VercelSyncFns.syncSecrets(sync, payloadOf(["OK", "BAD 1", "BAD 2"])).catch((e: unknown) => e);
+    const error = await VercelSyncFns.syncSecrets(sync, payloadOf(["OK", "BAD_1", "BAD_2"])).catch((e: unknown) => e);
 
-    expect(error).toMatchObject({ secretKey: "BAD 1", shouldRetry: false, message: "Invalid name (1 more failed)" });
+    expect(error).toMatchObject({ secretKey: "BAD_1", shouldRetry: false, message: "Invalid name (1 more failed)" });
     expect(del).not.toHaveBeenCalled();
   });
 
@@ -363,7 +374,7 @@ describe("Vercel team sync", () => {
     });
   });
 
-  it("turns sensitive off by deleting each batch's records just before recreating that batch", async () => {
+  it("turns sensitive off by deleting a few records at a time, just before recreating them", async () => {
     const owned = Array.from({ length: 150 }, (_, i) => ({ ...shared(`KEY_${i}`, 1), type: "sensitive" }));
     get.mockResolvedValue({ data: { data: owned, pagination: { next: null } } });
     const order: string[] = [];
@@ -378,7 +389,7 @@ describe("Vercel team sync", () => {
 
     await VercelSyncFns.syncSecrets(teamSync, payloadOf(owned.map((v) => v.key)));
 
-    expect(order).toEqual(["delete 100", "create 100", "delete 50", "create 50"]);
+    expect(order).toEqual(Array.from({ length: 15 }, () => ["delete 10", "create 10"]).flat());
   });
 
   it("updates in batches of 50 and creates in batches of 100", async () => {
