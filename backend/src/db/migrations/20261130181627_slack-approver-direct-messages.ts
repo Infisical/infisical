@@ -35,9 +35,9 @@ export async function up(knex: Knex): Promise<void> {
       t.uuid("approvalRequestId").notNullable();
       t.uuid("userId").notNullable();
       t.uuid("workflowIntegrationId").notNullable();
-      t.string("slackUserId").notNullable();
-      t.string("slackChannelId").notNullable();
-      t.string("messageTs").notNullable();
+      t.text("slackUserId").notNullable();
+      t.text("slackChannelId").notNullable();
+      t.text("messageTs").notNullable();
       t.binary("encryptedMessage").notNullable();
       t.timestamps(true, true, true);
       t.foreign("orgId").references("id").inTable(TableName.Organization).onDelete("CASCADE");

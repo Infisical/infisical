@@ -25,7 +25,6 @@ export type SlackIntegration = {
   slug: string;
   description: string;
   teamName: string;
-  botScopes?: string[] | null;
 };
 
 export enum WorkflowIntegrationStatus {

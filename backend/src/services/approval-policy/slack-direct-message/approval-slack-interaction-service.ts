@@ -8,7 +8,9 @@ import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import { TAuditLogServiceFactory, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
 import { createSlackAppClient } from "@app/services/alert/channels/alert-channel-slack-app-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
@@ -54,6 +56,33 @@ const ViewSubmissionPayloadSchema = SlackActorSchema.extend({
 });
 
 const InteractionPayloadSchema = z.discriminatedUnion("type", [BlockActionsPayloadSchema, ViewSubmissionPayloadSchema]);
+
+type TInteractionPayload = z.infer<typeof InteractionPayloadSchema>;
+
+export type TSlackInteractionResponse = { response_action: "errors"; errors: Record<string, string> };
+
+const parseInteractionPayload = (formBody: string): TInteractionPayload | null => {
+  const rawPayload = new URLSearchParams(formBody).get("payload");
+  if (!rawPayload) return null;
+  try {
+    const parsed = InteractionPayloadSchema.safeParse(JSON.parse(rawPayload));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+};
+
+const denyReasonOf = (payload: TInteractionPayload) =>
+  payload.type === "view_submission" && payload.view.callback_id === DENY_MODAL_CALLBACK_ID
+    ? (payload.view.state.values[DENY_REASON_BLOCK_ID]?.[DENY_REASON_ACTION_ID]?.value?.trim() ?? "")
+    : null;
+
+const isUnsafeDenyReason = (reason: string | null) =>
+  Boolean(reason) && containsLogUnsafeCharacters(reason as string, { allowMultiline: true });
+
+// Errors the approver can act on; anything else may carry internal details.
+const isUserFacingError = (err: unknown): err is Error =>
+  err instanceof BadRequestError || err instanceof ForbiddenRequestError || err instanceof NotFoundError;
 
 type TDecision = { messageId: string; slackUserId: string; slackTeamId?: string } & (
   | { approve: true }
@@ -249,7 +278,7 @@ export const approvalSlackInteractionServiceFactory = ({
         await tellApprover("You approved this request. It still needs approval from others.");
       }
     } catch (err) {
-      const reason = err instanceof Error && err.message ? err.message : "Something went wrong.";
+      const reason = isUserFacingError(err) && err.message ? err.message : "Something went wrong.";
       logger.warn(err, `A Slack approval action was refused [messageId=${message.id}]`);
       await tellApprover(`Couldn't ${decision.approve ? "approve" : "deny"} this request. ${reason}`);
     }
@@ -300,20 +329,17 @@ export const approvalSlackInteractionServiceFactory = ({
     }
   };
 
+  // Runs before the acknowledgement: a modal shows field errors only from Slack's immediate response.
+  const getImmediateResponse = (formBody: string): TSlackInteractionResponse | null => {
+    const payload = parseInteractionPayload(formBody);
+    if (!payload || !isUnsafeDenyReason(denyReasonOf(payload))) return null;
+    return { response_action: "errors", errors: { [DENY_REASON_BLOCK_ID]: LOG_UNSAFE_TEXT_MESSAGE } };
+  };
+
   // Slack drops a click it hasn't heard back about within 3 seconds, so the caller acknowledges first and runs this after.
   const handleInteraction = async (formBody: string) => {
-    const rawPayload = new URLSearchParams(formBody).get("payload");
-    if (!rawPayload) return;
-
-    let parsedJson: unknown;
-    try {
-      parsedJson = JSON.parse(rawPayload);
-    } catch {
-      return;
-    }
-    const parsed = InteractionPayloadSchema.safeParse(parsedJson);
-    if (!parsed.success) return;
-    const payload = parsed.data;
+    const payload = parseInteractionPayload(formBody);
+    if (!payload) return;
     const slackUserId = payload.user.id;
     const slackTeamId = payload.team?.id;
 
@@ -328,8 +354,8 @@ export const approvalSlackInteractionServiceFactory = ({
       return;
     }
 
-    if (payload.view.callback_id !== DENY_MODAL_CALLBACK_ID) return;
-    const reason = payload.view.state.values[DENY_REASON_BLOCK_ID]?.[DENY_REASON_ACTION_ID]?.value?.trim();
+    const reason = denyReasonOf(payload);
+    if (reason === null || isUnsafeDenyReason(reason)) return;
     await $decide({
       messageId: payload.view.private_metadata,
       slackUserId,
@@ -339,5 +365,5 @@ export const approvalSlackInteractionServiceFactory = ({
     });
   };
 
-  return { isSignatureValid, handleInteraction };
+  return { isSignatureValid, getImmediateResponse, handleInteraction };
 };

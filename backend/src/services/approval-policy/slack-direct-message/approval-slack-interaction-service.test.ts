@@ -2,6 +2,9 @@ import crypto from "node:crypto";
 
 import { describe, expect, it, vi } from "vitest";
 
+import { BadRequestError } from "@app/lib/errors";
+import { LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
+
 import { ApprovalPolicyType, ApprovalRequestStatus } from "../approval-policy-enums";
 import { SlackApprovalAction } from "./approval-slack-dm-fns";
 import {
@@ -27,12 +30,13 @@ const arrange = ({
   isActiveMember = true,
   isBlocked = false,
   allowsSlackDecisions = true,
-  requestStatus = ApprovalRequestStatus.Pending
+  requestStatus = ApprovalRequestStatus.Pending,
+  approveError = undefined as Error | undefined
 } = {}) => {
   postEphemeral.mockReset();
-  const approveRequest = vi
-    .fn()
-    .mockResolvedValue({ request: { id: "request-1", projectId: "p", status: "approved" } });
+  const approveRequest = approveError
+    ? vi.fn().mockRejectedValue(approveError)
+    : vi.fn().mockResolvedValue({ request: { id: "request-1", projectId: "p", status: "approved" } });
   const rejectRequest = vi.fn().mockResolvedValue({ request: { id: "request-1", projectId: "p", status: "rejected" } });
   const deps = {
     instanceConfigService: { getSlackCredentials: vi.fn().mockResolvedValue({ signingSecret }) },
@@ -83,6 +87,20 @@ const approveClick = (slackUserId = "U1") =>
       team: { id: "T1" },
       trigger_id: "trigger",
       actions: [{ action_id: SlackApprovalAction.Approve, value: MESSAGE_ID }]
+    })
+  )}`;
+
+const denySubmit = (reason: string) =>
+  `payload=${encodeURIComponent(
+    JSON.stringify({
+      type: "view_submission",
+      user: { id: "U1" },
+      team: { id: "T1" },
+      view: {
+        callback_id: "approval_deny",
+        private_metadata: MESSAGE_ID,
+        state: { values: { reason: { value: { value: reason } } } }
+      }
     })
   )}`;
 
@@ -182,5 +200,75 @@ describe("approvalSlackInteractionService.handleInteraction", () => {
     expect(approveRequest).not.toHaveBeenCalled();
     const replies = postEphemeral.mock.calls.map(([args]) => (args as { text: string }).text);
     expect(replies.some((text) => text.includes(reply))).toBe(true);
+  });
+});
+
+describe("approvalSlackInteractionService deny reason", () => {
+  const unsafeReason = "Denied \u202eevil\u202c";
+
+  it("should return a modal error for a reason with bidirectional characters", () => {
+    // Setup
+    const { service } = arrange();
+
+    // Action
+    const response = service.getImmediateResponse(denySubmit(unsafeReason));
+
+    // Assert
+    expect(response).toEqual({ response_action: "errors", errors: { reason: LOG_UNSAFE_TEXT_MESSAGE } });
+  });
+
+  it("should not reject the request when the reason is unsafe", async () => {
+    // Setup
+    const { service, rejectRequest } = arrange();
+
+    // Action
+    await service.handleInteraction(denySubmit(unsafeReason));
+
+    // Assert
+    expect(rejectRequest).not.toHaveBeenCalled();
+  });
+
+  it("should deny with a multi-line reason", async () => {
+    // Setup
+    const { service, rejectRequest } = arrange();
+
+    // Action
+    const response = service.getImmediateResponse(denySubmit("Use the replica\nnot the primary"));
+    await service.handleInteraction(denySubmit("Use the replica\nnot the primary"));
+
+    // Assert
+    expect(response).toBeNull();
+    expect(rejectRequest).toHaveBeenCalledWith(
+      "request-1",
+      { comment: "Use the replica\nnot the primary" },
+      expect.objectContaining({ id: "user-1" }),
+      ApprovalPolicyType.PamAccess
+    );
+  });
+});
+
+describe("approvalSlackInteractionService error replies", () => {
+  const replies = () => postEphemeral.mock.calls.map(([args]) => (args as { text: string }).text);
+
+  it("should show the message of an error the approver can act on", async () => {
+    // Setup
+    const { service } = arrange({ approveError: new BadRequestError({ message: "The account has moved" }) });
+
+    // Action
+    await service.handleInteraction(approveClick());
+
+    // Assert
+    expect(replies()).toContain("Couldn't approve this request. The account has moved");
+  });
+
+  it("should hide the message of an unexpected error", async () => {
+    // Setup
+    const { service } = arrange({ approveError: new Error("connect ECONNREFUSED 10.0.0.5:5432") });
+
+    // Action
+    await service.handleInteraction(approveClick());
+
+    // Assert
+    expect(replies()).toContain("Couldn't approve this request. Something went wrong.");
   });
 });

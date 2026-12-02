@@ -41,12 +41,12 @@ export type TApprovalSlackDmDeps = {
   slackDirectMessageStores?: TApprovalSlackDmStores;
 };
 
-// The same bar as signing in: a deactivated or not-yet-accepted member must not act on requests from Slack either.
 const slackErrorOf = (err: unknown) => {
   const { code, data } = (err ?? {}) as { code?: string; data?: { error?: string } };
   return code === ErrorCode.PlatformError ? data?.error : undefined;
 };
 
+// The same bar as signing in: a deactivated or not-yet-accepted member must not act on requests from Slack either.
 export const isActiveOrgMember = async (
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">,
   userId: string,

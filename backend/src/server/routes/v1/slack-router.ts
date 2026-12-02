@@ -16,8 +16,7 @@ const sanitizedSlackIntegrationSchema = WorkflowIntegrationsSchema.pick({
   integration: true
 }).merge(
   SlackIntegrationsSchema.pick({
-    teamName: true,
-    botScopes: true
+    teamName: true
   })
 );
 
@@ -399,7 +398,10 @@ export const registerSlackRouter = async (server: FastifyZodProvider) => {
           "x-slack-signature": z.string().max(128).optional()
         }),
         response: {
-          200: z.string(),
+          200: z.union([
+            z.string(),
+            z.object({ response_action: z.literal("errors"), errors: z.record(z.string(), z.string()) })
+          ]),
           401: z.string()
         }
       },
@@ -412,6 +414,9 @@ export const registerSlackRouter = async (server: FastifyZodProvider) => {
         if (!isValid) {
           return res.status(401).send("");
         }
+
+        const immediateResponse = server.services.approvalSlackInteraction.getImmediateResponse(req.body);
+        if (immediateResponse) return immediateResponse;
 
         void server.services.approvalSlackInteraction.handleInteraction(req.body).catch((err) => {
           req.log.error(err, "Failed to handle a Slack interaction");
