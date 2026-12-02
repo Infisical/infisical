@@ -794,6 +794,7 @@ export enum EventType {
   ROTATE_OAUTH_CLIENT_SECRET = "rotate-oauth-client-secret",
   OAUTH_CLIENT_AUTHORIZE = "oauth-client-authorize",
   OAUTH_CLIENT_TOKEN_EXCHANGE = "oauth-client-token-exchange",
+  REVOKE_MCP_CONNECTION = "revoke-mcp-connection",
 
   // OIDC Issuer
   ISSUE_OIDC_TOKEN = "issue-oidc-token",

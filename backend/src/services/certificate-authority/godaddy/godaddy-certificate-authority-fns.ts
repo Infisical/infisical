@@ -151,6 +151,7 @@ export const castDbEntryToGoDaddyCertificateAuthority = (
     id: ca.id,
     type: CaType.GODADDY,
     enableDirectIssuance: ca.enableDirectIssuance,
+    hasDeleteProtection: ca.hasDeleteProtection,
     name: ca.name,
     projectId: ca.projectId,
     credentials: ca.externalCa.credentials,
@@ -204,8 +205,10 @@ export const GoDaddyCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
-    status
+    status,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     status: CaStatus;
     name: string;
     projectId: string;
@@ -236,6 +239,7 @@ export const GoDaddyCertificateAuthorityFns = ({
           {
             projectId,
             enableDirectIssuance: false,
+            hasDeleteProtection,
             name,
             status
           },
@@ -277,8 +281,10 @@ export const GoDaddyCertificateAuthorityFns = ({
     status,
     configuration,
     actor,
-    name
+    name,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     id: string;
     status?: CaStatus;
     configuration?: TUpdateGoDaddyCertificateAuthorityDTO["configuration"];
@@ -328,8 +334,8 @@ export const GoDaddyCertificateAuthorityFns = ({
         );
       }
 
-      if (name || status) {
-        await certificateAuthorityDAL.updateById(id, { name, status }, tx);
+      if (name || status || hasDeleteProtection !== undefined) {
+        await certificateAuthorityDAL.updateById(id, { name, status, hasDeleteProtection }, tx);
       }
 
       return certificateAuthorityDAL.findByIdWithAssociatedCa(id, tx);

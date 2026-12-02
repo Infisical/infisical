@@ -466,6 +466,7 @@ import { mfaSessionServiceFactory } from "@app/services/mfa-session/mfa-session-
 import { microsoftTeamsIntegrationDALFactory } from "@app/services/microsoft-teams/microsoft-teams-integration-dal";
 import { microsoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
 import { projectMicrosoftTeamsConfigDALFactory } from "@app/services/microsoft-teams/project-microsoft-teams-config-dal";
+import { oauthAuthorizationDALFactory } from "@app/services/oauth-client/oauth-authorization-dal";
 import { oauthClientDALFactory } from "@app/services/oauth-client/oauth-client-dal";
 import { oauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
 import { objectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
@@ -913,6 +914,7 @@ export const registerRoutes = async (
   });
 
   const oauthClientDAL = oauthClientDALFactory(db);
+  const oauthAuthorizationDAL = oauthAuthorizationDALFactory(db);
 
   const alertChannelRecipientDAL = alertChannelRecipientDALFactory(db);
 
@@ -1327,6 +1329,7 @@ export const registerRoutes = async (
   });
 
   const oauthClientService = oauthClientServiceFactory({
+    oauthAuthorizationDAL,
     actorContextService,
     ssoSessionService,
     orgPermissionService,
@@ -2596,6 +2599,7 @@ export const registerRoutes = async (
     membershipIdentityDAL,
     membershipRoleDAL,
     membershipUserDAL,
+    actorGrantsService,
     roleDAL,
     groupDAL,
     projectAccessRequestDAL,

@@ -254,6 +254,10 @@ export interface IResourceAlertProvider<TTarget = unknown> {
   // of the alert_unique_single_per_event index, which keeps one alert per event for every other resource type.
   supportsMultipleAlertsPerEvent?: boolean;
 
+  // Puts the alert's description in its notifications and channel tests. Off by default, because other
+  // products' alert forms already saved descriptions as notes that were never sent.
+  sendsAlertDescription?: boolean;
+
   assertConditionInScope?(input: {
     projectId?: string | null;
     resourceId?: string | null;
