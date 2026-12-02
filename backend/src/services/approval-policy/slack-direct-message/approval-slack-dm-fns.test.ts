@@ -87,6 +87,7 @@ describe("lookUpSlackUserIdByEmail", () => {
 
   it.each([
     ["an unconfirmed email", { is_email_confirmed: false }],
+    ["an email without a confirmation flag", {}],
     ["a guest", { is_restricted: true }],
     ["a single-channel guest", { is_ultra_restricted: true }],
     ["a bot", { is_bot: true }],

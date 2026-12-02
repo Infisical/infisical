@@ -125,7 +125,7 @@ export const lookUpSlackUserIdByEmail = async (client: WebClient, email: string)
     const { user } = await client.users.lookupByEmail({ email });
     if (!user?.id || user.deleted || user.is_bot) return null;
     // Guests and unconfirmed emails don't prove the account belongs to the approver.
-    if (user.is_restricted || user.is_ultra_restricted || user.is_email_confirmed === false) return null;
+    if (user.is_restricted || user.is_ultra_restricted || user.is_email_confirmed !== true) return null;
     return user.id;
   } catch (err) {
     if (slackErrorOf(err) === "users_not_found") return null;
