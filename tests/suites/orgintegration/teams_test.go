@@ -1,4 +1,4 @@
-package teams_test
+package orgintegration_test
 
 import (
 	"net/http"
@@ -8,24 +8,23 @@ import (
 	"github.com/Infisical/infisical/tests/fakes/azure"
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/harness"
-	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
 const (
-	teamsAppID    = "6f0e9a4c-2b7d-4c3e-8a51-0d9c1b2e3f40"
-	teamsBotID    = "a3c1f7d2-5e84-4b69-9f10-7c2d8e4b6a11"
 	catalogAppID  = "b8d2e6f1-3a47-4d95-8c20-1e5f9a7b3c62"
 	teamsRedirect = "https://app.example.test/organizations/teams-callback"
 )
 
 func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
+	t.Parallel()
 	h := harness.From(t)
-	configureTeams(t, h)
 
 	t.Run("should serve the configured app's client id", func(t *testing.T) {
+		t.Parallel()
+
 		// Setup
 		tn := h.NewTenant(t)
 
@@ -35,14 +34,16 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
-		require.Equal(t, teamsAppID, res.JSON200.ClientId)
+		require.Equal(t, azure.TeamsAppID, res.JSON200.ClientId)
 	})
 
 	t.Run("should create an installed Teams integration when the bot is already in the tenant", func(t *testing.T) {
+		t.Parallel()
+
 		// Setup
 		tn := h.NewTenant(t)
 		tenant := newTeamsTenant(t, tn)
-		tenant.graph.Seed(t, azure.WithApp(catalogAppID, teamsBotID))
+		tenant.graph.Seed(t, azure.WithApp(catalogAppID, azure.TeamsBotID))
 		slug := "teams-" + id.Short()
 
 		// Action
@@ -60,11 +61,13 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 	})
 
 	t.Run("should find the bot on a later page of the tenant's app catalog", func(t *testing.T) {
+		t.Parallel()
+
 		// Setup
 		tn := h.NewTenant(t)
 		tenant := newTeamsTenant(t, tn)
 		tenant.graph.Seed(t, azure.WithPageSize(1), azure.WithApp("catalog-"+id.Short(), "another-bot"),
-			azure.WithApp(catalogAppID, teamsBotID))
+			azure.WithApp(catalogAppID, azure.TeamsBotID))
 		slug := "teams-" + id.Short()
 
 		// Action
@@ -78,6 +81,8 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 	})
 
 	t.Run("should create a pending Teams integration, and install it once the bot is in the tenant", func(t *testing.T) {
+		t.Parallel()
+
 		// Setup
 		tn := h.NewTenant(t)
 		tenant := newTeamsTenant(t, tn)
@@ -88,7 +93,7 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 		require.Equal(t, "pending", created.Status)
 		before, err := tn.Admin.API.CheckMicrosoftTeamsInstallationStatusWithResponse(t.Context(), uuid.MustParse(created.ID))
 		require.NoError(t, err)
-		tenant.graph.Seed(t, azure.WithApp(catalogAppID, teamsBotID))
+		tenant.graph.Seed(t, azure.WithApp(catalogAppID, azure.TeamsBotID))
 
 		// Action
 		after, err := tn.Admin.API.CheckMicrosoftTeamsInstallationStatusWithResponse(t.Context(), uuid.MustParse(created.ID))
@@ -106,10 +111,12 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 	})
 
 	t.Run("should list only installed Teams integrations when another is still pending", func(t *testing.T) {
+		t.Parallel()
+
 		// Setup
 		tn := h.NewTenant(t)
 		installed := newTeamsTenant(t, tn)
-		installed.graph.Seed(t, azure.WithApp(catalogAppID, teamsBotID))
+		installed.graph.Seed(t, azure.WithApp(catalogAppID, azure.TeamsBotID))
 		waiting := newTeamsTenant(t, tn)
 		installedSlug, pendingSlug := "teams-a-"+id.Short(), "teams-b-"+id.Short()
 		requireComplete(t, completeTeams(t, tn, installed.id, installedSlug, "code-"+id.Short()))
@@ -127,6 +134,8 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 	})
 
 	t.Run("should refuse and create nothing when the tenant has not granted consent", func(t *testing.T) {
+		t.Parallel()
+
 		// Setup
 		tn := h.NewTenant(t)
 		tenant := newTeamsTenant(t, tn)
@@ -142,6 +151,8 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 	})
 
 	t.Run("should refuse and create nothing when the consent code was issued by another tenant", func(t *testing.T) {
+		t.Parallel()
+
 		// Setup
 		tn := h.NewTenant(t)
 		tenant := newTeamsTenant(t, tn)
@@ -159,6 +170,8 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 	})
 
 	t.Run("should refuse and create nothing when the application's own token belongs to another tenant", func(t *testing.T) {
+		t.Parallel()
+
 		// Setup
 		tn := h.NewTenant(t)
 		tenant := newTeamsTenant(t, tn)
@@ -176,15 +189,17 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 }
 
 func TestMicrosoftTeamsIntegration_ListTeams(t *testing.T) {
+	t.Parallel()
 	h := harness.From(t)
-	configureTeams(t, h)
 
 	t.Run("should list the teams the app is installed in with their channels", func(t *testing.T) {
+		t.Parallel()
+
 		// Setup
 		tn := h.NewTenant(t)
 		tenant := newTeamsTenant(t, tn)
 		tenant.graph.Seed(t,
-			azure.WithApp(catalogAppID, teamsBotID),
+			azure.WithApp(catalogAppID, azure.TeamsBotID),
 			azure.WithTeam(azure.Team{
 				ID: "team-eng", DisplayName: "Engineering", InstalledApps: []string{catalogAppID},
 				Channels: []azure.Channel{
@@ -249,18 +264,6 @@ func newTeamsTenant(t *testing.T, tn *harness.Tenant) teamsTenant {
 	return teamsTenant{id: tenantID, login: azure.Open(t, admin, tenantID), graph: azure.OpenGraph(t, admin, tenantID)}
 }
 
-// configureTeams gives the instance a Teams app and bot.
-func configureTeams(t *testing.T, h *harness.Stack) {
-	t.Helper()
-	res, err := h.InstanceAdmin(t).API.UpdateAdminConfigWithResponse(t.Context(), api.UpdateAdminConfigJSONRequestBody{
-		MicrosoftTeamsAppId:        new(teamsAppID),
-		MicrosoftTeamsClientSecret: new("harness-teams-secret"),
-		MicrosoftTeamsBotId:        new(teamsBotID),
-	})
-	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
-}
-
 // completeTeams is the admin finishing the consent flow for the tenant.
 func completeTeams(t *testing.T, tn *harness.Tenant, tenantID, slug, code string) *api.CompleteMicrosoftTeamsIntegrationResponse {
 	t.Helper()
@@ -277,9 +280,4 @@ func completeTeams(t *testing.T, tn *harness.Tenant, tenantID, slug, code string
 func requireComplete(t *testing.T, res *api.CompleteMicrosoftTeamsIntegrationResponse) {
 	t.Helper()
 	requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
-}
-
-func requireStatus(t *testing.T, want, got int, body []byte) {
-	t.Helper()
-	require.Equalf(t, want, got, "answered %d: %s", got, apierr.Body(body))
 }

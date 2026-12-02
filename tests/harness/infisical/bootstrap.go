@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fakes/azure"
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
@@ -83,10 +84,7 @@ func Bootstrap(ctx context.Context, baseURL string) (Root, error) {
 		MachineIdentityToken: body.Identity.Credentials.Token,
 	}
 
-	// bootstrapInstance sets allowSignUp:false whenever the instance is not cloud.
-	// Without turning it back on, creating a second real user is impossible, and that
-	// is the only path to a non-administrator principal.
-	if err := allowSignUp(ctx, baseURL, root.MachineIdentityToken); err != nil {
+	if err := configureInstance(ctx, baseURL, root.MachineIdentityToken); err != nil {
 		return Root{}, err
 	}
 	return root, nil
@@ -109,19 +107,29 @@ func loginAsRoot(ctx context.Context, c *api.ClientWithResponses) (Root, error) 
 	return Root{Email: RootEmail, Password: RootPassword}, nil
 }
 
-func allowSignUp(ctx context.Context, baseURL, token string) error {
+// configureInstance sets what every stack needs from the admin config before a test runs.
+//
+//   - bootstrapInstance sets allowSignUp:false whenever the instance is not cloud. Without
+//     turning it back on, creating a second real user is impossible, and that is the only
+//     path to a non-administrator principal.
+//   - The Microsoft Teams app (the azure fake's), which has no env fallback like Slack's,
+//     so shared suites can install Teams integrations without writing instance state.
+func configureInstance(ctx context.Context, baseURL, token string) error {
 	c, err := NewClient(baseURL, BearerAuth(token))
 	if err != nil {
 		return err
 	}
 	res, err := c.UpdateAdminConfigWithResponse(ctx, api.UpdateAdminConfigJSONRequestBody{
-		AllowSignUp: new(true),
+		AllowSignUp:                new(true),
+		MicrosoftTeamsAppId:        new(azure.TeamsAppID),
+		MicrosoftTeamsClientSecret: new(azure.TeamsClientSecret),
+		MicrosoftTeamsBotId:        new(azure.TeamsBotID),
 	})
 	if err != nil {
-		return fmt.Errorf("infisical: re-enabling signup: %w", err)
+		return fmt.Errorf("infisical: configuring the instance: %w", err)
 	}
 	if res.StatusCode() != http.StatusOK {
-		return apiError("re-enabling signup", res.StatusCode(), res.Body)
+		return apiError("configuring the instance", res.StatusCode(), res.Body)
 	}
 	return nil
 }
