@@ -162,7 +162,9 @@ func TestSecretApprovalRequest_AutoApproval(t *testing.T) {
 
 		// Assert
 		require.Nil(t, asOpener.Outcome)
-		require.Len(t, asOpener.Inputs, 1)
+		require.True(t, asOpener.HasFailedAutoApproval)
+		require.Empty(t, asOpener.Inputs)
+		require.True(t, asApprover.HasFailedAutoApproval)
 		require.NotNil(t, asApprover.Outcome)
 		require.Equal(t, []string{"status isn't Done"}, asApprover.failedReasons())
 	})
@@ -551,10 +553,11 @@ func submitAutoApproval(t *testing.T, actor *harness.Principal, requestID uuid.U
 // requestAutoApproval is the auto-approval part of a request as one reader sees it.
 // Outcome is nil for a reader the request does not show the rule outcome to.
 type requestAutoApproval struct {
-	CreatedAt      time.Time  `json:"createdAt"`
-	AutoApprovedAt *time.Time `json:"autoApprovedAt"`
-	Inputs         []any      `json:"autoApprovalInputs"`
-	Outcome        *struct {
+	CreatedAt             time.Time  `json:"createdAt"`
+	AutoApprovedAt        *time.Time `json:"autoApprovedAt"`
+	HasFailedAutoApproval bool       `json:"hasFailedAutoApproval"`
+	Inputs                []any      `json:"autoApprovalInputs"`
+	Outcome               *struct {
 		Rules []struct {
 			Passed     bool `json:"passed"`
 			Conditions []struct {
