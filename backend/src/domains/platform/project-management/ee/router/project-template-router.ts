@@ -288,7 +288,8 @@ export const registerProjectTemplateRouter = async (
         event: {
           type: EventType.GET_PROJECT_TEMPLATE,
           metadata: {
-            templateId: req.params.templateId
+            templateId: req.params.templateId,
+            templateName: projectTemplate.name
           }
         }
       });

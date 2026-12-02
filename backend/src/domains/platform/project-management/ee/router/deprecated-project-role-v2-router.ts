@@ -160,8 +160,8 @@ export const registerDeprecatedProjectRoleV2Router = async (
           type: EventType.UPDATE_PROJECT_ROLE,
           metadata: {
             roleId: role.id,
-            slug: req.body.slug,
-            name: req.body.name,
+            slug: role.slug,
+            name: role.name,
             description: req.body.description,
             permissions: stringifiedPermissions
           }

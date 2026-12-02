@@ -80,6 +80,7 @@ export const registerOrgAdminProjectRouter = async (
             type: EventType.ORG_ADMIN_ACCESS_PROJECT,
             metadata: {
               projectId: req.params.projectId,
+              projectName: project.name,
               username: req.auth.user.username,
               email: req.auth.user.email || "",
               userId: req.auth.userId
