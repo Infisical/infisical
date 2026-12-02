@@ -1,8 +1,13 @@
 import jwt from "jsonwebtoken";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+
+import { crypto } from "@app/lib/crypto";
+import { UnauthorizedError } from "@app/lib/errors";
 
 import {
+  assertCertificateBinding,
   assertJwtNotExpired,
+  computeCertificateThumbprint,
   computeIssuedTtl,
   computePerTokenMarkerExpiry,
   computeReseededUsesRemainingTtl,
@@ -13,17 +18,29 @@ import {
   evaluateRevocationMarkers,
   hasLegacyTokenWithoutExpExceededMaxAge,
   IDENTITY_REVOCATION_MARKER_SKEW_SECONDS,
-  isMembershipDenyReason
+  isMembershipDenyReason,
+  readClientCertificateHeader
 } from "./identity-access-token-fns";
+import { CERTIFICATE_THUMBPRINT_CLAIM } from "./identity-access-token-types";
 
 const MAX_AGE = 7_776_000;
 const NOW = 1_700_000_000;
 const ENFORCED_AT = new Date("2026-05-04T00:00:00.000Z");
+const CERT_HEADER = "x-identity-tls-cert-auth-client-cert";
+const CHAIN_HEADER = "x-identity-tls-cert-auth-client-cert-chain";
+
+const configState = vi.hoisted(() => ({ chainHeaderKey: undefined as string | undefined }));
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({
-    MAX_MACHINE_IDENTITY_TOKEN_AGE: MAX_AGE
+    MAX_MACHINE_IDENTITY_TOKEN_AGE: MAX_AGE,
+    IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_HEADER_KEY: "x-identity-tls-cert-auth-client-cert",
+    IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY: configState.chainHeaderKey
   })
+}));
+
+vi.mock("@app/lib/logger", () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
 }));
 
 describe("computeIssuedTtl", () => {
@@ -461,5 +478,104 @@ describe("isMembershipDenyReason", () => {
     expect(isMembershipDenyReason("identity")).toBe(false);
     expect(isMembershipDenyReason("client-secret")).toBe(false);
     expect(isMembershipDenyReason("auth-method")).toBe(false);
+  });
+});
+
+describe("readClientCertificateHeader", () => {
+  const LEAF_BASE64 =
+    "MIIBeTCCASCgAwIBAgIUBJEoMRXyszSwAngEpsE+7jvf8P8wCgYIKoZIzj0EAwIwHzEdMBsGA1UEAwwUVGVzdCBJbnRlcm1lZGlhdGUgQ0EwHhcNMjYxMTMwMjAyOTAwWhcNMjYxMjAyMjAyOTAwWjAnMSUwIwYDVQQDDBx0ZXN0LWNsaWVudC12aWEtaW50ZXJtZWRpYXRlMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE5AvC+w6zwJa1PbvfVFcRfs3SLDNLyydQwgK/hUAS36zOGlII2hXRm3BFhKmSInW2aT9qzzvzsfL2m5fjBRBibKMyMDAwCQYDVR0TBAIwADAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwIwCgYIKoZIzj0EAwIDRwAwRAIgaRNls5g0g+zQOzuYu6wFHKjEdJAvE+pEG+35BbCGAdcCIGrr9HbVjK6vFjfeC09u6Z4/DVrLPr2fBIoAirPL7h/c";
+  const INTERMEDIATE_BASE64 =
+    "MIIBYDCCAQegAwIBAgIUWp/lGlbEgzlspQ8St5ngh7qGAm4wCgYIKoZIzj0EAwIwGjEYMBYGA1UEAwwPVGVzdCBVbmtub3duIENBMB4XDTI2MTEzMDIwMjkwMFoXDTI2MTIwMjIwMjkwMFowHzEdMBsGA1UEAwwUVGVzdCBJbnRlcm1lZGlhdGUgQ0EwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQeGtrpNz22zCWZhtWwqvYYWNVnl0wLrGzLJlWHEK3NNLN0DdDpY4HSf+xotNxG7+xvB85EcaztX4P2JEgj+LAdoyYwJDASBgNVHRMBAf8ECDAGAQH/AgEAMA4GA1UdDwEB/wQEAwIBBjAKBggqhkjOPQQDAgNHADBEAiA7K8rhgbbGnO3WlOVwoIgAyiqPD+T7Sg/Nn8DwdsgcwwIgLBp9CHxHDXVWDdIEl389qcSwy5mLGKS/yqcbdrr6Zzg=";
+
+  const derOfPem = (pem: string) => new crypto.nativeCrypto.X509Certificate(pem).raw;
+  const splitPemChain = (chain: string) => chain.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? [];
+
+  beforeAll(async () => {
+    await crypto.initialize(async () => null);
+  });
+
+  afterEach(() => {
+    configState.chainHeaderKey = undefined;
+  });
+
+  test("returns undefined when the header is absent", () => {
+    expect(readClientCertificateHeader({})).toBeUndefined();
+  });
+
+  test("returns a URL-encoded PEM chain unchanged", () => {
+    const urlEncoded = encodeURIComponent(`-----BEGIN CERTIFICATE-----\n${LEAF_BASE64}\n-----END CERTIFICATE-----`);
+    expect(readClientCertificateHeader({ [CERT_HEADER]: urlEncoded })).toBe(urlEncoded);
+  });
+
+  test("converts an RFC 9440 leaf to PEM", () => {
+    const result = readClientCertificateHeader({ [CERT_HEADER]: `:${LEAF_BASE64}:` });
+
+    const pems = splitPemChain(result ?? "");
+    expect(pems).toHaveLength(1);
+    expect(derOfPem(pems[0])).toEqual(Buffer.from(LEAF_BASE64, "base64"));
+  });
+
+  test("appends the RFC 9440 chain header after the leaf when its header key is configured", () => {
+    configState.chainHeaderKey = CHAIN_HEADER;
+
+    const result = readClientCertificateHeader({
+      [CERT_HEADER]: `:${LEAF_BASE64}:`,
+      [CHAIN_HEADER]: `:${INTERMEDIATE_BASE64}:, :${INTERMEDIATE_BASE64}:`
+    });
+
+    const pems = splitPemChain(result ?? "");
+    expect(pems.map((pem) => derOfPem(pem))).toEqual([
+      Buffer.from(LEAF_BASE64, "base64"),
+      Buffer.from(INTERMEDIATE_BASE64, "base64"),
+      Buffer.from(INTERMEDIATE_BASE64, "base64")
+    ]);
+  });
+
+  test("ignores the chain header when its header key is not configured", () => {
+    const result = readClientCertificateHeader({
+      [CERT_HEADER]: `:${LEAF_BASE64}:`,
+      [CHAIN_HEADER]: `:${INTERMEDIATE_BASE64}:`
+    });
+
+    expect(splitPemChain(result ?? "")).toHaveLength(1);
+  });
+
+  test("treats an empty chain header as no intermediates", () => {
+    configState.chainHeaderKey = CHAIN_HEADER;
+
+    const result = readClientCertificateHeader({ [CERT_HEADER]: `:${LEAF_BASE64}:`, [CHAIN_HEADER]: "" });
+
+    expect(splitPemChain(result ?? "")).toHaveLength(1);
+  });
+
+  test.each([
+    ["a leaf that is not base64", ":not base64!:", undefined],
+    ["an empty leaf", "::", undefined],
+    ["a malformed chain item", `:${LEAF_BASE64}:`, `:${INTERMEDIATE_BASE64}:, garbage`]
+  ])("returns the leaf header unchanged for %s", (_, leaf, chain) => {
+    configState.chainHeaderKey = CHAIN_HEADER;
+
+    const headers = chain === undefined ? { [CERT_HEADER]: leaf } : { [CERT_HEADER]: leaf, [CHAIN_HEADER]: chain };
+    expect(readClientCertificateHeader(headers)).toBe(leaf);
+  });
+
+  test("an RFC 9440 header satisfies the certificate binding of the same leaf", () => {
+    const cnf = {
+      [CERTIFICATE_THUMBPRINT_CLAIM]: computeCertificateThumbprint(Buffer.from(LEAF_BASE64, "base64"))
+    };
+    const clientCertificate = readClientCertificateHeader({ [CERT_HEADER]: `:${LEAF_BASE64}:` });
+
+    expect(() => assertCertificateBinding({ cnf, clientCertificate, messagePrefix: "Failed to authorize" })).not.toThrow();
+  });
+
+  test("a malformed RFC 9440 header fails the certificate binding", () => {
+    const cnf = {
+      [CERTIFICATE_THUMBPRINT_CLAIM]: computeCertificateThumbprint(Buffer.from(LEAF_BASE64, "base64"))
+    };
+    const clientCertificate = readClientCertificateHeader({ [CERT_HEADER]: ":not base64!:" });
+
+    expect(() => assertCertificateBinding({ cnf, clientCertificate, messagePrefix: "Failed to authorize" })).toThrow(
+      UnauthorizedError
+    );
   });
 });

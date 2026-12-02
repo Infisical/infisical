@@ -7,10 +7,12 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/pem"
 	"math/big"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,7 +22,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const clientCertHeader = "x-identity-tls-cert-auth-client-cert"
+const (
+	clientCertHeader      = "x-identity-tls-cert-auth-client-cert"
+	clientCertChainHeader = "x-identity-tls-cert-auth-client-cert-chain"
+)
 
 func TestTlsCertAuth_Login(t *testing.T) {
 	t.Parallel()
@@ -141,6 +146,52 @@ func TestTlsCertAuth_Login(t *testing.T) {
 		require.NoError(t, err)
 		requireStatus(t, http.StatusOK, same.StatusCode(), same.Body)
 	})
+
+	t.Run("should accept a client cert forwarded in RFC 9440 form for login and a cert-bound token", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ca := newCA(t)
+		identityID := tlsIdentity(t, tn, ca, true)
+		cert := ca.issue(t, "allowed-workload")
+
+		// Action
+		login := tlsLogin(t, tn, identityID, withRFC9440ClientCert(cert.der))
+		requireStatus(t, http.StatusOK, login.StatusCode(), login.Body)
+		details, err := tn.Client(t, login.JSON200.AccessToken).GetMachineIdentityDetailsWithResponse(t.Context(),
+			withRFC9440ClientCert(cert.der))
+		require.NoError(t, err)
+
+		// Assert
+		requireStatus(t, http.StatusOK, details.StatusCode(), details.Body)
+		require.Equal(t, "tls-cert-auth", *fedIdentity(t, tn, identityID).JSON200.Identity.LastLoginAuthMethod)
+	})
+
+	t.Run("should validate a chain whose intermediate arrives in the RFC 9440 chain header", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		root := newCA(t)
+		intermediate := newIntermediateCA(t, root)
+		identityID := createIdentity(t, tn, api.CreateMachineIdentityJSONRequestBody{})
+		attach, err := tn.Admin.API.AttachTlsCertAuthWithResponse(t.Context(), identityID.String(), api.AttachTlsCertAuthJSONRequestBody{
+			CaCertificate:                root.pem,
+			AllowedCommonNames:           new("allowed-workload"),
+			VerifyClientCertificateChain: new(true),
+		})
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, attach.StatusCode(), attach.Body)
+		leaf := intermediate.issue(t, "allowed-workload")
+
+		// Action
+		res := tlsLogin(t, tn, identityID, withRFC9440ClientCert(leaf.der, intermediate.cert.Raw))
+
+		// Assert
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		requireWorks(t, tn.Client(t, res.JSON200.AccessToken))
+	})
 }
 
 type testCA struct {
@@ -151,9 +202,21 @@ type testCA struct {
 
 type testCert struct {
 	pem string
+	der []byte
 }
 
 func newCA(t *testing.T) *testCA {
+	t.Helper()
+	return newCASignedBy(t, nil)
+}
+
+func newIntermediateCA(t *testing.T, parent *testCA) *testCA {
+	t.Helper()
+	return newCASignedBy(t, parent)
+}
+
+// newCASignedBy creates a self-signed CA when parent is nil.
+func newCASignedBy(t *testing.T, parent *testCA) *testCA {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
@@ -167,7 +230,11 @@ func newCA(t *testing.T) *testCA {
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	issuer, signer := tmpl, key
+	if parent != nil {
+		issuer, signer = parent.cert, parent.key
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, issuer, &key.PublicKey, signer)
 	require.NoError(t, err)
 	cert, err := x509.ParseCertificate(der)
 	require.NoError(t, err)
@@ -189,7 +256,7 @@ func (ca *testCA) issue(t *testing.T, cn string) testCert {
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca.cert, &key.PublicKey, ca.key)
 	require.NoError(t, err)
-	return testCert{pem: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))}
+	return testCert{pem: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), der: der}
 }
 
 func serial(t *testing.T) *big.Int {
@@ -205,6 +272,23 @@ func serial(t *testing.T) *big.Int {
 func withClientCert(certPEM string) api.RequestEditorFn {
 	return func(_ context.Context, req *http.Request) error {
 		req.Header.Set(clientCertHeader, url.PathEscape(certPEM))
+		return nil
+	}
+}
+
+// withRFC9440ClientCert sends a certificate the way Cloudflare forwards it: the leaf as
+// ":<base64 DER>:" and any intermediates as a comma-separated list in a second header.
+func withRFC9440ClientCert(leafDER []byte, intermediatesDER ...[]byte) api.RequestEditorFn {
+	byteSequence := func(der []byte) string { return ":" + base64.StdEncoding.EncodeToString(der) + ":" }
+	return func(_ context.Context, req *http.Request) error {
+		req.Header.Set(clientCertHeader, byteSequence(leafDER))
+		if len(intermediatesDER) > 0 {
+			items := make([]string, len(intermediatesDER))
+			for i, der := range intermediatesDER {
+				items[i] = byteSequence(der)
+			}
+			req.Header.Set(clientCertChainHeader, strings.Join(items, ", "))
+		}
 		return nil
 	}
 }
