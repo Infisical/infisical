@@ -420,12 +420,14 @@ const ImportSecretsContent = ({
     return new TextEncoder().encode(payload).length > MAX_BATCH_REQUEST_BYTES;
   }, [activeSecrets, keyOverrides, nestedImport, projectId, secretPath, selectedEnvs]);
 
-  // A nested upload can run for minutes while it waits out rate limits, so the sheet stays open
-  // until it finishes, and anything still queued is dropped if the sheet unmounts anyway
-  const isNestedUploadRunning = isImporting && Boolean(nestedImport);
+  // A nested or batch-capped upload sends its requests one at a time through the rate-limited
+  // queue and can run for minutes, so the sheet stays open until it finishes, and anything still
+  // queued is dropped if the sheet unmounts anyway
+  const isQueuedUploadRunning =
+    isImporting && (Boolean(nestedImport) || Boolean(maxSecretsPerBatchRequest));
   useEffect(() => {
-    onLockChange?.(isNestedUploadRunning);
-  }, [isNestedUploadRunning, onLockChange]);
+    onLockChange?.(isQueuedUploadRunning);
+  }, [isQueuedUploadRunning, onLockChange]);
   useEffect(() => () => abortControllerRef.current?.abort(), []);
 
   const handleParsedSecrets = useCallback((env: TParsedEnv, jsonSource?: string) => {
@@ -1491,19 +1493,19 @@ const ImportSecretsContent = ({
             variant="outline"
             onClick={handleBack}
             className="mr-auto"
-            isDisabled={isNestedUploadRunning}
+            isDisabled={isQueuedUploadRunning}
           >
             Back
           </Button>
         )}
-        {isNestedUploadRunning && nestedProgress && (
+        {isQueuedUploadRunning && nestedProgress && (
           <p className="self-center text-xs text-muted" aria-live="polite">
             {nestedProgress.waitMs
               ? "Rate limit reached, resuming shortly…"
               : `Sent ${nestedProgress.completed} of ${nestedProgress.queued} requests…`}
           </p>
         )}
-        <Button variant="ghost" onClick={onClose} isDisabled={isNestedUploadRunning}>
+        <Button variant="ghost" onClick={onClose} isDisabled={isQueuedUploadRunning}>
           Cancel
         </Button>
         <Button
@@ -1581,7 +1583,7 @@ export const ImportSecretsSheet = ({
     },
     [invocation]
   );
-  // Covers the close button, Escape and outside clicks while a nested upload is running
+  // Covers the close button, Escape and outside clicks while a queued upload is running
   const closeSheet = (open: boolean) => {
     if (owner.current.invocation !== invocation) return false;
     if (!open)
