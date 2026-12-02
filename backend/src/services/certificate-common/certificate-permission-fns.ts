@@ -192,9 +192,11 @@ const assertCanActOrRequestApproval = async <T extends TAssertCanEditCertificate
 };
 
 // certificateActionAccess answered without throwing, for an actor checked outside their own
-// request (the requester of an approved action). Leaving the org or the Application is refused as a
-// PermissionDeniedError, which means they can't ask; any other error is the caller's to handle. The Application roles
-// are read from the primary: the approval can follow the actor's removal or demotion within a replica's lag.
+// request (the requester of an approved action). An actor with no role in the Application and no project Admin role
+// is refused as a PermissionDeniedError, which means they can't ask; any other error is the caller's to handle. The
+// caller checks organization access first: here it is read only for an actor outside the project. The Application
+// roles are read from the primary, since the approval can follow the actor's removal from the Application or a
+// change of their role in it within a replica's lag. The project Admin role is read as usual.
 export const canActOrRequestCertificateAction = async ({
   actor,
   projectId,
