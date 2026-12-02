@@ -70,7 +70,10 @@ import { verifySubjectToken } from "./oauth-token-exchange-fns";
 
 type TOauthClientServiceFactoryDep = {
   oauthClientDAL: TOauthClientDALFactory;
-  oauthAuthorizationDAL: Pick<TOauthAuthorizationDALFactory, "insertIfMissing" | "findByOrg" | "findOneInOrg">;
+  oauthAuthorizationDAL: Pick<
+    TOauthAuthorizationDALFactory,
+    "transaction" | "create" | "insertIfMissing" | "findByOrg" | "findOneInOrg"
+  >;
   actorContextService: TActorContextService;
   ssoSessionService: TSsoSessionService;
   orgPermissionService: TOrgPermissionService;
@@ -736,20 +739,34 @@ export const oauthClientServiceFactory = ({
       });
     }
 
-    // Each consent to a public client or to the MCP server gets its own session. Sessions are otherwise shared per user, IP
-    // and client, so a second connection (another org, another config) would rotate the first one's refresh token, and
-    // its next refresh would look like token reuse and end both. It also gives each MCP connection its own row on the
-    // organization's connections list, with its own access level, and the shared lookup skips MCP sessions so a REST
-    // consent can't land on one.
+    // Each MCP consent gets its own session. Sessions are otherwise shared per user, IP and client, so a second connection
+    // (another org, another config) would rotate the first one's refresh token, and its next refresh would look like
+    // token reuse and end both. It also gives each MCP connection its own row on the organization's connections list,
+    // with its own access level. The row is written in the session's transaction because the shared lookup skips MCP
+    // sessions by that row, so a REST consent made before this code is exchanged can't land on the session either.
     const sessionDetails = {
       userId: dto.userId,
       ip: dto.ip,
       userAgent: getOauthClientSessionUserAgent(client.clientId)
     };
-    const tokenSession =
-      client.orgId && !resource
-        ? await tokenService.getUserTokenSession(sessionDetails, undefined, { skipMcpSessions: true })
-        : await tokenService.createUserTokenSession(sessionDetails);
+    const tokenSession = resource
+      ? await oauthAuthorizationDAL.transaction(async (tx) => {
+          const session = await tokenService.createUserTokenSession(sessionDetails, tx);
+          if (session) {
+            await oauthAuthorizationDAL.create(
+              {
+                sessionId: session.id,
+                orgId,
+                clientName: client.name,
+                scopes: grantedScopes,
+                resource: OauthAuthorizationResource.Mcp
+              },
+              tx
+            );
+          }
+          return session;
+        })
+      : await tokenService.getUserTokenSession(sessionDetails, undefined, { skipMcpSessions: true });
     if (!tokenSession) throw new BadRequestError({ message: "Failed to create user token session" });
 
     const code = crypto.randomBytes(32).toString("hex");
@@ -769,8 +786,7 @@ export const oauthClientServiceFactory = ({
         codeChallenge: dto.codeChallenge,
         codeChallengeMethod: dto.codeChallengeMethod,
         scopes: grantedScopes,
-        resource,
-        clientName: client.name
+        resource
       })
     );
 
@@ -1014,25 +1030,23 @@ export const oauthClientServiceFactory = ({
     };
   };
 
-  // A public client's name only reaches here through the consent, so a connection made before names were recorded is
-  // named after its client's host.
+  // Consent records new connections, so this only fills in one consented before oauth_authorizations existed. A public
+  // client's name is only known at consent, so such a connection is named after its client's host.
   const $recordMcpConnection = async ({
     sessionId,
     orgId,
     scopes,
-    client,
-    clientName
+    client
   }: {
     sessionId: string;
     orgId: string;
     scopes: string[];
     client: { clientId: string; name?: string };
-    clientName?: string;
   }) => {
     const isRecorded = await oauthAuthorizationDAL.insertIfMissing({
       sessionId,
       orgId,
-      clientName: clientName ?? client.name ?? new URL(client.clientId).hostname,
+      clientName: client.name ?? new URL(client.clientId).hostname,
       scopes,
       resource: OauthAuthorizationResource.Mcp
     });
@@ -1141,16 +1155,6 @@ export const oauthClientServiceFactory = ({
             refreshTokenExpiresIn
           )
         : undefined;
-
-      if (codePayload.resource) {
-        await $recordMcpConnection({
-          sessionId: tokenSession.id,
-          orgId: codePayload.orgId,
-          scopes: grantedScopes,
-          client,
-          clientName: codePayload.clientName
-        });
-      }
 
       return {
         access_token: accessToken,

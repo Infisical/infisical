@@ -1,7 +1,7 @@
 import { OrgPermissionActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
+import { ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 
 import { computePkceChallenge } from "./oauth-client-fns";
 import { oauthClientServiceFactory } from "./oauth-client-service";
@@ -51,6 +51,8 @@ const createService = ({ mcpEnabled }: { mcpEnabled: boolean }) => {
   };
   const permission = { assert: vi.fn() };
   const oauthAuthorizationDAL = {
+    transaction: vi.fn((callback: (tx: unknown) => unknown) => callback("tx")),
+    create: vi.fn(),
     insertIfMissing: vi.fn().mockResolvedValue(true),
     findByOrg: vi.fn(),
     findOneInOrg: vi.fn()
@@ -175,26 +177,30 @@ describe("Recording MCP connections", () => {
     delete process.env.FIPS_ENABLED;
   });
 
-  test("consent passes the client's name on to the code exchange", async () => {
-    const { service, keyStore } = createService({ mcpEnabled: true });
+  test("every MCP consent gets its own session, recorded as a connection in the same transaction", async () => {
+    const { service, tokenService, oauthAuthorizationDAL } = createService({ mcpEnabled: true });
 
     await service.authorizeConsent(consent(MCP_RESOURCE));
 
-    const [[, , payload]] = keyStore.setItemWithExpiry.mock.calls as [[string, number, string]];
-    expect(JSON.parse(payload)).toMatchObject({ clientName: "Acme Agent" });
-  });
-
-  test("every MCP consent to an organization's own application gets its own session", async () => {
-    const { service, tokenService } = createService({ mcpEnabled: true });
-
-    await service.authorizeConsent(consent(MCP_RESOURCE));
-
-    expect(tokenService.createUserTokenSession).toHaveBeenCalled();
+    expect(tokenService.createUserTokenSession).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "user-id", userAgent: "Infisical OAuth - registered-client" }),
+      "tx"
+    );
+    expect(oauthAuthorizationDAL.create).toHaveBeenCalledWith(
+      {
+        sessionId: "session-id",
+        orgId: "org-id",
+        clientName: "Acme Agent",
+        scopes: ["secrets:describe"],
+        resource: OauthAuthorizationResource.Mcp
+      },
+      "tx"
+    );
     expect(tokenService.getUserTokenSession).not.toHaveBeenCalled();
   });
 
   test("a REST consent to an organization's own application reuses the user's session for it, but never an MCP one", async () => {
-    const { service, tokenService } = createService({ mcpEnabled: true });
+    const { service, tokenService, oauthAuthorizationDAL } = createService({ mcpEnabled: true });
 
     await service.authorizeConsent(consent());
 
@@ -204,12 +210,10 @@ describe("Recording MCP connections", () => {
       { skipMcpSessions: true }
     );
     expect(tokenService.createUserTokenSession).not.toHaveBeenCalled();
+    expect(oauthAuthorizationDAL.create).not.toHaveBeenCalled();
   });
 
-  const exchangeMcpCode = (
-    setup: ReturnType<typeof createService>,
-    { resource }: { resource?: string } = { resource: MCP_RESOURCE }
-  ) => {
+  const exchangeMcpCode = (setup: ReturnType<typeof createService>) => {
     const codeVerifier = "a".repeat(43);
     setup.keyStore.getItem.mockResolvedValue(
       JSON.stringify({
@@ -222,8 +226,7 @@ describe("Recording MCP connections", () => {
         codeChallenge: computePkceChallenge(codeVerifier),
         codeChallengeMethod: "S256",
         scopes: ["secrets:read"],
-        resource,
-        clientName: "Claude Code"
+        resource: MCP_RESOURCE
       })
     );
     setup.tokenService.getUserTokenSessionById.mockResolvedValue({
@@ -241,33 +244,13 @@ describe("Recording MCP connections", () => {
     });
   };
 
-  test("exchanging a code records the connection under the organization it was granted", async () => {
+  test("exchanging an MCP code records nothing, since its consent already did", async () => {
     const setup = createService({ mcpEnabled: true });
 
     await exchangeMcpCode(setup);
 
-    expect(setup.oauthAuthorizationDAL.insertIfMissing).toHaveBeenCalledWith({
-      sessionId: "session-id",
-      orgId: "org-id",
-      clientName: "Claude Code",
-      scopes: ["secrets:read"],
-      resource: OauthAuthorizationResource.Mcp
-    });
-  });
-
-  test("a code for the REST API records nothing, since only MCP connections are recorded", async () => {
-    const setup = createService({ mcpEnabled: true });
-
-    await exchangeMcpCode(setup, { resource: undefined });
-
+    expect(setup.oauthAuthorizationDAL.create).not.toHaveBeenCalled();
     expect(setup.oauthAuthorizationDAL.insertIfMissing).not.toHaveBeenCalled();
-  });
-
-  test("a code exchanged after its session was revoked is refused rather than failing with a server error", async () => {
-    const setup = createService({ mcpEnabled: true });
-    setup.oauthAuthorizationDAL.insertIfMissing.mockResolvedValue(false);
-
-    await expect(exchangeMcpCode(setup)).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
   const refresh = (service: ReturnType<typeof createService>["service"]) =>

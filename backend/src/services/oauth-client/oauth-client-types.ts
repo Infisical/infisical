@@ -135,9 +135,7 @@ export const OauthAuthorizationCodePayloadSchema = z.object({
   // Granted, validated delegation scopes (recognized OauthScope values only). Resolved at consent
   // time so the token exchange does not have to re-parse the original space-delimited request.
   scopes: z.array(z.string()).optional(),
-  resource: z.string().optional(),
-  // Optional because codes issued before it was added may still be waiting to be exchanged.
-  clientName: z.string().optional()
+  resource: z.string().optional()
 });
 
 export type TOauthRefreshJwtTokenPayload = AuthModeRefreshJwtTokenPayload & {

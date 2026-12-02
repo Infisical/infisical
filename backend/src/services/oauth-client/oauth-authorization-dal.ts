@@ -6,6 +6,7 @@ import { DatabaseErrorCode } from "@app/lib/error-codes/database";
 import { DatabaseError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
+import { ormify } from "@app/lib/knex";
 
 import { getOauthClientSessionUserAgent } from "./oauth-client-fns";
 
@@ -27,6 +28,8 @@ export type TOauthAuthorizationRow = {
 };
 
 export const oauthAuthorizationDALFactory = (db: TDbClient) => {
+  const oauthAuthorizationOrm = ormify(db, TableName.OauthAuthorization);
+
   const $selectRow = (knex: Knex, query: Knex.QueryBuilder) =>
     query
       .join(TableName.AuthTokenSession, `${TableName.AuthTokenSession}.id`, `${TableName.OauthAuthorization}.sessionId`)
@@ -142,5 +145,5 @@ export const oauthAuthorizationDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { insertIfMissing, findByOrg, findOneInOrg };
+  return { ...oauthAuthorizationOrm, insertIfMissing, findByOrg, findOneInOrg };
 };
