@@ -10,7 +10,6 @@ import {
   keyPrefixSchema,
   s3BucketNameSchema
 } from "@app/services/object-storage/object-storage-path-fns";
-import { createSmtpOAuthProvisionCallback } from "@app/services/smtp/smtp-oauth";
 
 import { removeTrailingSlash } from "../fn";
 import { CustomLogger, logger as rootLogger } from "../logger/logger";
@@ -211,7 +210,7 @@ export const checkObjectStorageEnv = (data: z.infer<typeof objectStorageEnvSchem
   requireWith("OBJECT_STORAGE_S3_SECRET_ACCESS_KEY", "OBJECT_STORAGE_S3_ACCESS_KEY_ID");
 };
 
-// Optional group: setting any of these switches SMTP from password auth to OAuth 2.0 (SASL XOAUTH2).
+// setting any of these switches SMTP from password auth to OAuth 2.0 (XOAUTH2)
 export const smtpOAuthEnvSchema = z.object({
   SMTP_OAUTH_TOKEN_URL: zpStr(
     z
@@ -236,7 +235,7 @@ export const smtpOAuthEnvSchema = z.object({
 
 const SMTP_OAUTH_ENV_KEYS = Object.keys(smtpOAuthEnvSchema.shape) as (keyof z.infer<typeof smtpOAuthEnvSchema>)[];
 
-// A half-set group stops the backend at startup, so a typo shows at deploy time rather than as emails that never send.
+// fail at boot on a half-set group, otherwise a typo only shows up as emails that never send
 export const checkSmtpOAuthEnv = (
   data: z.infer<typeof smtpOAuthEnvSchema> & { SMTP_USERNAME?: string; SMTP_PASSWORD?: string },
   ctx: z.RefinementCtx
@@ -930,22 +929,24 @@ export const getDatabaseCredentials = (logger?: CustomLogger) => {
   };
 };
 
+export const formatSmtpOAuthConfig = () => {
+  if (!envCfg.SMTP_OAUTH_TOKEN_URL || !envCfg.SMTP_OAUTH_CLIENT_ID) return undefined;
+
+  return {
+    tokenUrl: envCfg.SMTP_OAUTH_TOKEN_URL,
+    clientId: envCfg.SMTP_OAUTH_CLIENT_ID,
+    clientSecret: envCfg.SMTP_OAUTH_CLIENT_SECRET,
+    scope: envCfg.SMTP_OAUTH_SCOPE,
+    refreshToken: envCfg.SMTP_OAUTH_REFRESH_TOKEN
+  };
+};
+
 const formatSmtpAuth = () => {
   if (!envCfg.SMTP_USERNAME) return undefined;
 
-  if (envCfg.SMTP_OAUTH_TOKEN_URL && envCfg.SMTP_OAUTH_CLIENT_ID) {
-    return {
-      type: "OAuth2",
-      user: envCfg.SMTP_USERNAME,
-      provisionCallback: createSmtpOAuthProvisionCallback({
-        tokenUrl: envCfg.SMTP_OAUTH_TOKEN_URL,
-        clientId: envCfg.SMTP_OAUTH_CLIENT_ID,
-        clientSecret: envCfg.SMTP_OAUTH_CLIENT_SECRET,
-        scope: envCfg.SMTP_OAUTH_SCOPE,
-        refreshToken: envCfg.SMTP_OAUTH_REFRESH_TOKEN
-      })
-    };
-  }
+  // no credential here: route wiring attaches the token source (useOAuthAccessTokens), so a transport built
+  // from this config alone can't sign in
+  if (formatSmtpOAuthConfig()) return { type: "OAuth2" as const, user: envCfg.SMTP_USERNAME };
 
   return envCfg.SMTP_PASSWORD ? { user: envCfg.SMTP_USERNAME, pass: envCfg.SMTP_PASSWORD } : undefined;
 };

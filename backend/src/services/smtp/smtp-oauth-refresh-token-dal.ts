@@ -1,0 +1,40 @@
+import { TDbClient } from "@app/db";
+import { TableName } from "@app/db/schemas";
+import { DatabaseError } from "@app/lib/errors";
+
+export type TSmtpOAuthRefreshTokenDALFactory = ReturnType<typeof smtpOAuthRefreshTokenDALFactory>;
+
+export const smtpOAuthRefreshTokenDALFactory = (db: TDbClient) => {
+  // primary on purpose: a lagging replica could return a refresh token that was already rotated
+  const findByFingerprint = async (seedFingerprint: string) => {
+    try {
+      return await db(TableName.SmtpOAuthRefreshToken).where({ seedFingerprint }).first();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find SMTP OAuth refresh token" });
+    }
+  };
+
+  const save = async (seedFingerprint: string, encryptedRefreshToken: Buffer) => {
+    try {
+      await db(TableName.SmtpOAuthRefreshToken)
+        .insert({ seedFingerprint, encryptedRefreshToken })
+        .onConflict("seedFingerprint")
+        .merge(["encryptedRefreshToken"]);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Save SMTP OAuth refresh token" });
+    }
+  };
+
+  const deleteOthersUpdatedBefore = async (seedFingerprint: string, updatedBefore: Date) => {
+    try {
+      await db(TableName.SmtpOAuthRefreshToken)
+        .whereNot({ seedFingerprint })
+        .where("updatedAt", "<", updatedBefore)
+        .delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete replaced SMTP OAuth refresh tokens" });
+    }
+  };
+
+  return { findByFingerprint, save, deleteOthersUpdatedBefore };
+};

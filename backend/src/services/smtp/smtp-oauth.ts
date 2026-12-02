@@ -1,4 +1,5 @@
 import { isAxiosError } from "axios";
+import type { XOAuth2ProvisionCallback } from "nodemailer/lib/xoauth2";
 import { z } from "zod";
 
 import { request } from "@app/lib/config/request";
@@ -11,13 +12,18 @@ export type TSmtpOAuthConfig = {
   refreshToken?: string;
 };
 
-type TProvisionCallback = (
-  user: string,
-  renew: boolean,
-  callback: (err: Error | null, accessToken?: string, expires?: number) => void
-) => void;
-
 type TSmtpOAuthToken = { accessToken: string; expiresAt: number };
+
+export type TSmtpOAuthRefreshTokenSeed = { tokenUrl: string; clientId: string; refreshToken: string };
+
+export type TSmtpOAuthRefreshTokenStore = {
+  // runs `exchangeFn` with the newest refresh token for `seed` and keeps the one it returns, one exchange at a time
+  // across all pods
+  exchange: <T>(
+    seed: TSmtpOAuthRefreshTokenSeed,
+    exchangeFn: (refreshToken: string) => Promise<{ value: T; nextRefreshToken?: string }>
+  ) => Promise<T>;
+};
 
 const TOKEN_REQUEST_TIMEOUT_MS = 15_000;
 const TOKEN_EXPIRY_SKEW_MS = 60_000;
@@ -37,8 +43,7 @@ const tokenEndpointHost = (tokenUrl: string) => {
   }
 };
 
-// The request body holds the client secret and refresh token, so the axios error (which carries its config) must
-// never be rethrown or logged as is.
+// the axios error carries the request body (client secret, refresh token), so never rethrow or log it as is
 const toTokenError = (err: unknown, tokenUrl: string) => {
   const prefix = `SMTP OAuth token request to ${tokenEndpointHost(tokenUrl)} failed`;
   if (err instanceof z.ZodError) {
@@ -56,16 +61,10 @@ const toTokenError = (err: unknown, tokenUrl: string) => {
   return new Error(`${prefix}${status}: ${detail || err.message}`);
 };
 
-/**
- * Fetches SMTP access tokens from any OAuth 2.0 token endpoint. With a refresh token it uses the refresh token grant
- * (Google Workspace, delegated Microsoft 365); without one it uses the client credentials grant (Microsoft 365
- * app-only access).
- */
-export const createSmtpOAuthTokenFetcher = (cfg: TSmtpOAuthConfig) => {
-  // Providers that rotate refresh tokens return the next one with each access token.
-  let { refreshToken } = cfg;
-
-  return async (): Promise<TSmtpOAuthToken> => {
+// refresh token grant covers Google Workspace and delegated Microsoft 365, client credentials covers Microsoft 365
+// app-only access
+export const createSmtpOAuthTokenFetcher = (cfg: TSmtpOAuthConfig, refreshTokens: TSmtpOAuthRefreshTokenStore) => {
+  const requestToken = async (refreshToken?: string) => {
     const params = new URLSearchParams({ client_id: cfg.clientId });
     if (cfg.clientSecret) params.set("client_secret", cfg.clientSecret);
     if (cfg.scope) params.set("scope", cfg.scope);
@@ -82,23 +81,31 @@ export const createSmtpOAuthTokenFetcher = (cfg: TSmtpOAuthConfig) => {
         timeout: TOKEN_REQUEST_TIMEOUT_MS
       });
       const token = TokenResponseSchema.parse(data);
-      if (token.refresh_token) refreshToken = token.refresh_token;
-
-      return {
+      const value: TSmtpOAuthToken = {
         accessToken: token.access_token,
-        // 0 tells nodemailer the lifetime is unknown: it keeps the token until the server rejects it.
+        // 0 = unknown lifetime, nodemailer keeps the token until the server rejects it
         expiresAt: token.expires_in ? Date.now() + Math.max(token.expires_in * 1000 - TOKEN_EXPIRY_SKEW_MS, 0) : 0
       };
+      return { value, nextRefreshToken: token.refresh_token };
     } catch (err) {
       throw toTokenError(err, cfg.tokenUrl);
     }
   };
+
+  return async (): Promise<TSmtpOAuthToken> => {
+    const { tokenUrl, clientId, refreshToken } = cfg;
+    if (!refreshToken) return (await requestToken()).value;
+    return refreshTokens.exchange({ tokenUrl, clientId, refreshToken }, requestToken);
+  };
 };
 
-// nodemailer only keeps a token for the sends of one transport (verify() starts from scratch every time), so the token
-// is cached here and fetched again once it expires or the server rejects it (`renew`).
-export const createSmtpOAuthProvisionCallback = (cfg: TSmtpOAuthConfig): TProvisionCallback => {
-  const fetchToken = createSmtpOAuthTokenFetcher(cfg);
+// nodemailer drops its own token cache on every verify(), so cache it here and refetch on expiry or when the server
+// rejects it (`renew`)
+export const createSmtpOAuthProvisionCallback = (
+  cfg: TSmtpOAuthConfig,
+  refreshTokens: TSmtpOAuthRefreshTokenStore
+): XOAuth2ProvisionCallback => {
+  const fetchToken = createSmtpOAuthTokenFetcher(cfg, refreshTokens);
   let cached: TSmtpOAuthToken | undefined;
   let inFlight: Promise<TSmtpOAuthToken> | undefined;
 

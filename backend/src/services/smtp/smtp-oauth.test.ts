@@ -4,7 +4,11 @@ import { AxiosError, AxiosResponse } from "axios";
 import { createTransport } from "nodemailer";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { createSmtpOAuthProvisionCallback, createSmtpOAuthTokenFetcher } from "./smtp-oauth";
+import {
+  createSmtpOAuthProvisionCallback,
+  createSmtpOAuthTokenFetcher,
+  TSmtpOAuthRefreshTokenStore
+} from "./smtp-oauth";
 
 const { mockedPost } = vi.hoisted(() => ({
   mockedPost: vi.fn<(url: string, body: string, config: object) => Promise<unknown>>()
@@ -25,6 +29,20 @@ const upstreamError = (status: number, data: unknown) =>
     { status, data, statusText: "", headers: {}, config: {} } as AxiosResponse
   );
 
+const inMemoryRefreshTokens = (): TSmtpOAuthRefreshTokenStore => {
+  let newest: string | undefined;
+  return {
+    exchange: async (seed, exchangeFn) => {
+      const { value, nextRefreshToken } = await exchangeFn(newest ?? seed.refreshToken);
+      newest = nextRefreshToken ?? newest;
+      return value;
+    }
+  };
+};
+
+const tokenFetcher = (cfg: Parameters<typeof createSmtpOAuthTokenFetcher>[0]) =>
+  createSmtpOAuthTokenFetcher(cfg, inMemoryRefreshTokens());
+
 beforeEach(() => {
   mockedPost.mockReset();
 });
@@ -34,7 +52,7 @@ describe("createSmtpOAuthTokenFetcher", () => {
     mockedPost.mockResolvedValue({ data: { access_token: "at-1", expires_in: 3600 } });
     const before = Date.now();
 
-    const token = await createSmtpOAuthTokenFetcher({
+    const token = await tokenFetcher({
       tokenUrl: TOKEN_URL,
       clientId: "client-1",
       clientSecret: "s3cret",
@@ -57,7 +75,7 @@ describe("createSmtpOAuthTokenFetcher", () => {
     mockedPost
       .mockResolvedValueOnce({ data: { access_token: "at-1", refresh_token: "rt-2" } })
       .mockResolvedValueOnce({ data: { access_token: "at-2" } });
-    const fetchToken = createSmtpOAuthTokenFetcher({ tokenUrl: TOKEN_URL, clientId: "client-1", refreshToken: "rt-1" });
+    const fetchToken = tokenFetcher({ tokenUrl: TOKEN_URL, clientId: "client-1", refreshToken: "rt-1" });
 
     const first = await fetchToken();
     await fetchToken();
@@ -72,7 +90,7 @@ describe("createSmtpOAuthTokenFetcher", () => {
       upstreamError(401, { error: "invalid_client", error_description: "AADSTS7000215: Invalid client secret." })
     );
 
-    const err = await createSmtpOAuthTokenFetcher({
+    const err = await tokenFetcher({
       tokenUrl: TOKEN_URL,
       clientId: "client-1",
       clientSecret: "s3cret"
@@ -89,9 +107,7 @@ describe("createSmtpOAuthTokenFetcher", () => {
   test("rejects a response with no access token", async () => {
     mockedPost.mockResolvedValue({ data: { token_type: "Bearer" } });
 
-    await expect(
-      createSmtpOAuthTokenFetcher({ tokenUrl: TOKEN_URL, clientId: "client-1", clientSecret: "s3cret" })()
-    ).rejects.toThrow(
+    await expect(tokenFetcher({ tokenUrl: TOKEN_URL, clientId: "client-1", clientSecret: "s3cret" })()).rejects.toThrow(
       "SMTP OAuth token request to login.example.com failed: the response did not contain an access token."
     );
   });
@@ -148,21 +164,22 @@ describe("nodemailer XOAUTH2 login", () => {
     });
   });
 
-  const transport = () =>
-    createTransport({
+  const transport = () => {
+    const smtp = createTransport({
       host: "127.0.0.1",
       port,
       ignoreTLS: true,
-      auth: {
-        type: "OAuth2",
-        user: "mailer@example.com",
-        provisionCallback: createSmtpOAuthProvisionCallback({
-          tokenUrl: TOKEN_URL,
-          clientId: "client-1",
-          clientSecret: "s3cret"
-        })
-      }
+      auth: { type: "OAuth2", user: "mailer@example.com" }
     });
+    smtp.set(
+      "oauth2_provision_cb",
+      createSmtpOAuthProvisionCallback(
+        { tokenUrl: TOKEN_URL, clientId: "client-1", clientSecret: "s3cret" },
+        inMemoryRefreshTokens()
+      )
+    );
+    return smtp;
+  };
 
   test("signs in with the fetched token and reuses it until it expires", async () => {
     acceptedToken = "at-1";

@@ -945,6 +945,15 @@ logger.error({ sessionId, err }, "Failed to get connection details");
 
 Note that `logger.ts` also has a `redactedKeys` list applied to structured-object fields up to depth three. It only matches by key name, so it does **not** help with a secret embedded in a `url` field.
 
+### Sending email
+
+Send email only through the `smtpService` built in `main.ts`, and never create a second nodemailer transport from
+`formatSmtpConfig()`. With `SMTP_OAUTH_*` set, that config carries no credential: route wiring attaches the access
+token source (`smtpService.useOAuthAccessTokens`), and it is the only code allowed to call the token endpoint. A
+provider that rotates refresh tokens can revoke the old one on use, so every exchange goes through
+`smtpOAuthRefreshTokenStoreFactory` (`services/smtp/`), which holds a Redis lock across pods and saves the new token
+in `smtp_oauth_refresh_tokens`. A second caller would spend the stored token and lose its replacement.
+
 ### Outbound requests to user-configured URLs
 
 **Fetch a URL a user configured through `safeRequest` (`src/lib/validator/safe-request.ts`), never `blockLocalAndPrivateIpAddresses` followed by `request` or another client.** The check and the connection each resolve DNS, so a name that answers a public address to the check and an internal one to the connection gets through. `safeRequest` connects to the IPs it validated. For a client that does not go through axios, pick by what it accepts:

@@ -761,6 +761,9 @@ import {
   TSlackIntegrations,
   TSlackIntegrationsInsert,
   TSlackIntegrationsUpdate,
+  TSmtpOauthRefreshTokens,
+  TSmtpOauthRefreshTokensInsert,
+  TSmtpOauthRefreshTokensUpdate,
   TSuperAdmin,
   TSuperAdminInsert,
   TSuperAdminUpdate,
@@ -1210,6 +1213,11 @@ declare module "knex/types/tables" {
       TSignupOnboardingResponses,
       TSignupOnboardingResponsesInsert,
       TSignupOnboardingResponsesUpdate
+    >;
+    [TableName.SmtpOAuthRefreshToken]: KnexOriginal.CompositeTableType<
+      TSmtpOauthRefreshTokens,
+      TSmtpOauthRefreshTokensInsert,
+      TSmtpOauthRefreshTokensUpdate
     >;
     [TableName.SuperAdmin]: KnexOriginal.CompositeTableType<TSuperAdmin, TSuperAdminInsert, TSuperAdminUpdate>;
     [TableName.Project]: KnexOriginal.CompositeTableType<TProjects, TProjectsInsert, TProjectsUpdate>;

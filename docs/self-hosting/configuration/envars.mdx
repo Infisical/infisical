@@ -671,6 +671,8 @@ Without email configuration, Infisical's core functions like sign-up/login and s
 
 <ParamField query="SMTP_OAUTH_REFRESH_TOKEN" type="string" default="none" optional>
   A refresh token for the `SMTP_USERNAME` mailbox. If you set this variable, Infisical requests access tokens with the refresh token grant. Otherwise, Infisical uses the client credentials grant.
+
+  If your identity provider issues a new refresh token together with an access token, Infisical encrypts the new refresh token, stores it in the database, and uses it from then on, including after a restart. To make Infisical use a different refresh token, set this variable to the new value.
 </ParamField>
 </Accordion>
 

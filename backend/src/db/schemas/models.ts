@@ -76,6 +76,7 @@ export enum TableName {
   UserAction = "user_actions",
   UserSecretActivation = "user_secret_activation",
   SignupOnboardingResponse = "signup_onboarding_responses",
+  SmtpOAuthRefreshToken = "smtp_oauth_refresh_tokens",
   SuperAdmin = "super_admin",
   // dropped with the SSH product; member kept for historical migrations
   ProjectSshConfig = "project_ssh_configs",
