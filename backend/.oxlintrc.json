@@ -602,13 +602,13 @@
                 "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
-                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
                   "@app/domains/platform/user-federation/**"
                 ],
-                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
@@ -687,13 +687,13 @@
                 "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
-                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
                   "@app/domains/platform/user-federation/**"
                 ],
-                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
@@ -793,13 +793,13 @@
                 "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
-                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
                   "@app/domains/platform/user-federation/**"
                 ],
-                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
@@ -897,13 +897,13 @@
                 "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
-                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
                   "@app/domains/platform/user-federation/**"
                 ],
-                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
@@ -1002,13 +1002,13 @@
                 "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
-                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
                   "@app/domains/platform/user-federation/**"
                 ],
-                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
@@ -1101,13 +1101,13 @@
                 "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
-                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
                   "@app/domains/platform/user-federation/**"
                 ],
-                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
@@ -1203,13 +1203,13 @@
                 "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
-                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
                   "@app/domains/platform/user-federation/**"
                 ],
-                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
@@ -1343,13 +1343,13 @@
                 "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
-                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
                   "@app/domains/platform/user-federation/**"
                 ],
-                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
@@ -1527,13 +1527,13 @@
                 "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
-                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
                   "@app/domains/platform/user-federation/**"
                 ],
-                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
@@ -1638,13 +1638,13 @@
                 "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
-                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
                   "@app/domains/platform/user-federation/**"
                 ],
-                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
@@ -1747,13 +1747,13 @@
                 "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
-                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
                   "@app/domains/platform/user-federation/**"
                 ],
-                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
@@ -1857,13 +1857,13 @@
                 "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
-                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
                   "@app/domains/platform/user-federation/**"
                 ],
-                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
@@ -1942,13 +1942,13 @@
                 "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
-                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [
                   "@app/domains/platform/user-federation/**"
                 ],
-                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               },
               {
                 "group": [

@@ -424,15 +424,15 @@ in-memory stores and lets EE plug in without `ce/` importing it.
   than through a register call: Project Management (`platform/project-management`) is that layer for projects. No
   domain imports it, and lint enforces that.
 - User Federation (`platform/user-federation`) and OAuth Server (`platform/oauth-server`) sit above User Accounts the
-  same way, and lint bans importing them from any domain. Accounts reads what it needs from Federation through a type
-  it declares and a register call (`TSsoDirectory`); OAuth Server takes Federation's subject-token check as a type
-  (`TSubjectTokenVerifier`) that `domains.ts` passes in.
+  same way, and lint bans importing them from any domain. A domain that needs something from either declares it as a
+  type and takes it through a register call or from `domains.ts`, never an import.
 - `ce/module.ts` and what it imports touch `@app/queue`, `@app/keystore/keystore` and `@app/lib/cron/*` only with
   `import type`; `domains.ts` passes the runtime pieces in. Those three are in an import cycle with
   `@app/lib/crypto` and break any test that loads them first. Take them as `TDomainQueue`, `TDomainCron` and
   `TDomainKeyStore` from `lib/`, never a fresh `Pick<>` of the legacy factory.
 - Mail goes through `TDomainMailer` (`lib/mail/`), with `SmtpTemplates` from the same folder. The SMTP service renders
-  React templates, so a domain never imports `@app/services/smtp/smtp-service` at runtime.
+  React templates, so a domain never imports `@app/services/smtp/smtp-service` at runtime. Add a template's enum value
+  in `services/smtp/smtp-templates.ts`, which `lib/mail/` re-exports.
 - No HTTP error classes from `@app/lib/errors` in a domain; see Errors.
 - A domain never takes a legacy service or DAL (`src/services/**`, `src/ee/services/**`), and legacy code never
   feeds one in. If a module needs one, migrate that dependency first. That includes authorization: a module checks permissions through
