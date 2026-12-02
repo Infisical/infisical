@@ -98,7 +98,9 @@ export class ProjectTemplateService implements TProjectTemplateService {
     return this.readForProject(actor, template);
   }
 
+  // Applying a template to a new project uses it, so unlike reads and deletes it still needs the plan.
   async getTemplateByName({ actor, name }: { actor: TActorContext; name: string }) {
+    await this.assertPlan(actor, planRefusal("access"));
     const template = await this.projectTemplateStore.findByName({ orgId: actor.org.id, name });
     if (!template) throw new EntityNotFoundError({ message: `Could not find project template with Name "${name}"` });
     return this.readForProject(actor, template);

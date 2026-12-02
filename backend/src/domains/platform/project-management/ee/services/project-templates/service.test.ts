@@ -594,13 +594,26 @@ describe("ProjectTemplateService reads and delete", () => {
     // Action
     const listed = await service.listTemplates({ actor, type: ProjectType.SecretManager });
     const byId = await service.getTemplateById({ actor, templateId: created.id });
-    const byName = await service.getTemplateByName({ actor, name: "kept" });
     const deleted = await service.deleteTemplate({ actor, templateId: created.id });
 
     // Assert
     expect(listed.some((item) => item.id === created.id)).toBe(true);
     expect(byId.id).toBe(created.id);
-    expect(byName.id).toBe(created.id);
     expect(deleted.id).toBe(created.id);
+  });
+
+  test("should refuse applying a template to a new project when the plan no longer includes project templates", async () => {
+    // Setup
+    const { service, actor, template, licenseService, org } = await arrange();
+    await service.createTemplate({ actor, template: template({ name: "kept" }) });
+    licenseService.setPlan(org.id, { projectTemplates: false });
+
+    // Action
+    const result = service.getTemplateByName({ actor, name: "kept" });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      "Failed to access project template due to plan restriction. Upgrade plan to access project templates."
+    );
   });
 });
