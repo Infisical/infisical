@@ -9,6 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
 import {
@@ -30,6 +31,7 @@ import { Field, FieldContent, FieldDescription, FieldTitle } from "@infisical/ci
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@infisical/cipher/ui/hover-card";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { DataList } from "@infisical/cipher/ui/list";
 import { RadioGroup, RadioGroupCard } from "@infisical/cipher/ui/radio-group";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { ArrowLeftRightIcon } from "lucide-react";
@@ -53,6 +55,7 @@ import { LdapConfigDialog } from "./ldap-dialog";
 import { LdapGroupMapsDialog } from "./ldap-group-maps-dialog";
 import { OidcConfigDialog } from "./oidc-dialog";
 import { SamlConfigDialog } from "./saml-dialog";
+import { ssoAuthProviders } from "./saml-providers";
 
 export type SsoProvider = "saml" | "oidc" | "ldap";
 
@@ -156,6 +159,21 @@ const ProviderMenu = ({
   </DropdownMenu>
 );
 
+const hostOf = (url?: string | null) => {
+  if (!url) return undefined;
+  try {
+    return new URL(url).hostname || url;
+  } catch {
+    return url;
+  }
+};
+
+const configuredBadge = (
+  <Badge tone="ok" dot>
+    Configured
+  </Badge>
+);
+
 const googleEnforcedReason = (provider: string) =>
   `You cannot enable ${provider} SSO while Google OAuth is enforced. Disable Google OAuth enforcement to enable ${provider} SSO.`;
 
@@ -237,11 +255,15 @@ export const SamlSection = ({ onSwitchProvider }: SectionProps) => {
     }
   };
 
+  const isConfigured = Boolean(data && (data.entryPoint || data.issuer || data.cert));
+  const samlProvider = ssoAuthProviders.find(({ value }) => value === data?.authProvider);
+
   return (
     <>
       <Card
         variant="framed"
         title="SAML"
+        badges={isConfigured && configuredBadge}
         action={
           !isPending && (
             <ProviderMenu
@@ -254,6 +276,23 @@ export const SamlSection = ({ onSwitchProvider }: SectionProps) => {
         }
       >
         <Stack gap={16}>
+          {isConfigured && samlProvider && (
+            <DataList
+              variant="props"
+              items={[
+                [
+                  "Identity provider",
+                  samlProvider.connection ? (
+                    <ProviderLabel kind="app-connection" value={samlProvider.connection}>
+                      {samlProvider.name}
+                    </ProviderLabel>
+                  ) : (
+                    samlProvider.name
+                  )
+                ]
+              ]}
+            />
+          )}
           <SettingRow
             title="Enable SAML"
             label="Enable SAML"
@@ -383,11 +422,14 @@ export const OidcSection = ({ onSwitchProvider }: SectionProps) => {
     }
   };
 
+  const oidcHost = hostOf(data?.discoveryURL || data?.issuer);
+
   return (
     <>
       <Card
         variant="framed"
         title="OIDC"
+        badges={oidcHost && configuredBadge}
         action={
           !isPending && (
             <ProviderMenu
@@ -401,6 +443,9 @@ export const OidcSection = ({ onSwitchProvider }: SectionProps) => {
       >
         <Stack gap={16}>
           {canReadOauthClients && <TokenExchangeDependentsAlert />}
+          {oidcHost && (
+            <DataList variant="props" items={[["Issuer", <code key="issuer">{oidcHost}</code>]]} />
+          )}
           {data && (
             <SettingRow
               title="Enable OIDC"
@@ -521,6 +566,7 @@ export const LdapSection = ({ onSwitchProvider }: SectionProps) => {
       <Card
         variant="framed"
         title={<ProviderLabel kind="app-connection" value={AppConnection.LDAP} />}
+        badges={data?.url && configuredBadge}
         action={
           <ProviderMenu
             provider="ldap"
@@ -531,6 +577,12 @@ export const LdapSection = ({ onSwitchProvider }: SectionProps) => {
         }
       >
         <Stack gap={16}>
+          {data?.url && (
+            <DataList
+              variant="props"
+              items={[["Server", <code key="server">{hostOf(data.url)}</code>]]}
+            />
+          )}
           {data && (
             <SettingRow
               title="Enable LDAP"

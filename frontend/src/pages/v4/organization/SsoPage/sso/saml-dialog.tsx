@@ -37,26 +37,9 @@ import { useOrgId } from "../../../access/permissions";
 import { failed, saved } from "../../../access/toast";
 import { useV4Adapter } from "../../../data/adapters";
 import { FormSection, rejectDuplicateTag } from "./form-section";
-
-enum AuthProvider {
-  OKTA_SAML = "okta-saml",
-  AZURE_SAML = "azure-saml",
-  JUMPCLOUD_SAML = "jumpcloud-saml",
-  KEYCLOAK_SAML = "keycloak-saml",
-  GOOGLE_SAML = "google-saml",
-  AUTH0_SAML = "auth0-saml"
-}
+import { AuthProvider, ssoAuthProviders } from "./saml-providers";
 
 const docsBaseUrl = "https://infisical.com/docs/documentation/platform/sso";
-
-const ssoAuthProviders = [
-  { name: "Okta", value: AuthProvider.OKTA_SAML, docsUrl: "okta" },
-  { name: "Azure / Entra", value: AuthProvider.AZURE_SAML, docsUrl: "azure" },
-  { name: "JumpCloud", value: AuthProvider.JUMPCLOUD_SAML, docsUrl: "jumpcloud" },
-  { name: "Keycloak", value: AuthProvider.KEYCLOAK_SAML, docsUrl: "keycloak-saml" },
-  { name: "Google", value: AuthProvider.GOOGLE_SAML, docsUrl: "google-saml" },
-  { name: "Auth0", value: AuthProvider.AUTH0_SAML, docsUrl: "auth0-saml" }
-];
 
 // Labels as each provider's console names them. A hint gives the generic SAML term when the label hides it.
 type TProviderLabels = {
