@@ -1,7 +1,15 @@
 import { subject } from "@casl/ability";
-import { BanIcon, MoreHorizontalIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import {
+  BanIcon,
+  MoreHorizontalIcon,
+  PencilIcon,
+  ShieldCheckIcon,
+  ShieldOffIcon,
+  Trash2Icon
+} from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
+import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Badge,
@@ -26,13 +34,15 @@ import {
   ProjectPermissionSub,
   useProjectPermission
 } from "@app/context";
-import { CaStatus, CaType, useListExternalCasByProjectId } from "@app/hooks/api";
+import { CaStatus, CaType, useListExternalCasByProjectId, useUpdateCa } from "@app/hooks/api";
 import {
   caStatusToNameMap,
   EXTERNAL_CA_TYPE_NAME_MAP,
   getCaStatusBadgeVariant
 } from "@app/hooks/api/ca/constants";
 import { UsePopUpState } from "@app/hooks/usePopUp";
+
+import { DeleteCaMenuItem } from "./DeleteCaMenuItem";
 
 type Props = {
   handlePopUpOpen: (
@@ -49,6 +59,15 @@ type Props = {
 export const ExternalCaTable = ({ handlePopUpOpen }: Props) => {
   const { permission } = useProjectPermission();
   const { data, isPending } = useListExternalCasByProjectId();
+  const { mutateAsync: updateCa } = useUpdateCa();
+
+  const toggleDeleteProtection = async (id: string, type: CaType, hasDeleteProtection: boolean) => {
+    await updateCa({ id, type, hasDeleteProtection });
+    createNotification({
+      text: `Delete protection ${hasDeleteProtection ? "enabled" : "disabled"}`,
+      type: "success"
+    });
+  };
 
   if (isPending) {
     return (
@@ -169,15 +188,34 @@ export const ExternalCaTable = ({ handlePopUpOpen }: Props) => {
                       </ProjectPermissionCan>
                     )}
                     <ProjectPermissionCan
-                      I={ProjectPermissionCertificateAuthorityActions.Delete}
+                      I={ProjectPermissionCertificateAuthorityActions.Edit}
                       a={subject(ProjectPermissionSub.CertificateAuthorities, {
                         name: ca.name
                       })}
                     >
                       {(isAllowed) => (
                         <DropdownMenuItem
-                          variant="danger"
                           isDisabled={!isAllowed}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleDeleteProtection(ca.id, ca.type, !ca.hasDeleteProtection);
+                          }}
+                        >
+                          {ca.hasDeleteProtection ? <ShieldOffIcon /> : <ShieldCheckIcon />}
+                          {`${ca.hasDeleteProtection ? "Disable" : "Enable"} Delete Protection`}
+                        </DropdownMenuItem>
+                      )}
+                    </ProjectPermissionCan>
+                    <ProjectPermissionCan
+                      I={ProjectPermissionCertificateAuthorityActions.Delete}
+                      a={subject(ProjectPermissionSub.CertificateAuthorities, {
+                        name: ca.name
+                      })}
+                    >
+                      {(isAllowed) => (
+                        <DeleteCaMenuItem
+                          isAllowed={isAllowed}
+                          hasDeleteProtection={ca.hasDeleteProtection}
                           onClick={(e) => {
                             e.stopPropagation();
                             handlePopUpOpen("deleteCa", {
@@ -188,7 +226,7 @@ export const ExternalCaTable = ({ handlePopUpOpen }: Props) => {
                         >
                           <Trash2Icon />
                           Delete CA
-                        </DropdownMenuItem>
+                        </DeleteCaMenuItem>
                       )}
                     </ProjectPermissionCan>
                   </DropdownMenuContent>

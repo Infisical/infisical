@@ -11,7 +11,6 @@ import {
   Button,
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
   PageHeader
 } from "@app/components/v3";
@@ -30,6 +29,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { usePopUp } from "@app/hooks/usePopUp";
 
 import { CaInstallCertModal } from "../CertificateAuthoritiesPage/components/CaInstallCertModal";
+import { DeleteCaMenuItem } from "../CertificateAuthoritiesPage/components/DeleteCaMenuItem";
 import {
   CaCertDetailsSection,
   CaCertificatesSection,
@@ -162,13 +162,13 @@ const Page = () => {
                         })}
                       >
                         {(canDelete) => (
-                          <DropdownMenuItem
-                            variant="danger"
-                            isDisabled={!canDelete}
+                          <DeleteCaMenuItem
+                            isAllowed={canDelete}
+                            hasDeleteProtection={data.hasDeleteProtection}
                             onClick={() => handlePopUpOpen("deleteCa")}
                           >
                             Delete CA
-                          </DropdownMenuItem>
+                          </DeleteCaMenuItem>
                         )}
                       </ProjectPermissionCan>
                     </DropdownMenuContent>

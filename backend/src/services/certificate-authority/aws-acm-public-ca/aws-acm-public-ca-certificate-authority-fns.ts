@@ -134,6 +134,7 @@ export const castDbEntryToAwsAcmPublicCaCertificateAuthority = (
     id: ca.id,
     type: CaType.AWS_ACM_PUBLIC_CA,
     enableDirectIssuance: ca.enableDirectIssuance,
+    hasDeleteProtection: ca.hasDeleteProtection,
     name: ca.name,
     projectId: ca.projectId,
     configuration: {
@@ -287,8 +288,10 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
-    status
+    status,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     status: CaStatus;
     name: string;
     projectId: string;
@@ -317,6 +320,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
           {
             projectId,
             enableDirectIssuance: false,
+            hasDeleteProtection,
             name,
             status
           },
@@ -359,8 +363,10 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     status,
     configuration,
     actor,
-    name
+    name,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     id: string;
     status?: CaStatus;
     configuration: TUpdateAwsAcmPublicCaCertificateAuthorityDTO["configuration"];
@@ -406,12 +412,13 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         );
       }
 
-      if (name || status) {
+      if (name || status || hasDeleteProtection !== undefined) {
         await certificateAuthorityDAL.updateById(
           id,
           {
             name,
-            status
+            status,
+            hasDeleteProtection
           },
           tx
         );

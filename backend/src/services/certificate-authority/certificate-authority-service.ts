@@ -99,7 +99,11 @@ import type { TCaKeySourceServiceFactory } from "./ca-key-source/ca-key-source-s
 import { TCertificateAuthorityDALFactory } from "./certificate-authority-dal";
 import { CaType } from "./certificate-authority-enums";
 import { caNotFoundError, caTypeMismatchError, unsupportedCaTypeError } from "./certificate-authority-errors";
-import { assertNoCertificateProfilesUsingCa, deleteCaAndReleaseExternalKey } from "./certificate-authority-fns";
+import {
+  assertCaNotDeleteProtected,
+  assertNoCertificateProfilesUsingCa,
+  deleteCaAndReleaseExternalKey
+} from "./certificate-authority-fns";
 import { CERTIFICATE_AUTHORITIES_TYPE_MAP } from "./certificate-authority-maps";
 import { assertCertificateAuthorityQuota } from "./certificate-authority-quota-fns";
 import { TCertificateAuthoritySecretDALFactory } from "./certificate-authority-secret-dal";
@@ -145,10 +149,11 @@ type TCertificateAuthorityServiceFactoryDep = {
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     | "transaction"
+    | "primaryNode"
     | "create"
     | "findById"
     | "updateById"
-    | "deleteById"
+    | "delete"
     | "findOne"
     | "findByIdWithAssociatedCa"
     | "findWithAssociatedCa"
@@ -365,7 +370,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const createCertificateAuthority = async (
-    { type, projectId, name, configuration, status }: TCreateCertificateAuthorityDTO,
+    { type, projectId, name, configuration, status, hasDeleteProtection }: TCreateCertificateAuthorityDTO,
     actor: TActorContext
   ) => {
     const permission = await projectPermissionService.getProjectPermission({
@@ -420,7 +425,8 @@ export const certificateAuthorityServiceFactory = ({
         ...internalConfig,
         isInternal: true,
         projectId,
-        name
+        name,
+        hasDeleteProtection
       });
 
       if (!ca.internalCa) {
@@ -440,6 +446,7 @@ export const certificateAuthorityServiceFactory = ({
         id: ca.id,
         type,
         enableDirectIssuance: ca.enableDirectIssuance,
+        hasDeleteProtection: ca.hasDeleteProtection,
         name: ca.name,
         projectId,
         status,
@@ -453,6 +460,7 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateAcmeCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
@@ -463,6 +471,7 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateAzureAdCsCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
@@ -473,6 +482,7 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateADCSCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
@@ -483,6 +493,7 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateAwsPcaCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
@@ -493,6 +504,7 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateDigiCertCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
@@ -502,6 +514,7 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateGoDaddyCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
@@ -511,6 +524,7 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateAwsAcmPublicCaCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
@@ -520,6 +534,7 @@ export const certificateAuthorityServiceFactory = ({
         projectId,
         configuration: configuration as TCreateVenafiTppCertificateAuthorityDTO["configuration"],
         status,
+        hasDeleteProtection,
         actor
       });
     }
@@ -559,6 +574,7 @@ export const certificateAuthorityServiceFactory = ({
         id: certificateAuthority.id,
         type,
         enableDirectIssuance: certificateAuthority.enableDirectIssuance,
+        hasDeleteProtection: certificateAuthority.hasDeleteProtection,
         subject: ProjectPermissionSub.CertificateAuthorities,
         name: certificateAuthority.name,
         projectId: certificateAuthority.projectId,
@@ -643,6 +659,7 @@ export const certificateAuthorityServiceFactory = ({
         id: certificateAuthority.id,
         type,
         enableDirectIssuance: certificateAuthority.enableDirectIssuance,
+        hasDeleteProtection: certificateAuthority.hasDeleteProtection,
         name: certificateAuthority.name,
         projectId: certificateAuthority.projectId,
         configuration: certificateAuthority.internalCa,
@@ -759,6 +776,7 @@ export const certificateAuthorityServiceFactory = ({
           id: ca.id,
           type,
           enableDirectIssuance: ca.enableDirectIssuance,
+          hasDeleteProtection: ca.hasDeleteProtection,
           name: ca.name,
           projectId: ca.projectId,
           configuration: ca.internalCa,
@@ -802,7 +820,7 @@ export const certificateAuthorityServiceFactory = ({
   };
 
   const updateCertificateAuthority = async (
-    { id, type, configuration, status, name }: TUpdateCertificateAuthorityDTO,
+    { id, type, configuration, status, name, hasDeleteProtection }: TUpdateCertificateAuthorityDTO,
     actor: TActorContext
   ) => {
     const certificateAuthority = await certificateAuthorityDAL.findByIdWithAssociatedCa(id);
@@ -844,6 +862,7 @@ export const certificateAuthorityServiceFactory = ({
         caId: certificateAuthority.id,
         status,
         name,
+        hasDeleteProtection,
         crlDistributionPointUrls: internalConfig?.crlDistributionPointUrls,
         disableManagedCrlDistributionPointUrl: internalConfig?.disableManagedCrlDistributionPointUrl,
         isOcspEnabled: internalConfig?.isOcspEnabled,
@@ -862,6 +881,7 @@ export const certificateAuthorityServiceFactory = ({
           id: updatedCa.id,
           type,
           enableDirectIssuance: updatedCa.enableDirectIssuance,
+          hasDeleteProtection: updatedCa.hasDeleteProtection,
           name: updatedCa.name,
           projectId: updatedCa.projectId,
           configuration: updatedCa.internalCa,
@@ -871,13 +891,18 @@ export const certificateAuthorityServiceFactory = ({
       };
     }
 
+    if (certificateAuthority.externalCa?.type !== type) {
+      throw caTypeMismatchError(id, type);
+    }
+
     if (type === CaType.ACME) {
       return acmeFns.updateCertificateAuthority({
         id: certificateAuthority.id,
         configuration: configuration as TUpdateAcmeCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
@@ -887,7 +912,8 @@ export const certificateAuthorityServiceFactory = ({
         configuration: configuration as TUpdateAzureAdCsCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
@@ -897,7 +923,8 @@ export const certificateAuthorityServiceFactory = ({
         configuration: configuration as TUpdateADCSCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
@@ -907,7 +934,8 @@ export const certificateAuthorityServiceFactory = ({
         configuration: configuration as TUpdateAwsPcaCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
@@ -917,7 +945,8 @@ export const certificateAuthorityServiceFactory = ({
         configuration: configuration as TUpdateDigiCertCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
@@ -927,7 +956,8 @@ export const certificateAuthorityServiceFactory = ({
         configuration: configuration as TUpdateGoDaddyCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
@@ -937,7 +967,8 @@ export const certificateAuthorityServiceFactory = ({
         configuration: configuration as TUpdateAwsAcmPublicCaCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
@@ -947,7 +978,8 @@ export const certificateAuthorityServiceFactory = ({
         configuration: configuration as TUpdateVenafiTppCertificateAuthorityDTO["configuration"],
         actor,
         status,
-        name
+        name,
+        hasDeleteProtection
       });
     }
 
@@ -955,7 +987,10 @@ export const certificateAuthorityServiceFactory = ({
   };
 
   const deleteCertificateAuthority = async ({ id, type }: { id: string; type: CaType }, actor: TActorContext) => {
-    const certificateAuthority = await certificateAuthorityDAL.findByIdWithAssociatedCa(id);
+    const certificateAuthority = await certificateAuthorityDAL.findByIdWithAssociatedCa(
+      id,
+      certificateAuthorityDAL.primaryNode()
+    );
     await assertPkiResourceInActorOrg({
       projectDAL,
       projectId: certificateAuthority.projectId,
@@ -987,10 +1022,12 @@ export const certificateAuthorityServiceFactory = ({
       });
     }
 
+    assertCaNotDeleteProtected(certificateAuthority);
     await assertNoCertificateProfilesUsingCa(certificateProfileDAL, certificateAuthority.id, certificateAuthority.name);
 
     const keyDetails = await deleteCaAndReleaseExternalKey({
       caId: certificateAuthority.id,
+      caName: certificateAuthority.name,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       caKeySourceService
@@ -1002,6 +1039,7 @@ export const certificateAuthorityServiceFactory = ({
         id: certificateAuthority.id,
         type,
         enableDirectIssuance: certificateAuthority.enableDirectIssuance,
+        hasDeleteProtection: certificateAuthority.hasDeleteProtection,
         name: certificateAuthority.name,
         projectId: certificateAuthority.projectId,
         configuration: { ...certificateAuthority.internalCa, ...keyDetails },
@@ -1094,6 +1132,7 @@ export const certificateAuthorityServiceFactory = ({
         id: updatedCa.id,
         type,
         enableDirectIssuance: updatedCa.enableDirectIssuance,
+        hasDeleteProtection: updatedCa.hasDeleteProtection,
         name: updatedCa.name,
         projectId: updatedCa.projectId,
         configuration: updatedCa.internalCa,
@@ -1190,7 +1229,8 @@ export const certificateAuthorityServiceFactory = ({
   ) => {
     const certificateAuthority = await certificateAuthorityDAL.findByNameAndProjectIdWithAssociatedCa(
       caName,
-      projectId
+      projectId,
+      certificateAuthorityDAL.primaryNode()
     );
 
     if (!certificateAuthority)
@@ -1222,10 +1262,12 @@ export const certificateAuthorityServiceFactory = ({
       });
     }
 
+    assertCaNotDeleteProtected(certificateAuthority);
     await assertNoCertificateProfilesUsingCa(certificateProfileDAL, certificateAuthority.id, certificateAuthority.name);
 
     const keyDetails = await deleteCaAndReleaseExternalKey({
       caId: certificateAuthority.id,
+      caName: certificateAuthority.name,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       caKeySourceService
@@ -1237,6 +1279,7 @@ export const certificateAuthorityServiceFactory = ({
         id: certificateAuthority.id,
         type,
         enableDirectIssuance: certificateAuthority.enableDirectIssuance,
+        hasDeleteProtection: certificateAuthority.hasDeleteProtection,
         name: certificateAuthority.name,
         projectId: certificateAuthority.projectId,
         configuration: { ...certificateAuthority.internalCa, ...keyDetails },
