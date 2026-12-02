@@ -26,7 +26,7 @@ type SecretScanningDataSourceSchemaOpts = {
 export const SecretScanningSharedConfigSchema = z.object({
   isScanMergeCommitsEnabled: z
     .boolean()
-    .default(false)
+    .default(true)
     .describe(SecretScanningDataSources.CONFIG.SHARED.isScanMergeCommitsEnabled)
 });
 
