@@ -373,7 +373,14 @@ The operator's own service account needs no Google permissions for this. Google 
     </Note>
   </Step>
   <Step title="Create the InfisicalAuth resource">
-    Create the secret containing the machine identity ID, as shown above, and reference the Kubernetes service account under `workloadIdentity`:
+    Create the secret containing the machine identity ID in the namespace that `identityIdRef` references:
+
+    ```bash
+    kubectl create secret generic gcp-id-token-credentials --namespace team-a \
+      --from-literal=identityId="<your-machine-identity-id>"
+    ```
+
+    Then reference the Kubernetes service account under `workloadIdentity`:
 
     ```yaml infisical-auth.yaml
     apiVersion: secrets.infisical.com/v1beta1
@@ -424,6 +431,10 @@ The operator's own service account needs no Google permissions for this. Google 
     ```bash
     kubectl apply -f infisical-auth.yaml
     ```
+
+    <Note>
+      A new `roles/iam.workloadIdentityUser` binding can take a few minutes to take effect in Google Cloud. Until then, the `InfisicalAuth` status shows a `Permission 'iam.serviceAccounts.getOpenIdToken' denied` error, and the operator keeps retrying until the binding applies.
+    </Note>
   </Step>
 </Steps>
 
