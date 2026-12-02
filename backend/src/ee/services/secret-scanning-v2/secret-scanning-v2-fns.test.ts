@@ -501,7 +501,11 @@ describe("completeDiffScan", () => {
           }
         ]
       });
-      const getMetadata = vi.fn((locations: { id: string }[]) => ({ findingIds: locations.map(({ id }) => id) }));
+      let findingIds: string[] = [];
+      const getMetadata = (locations: { id: string }[]) => {
+        findingIds = locations.map(({ id }) => id);
+        return { findingIds };
+      };
 
       const { scannedLocations } = await completeDiffScan(deps, {
         dataSource,
@@ -513,7 +517,7 @@ describe("completeDiffScan", () => {
       });
 
       return {
-        findingIds: getMetadata.mock.results[0].value.findingIds,
+        findingIds,
         conclusion: getPullRequestScanCheckRunResult({
           findings: scannedLocations,
           scannedCommitCount: 1,
