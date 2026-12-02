@@ -797,7 +797,8 @@ const ImportSecretsContent = ({
           hasApproval: results.some(
             (r) => r.status === "fulfilled" && "approval" in (r.value as object)
           ),
-          reason: describeOversizedKeys(oversizedKeys)
+          reason: describeOversizedKeys(oversizedKeys),
+          errors: results.flatMap((r) => (r.status === "rejected" ? [r.reason as unknown] : []))
         };
       };
 
@@ -818,17 +819,19 @@ const ImportSecretsContent = ({
         onProgress: setNestedProgress
       });
 
+      const flatBatchErrors: unknown[] = [];
       const envPromises = selectedEnvs.map(async (env) => {
         await ensureFolder(env.slug, secretPath);
 
         if (!nestedImport) {
-          const { status, hasApproval } = await writeSecrets(
+          const { status, hasApproval, errors } = await writeSecrets(
             env.slug,
             secretPath,
             activeSecrets,
             undefined,
             maxSecretsPerBatchRequest ? enqueue : undefined
           );
+          flatBatchErrors.push(...errors);
           const isWritten = status === "written";
           return {
             environment: env.name,
@@ -963,9 +966,12 @@ const ImportSecretsContent = ({
         });
       }
 
-      // A flat import's batch failures were already toasted by the global handler, so it shows only
-      // what failed before any write, such as reading the existing secrets
-      if (!nestedImport) showSecretWriteErrors(rejectedEnvErrors.map((error) => ({ error })));
+      // A capped flat import keeps 429s quiet while the queue retries, so a batch that still fails
+      // is reported here; failures the global handler already toasted are skipped
+      if (!nestedImport)
+        showSecretWriteErrors(
+          [...rejectedEnvErrors, ...flatBatchErrors].map((error) => ({ error }))
+        );
       else if (failedEnvs.length) {
         createNotification({
           type: "error",
