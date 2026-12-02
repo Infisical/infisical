@@ -3315,14 +3315,16 @@ export const CertificateAuthorities = {
     status:
       type === CaType.INTERNAL
         ? "Ignored for internal CAs, and the create response echoes the value sent; read the CA to see its stored status. A root CA created with configuration.notAfter starts active. A root CA created without it starts as pending-certificate until its CA certificate is generated, and an intermediate CA until its signed CA certificate is installed. Disable it with an update."
-        : `The status of the certificate authority: active to issue certificates, or disabled.`
+        : `The status of the certificate authority: active to issue certificates, or disabled.`,
+    hasDeleteProtection: "Prevents deletion of the certificate authority when enabled. Defaults to false."
   }),
   UPDATE: (type: CaType) => ({
     caId: `The ID of the certificate authority to update. It must be ${describeCaOfType(type)}.`,
     projectId: `The ID of the project to update the certificate authority in.`,
     name: `The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.`,
     enableDirectIssuance: `Whether or not to enable direct issuance of certificates for the certificate authority.`,
-    status: `The updated status of the certificate authority: active to issue certificates, or disabled to stop issuing.`
+    status: `The updated status of the certificate authority: active to issue certificates, or disabled to stop issuing.`,
+    hasDeleteProtection: "Enable or disable delete protection for the certificate authority."
   }),
   UPDATE_INTERNAL_RESPONSE: {
     crlWarning: "Set when the CRL validity was changed but the CRL could not be regenerated. Contains the reason."

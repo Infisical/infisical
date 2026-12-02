@@ -34338,6 +34338,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		Type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationType `json:"type"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34389,6 +34390,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		EabKid *string `json:"eabKid,omitempty"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34412,6 +34414,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		AzureAdcsConnectionId openapi_types.UUID `json:"azureAdcsConnectionId"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34435,6 +34438,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		CaName *string `json:"caName,omitempty"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34461,6 +34465,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		Region ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities4ConfigurationRegion `json:"region"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34526,6 +34531,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		} `json:"verifiedContact,omitempty"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34555,6 +34561,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		ProductType ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities6ConfigurationProductType `json:"productType"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34587,6 +34594,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		Region ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion `json:"region"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34613,6 +34621,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		PolicyDN string `json:"policyDN"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34661,6 +34670,9 @@ type CreateAcmeCertificateAuthorityV1JSONBody struct {
 		EabKid *string `json:"eabKid,omitempty"`
 	} `json:"configuration"`
 
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
 	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
@@ -34700,6 +34712,9 @@ type CreateAwsAcmPublicCaCertificateAuthorityV1JSONBody struct {
 		// Region The AWS region to use for the ACM API calls.
 		Region CreateAwsAcmPublicCaCertificateAuthorityV1JSONBodyConfigurationRegion `json:"region"`
 	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
 
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
@@ -34750,6 +34765,9 @@ type UpdateAwsAcmPublicCaCertificateAuthorityV1JSONBody struct {
 		Region UpdateAwsAcmPublicCaCertificateAuthorityV1JSONBodyConfigurationRegion `json:"region"`
 	} `json:"configuration,omitempty"`
 
+	// HasDeleteProtection Enable or disable delete protection for the certificate authority.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
 	// Name The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name *string `json:"name,omitempty"`
 
@@ -34785,6 +34803,9 @@ type CreateAwsPcaCertificateAuthorityV1JSONBody struct {
 		// Region The AWS region where the Private Certificate Authority is located.
 		Region CreateAwsPcaCertificateAuthorityV1JSONBodyConfigurationRegion `json:"region"`
 	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
 
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
@@ -34832,6 +34853,9 @@ type UpdateAwsPcaCertificateAuthorityV1JSONBody struct {
 		Region UpdateAwsPcaCertificateAuthorityV1JSONBodyConfigurationRegion `json:"region"`
 	} `json:"configuration,omitempty"`
 
+	// HasDeleteProtection Enable or disable delete protection for the certificate authority.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
 	// Name The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name *string `json:"name,omitempty"`
 
@@ -34861,6 +34885,9 @@ type CreateAzureAdCsCertificateAuthorityV1JSONBody struct {
 		// AzureAdcsConnectionId Azure ADCS Connection ID
 		AzureAdcsConnectionId openapi_types.UUID `json:"azureAdcsConnectionId"`
 	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
 
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
@@ -34930,6 +34957,9 @@ type CreateDigicertCertificateAuthorityV1JSONBody struct {
 			Telephone string `json:"telephone"`
 		} `json:"verifiedContact,omitempty"`
 	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
 
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
@@ -35031,6 +35061,9 @@ type UpdateDigicertCertificateAuthorityV1JSONBody struct {
 		} `json:"verifiedContact,omitempty"`
 	} `json:"configuration,omitempty"`
 
+	// HasDeleteProtection Enable or disable delete protection for the certificate authority.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
 	// Name The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name *string `json:"name,omitempty"`
 
@@ -35069,6 +35102,9 @@ type CreateGodaddyCertificateAuthorityV1JSONBody struct {
 		// ProductType The GoDaddy DV product used for issuance (DV_SSL for a single domain)
 		ProductType CreateGodaddyCertificateAuthorityV1JSONBodyConfigurationProductType `json:"productType"`
 	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
 
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
@@ -35205,6 +35241,9 @@ type CreateInternalCertificateAuthorityV1JSONBody struct {
 		// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
 		Type CreateInternalCertificateAuthorityV1JSONBodyConfigurationType `json:"type"`
 	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
 
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
@@ -35475,6 +35514,9 @@ type UpdateInternalCertificateAuthorityV1JSONBody struct {
 		IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 	} `json:"configuration,omitempty"`
 
+	// HasDeleteProtection Enable or disable delete protection for the certificate authority.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
 	// Name The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name *string `json:"name,omitempty"`
 
@@ -35513,6 +35555,9 @@ type CreateVenafiTppCertificateAuthorityV1JSONBody struct {
 		// PolicyDN The policy folder DN in Venafi TPP (e.g., '\\VED\\Policy\\Certificates').
 		PolicyDN string `json:"policyDN"`
 	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
 
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
@@ -94462,6 +94507,7 @@ type CreateAcmeCertificateAuthorityV1Response struct {
 			EabKid *string `json:"eabKid,omitempty"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                     `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                     `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                        `json:"id"`
 		Name                 string                                                    `json:"name"`
 		ProjectId            string                                                    `json:"projectId"`
@@ -94501,6 +94547,7 @@ type CreateAwsAcmPublicCaCertificateAuthorityV1Response struct {
 			Region CreateAwsAcmPublicCaCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                               `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                               `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                                  `json:"id"`
 		Name                 string                                                              `json:"name"`
 		ProjectId            string                                                              `json:"projectId"`
@@ -94540,6 +94587,7 @@ type GetAwsAcmPublicCaCertificateAuthorityV1Response struct {
 			Region GetAwsAcmPublicCaCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                            `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                            `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                               `json:"id"`
 		Name                 string                                                           `json:"name"`
 		ProjectId            string                                                           `json:"projectId"`
@@ -94574,6 +94622,7 @@ type UpdateAwsAcmPublicCaCertificateAuthorityV1Response struct {
 			Region UpdateAwsAcmPublicCaCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                               `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                               `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                                  `json:"id"`
 		Name                 string                                                              `json:"name"`
 		ProjectId            string                                                              `json:"projectId"`
@@ -94611,6 +94660,7 @@ type CreateAwsPcaCertificateAuthorityV1Response struct {
 			Region CreateAwsPcaCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                       `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                          `json:"id"`
 		Name                 string                                                      `json:"name"`
 		ProjectId            string                                                      `json:"projectId"`
@@ -94647,6 +94697,7 @@ type GetAwsPcaCertificateAuthorityV1Response struct {
 			Region GetAwsPcaCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                    `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                    `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                       `json:"id"`
 		Name                 string                                                   `json:"name"`
 		ProjectId            string                                                   `json:"projectId"`
@@ -94678,6 +94729,7 @@ type UpdateAwsPcaCertificateAuthorityV1Response struct {
 			Region UpdateAwsPcaCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                       `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                          `json:"id"`
 		Name                 string                                                      `json:"name"`
 		ProjectId            string                                                      `json:"projectId"`
@@ -94709,6 +94761,7 @@ type CreateAzureAdCsCertificateAuthorityV1Response struct {
 			AzureAdcsConnectionId openapi_types.UUID `json:"azureAdcsConnectionId"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                          `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                          `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                             `json:"id"`
 		Name                 string                                                         `json:"name"`
 		ProjectId            string                                                         `json:"projectId"`
@@ -94809,6 +94862,7 @@ type CreateDigicertCertificateAuthorityV1Response struct {
 			} `json:"verifiedContact,omitempty"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                         `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                            `json:"id"`
 		Name                 string                                                        `json:"name"`
 		ProjectId            string                                                        `json:"projectId"`
@@ -94881,6 +94935,7 @@ type DeleteDigicertCertificateAuthorityV1Response struct {
 			} `json:"verifiedContact,omitempty"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                         `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                            `json:"id"`
 		Name                 string                                                        `json:"name"`
 		ProjectId            string                                                        `json:"projectId"`
@@ -94948,6 +95003,7 @@ type GetDigicertCertificateAuthorityV1Response struct {
 			} `json:"verifiedContact,omitempty"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                      `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                      `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                         `json:"id"`
 		Name                 string                                                     `json:"name"`
 		ProjectId            string                                                     `json:"projectId"`
@@ -95015,6 +95071,7 @@ type UpdateDigicertCertificateAuthorityV1Response struct {
 			} `json:"verifiedContact,omitempty"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                         `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                            `json:"id"`
 		Name                 string                                                        `json:"name"`
 		ProjectId            string                                                        `json:"projectId"`
@@ -95049,6 +95106,7 @@ type CreateGodaddyCertificateAuthorityV1Response struct {
 			ProductType CreateGodaddyCertificateAuthorityV1200JSONResponseBodyConfigurationProductType `json:"productType"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                        `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                        `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                           `json:"id"`
 		Name                 string                                                       `json:"name"`
 		ProjectId            string                                                       `json:"projectId"`
@@ -95161,6 +95219,7 @@ type ListInternalCertificateAuthoritiesV1Response struct {
 			Type ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationType `json:"type"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                         `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                            `json:"id"`
 		Name                 string                                                        `json:"name"`
 		ProjectId            string                                                        `json:"projectId"`
@@ -95270,6 +95329,7 @@ type CreateInternalCertificateAuthorityV1Response struct {
 			Type CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                         `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                            `json:"id"`
 		Name                 string                                                        `json:"name"`
 		ProjectId            string                                                        `json:"projectId"`
@@ -95954,6 +96014,7 @@ type DeleteInternalCertificateAuthorityV1Response struct {
 			Type DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                         `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                            `json:"id"`
 		Name                 string                                                        `json:"name"`
 		ProjectId            string                                                        `json:"projectId"`
@@ -96061,6 +96122,7 @@ type GetInternalCertificateAuthorityV1Response struct {
 			Type GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                      `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                      `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                         `json:"id"`
 		Name                 string                                                     `json:"name"`
 		ProjectId            string                                                     `json:"projectId"`
@@ -96171,6 +96233,7 @@ type UpdateInternalCertificateAuthorityV1Response struct {
 		// CrlWarning Set when the CRL validity was changed but the CRL could not be regenerated. Contains the reason.
 		CrlWarning           *string                                                       `json:"crlWarning,omitempty"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                         `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                            `json:"id"`
 		Name                 string                                                        `json:"name"`
 		ProjectId            string                                                        `json:"projectId"`
@@ -96233,6 +96296,7 @@ type CreateVenafiTppCertificateAuthorityV1Response struct {
 			PolicyDN string `json:"policyDN"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                          `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                          `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                             `json:"id"`
 		Name                 string                                                         `json:"name"`
 		ProjectId            string                                                         `json:"projectId"`
@@ -108359,6 +108423,7 @@ type ListProjectCertificateAuthoritiesResponse struct {
 			Dn                                    string              `json:"dn"`
 			EnableDirectIssuance                  *bool               `json:"enableDirectIssuance,omitempty"`
 			FriendlyName                          string              `json:"friendlyName"`
+			HasDeleteProtection                   *bool               `json:"hasDeleteProtection,omitempty"`
 			Id                                    openapi_types.UUID  `json:"id"`
 			IsOcspEnabled                         *bool               `json:"isOcspEnabled,omitempty"`
 			KeyAlgorithm                          string              `json:"keyAlgorithm"`

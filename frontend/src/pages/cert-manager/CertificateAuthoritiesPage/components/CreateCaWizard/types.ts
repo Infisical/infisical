@@ -53,7 +53,7 @@ export const STEPS: WizardStep[] = [
     subtitle: "Name the certificate authority and choose whether it is a root or intermediate.",
     rightLabel: "BASICS",
     rightDescription:
-      "The name identifies the CA inside Infisical. A Root CA is self-signed and active immediately. An Intermediate CA is created pending a certificate, then signed by a parent CA after you generate its CSR.",
+      "The name identifies the CA inside Infisical. A Root CA is self-signed and active immediately. An Intermediate CA is created pending a certificate, then signed by a parent CA after you generate its CSR. Delete Protection blocks deleting the CA until you turn it off.",
     docsUrl: PkiDocsUrls.ca.internal
   },
   {

@@ -49,6 +49,7 @@ export const caWizardSchema = z
   .object({
     name: slugSchema({ min: 1, max: 64, field: "Name" }),
     type: z.nativeEnum(InternalCaType).default(InternalCaType.ROOT),
+    hasDeleteProtection: z.boolean().default(false),
     organization: z.string().trim().default(""),
     ou: z.string().trim().default(""),
     country: z.string().trim().default(""),

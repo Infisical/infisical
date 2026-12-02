@@ -32,6 +32,7 @@ import type { TCaKeySourceServiceFactory } from "./ca-key-source/ca-key-source-s
 import { TCaKeyDetails } from "./ca-key-source/ca-key-source-types";
 import { buildLocalCaSigner, TCaCrlParams, TCaSigner } from "./ca-signer";
 import { TCertificateAuthorityDALFactory } from "./certificate-authority-dal";
+import { caNotFoundError } from "./certificate-authority-errors";
 import { TCertificateAuthoritySecretDALFactory } from "./certificate-authority-secret-dal";
 import {
   TBuildIssuedCertificateChainDTO,
@@ -1029,6 +1030,17 @@ export const buildCrlDistributionPointUrls = (
   }, []);
 };
 
+const caDeleteProtectedError = (caName: string) =>
+  new BadRequestError({
+    message: `Certificate authority "${caName}" has delete protection enabled. Turn off delete protection on the certificate authority before deleting it.`
+  });
+
+export const assertCaNotDeleteProtected = (ca: { name: string; hasDeleteProtection: boolean }) => {
+  if (ca.hasDeleteProtection) {
+    throw caDeleteProtectedError(ca.name);
+  }
+};
+
 export const assertNoCertificateProfilesUsingCa = async (
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findByCaId">,
   caId: string,
@@ -1077,12 +1089,14 @@ export const getCaKeySourceAuditMetadata = (configuration: unknown) =>
 
 export const deleteCaAndReleaseExternalKey = async ({
   caId,
+  caName,
   certificateAuthorityDAL,
   certificateAuthoritySecretDAL,
   caKeySourceService
 }: {
   caId: string;
-  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "deleteById">;
+  caName: string;
+  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "delete" | "findById" | "primaryNode">;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne" | "primaryNode">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "describeKey" | "prepareKeyReleases">;
 }) => {
@@ -1090,7 +1104,14 @@ export const deleteCaAndReleaseExternalKey = async ({
   const keyDetails = await caKeySourceService.describeKey(caSecret);
   const releaseKeys = await caKeySourceService.prepareKeyReleases(caSecret ? [caSecret] : []);
 
-  await certificateAuthorityDAL.deleteById(caId).catch(rethrowCaDeleteError);
+  const [deletedCa] = await certificateAuthorityDAL
+    .delete({ id: caId, hasDeleteProtection: false })
+    .catch(rethrowCaDeleteError);
+  if (!deletedCa) {
+    const remainingCa = await certificateAuthorityDAL.findById(caId, certificateAuthorityDAL.primaryNode());
+    if (!remainingCa) throw caNotFoundError(caId);
+    throw caDeleteProtectedError(caName);
+  }
   await releaseKeys();
 
   return keyDetails;
