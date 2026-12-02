@@ -715,7 +715,9 @@ export const certificateV3ServiceFactory = ({
         requestTtl: certificateRequest.validity.ttl || undefined,
         profileDefaultTtlDays: profile.defaults?.ttlDays,
         policyMaxValidity: policy?.validity?.max,
-        flowDefaultTtl: ""
+        flowDefaultTtl: "",
+        notBefore: certificateRequestWithDefaults.notBefore,
+        notAfter: certificateRequestWithDefaults.notAfter
       });
 
       const {
@@ -903,7 +905,9 @@ export const certificateV3ServiceFactory = ({
         requestTtl: certificateRequest.validity.ttl || undefined,
         profileDefaultTtlDays: profile.defaults?.ttlDays,
         policyMaxValidity: policy?.validity?.max,
-        flowDefaultTtl: ""
+        flowDefaultTtl: "",
+        notBefore: certificateRequestWithDefaults.notBefore,
+        notAfter: certificateRequestWithDefaults.notAfter
       });
 
       const effectiveAlgorithms = getEffectiveAlgorithms(effectiveSignatureAlgorithm, effectiveKeyAlgorithm);
@@ -1123,7 +1127,9 @@ export const certificateV3ServiceFactory = ({
       requestTtl: certificateRequest.validity.ttl,
       profileDefaultTtlDays: profile.defaults?.ttlDays,
       policyMaxValidity: policy?.validity?.max,
-      flowDefaultTtl: ""
+      flowDefaultTtl: "",
+      notBefore: certificateRequestWithDefaults.notBefore,
+      notAfter: certificateRequestWithDefaults.notAfter
     });
     const effectiveApiConfig = await resolveEffectiveApiConfig({
       applicationId,
@@ -1505,6 +1511,15 @@ export const certificateV3ServiceFactory = ({
       }
     );
 
+    const effectiveTtl = resolveEffectiveTtl({
+      requestTtl: validity.ttl,
+      profileDefaultTtlDays: profile.defaults?.ttlDays,
+      policyMaxValidity: policy?.validity?.max,
+      flowDefaultTtl: "",
+      notBefore,
+      notAfter
+    });
+
     if (approvalPolicy) {
       const { requesterName, requesterEmail } = await resolveRequesterInfo(actor, actorId, enrollmentType);
 
@@ -1557,7 +1572,7 @@ export const certificateV3ServiceFactory = ({
                   notAfter: notAfter || null,
                   keyAlgorithm: extractedKeyAlgorithm || null,
                   signatureAlgorithm: extractedSignatureAlgorithm || null,
-                  ttl: validity.ttl,
+                  ttl: effectiveTtl,
                   enrollmentType,
                   status: CertificateRequestStatus.PENDING_APPROVAL,
                   basicConstraints: resolvedBasicConstraints ? JSON.stringify(resolvedBasicConstraints) : null,
@@ -1648,13 +1663,6 @@ export const certificateV3ServiceFactory = ({
     const caBasicConstraints = shouldIssueAsCA
       ? { isCA: true, pathLength: policy.basicConstraints?.maxPathLength }
       : undefined;
-
-    const effectiveTtl = resolveEffectiveTtl({
-      requestTtl: validity.ttl,
-      profileDefaultTtlDays: profile.defaults?.ttlDays,
-      policyMaxValidity: policy?.validity?.max,
-      flowDefaultTtl: ""
-    });
 
     const subjectOverride = buildIssuanceSubject(csr, certificateRequest, issuerNameOverride);
 
@@ -1985,7 +1993,9 @@ export const certificateV3ServiceFactory = ({
     const orderEffectiveTtl = resolveEffectiveTtl({
       requestTtl: certificateOrder.validity?.ttl,
       profileDefaultTtlDays: profile.defaults?.ttlDays,
-      flowDefaultTtl: ""
+      flowDefaultTtl: "",
+      notBefore: certificateOrder.notBefore,
+      notAfter: certificateOrder.notAfter
     });
     const mappedCertificateRequest = mapEnumsForValidation(certificateRequest);
 
