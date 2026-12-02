@@ -72,7 +72,7 @@ type TPamDiscoverySourceServiceFactoryDep = {
   pamDiscoveredAccountDAL: TPamDiscoveredAccountDALFactory;
   pamAccountDependencyDAL: TPamAccountDependencyDALFactory;
   pamAccountDAL: Pick<TPamAccountDALFactory, "findById" | "findByIdWithDetails">;
-  pamFolderDAL: Pick<TPamFolderDALFactory, "countAccountsByFolderId">;
+  pamFolderDAL: Pick<TPamFolderDALFactory, "findById" | "countAccountsByFolderId">;
   pamAccountService: Pick<TPamAccountServiceFactory, "create">;
   pamAccountRotationService: Pick<
     TPamAccountRotationServiceFactory,
@@ -817,6 +817,10 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     const source = await pamDiscoverySourceDAL.findById(sourceId);
     if (!source || source.projectId !== projectId) {
       throw new NotFoundError({ message: `Discovery source with ID '${sourceId}' not found` });
+    }
+    const folder = await pamFolderDAL.findById(folderId);
+    if (!folder || folder.projectId !== projectId) {
+      throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
     }
 
     // The creates below run in parallel and all see the pre-import count: check the whole batch here.
