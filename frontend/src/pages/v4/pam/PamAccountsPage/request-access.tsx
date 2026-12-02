@@ -17,6 +17,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList, type DataListItem } from "@infisical/cipher/ui/list";
+import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { Select } from "@infisical/cipher/ui/select";
 import {
@@ -85,7 +86,7 @@ const toInputValues = (
 const detailValue = (field: TPamFieldDescriptor, value: unknown) => {
   if (typeof value === "boolean") return value ? "Enabled" : "Disabled";
   if (field.widget === PamFieldWidget.Textarea) return <Badge tone="ok">Configured</Badge>;
-  return String(value);
+  return <MiddleTruncate text={String(value)} mono />;
 };
 
 type AccountIdentity = Pick<TPamAccountListItem, "id" | "name" | "description" | "accountType">;
