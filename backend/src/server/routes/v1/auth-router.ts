@@ -12,7 +12,8 @@ export const registerAuthRoutes = async (server: FastifyZodProvider) => {
     url: "/logout",
     method: "POST",
     config: {
-      rateLimit: authRateLimit
+      rateLimit: authRateLimit,
+      skipOrgBlocklistCheck: true
     },
     schema: {
       operationId: "logout",

@@ -8,6 +8,7 @@ import {
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
 import { TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
@@ -19,8 +20,6 @@ import { TActorInput } from "@app/lib/types";
 import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -57,7 +56,7 @@ type TPamFolderServiceFactoryDep = {
   pamAccessRequestService: Pick<TPamAccessRequestServiceFactory, "cleanupFolderResources">;
   userDAL: Pick<TUserDALFactory, "find" | "findById">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   smtpService: Pick<TSmtpService, "sendMail">;
   alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResource">;
 };
@@ -74,7 +73,7 @@ export const pamFolderServiceFactory = ({
   pamAccessRequestService,
   userDAL,
   userGroupMembershipDAL,
-  notificationService,
+  inAppNotificationService,
   smtpService,
   alertService
 }: TPamFolderServiceFactoryDep) => {
@@ -348,7 +347,7 @@ export const pamFolderServiceFactory = ({
       ]);
       const name = actor?.email || actor?.username || "An organization admin";
 
-      await notificationService.createUserNotifications(
+      await inAppNotificationService.createUserNotifications(
         admins.map((admin) => ({
           userId: admin.id,
           orgId: ctx.org.id,

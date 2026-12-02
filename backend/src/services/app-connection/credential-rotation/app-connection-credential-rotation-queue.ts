@@ -1,12 +1,11 @@
 import { v4 as uuidv4 } from "uuid";
 
 import { OrgMembershipRole, ProjectMembershipRole } from "@app/db/schemas";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectMembershipDALFactory } from "@app/services/project-membership/project-membership-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -29,7 +28,7 @@ type TAppConnectionCredentialRotationQueueFactoryDep = {
   >;
   appConnectionCredentialRotationService: Pick<TAppConnectionCredentialRotationServiceFactory, "rotateCredentials">;
   smtpService: Pick<TSmtpService, "sendMail">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findAllProjectMembers">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   orgDAL: Pick<TOrgDALFactory, "findAllOrgMembers">;
@@ -41,7 +40,7 @@ export const appConnectionCredentialRotationQueueFactory = async ({
   appConnectionCredentialRotationDAL,
   appConnectionCredentialRotationService,
   smtpService,
-  notificationService,
+  inAppNotificationService,
   projectMembershipDAL,
   projectDAL,
   orgDAL
@@ -177,7 +176,7 @@ export const appConnectionCredentialRotationQueueFactory = async ({
 
         const rotationType = payload.strategy;
 
-        await notificationService.createUserNotifications(
+        await inAppNotificationService.createUserNotifications(
           adminUserIds.map((userId) => ({
             userId,
             orgId: payload.orgId,

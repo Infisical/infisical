@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture/pki"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
@@ -132,7 +133,7 @@ func TestCertificatePolicy_Create(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := pki.CertManager(t, tn)
 		body := pki.AllowAll(t)
-		body.Algorithms.KeyAlgorithm = &[]string{"RSA_9999"}
+		body.Algorithms.KeyAlgorithm = &[]api.CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm{"RSA_9999"}
 		body.ProjectId = new(proj.ID.String())
 		body.Name = "policy-" + id.Short()
 

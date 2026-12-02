@@ -825,4 +825,8 @@ describe("identity credential alert provider", () => {
       provider.assertResourceInScope({ orgId: "org-1", projectId: "proj-1", resourceId: "ident-1" })
     ).resolves.toBeUndefined();
   });
+
+  test("accepts project admins as recipients", () => {
+    expect(buildProvider().recipientPolicy?.allowProjectAdmins).toBe(true);
+  });
 });

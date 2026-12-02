@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -20,9 +20,16 @@ vi.mock("@aws-sdk/client-sts", () => ({
 
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => appCfg }));
 
-vi.mock("@app/lib/crypto/cryptography", () => ({
-  crypto: { isFipsModeEnabled: () => fips.enabled, nativeCrypto: { createHash } }
+const { fakeCrypto } = vi.hoisted(() => ({
+  fakeCrypto: () => ({
+    crypto: { isFipsModeEnabled: () => fips.enabled, nativeCrypto: { createHash, createHmac } }
+  })
 }));
+
+vi.mock("@app/lib/crypto/cryptography", fakeCrypto);
+// hashing.ts imports the crypto index, which pulls in every DB schema. freshModule() reloads it for each test,
+// and on a busy CI runner that cold load alone overran the 5 s test timeout.
+vi.mock("@app/lib/crypto", fakeCrypto);
 
 vi.mock("@app/lib/logger", () => ({ logger }));
 
