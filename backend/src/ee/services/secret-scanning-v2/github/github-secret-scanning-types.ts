@@ -39,8 +39,8 @@ export type TGitHubPullRequestScanPayload = {
   checkRunId: number;
   // The data source's findings page for the repository, linked from the check's summary.
   findingsUrl?: string;
-  // The pull request's last completed check that scanned every commit it listed, so this one only scans the commits
-  // since its head.
+  // The pull request's last completed check that scanned every commit it listed, so this one skips the commits it listed
+  // and carries the findings it matched.
   previousScan?: { baseSha: string; headSha: string; scanSettingsDigest: string; findingIds: string[] };
 };
 
