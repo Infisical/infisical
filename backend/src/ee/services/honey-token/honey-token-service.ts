@@ -105,7 +105,12 @@ export type THoneyTokenServiceFactoryDep = {
   projectBotService: Pick<TProjectBotServiceFactory, "getBotKey">;
   secretDAL: Pick<
     TSecretV2BridgeDALFactory,
-    "insertMany" | "upsertSecretReferences" | "find" | "deleteMany" | "invalidateSecretCacheByProjectId"
+    | "insertMany"
+    | "upsertSecretReferences"
+    | "sumSharedSecretBytesInFolder"
+    | "find"
+    | "deleteMany"
+    | "invalidateSecretCacheByProjectId"
   >;
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "insertMany" | "findLatestVersionMany">;
   secretVersionTagDAL: Pick<TSecretVersionV2TagDALFactory, "insertMany">;

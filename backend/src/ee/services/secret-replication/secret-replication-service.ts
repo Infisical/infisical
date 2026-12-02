@@ -59,6 +59,7 @@ type TSecretReplicationServiceFactoryDep = {
     | "bulkUpdate"
     | "delete"
     | "upsertSecretReferences"
+    | "sumSharedSecretBytesInFolder"
     | "transaction"
     | "invalidateSecretCacheByProjectId"
   >;

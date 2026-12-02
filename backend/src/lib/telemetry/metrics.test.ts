@@ -16,7 +16,9 @@ import {
   LocalRefreshOutcome,
   normalizeHttpMethod,
   recordLocalRefreshRunMetric,
+  recordSecretReadBytesMetric,
   registerInfrastructureMetrics,
+  SecretCacheAccessResult,
   shouldRecordHighCardinalityMetrics
 } from "./metrics";
 import { INFISICAL_CORE_METER_ATTRIBUTES } from "./telemetry-attributes";
@@ -237,5 +239,20 @@ describe("local refresh metrics", () => {
       (point) => point.attributes["job.name"] === "disabled"
     );
     expect(runs).toHaveLength(0);
+  });
+
+  test("records every secret read's size by cache result, and counts only the large ones", async () => {
+    recordSecretReadBytesMetric({ bytes: 2048, cacheResult: SecretCacheAccessResult.HIT, isLarge: false });
+    recordSecretReadBytesMetric({ bytes: 362_807_296, cacheResult: SecretCacheAccessResult.MISS, isLarge: true });
+
+    const sizes = await collectPoints("infisical.secret.read.bytes");
+    const sumFor = (cacheResult: string) =>
+      (sizes.find((point) => point.attributes["cache.result"] === cacheResult)?.value as unknown as { sum: number })
+        ?.sum;
+    expect(sumFor("hit")).toBe(2048);
+    expect(sumFor("miss")).toBe(362_807_296);
+
+    const large = await collectPoints("infisical.secret.read.large_response.count");
+    expect(large.map((point) => [point.attributes, point.value])).toEqual([[{ "cache.result": "miss" }, 1]]);
   });
 });

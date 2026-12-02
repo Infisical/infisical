@@ -19,6 +19,8 @@ import { OrderByDirection } from "@app/lib/types";
 import type { TFindSecretsByFolderIdsFilter } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import { SecretSortField } from "@app/services/secret/secret-types";
 
+import { SECRET_CIPHERTEXT_OVERHEAD_BYTES } from "./secret-size-limit-fns";
+
 export type TSecretV2BridgeDALFactory = ReturnType<typeof secretV2BridgeDALFactory>;
 interface TSecretV2DalArg {
   db: TDbClient;
@@ -569,6 +571,24 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
   };
 
   // get unique secret count by folder IDs
+  // Reads the primary without a transaction, since it guards a write and a lagging replica would undercount.
+  const sumSharedSecretBytesInFolder = async (folderId: string, tx?: Knex) => {
+    try {
+      const fieldBytes = (column: string) =>
+        `GREATEST(COALESCE(octet_length("${column}"), 0) - ${SECRET_CIPHERTEXT_OVERHEAD_BYTES}, 0)`;
+      const row = (await (tx || db)(TableName.SecretV2)
+        .where({ folderId, type: SecretType.Shared })
+        .first(
+          db.raw(
+            `COALESCE(SUM(octet_length("key") + ${fieldBytes("encryptedValue")} + ${fieldBytes("encryptedComment")}), 0)::bigint AS "total"`
+          )
+        )) as { total: string | number } | undefined;
+      return Number(row?.total ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "sum shared secret bytes in folder" });
+    }
+  };
+
   const countByFolderIds = async (
     folderIds: string[],
     userId?: string,
@@ -1938,6 +1958,7 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
     findSecretsInFolderAfter,
     batchSetBlindIndexes,
     countByFolderIds,
+    sumSharedSecretBytesInFolder,
     findStaleByProject,
     countStaleByProject,
     countByProject,

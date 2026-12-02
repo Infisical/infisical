@@ -171,6 +171,7 @@ export type TSecretRotationV2ServiceFactoryDep = {
     | "insertMany"
     | "deleteMany"
     | "upsertSecretReferences"
+    | "sumSharedSecretBytesInFolder"
     | "find"
     | "findOne"
     | "updateById"

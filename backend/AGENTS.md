@@ -1112,6 +1112,7 @@ Every row a tenant can create and every field a tenant can send needs an upper b
 - **Check only where the count grows.** Never on read, list, update or delete, so a tenant already over a new cap keeps what it has and can still clean up.
 - **Count caps apply only on Infisical Cloud** (`getConfig().isCloud`, the flag that makes plans come from the License Server) and sit on top of `PlanLimit`, which is null on most paid plans and so does not protect the database. Field bounds and folder depth (`MAX_FOLDER_DEPTH`) apply everywhere.
 - **Rows written as a side effect** (versions, commits, history, events, tokens) need a retention job or a per-parent cap before they ship.
+- **Secret sizes are capped on every instance through env.** `SECRET_VALUE_MAX_BYTES` bounds one value and `SECRET_FOLDER_MAX_BYTES` bounds a folder's shared secrets (names, values and comments, subfolders excluded), both checked from the stored ciphertext in `secret-v2-bridge/secret-size-limit-fns.ts` without decrypting. `fnSecretBulkInsert` and `fnSecretBulkUpdate` run both checks and the point-in-time rollback in `folder-commit-service.ts` runs the folder one, so code that writes `secrets_v2` rows any other way must call them too. The update and rollback checks compare the folder before and after the write and throw to roll it back, so they only work inside a transaction (`TFnSecretBulkUpdate.tx` is required for that reason).
 
 ### Enterprise (EE) Features
 

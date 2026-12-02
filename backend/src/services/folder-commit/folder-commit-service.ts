@@ -31,6 +31,7 @@ import { FolderModifiedEventV1, previousSecretLocation } from "../secret-folder/
 import { TSecretFolderVersionDALFactory } from "../secret-folder/secret-folder-version-dal";
 import { TSecretTagDALFactory } from "../secret-tag/secret-tag-dal";
 import { secretModifiedEvents } from "../secret-v2-bridge/secret-events";
+import { assertFolderSizeWithinLimit } from "../secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
 import { prepareSecretWriteCiphers } from "../secret-v2-bridge/secret-write-cipher-fns";
@@ -1060,6 +1061,10 @@ export const folderCommitServiceFactory = ({
     // Fetch all latest versions in one call
     const latestVersionsMap = await secretVersionV2BridgeDAL.findLatestVersionMany(folderId, secretIds, tx);
 
+    const folderBytesBefore = secretChanges.length
+      ? await secretV2BridgeDAL.sumSharedSecretBytesInFolder(folderId, tx)
+      : 0;
+
     for (const change of secretChanges) {
       const storedVersion = secretVersions[change.id];
       // eslint-disable-next-line no-continue
@@ -1277,6 +1282,19 @@ export const folderCommitServiceFactory = ({
 
         default:
           throw new BadRequestError({ message: `Unknown change type: ${change.changeType}` });
+      }
+    }
+
+    // A rollback can bring back secrets deleted since, so it is held to the folder size cap like any other write.
+    if (secretChanges.length) {
+      const folderBytesAfter = await secretV2BridgeDAL.sumSharedSecretBytesInFolder(folderId, tx);
+      if (folderBytesAfter > folderBytesBefore) {
+        const [location] = await folderDAL.findSecretPathByFolderIds(folder.projectId, [folderId], tx);
+        assertFolderSizeWithinLimit({
+          used: folderBytesBefore,
+          adding: folderBytesAfter - folderBytesBefore,
+          scope: { environment: location?.environmentSlug ?? "", secretPath: location?.path ?? "" }
+        });
       }
     }
 

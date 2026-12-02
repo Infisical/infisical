@@ -226,6 +226,19 @@ Example values:
   </Warning>
 </ParamField>
 
+## Secret size limits
+
+Infisical limits the size of each secret value and the total size of the secrets in one folder. If a change would go past either limit, Infisical refuses the change with an error that names the secret or the folder.
+
+If secrets already exceed a limit you lower, they keep working. Users can still read them, make them smaller, and delete them.
+
+<ParamField query="SECRET_VALUE_MAX_BYTES" type="int" default="65536" optional>
+  The largest secret value, in bytes, that users can save. Each API request is limited to 1 MB, so a value above `1048576` doesn't raise the limit further.
+</ParamField>
+
+<ParamField query="SECRET_FOLDER_MAX_BYTES" type="int" default="1048576" optional>
+  The largest total size, in bytes, of the shared secrets in one folder, counting each secret's name, value, and comment. Secrets in subfolders and personal overrides don't count toward the total.
+</ParamField>
 
 ## CORS
 
@@ -1204,6 +1217,10 @@ If the export type is set to `otlp`, you will have to configure a value for `OTE
   Set it to `http/dup` to emit the old metric names alongside the stable ones while you move dashboards across. Both name sets are exported for as long as it's set, so the volume of those metrics roughly doubles. See [Monitoring & Telemetry](/self-hosting/guides/monitoring-telemetry#system-metrics) for the old and new names.
 
   Tokens for other namespaces, such as `database`, are left alone.
+</ParamField>
+
+<ParamField query="SECRET_READ_LARGE_RESPONSE_BYTES" type="int" default="33554432" optional>
+  The response size, in bytes, above which Infisical logs a request to list secrets and counts it in the [`infisical.secret.read.large_response.count`](/self-hosting/guides/monitoring-telemetry#secret-read-size-metrics-infisicalcore) metric. Infisical still returns the response.
 </ParamField>
 
 ## Identity auth method

@@ -381,6 +381,30 @@ const envSchema = z
       .describe(
         "Secrets one credit of the per-organization secret read budget covers; a read costs its secret count divided by this, rounded up"
       ),
+    SECRET_VALUE_MAX_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(65_536)
+      .describe(
+        "Largest secret value that can be saved, in bytes. Values written before a lower limit keep working and can be read or deleted. API requests are also limited to 1 MB, so a higher value has no effect past that"
+      ),
+    SECRET_FOLDER_MAX_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(1_048_576)
+      .describe(
+        "Largest total size of the shared secrets in one folder (names, values and comments, not counting subfolders), in bytes. A write that would grow a folder past it is refused; a folder already over it can still be read, shrunk and deleted"
+      ),
+    SECRET_READ_LARGE_RESPONSE_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(33_554_432)
+      .describe(
+        "Size, in bytes, above which a request to list secrets is logged and counted as a large read (infisical.secret.read.large_response.count)"
+      ),
     DB_ROOT_CERT: zpStr(z.string().describe("Postgres database base64-encoded CA cert").optional()),
     DB_HOST: zpStr(z.string().describe("Postgres database host").optional()),
     DB_PORT: zpStr(z.string().describe("Postgres database port").optional()).default("5432"),

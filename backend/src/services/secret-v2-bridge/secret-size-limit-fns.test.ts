@@ -1,0 +1,223 @@
+import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+
+import { SecretType } from "@app/db/schemas";
+import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
+import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
+import { BadRequestError } from "@app/lib/errors";
+
+import {
+  assertFolderSizeWithinLimit,
+  assertSecretValuesWithinSizeLimit,
+  encryptedSecretFieldBytes,
+  formatByteSize,
+  secretFolderBytes
+} from "./secret-size-limit-fns";
+import { fnSecretBulkInsert, fnSecretBulkUpdate } from "./secret-v2-bridge-fns";
+
+const config = vi.hoisted(() => ({ SECRET_VALUE_MAX_BYTES: 100, SECRET_FOLDER_MAX_BYTES: 1000 }));
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => config }));
+vi.mock("@app/lib/logger", () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
+}));
+
+// Secret values are encrypted with the project's SecretManager data key, so the blobs come from that same path.
+let encryptor: (input: { plainText: Buffer }) => { cipherTextBlob: Buffer };
+const encryptedOfSize = (bytes: number) => encryptor({ plainText: Buffer.alloc(bytes, "a") }).cipherTextBlob;
+const scope = { projectId: "proj-1", environment: "dev", secretPath: "/snapshots" };
+
+beforeAll(async () => {
+  ({ encryptor } = await new FakeKmsCore().kmsDataKeyService.createCipherPairWithDataKey({
+    type: KmsDataKey.SecretManager,
+    projectId: "proj-1"
+  }));
+});
+
+beforeEach(() => {
+  config.SECRET_VALUE_MAX_BYTES = 100;
+  config.SECRET_FOLDER_MAX_BYTES = 1000;
+});
+
+describe("encryptedSecretFieldBytes", () => {
+  test.each([0, 1, 64, 65_536])("recovers the plaintext size of a %i-byte value from its data key blob", (bytes) => {
+    expect(encryptedSecretFieldBytes(encryptedOfSize(bytes))).toBe(bytes);
+  });
+
+  test("counts a missing field as empty", () => {
+    expect(encryptedSecretFieldBytes(null)).toBe(0);
+    expect(encryptedSecretFieldBytes(undefined)).toBe(0);
+  });
+
+  test("counts the name in UTF-8 bytes alongside value and comment", () => {
+    expect(
+      secretFolderBytes({ key: "ÉTÉ", encryptedValue: encryptedOfSize(10), encryptedComment: encryptedOfSize(5) })
+    ).toBe(5 + 10 + 5);
+  });
+});
+
+describe("formatByteSize", () => {
+  test.each([
+    [512, "512 bytes"],
+    [65_536, "64 KB"],
+    [70_000, "68.4 KB"],
+    [1_048_576, "1 MB"],
+    [362_807_296, "346 MB"]
+  ])("formats %i as %s", (bytes, expected) => {
+    expect(formatByteSize(bytes)).toBe(expected);
+  });
+});
+
+describe("assertSecretValuesWithinSizeLimit", () => {
+  test("accepts a value at the limit", () => {
+    expect(() =>
+      assertSecretValuesWithinSizeLimit([{ key: "AT_LIMIT", encryptedValue: encryptedOfSize(100) }])
+    ).not.toThrow();
+  });
+
+  test("refuses a value one byte over the limit, naming the secret", () => {
+    expect(() =>
+      assertSecretValuesWithinSizeLimit([
+        { key: "OK", encryptedValue: encryptedOfSize(1) },
+        { key: "DB_SNAPSHOT", encryptedValue: encryptedOfSize(101) }
+      ])
+    ).toThrow(/secret 'DB_SNAPSHOT' is 101 bytes, over the 100 bytes limit/);
+  });
+
+  test("ignores entries that carry no value", () => {
+    expect(() => assertSecretValuesWithinSizeLimit([{ key: "RENAMED" }])).not.toThrow();
+  });
+});
+
+describe("assertFolderSizeWithinLimit", () => {
+  test("allows growth up to the cap", () => {
+    expect(() => assertFolderSizeWithinLimit({ used: 900, adding: 100, scope })).not.toThrow();
+  });
+
+  test("refuses growth past the cap, naming the folder and environment", () => {
+    expect(() => assertFolderSizeWithinLimit({ used: 900, adding: 101, scope })).toThrow(
+      /folder '\/snapshots' of environment 'dev' to 1001 bytes, over the 1000 bytes limit/
+    );
+  });
+
+  test("lets a folder already over the cap shrink or stay the same", () => {
+    expect(() => assertFolderSizeWithinLimit({ used: 5000, adding: -10, scope })).not.toThrow();
+    expect(() => assertFolderSizeWithinLimit({ used: 5000, adding: 0, scope })).not.toThrow();
+  });
+
+  test("refuses any growth of a folder already over the cap", () => {
+    expect(() => assertFolderSizeWithinLimit({ used: 5000, adding: 1, scope })).toThrow(BadRequestError);
+  });
+});
+
+const writeDeps = (usedBytes: number[]) => {
+  const sumSharedSecretBytesInFolder = vi.fn();
+  usedBytes.forEach((bytes) => sumSharedSecretBytesInFolder.mockResolvedValueOnce(bytes));
+  return {
+    secretDAL: {
+      sumSharedSecretBytesInFolder,
+      insertMany: vi.fn(async (rows: { key: string }[]) => rows.map((row, i) => ({ ...row, id: `secret-${i}` }))),
+      bulkUpdate: vi.fn(async (rows: { filter: { id: string } }[]) =>
+        rows.map(({ filter }) => ({ id: filter.id, key: "KEY", type: SecretType.Shared }))
+      ),
+      upsertSecretReferences: vi.fn(),
+      find: vi.fn().mockResolvedValue([])
+    },
+    secretVersionDAL: { insertMany: vi.fn().mockResolvedValue([]) },
+    resourceMetadataDAL: { insertMany: vi.fn(), delete: vi.fn() },
+    secretTagDAL: { saveTagsToSecretV2: vi.fn(), deleteTagsToSecretV2: vi.fn(), find: vi.fn() },
+    secretVersionTagDAL: { insertMany: vi.fn() },
+    folderCommitService: { createCommit: vi.fn() },
+    eventEmitter: { emit: vi.fn() },
+    eventScope: scope,
+    folderId: "folder-1",
+    orgId: "org-1",
+    commitChanges: [],
+    tx: { tx: "write" }
+  };
+};
+
+const insertInput = (key: string, valueBytes: number, type = SecretType.Shared) => ({
+  key,
+  type,
+  version: 1,
+  encryptedValue: encryptedOfSize(valueBytes),
+  references: [],
+  blindIndexes: null
+});
+
+describe("fnSecretBulkInsert size limits", () => {
+  test("refuses a value over the limit before writing anything", async () => {
+    const deps = writeDeps([0]);
+    await expect(fnSecretBulkInsert({ ...deps, inputSecrets: [insertInput("BIG", 101)] } as never)).rejects.toThrow(
+      /secret 'BIG'/
+    );
+    expect(deps.secretDAL.insertMany).not.toHaveBeenCalled();
+  });
+
+  test("refuses shared secrets that would grow the folder past the cap, counted on the caller's transaction", async () => {
+    const deps = writeDeps([950]);
+    await expect(fnSecretBulkInsert({ ...deps, inputSecrets: [insertInput("A", 50)] } as never)).rejects.toThrow(
+      /over the 1000 bytes limit for one folder/
+    );
+    expect(deps.secretDAL.sumSharedSecretBytesInFolder).toHaveBeenCalledWith("folder-1", deps.tx);
+    expect(deps.secretDAL.insertMany).not.toHaveBeenCalled();
+  });
+
+  test("writes shared secrets that fit", async () => {
+    const deps = writeDeps([900]);
+    await fnSecretBulkInsert({ ...deps, inputSecrets: [insertInput("A", 50)] } as never);
+    expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(1);
+  });
+
+  test("does not count personal overrides toward the folder, so it skips the folder query", async () => {
+    const deps = writeDeps([]);
+    await fnSecretBulkInsert({
+      ...deps,
+      inputSecrets: [{ ...insertInput("A", 90, SecretType.Personal), userId: "user-1" }]
+    } as never);
+    expect(deps.secretDAL.sumSharedSecretBytesInFolder).not.toHaveBeenCalled();
+    expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(1);
+  });
+});
+
+const updateInput = (data: Record<string, unknown>) => ({ filter: { id: "secret-1", type: SecretType.Shared }, data });
+
+describe("fnSecretBulkUpdate size limits", () => {
+  test("refuses a new value over the limit before updating", async () => {
+    const deps = writeDeps([]);
+    await expect(
+      fnSecretBulkUpdate({
+        ...deps,
+        inputSecrets: [
+          updateInput({ key: "BIG", encryptedValue: encryptedOfSize(101), references: [], blindIndexes: null })
+        ]
+      } as never)
+    ).rejects.toThrow(/secret 'BIG'/);
+    expect(deps.secretDAL.bulkUpdate).not.toHaveBeenCalled();
+  });
+
+  test("throws after an update that grows the folder past the cap, so the caller's transaction rolls it back", async () => {
+    const deps = writeDeps([990, 1010]);
+    await expect(
+      fnSecretBulkUpdate({
+        ...deps,
+        inputSecrets: [updateInput({ encryptedValue: encryptedOfSize(60), references: [], blindIndexes: null })]
+      } as never)
+    ).rejects.toThrow(/to 1010 bytes, over the 1000 bytes limit/);
+    expect(deps.secretVersionDAL.insertMany).not.toHaveBeenCalled();
+  });
+
+  test("lets a folder already over the cap shrink", async () => {
+    const deps = writeDeps([5000, 4000]);
+    await fnSecretBulkUpdate({
+      ...deps,
+      inputSecrets: [updateInput({ encryptedValue: encryptedOfSize(1), references: [], blindIndexes: null })]
+    } as never);
+    expect(deps.secretVersionDAL.insertMany).toHaveBeenCalledTimes(1);
+  });
+
+  test("skips the folder queries when the update changes no name, value or comment", async () => {
+    const deps = writeDeps([]);
+    await fnSecretBulkUpdate({ ...deps, inputSecrets: [updateInput({ skipMultilineEncoding: true })] } as never);
+    expect(deps.secretDAL.sumSharedSecretBytesInFolder).not.toHaveBeenCalled();
+  });
+});

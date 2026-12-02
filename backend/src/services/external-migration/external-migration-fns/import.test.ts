@@ -12,6 +12,11 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }));
 
+vi.mock("@app/lib/config/env", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/env")>()),
+  getConfig: () => ({ SECRET_VALUE_MAX_BYTES: 65_536, SECRET_FOLDER_MAX_BYTES: 1_048_576 })
+}));
+
 const ORG_ID = "00000000-0000-4000-8000-000000000001";
 
 const build = ({ existingSecretKeys = [] as string[] }) => {
@@ -51,6 +56,7 @@ const build = ({ existingSecretKeys = [] as string[] }) => {
       findBySecretKeys: vi.fn().mockResolvedValue(existingSecretKeys.map((key) => ({ key }))),
       insertMany: vi.fn(async (rows: { key: string }[]) => rows.map((row) => ({ ...row, id: nextId() }))),
       upsertSecretReferences: vi.fn(),
+      sumSharedSecretBytesInFolder: vi.fn().mockResolvedValue(0),
       find: vi.fn().mockResolvedValue([])
     },
     folderDAL: {

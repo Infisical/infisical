@@ -18,6 +18,7 @@ import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/
 import { ActorType } from "@app/lib/auth/actor-types";
 import { effectiveActorForProject } from "@app/lib/auth/principal";
 import { compressZstd, decompressZstd } from "@app/lib/compression";
+import { getConfig } from "@app/lib/config/env";
 import { generateCacheKeyFromBuffer, generateCacheKeyFromData } from "@app/lib/crypto/cache";
 import { utcDayStamp } from "@app/lib/dates";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
@@ -39,6 +40,7 @@ import {
   recordSecretCacheAccessMetric,
   recordSecretCacheWriteMetric,
   recordSecretOperationDuration,
+  recordSecretReadBytesMetric,
   recordSecretReadMetric,
   recordSecretWriteMetric,
   SecretCacheAccessResult,
@@ -1344,6 +1346,17 @@ export const secretV2BridgeServiceFactory = ({
         projectId
       });
 
+    // Measures the serialized payload, the bytes the response is built from, so an oversized read shows up whether
+    // the cache served it or not.
+    const recordReadBytes = (bytes: number, cacheResult: SecretCacheAccessResult, secretCount: number) => {
+      const isLarge = bytes > getConfig().SECRET_READ_LARGE_RESPONSE_BYTES;
+      recordSecretReadBytesMetric({ bytes, cacheResult, isLarge });
+      if (!isLarge) return;
+      logger.warn(
+        `getSecrets: large secret read [projectId=${projectId}] [actorType=${actor.principal.type}] [actorId=${actorId}] [bytes=${bytes}] [secretCount=${secretCount}] [cache=${cacheResult}] [environment=${environment}] [path=${path}] [recursive=${Boolean(recursive)}] [includeImports=${Boolean(includeImports)}]`
+      );
+    };
+
     const loadSecrets = async (reportSize: (secretCount: number) => void = () => {}) => {
       const encryptedCachedSecrets = await keyStore.getItemBuffer(cacheKey);
       if (encryptedCachedSecrets) {
@@ -1364,7 +1377,10 @@ export const secretV2BridgeServiceFactory = ({
             imports: typeof importedSecrets;
             referencedSecretIds?: string[];
           };
-          reportSize(secrets.length + imports.reduce((count, folder) => count + folder.secrets.length, 0));
+          const cachedSecretCount =
+            secrets.length + imports.reduce((count, folder) => count + folder.secrets.length, 0);
+          reportSize(cachedSecretCount);
+          recordReadBytes(cachedSecrets.byteLength, SecretCacheAccessResult.HIT, cachedSecretCount);
           cachedReferencedSecretIds.forEach((secretId) => onSecretReferenced?.(secretId));
           // Parsed array is owned here, so rehydrate dates in place instead of cloning every secret.
           for (const secret of secrets) {
@@ -1611,6 +1627,7 @@ export const secretV2BridgeServiceFactory = ({
           await keyStore.setItemWithExpiry(cacheKey, SECRET_DAL_TTL(), encryptedUpdatedCachedSecrets);
         }
         recordSecretCacheWriteMetric({ bytes: cacheBytes, stored });
+        recordReadBytes(serializedPayload.byteLength, SecretCacheAccessResult.MISS, decryptedSecrets.length);
         logLargeSecretCacheEntry({
           cacheBytes,
           uncompressedBytes: serializedPayload.byteLength,
@@ -1711,12 +1728,18 @@ export const secretV2BridgeServiceFactory = ({
         await keyStore.setItemWithExpiry(cacheKey, SECRET_DAL_TTL(), encryptedUpdatedCachedSecrets);
       }
       recordSecretCacheWriteMetric({ bytes: cacheBytes, stored });
+      const importedSecretCount = importedSecrets.reduce((count, folder) => count + folder.secrets.length, 0);
+      recordReadBytes(
+        serializedPayload.byteLength,
+        SecretCacheAccessResult.MISS,
+        decryptedSecrets.length + importedSecretCount
+      );
       logLargeSecretCacheEntry({
         cacheBytes,
         uncompressedBytes: serializedPayload.byteLength,
         stored,
         etag: computedEtag,
-        importedSecretCount: importedSecrets.reduce((count, folder) => count + folder.secrets.length, 0)
+        importedSecretCount
       });
       recordSecretCacheAccessMetric(SecretCacheAccessResult.MISS, { hasIfNoneMatch, etagMissReason });
       await keyStore.hashSet(etagRedisKey, etagField, computedEtag);

@@ -211,7 +211,10 @@ export type TFnSecretBulkInsert = {
     }
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany">;
-  secretDAL: Pick<TSecretV2BridgeDALFactory, "insertMany" | "upsertSecretReferences" | "find">;
+  secretDAL: Pick<
+    TSecretV2BridgeDALFactory,
+    "insertMany" | "upsertSecretReferences" | "find" | "sumSharedSecretBytesInFolder"
+  >;
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "insertMany">;
   secretTagDAL: Pick<TSecretTagDALFactory, "saveTagsToSecretV2" | "find">;
   secretVersionTagDAL: Pick<TSecretVersionV2TagDALFactory, "insertMany">;
@@ -248,7 +251,10 @@ export type TFnSecretBulkUpdate = {
     };
   }[];
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete">;
-  secretDAL: Pick<TSecretV2BridgeDALFactory, "bulkUpdate" | "upsertSecretReferences" | "find"> &
+  secretDAL: Pick<
+    TSecretV2BridgeDALFactory,
+    "bulkUpdate" | "upsertSecretReferences" | "find" | "sumSharedSecretBytesInFolder"
+  > &
     Partial<Pick<TSecretV2BridgeDALFactory, "bulkUpdateById">>;
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "insertMany">;
   secretTagDAL: Pick<TSecretTagDALFactory, "saveTagsToSecretV2" | "deleteTagsToSecretV2" | "find">;
@@ -260,7 +266,8 @@ export type TFnSecretBulkUpdate = {
     type: string;
     actorId?: string;
   };
-  tx?: Knex;
+  // Required because the folder size check runs after the update and relies on the rollback to undo it.
+  tx: Knex;
   commitChanges?: TCommitResourceChangeDTO[];
 };
 
@@ -316,6 +323,7 @@ export type TFnSecretMove = {
     | "bulkUpdate"
     | "bulkUpdateById"
     | "upsertSecretReferences"
+    | "sumSharedSecretBytesInFolder"
     | "updateById"
     | "findReferencedSecretReferencesBySecretKey"
     | "updateSecretReferenceEnvAndPath"

@@ -37,6 +37,12 @@ import {
   getAllSecretReferences,
   throwIfAnySettledExpansionTooLarge
 } from "./secret-reference-fns";
+import {
+  assertFolderSizeWithinLimit,
+  assertSecretValuesWithinSizeLimit,
+  isSharedSecretType,
+  secretFolderBytes
+} from "./secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "./secret-v2-bridge-dal";
 import {
   SecretOperations,
@@ -105,6 +111,18 @@ export const fnSecretBulkInsert = async ({
   const userActorId = actor && actor.type === ActorType.USER ? actor.actorId : undefined;
   const identityActorId = actor && actor.type === ActorType.IDENTITY ? actor.actorId : undefined;
   const actorType = actor?.type || ActorType.PLATFORM;
+
+  assertSecretValuesWithinSizeLimit(sanitizedInputSecrets);
+  const addingBytes = sanitizedInputSecrets
+    .filter(({ type }) => isSharedSecretType(type))
+    .reduce((total, secret) => total + secretFolderBytes(secret), 0);
+  if (addingBytes > 0) {
+    assertFolderSizeWithinLimit({
+      used: await secretDAL.sumSharedSecretBytesInFolder(folderId, tx),
+      adding: addingBytes,
+      scope: eventScope
+    });
+  }
 
   const insertData = sanitizedInputSecrets.map((el) => ({ ...el, folderId }));
   const newSecrets: TSecretsV2[] = [];
@@ -277,8 +295,30 @@ export const fnSecretBulkUpdate = async ({
     })
   );
 
+  assertSecretValuesWithinSizeLimit(
+    sanitizedInputSecrets.map(({ filter, data }) => ({
+      key: data.key ?? filter.key,
+      encryptedValue: data.encryptedValue
+    }))
+  );
+  // Which row a filter matches is only known after the update, so compare the folder's size before and after it
+  // and let the transaction roll the update back.
+  const changesFolderSize = sanitizedInputSecrets.some(
+    ({ data }) => data.encryptedValue !== undefined || data.encryptedComment !== undefined || data.key !== undefined
+  );
+  const folderBytesBefore = changesFolderSize ? await secretDAL.sumSharedSecretBytesInFolder(folderId, tx) : 0;
+
   // const allHaveIds = sanitizedInputSecrets.every((s): s is typeof s & { filter: { id: string } } => !!s.filter.id);
   const newSecrets = await secretDAL.bulkUpdate(sanitizedInputSecrets, tx);
+
+  if (changesFolderSize) {
+    const folderBytesAfter = await secretDAL.sumSharedSecretBytesInFolder(folderId, tx);
+    assertFolderSizeWithinLimit({
+      used: folderBytesBefore,
+      adding: folderBytesAfter - folderBytesBefore,
+      scope: eventScope
+    });
+  }
   const versionData = newSecrets.map(
     (
       {
