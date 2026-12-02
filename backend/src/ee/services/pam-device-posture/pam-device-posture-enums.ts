@@ -35,6 +35,11 @@ export enum PamDevicePostureScope {
   Template = "template"
 }
 
+export const PAM_DEVICE_POSTURE_FAILED_MESSAGE =
+  "This device doesn't meet your organization's device requirements. Contact your IT team.";
+export const PAM_DEVICE_POSTURE_WRONG_DEVICE_MESSAGE =
+  "This access was approved for another device. Use that device, or request access again from this one.";
+
 export const PAM_DEVICE_POSTURE_PROVIDER_NAMES: Record<PamDevicePostureProvider, string> = {
   [PamDevicePostureProvider.SentinelOne]: "SentinelOne"
 };

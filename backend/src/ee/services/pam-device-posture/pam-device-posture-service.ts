@@ -21,6 +21,8 @@ import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permissi
 import { resolveAccessControls } from "../pam/pam-policies";
 import {
   PAM_DEVICE_POSTURE_CHECK_LABELS,
+  PAM_DEVICE_POSTURE_FAILED_MESSAGE,
+  PAM_DEVICE_POSTURE_WRONG_DEVICE_MESSAGE,
   PAM_DEVICE_VERIFICATION_CODE_TTL_MS,
   PAM_DEVICE_VERIFICATION_VALIDITY_MS,
   PamDevicePostureCheck,
@@ -80,13 +82,20 @@ export const toVerificationResponse = (
           Math.floor((new Date(row.completedAt).getTime() + PAM_DEVICE_VERIFICATION_VALIDITY_MS - Date.now()) / 1000)
         )
       : undefined;
+  // Users see whether the device passed, not its details: the check accepts any serial, so details would let a
+  // user read other devices' posture. Admins see the failed checks and their reasons in the audit log.
+  let message = row.message ?? null;
+  if (row.status === PamDeviceVerificationStatus.Failed) {
+    const isWrongDevice = ((row.checks as TPamDevicePostureCheckResult[] | null) ?? []).some(
+      (check) => check.check === PamDevicePostureCheck.ApprovedDevice && !check.passed
+    );
+    message = isWrongDevice ? PAM_DEVICE_POSTURE_WRONG_DEVICE_MESSAGE : PAM_DEVICE_POSTURE_FAILED_MESSAGE;
+  }
   return {
     id: row.id,
     status: row.status as PamDeviceVerificationStatus,
     validForSeconds,
-    message: row.message ?? null,
-    device: (row.device as TPamDeviceVerificationResponse["device"]) ?? null,
-    checks: (row.checks as TPamDevicePostureCheckResult[]) ?? [],
+    message,
     ...extra
   };
 };
@@ -194,14 +203,14 @@ export const enforceDevicePosture = async (
 
   if (row.status !== PamDeviceVerificationStatus.Passed) {
     throw new ForbiddenRequestError({
-      message: "This device doesn't meet the account's device posture policy.",
+      message: PAM_DEVICE_POSTURE_FAILED_MESSAGE,
       name: PamDevicePostureErrorCode.PostureFailed,
       details: { code: PamDevicePostureErrorCode.PostureFailed, verification: toVerificationResponse(row) }
     });
   }
   if (boundSerialNumbers?.length && !boundSerialNumbers.includes(row.deviceSerialNumber ?? "")) {
     throw new ForbiddenRequestError({
-      message: "This isn't the device the request was approved for.",
+      message: PAM_DEVICE_POSTURE_WRONG_DEVICE_MESSAGE,
       name: PamDevicePostureErrorCode.PostureFailed,
       details: { code: PamDevicePostureErrorCode.PostureFailed, verification: toVerificationResponse(row) }
     });

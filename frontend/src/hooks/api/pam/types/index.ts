@@ -860,19 +860,9 @@ export type TPamDeviceVerificationTicket = {
   expiresAt: string;
 };
 
-export type TPamDevicePostureCheckResult = {
-  provider: string;
-  check: string;
-  label: string;
-  passed: boolean;
-  detail: string;
-};
-
 export type TPamDeviceVerification = {
   id: string;
   status: PamDeviceVerificationStatus;
   message?: string;
-  device?: { serial: string; model?: string; os?: string };
-  checks?: TPamDevicePostureCheckResult[];
   validForSeconds?: number;
 };

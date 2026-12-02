@@ -1,12 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  CheckCircle2,
-  Laptop,
-  RefreshCw,
-  ShieldAlert,
-  TerminalSquare,
-  XCircle
-} from "lucide-react";
+import { CheckCircle2, RefreshCw, ShieldAlert, TerminalSquare } from "lucide-react";
 
 import {
   Alert,
@@ -38,43 +31,6 @@ type Props = {
   accessType?: PamAccessType;
   forRequest?: boolean;
 };
-
-const CheckList = ({ verification }: { verification: TPamDeviceVerification }) => (
-  <div className="flex flex-col gap-3">
-    {verification.device && (
-      <div className="flex items-center gap-2 text-xs text-muted">
-        <Laptop className="size-4 shrink-0" />
-        <span className="truncate">
-          {[verification.device.model, verification.device.os].filter(Boolean).join(", ")}
-          {verification.device.model ? ", serial " : "Serial "}
-          <span className="font-mono">{verification.device.serial}</span>
-        </span>
-      </div>
-    )}
-    {[...new Set(verification.checks?.map((check) => check.provider))].map((provider) => (
-      <div key={provider} className="flex flex-col gap-2">
-        <span className="text-xs font-medium text-muted">{provider}</span>
-        <ul className="flex flex-col gap-2">
-          {verification.checks
-            ?.filter((check) => check.provider === provider)
-            .map((check) => (
-              <li key={check.check} className="flex items-start gap-2">
-                {check.passed ? (
-                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />
-                ) : (
-                  <XCircle className="mt-0.5 size-4 shrink-0 text-danger" />
-                )}
-                <div className="flex min-w-0 flex-col">
-                  <span className="text-sm text-foreground">{check.label}</span>
-                  <span className="text-xs text-muted">{check.detail}</span>
-                </div>
-              </li>
-            ))}
-        </ul>
-      </div>
-    ))}
-  </div>
-);
 
 export const DeviceVerification = ({
   accountId,
@@ -229,7 +185,6 @@ export const DeviceVerification = ({
           <CheckCircle2 />
           <AlertTitle>Device verified</AlertTitle>
         </Alert>
-        <CheckList verification={result} />
       </div>
     );
   }
@@ -239,12 +194,12 @@ export const DeviceVerification = ({
       <div className="flex flex-col gap-4">
         <Alert variant="danger">
           <ShieldAlert />
-          <AlertTitle>This device doesn&apos;t pass the posture checks</AlertTitle>
+          <AlertTitle>Device check failed</AlertTitle>
           <AlertDescription>
-            Fix the failed checks, then check again. Changes can take a few minutes to show up.
+            {result.message ??
+              "This device doesn't meet your organization's device requirements. Contact your IT team."}
           </AlertDescription>
         </Alert>
-        <CheckList verification={result} />
         <Button
           variant="outline"
           isFullWidth

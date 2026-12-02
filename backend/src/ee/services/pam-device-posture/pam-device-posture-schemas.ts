@@ -85,11 +85,6 @@ export const PamDeviceVerificationResponseSchema = z.object({
   message: z.string().nullable().optional(),
   accountName: z.string().optional(),
   providers: z.array(z.string()).optional(),
-  device: z
-    .object({ serial: z.string(), model: z.string().nullable(), os: z.string().nullable() })
-    .nullable()
-    .optional(),
-  checks: z.array(PamDevicePostureCheckResultSchema).optional(),
   validForSeconds: z.number().int().optional()
 });
 

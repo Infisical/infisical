@@ -16,7 +16,7 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 const failedChecks = (checks: unknown) =>
   ((checks as TPamDevicePostureCheckResult[] | null) ?? [])
     .filter((check) => !check.passed)
-    .map((check) => `${check.provider}: ${check.label}`);
+    .map((check) => `${check.provider}: ${check.label}: ${check.detail}`);
 
 export const registerPamDeviceVerificationRouter = async (server: FastifyZodProvider) => {
   const auditDeviceCheck = async (

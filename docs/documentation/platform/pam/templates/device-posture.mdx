@@ -22,7 +22,7 @@ Infisical requires a passed device check, and refuses the action without one, wh
 
 Machine identities have no device, so they can't use accounts whose template has **Require Device Posture**.
 
-Every device check adds a **Check PAM Device Posture** event to the [audit log](/documentation/platform/pam/auditing), with the result, the device's serial number, and the checks that failed.
+Users see only whether their device passed, not which checks failed or the device's details, so they can't use the check to read another device's posture. Every device check adds a **Check PAM Device Posture** event to the [audit log](/documentation/platform/pam/auditing), with the result, the device's serial number, and each failed check with its reason, such as an OS version below the minimum.
 
 ### Device identification
 
@@ -87,7 +87,7 @@ Users check their device with the Infisical CLI, whether they connect from the C
 
 <Tabs>
   <Tab title="CLI">
-    [`infisical pam access`](/cli/reference#pam-access) checks the device automatically when the account needs it, before it opens the session. It also checks the device when it files an access request. The CLI prints each check, grouped by provider, and stops if a check fails.
+    [`infisical pam access`](/cli/reference#pam-access) checks the device automatically when the account needs it, before it opens the session. It also checks the device when it files an access request. The CLI prints whether the device passed, and stops if it didn't.
   </Tab>
   <Tab title="Browser">
     <Steps>
@@ -98,11 +98,11 @@ Users check their device with the Infisical CLI, whether they connect from the C
         In a terminal on the same computer, run the [`infisical pam verify-device`](/cli/reference#pam-verify-device) command that Infisical shows, such as `infisical pam verify-device ABCD-EF23`. The CLI must be logged in as the same user as the browser, and the code expires after 5 minutes.
       </Step>
       <Step>
-        Return to your browser. Infisical shows each check and whether the device passed.
+        Return to your browser. Infisical shows whether the device passed.
       </Step>
     </Steps>
 
-    A passed check is valid for 5 minutes. If a check fails, fix the problem, then select **Check Again**. Changes in SentinelOne can take a few minutes to show up.
+    A passed check is valid for 5 minutes. If the device fails, contact your IT team. They can see why in the audit log. After they fix it, select **Check Again**. Changes in SentinelOne can take a few minutes to show up.
   </Tab>
 </Tabs>
 
@@ -114,7 +114,7 @@ A folder's [auto-approval](/documentation/platform/pam/access-requests/auto-appr
 
 <AccordionGroup>
   <Accordion title="The device has no SentinelOne agent">
-    The check shows that the serial number has no SentinelOne agent. Install the SentinelOne agent on the device, or connect from a device that already has it. SentinelOne doesn't report serial numbers for some Linux machines.
+    The audit log shows that the serial number has no SentinelOne agent. Install the SentinelOne agent on the device, or connect from a device that already has it. SentinelOne doesn't report serial numbers for some Linux machines.
   </Accordion>
   <Accordion title="Protection is off or a threat is active">
     SentinelOne reports the device as infected, with active threats, or with protection turned off. Ask your security team to resolve the threats or turn protection back on in SentinelOne, then check again.
