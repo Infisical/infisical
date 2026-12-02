@@ -243,7 +243,7 @@ const BundleSkills = ({
               await add.mutateAsync({ accessBundleId, skillIds: [skill.id] });
               saved(`Skill ${skill.name} created and added to this access bundle`);
             } catch (error) {
-              failed(`Skill ${skill.name} was created but not added`, error);
+              failed(`Skill ${skill.name} was created but not added`, error, Infinity);
             }
           }}
         />

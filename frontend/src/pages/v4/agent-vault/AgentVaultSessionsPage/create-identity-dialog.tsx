@@ -88,7 +88,8 @@ export const CreateIdentityDialog = ({
         toast({
           tone: "bad",
           title: "Machine identity created, but attaching Universal Auth failed",
-          description: "Add an auth method from the identity page."
+          description: "Add an auth method from the identity page.",
+          duration: Infinity
         });
       else saved("Machine identity created");
       completed.current = true;

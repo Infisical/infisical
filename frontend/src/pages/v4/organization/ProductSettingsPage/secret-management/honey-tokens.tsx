@@ -166,7 +166,7 @@ const HoneyTokenSheet = ({
         saved("Honey token settings saved");
         onOpenChange(false);
       } catch (error) {
-        failed("Settings saved, but the stack check failed", error);
+        failed("Settings saved, but the stack check failed", error, Infinity);
       }
     } finally {
       setPending(false);
