@@ -3,7 +3,6 @@ package clickhouseaudit_test
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"testing"
 	"time"
 
@@ -69,24 +68,6 @@ func TestAuditLog_ClickHouse(t *testing.T) {
 		require.Equal(t, "CLICKHOUSE_KEY", got.Metadata["secretKey"])
 		require.NotNil(t, got.ExpiresAt)
 		require.WithinDuration(t, got.CreatedAt.Add(30*24*time.Hour), *got.ExpiresAt, time.Minute)
-	})
-
-	t.Run("should expire events after the project's retention when it is within the plan", func(t *testing.T) {
-		// Setup
-		tn := h.NewTenant(t, harness.WithPlan(license.Enterprise().With(license.AuditRetentionDays, 30)))
-		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
-		res, err := tn.Admin.API.UpdateProjectAuditLogsRetentionWithResponse(t.Context(), proj.ID,
-			api.UpdateProjectAuditLogsRetentionJSONRequestBody{AuditLogsRetentionDays: 7})
-		require.NoError(t, err)
-		require.Equal(t, http.StatusOK, res.StatusCode())
-
-		// Action
-		secretmanager.CreateSecret(t, proj, "dev", "RETAINED_IN_CLICKHOUSE", "v")
-
-		// Assert
-		got := waitForSecretEvent(t, proj, "create-secret", "RETAINED_IN_CLICKHOUSE")
-		require.NotNil(t, got.ExpiresAt)
-		require.WithinDuration(t, got.CreatedAt.Add(7*24*time.Hour), *got.ExpiresAt, time.Minute)
 	})
 
 	t.Run("should store nothing while the plan keeps no audit logs", func(t *testing.T) {

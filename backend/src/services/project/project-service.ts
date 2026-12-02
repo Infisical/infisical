@@ -2205,6 +2205,12 @@ export const projectServiceFactory = ({
     });
     if (projectMember) throw new BadRequestError({ message: "User already has access to the project" });
 
+    if (project.type === ProjectType.SecretManager && !comment?.trim()) {
+      throw new BadRequestError({
+        message: "A justification is required when requesting access to a Secrets Management project."
+      });
+    }
+
     const projectMembers = await projectMembershipDAL.findAllProjectMembers(projectId);
 
     let filteredProjectMembers = projectMembers
