@@ -137,7 +137,11 @@ A rule can have one AI check, and Infisical runs it only after the rule's other 
 
 ## Request auto-approval for a change
 
-When you change a secret in an environment that has a change policy with auto-approval rules, Infisical creates the change request and shows a message that the request can be auto-approved. Rules that don't need a Jira ticket, such as **Requester is** and incident.io checks, run as soon as the request is created.
+When you change a secret in an environment that has a change policy with auto-approval rules, Infisical creates the change request and shows a message that the request can be auto-approved.
+
+<Note>
+  If none of a rule's conditions check a Jira ticket, Infisical checks the rule in the background as soon as the change request is created, and the requester doesn't need to submit anything. For example, if a rule has a single **Requester is** condition for your deployment pipeline's machine identity, the pipeline's change requests are auto-approved as soon as they're created, ready to [merge](#merge-an-auto-approved-request). If a rule also checks a Jira ticket, Infisical checks the rule only after the requester submits one.
+</Note>
 
 To submit a Jira ticket for a rule that checks one:
 
