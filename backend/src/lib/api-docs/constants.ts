@@ -4629,7 +4629,7 @@ export const SecretScanningDataSources = {
   CONFIG: {
     SHARED: {
       isScanMergeCommitsEnabled:
-        "Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true."
+        "Whether realtime scans include merge commits. Turning it on also scans changes made while resolving a merge conflict, at the cost of more requests to the provider. An update replaces the whole configuration, so leaving this out of one turns it off. Defaults to false."
     },
     GITLAB: {
       scope:
