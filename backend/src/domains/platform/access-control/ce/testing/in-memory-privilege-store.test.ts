@@ -8,9 +8,17 @@ import { privilegeStoreContract } from "./privilege-store-contract";
 
 privilegeStoreContract("InMemoryPrivilegeStore", async () => {
   const grantStore = new InMemoryGrantStore();
+  const store = new InMemoryPrivilegeStore(grantStore);
+  const projects = new Map<string, { id: string; orgId: string }>();
+  store.useProjects(() => [...projects.values()]);
   return {
-    store: new InMemoryPrivilegeStore(grantStore),
-    newProject: async () => ({ projectId: randomUUID(), userId: randomUUID(), identityId: randomUUID() }),
+    store,
+    newProject: async ({ orgId = randomUUID() } = {}) => {
+      const projectId = randomUUID();
+      projects.set(projectId, { id: projectId, orgId });
+      return { orgId, projectId, userId: randomUUID(), identityId: randomUUID() };
+    },
+    newUser: async () => randomUUID(),
     addFolderGrant: async ({ projectId, actor, name }) => {
       const id = randomUUID();
       grantStore.rows.privileges.set(id, {

@@ -19,10 +19,10 @@ describe("PrivilegeStore on Postgres", () => {
 
   const store = () => new PrivilegeStore(poolStoreConnection(h.db, () => h.db));
 
-  const newProject = async () => {
-    const org = await h.factories.organization();
+  const newProject = async ({ orgId, deleteAfter }: { orgId?: string; deleteAfter?: Date } = {}) => {
+    const org = orgId ? { id: orgId } : await h.factories.organization();
     const user = await h.factories.user();
-    const { project, environments } = await h.factories.project({ orgId: org.id });
+    const { project, environments } = await h.factories.project({ orgId: org.id, deleteAfter });
     const [identity] = await h.db(TableName.Identity).insert({ orgId: org.id, name: "machine" }).returning("id");
     return {
       orgId: org.id,
@@ -36,6 +36,7 @@ describe("PrivilegeStore on Postgres", () => {
   privilegeStoreContract("PrivilegeStore", async () => ({
     store: store(),
     newProject,
+    newUser: async () => (await h.factories.user()).id,
     addFolderGrant: async ({ projectId, actor, name }) => {
       const [environment] = await h.db(TableName.Environment).where({ projectId }).select("id");
       const [folder] = await h

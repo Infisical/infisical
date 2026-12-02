@@ -1,3 +1,4 @@
+import { AccessScope } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 
 import { Privilege } from "../models/privilege";
@@ -5,8 +6,12 @@ import { TPrivilegeStore } from "../services/dependencies";
 
 export type TPrivilegeStoreFixture = {
   store: TPrivilegeStore;
-  // A project, and a user and an identity that can hold privileges in it.
-  newProject: () => Promise<{ projectId: string; userId: string; identityId: string }>;
+  // A project (in a new org unless one is given), and a user and an identity that can hold privileges in it.
+  newProject: (input?: {
+    orgId?: string;
+    deleteAfter?: Date;
+  }) => Promise<{ orgId: string; projectId: string; userId: string; identityId: string }>;
+  newUser: () => Promise<string>;
   // A folder grant the actor holds in the project, written the way the folder-permission service writes one.
   addFolderGrant: (input: { projectId: string; actor: Actor; name: string }) => Promise<string>;
 };
@@ -165,6 +170,63 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
         policyApproverUserIds: []
       });
       expect(await store.isLinkedToAccessApproval(stored.id)).toBe(false);
+    });
+    test("should delete the actor's privileges in the project and nowhere else", async () => {
+      // Setup
+      const { store, newProject, newUser } = await makeFixture();
+      const { orgId, projectId, userId } = await newProject();
+      const { projectId: otherProjectId } = await newProject({ orgId });
+      const grant = (holder: string, inProject: string, privilegeName: string) =>
+        store.insert(
+          Privilege.create({
+            projectId: inProject,
+            actor: Actor.user(holder),
+            name: privilegeName,
+            rules: readSecrets,
+            isTemporary: false
+          })
+        );
+      await grant(userId, projectId, "here");
+      await grant(userId, otherProjectId, "elsewhere");
+      await grant(await newUser(), projectId, "someone-else");
+
+      // Action
+      const deleted = await store.deleteForActorInScope({
+        scope: { scope: AccessScope.Project, orgId, projectId },
+        actor: Actor.user(userId)
+      });
+
+      // Assert
+      expect(deleted).toBe(1);
+    });
+
+    test("should delete the actors' privileges in every project of the orgs, pending deletion included", async () => {
+      // Setup
+      const { store, newProject, newUser } = await makeFixture();
+      const { orgId, projectId } = await newProject();
+      const { projectId: pending } = await newProject({ orgId, deleteAfter: new Date(Date.now() + 86_400_000) });
+      const { projectId: otherOrgProject } = await newProject();
+      const [leaver, stayer] = [await newUser(), await newUser()];
+      const grant = (holder: string, inProject: string, privilegeName: string) =>
+        store.insert(
+          Privilege.create({
+            projectId: inProject,
+            actor: Actor.user(holder),
+            name: privilegeName,
+            rules: readSecrets,
+            isTemporary: false
+          })
+        );
+      await grant(leaver, projectId, "live");
+      await grant(leaver, pending, "pending");
+      await grant(leaver, otherOrgProject, "other-org");
+      await grant(stayer, projectId, "stayer");
+
+      // Action
+      const deleted = await store.deleteForActorsInOrgs({ orgIds: [orgId], userIds: [leaver], identityIds: [] });
+
+      // Assert
+      expect(deleted).toBe(2);
     });
   });
 };

@@ -626,47 +626,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
-  describe(`PrivilegeStore writes contract (${name})`, () => {
-    test("should delete the actor's privileges in the project and nowhere else", async () => {
-      // Setup
-      const { seed, privilegeStore, orgId, projectId, projectScope, newProject, newUser } = await arrange();
-      const userId = await newUser();
-      await seed.privilege({ actor: { userId }, projectId });
-      await seed.privilege({ actor: { userId }, projectId: await newProject(orgId) });
-      await seed.privilege({ actor: { userId: await newUser() }, projectId });
-
-      // Action
-      const deleted = await privilegeStore.deleteForActorInScope({
-        scope: projectScope,
-        actor: Actor.user(userId)
-      });
-
-      // Assert
-      expect(deleted).toBe(1);
-    });
-
-    test("should delete the actors' privileges in every project of the orgs, pending deletion included", async () => {
-      // Setup
-      const { seed, privilegeStore, orgId, projectId, newOrg, newProject, newUser } = await arrange();
-      const [leaver, stayer] = [await newUser(), await newUser()];
-      const pending = await newProject(orgId, { deleteAfter: new Date(Date.now() + 86_400_000) });
-      const otherOrgProject = await newProject(await newOrg());
-      await seed.privilege({ actor: { userId: leaver }, projectId });
-      await seed.privilege({ actor: { userId: leaver }, projectId: pending });
-      await seed.privilege({ actor: { userId: leaver }, projectId: otherOrgProject });
-      await seed.privilege({ actor: { userId: stayer }, projectId });
-
-      // Action
-      const deleted = await privilegeStore.deleteForActorsInOrgs({
-        orgIds: [orgId],
-        userIds: [leaver],
-        identityIds: []
-      });
-
-      // Assert
-      expect(deleted).toBe(2);
-    });
-
+  describe(`MembershipStore group memberships contract (${name})`, () => {
     test("should find a group's membership with the group's name and its roles", async () => {
       // Setup
       const { seed, membershipStore, orgId } = await arrange();
