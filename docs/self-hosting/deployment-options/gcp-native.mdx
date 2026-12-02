@@ -292,7 +292,7 @@ For production deployments with many users or secrets, increase these values.
     --from-literal=ENCRYPTION_KEY="$ENCRYPTION_KEY" \
     --from-literal=AUTH_SECRET="$AUTH_SECRET" \
     --from-literal=INSTANCE_SETUP_TOKEN="$INSTANCE_SETUP_TOKEN" \
-    --from-literal=DB_CONNECTION_URI="postgresql://infisical_user:<password>@<cloud-sql-ip>:5432/infisical?sslmode=require" \
+    --from-literal=DB_CONNECTION_URI="postgresql://infisical_user:<password>@<cloud-sql-ip>:5432/infisical" \
     --from-literal=REDIS_URL="redis://:<auth-string>@<memorystore-ip>:6379" \
     --from-literal=SITE_URL="https://infisical.example.com" \
     --from-literal=HTTPS_ENABLED="true"
@@ -310,6 +310,8 @@ For production deployments with many users or secrets, increase these values.
   ```bash
   kubectl get secret infisical-secrets -n infisical
   ```
+
+  To encrypt the database connection, add the Cloud SQL server CA certificate, base64-encoded, as `DB_ROOT_CERT` and append `?sslmode=require` to `DB_CONNECTION_URI`. Without `DB_ROOT_CERT`, Infisical can't verify the Cloud SQL certificate and fails to connect.
 
   For every variable you can add to this secret, see [environment variables](/self-hosting/configuration/envars).
 </Step>
