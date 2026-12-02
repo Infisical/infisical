@@ -451,7 +451,7 @@ export const identityTokenAuthServiceFactory = ({
           actor.principal.type === ActorType.IDENTITY &&
           identity.id === actor.principal.id
         ) {
-          const rootOrg = await orgDAL.findOne({ slug: organizationSlug });
+          const rootOrg = await orgDAL.findOne({ slug: organizationSlug, rootOrgId: null });
 
           if (!rootOrg || rootOrg.rootOrgId) {
             throw new NotFoundError({ message: `Organization with slug ${organizationSlug} not found` });
@@ -525,7 +525,14 @@ export const identityTokenAuthServiceFactory = ({
       return issued;
     });
 
-    return { accessToken, identityTokenAuth, identityAccessToken, identity, orgId: tokenScopeOrg.id };
+    return {
+      accessToken,
+      identityTokenAuth,
+      identityAccessToken,
+      identity,
+      orgId: tokenScopeOrg.id,
+      orgName: tokenScopeOrg.name
+    };
   };
 
   const getTokenAuthTokens = async ({

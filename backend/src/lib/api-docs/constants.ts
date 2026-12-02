@@ -749,7 +749,7 @@ export const TOKEN_AUTH = {
     identityId: "The ID of the machine identity to create the token for.",
     name: "The name of the token to create.",
     organizationSlug:
-      "The sub organization name, or a root organization name for an instance admin identity, to scope the token to."
+      "The sub-organization slug, or a root-organization slug for an instance admin identity, to scope the token to."
   },
   UPDATE_TOKEN: {
     tokenId: "The ID of the token to update metadata for.",

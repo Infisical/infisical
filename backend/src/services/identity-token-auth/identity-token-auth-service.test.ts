@@ -82,9 +82,9 @@ const makeService = ({
         if (subOrg && id === subOrg.id) return subOrg;
         return orgA;
       }),
-      findOne: vi.fn(async (filter: { rootOrgId?: string; slug?: string }) => {
-        if (filter.rootOrgId) return filter.rootOrgId === "org-a" && subOrg ? subOrg : undefined;
-        if (filter.slug === "tenant-b") return rootOrg ?? undefined;
+      findOne: vi.fn(async (filter: { rootOrgId?: string | null; slug?: string }) => {
+        if (filter.rootOrgId === "org-a") return subOrg ?? undefined;
+        if (filter.rootOrgId === null) return rootOrg && rootOrg.rootOrgId === null ? rootOrg : undefined;
         return undefined;
       }),
       findEffectiveOrgMembership: vi.fn().mockResolvedValue(isMember ? { id: "membership-b" } : undefined)
@@ -121,6 +121,7 @@ test("a server console identity mints a token for another root organization", as
     })
   );
   expect(result.orgId).toBe("org-b");
+  expect(result.orgName).toBe("tenant-b");
 });
 
 test("a non-admin actor cannot mint a token for another root organization", async () => {
