@@ -484,11 +484,11 @@ export const readClientCertificateHeader = (headers: IncomingHttpHeaders): strin
     IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY: chainHeaderKey
   } = getConfig();
 
-  const leaf = headers[leafHeaderKey];
+  const leaf = headers[leafHeaderKey.toLowerCase()];
   if (typeof leaf !== "string") return undefined;
   if (!leaf.startsWith(":")) return leaf;
 
-  const chain = chainHeaderKey ? headers[chainHeaderKey] : undefined;
+  const chain = chainHeaderKey ? headers[chainHeaderKey.toLowerCase()] : undefined;
   const items = [leaf, ...(typeof chain === "string" && chain.trim() ? chain.split(",") : [])];
   const pems = items.map(rfc9440ItemToPem);
   if (pems.some((pem) => pem === null)) return leaf;
