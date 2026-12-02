@@ -107,6 +107,7 @@ import { TAnnouncementServiceFactory } from "@app/services/announcement/announce
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TAppConnectionCredentialRotationServiceFactory } from "@app/services/app-connection/credential-rotation";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
+import { TApprovalSlackInteractionService } from "@app/services/approval-policy/slack-direct-message/approval-slack-interaction-service";
 import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
 import { TAuthLoginFactory } from "@app/services/auth/auth-login-service";
 import { TAuthPasswordFactory } from "@app/services/auth/auth-password-service";
@@ -473,6 +474,7 @@ declare module "fastify" {
     externalKms: TExternalKmsServiceFactory;
     orgAdmin: TOrgAdminServiceFactory;
     slack: TSlackServiceFactory;
+    approvalSlackInteraction: TApprovalSlackInteractionService;
     workflowIntegration: TWorkflowIntegrationServiceFactory;
     cmek: TCmekServiceFactory;
     migration: TExternalMigrationServiceFactory;

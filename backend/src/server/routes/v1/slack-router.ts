@@ -4,9 +4,10 @@ import { SlackIntegrationsSchema, WorkflowIntegrationsSchema } from "@app/db/sch
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
-import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { readLimit, slackInteractionLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
+import { isReturnPathInOrg } from "@app/services/slack/slack-scopes";
 
 const sanitizedSlackIntegrationSchema = WorkflowIntegrationsSchema.pick({
   id: true,
@@ -80,7 +81,12 @@ export const registerSlackRouter = async (server: FastifyZodProvider) => {
         }
       ],
       querystring: z.object({
-        id: z.string()
+        id: z.string(),
+        returnTo: z
+          .string()
+          .max(1024)
+          .optional()
+          .describe("A path in this organization to open after Slack redirects back. Other values are ignored.")
       }),
       response: {
         200: z.string()
@@ -90,7 +96,8 @@ export const registerSlackRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const url = await server.services.slack.getReinstallUrl({
         actor: req.actor,
-        id: req.query.id
+        id: req.query.id,
+        returnTo: req.query.returnTo
       });
 
       await server.services.auditLog.createAuditLog({
@@ -350,12 +357,16 @@ export const registerSlackRouter = async (server: FastifyZodProvider) => {
           return res.redirect(appCfg.SITE_URL as string);
         },
         successAsync: async (installation) => {
-          const metadata = JSON.parse(installation.metadata || "{}") as { orgId?: string };
+          const metadata = JSON.parse(installation.metadata || "{}") as { orgId?: string; returnTo?: string };
 
           // Fall back to the site root (like the failure path) if orgId is missing, rather than
           // redirecting to a broken /organizations/undefined/settings page.
           if (!metadata.orgId) {
             return res.redirect(appCfg.SITE_URL as string);
+          }
+
+          if (isReturnPathInOrg(metadata.orgId, metadata.returnTo)) {
+            return res.redirect(`${appCfg.SITE_URL}${metadata.returnTo}`);
           }
 
           return res.redirect(
@@ -364,5 +375,54 @@ export const registerSlackRouter = async (server: FastifyZodProvider) => {
         }
       });
     }
+  });
+
+  // Slack signs the form body as sent, so this route reads it unparsed.
+  await server.register(async (scope: FastifyZodProvider) => {
+    scope.removeContentTypeParser("application/x-www-form-urlencoded");
+    scope.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_req, body, done) => {
+      done(null, body);
+    });
+
+    scope.route({
+      method: "POST",
+      url: "/interactions",
+      config: {
+        rateLimit: slackInteractionLimit
+      },
+      schema: {
+        hide: true,
+        body: z.string().max(64 * 1024),
+        headers: z.object({
+          "x-slack-request-timestamp": z.string().max(32).optional(),
+          "x-slack-signature": z.string().max(128).optional()
+        }),
+        response: {
+          200: z.union([
+            z.string(),
+            z.object({ response_action: z.literal("errors"), errors: z.record(z.string(), z.string()) })
+          ]),
+          401: z.string()
+        }
+      },
+      handler: async (req, res) => {
+        const isValid = await server.services.approvalSlackInteraction.isSignatureValid({
+          rawBody: req.body,
+          timestamp: req.headers["x-slack-request-timestamp"],
+          signature: req.headers["x-slack-signature"]
+        });
+        if (!isValid) {
+          return res.status(401).send("");
+        }
+
+        const immediateResponse = server.services.approvalSlackInteraction.getImmediateResponse(req.body);
+        if (immediateResponse) return immediateResponse;
+
+        void server.services.approvalSlackInteraction.handleInteraction(req.body).catch((err) => {
+          req.log.error(err, "Failed to handle a Slack interaction");
+        });
+        return "";
+      }
+    });
   });
 };

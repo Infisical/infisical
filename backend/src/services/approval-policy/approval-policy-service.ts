@@ -101,6 +101,7 @@ import {
   TAutoApprovalConfig,
   TAutoApprovalEvidence
 } from "./auto-approval/auto-approval-types";
+import { TApprovalSlackDmStores } from "./slack-direct-message/approval-slack-dm-fns";
 
 type TApprovalPolicyServiceFactoryDep = {
   approvalPolicyDAL: TApprovalPolicyDALFactory;
@@ -115,6 +116,7 @@ type TApprovalPolicyServiceFactoryDep = {
   userGroupMembershipDAL: TUserGroupMembershipDALFactory;
   slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
   kmsDataKeyService: TKmsDataKeyService;
+  slackDirectMessageStores: TApprovalSlackDmStores;
   inAppNotificationService: TInAppNotificationService;
   orgPermissionService: TOrgPermissionService;
   projectPermissionService: TProjectPermissionService;
@@ -173,6 +175,7 @@ export const approvalPolicyServiceFactory = ({
   userGroupMembershipDAL,
   slackIntegrationDAL,
   kmsDataKeyService,
+  slackDirectMessageStores,
   inAppNotificationService,
   orgPermissionService,
   projectPermissionService,
@@ -202,7 +205,9 @@ export const approvalPolicyServiceFactory = ({
     inAppNotificationService,
     smtpService,
     slackIntegrationDAL,
-    kmsDataKeyService
+    kmsDataKeyService,
+    slackDirectMessageStores,
+    eventEmitter
   };
 
   const $notify = (args: {

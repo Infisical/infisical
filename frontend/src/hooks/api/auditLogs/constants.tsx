@@ -305,6 +305,7 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.LIST_PKI_SUBSCRIBER_CERTS]: "List PKI subscriber certificates",
 
   [EventType.UPDATE_ORG]: "Update Organization",
+  [EventType.REVOKE_MCP_CONNECTION]: "Revoke MCP Connection",
   [EventType.UPDATE_ORG_AI_CONFIG]: "Update Organization AI Features",
   [EventType.UPDATE_ORG_SSO_SETTINGS]: "Update Organization SSO Settings",
   [EventType.CREATE_OIDC_CONFIG]: "Create OIDC Config",
@@ -575,6 +576,7 @@ export const userAgentTypeToNameMap: { [K in UserAgentType]: string } = {
   [UserAgentType.NODE_SDK]: "InfisicalNodeSDK",
   [UserAgentType.PYTHON_SDK]: "InfisicalPythonSDK",
   [UserAgentType.REMOTE_MCP]: "Remote MCP",
+  [UserAgentType.SLACK]: "Slack",
   [UserAgentType.OTHER]: "Other"
 };
 

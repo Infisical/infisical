@@ -167,6 +167,8 @@ for product vocabulary only: resolving the resource a request names, notificatio
 Any rule about what is *allowed* belongs in the resource, or the product's own API and the shared API
 stop agreeing.
 
+Approver Slack DMs live in `services/approval-policy/slack-direct-message/`. A type opts in by returning `slackDirectMessage` from `buildNotification` for a new request and implementing `allowsSlackDecisions`, which every button click re-checks. The close rewrite takes its wording from the type's alert provider `messageResolver` and skips types without one. A new type needs that resolver too, or its DMs keep showing the request as pending. Clicks act as the approver the DM was sent to, so `approvalSlackInteractionService` refuses anyone without an accepted, active org membership, the same bar as signing in; keep that check when adding another way to decide from outside a session.
+
 Every path in `approval-policy-service.ts` that commits a pending request as cancelled or expired calls `$emitClosures` in the same transaction, or the request's Slack message keeps showing it as pending. Code outside the service closes requests through its methods (`cancelRequest`, `reapScope`, `reapSubject`, `expireOverdueRequests`), never by updating `approval_requests` directly.
 
 A new approval type's `postApprovalRoutine` must never throw, because it runs after the approval has committed. Throwing

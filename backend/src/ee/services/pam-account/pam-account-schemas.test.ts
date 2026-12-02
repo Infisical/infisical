@@ -64,6 +64,7 @@ describe("buildPamAccountTypeMetadata", () => {
       "host",
       "port",
       "database",
+      "schema",
       "sslEnabled",
       "sslRejectUnauthorized",
       "sslCertificate"
@@ -76,6 +77,11 @@ describe("buildPamAccountTypeMetadata", () => {
       widget: "number",
       required: true,
       defaultValue: 5432
+    });
+    expect(fieldByKey(postgres!.connectionFields, "schema")).toMatchObject({
+      widget: "text",
+      required: false,
+      label: "Default Schema"
     });
     expect(fieldByKey(postgres!.connectionFields, "sslEnabled")).toMatchObject({ widget: "boolean" });
 
@@ -413,6 +419,47 @@ describe("Snowflake accounts", () => {
         database: "analytics"
       })
     ).toThrow();
+  });
+});
+
+describe("Postgres default schema", () => {
+  const connection = {
+    host: "db.internal",
+    port: 5432,
+    database: "infisical",
+    sslEnabled: false,
+    sslRejectUnauthorized: false
+  };
+
+  test("is optional, and an empty value is the same as leaving it out", () => {
+    expect(validateConnectionDetails(PamAccountType.Postgres, connection)).not.toHaveProperty("schema");
+    expect(validateConnectionDetails(PamAccountType.Postgres, { ...connection, schema: "  " })).toMatchObject({
+      schema: undefined
+    });
+  });
+
+  test("keeps the name as entered apart from surrounding whitespace", () => {
+    expect(validateConnectionDetails(PamAccountType.Postgres, { ...connection, schema: " My Schema " })).toMatchObject({
+      schema: "My Schema"
+    });
+  });
+
+  test("rejects a name PostgreSQL would truncate", () => {
+    expect(() =>
+      validateConnectionDetails(PamAccountType.Postgres, { ...connection, schema: "a".repeat(64) })
+    ).toThrow();
+  });
+
+  test("rejects control characters, which would corrupt the session's startup message", () => {
+    expect(() =>
+      validateConnectionDetails(PamAccountType.Postgres, { ...connection, schema: "analytics\u0000user" })
+    ).toThrow("Default Schema can't contain control characters");
+  });
+
+  test("applies to CockroachDB accounts too", () => {
+    expect(
+      validateConnectionDetails(PamAccountType.CockroachDB, { ...connection, port: 26257, schema: "analytics" })
+    ).toMatchObject({ schema: "analytics" });
   });
 });
 

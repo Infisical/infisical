@@ -1,3 +1,23 @@
+## 1.12.10
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.19` to `v0.167.20`.
+
+Upgrade notes:
+* HPE iLO app connection renamed to Redfish (`v0.167.20`): the `/api/v1/app-connections/hpe-ilo` endpoints are now `/api/v1/app-connections/redfish`, and API responses report `app` as `redfish` instead of `hpe-ilo`. Existing connections and HP iLO Local Account rotations keep working. Update API scripts that call the `hpe-ilo` endpoints or match `app: "hpe-ilo"` to use `redfish`.
+* Secret scanning findings merge (`v0.167.20`): a startup migration merges findings for the same secret value across a project's repositories into one finding. Do not remove repositories or data sources from secret scanning while any pod still runs `v0.167.19`, including after a rollback to it: `v0.167.19` deletes a merged finding with the repository it names, along with its locations in other repositories. If the migration fails, retry the upgrade rather than staying on `v0.167.19`.
+
+## 1.12.9
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.18` to `v0.167.19`.
+
+Upgrade notes:
+* Secret reference limits (`v0.167.19`): expanding a secret whose reference tree, counting references inside referenced secrets, exceeds 1,000 references or 10,485,760 characters now fails with a 400 `SecretReferenceExpansionTooLarge`, so reads, imports and syncs that include it fail. A secret sync now fails as a whole and leaves the destination unchanged when any one secret in it cannot be expanded. Creating a secret, or adding references to one, fails once its value holds more than 100 references, counting each repeat. Before upgrading, split secrets that hold or point to many references, and after upgrading, check secret syncs for "could not be expanded" errors.
+* Secret comment and metadata limits (`v0.167.19`): the v3 and v4 secret create and update routes, single and batch, reject a `secretComment` over 10,000 characters and `secretMetadata` with more than 50 entries. Clients that resend an existing secret's unchanged fields are refused too, so shorten those comments and reduce that metadata before upgrading.
+* Duplicate secret imports (`v0.167.19`): creating or repointing a secret import returns 409 when the folder already imports the same source environment and path with the same replication setting, including paths that differ only by a trailing slash. Change automation to reuse the existing import. Existing duplicates can stay.
+* One active SSO method (`v0.167.19`): creating or activating a SAML, OIDC, or LDAP config returns 409 while another of them is active. To switch methods, prepare the replacement as inactive, deactivate the current method, then activate the replacement.
+* LDAP config deletion (`v0.167.19`): `PATCH /api/v1/ldap/config` with empty `url`, `bindDN`, and `bindPass` no longer deletes the configuration and fails its connection test instead. Use `DELETE /api/v1/sso/ldap/config`, which needs the `delete` permission on LDAP. A startup migration grants it to every role that can edit LDAP.
+* Project access justification (`v0.167.19`): `POST /api/v1/projects/:projectId/project-access` returns 400 for a Secrets Management project unless `comment` is a nonblank justification.
+
 ## 1.12.8
 Changes:
 * Updated the default Infisical image (`appVersion`) from `v0.167.17` to `v0.167.18`.

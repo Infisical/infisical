@@ -218,6 +218,7 @@ export const accountTypeRequiresRecording = (type: PamAccountType): boolean =>
 
 export type TPamAccountSettingsOverrides = {
   recordingS3Config?: { bucket: string; region?: string; keyPrefix?: string };
+  recordingAzureBlobConfig?: { container: string; keyPrefix?: string };
 };
 
 export type TPamAccount = {
@@ -787,6 +788,30 @@ export type TPamApprovalConfig = {
   breakGlassUsers: { type: PamApproverType; id: string }[];
   autoApproval: TAutoApprovalConfigResponse;
   emailApproversOnRequest: boolean;
+  slackApprovers: TPamSlackApproversConfig & { integrationSlug: string | null };
+};
+
+export type TPamSlackApproversConfig = {
+  workflowIntegrationId: string | null;
+  allowDecisions: boolean;
+};
+
+export enum SlackDirectMessageReadiness {
+  Ready = "ready",
+  NeedsReconnect = "needs-reconnect",
+  InstanceNotConfigured = "instance-not-configured"
+}
+
+export type TPamSlackApproverMatches = {
+  readiness: SlackDirectMessageReadiness;
+  approvers: {
+    type: PamApproverType;
+    id: string;
+    matched: number;
+    total: number;
+    checked: boolean;
+    slackHandle: string | null;
+  }[];
 };
 
 export type TPamAccessGrant = {
@@ -842,6 +867,7 @@ export type TSetPamApprovalConfigDTO = {
   // Omit to leave the folder's auto-approval rules unchanged
   autoApproval?: TAutoApprovalConfig;
   emailApproversOnRequest?: boolean;
+  slackApprovers?: TPamSlackApproversConfig;
 };
 
 export const PAM_DEVICE_VERIFICATION_REQUIRED = "DEVICE_VERIFICATION_REQUIRED";

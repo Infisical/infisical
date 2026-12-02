@@ -293,8 +293,10 @@ export const DigiCertCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
-    status
+    status,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     status: CaStatus;
     name: string;
     projectId: string;
@@ -343,6 +345,7 @@ export const DigiCertCertificateAuthorityFns = ({
           {
             projectId,
             enableDirectIssuance: false,
+            hasDeleteProtection,
             name,
             status
           },
@@ -388,8 +391,10 @@ export const DigiCertCertificateAuthorityFns = ({
     status,
     configuration,
     actor,
-    name
+    name,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     id: string;
     status?: CaStatus;
     configuration?: TUpdateDigiCertCertificateAuthorityDTO["configuration"];
@@ -500,8 +505,8 @@ export const DigiCertCertificateAuthorityFns = ({
         );
       }
 
-      if (name || status) {
-        await certificateAuthorityDAL.updateById(id, { name, status }, tx);
+      if (name || status || hasDeleteProtection !== undefined) {
+        await certificateAuthorityDAL.updateById(id, { name, status, hasDeleteProtection }, tx);
       }
 
       return certificateAuthorityDAL.findByIdWithAssociatedCa(id, tx);

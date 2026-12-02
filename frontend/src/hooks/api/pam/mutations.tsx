@@ -948,16 +948,25 @@ export const useSetPamApprovalConfig = () => {
       notificationConfigs,
       breakGlassUsers,
       autoApproval,
-      emailApproversOnRequest
+      emailApproversOnRequest,
+      slackApprovers
     }: TSetPamApprovalConfigDTO) => {
       const { data } = await apiRequest.put(
         `/api/v1/pam/folders/${folderId}/approval-configuration`,
-        { steps, notificationConfigs, breakGlassUsers, autoApproval, emailApproversOnRequest }
+        {
+          steps,
+          notificationConfigs,
+          breakGlassUsers,
+          autoApproval,
+          emailApproversOnRequest,
+          slackApprovers
+        }
       );
       return data;
     },
     onSuccess: (_, { folderId }) => {
       queryClient.invalidateQueries({ queryKey: pamKeys.approvalConfig(folderId) });
+      queryClient.invalidateQueries({ queryKey: pamKeys.slackApproverMatches(folderId) });
       queryClient.invalidateQueries({ queryKey: pamKeys.account() });
     }
   });

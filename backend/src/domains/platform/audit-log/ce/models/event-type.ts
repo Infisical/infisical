@@ -16,7 +16,8 @@ export enum UserAgentType {
   OTHER = "other",
   PYTHON_SDK = "InfisicalPythonSDK",
   NODE_SDK = "InfisicalNodeSDK",
-  REMOTE_MCP = "remote-mcp"
+  REMOTE_MCP = "remote-mcp",
+  SLACK = "slack"
 }
 
 export enum EventType {
@@ -795,6 +796,7 @@ export enum EventType {
   ROTATE_OAUTH_CLIENT_SECRET = "rotate-oauth-client-secret",
   OAUTH_CLIENT_AUTHORIZE = "oauth-client-authorize",
   OAUTH_CLIENT_TOKEN_EXCHANGE = "oauth-client-token-exchange",
+  REVOKE_MCP_CONNECTION = "revoke-mcp-connection",
 
   // OIDC Issuer
   ISSUE_OIDC_TOKEN = "issue-oidc-token",

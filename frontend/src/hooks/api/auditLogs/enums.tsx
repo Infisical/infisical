@@ -20,6 +20,7 @@ export enum UserAgentType {
   NODE_SDK = "InfisicalNodeSDK",
   PYTHON_SDK = "InfisicalPythonSDK",
   REMOTE_MCP = "remote-mcp",
+  SLACK = "slack",
   OTHER = "other"
 }
 
@@ -298,6 +299,7 @@ export enum EventType {
   AUTOMATED_RENEW_SUBSCRIBER_CERT = "automated-renew-subscriber-cert",
   LIST_PKI_SUBSCRIBER_CERTS = "list-pki-subscriber-certs",
   UPDATE_ORG = "update-org",
+  REVOKE_MCP_CONNECTION = "revoke-mcp-connection",
   UPDATE_ORG_AI_CONFIG = "update-org-ai-config",
   UPDATE_ORG_SSO_SETTINGS = "update-org-sso-settings",
   CREATE_OIDC_CONFIG = "create-oidc-config",

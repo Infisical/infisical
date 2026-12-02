@@ -70,6 +70,7 @@ import {
   TSecretAccessRequest,
   TSecretAccessRequestData
 } from "./secret-access/secret-access-policy-types";
+import { TApprovalSlackDirectMessage } from "./slack-direct-message/approval-slack-dm-fns";
 
 export type TApprovalActor = Pick<OrgServiceActor, "id" | "type" | "authMethod" | "orgId">;
 
@@ -221,6 +222,7 @@ export type TApprovalNotification = {
   inApp?: { type: NotificationType; title: string; body: string; link?: string };
   email?: { subjectLine: string; template: SmtpTemplates; substitutions: Record<string, unknown> };
   chat?: { workflowIntegrationId: string; channelIds: string[]; notification: TNotification }[];
+  slackDirectMessage?: TApprovalSlackDirectMessage;
 };
 
 // The one extension point: a policy type implements this and registers it at wiring time. Only the
@@ -331,6 +333,8 @@ export type TApprovalResource<
     event: ApprovalNotificationEvent | ApprovalRequestClosure;
     request: TApprovalRequests;
   }) => TEventInput | null;
+  // Checked on every click, so turning decisions off also disables buttons already posted.
+  allowsSlackDecisions?: (request: TApprovalRequests, workflowIntegrationId: string) => Promise<boolean>;
   // Narrows the notified approvers to those still eligible, for a type where an approver row can
   // outlive the membership behind it.
   filterActiveApprovers?: (

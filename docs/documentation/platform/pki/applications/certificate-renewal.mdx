@@ -54,7 +54,7 @@ A self-signed certificate is signed by the private key that matches its own publ
 AWS Certificate Manager can't issue from a CSR, so its certificates renew only with a new key pair.
 
 <Note>
-  Certificates issued through Active Directory Certificate Services or Azure AD CS take their validity, key usages, extended key usages and basic constraints from the CA's own certificate template. The renewal wizard hides those fields for such certificates, because anything set here would be discarded by the CA. You can still change the subject and the alternative names.
+  Certificates issued through [Microsoft ADCS](/documentation/platform/pki/ca/adcs) or [Azure ADCS (web enrollment)](/documentation/platform/pki/ca/azure-adcs) take their key usages, extended key usages and basic constraints from the CA's certificate template, and Microsoft ADCS takes the validity from it too. The renewal wizard hides those fields and the validity for both CAs. You can still change the subject and the alternative names. For Azure ADCS, the [CLI](/cli/reference#cert-manager-certificates-renew) and the API can still request a validity, which the CA applies only if it has [custom validity periods](/documentation/platform/pki/ca/azure-adcs#custom-validity-periods) turned on.
 </Note>
 
 On a private CA, Reuse works for any certificate whose private key Infisical holds. It also works without the key when Infisical holds a CSR generated from it, either the one the certificate was issued from or one you supplied at [import](/documentation/platform/pki/applications/certificates#keeping-your-private-key-on-your-own-servers). An external CA can reuse a key pair only this way.
