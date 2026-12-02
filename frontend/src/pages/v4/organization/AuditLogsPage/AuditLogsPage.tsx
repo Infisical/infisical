@@ -30,7 +30,7 @@ import { Tabs } from "@infisical/cipher/ui/tabs";
 import { Heading, Meta } from "@infisical/cipher/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { endOfMinute, format } from "date-fns";
+import { endOfMinute } from "date-fns";
 
 import { AuditLogsUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
 import { PageTitle } from "@app/components/PageTitle";
@@ -38,6 +38,7 @@ import {
   OrgPermissionAuditLogsActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
+import { Timezone } from "@app/helpers/datetime";
 import {
   eventToNameMap,
   projectToEventsMap,
@@ -65,7 +66,7 @@ import { AUDIT_LOG_RANGE_PRESETS, DEFAULT_AUDIT_LOG_RANGE } from "./date-range-p
 import { EventClassesCard } from "./event-classes";
 import { AuditLogStreamsTab } from "./streams/streams";
 
-const PAGE_SIZE = 500;
+const PAGE_SIZE = 100;
 const EMBEDDED_PAGE_SIZE = 10;
 const rowHeight = 48;
 
@@ -89,14 +90,53 @@ const actorTypeLabel: Partial<Record<ActorType, string>> = {
   [ActorType.UNKNOWN_USER]: "Unknown user"
 };
 
-const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const two = (value: number) => String(value).padStart(2, "0");
-const formatTime = (at: string) => {
-  const date = new Date(at);
-  return `${months[date.getMonth()]} ${date.getDate()}, ${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`;
+const dateParts = (date: Date, timezone: Timezone, options: Intl.DateTimeFormatOptions = {}) =>
+  Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone === Timezone.UTC ? "UTC" : undefined,
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      ...options
+    })
+      .formatToParts(date)
+      .map(({ type, value }) => [type, value])
+  );
+const formatTime = (at: string, timezone: Timezone) => {
+  const parts = dateParts(new Date(at), timezone, { second: "2-digit" });
+  return `${parts.month} ${parts.day}, ${parts.hour}:${parts.minute}:${parts.second}`;
 };
-const formatDay = (date: Date) => `${months[date.getMonth()]} ${date.getDate()}`;
-const formatMoment = (date: Date) => `${formatDay(date)}, ${format(date, "HH:mm")}`;
+const formatMoment = (date: Date, timezone = Timezone.Local) => {
+  const parts = dateParts(date, timezone);
+  return `${parts.month} ${parts.day}, ${parts.hour}:${parts.minute}`;
+};
+const zoneName = (at: string, timezone: Timezone) =>
+  dateParts(new Date(at), timezone, { timeZoneName: "short" }).timeZoneName;
+
+const utcToWallClock = (date: Date) =>
+  new Date(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate(),
+    date.getUTCHours(),
+    date.getUTCMinutes(),
+    date.getUTCSeconds()
+  );
+const wallClockToUtc = (date: Date) =>
+  new Date(
+    Date.UTC(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+      date.getHours(),
+      date.getMinutes(),
+      date.getSeconds()
+    )
+  );
+const convertRange = (value: DateRange | undefined, convert: (date: Date) => Date) =>
+  value?.from && value.to ? { from: convert(value.from), to: convert(value.to) } : value;
 
 const actorName = (actor: Actor) => {
   switch (actor.type) {
@@ -142,14 +182,15 @@ const truncate = {
 const makeColumns = (
   onOpen: (log: AuditLog) => void,
   showProject: boolean,
-  showActor: boolean
+  showActor: boolean,
+  timezone: Timezone
 ): DataTableColumn<AuditLog>[] => [
   {
     id: "time",
-    header: "Time",
+    header: `Time (${timezone === Timezone.UTC ? "UTC" : "Local"})`,
     width: 184,
     mono: true,
-    render: (row) => formatTime(row.createdAt)
+    render: (row) => formatTime(row.createdAt, timezone)
   },
   ...(showActor
     ? [
@@ -217,7 +258,15 @@ const makeColumns = (
   }
 ];
 
-export const LogDetails = ({ log, onClose }: { log: AuditLog | null; onClose: () => void }) => (
+export const LogDetails = ({
+  log,
+  timezone,
+  onClose
+}: {
+  log: AuditLog | null;
+  timezone: Timezone;
+  onClose: () => void;
+}) => (
   <Sheet open={Boolean(log)} onOpenChange={(open) => !open && onClose()}>
     <SheetContent size="lg">
       {log && (
@@ -227,7 +276,9 @@ export const LogDetails = ({ log, onClose }: { log: AuditLog | null; onClose: ()
               <code>{log.event.type}</code>
             </SheetTitle>
             <SheetDescription>
-              {eventToNameMap[log.event.type] ?? log.event.type}, {formatTime(log.createdAt)}
+              {eventToNameMap[log.event.type] ?? log.event.type},{" "}
+              {formatTime(log.createdAt, timezone)}
+              {` ${zoneName(log.createdAt, timezone)}`}
             </SheetDescription>
           </SheetHeader>
           <SheetBody>
@@ -282,6 +333,70 @@ const productsWithoutSecrets = new Set<ProjectType>([
 
 const projectScopedFields = new Set(["environment", "secret_path", "secret_key"]);
 
+const DateRangeControls = ({
+  range,
+  custom,
+  timezone,
+  onRangeChange,
+  onCustomChange,
+  onTimezoneChange
+}: {
+  range: string;
+  custom?: DateRange;
+  timezone: Timezone;
+  onRangeChange: (range: string) => void;
+  onCustomChange: (range: DateRange) => void;
+  onTimezoneChange: (timezone: Timezone) => void;
+}) => {
+  const utc = timezone === Timezone.UTC;
+  const preset = AUDIT_LOG_RANGE_PRESETS.some((item) => item.value === range);
+  let pickerValue: DateRange | undefined;
+  if (!preset) pickerValue = utc ? convertRange(custom, utcToWallClock) : custom;
+  return (
+    <>
+      <ToggleGroup
+        type="single"
+        aria-label="Date range"
+        value={range}
+        onValueChange={(next) => {
+          if (AUDIT_LOG_RANGE_PRESETS.some((item) => item.value === next)) onRangeChange(next);
+        }}
+      >
+        {AUDIT_LOG_RANGE_PRESETS.map((item) => (
+          <ToggleGroupItem key={item.value} value={item.value}>
+            {item.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <DateRangePicker
+        aria-label="Custom date range"
+        commit="apply"
+        align="end"
+        placeholder="Custom"
+        disabled={{ after: utc ? utcToWallClock(new Date()) : new Date() }}
+        value={pickerValue}
+        withTime
+        formatRange={({ from, to }) => `${formatMoment(from)} to ${formatMoment(to)}`}
+        onValueChange={(next) => {
+          if (!next?.from || !next.to) return;
+          onCustomChange((utc ? convertRange(next, wallClockToUtc) : next) ?? next);
+        }}
+      />
+      <ToggleGroup
+        type="single"
+        aria-label="Time zone"
+        value={timezone}
+        onValueChange={(next) => {
+          if (next === Timezone.Local || next === Timezone.UTC) onTimezoneChange(next);
+        }}
+      >
+        <ToggleGroupItem value={Timezone.Local}>Local</ToggleGroupItem>
+        <ToggleGroupItem value={Timezone.UTC}>UTC</ToggleGroupItem>
+      </ToggleGroup>
+    </>
+  );
+};
+
 const LogsTable = ({
   project,
   actorId,
@@ -301,7 +416,12 @@ const LogsTable = ({
   const [filters, setFilters] = useState<FilterBarFilter[]>([]);
   const [mode, setMode] = useState<"builder" | "query">("builder");
   const [opened, setOpened] = useState<AuditLog | null>(null);
-  const columns = useMemo(() => makeColumns(setOpened, !project, !actorId), [project, actorId]);
+  const [timezone, setTimezone] = useState(Timezone.Local);
+  const utc = timezone === Timezone.UTC;
+  const columns = useMemo(
+    () => makeColumns(setOpened, !project, !actorId, timezone),
+    [project, actorId, timezone]
+  );
   const pageSize = actorId ? EMBEDDED_PAGE_SIZE : PAGE_SIZE;
   const preset = AUDIT_LOG_RANGE_PRESETS.find((item) => item.value === range);
   const active =
@@ -309,7 +429,7 @@ const LogsTable = ({
       ? {
           from: custom.from.getTime(),
           to: Math.min(endOfMinute(custom.to).getTime(), anchor),
-          title: `${formatMoment(custom.from)} to ${formatMoment(custom.to)}`
+          title: `${formatMoment(custom.from, timezone)} to ${formatMoment(custom.to, timezone)}${utc ? " UTC" : ""}`
         }
       : {
           from: anchor - (preset ?? DEFAULT_AUDIT_LOG_RANGE).ms,
@@ -617,41 +737,21 @@ const LogsTable = ({
         ) : undefined
       }
       actions={
-        <>
-          <ToggleGroup
-            type="single"
-            aria-label="Date range"
-            value={range}
-            onValueChange={(next) => {
-              const item = AUDIT_LOG_RANGE_PRESETS.find((entry) => entry.value === next);
-              if (!item) return;
-              setRange(item.value);
-              reset();
-            }}
-          >
-            {AUDIT_LOG_RANGE_PRESETS.map((item) => (
-              <ToggleGroupItem key={item.value} value={item.value}>
-                {item.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          <DateRangePicker
-            aria-label="Custom date range"
-            commit="apply"
-            align="end"
-            placeholder="Custom"
-            disabled={{ after: new Date() }}
-            value={preset ? undefined : custom}
-            withTime
-            formatRange={({ from, to }) => `${formatMoment(from)} to ${formatMoment(to)}`}
-            onValueChange={(next) => {
-              if (!next?.from || !next.to) return;
-              setCustom(next);
-              setRange("custom");
-              reset();
-            }}
-          />
-        </>
+        <DateRangeControls
+          range={range}
+          custom={custom}
+          timezone={timezone}
+          onRangeChange={(next) => {
+            setRange(next);
+            reset();
+          }}
+          onCustomChange={(next) => {
+            setCustom(next);
+            setRange("custom");
+            reset();
+          }}
+          onTimezoneChange={setTimezone}
+        />
       }
     />
   );
@@ -732,7 +832,7 @@ const LogsTable = ({
           </Stack>
         </>
       )}
-      <LogDetails log={opened} onClose={() => setOpened(null)} />
+      <LogDetails log={opened} timezone={timezone} onClose={() => setOpened(null)} />
     </>
   );
 };

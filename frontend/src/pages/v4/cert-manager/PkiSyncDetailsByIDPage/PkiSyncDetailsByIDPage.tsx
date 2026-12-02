@@ -21,6 +21,7 @@ import { useParams, useSearch } from "@tanstack/react-router";
 import { StethoscopeIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
+import { Timezone } from "@app/helpers/datetime";
 import { getPkiSyncFailureMessage } from "@app/helpers/pkiSyncs";
 import { eventToNameMap, userAgentTypeToNameMap } from "@app/hooks/api/auditLogs/constants";
 import { ActorType, EventType } from "@app/hooks/api/auditLogs/enums";
@@ -185,7 +186,7 @@ const LogsCard = ({ sync }: { sync: TPkiSync }) => {
           )
         }
       />
-      <LogDetails log={opened} onClose={() => setOpened(null)} />
+      <LogDetails log={opened} timezone={Timezone.Local} onClose={() => setOpened(null)} />
     </Card>
   );
 };

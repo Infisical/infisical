@@ -55,7 +55,13 @@ export const AddSourceSheet = ({
     if (Object.keys(sourceFormErrors(type, form)).length) return;
     setSubmitting(true);
     try {
-      await createSource.mutateAsync({ discoveryType: type, ...sourcePayload(type, form) });
+      const { gatewayId, gatewayPoolId, ...payload } = sourcePayload(type, form);
+      await createSource.mutateAsync({
+        discoveryType: type,
+        ...payload,
+        ...(gatewayId ? { gatewayId } : {}),
+        ...(gatewayPoolId ? { gatewayPoolId } : {})
+      });
       saved(`Discovery source "${form.name.trim()}" created`);
       close();
     } catch (error) {
