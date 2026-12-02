@@ -35,6 +35,7 @@ vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), war
 type TDeps = Parameters<typeof certificateServiceFactory>[0];
 
 const tx = {} as Knex;
+const primaryDb = { node: "primary" } as unknown as Knex;
 const deletedAt = new Date("2026-10-21T12:00:00.000Z");
 
 const liveCertificate = {
@@ -557,11 +558,40 @@ const describeApprovedCertificateActionRequesterChecks = (c: TApprovedCertificat
 
       expect(ctx.acted()).toBe(true);
       expect(ctx.orgDAL.findActorsWithActiveOrgAccess).toHaveBeenCalledTimes(1);
-      expect(ctx.orgDAL.findActorsWithActiveOrgAccess).toHaveBeenCalledWith({
-        orgId: "org-1",
-        userIds: [],
-        identityIds: ["identity-1"]
-      });
+      expect(ctx.orgDAL.findActorsWithActiveOrgAccess).toHaveBeenCalledWith(
+        { orgId: "org-1", userIds: [], identityIds: ["identity-1"] },
+        primaryDb
+      );
+    });
+
+    it("reads a user requester's organization access from the primary, in the organization and its root", async () => {
+      const ctx = c.build();
+      ctx.orgDAL.findById.mockResolvedValue({ id: "org-1", rootOrgId: "root-1" });
+
+      await ctx.approve();
+
+      expect(ctx.acted()).toBe(true);
+      expect(ctx.orgDAL.findMembership).toHaveBeenCalledTimes(1);
+      expect(ctx.orgDAL.findMembership).toHaveBeenCalledWith(expect.anything(), { tx: primaryDb });
+      expect(ctx.orgDAL.findActorsWithActiveOrgAccess).toHaveBeenCalledTimes(1);
+      expect(ctx.orgDAL.findActorsWithActiveOrgAccess).toHaveBeenCalledWith(
+        { orgId: "root-1", userIds: ["user-1"], identityIds: [] },
+        primaryDb
+      );
+    });
+
+    it("reads a group-only requester's organization access from the primary", async () => {
+      const ctx = c.build();
+      ctx.orgDAL.findMembership.mockResolvedValue([]);
+      ctx.userDAL.find.mockResolvedValue([{ id: "user-1", isAccepted: true }]);
+
+      await ctx.approve();
+
+      expect(ctx.userDAL.find).toHaveBeenCalledWith(expect.anything(), { tx: primaryDb });
+      expect(ctx.orgDAL.findActorsWithActiveOrgAccess).toHaveBeenCalledWith(
+        { orgId: "org-1", userIds: ["user-1"], identityIds: [] },
+        primaryDb
+      );
     });
 
     it("records nothing for a refused requester when the action was already done", async () => {
@@ -629,8 +659,6 @@ describe("certificate deletion behind an approval policy", () => {
     policyId: "policy-1",
     requestData: { version: 1, requestData: deletionRequestData }
   } as unknown as TApprovalRequest;
-
-  const primaryDb = { node: "primary" } as unknown as Knex;
 
   type TAuditLog = { event: { type: EventType; metadata: Record<string, unknown> } };
 
@@ -1940,8 +1968,6 @@ describe("certificate revocation behind an approval policy", () => {
       }
     }
   } as unknown as TApprovalRequest;
-
-  const primaryDb = { node: "primary" } as unknown as Knex;
 
   type TAuditLog = { event: { type: EventType; metadata: Record<string, unknown> } };
 

@@ -1648,15 +1648,19 @@ export const certificateServiceFactory = ({
     };
   };
 
+  // An approval can follow the requester's removal from the organization within a replica's lag, and a replica that
+  // hasn't seen the removal would let the action run in their name.
   const $hasActiveOrgAccess = async (target: TRoleHolder, orgId: string) => {
+    const primary = certificateDAL.primaryNode();
     if (target.type === ActorType.USER) {
-      return (await findUsersWhoCanSignIn({ orgDAL, userDAL }, { orgId, userIds: [target.id] })).has(target.id);
+      return (await findUsersWhoCanSignIn({ orgDAL, userDAL }, { orgId, userIds: [target.id] }, primary)).has(
+        target.id
+      );
     }
-    const { identityIds } = await orgDAL.findActorsWithActiveOrgAccess({
-      orgId,
-      userIds: [],
-      identityIds: [target.id]
-    });
+    const { identityIds } = await orgDAL.findActorsWithActiveOrgAccess(
+      { orgId, userIds: [], identityIds: [target.id] },
+      primary
+    );
     return identityIds.has(target.id);
   };
 
