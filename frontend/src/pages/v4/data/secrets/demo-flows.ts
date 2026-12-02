@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import ms from "ms";
 
 import { PendingAction } from "@app/hooks/api/secretFolders/types";
@@ -456,15 +457,18 @@ export const secretsFlowsDemo: SecretsFlowsAdapter = {
     };
   },
   useSecretsBelow: ({ projectId, environment, enabled = true }) => {
-    const state = useStore().use();
+    const { secrets } = useStore().use();
+    const data = useMemo(() => {
+      const byPath: Record<string, ReturnType<typeof sanitize>[]> = {};
+      secrets
+        .filter((secret) => secret.projectId === projectId && secret.env === environment)
+        .forEach((secret) => {
+          (byPath[secret.path] ??= []).push(sanitize(secret));
+        });
+      return byPath;
+    }, [secrets, projectId, environment]);
     if (!enabled) return { data: undefined, isPending: true, error: null };
-    const byPath: Record<string, ReturnType<typeof sanitize>[]> = {};
-    state.secrets
-      .filter((secret) => secret.projectId === projectId && secret.env === environment)
-      .forEach((secret) => {
-        (byPath[secret.path] ??= []).push(sanitize(secret));
-      });
-    return { data: byPath, isPending: false, error: null };
+    return { data, isPending: false, error: null };
   },
   useFetchSecretsAt: () => {
     const store = useStore();

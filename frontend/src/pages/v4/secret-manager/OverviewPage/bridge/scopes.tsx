@@ -67,13 +67,8 @@ const EnvironmentFetcher = memo(
     onFailed: (environment: string) => void;
   }) => {
     const { data, error } = useV4Adapter("secrets").useSecretsBelow({ projectId, environment });
-    const last = useRef("");
     useEffect(() => {
-      if (!data) return;
-      const signature = JSON.stringify(data);
-      if (signature === last.current) return;
-      last.current = signature;
-      onResult(environment, data);
+      if (data) onResult(environment, data);
     }, [data]);
     useEffect(() => {
       if (error && !data) onFailed(environment);
@@ -113,18 +108,27 @@ export const useScopeSecrets = (
     return secrets ? [{ ...scope, secrets }] : [];
   });
   const arrived = useRef<Record<string, SecretV3RawSanitized[]>>({});
+  const arrivedEnvironments = useRef<Record<string, Record<string, SecretV3RawSanitized[]>>>({});
   const flushTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const scheduleFlush = useCallback(() => {
     if (flushTimer.current !== undefined) return;
     flushTimer.current = setTimeout(() => {
       const batch = arrived.current;
+      const environmentBatch = arrivedEnvironments.current;
       arrived.current = {};
+      arrivedEnvironments.current = {};
       flushTimer.current = undefined;
-      setLoaded((current) => ({ ...current, ...batch }));
+      if (Object.keys(batch).length > 0) setLoaded((current) => ({ ...current, ...batch }));
+      if (Object.keys(environmentBatch).length > 0)
+        setEnvironments((current) => ({ ...current, ...environmentBatch }));
     }, 150);
   }, []);
   useEffect(() => {
-    if (Object.keys(arrived.current).length > 0) scheduleFlush();
+    if (
+      Object.keys(arrived.current).length > 0 ||
+      Object.keys(arrivedEnvironments.current).length > 0
+    )
+      scheduleFlush();
     return () => {
       clearTimeout(flushTimer.current);
       flushTimer.current = undefined;
@@ -142,9 +146,11 @@ export const useScopeSecrets = (
     []
   );
   const onEnvironmentResult = useCallback(
-    (environment: string, byPath: Record<string, SecretV3RawSanitized[]>) =>
-      setEnvironments((current) => ({ ...current, [environment]: byPath })),
-    []
+    (environment: string, byPath: Record<string, SecretV3RawSanitized[]>) => {
+      arrivedEnvironments.current[environment] = byPath;
+      scheduleFlush();
+    },
+    [scheduleFlush]
   );
   const onEnvironmentFailed = useCallback(
     (environment: string) =>

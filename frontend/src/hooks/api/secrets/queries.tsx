@@ -1,6 +1,6 @@
 /* eslint-disable no-param-reassign */
 import { useCallback, useMemo } from "react";
-import { useQueries, useQuery, UseQueryOptions } from "@tanstack/react-query";
+import { QueryClient, useQueries, useQuery, UseQueryOptions } from "@tanstack/react-query";
 import axios from "axios";
 
 import { createNotification } from "@app/components/notifications";
@@ -219,6 +219,12 @@ export const useGetProjectSecrets = ({
     )
   });
 
+export const invalidateProjectSecrets = (queryClient: QueryClient, key: TGetProjectSecretsKey) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: secretKeys.getProjectSecret(key) }),
+    queryClient.invalidateQueries({ queryKey: secretKeys.getProjectSecretsBelow(key) })
+  ]);
+
 export const useGetProjectSecretsBelow = ({
   projectId,
   environment,
@@ -227,19 +233,24 @@ export const useGetProjectSecretsBelow = ({
   useQuery({
     enabled: Boolean(projectId && environment) && enabled,
     queryKey: secretKeys.getProjectSecretsBelow({ projectId, environment }),
-    queryFn: () =>
-      fetchProjectSecrets({ projectId, environment, secretPath: "/", recursive: true }),
-    // mutations invalidate the per-folder keys only, so refetch on every mount to stay current
-    staleTime: 0,
-    select: useCallback((data: Awaited<ReturnType<typeof fetchProjectSecrets>>) => {
+    queryFn: async () => {
+      const { secrets } = await fetchProjectSecrets({
+        projectId,
+        environment,
+        secretPath: "/",
+        recursive: true
+      });
       const byPath: Record<string, SecretV3Raw[]> = {};
-      data.secrets.forEach((secret) => {
+      secrets.forEach((secret) => {
         (byPath[secret.secretPath] ??= []).push(secret);
       });
       return Object.fromEntries(
-        Object.entries(byPath).map(([path, secrets]) => [path, mergePersonalSecrets(secrets)])
+        Object.entries(byPath).map(([path, pathSecrets]) => [
+          path,
+          mergePersonalSecrets(pathSecrets)
+        ])
       );
-    }, [])
+    }
   });
 
 export const useGetProjectSecretsAllEnv = ({

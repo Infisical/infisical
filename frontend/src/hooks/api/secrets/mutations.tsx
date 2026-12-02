@@ -13,7 +13,7 @@ import { commitKeys } from "../folderCommits/queries";
 import { secretApprovalRequestKeys } from "../secretApprovalRequest/queries";
 import { folderQueryKeys } from "../secretFolders/queries";
 import { PendingAction } from "../secretFolders/types";
-import { secretKeys } from "./queries";
+import { invalidateProjectSecrets, secretKeys } from "./queries";
 import {
   TCreateCommitResponse,
   TCreateCommitsDTO,
@@ -71,9 +71,7 @@ export const useCreateSecretV3 = ({
           (query.queryKey[1] === "secrets-import-sec" ||
             query.queryKey[1] === "imported-folders-all-envs")
       });
-      queryClient.invalidateQueries({
-        queryKey: secretKeys.getProjectSecret({ projectId, environment, secretPath })
-      });
+      invalidateProjectSecrets(queryClient, { projectId, environment, secretPath });
       queryClient.invalidateQueries({
         queryKey: commitKeys.count({ projectId, environment, directory: secretPath })
       });
@@ -139,9 +137,7 @@ export const useUpdateSecretV3 = ({
           (query.queryKey[1] === "secrets-import-sec" ||
             query.queryKey[1] === "imported-folders-all-envs")
       });
-      queryClient.invalidateQueries({
-        queryKey: secretKeys.getProjectSecret({ projectId, environment, secretPath })
-      });
+      invalidateProjectSecrets(queryClient, { projectId, environment, secretPath });
       queryClient.invalidateQueries({
         predicate: (query) =>
           (query.queryKey[0] === "secret-reference-tree" ||
@@ -193,9 +189,7 @@ export const useDeleteSecretV3 = ({
           (query.queryKey[1] === "secrets-import-sec" ||
             query.queryKey[1] === "imported-folders-all-envs")
       });
-      queryClient.invalidateQueries({
-        queryKey: secretKeys.getProjectSecret({ projectId, environment, secretPath })
-      });
+      invalidateProjectSecrets(queryClient, { projectId, environment, secretPath });
       queryClient.invalidateQueries({
         queryKey: commitKeys.count({ projectId, environment, directory: secretPath })
       });
@@ -238,9 +232,7 @@ export const useCreateSecretBatch = ({
           (query.queryKey[1] === "secrets-import-sec" ||
             query.queryKey[1] === "imported-folders-all-envs")
       });
-      queryClient.invalidateQueries({
-        queryKey: secretKeys.getProjectSecret({ projectId, environment, secretPath })
-      });
+      invalidateProjectSecrets(queryClient, { projectId, environment, secretPath });
       queryClient.invalidateQueries({
         queryKey: commitKeys.count({ projectId, environment, directory: secretPath })
       });
@@ -283,9 +275,7 @@ export const useUpdateSecretBatch = ({
           (query.queryKey[1] === "secrets-import-sec" ||
             query.queryKey[1] === "imported-folders-all-envs")
       });
-      queryClient.invalidateQueries({
-        queryKey: secretKeys.getProjectSecret({ projectId, environment, secretPath })
-      });
+      invalidateProjectSecrets(queryClient, { projectId, environment, secretPath });
       queryClient.invalidateQueries({
         predicate: (query) =>
           (query.queryKey[0] === "secret-reference-tree" ||
@@ -336,9 +326,7 @@ export const useDeleteSecretBatch = ({
           (query.queryKey[1] === "secrets-import-sec" ||
             query.queryKey[1] === "imported-folders-all-envs")
       });
-      queryClient.invalidateQueries({
-        queryKey: secretKeys.getProjectSecret({ projectId, environment, secretPath })
-      });
+      invalidateProjectSecrets(queryClient, { projectId, environment, secretPath });
       queryClient.invalidateQueries({
         queryKey: commitKeys.count({ projectId, environment, directory: secretPath })
       });
@@ -419,23 +407,19 @@ export const useMoveSecrets = ({
           })
         });
       }
-      queryClient.invalidateQueries({
-        queryKey: secretKeys.getProjectSecret({
-          projectId,
-          environment: sourceEnvironment,
-          secretPath: sourceSecretPath
-        })
+      invalidateProjectSecrets(queryClient, {
+        projectId,
+        environment: sourceEnvironment,
+        secretPath: sourceSecretPath
       });
       if (
         destinationEnvironment !== sourceEnvironment ||
         destinationSecretPath !== sourceSecretPath
       ) {
-        queryClient.invalidateQueries({
-          queryKey: secretKeys.getProjectSecret({
-            projectId,
-            environment: destinationEnvironment,
-            secretPath: destinationSecretPath
-          })
+        invalidateProjectSecrets(queryClient, {
+          projectId,
+          environment: destinationEnvironment,
+          secretPath: destinationSecretPath
         });
       }
       queryClient.invalidateQueries({
@@ -488,12 +472,10 @@ export const useDuplicateSecret = ({
           secretPath: destinationSecretPath
         })
       });
-      queryClient.invalidateQueries({
-        queryKey: secretKeys.getProjectSecret({
-          projectId,
-          environment: destinationEnvironment,
-          secretPath: destinationSecretPath
-        })
+      invalidateProjectSecrets(queryClient, {
+        projectId,
+        environment: destinationEnvironment,
+        secretPath: destinationSecretPath
       });
       queryClient.invalidateQueries({
         queryKey: commitKeys.count({
@@ -618,9 +600,7 @@ export const useCreateCommit = ({
           (query.queryKey[1] === "secrets-import-sec" ||
             query.queryKey[1] === "imported-folders-all-envs")
       });
-      queryClient.invalidateQueries({
-        queryKey: secretKeys.getProjectSecret({ projectId, environment, secretPath })
-      });
+      invalidateProjectSecrets(queryClient, { projectId, environment, secretPath });
       queryClient.invalidateQueries({
         predicate: (query) =>
           (query.queryKey[0] === "secret-reference-tree" ||
@@ -710,9 +690,7 @@ export const useCreateCommits = () => {
           (query.queryKey[1] as { projectId?: string })?.projectId === projectId
       });
       commits.forEach(({ environment }) => {
-        queryClient.invalidateQueries({
-          queryKey: secretKeys.getProjectSecret({ projectId, environment, secretPath })
-        });
+        invalidateProjectSecrets(queryClient, { projectId, environment, secretPath });
         queryClient.invalidateQueries({
           queryKey: commitKeys.count({ projectId, environment, directory: secretPath })
         });
