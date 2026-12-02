@@ -205,7 +205,7 @@ export const UsersTab = () => {
             ? "You are deleting your own account. This action is irreversible."
             : undefined
         }
-        confirmText="remove"
+        confirmText="delete"
         onConfirm={async () => {
           if (!deleting) return;
           await deleteUser.mutateAsync(deleting.id);
@@ -217,7 +217,7 @@ export const UsersTab = () => {
         open={bulkDeleting}
         onOpenChange={setBulkDeleting}
         title="Delete the following users?"
-        confirmText="confirm"
+        confirmText="delete"
         onConfirm={async () => {
           await deleteUsers.mutateAsync(selected.map((user) => user.id));
           setSelected([]);
@@ -251,7 +251,7 @@ export const UsersTab = () => {
         tone="neutral"
         title={`Grant server admin access to ${granting ? usernameOf(granting) : ""}?`}
         description="This grants instance-wide administrative access. You can remove it later."
-        confirmText="confirm"
+        confirmText="grant"
         actionLabel="Grant access"
         onConfirm={async () => {
           if (!granting) return;
@@ -264,7 +264,7 @@ export const UsersTab = () => {
         onOpenChange={(open) => !open && setRevoking(undefined)}
         title={`Remove server admin access from ${revoking ? usernameOf(revoking) : ""}?`}
         description="You can grant server admin access again later."
-        confirmText="confirm"
+        confirmText="remove"
         actionLabel="Remove access"
         onConfirm={async () => {
           if (!revoking) return;

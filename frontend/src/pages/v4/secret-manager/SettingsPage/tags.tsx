@@ -335,7 +335,7 @@ export const TagsSettings = () => {
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && !deletePending && setDeleting(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText={deleting?.slug} pending={deletePending}>
+        <AlertDialogContent tone="danger" confirmText="delete" pending={deletePending}>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {deleting?.slug}?</AlertDialogTitle>
             <AlertDialogDescription>

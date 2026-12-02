@@ -184,7 +184,7 @@ export const RelaysPanel = ({
         onOpenChange={(open) => !open && setDeleting(undefined)}
         title={`Delete ${deleting?.name ?? "relay"}?`}
         description="This permanently removes the relay from your organization and cannot be undone."
-        confirmText={deleting?.name ?? ""}
+        confirmText="delete"
         action="Delete relay"
         onConfirm={async () => {
           if (!deleting) return;

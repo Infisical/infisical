@@ -37,7 +37,6 @@ import { type ShareSecretsEditData, ShareSecretsSheet } from "./share-secrets-sh
 
 const RESTRICTED = "Your role doesn't allow this";
 const NOT_IN_PLAN = "Your plan doesn't include cross-project secret sharing";
-const CONFIRM_KEYWORD = "confirm";
 const DOCS_URL =
   "https://infisical.com/docs/documentation/platform/secret-reference#cross-project-secret-sharing";
 
@@ -87,7 +86,7 @@ const RevokeProjectDialog = ({
   const [pending, setPending] = useState(false);
   return (
     <AlertDialog open={Boolean(group)} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent tone="danger" confirmText={CONFIRM_KEYWORD} pending={pending}>
+      <AlertDialogContent tone="danger" confirmText="remove" pending={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>Remove {group?.targetProjectName}&apos;s access?</AlertDialogTitle>
           <AlertDialogDescription>

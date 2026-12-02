@@ -612,7 +612,7 @@ export const ValidationRulesSection = ({
         </SheetContent>
       </Sheet>
       <AlertDialog open={Boolean(deleting)} onOpenChange={(open) => !open && setDeleting(null)}>
-        <AlertDialogContent tone="danger" confirmText={deleting?.name} pending={deletePending}>
+        <AlertDialogContent tone="danger" confirmText="delete" pending={deletePending}>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {deleting?.name}?</AlertDialogTitle>
             <AlertDialogDescription>

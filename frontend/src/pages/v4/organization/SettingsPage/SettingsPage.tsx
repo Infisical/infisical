@@ -418,8 +418,6 @@ const IncidentContacts = ({ orgId }: { orgId: string }) => {
   );
 };
 
-const CONFIRM_KEYWORD = "confirm";
-
 const DeleteOrganization = ({
   orgId,
   orgName,
@@ -449,7 +447,7 @@ const DeleteOrganization = ({
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent
           tone="danger"
-          confirmText={CONFIRM_KEYWORD}
+          confirmText="delete"
           pending={deleteOrganization.isPending}
         >
           <AlertDialogHeader>

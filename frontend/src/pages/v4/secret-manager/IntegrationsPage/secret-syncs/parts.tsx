@@ -469,7 +469,7 @@ const DeleteDialog = ({
   };
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent tone="danger" confirmText={sync.name} pending={pending}>
+      <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${sync.name}?`}</AlertDialogTitle>
           <AlertDialogDescription>

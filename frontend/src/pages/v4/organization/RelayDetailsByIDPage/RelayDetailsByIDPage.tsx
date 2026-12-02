@@ -479,7 +479,7 @@ export const RelayDetailsByIDPage = () => {
         onOpenChange={(open) => setDialog(open ? "revoke" : undefined)}
         title="Revoke relay access?"
         description="The relay will be disconnected and active tokens invalidated. It must re-authenticate to reconnect."
-        confirmText={relay.name}
+        confirmText="revoke"
         action="Revoke access"
         onConfirm={async () => {
           await revokeRelay.mutateAsync({ relayId: relay.id });
@@ -491,7 +491,7 @@ export const RelayDetailsByIDPage = () => {
         onOpenChange={(open) => setDialog(open ? "delete" : undefined)}
         title="Delete relay?"
         description="This permanently removes the relay from your organization. Deleting it cannot be undone."
-        confirmText={relay.name}
+        confirmText="delete"
         action="Delete relay"
         onConfirm={async () => {
           await deleteRelay.mutateAsync(relay.id);

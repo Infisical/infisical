@@ -183,7 +183,7 @@ export const AgentVaultMembersTab = () => {
         open={Boolean(removing)}
         onOpenChange={(open) => !open && setRemoving(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText={removing ? memberDisplayName(removing) : ""}>
+        <AlertDialogContent tone="danger" confirmText="remove">
           <AlertDialogHeader>
             <AlertDialogTitle>{`Remove ${removing ? memberDisplayName(removing) : "user"}?`}</AlertDialogTitle>
             <AlertDialogDescription>

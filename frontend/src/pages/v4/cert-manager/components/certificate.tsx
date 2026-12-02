@@ -371,7 +371,7 @@ export const DeleteCertificateDialog = ({
   );
   return (
     <AlertDialog open={Boolean(cert)} onOpenChange={(next) => !next && onClose()}>
-      <AlertDialogContent tone="danger" confirmText="confirm">
+      <AlertDialogContent tone="danger" confirmText="delete">
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${cert ? certificateName(cert) : "certificate"}?`}</AlertDialogTitle>
           <AlertDialogDescription>

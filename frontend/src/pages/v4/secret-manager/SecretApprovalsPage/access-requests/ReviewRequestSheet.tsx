@@ -875,7 +875,7 @@ export const ReviewRequestSheet = ({
         </SheetContent>
       </Sheet>
       <AlertDialog open={confirmingRevoke} onOpenChange={setConfirmingRevoke}>
-        <AlertDialogContent tone="danger" confirmText="confirm">
+        <AlertDialogContent tone="danger" confirmText="revoke">
           <AlertDialogHeader>
             <AlertDialogTitle>Revoke access?</AlertDialogTitle>
             <AlertDialogDescription>

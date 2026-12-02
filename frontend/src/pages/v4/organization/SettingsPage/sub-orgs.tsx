@@ -205,7 +205,7 @@ const DeleteSubOrgDialog = ({
   const [pending, setPending] = useState(false);
   return (
     <AlertDialog open={Boolean(subOrg)} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent tone="danger" confirmText="confirm" pending={pending}>
+      <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {subOrg?.name}?</AlertDialogTitle>
           <AlertDialogDescription>

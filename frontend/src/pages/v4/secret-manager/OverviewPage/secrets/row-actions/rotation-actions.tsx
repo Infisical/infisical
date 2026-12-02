@@ -18,8 +18,6 @@ import {
   DialogHeader,
   DialogTitle
 } from "@infisical/cipher/ui/dialog";
-import { Field } from "@infisical/cipher/ui/field";
-import { Input } from "@infisical/cipher/ui/input";
 import { Switch } from "@infisical/cipher/ui/switch";
 
 import {
@@ -173,26 +171,15 @@ function DeleteDialog({
   onDelete: (options: { revokeGeneratedCredentials: boolean; deleteSecrets: boolean }) => void;
   block?: string;
 }) {
-  const [typed, setTyped] = useState("");
   const [revokeGeneratedCredentials, setRevokeGeneratedCredentials] = useState(false);
   const [deleteSecrets, setDeleteSecrets] = useState(false);
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent tone="danger">
+      <AlertDialogContent tone="danger" confirmText="delete">
         <AlertDialogHeader>
           <AlertDialogTitle>Are you sure you want to delete {name}?</AlertDialogTitle>
           <AlertDialogDescription>This cannot be undone.</AlertDialogDescription>
         </AlertDialogHeader>
-        <Field label={`Type ${name} to confirm`}>
-          <Input
-            mono
-            autoFocus
-            autoComplete="off"
-            spellCheck={false}
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-          />
-        </Field>
         <Switch
           layout="row"
           label="Revoke credentials"
@@ -220,7 +207,7 @@ function DeleteDialog({
           <Gate reason={block}>
             <AlertDialogAction
               variant="destructive"
-              disabled={typed !== name || Boolean(block)}
+              disabled={Boolean(block)}
               onClick={() => onDelete({ revokeGeneratedCredentials, deleteSecrets })}
             >
               Delete

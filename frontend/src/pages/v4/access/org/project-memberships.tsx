@@ -63,7 +63,6 @@ type SubjectCopy = {
   title: string;
   emptyTitle: string;
   projectTab: ProjectAccessControlTabs;
-  confirmText: string;
   removeTitle: (label: string) => string;
   removeDescription: (name: string, label: string) => string;
 };
@@ -74,7 +73,6 @@ const copy: Record<MembershipSubject, SubjectCopy> = {
     title: "Add user to product",
     emptyTitle: "This user does not have access to any products",
     projectTab: ProjectAccessControlTabs.Member,
-    confirmText: "remove",
     removeTitle: (label: string) => `Do you want to remove this user from ${label}?`,
     removeDescription: () => "They lose their direct access to it."
   },
@@ -83,7 +81,6 @@ const copy: Record<MembershipSubject, SubjectCopy> = {
     title: "Add machine identity to product",
     emptyTitle: "This machine identity does not have access to any products",
     projectTab: ProjectAccessControlTabs.Identities,
-    confirmText: "confirm",
     removeTitle: () => "Remove machine identity",
     removeDescription: (name: string, label: string) =>
       `${name} loses all access it has through this membership in ${label}.`
@@ -93,7 +90,6 @@ const copy: Record<MembershipSubject, SubjectCopy> = {
     title: "Add group to product",
     emptyTitle: "This group does not have access to any products",
     projectTab: ProjectAccessControlTabs.Groups,
-    confirmText: "confirm",
     removeTitle: (label: string) => `Are you sure you want to remove the group from ${label}?`,
     removeDescription: () => "Members lose access granted through this group."
   }
@@ -573,7 +569,7 @@ export const ProjectMembershipsSection = ({
         open={Boolean(removing)}
         onOpenChange={(open) => !open && setRemoving(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText={text.confirmText}>
+        <AlertDialogContent tone="danger" confirmText="remove">
           <AlertDialogHeader>
             <AlertDialogTitle>{text.removeTitle(removingLabel)}</AlertDialogTitle>
             <AlertDialogDescription>

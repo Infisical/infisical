@@ -277,7 +277,7 @@ function RevokeHoneyTokenDialog({
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className={styles.wideDialog} confirmText={token.name}>
+      <AlertDialogContent className={styles.wideDialog} confirmText="revoke">
         <AlertDialogHeader>
           <AlertDialogTitle>{`Are you sure you want to revoke ${token.name}?`}</AlertDialogTitle>
           <AlertDialogDescription asChild>

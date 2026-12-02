@@ -134,7 +134,7 @@ const RemoveGroupDialog = ({
   const linked = Boolean(group && group.orgId !== orgId);
   return (
     <AlertDialog open={Boolean(group)} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent tone="danger" confirmText="confirm">
+      <AlertDialogContent tone="danger" confirmText={linked ? "unlink" : "delete"}>
         <AlertDialogHeader>
           <AlertDialogTitle>
             {linked

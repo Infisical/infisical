@@ -230,7 +230,7 @@ const OauthClientsList = ({
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && !pending && setDeleting(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText={deleting?.name ?? ""} pending={pending}>
+        <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
           <AlertDialogHeader>
             <AlertDialogTitle>{`Delete "${deleting?.name ?? ""}"?`}</AlertDialogTitle>
             <AlertDialogDescription>

@@ -233,7 +233,7 @@ const ApplicationDetail = ({
         onClose={() => setEditing(false)}
       />
       <AlertDialog open={deleting} onOpenChange={(open) => !open && setDeleting(false)}>
-        <AlertDialogContent tone="danger" confirmText={application.name} pending={deletePending}>
+        <AlertDialogContent tone="danger" confirmText="delete" pending={deletePending}>
           <AlertDialogHeader>
             <AlertDialogTitle>{`Delete ${application.name}?`}</AlertDialogTitle>
             <AlertDialogDescription>

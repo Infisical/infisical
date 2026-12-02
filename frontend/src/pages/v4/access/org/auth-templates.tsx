@@ -601,7 +601,7 @@ export const AuthTemplatesSection = () => {
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText="confirm">
+        <AlertDialogContent tone="danger" confirmText="delete">
           <AlertDialogHeader>
             <AlertDialogTitle>{`Delete ${deleting?.name ?? "template"}?`}</AlertDialogTitle>
             <AlertDialogDescription>This action cannot be undone.</AlertDialogDescription>

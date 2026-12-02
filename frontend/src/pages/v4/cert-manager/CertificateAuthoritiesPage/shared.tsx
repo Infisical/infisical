@@ -156,7 +156,7 @@ export const DeleteCaDialog = ({
   const [pending, setPending] = useState(false);
   return (
     <AlertDialog open={Boolean(ca)} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent tone="danger" confirmText={ca?.name} pending={pending}>
+      <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${ca?.name ?? "certificate authority"}?`}</AlertDialogTitle>
           <AlertDialogDescription>

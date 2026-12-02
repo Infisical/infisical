@@ -592,7 +592,7 @@ const LeaveProjectDialog = ({
   const leaveProject = useV4Adapter("projects").useLeaveProject();
   return (
     <AlertDialog open={Boolean(project)} onOpenChange={onOpenChange}>
-      <AlertDialogContent tone="danger" confirmText="confirm">
+      <AlertDialogContent tone="danger" confirmText="leave">
         <AlertDialogHeader>
           <AlertDialogTitle>{`Leave ${project?.name ?? ""}?`}</AlertDialogTitle>
           <AlertDialogDescription>
@@ -922,7 +922,7 @@ const DeletedProjects = ({ projectType }: { projectType: ProjectType }) => {
         </AlertDialogContent>
       </AlertDialog>
       <AlertDialog open={Boolean(deleting)} onOpenChange={() => setDeleting(undefined)}>
-        <AlertDialogContent tone="danger" confirmText="confirm">
+        <AlertDialogContent tone="danger" confirmText="delete">
           <AlertDialogHeader>
             <AlertDialogTitle>{`Permanently delete ${deleting?.name ?? ""}?`}</AlertDialogTitle>
             <AlertDialogDescription>

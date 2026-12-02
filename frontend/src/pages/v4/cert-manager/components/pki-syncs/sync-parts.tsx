@@ -439,7 +439,7 @@ export const PkiSyncDialog = ({
   return (
     <>
       <AlertDialog open={dialog?.kind === "delete"} onOpenChange={(next) => !next && close()}>
-        <AlertDialogContent tone="danger" confirmText={sync?.name} pending={pending}>
+        <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
           <AlertDialogHeader>
             <AlertDialogTitle>{`Delete ${sync?.name ?? "sync"}?`}</AlertDialogTitle>
             <AlertDialogDescription>

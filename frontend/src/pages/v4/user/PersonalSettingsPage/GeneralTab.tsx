@@ -294,8 +294,6 @@ const Sessions = () => {
   );
 };
 
-const DELETE_CONFIRMATION = "delete my account";
-
 const OrgList = ({ orgs }: { orgs: { id: string; name: string }[] }) => (
   <ul className="list-disc pl-5">
     {orgs.map((org) => (
@@ -404,7 +402,7 @@ const DeleteAccount = () => {
       >
         <AlertDialogContent
           tone="danger"
-          confirmText={DELETE_CONFIRMATION}
+          confirmText="delete"
           pending={pending || eligibility.isFetching}
         >
           <AlertDialogHeader>

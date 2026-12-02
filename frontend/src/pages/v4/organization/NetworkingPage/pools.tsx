@@ -318,7 +318,7 @@ export const PoolSheet = ({
         onOpenChange={(open) => !open && setRemoving(undefined)}
         title={`Remove ${removing?.name ?? "gateway"} from ${pool?.name ?? "the pool"}?`}
         description="Removing this gateway from the pool may interrupt traffic. The gateway is not deleted and can be added back."
-        confirmText={removing?.name ?? ""}
+        confirmText="remove"
         action="Remove gateway"
         onConfirm={async () => {
           if (!removing || !pool) return;
@@ -494,7 +494,7 @@ export const PoolsTable = ({
         onOpenChange={(open) => !open && setDeleting(undefined)}
         title={`Delete ${deleting?.name ?? "gateway pool"}?`}
         description="This permanently removes the gateway pool from your organization and cannot be undone."
-        confirmText={deleting?.name ?? ""}
+        confirmText="delete"
         action="Delete pool"
         onConfirm={async () => {
           if (!deleting) return;

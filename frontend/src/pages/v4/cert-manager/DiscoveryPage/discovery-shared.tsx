@@ -280,7 +280,7 @@ export const DeleteDiscoveryDialog = ({
   const [pending, setPending] = useState(false);
   return (
     <AlertDialog open={Boolean(discovery)} onOpenChange={(next) => !next && onClose()}>
-      <AlertDialogContent tone="danger" confirmText={discovery?.name} pending={pending}>
+      <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${discovery?.name ?? "discovery job"}?`}</AlertDialogTitle>
           <AlertDialogDescription>
@@ -331,7 +331,7 @@ export const DeleteInstallationDialog = ({
   const name = installation ? installationName(installation) : "installation";
   return (
     <AlertDialog open={Boolean(installation)} onOpenChange={(next) => !next && onClose()}>
-      <AlertDialogContent tone="danger" confirmText="confirm" pending={pending}>
+      <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${name}?`}</AlertDialogTitle>
           <AlertDialogDescription>

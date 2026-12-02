@@ -66,7 +66,7 @@ const TurnOffDialog = ({
   const updateConfig = useV4Adapter("orgSettings").useUpdateAiConfig();
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent tone="danger" confirmText="turn off" pending={updateConfig.isPending}>
+      <AlertDialogContent tone="danger" confirmText="confirm" pending={updateConfig.isPending}>
         <AlertDialogHeader>
           <AlertDialogTitle>Turn off AI features?</AlertDialogTitle>
           <AlertDialogDescription>

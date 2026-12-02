@@ -383,7 +383,7 @@ export const OrgRolesTab = () => {
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText={deleting?.slug ?? ""}>
+        <AlertDialogContent tone="danger" confirmText="delete">
           <AlertDialogHeader>
             <AlertDialogTitle>
               {`Are you sure you want to delete ${deleting?.name ?? ""} role?`}

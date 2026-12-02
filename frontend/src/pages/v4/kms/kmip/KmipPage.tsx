@@ -294,7 +294,7 @@ export const KmipPage = () => {
       )}
       {overlay?.kind === "delete" && (
         <AlertDialog open onOpenChange={(open) => !open && setOverlay(undefined)}>
-          <AlertDialogContent tone="danger" confirmText="confirm">
+          <AlertDialogContent tone="danger" confirmText="delete">
             <AlertDialogHeader>
               <AlertDialogTitle>{`Delete KMIP client ${overlay.client.name}?`}</AlertDialogTitle>
               <AlertDialogDescription>

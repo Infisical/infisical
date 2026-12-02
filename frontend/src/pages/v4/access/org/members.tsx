@@ -543,7 +543,7 @@ export const OrgMembersTab = () => {
         open={Boolean(removing)}
         onOpenChange={(open) => !open && setRemoving(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText="confirm">
+        <AlertDialogContent tone="danger" confirmText="delete">
           <AlertDialogHeader>
             <AlertDialogTitle>
               {`Are you sure you want to remove member with username ${removing ? usernameOf(removing) : ""}?`}
@@ -572,7 +572,7 @@ export const OrgMembersTab = () => {
         open={Boolean(deactivating)}
         onOpenChange={(open) => !open && setDeactivating(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText="confirm">
+        <AlertDialogContent tone="danger" confirmText="deactivate">
           <AlertDialogHeader>
             <AlertDialogTitle>
               {`Are you sure you want to deactivate member with username ${deactivating ? usernameOf(deactivating) : ""}?`}
@@ -602,7 +602,7 @@ export const OrgMembersTab = () => {
         open={Boolean(bulkRemoving)}
         onOpenChange={(open) => !open && setBulkRemoving(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText="confirm">
+        <AlertDialogContent tone="danger" confirmText="remove">
           <AlertDialogHeader>
             <AlertDialogTitle>
               Are you sure you want to remove the following members?

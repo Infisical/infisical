@@ -541,7 +541,7 @@ export const RemoveAuthMethodDialog = ({
   };
   return (
     <AlertDialog open={Boolean(identity && method)} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent tone="danger" confirmText="confirm" pending={pending}>
+      <AlertDialogContent tone="danger" confirmText="remove" pending={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>
             {`Remove ${method ? authMethodName(method) : "auth method"} from ${identity?.name ?? "this machine identity"}?`}

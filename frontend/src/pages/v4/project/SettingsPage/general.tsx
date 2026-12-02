@@ -40,7 +40,6 @@ import { orgHref, useGo } from "../../links";
 
 const noop = () => {};
 
-const CONFIRM_KEYWORD = "confirm";
 const RESTRICTED = "Your role doesn't allow this";
 
 const DELETE_CONSEQUENCES: Partial<Record<ProjectType, string>> = {
@@ -233,7 +232,7 @@ const LeaveProject = ({
         }
       />
       <AlertDialog open={open} onOpenChange={setOpen}>
-        <AlertDialogContent confirmText={CONFIRM_KEYWORD} pending={pending}>
+        <AlertDialogContent confirmText="leave" pending={pending}>
           <AlertDialogHeader>
             <AlertDialogTitle>Leave {project.name}?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -354,7 +353,7 @@ const DeleteProject = ({ project, canDelete }: { project: Project; canDelete: bo
         open={dialog === "delete"}
         onOpenChange={(open) => !open && setDialog(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText={CONFIRM_KEYWORD} pending={pending}>
+        <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
           <AlertDialogHeader>
             <AlertDialogTitle>Permanently delete {project.name}?</AlertDialogTitle>
             <AlertDialogDescription>

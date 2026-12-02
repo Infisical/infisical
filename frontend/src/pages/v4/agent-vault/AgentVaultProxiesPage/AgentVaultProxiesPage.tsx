@@ -768,7 +768,7 @@ const Proxies = ({ projectId }: { projectId: string }) => {
         <AlertDialogContent
           tone={confirm?.kind === "rotate" ? "neutral" : "danger"}
           pending={isConfirmPending}
-          confirmText={confirm && confirm.kind !== "rotate" ? confirm.proxy.name : undefined}
+          confirmText={confirm && confirm.kind !== "rotate" ? confirm.kind : undefined}
         >
           <AlertDialogHeader>
             <AlertDialogTitle>

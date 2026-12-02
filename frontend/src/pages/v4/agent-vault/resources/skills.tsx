@@ -446,7 +446,7 @@ export const DeleteSkillDialog = ({
   const bundles = skill?.accessBundles ?? [];
   return (
     <AlertDialog open={Boolean(skill)} onOpenChange={onOpenChange}>
-      <AlertDialogContent tone="danger" confirmText={skill?.name}>
+      <AlertDialogContent tone="danger" confirmText="delete">
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${skill?.name ?? ""}?`}</AlertDialogTitle>
           <AlertDialogDescription>

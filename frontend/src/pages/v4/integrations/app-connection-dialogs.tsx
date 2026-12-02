@@ -1311,7 +1311,7 @@ export const DeleteConnectionDialog = ({
   const [pending, setPending] = useState(false);
   return (
     <AlertDialog open onOpenChange={(next) => !next && onClose()}>
-      <AlertDialogContent tone="danger" confirmText={connection.name} pending={pending}>
+      <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {connection.name}?</AlertDialogTitle>
           <AlertDialogDescription>

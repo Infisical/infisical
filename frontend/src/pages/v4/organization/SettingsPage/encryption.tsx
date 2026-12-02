@@ -323,7 +323,7 @@ export const EncryptionTab = () => {
         open={Boolean(removing)}
         onOpenChange={(open) => !open && setRemoving(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText={removing?.name} pending={removePending}>
+        <AlertDialogContent tone="danger" confirmText="delete" pending={removePending}>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {removing?.name}?</AlertDialogTitle>
             <AlertDialogDescription>

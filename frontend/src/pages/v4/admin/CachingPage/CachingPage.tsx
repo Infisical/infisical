@@ -93,7 +93,12 @@ export const CachingPage = () => {
         }
       />
       <AlertDialog open={open} onOpenChange={setOpen}>
-        <AlertDialogContent tone="danger" icon="alert" confirmText="confirm" pending={submitting}>
+        <AlertDialogContent
+          tone="danger"
+          icon="alert"
+          confirmText="invalidate"
+          pending={submitting}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{`Invalidate ${type} cache?`}</AlertDialogTitle>
             <AlertDialogDescription>

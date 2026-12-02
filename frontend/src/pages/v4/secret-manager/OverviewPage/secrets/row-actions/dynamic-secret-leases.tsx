@@ -325,7 +325,7 @@ export function DynamicSecretLeaseList({
         onRenew={onRenew}
       />
       <AlertDialog open={revokeOpen} onOpenChange={setRevokeOpen}>
-        <AlertDialogContent tone="danger" confirmText="delete">
+        <AlertDialogContent tone="danger" confirmText={revoke?.isForced ? "confirm" : "revoke"}>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {revoke?.isForced ? "Force delete lease?" : "Revoke lease?"}

@@ -111,7 +111,7 @@ export const IdentitiesTab = () => {
         onOpenChange={(open) => !open && setRevoking(undefined)}
         title={`Remove server admin access from ${revoking?.name ?? ""}?`}
         description="You can grant server admin access again later."
-        confirmText="confirm"
+        confirmText="remove"
         actionLabel="Remove access"
         onConfirm={async () => {
           if (!revoking) return;

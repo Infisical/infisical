@@ -281,7 +281,7 @@ const ConfirmDialogs = ({
         </AlertDialogContent>
       </AlertDialog>
       <AlertDialog open={confirm?.kind === "hard-delete"} onOpenChange={onOpenChange}>
-        <AlertDialogContent tone="danger" confirmText={environment?.slug} pending={pending}>
+        <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
           <AlertDialogHeader>
             <AlertDialogTitle>Permanently delete {environment?.name}?</AlertDialogTitle>
             <AlertDialogDescription>

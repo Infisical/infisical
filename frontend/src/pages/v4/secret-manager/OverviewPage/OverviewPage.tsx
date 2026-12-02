@@ -3158,7 +3158,7 @@ export const OverviewPage = () => {
               if (!open) setDeletingEnvironment(undefined);
             }}
           >
-            <AlertDialogContent tone="danger" confirmText={deletingEnvironment?.label ?? ""}>
+            <AlertDialogContent tone="danger" confirmText="delete">
               <AlertDialogHeader>
                 <AlertDialogTitle>Delete environment</AlertDialogTitle>
                 <AlertDialogDescription>

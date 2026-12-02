@@ -30,7 +30,7 @@ export function ConfirmDependentsDialog({
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent icon="alert" confirmText="confirm" pending={pending}>
+      <AlertDialogContent icon="alert" confirmText="save" pending={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>
             {plural ? "Update these secrets?" : "Update this secret?"}

@@ -212,7 +212,7 @@ export const DeleteFolderDialog = ({
       onOpenChange={onOpenChange}
       title={`Delete ${folder?.name ?? ""}`}
       description="This permanently deletes the folder. This cannot be undone."
-      confirmText={folder?.name}
+      confirmText="delete"
       action="Delete folder"
       onConfirm={async () => {
         if (!folder) return false;
@@ -277,7 +277,7 @@ export const DeleteAccountDialog = ({
       onOpenChange={onOpenChange}
       title={`Delete ${account?.name ?? ""}`}
       description={`This permanently deletes the${account?.typeName ? ` ${account.typeName}` : ""} account. This cannot be undone.`}
-      confirmText={account?.name}
+      confirmText="delete"
       action="Delete account"
       onConfirm={async () => {
         if (!account) return false;

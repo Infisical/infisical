@@ -117,11 +117,3 @@ export const failureMessageOf = (integration: TIntegration) => {
     return integration.syncMessage;
   }
 };
-
-export const confirmKeyOf = (integration: TIntegration) =>
-  (integration.integration === "azure-app-configuration" &&
-    integration.app?.split("//")[1]?.split(".")[0]) ||
-  integration.app ||
-  integration.owner ||
-  integration.path ||
-  integration.integration;

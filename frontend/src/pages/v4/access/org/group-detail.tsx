@@ -250,7 +250,7 @@ const RemoveMemberDialog = ({
   };
   return (
     <AlertDialog open={Boolean(member)} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent tone="danger" confirmText="confirm">
+      <AlertDialogContent tone="danger" confirmText="delete">
         <AlertDialogHeader>
           <AlertDialogTitle>
             {`Are you sure you want to remove ${member ? (memberEmail(member) ?? memberName(member)) : ""} from the group?`}
@@ -594,7 +594,7 @@ export const OrgGroupDetail = () => {
         />
       )}
       <AlertDialog open={deleting} onOpenChange={setDeleting}>
-        <AlertDialogContent tone="danger" confirmText="confirm">
+        <AlertDialogContent tone="danger" confirmText={isLinked ? "unlink" : "delete"}>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {isLinked
