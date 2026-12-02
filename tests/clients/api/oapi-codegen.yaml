@@ -45,6 +45,9 @@ output-options:
     - checkPamAccountCredentialHealth
     - countPamAccessRequestsPendingMyApproval
     - createPamAccessApprovalPolicy
+    - getPamAccessAutoApprovalCatalog
+    - listPamAccessAutoApprovalOptions
+    - checkPamAccessPolicyMatch
     - createPamAccessApprovalRequest
     - createPamAccessRequest
     - createPamAccountTemplate

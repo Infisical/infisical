@@ -4995,6 +4995,455 @@ const (
 	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversTypeUser  CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType = "user"
 )
 
+// Defines values for GetPamAccessAutoApprovalCatalogParamsScope.
+const (
+	GetPamAccessAutoApprovalCatalogParamsScopePamFolder      GetPamAccessAutoApprovalCatalogParamsScope = "pam-folder"
+	GetPamAccessAutoApprovalCatalogParamsScopePkiApplication GetPamAccessAutoApprovalCatalogParamsScope = "pki-application"
+	GetPamAccessAutoApprovalCatalogParamsScopePkiSigner      GetPamAccessAutoApprovalCatalogParamsScope = "pki-signer"
+	GetPamAccessAutoApprovalCatalogParamsScopeProject        GetPamAccessAutoApprovalCatalogParamsScope = "project"
+)
+
+// Defines values for GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps.
+const (
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAdcs                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "adcs"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAnthropic             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "anthropic"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAuth0                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "auth0"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAws                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "aws"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAdcs             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-adcs"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAppConfiguration GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-app-configuration"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureClientSecrets    GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-client-secrets"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDevops           GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-devops"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-dns"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureEntraId          GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-entra-id"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureKeyVault         GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-key-vault"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsBitbucket             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "bitbucket"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsCamunda               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "camunda"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsCheckly               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "checkly"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsChef                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "chef"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsCircleci              GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "circleci"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsClickhouse            GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "clickhouse"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloud66               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "cloud-66"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloudflare            GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "cloudflare"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsConvex                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "convex"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsCoolify               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "coolify"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatabricks            GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "databricks"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatadog               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "datadog"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsDaytona               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "daytona"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsDbt                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "dbt"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsDevin                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "devin"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigicert              GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "digicert"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigitalOcean          GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "digital-ocean"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsDnsMadeEasy           GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "dns-made-easy"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsDoppler               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "doppler"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsExternalInfisical     GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "external-infisical"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsF5BigIp               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "f5-big-ip"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsFireworks             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "fireworks"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsFlyio                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "flyio"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsGcp                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "gcp"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithub                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "github"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithubRadar           GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "github-radar"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsGitlab                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "gitlab"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsGodaddy               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "godaddy"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsHashicorpVault        GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hashicorp-vault"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsHasuraCloud           GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hasura-cloud"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsHeroku                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "heroku"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsHpeIlo                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hpe-ilo"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsHumanitec             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "humanitec"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsImperva               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "imperva"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsIncidentIo            GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "incident-io"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsJenkins               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jenkins"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsJira                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jira"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsKeeper                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "keeper"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsKempLoadmaster        GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "kemp-loadmaster"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsLaravelForge          GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "laravel-forge"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsLdap                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ldap"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsLinear                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "linear"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsLitellm               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "litellm"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsMicrosoftIntune       GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "microsoft-intune"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsMongodb               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mongodb"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsMssql                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mssql"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsMysql                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mysql"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsN1password            GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "1password"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetlify               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "netlify"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetscaler             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "netscaler"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsNorthflank            GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "northflank"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsNutanixPrismCentral   GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "nutanix-prism-central"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsOci                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "oci"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsOctopusDeploy         GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "octopus-deploy"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsOkta                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "okta"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsOna                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ona"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenRouter            GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "open-router"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenai                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "openai"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsOracledb              GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "oracledb"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsOvh                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ovh"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsPaloAltoNetworks      GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "palo-alto-networks"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsPortainer             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "portainer"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsPostgres              GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "postgres"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsPowerdns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "powerdns"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsQovery                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "qovery"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsRailway               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "railway"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsRedis                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "redis"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsRender                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "render"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsRfc2136               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "rfc2136"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsRundeck               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "rundeck"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsS3Compatible          GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "s3-compatible"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsSalesforce            GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "salesforce"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsServicenow            GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "servicenow"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsSmb                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "smb"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsSnowflake             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "snowflake"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsSpacelift             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "spacelift"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsSsh                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ssh"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsStripe                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "stripe"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsSupabase              GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "supabase"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsTeamcity              GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "teamcity"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsTerraformCloud        GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "terraform-cloud"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsTravisCi              GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "travis-ci"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsTriggerDev            GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "trigger-dev"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsUltradns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ultradns"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafi                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "venafi"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafiTpp             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "venafi-tpp"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsVercel                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "vercel"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsWindmill              GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "windmill"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsWinrm                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "winrm"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsZabbix                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "zabbix"
+)
+
+// Defines values for GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps.
+const (
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAdcs                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "adcs"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAnthropic             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "anthropic"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAuth0                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "auth0"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAws                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "aws"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureAdcs             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-adcs"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureAppConfiguration GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-app-configuration"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureClientSecrets    GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-client-secrets"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureDevops           GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-devops"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureDns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-dns"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureEntraId          GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-entra-id"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureKeyVault         GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-key-vault"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsBitbucket             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "bitbucket"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsCamunda               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "camunda"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsCheckly               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "checkly"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsChef                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "chef"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsCircleci              GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "circleci"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsClickhouse            GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "clickhouse"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsCloud66               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "cloud-66"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsCloudflare            GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "cloudflare"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsConvex                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "convex"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsCoolify               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "coolify"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsDatabricks            GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "databricks"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsDatadog               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "datadog"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsDaytona               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "daytona"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsDbt                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "dbt"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsDevin                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "devin"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsDigicert              GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "digicert"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsDigitalOcean          GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "digital-ocean"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsDnsMadeEasy           GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "dns-made-easy"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsDoppler               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "doppler"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsExternalInfisical     GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "external-infisical"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsF5BigIp               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "f5-big-ip"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsFireworks             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "fireworks"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsFlyio                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "flyio"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsGcp                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "gcp"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsGithub                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "github"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsGithubRadar           GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "github-radar"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsGitlab                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "gitlab"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsGodaddy               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "godaddy"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsHashicorpVault        GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "hashicorp-vault"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsHasuraCloud           GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "hasura-cloud"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsHeroku                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "heroku"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsHpeIlo                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "hpe-ilo"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsHumanitec             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "humanitec"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsImperva               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "imperva"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsIncidentIo            GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "incident-io"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsJenkins               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "jenkins"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsJira                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "jira"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsKeeper                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "keeper"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsKempLoadmaster        GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "kemp-loadmaster"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsLaravelForge          GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "laravel-forge"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsLdap                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "ldap"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsLinear                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "linear"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsLitellm               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "litellm"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsMicrosoftIntune       GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "microsoft-intune"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsMongodb               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "mongodb"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsMssql                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "mssql"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsMysql                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "mysql"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsN1password            GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "1password"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsNetlify               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "netlify"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsNetscaler             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "netscaler"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsNorthflank            GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "northflank"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsNutanixPrismCentral   GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "nutanix-prism-central"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsOci                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "oci"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsOctopusDeploy         GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "octopus-deploy"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsOkta                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "okta"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsOna                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "ona"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsOpenRouter            GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "open-router"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsOpenai                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "openai"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsOracledb              GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "oracledb"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsOvh                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "ovh"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsPaloAltoNetworks      GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "palo-alto-networks"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsPortainer             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "portainer"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsPostgres              GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "postgres"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsPowerdns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "powerdns"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsQovery                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "qovery"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsRailway               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "railway"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsRedis                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "redis"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsRender                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "render"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsRfc2136               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "rfc2136"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsRundeck               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "rundeck"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsS3Compatible          GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "s3-compatible"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsSalesforce            GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "salesforce"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsServicenow            GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "servicenow"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsSmb                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "smb"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsSnowflake             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "snowflake"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsSpacelift             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "spacelift"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsSsh                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "ssh"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsStripe                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "stripe"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsSupabase              GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "supabase"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsTeamcity              GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "teamcity"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsTerraformCloud        GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "terraform-cloud"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsTravisCi              GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "travis-ci"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsTriggerDev            GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "trigger-dev"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsUltradns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "ultradns"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsVenafi                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "venafi"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsVenafiTpp             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "venafi-tpp"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsVercel                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "vercel"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsWindmill              GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "windmill"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsWinrm                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "winrm"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsZabbix                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "zabbix"
+)
+
+// Defines values for GetPamAccessAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue.
+const (
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueMany GetPamAccessAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "many"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueNone GetPamAccessAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "none"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueOne  GetPamAccessAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "one"
+)
+
+// Defines values for GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps.
+const (
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAdcs                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "adcs"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAnthropic             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "anthropic"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAuth0                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "auth0"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAws                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "aws"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAdcs             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-adcs"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAppConfiguration GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-app-configuration"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureClientSecrets    GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-client-secrets"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDevops           GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-devops"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-dns"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureEntraId          GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-entra-id"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureKeyVault         GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-key-vault"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsBitbucket             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "bitbucket"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsCamunda               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "camunda"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsCheckly               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "checkly"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsChef                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "chef"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsCircleci              GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "circleci"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsClickhouse            GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "clickhouse"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsCloud66               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "cloud-66"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsCloudflare            GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "cloudflare"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsConvex                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "convex"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsCoolify               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "coolify"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsDatabricks            GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "databricks"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsDatadog               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "datadog"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsDaytona               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "daytona"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsDbt                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "dbt"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsDevin                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "devin"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsDigicert              GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "digicert"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsDigitalOcean          GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "digital-ocean"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsDnsMadeEasy           GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "dns-made-easy"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsDoppler               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "doppler"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsExternalInfisical     GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "external-infisical"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsF5BigIp               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "f5-big-ip"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsFireworks             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "fireworks"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsFlyio                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "flyio"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsGcp                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "gcp"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsGithub                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "github"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsGithubRadar           GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "github-radar"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsGitlab                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "gitlab"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsGodaddy               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "godaddy"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsHashicorpVault        GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "hashicorp-vault"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsHasuraCloud           GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "hasura-cloud"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsHeroku                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "heroku"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsHpeIlo                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "hpe-ilo"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsHumanitec             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "humanitec"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsImperva               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "imperva"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsIncidentIo            GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "incident-io"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsJenkins               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "jenkins"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsJira                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "jira"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsKeeper                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "keeper"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsKempLoadmaster        GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "kemp-loadmaster"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsLaravelForge          GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "laravel-forge"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsLdap                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "ldap"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsLinear                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "linear"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsLitellm               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "litellm"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsMicrosoftIntune       GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "microsoft-intune"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsMongodb               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "mongodb"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsMssql                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "mssql"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsMysql                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "mysql"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsN1password            GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "1password"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsNetlify               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "netlify"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsNetscaler             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "netscaler"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsNorthflank            GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "northflank"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsNutanixPrismCentral   GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "nutanix-prism-central"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsOci                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "oci"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsOctopusDeploy         GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "octopus-deploy"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsOkta                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "okta"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsOna                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "ona"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenRouter            GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "open-router"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenai                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "openai"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsOracledb              GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "oracledb"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsOvh                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "ovh"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsPaloAltoNetworks      GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "palo-alto-networks"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsPortainer             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "portainer"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsPostgres              GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "postgres"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsPowerdns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "powerdns"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsQovery                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "qovery"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsRailway               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "railway"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsRedis                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "redis"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsRender                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "render"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsRfc2136               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "rfc2136"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsRundeck               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "rundeck"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsS3Compatible          GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "s3-compatible"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsSalesforce            GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "salesforce"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsServicenow            GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "servicenow"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsSmb                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "smb"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsSnowflake             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "snowflake"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsSpacelift             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "spacelift"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsSsh                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "ssh"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsStripe                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "stripe"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsSupabase              GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "supabase"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsTeamcity              GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "teamcity"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsTerraformCloud        GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "terraform-cloud"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsTravisCi              GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "travis-ci"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsTriggerDev            GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "trigger-dev"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsUltradns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "ultradns"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafi                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "venafi"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafiTpp             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "venafi-tpp"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsVercel                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "vercel"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsWindmill              GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "windmill"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsWinrm                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "winrm"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsZabbix                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "zabbix"
+)
+
+// Defines values for GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps.
+const (
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAdcs                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "adcs"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAnthropic             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "anthropic"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAuth0                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "auth0"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAws                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "aws"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAdcs             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-adcs"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAppConfiguration GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-app-configuration"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureClientSecrets    GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-client-secrets"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDevops           GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-devops"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-dns"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureEntraId          GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-entra-id"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureKeyVault         GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-key-vault"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsBitbucket             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "bitbucket"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsCamunda               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "camunda"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsCheckly               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "checkly"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsChef                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "chef"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsCircleci              GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "circleci"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsClickhouse            GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "clickhouse"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloud66               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "cloud-66"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloudflare            GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "cloudflare"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsConvex                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "convex"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsCoolify               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "coolify"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatabricks            GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "databricks"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatadog               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "datadog"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsDaytona               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "daytona"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsDbt                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "dbt"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsDevin                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "devin"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigicert              GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "digicert"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigitalOcean          GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "digital-ocean"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsDnsMadeEasy           GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "dns-made-easy"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsDoppler               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "doppler"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsExternalInfisical     GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "external-infisical"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsF5BigIp               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "f5-big-ip"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsFireworks             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "fireworks"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsFlyio                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "flyio"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsGcp                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "gcp"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithub                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "github"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithubRadar           GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "github-radar"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsGitlab                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "gitlab"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsGodaddy               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "godaddy"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsHashicorpVault        GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hashicorp-vault"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsHasuraCloud           GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hasura-cloud"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsHeroku                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "heroku"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsHpeIlo                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hpe-ilo"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsHumanitec             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "humanitec"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsImperva               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "imperva"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsIncidentIo            GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "incident-io"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsJenkins               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jenkins"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsJira                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jira"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsKeeper                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "keeper"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsKempLoadmaster        GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "kemp-loadmaster"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsLaravelForge          GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "laravel-forge"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsLdap                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ldap"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsLinear                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "linear"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsLitellm               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "litellm"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsMicrosoftIntune       GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "microsoft-intune"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsMongodb               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mongodb"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsMssql                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mssql"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsMysql                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mysql"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsN1password            GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "1password"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetlify               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "netlify"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetscaler             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "netscaler"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsNorthflank            GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "northflank"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsNutanixPrismCentral   GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "nutanix-prism-central"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsOci                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "oci"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsOctopusDeploy         GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "octopus-deploy"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsOkta                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "okta"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsOna                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ona"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenRouter            GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "open-router"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenai                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "openai"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsOracledb              GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "oracledb"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsOvh                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ovh"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsPaloAltoNetworks      GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "palo-alto-networks"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsPortainer             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "portainer"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsPostgres              GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "postgres"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsPowerdns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "powerdns"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsQovery                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "qovery"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsRailway               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "railway"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsRedis                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "redis"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsRender                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "render"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsRfc2136               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "rfc2136"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsRundeck               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "rundeck"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsS3Compatible          GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "s3-compatible"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsSalesforce            GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "salesforce"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsServicenow            GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "servicenow"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsSmb                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "smb"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsSnowflake             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "snowflake"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsSpacelift             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "spacelift"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsSsh                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ssh"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsStripe                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "stripe"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsSupabase              GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "supabase"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsTeamcity              GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "teamcity"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsTerraformCloud        GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "terraform-cloud"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsTravisCi              GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "travis-ci"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsTriggerDev            GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "trigger-dev"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsUltradns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ultradns"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafi                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "venafi"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafiTpp             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "venafi-tpp"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsVercel                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "vercel"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsWindmill              GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "windmill"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsWinrm                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "winrm"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsZabbix                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "zabbix"
+)
+
+// Defines values for ListPamAccessAutoApprovalOptionsParamsScope.
+const (
+	ListPamAccessAutoApprovalOptionsParamsScopePamFolder      ListPamAccessAutoApprovalOptionsParamsScope = "pam-folder"
+	ListPamAccessAutoApprovalOptionsParamsScopePkiApplication ListPamAccessAutoApprovalOptionsParamsScope = "pki-application"
+	ListPamAccessAutoApprovalOptionsParamsScopePkiSigner      ListPamAccessAutoApprovalOptionsParamsScope = "pki-signer"
+	ListPamAccessAutoApprovalOptionsParamsScopeProject        ListPamAccessAutoApprovalOptionsParamsScope = "project"
+)
+
+// Defines values for CheckPamAccessPolicyMatchJSONBodyInputsAccessType.
+const (
+	CheckPamAccessPolicyMatchJSONBodyInputsAccessTypeCredential CheckPamAccessPolicyMatchJSONBodyInputsAccessType = "credential"
+	CheckPamAccessPolicyMatchJSONBodyInputsAccessTypeSession    CheckPamAccessPolicyMatchJSONBodyInputsAccessType = "session"
+)
+
 // Defines values for ListPamAccessApprovalGrantsParamsScope.
 const (
 	ListPamAccessApprovalGrantsParamsScopePamFolder      ListPamAccessApprovalGrantsParamsScope = "pam-folder"
@@ -35837,6 +36286,76 @@ type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel stri
 // CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType defines parameters for CreatePamAccessApprovalPolicy.
 type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType string
 
+// GetPamAccessAutoApprovalCatalogParams defines parameters for GetPamAccessAutoApprovalCatalog.
+type GetPamAccessAutoApprovalCatalogParams struct {
+	// Scope The scope of the policy the rules are for.
+	Scope GetPamAccessAutoApprovalCatalogParamsScope `form:"scope" json:"scope"`
+
+	// Id The ID of the scope.
+	Id openapi_types.UUID `form:"id" json:"id"`
+}
+
+// GetPamAccessAutoApprovalCatalogParamsScope defines parameters for GetPamAccessAutoApprovalCatalog.
+type GetPamAccessAutoApprovalCatalogParamsScope string
+
+// GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps defines parameters for GetPamAccessAutoApprovalCatalog.
+type GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps string
+
+// GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps defines parameters for GetPamAccessAutoApprovalCatalog.
+type GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps string
+
+// GetPamAccessAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue defines parameters for GetPamAccessAutoApprovalCatalog.
+type GetPamAccessAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue string
+
+// GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps defines parameters for GetPamAccessAutoApprovalCatalog.
+type GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps string
+
+// GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps defines parameters for GetPamAccessAutoApprovalCatalog.
+type GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps string
+
+// ListPamAccessAutoApprovalOptionsParams defines parameters for ListPamAccessAutoApprovalOptions.
+type ListPamAccessAutoApprovalOptionsParams struct {
+	// Scope The scope of the policy the rules are for.
+	Scope ListPamAccessAutoApprovalOptionsParamsScope `form:"scope" json:"scope"`
+
+	// Id The ID of the scope.
+	Id openapi_types.UUID `form:"id" json:"id"`
+
+	// ConnectionId The ID of the App Connection to list values from.
+	ConnectionId openapi_types.UUID `form:"connectionId" json:"connectionId"`
+
+	// Subject The subject the condition checks.
+	Subject string `form:"subject" json:"subject"`
+
+	// Constraint The check to list values for.
+	Constraint string `form:"constraint" json:"constraint"`
+
+	// Search Filters the values by this text.
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+
+	// Siblings A JSON object of the values already picked in the rule's other conditions, keyed by constraint, which narrows the values listed (e.g. statuses for the picked projects).
+	Siblings *string `form:"siblings,omitempty" json:"siblings,omitempty"`
+
+	// Selected A JSON array of the values already picked in this condition, which the options always include so each keeps its label.
+	Selected *string `form:"selected,omitempty" json:"selected,omitempty"`
+}
+
+// ListPamAccessAutoApprovalOptionsParamsScope defines parameters for ListPamAccessAutoApprovalOptions.
+type ListPamAccessAutoApprovalOptionsParamsScope string
+
+// CheckPamAccessPolicyMatchJSONBody defines parameters for CheckPamAccessPolicyMatch.
+type CheckPamAccessPolicyMatchJSONBody struct {
+	Inputs struct {
+		AccessType *CheckPamAccessPolicyMatchJSONBodyInputsAccessType `json:"accessType,omitempty"`
+		AccountId  openapi_types.UUID                                 `json:"accountId"`
+		FolderId   *openapi_types.UUID                                `json:"folderId,omitempty"`
+	} `json:"inputs"`
+	ProjectId openapi_types.UUID `json:"projectId"`
+}
+
+// CheckPamAccessPolicyMatchJSONBodyInputsAccessType defines parameters for CheckPamAccessPolicyMatch.
+type CheckPamAccessPolicyMatchJSONBodyInputsAccessType string
+
 // ListPamAccessApprovalGrantsParams defines parameters for ListPamAccessApprovalGrants.
 type ListPamAccessApprovalGrantsParams struct {
 	Scope ListPamAccessApprovalGrantsParamsScope `form:"scope" json:"scope"`
@@ -61208,6 +61727,9 @@ type UpdateCertRequestApprovalPolicyJSONRequestBody UpdateCertRequestApprovalPol
 
 // CreatePamAccessApprovalPolicyJSONRequestBody defines body for CreatePamAccessApprovalPolicy for application/json ContentType.
 type CreatePamAccessApprovalPolicyJSONRequestBody CreatePamAccessApprovalPolicyJSONBody
+
+// CheckPamAccessPolicyMatchJSONRequestBody defines body for CheckPamAccessPolicyMatch for application/json ContentType.
+type CheckPamAccessPolicyMatchJSONRequestBody CheckPamAccessPolicyMatchJSONBody
 
 // RevokePamAccessApprovalGrantJSONRequestBody defines body for RevokePamAccessApprovalGrant for application/json ContentType.
 type RevokePamAccessApprovalGrantJSONRequestBody RevokePamAccessApprovalGrantJSONBody
@@ -102424,6 +102946,126 @@ func (c *ClientWithResponses) CreatePamAccessApprovalPolicyWithBodyWithResponse(
 	req := c.newRequest(http.MethodPost, "/api/v1/approval-policies/pam-access")
 	req.setBody(contentType, body)
 	res := new(CreatePamAccessApprovalPolicyResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamAccessAutoApprovalCatalogResponse is the answer to GetPamAccessAutoApprovalCatalog.
+type GetPamAccessAutoApprovalCatalogResponse struct {
+	Response
+	JSON200 *struct {
+		Ai struct {
+			ContextApps        []GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps `json:"contextApps"`
+			ContextConnections []struct {
+				App   string             `json:"app"`
+				Id    openapi_types.UUID `json:"id"`
+				Name  string             `json:"name"`
+				Tools []struct {
+					Description string `json:"description"`
+					Name        string `json:"name"`
+				} `json:"tools"`
+			} `json:"contextConnections"`
+			Model *string `json:"model"`
+		} `json:"ai"`
+		Apps        []GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps `json:"apps"`
+		Connections []struct {
+			App      string             `json:"app"`
+			Id       openapi_types.UUID `json:"id"`
+			Name     string             `json:"name"`
+			Subjects []struct {
+				Constraints []struct {
+					HasOptions bool   `json:"hasOptions"`
+					Id         string `json:"id"`
+					Label      string `json:"label"`
+					Requires   []struct {
+						Constraint string `json:"constraint"`
+						Name       string `json:"name"`
+						Reason     string `json:"reason"`
+					} `json:"requires"`
+					Value GetPamAccessAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue `json:"value"`
+				} `json:"constraints"`
+				Id    string `json:"id"`
+				Input *struct {
+					Label       string `json:"label"`
+					Placeholder string `json:"placeholder"`
+				} `json:"input"`
+				Label string `json:"label"`
+			} `json:"subjects"`
+		} `json:"connections"`
+		FieldApps     []GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps     `json:"fieldApps"`
+		RequesterApps []GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps `json:"requesterApps"`
+	}
+}
+
+// GetPamAccessAutoApprovalCatalogWithResponse calls GET /api/v1/approval-policies/pam-access/auto-approval/catalog.
+func (c *ClientWithResponses) GetPamAccessAutoApprovalCatalogWithResponse(ctx context.Context, params *GetPamAccessAutoApprovalCatalogParams, reqEditors ...RequestEditorFn) (*GetPamAccessAutoApprovalCatalogResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/approval-policies/pam-access/auto-approval/catalog")
+	if params != nil {
+		req.queryParam("scope", params.Scope)
+		req.queryParam("id", params.Id)
+	}
+	res := new(GetPamAccessAutoApprovalCatalogResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamAccessAutoApprovalOptionsResponse is the answer to ListPamAccessAutoApprovalOptions.
+type ListPamAccessAutoApprovalOptionsResponse struct {
+	Response
+	JSON200 *struct {
+		Options []struct {
+			Label string `json:"label"`
+			Value string `json:"value"`
+		} `json:"options"`
+	}
+}
+
+// ListPamAccessAutoApprovalOptionsWithResponse calls GET /api/v1/approval-policies/pam-access/auto-approval/options.
+func (c *ClientWithResponses) ListPamAccessAutoApprovalOptionsWithResponse(ctx context.Context, params *ListPamAccessAutoApprovalOptionsParams, reqEditors ...RequestEditorFn) (*ListPamAccessAutoApprovalOptionsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/approval-policies/pam-access/auto-approval/options")
+	if params != nil {
+		req.queryParam("scope", params.Scope)
+		req.queryParam("id", params.Id)
+		req.queryParam("connectionId", params.ConnectionId)
+		req.queryParam("subject", params.Subject)
+		req.queryParam("constraint", params.Constraint)
+		req.queryParam("search", params.Search)
+		req.queryParam("siblings", params.Siblings)
+		req.queryParam("selected", params.Selected)
+	}
+	res := new(ListPamAccessAutoApprovalOptionsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CheckPamAccessPolicyMatchResponse is the answer to CheckPamAccessPolicyMatch.
+type CheckPamAccessPolicyMatchResponse struct {
+	Response
+	JSON200 *struct {
+		AutoApprovalInputs *[]struct {
+			ConnectionId   openapi_types.UUID `json:"connectionId"`
+			ConnectionName string             `json:"connectionName"`
+			Label          string             `json:"label"`
+			Placeholder    string             `json:"placeholder"`
+			Subject        string             `json:"subject"`
+		} `json:"autoApprovalInputs,omitempty"`
+		Constraints *struct {
+			AccessDuration struct {
+				Max string `json:"max"`
+			} `json:"accessDuration"`
+		} `json:"constraints,omitempty"`
+		HasActiveGrant   bool `json:"hasActiveGrant"`
+		RequiresApproval bool `json:"requiresApproval"`
+	}
+}
+
+// CheckPamAccessPolicyMatchWithResponse calls POST /api/v1/approval-policies/pam-access/check-policy-match with a typed body.
+func (c *ClientWithResponses) CheckPamAccessPolicyMatchWithResponse(ctx context.Context, body CheckPamAccessPolicyMatchJSONRequestBody, reqEditors ...RequestEditorFn) (*CheckPamAccessPolicyMatchResponse, error) {
+	return c.CheckPamAccessPolicyMatchWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CheckPamAccessPolicyMatchWithBodyWithResponse calls POST /api/v1/approval-policies/pam-access/check-policy-match.
+func (c *ClientWithResponses) CheckPamAccessPolicyMatchWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CheckPamAccessPolicyMatchResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/approval-policies/pam-access/check-policy-match")
+	req.setBody(contentType, body)
+	res := new(CheckPamAccessPolicyMatchResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

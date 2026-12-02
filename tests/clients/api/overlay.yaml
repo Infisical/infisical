@@ -219,6 +219,15 @@ actions:
   - target: $.paths['/api/v1/approval-policies/pam-access/requests/{requestId}/reject'].post
     update:
       operationId: rejectPamAccessApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/pam-access/auto-approval/catalog'].get
+    update:
+      operationId: getPamAccessAutoApprovalCatalog
+  - target: $.paths['/api/v1/approval-policies/pam-access/auto-approval/options'].get
+    update:
+      operationId: listPamAccessAutoApprovalOptions
+  - target: $.paths['/api/v1/approval-policies/pam-access/check-policy-match'].post
+    update:
+      operationId: checkPamAccessPolicyMatch
   - target: $.paths['/api/v1/approval-policies/pam-access/requests/{requestId}/cancel'].post
     update:
       operationId: cancelPamAccessApprovalRequest
