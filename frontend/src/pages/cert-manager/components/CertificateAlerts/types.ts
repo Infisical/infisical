@@ -28,6 +28,9 @@ export type TCertificateAlertScope =
   | { kind: CertificateAlertScopeKind.Application; applicationId: string; applicationName: string }
   | { kind: CertificateAlertScopeKind.CertificateManager };
 
+// Mirrors MAX_ALERTS_PER_RESOURCE in the backend alert module.
+export const MAX_ALERTS_PER_APPLICATION = 20;
+
 export const getAlertResourceId = (scope: TCertificateAlertScope) =>
   scope.kind === CertificateAlertScopeKind.Application ? scope.applicationId : null;
 

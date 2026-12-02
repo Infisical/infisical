@@ -71,6 +71,7 @@ import {
   getFilterKinds,
   getFilterName,
   isSignerEventType,
+  MAX_ALERTS_PER_APPLICATION,
   pluralize,
   TCertificateAlertScope,
   toConditionNames
@@ -336,6 +337,9 @@ export const CertificateAlertsCard = ({
       ? [...certificateAlerts, ...signerAlerts]
       : certificateAlerts
   ).map((alert) => ({ ...alert, eventType: fromApiEventType(alert.eventType) }));
+  const isAtAlertLimit =
+    scope.kind === CertificateAlertScopeKind.Application &&
+    alerts.length >= MAX_ALERTS_PER_APPLICATION;
   const isAlertsLoading =
     isCertificateAlertsLoading ||
     (scope.kind === CertificateAlertScopeKind.CertificateManager && isSignerAlertsLoading);
@@ -380,7 +384,7 @@ export const CertificateAlertsCard = ({
                   <Button
                     variant="outline"
                     onClick={() => setAlertModal({ isOpen: true })}
-                    isDisabled={!canCreate}
+                    isDisabled={!canCreate || isAtAlertLimit}
                   >
                     <PlusIcon />
                     Create Alert
@@ -392,6 +396,12 @@ export const CertificateAlertsCard = ({
                   {scope.kind === CertificateAlertScopeKind.CertificateManager
                     ? "Only Certificate Manager admins can create these alerts"
                     : "You don't have permission to create alerts"}
+                </TooltipContent>
+              )}
+              {canCreate && isAtAlertLimit && (
+                <TooltipContent side="left">
+                  This application has the maximum of {MAX_ALERTS_PER_APPLICATION} alerts. Delete
+                  one to add another.
                 </TooltipContent>
               )}
             </Tooltip>

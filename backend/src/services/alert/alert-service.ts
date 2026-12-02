@@ -90,7 +90,7 @@ type TAlertWritePlan =
       alert: TAlertsInsert;
       channels: TPreparedChannelCreate[];
       // Read before the transaction so refusing a create over the limit doesn't take a second connection.
-      resourceName?: string;
+      resourceName?: string | null;
     }
   | {
       kind: "update";
@@ -362,7 +362,7 @@ export const alertServiceFactory = ({
 
     const { plan, cipher } = await $planCreate(provider, event, condition, projectId, dto);
     if (plan.kind === "create" && dto.resourceId && provider.supportsMultipleAlertsPerEvent) {
-      plan.resourceName = (await $getResourceNames(provider, dto.actor.org.id, [dto.resourceId])).get(dto.resourceId);
+      plan.resourceName = await getAlertResourceName(provider, dto.actor.org.id, dto.resourceId);
     }
     return { plan, provider, cipher };
   };
