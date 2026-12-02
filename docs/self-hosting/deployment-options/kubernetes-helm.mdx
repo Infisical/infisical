@@ -743,6 +743,9 @@ ingress-nginx:
     metadata:
       name: infisical
       namespace: infisical
+      labels:
+        # Must match your Prometheus serviceMonitorSelector
+        release: <prometheus-release-name>
     spec:
       selector:
         matchLabels:
@@ -758,7 +761,7 @@ ingress-nginx:
     ```
 
     <Note>
-      Prometheus only discovers a ServiceMonitor whose labels match its `serviceMonitorSelector`. For example, kube-prometheus-stack expects a `release: <prometheus-release-name>` label by default. If you applied a network policy, also add the Prometheus metrics rule from **Network Policies**.
+      Prometheus only discovers a ServiceMonitor whose labels match its `serviceMonitorSelector`. kube-prometheus-stack expects the `release` label set to its Helm release name by default. If you applied a network policy, also add the Prometheus metrics rule from **Network Policies**.
     </Note>
 
     See the [Monitoring Guide](/self-hosting/guides/monitoring-telemetry) for full setup instructions.
