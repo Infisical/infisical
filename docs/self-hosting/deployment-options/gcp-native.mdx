@@ -311,7 +311,7 @@ For production deployments with many users or secrets, increase these values.
   kubectl get secret infisical-secrets -n infisical
   ```
 
-  To encrypt the database connection, add the Cloud SQL server CA certificate, base64-encoded, as `DB_ROOT_CERT` and append `?sslmode=require` to `DB_CONNECTION_URI`. Without `DB_ROOT_CERT`, Infisical can't verify the Cloud SQL certificate and fails to connect.
+  To encrypt the database connection, add the Cloud SQL server CA certificate, base64-encoded, as `DB_ROOT_CERT` and append `?sslmode=require` to `DB_CONNECTION_URI`. In this mode, Infisical encrypts the connection but doesn't check the server certificate, so it relies on the private VPC path to Cloud SQL for server identity. Don't set `sslmode=require` without `DB_ROOT_CERT`, since Infisical then fails to connect.
 
   For every variable you can add to this secret, see [environment variables](/self-hosting/configuration/envars).
 </Step>
