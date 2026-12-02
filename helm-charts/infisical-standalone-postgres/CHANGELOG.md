@@ -1,3 +1,7 @@
+## 1.12.10
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.19` to `v0.167.20`.
+
 ## 1.12.9
 Changes:
 * Updated the default Infisical image (`appVersion`) from `v0.167.18` to `v0.167.19`.
