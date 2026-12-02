@@ -219,7 +219,7 @@ describe("secret import search slot", () => {
     expect(charge).toHaveBeenCalledExactlyOnceWith(400);
   });
 
-  test("charges a search that loaded the imports and then failed to find the secret", async () => {
+  test("charges nothing when the search fails after loading the imports", async () => {
     const { slot, charge } = setup();
 
     await expect(
@@ -228,7 +228,18 @@ describe("secret import search slot", () => {
         throw new Error("not found");
       })
     ).rejects.toThrow("not found");
-    expect(charge).toHaveBeenCalledExactlyOnceWith(300);
+    expect(charge).not.toHaveBeenCalled();
+  });
+
+  test("charges nothing when the read slot refuses the search", async () => {
+    const charge = vi.fn();
+    const readSlot: TConcurrencySlot = async () => {
+      throw new RateLimitError({ message: "busy" });
+    };
+    const slot = secretImportSearchSlot({ check: async () => {}, charge }, readSlot);
+
+    await expect(slot(vi.fn())).rejects.toThrow(RateLimitError);
+    expect(charge).not.toHaveBeenCalled();
   });
 
   test("passes the size key on to the read slot", async () => {

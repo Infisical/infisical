@@ -46,18 +46,16 @@ export const secretImportSearchSlot =
   async (work, opts) => {
     await orgBudget.check();
     let loadedSecretCount = 0;
-    try {
-      return await readSlot(
-        (reportSize) =>
-          work((secretCount) => {
-            loadedSecretCount = Math.max(loadedSecretCount, secretCount);
-            reportSize(secretCount);
-          }),
-        opts
-      );
-    } finally {
-      orgBudget.charge(loadedSecretCount);
-    }
+    const result = await readSlot(
+      (reportSize) =>
+        work((secretCount) => {
+          loadedSecretCount = Math.max(loadedSecretCount, secretCount);
+          reportSize(secretCount);
+        }),
+      opts
+    );
+    orgBudget.charge(loadedSecretCount);
+    return result;
   };
 
 export const secretsOrgBudget = fp<TSecretsOrgBudgetOptions>(async (server, { keyStore }) => {
