@@ -91,7 +91,7 @@ export const OrgMcpConnections = () => {
     { orgId: currentOrg.id, offset, limit: perPage, search: debouncedSearch },
     { enabled: canManageConnections }
   );
-  const { mutateAsync: revokeConnection, isPending: isRevoking } = useRevokeMcpConnection();
+  const { mutate: revokeConnection, isPending: isRevoking } = useRevokeMcpConnection();
 
   const { connections = [], totalCount = 0 } = data ?? {};
   useResetPageHelper({ totalCount, offset, setPage });
@@ -109,14 +109,20 @@ export const OrgMcpConnections = () => {
     setIsRevokeOpen(true);
   };
 
-  const onRevoke = async (connection: TMcpConnection) => {
-    await revokeConnection({ orgId: currentOrg.id, connectionId: connection.id });
-    setIsRevokeOpen(false);
-    createNotification({
-      text: `Revoked ${connection.clientName} for ${getMemberName(connection.user)}`,
-      type: "success"
-    });
-  };
+  // The dialog closes on failure too: the app-wide handler shows the error, and the usual one, a connection another
+  // admin already revoked, leaves nothing to retry.
+  const onRevoke = (connection: TMcpConnection) =>
+    revokeConnection(
+      { orgId: currentOrg.id, connectionId: connection.id },
+      {
+        onSuccess: () =>
+          createNotification({
+            text: `Revoked ${connection.clientName} for ${getMemberName(connection.user)}`,
+            type: "success"
+          }),
+        onSettled: () => setIsRevokeOpen(false)
+      }
+    );
 
   const renderConnections = () => {
     if (!canManageConnections) return <PermissionDeniedBanner />;
