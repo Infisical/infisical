@@ -1171,15 +1171,15 @@ export const oauthClientServiceFactory = ({
     // Carry the originally-granted scopes forward; a refresh must never broaden delegation.
     const grantedScopes = oauthDecodedToken.scopes ?? [];
 
-    // Consent records new MCP connections. One a public client made before oauth_authorizations existed gets its row
-    // here, from its token's claims, named after the client's host because its name is only known at consent. An
-    // organization's own application is left out: its sessions were shared then, so one could also hold a REST grant
-    // that revoking the listed connection would end.
-    if (oauthDecodedToken.aud && isClientMetadataDocumentUrl(client.clientId)) {
+    // Consent records new MCP connections. One made before oauth_authorizations existed gets its row here, from its
+    // token's claims; a public client's name is only known at consent, so it is named after its host. An organization's
+    // own application may have shared that older session with a REST grant, which revoking the connection ends too.
+    // That is still better than MCP access an admin can't see or revoke.
+    if (oauthDecodedToken.aud) {
       const isRecorded = await oauthAuthorizationDAL.insertIfMissing({
         sessionId: tokenVersion.id,
         orgId: decodedToken.organizationId,
-        clientName: new URL(client.clientId).hostname,
+        clientName: "name" in client ? client.name : new URL(client.clientId).hostname,
         scopes: grantedScopes,
         resource: OauthAuthorizationResource.Mcp
       });

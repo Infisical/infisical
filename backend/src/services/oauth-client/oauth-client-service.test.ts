@@ -314,7 +314,7 @@ describe("Recording MCP connections", () => {
     expect(oauthAuthorizationDAL.insertIfMissing).not.toHaveBeenCalled();
   });
 
-  test("an organization's own application gets no row at refresh, since its older sessions can also hold a REST grant", async () => {
+  test("an organization's own application gets its row at refresh, named after the application", async () => {
     const { service, tokenService, oauthClientDAL, oauthAuthorizationDAL } = createService({ mcpEnabled: true });
     oauthClientDAL.findOne.mockResolvedValue({
       ...registeredClient,
@@ -331,7 +331,13 @@ describe("Recording MCP connections", () => {
     } as never);
 
     expect(tokens).toHaveProperty("access_token");
-    expect(oauthAuthorizationDAL.insertIfMissing).not.toHaveBeenCalled();
+    expect(oauthAuthorizationDAL.insertIfMissing).toHaveBeenCalledWith({
+      sessionId: "legacy-session-id",
+      orgId: "org-id",
+      clientName: registeredClient.name,
+      scopes: ["secrets:describe"],
+      resource: OauthAuthorizationResource.Mcp
+    });
   });
 });
 
