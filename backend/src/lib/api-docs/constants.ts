@@ -5136,18 +5136,21 @@ export const ENCRYPTION_KEY_ROTATION = {
     active: {
       label:
         "Non-reversible label of the key this instance is running with. Record it next to the archived key so a backup can be matched later.",
+      name: "Optional human-readable name assigned to the active key.",
       activatedAt: "When this key took effect, which is the first time an instance started with it."
     },
     staged: {
       description:
         "A generated key that has not been applied yet. Null until you generate one. Nothing changes until an instance starts with it.",
       label: "Label of the staged key, so you can confirm the value you are about to deploy is the one you copied.",
+      name: "Optional human-readable name assigned to the staged key.",
       createdAt: "When this key was generated."
     },
     expiring: {
       description:
         "The key this instance used before the current one. Null if none is still accepted. It still starts an instance so a fleet can finish rolling over, and is removed automatically once the retention window passes.",
       label: "Label of the previous key. Pass it when you remove that key.",
+      name: "Optional human-readable name assigned to the previous key.",
       supersededAt: "When the current key took effect.",
       expiresAt:
         "When this key becomes eligible for automatic removal. An instance starting on it restarts this clock, since that is evidence one still needs it. The weekly cleanup removes the key on its first run after this time, so the key may outlive it by a few days.",
@@ -5161,6 +5164,7 @@ export const ENCRYPTION_KEY_ROTATION = {
     offset: "How many rotations to skip before the first returned.",
     limit: "How many rotations to return.",
     label: "A non-reversible label derived from the key. Match it to the label you stored with an archived key.",
+    name: "Optional human-readable name assigned to this key.",
     activatedAt: "When this key took effect.",
     supersededAt: "When the next key took effect. Null on the key currently in use.",
     retiredAt: "When this key stopped being accepted and was removed. Null while it still starts an instance.",
@@ -5171,11 +5175,18 @@ export const ENCRYPTION_KEY_ROTATION = {
       "Generate a new value for ENCRYPTION_KEY. The key is returned once and never stored, and nothing changes until an instance starts with it.",
     replaceStaged:
       "Replace an already-generated key that has not been applied yet. The replaced key stops working immediately.",
+    name: "Optional human-readable name to help identify this key in rotation history.",
     label:
       "A non-reversible label derived from the new key. Record it alongside the key so a backup can be matched to it later.",
     key: "The new value for ENCRYPTION_KEY, a base64-encoded 256-bit key. Shown only in this response and never recoverable. Store it before closing.",
     removesExpiringKey:
       "Present when the previous rotation's key has not been removed yet. Applying this key removes it immediately, so any instance still running it will fail to restart."
+  },
+  UPDATE: {
+    description:
+      "Set or clear the human-readable name for a root encryption key. Works for staged, active, expiring, and removed keys.",
+    label: "Label of the encryption key to rename.",
+    name: "Human-readable name for the key, or null to clear it."
   },
   DELETE_STAGED: {
     description:
