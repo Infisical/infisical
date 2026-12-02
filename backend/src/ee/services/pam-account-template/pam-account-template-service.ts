@@ -242,15 +242,12 @@ export const pamAccountTemplateServiceFactory = (deps: TPamAccountTemplateServic
       const incompatible = (await pamAccountDAL.findRecordingConnectionOverridesByTemplateId(templateId)).filter(
         (account) => !connectionApps.includes(account.app as AppConnection)
       );
+      // Counted, not named: a product admin may not be allowed to read every account on the template
       if (incompatible.length) {
-        const names = incompatible
-          .slice(0, 5)
-          .map((account) => `'${account.name}'`)
-          .join(", ");
         const subject =
           incompatible.length === 1
-            ? `Account ${names} uses its own recording connection, which can't store recordings in ${storeName}. Remove its`
-            : `Accounts ${names}${incompatible.length > 5 ? ` and ${incompatible.length - 5} more` : ""} use their own recording connection, which can't store recordings in ${storeName}. Remove their`;
+            ? `1 account on this template uses its own recording connection, which can't store recordings in ${storeName}. Remove its`
+            : `${incompatible.length} accounts on this template use their own recording connection, which can't store recordings in ${storeName}. Remove their`;
         throw new BadRequestError({ message: `${subject} recording connection override first.` });
       }
     }

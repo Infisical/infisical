@@ -44,7 +44,7 @@ const buildConfig = (
 describe("AzureBlobRecordingStorageProvider", () => {
   const provider = AzureBlobRecordingStorageProvider();
 
-  it("mints a create/write SAS that asks for a block blob upload", async () => {
+  it("mints a create-only SAS that asks for a block blob upload", async () => {
     const result = await provider.mintPresignedPut({
       config: buildConfig(async () => ({})),
       projectId: "proj",
@@ -54,7 +54,7 @@ describe("AzureBlobRecordingStorageProvider", () => {
     });
     const url = new URL(result.url);
     expect(url.pathname).toBe("/recordings/pfx/proj/sess/chunk-000003.json.enc");
-    expect(url.searchParams.get("sp")).toBe("cw");
+    expect(url.searchParams.get("sp")).toBe("c");
     expect(url.searchParams.get("spr")).toBe("https");
     expect(result.headers).toEqual({ "x-ms-blob-type": "BlockBlob" });
   });

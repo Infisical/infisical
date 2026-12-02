@@ -134,7 +134,7 @@ const toAzureBadRequest = (err: unknown, config: TPamRecordingResolvedConfig, ac
 const mintBlobSasUrl = async (
   config: TPamRecordingResolvedConfig,
   objectKey: string,
-  permissions: "cw" | "r"
+  permissions: "c" | "r"
 ): Promise<string> => {
   const { accountName, serviceClient, sharedKeyCredential, getUserDelegationKey, container } = getAzureAccess(config);
   const now = Date.now();
@@ -184,7 +184,7 @@ export const AzureBlobRecordingStorageProvider: TPamRecordingStorageProvider = (
     const testKey = `${normalizeKeyPrefix(config.keyPrefix)}.test/${crypto.nativeCrypto.randomUUID()}`;
     const body = Buffer.from("infisical-pam-recording-config-test");
     try {
-      await new BlockBlobClient(await mintBlobSasUrl(config, testKey, "cw"), new AnonymousCredential(), {
+      await new BlockBlobClient(await mintBlobSasUrl(config, testKey, "c"), new AnonymousCredential(), {
         retryOptions: AZURE_RETRY_OPTIONS
       }).upload(body, body.length, azureCallOptions());
     } catch (err) {
@@ -216,7 +216,8 @@ export const AzureBlobRecordingStorageProvider: TPamRecordingStorageProvider = (
     );
 
     return {
-      url: await mintBlobSasUrl(config, objectKey, "cw"),
+      // Create-only: no overwriting a saved chunk, and no block staging past a single Put Blob
+      url: await mintBlobSasUrl(config, objectKey, "c"),
       objectKey,
       method: "PUT" as const,
       headers: { "x-ms-blob-type": "BlockBlob" },

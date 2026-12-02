@@ -345,7 +345,7 @@ export const pamAccountDALFactory = (db: TDbClient) => {
     (tx || db)(TableName.PamAccount)
       .join(TableName.AppConnection, `${TableName.AppConnection}.id`, `${TableName.PamAccount}.recordingConnectionId`)
       .where(`${TableName.PamAccount}.templateId`, templateId)
-      .select<{ name: string; app: string }[]>(`${TableName.PamAccount}.name`, `${TableName.AppConnection}.app`);
+      .select<{ app: string }[]>(`${TableName.AppConnection}.app`);
 
   // Accounts stopped by a rejected credential stay stopped: a settings change is not what clears that.
   const reconcileHeartbeatScheduleForTemplate = async (
