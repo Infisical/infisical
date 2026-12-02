@@ -21,12 +21,24 @@ client := infisical.NewInfisicalClient(context.Background(), infisical.Config{})
 ```
 
 ```go EU Cloud
+import (
+	"context"
+
+	infisical "github.com/infisical/go-sdk"
+)
+
 client := infisical.NewInfisicalClient(context.Background(), infisical.Config{
 	SiteUrl: "https://eu.infisical.com",
 })
 ```
 
 ```go Self-hosted
+import (
+	"context"
+
+	infisical "github.com/infisical/go-sdk"
+)
+
 client := infisical.NewInfisicalClient(context.Background(), infisical.Config{
 	SiteUrl: "<your-instance-url>",
 })

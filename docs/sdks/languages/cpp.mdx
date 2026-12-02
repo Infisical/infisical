@@ -1,34 +1,22 @@
 ---
 title: "Infisical C++ SDK"
-sidebarTitle: "Overview"
+sidebarTitle: "Quickstart"
 description: "Fetch secrets from Infisical in a C++ application."
 ---
 
-import MachineIdentitySetup from "/snippets/sdks/MachineIdentitySetup.mdx";
-
 The Infisical C++ SDK, [`infisical-cpp-sdk`](https://github.com/Infisical/infisical-cpp-sdk), lets a C++ application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and fetch its secrets at runtime. The SDK can also create, update, and delete secrets.
 
-This quickstart fetches one secret from a project and prints its value.
+## Installation
 
-## Prerequisites
+The SDK needs:
 
 - A compiler that supports C++17, such as GCC 8 or later
-- CMake 3.14 or later, and the OpenSSL development libraries
-- A Secrets Management project with a secret named `DATABASE_URL` in the **Development** environment
-- The [Admin role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) on the project, which you need to add a machine identity to it
+- CMake 3.14 or later
+- The OpenSSL development libraries
 
-## Step 1: Create a machine identity
-
-<MachineIdentitySetup />
-
-## Step 2: Install the SDK
-
-CMake downloads the SDK and its dependencies when it configures your project. Save this file as `CMakeLists.txt` in an empty folder:
+CMake downloads the SDK and its dependencies when it configures your project. Add these lines to your `CMakeLists.txt` after the line that defines your target, and replace `<your-target>` with the target's name:
 
 ```cmake CMakeLists.txt
-cmake_minimum_required(VERSION 3.14)
-project(InfisicalQuickstart)
-
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -42,81 +30,19 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(infisical)
 
-add_executable(quickstart src/main.cpp)
-target_link_libraries(quickstart PRIVATE infisical OpenSSL::SSL OpenSSL::Crypto)
-target_include_directories(quickstart PRIVATE ${infisical_SOURCE_DIR}/include)
+target_link_libraries(<your-target> PRIVATE infisical OpenSSL::SSL OpenSSL::Crypto)
+target_include_directories(<your-target> PRIVATE ${infisical_SOURCE_DIR}/include)
 ```
 
 If you can't use `FetchContent`, clone the [repository](https://github.com/Infisical/infisical-cpp-sdk), build the library with CMake, and link your application to it.
 
-## Step 3: Fetch the secret
-
-<Steps>
-  <Step>
-    Save this code as `src/main.cpp`, and replace `<project-id>` with the project ID:
-
-    ```cpp src/main.cpp
-    #include <iostream>
-    #include <libinfisical/InfisicalClient.h>
-
-    int main() {
-      try {
-        Infisical::InfisicalClient client(
-            Infisical::ConfigBuilder()
-                .withHostUrl("https://app.infisical.com")
-                .withAuthentication(
-                    Infisical::AuthenticationBuilder()
-                        .withUniversalAuth()
-                        .build())
-                .build());
-
-        const auto options = Infisical::Input::GetSecretOptionsBuilder()
-                                 .withProjectId("<project-id>")
-                                 .withEnvironment("dev")
-                                 .withSecretPath("/")
-                                 .withSecretKey("DATABASE_URL")
-                                 .build();
-
-        const auto secret = client.secrets().getSecret(options);
-        std::cout << secret.getSecretValue() << std::endl;
-      } catch (const Infisical::InfisicalError &e) {
-        std::cerr << e.what() << std::endl;
-        return 1;
-      }
-      return 0;
-    }
-    ```
-
-    If you use the EU region of Infisical Cloud or self-host Infisical, also [change the host URL](/sdks/languages/cpp/client#create-a-client).
-  </Step>
-  <Step>
-    Set the machine identity's client ID and client secret as environment variables, so they stay out of your code. `withUniversalAuth()` reads them when you pass no arguments. Then build and run the code:
-
-    ```bash
-    export INFISICAL_MACHINE_IDENTITY_CLIENT_ID=<client-id>
-    export INFISICAL_MACHINE_IDENTITY_CLIENT_SECRET=<client-secret>
-    cmake -B build
-    cmake --build build
-    ./build/quickstart
-    ```
-
-    The output is the value of `DATABASE_URL`.
-  </Step>
-</Steps>
-
-## Next steps
+## Get started
 
 <CardGroup cols={2}>
   <Card title="Client and authentication" icon="key" href="/sdks/languages/cpp/client">
     Configure the C++ SDK client and log in to Infisical.
   </Card>
-  <Card title="Errors" icon="triangle-exclamation" href="/sdks/languages/cpp/errors">
+  <Card title="Errors" icon="triangle-alert" href="/sdks/languages/cpp/errors">
     Handle errors in the C++ SDK.
-  </Card>
-  <Card title="List secrets" icon="lock" href="/sdks/languages/cpp/secrets/list-secrets">
-    List the secrets in a folder with the C++ SDK.
-  </Card>
-  <Card title="Create a secret" icon="plus" href="/sdks/languages/cpp/secrets/create-secret">
-    Create a secret with the C++ SDK.
   </Card>
 </CardGroup>

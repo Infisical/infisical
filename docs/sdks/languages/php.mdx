@@ -1,92 +1,32 @@
 ---
 title: "Infisical PHP SDK"
-sidebarTitle: "Overview"
+sidebarTitle: "Quickstart"
 description: "Fetch secrets from Infisical in a PHP application."
 ---
 
-import MachineIdentitySetup from "/snippets/sdks/MachineIdentitySetup.mdx";
-
 The Infisical PHP SDK, [`infisical/php-sdk`](https://packagist.org/packages/infisical/php-sdk), lets a PHP application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and fetch its secrets at runtime. The SDK can also create, update, and delete secrets.
 
-This quickstart fetches one secret from a project and prints its value.
+## Installation
 
-## Prerequisites
-
-- PHP 8.1 or later, and [Composer](https://getcomposer.org)
-- A Secrets Management project with a secret named `DATABASE_URL` in the **Development** environment
-- The [Admin role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) on the project, which you need to add a machine identity to it
-
-## Step 1: Create a machine identity
-
-<MachineIdentitySetup />
-
-## Step 2: Install the SDK
-
-In your project's folder, run:
+The SDK needs PHP 8.1 or later and [Composer](https://getcomposer.org). In your project's folder, run:
 
 ```bash
 composer require infisical/php-sdk
 ```
 
-## Step 3: Fetch the secret
+At the start of your code, load the packages that Composer installed:
 
-<Steps>
-  <Step>
-    Save this code as `index.php`, and replace `<project-id>` with the project ID:
+```php
+require __DIR__ . '/vendor/autoload.php';
+```
 
-    ```php index.php
-    <?php
-
-    require __DIR__ . '/vendor/autoload.php';
-
-    use Infisical\SDK\InfisicalSDK;
-    use Infisical\SDK\Models\GetSecretParameters;
-
-    $sdk = new InfisicalSDK('https://app.infisical.com');
-
-    $sdk->auth()->universalAuth()->login(
-        getenv('INFISICAL_UNIVERSAL_AUTH_CLIENT_ID'),
-        getenv('INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET')
-    );
-
-    $secret = $sdk->secrets()->get(new GetSecretParameters(
-        secretKey: 'DATABASE_URL',
-        environment: 'dev',
-        projectId: '<project-id>',
-        secretPath: '/'
-    ));
-
-    echo $secret->secretValue . PHP_EOL;
-    ```
-
-    If you use the EU region of Infisical Cloud or self-host Infisical, also [change the host](/sdks/languages/php/client#create-a-client).
-  </Step>
-  <Step>
-    Set the machine identity's client ID and client secret as environment variables, so they stay out of your code. Then run the code:
-
-    ```bash
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
-    php index.php
-    ```
-
-    The output is the value of `DATABASE_URL`.
-  </Step>
-</Steps>
-
-## Next steps
+## Get started
 
 <CardGroup cols={2}>
   <Card title="Client and authentication" icon="key" href="/sdks/languages/php/client">
     Configure the PHP SDK client and log in to Infisical.
   </Card>
-  <Card title="Errors" icon="triangle-exclamation" href="/sdks/languages/php/errors">
+  <Card title="Errors" icon="triangle-alert" href="/sdks/languages/php/errors">
     Handle errors in the PHP SDK.
-  </Card>
-  <Card title="List secrets" icon="lock" href="/sdks/languages/php/secrets/list-secrets">
-    List the secrets in a folder with the PHP SDK.
-  </Card>
-  <Card title="Create a secret" icon="plus" href="/sdks/languages/php/secrets/create-secret">
-    Create a secret with the PHP SDK.
   </Card>
 </CardGroup>

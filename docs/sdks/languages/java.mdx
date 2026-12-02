@@ -1,28 +1,14 @@
 ---
 title: "Infisical Java SDK"
-sidebarTitle: "Overview"
+sidebarTitle: "Quickstart"
 description: "Fetch secrets from Infisical in a Java application."
 ---
 
-import MachineIdentitySetup from "/snippets/sdks/MachineIdentitySetup.mdx";
-
 The Infisical Java SDK, [`com.infisical:sdk`](https://central.sonatype.com/artifact/com.infisical/sdk), lets a Java application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and fetch its secrets at runtime. The SDK can also manage secrets and folders.
 
-This quickstart fetches one secret from a project and prints its value.
+## Installation
 
-## Prerequisites
-
-- Java 8 or later, and a Maven project
-- A Secrets Management project with a secret named `DATABASE_URL` in the **Development** environment
-- The [Admin role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) on the project, which you need to add a machine identity to it
-
-## Step 1: Create a machine identity
-
-<MachineIdentitySetup />
-
-## Step 2: Install the SDK
-
-Add the SDK to your build file, and replace `{version}` with the latest version on [Maven Central](https://central.sonatype.com/artifact/com.infisical/sdk):
+The SDK needs Java 8 or later. Add the SDK to your build file, and replace `{version}` with the latest version on [Maven Central](https://central.sonatype.com/artifact/com.infisical/sdk):
 
 <CodeGroup>
 ```xml Maven
@@ -40,64 +26,13 @@ implementation group: 'com.infisical', name: 'sdk', version: '{version}'
 
 For other build tools, see the snippets on [Maven Central](https://central.sonatype.com/artifact/com.infisical/sdk).
 
-## Step 3: Fetch the secret
-
-<Steps>
-  <Step>
-    Save this code as `src/main/java/App.java`, and replace `<project-id>` with the project ID:
-
-    ```java src/main/java/App.java
-    import com.infisical.sdk.InfisicalSdk;
-    import com.infisical.sdk.config.SdkConfig;
-    import com.infisical.sdk.models.Secret;
-
-    public class App {
-      public static void main(String[] args) throws Exception {
-        InfisicalSdk sdk = new InfisicalSdk(
-            new SdkConfig.Builder()
-                .withSiteUrl("https://app.infisical.com")
-                .build());
-
-        sdk.Auth().UniversalAuthLogin(
-            System.getenv("INFISICAL_UNIVERSAL_AUTH_CLIENT_ID"),
-            System.getenv("INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET"));
-
-        Secret secret = sdk.Secrets().GetSecret(
-            "DATABASE_URL", "<project-id>", "dev", "/", null, null, null);
-
-        System.out.println(secret.getSecretValue());
-      }
-    }
-    ```
-
-    If you use the EU region of Infisical Cloud or self-host Infisical, also [change the site URL](/sdks/languages/java/client#create-a-client).
-  </Step>
-  <Step>
-    Set the machine identity's client ID and client secret as environment variables, so they stay out of your code. Then run the code:
-
-    ```bash
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
-    mvn compile exec:java -Dexec.mainClass=App
-    ```
-
-    The output ends with the value of `DATABASE_URL`.
-  </Step>
-</Steps>
-
-## Next steps
+## Get started
 
 <CardGroup cols={2}>
   <Card title="Client and authentication" icon="key" href="/sdks/languages/java/client">
     Configure the Java SDK client and log in to Infisical.
   </Card>
-  <Card title="Errors" icon="triangle-exclamation" href="/sdks/languages/java/errors">
+  <Card title="Errors" icon="triangle-alert" href="/sdks/languages/java/errors">
     Handle errors in the Java SDK.
-  </Card>
-  <Card title="List secrets" icon="lock" href="/sdks/languages/java/secrets/list-secrets">
-    List the secrets in a folder with the Java SDK.
-  </Card>
-  <Card title="List folders" icon="folder" href="/sdks/languages/java/folders/list-folders">
-    List the folders in an environment with the Java SDK.
   </Card>
 </CardGroup>

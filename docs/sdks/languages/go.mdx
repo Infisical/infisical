@@ -1,108 +1,26 @@
 ---
 title: "Infisical Go SDK"
-sidebarTitle: "Overview"
+sidebarTitle: "Quickstart"
 description: "Fetch secrets from Infisical in a Go application."
 ---
 
-import MachineIdentitySetup from "/snippets/sdks/MachineIdentitySetup.mdx";
-
 The Infisical Go SDK, [`github.com/infisical/go-sdk`](https://pkg.go.dev/github.com/infisical/go-sdk), lets a Go application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and fetch its secrets at runtime. The SDK can also manage folders, dynamic secrets, KMS keys, and Agent Vault.
 
-This quickstart fetches one secret from a project and prints its value.
+## Installation
 
-## Prerequisites
-
-- Go 1.26 or later
-- A Secrets Management project with a secret named `DATABASE_URL` in the **Development** environment
-- The [Admin role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) on the project, which you need to add a machine identity to it
-
-## Step 1: Create a machine identity
-
-<MachineIdentitySetup />
-
-## Step 2: Install the SDK
-
-In your application's module, run:
+The SDK needs Go 1.26 or later. In your application's module, run:
 
 ```bash
 go get github.com/infisical/go-sdk
 ```
 
-## Step 3: Fetch the secret
-
-<Steps>
-  <Step>
-    Save this code as `main.go`, and replace `<project-id>` with the project ID:
-
-    ```go main.go
-    package main
-
-    import (
-    	"context"
-    	"fmt"
-    	"log"
-
-    	infisical "github.com/infisical/go-sdk"
-    )
-
-    func main() {
-    	client := infisical.NewInfisicalClient(context.Background(), infisical.Config{
-    		SiteUrl: "https://app.infisical.com",
-    	})
-
-    	_, err := client.Auth().UniversalAuthLogin("", "")
-    	if err != nil {
-    		log.Fatal(err)
-    	}
-
-    	secret, err := client.Secrets().Retrieve(infisical.RetrieveSecretOptions{
-    		SecretKey:   "DATABASE_URL",
-    		ProjectID:   "<project-id>",
-    		Environment: "dev",
-    		SecretPath:  "/",
-    	})
-    	if err != nil {
-    		log.Fatal(err)
-    	}
-
-    	fmt.Println(secret.SecretValue)
-    }
-    ```
-
-    If you use the EU region of Infisical Cloud or self-host Infisical, also [change `SiteUrl`](/sdks/languages/go/client#create-a-client).
-  </Step>
-  <Step>
-    Set the machine identity's client ID and client secret as environment variables, so they stay out of your code. `UniversalAuthLogin` reads them when you pass empty strings. Then run the code:
-
-    ```bash
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
-    go run main.go
-    ```
-
-    The output is the value of `DATABASE_URL`.
-  </Step>
-</Steps>
-
-## Next steps
+## Get started
 
 <CardGroup cols={2}>
   <Card title="Client and authentication" icon="key" href="/sdks/languages/go/client">
     Configure the Go SDK client and log in to Infisical.
   </Card>
-  <Card title="Errors and retries" icon="triangle-exclamation" href="/sdks/languages/go/errors-and-retries">
+  <Card title="Errors and retries" icon="triangle-alert" href="/sdks/languages/go/errors-and-retries">
     Handle errors and retries in the Go SDK.
-  </Card>
-  <Card title="List secrets" icon="lock" href="/sdks/languages/go/secrets/list-secrets">
-    List the secrets in a folder with the Go SDK.
-  </Card>
-  <Card title="Lease credentials" icon="clock" href="/sdks/languages/go/dynamic-secrets/create-lease">
-    Lease credentials from a dynamic secret with the Go SDK.
-  </Card>
-  <Card title="Encrypt data" icon="shield" href="/sdks/languages/go/kms/encrypt">
-    Encrypt data with a KMS key from the Go SDK.
-  </Card>
-  <Card title="Agent Vault" icon="robot" href="/sdks/languages/go/agent-vault/overview">
-    Manage Agent Vault with the Go SDK.
   </Card>
 </CardGroup>

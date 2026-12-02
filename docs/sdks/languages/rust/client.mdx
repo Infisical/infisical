@@ -17,6 +17,8 @@ let mut client = Client::builder().build().await?;
 ```
 
 ```rust EU Cloud
+use infisical::Client;
+
 let mut client = Client::builder()
     .base_url("https://eu.infisical.com")
     .build()
@@ -24,6 +26,8 @@ let mut client = Client::builder()
 ```
 
 ```rust Self-hosted
+use infisical::Client;
+
 let mut client = Client::builder()
     .base_url("<your-instance-url>")
     .build()

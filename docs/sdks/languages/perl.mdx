@@ -1,86 +1,26 @@
 ---
 title: "Infisical Perl SDK"
-sidebarTitle: "Overview"
+sidebarTitle: "Quickstart"
 description: "Fetch secrets from Infisical in a Perl application."
 ---
 
-import MachineIdentitySetup from "/snippets/sdks/MachineIdentitySetup.mdx";
-
 The Infisical Perl SDK, [`Infisical::SDK`](https://metacpan.org/pod/Infisical::SDK), lets a Perl application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and fetch its secrets at runtime. The SDK can also create, update, and delete secrets.
 
-This quickstart fetches one secret from a project and prints its value.
+## Installation
 
-## Prerequisites
-
-- Perl 5.14 or later
-- A Secrets Management project with a secret named `DATABASE_URL` in the **Development** environment
-- The [Admin role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) on the project, which you need to add a machine identity to it
-
-## Step 1: Create a machine identity
-
-<MachineIdentitySetup />
-
-## Step 2: Install the SDK
-
-Run:
+The SDK needs Perl 5.14 or later. Run:
 
 ```bash
 cpan install Infisical::SDK
 ```
 
-## Step 3: Fetch the secret
-
-<Steps>
-  <Step>
-    Save this code as `app.pl`, and replace `<project-id>` with the project ID:
-
-    ```perl app.pl
-    use strict;
-    use warnings;
-    use Infisical::SDK;
-
-    my $client = Infisical::SDK->new;
-
-    $client->auth->universal_auth->login;
-
-    my $secret = $client->secrets->get(
-        project_id  => '<project-id>',
-        environment => 'dev',
-        secret_path => '/',
-        secret_name => 'DATABASE_URL',
-    );
-
-    print $secret->secret_value, "\n";
-    ```
-
-    `login` reads the machine identity's client ID and client secret from environment variables. If you use the EU region of Infisical Cloud or self-host Infisical, also [set the site URL](/sdks/languages/perl/client#create-a-client).
-  </Step>
-  <Step>
-    Set the client ID and client secret as environment variables, so they stay out of your code. Then run the code:
-
-    ```bash
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
-    perl app.pl
-    ```
-
-    The output is the value of `DATABASE_URL`.
-  </Step>
-</Steps>
-
-## Next steps
+## Get started
 
 <CardGroup cols={2}>
   <Card title="Client and authentication" icon="key" href="/sdks/languages/perl/client">
     Configure the Perl SDK client and log in to Infisical.
   </Card>
-  <Card title="Errors and retries" icon="triangle-exclamation" href="/sdks/languages/perl/errors-and-retries">
+  <Card title="Errors and retries" icon="triangle-alert" href="/sdks/languages/perl/errors-and-retries">
     Handle errors and retries in the Perl SDK.
-  </Card>
-  <Card title="List secrets" icon="lock" href="/sdks/languages/perl/secrets/list-secrets">
-    List the secrets in a folder with the Perl SDK.
-  </Card>
-  <Card title="Create a secret" icon="plus" href="/sdks/languages/perl/secrets/create-secret">
-    Create a secret with the Perl SDK.
   </Card>
 </CardGroup>

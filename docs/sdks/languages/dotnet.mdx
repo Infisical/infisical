@@ -1,126 +1,26 @@
 ---
 title: "Infisical .NET SDK"
-sidebarTitle: "Overview"
+sidebarTitle: "Quickstart"
 description: "Fetch secrets from Infisical in a .NET application."
 ---
 
-import MachineIdentitySetup from "/snippets/sdks/MachineIdentitySetup.mdx";
-
 The Infisical .NET SDK, [`Infisical.Sdk`](https://www.nuget.org/packages/Infisical.Sdk), lets a .NET application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and fetch its secrets at runtime. The SDK can also create, update, and delete secrets.
 
-This quickstart fetches one secret from a project and prints its value.
+## Installation
 
-## Prerequisites
-
-- The .NET 8 SDK or later
-- A Secrets Management project with a secret named `DATABASE_URL` in the **Development** environment
-- The [Admin role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) on the project, which you need to add a machine identity to it
-
-## Step 1: Create a machine identity
-
-<MachineIdentitySetup />
-
-## Step 2: Install the SDK
-
-Create a console app and add the SDK to it:
+The SDK needs .NET 8 or later. In your project's folder, run:
 
 ```bash
-dotnet new console -o InfisicalQuickstart
-cd InfisicalQuickstart
 dotnet add package Infisical.Sdk
 ```
 
-## Step 3: Fetch the secret
-
-<Steps>
-  <Step>
-    Replace the contents of `Program.cs` with this code, and replace `<project-id>` with the project ID:
-
-    <CodeGroup>
-    ```csharp Program.cs
-    using Infisical.Sdk;
-    using Infisical.Sdk.Model;
-
-    var settings = new InfisicalSdkSettingsBuilder()
-        .WithHostUri("https://app.infisical.com")
-        .Build();
-
-    var client = new InfisicalClient(settings);
-
-    await client.Auth().UniversalAuth().LoginAsync(
-        Environment.GetEnvironmentVariable("INFISICAL_UNIVERSAL_AUTH_CLIENT_ID")!,
-        Environment.GetEnvironmentVariable("INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET")!
-    );
-
-    var secret = await client.Secrets().GetAsync(new GetSecretOptions
-    {
-        SecretName = "DATABASE_URL",
-        ProjectId = "<project-id>",
-        EnvironmentSlug = "dev",
-        SecretPath = "/",
-    });
-
-    Console.WriteLine(secret.SecretValue);
-    ```
-
-    ```vb Program.vb
-    Imports Infisical.Sdk
-    Imports Infisical.Sdk.Model
-
-    Module Program
-        Sub Main(args As String())
-            Dim settings = New InfisicalSdkSettingsBuilder() _
-                .WithHostUri("https://app.infisical.com") _
-                .Build()
-
-            Dim client As New InfisicalClient(settings)
-
-            client.Auth().UniversalAuth().LoginAsync(
-                Environment.GetEnvironmentVariable("INFISICAL_UNIVERSAL_AUTH_CLIENT_ID"),
-                Environment.GetEnvironmentVariable("INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET")
-            ).Wait()
-
-            Dim secret = client.Secrets().GetAsync(New GetSecretOptions With {
-                .SecretName = "DATABASE_URL",
-                .ProjectId = "<project-id>",
-                .EnvironmentSlug = "dev",
-                .SecretPath = "/"
-            }).Result
-
-            Console.WriteLine(secret.SecretValue)
-        End Sub
-    End Module
-    ```
-    </CodeGroup>
-
-    For a Visual Basic project, create it with `dotnet new console -lang VB` instead, and replace the contents of `Program.vb`. If you use the EU region of Infisical Cloud or self-host Infisical, also [change the host](/sdks/languages/dotnet/client#create-a-client).
-  </Step>
-  <Step>
-    Set the machine identity's client ID and client secret as environment variables, so they stay out of your code. Then run the code:
-
-    ```bash
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
-    dotnet run
-    ```
-
-    The output is the value of `DATABASE_URL`.
-  </Step>
-</Steps>
-
-## Next steps
+## Get started
 
 <CardGroup cols={2}>
   <Card title="Client and authentication" icon="key" href="/sdks/languages/dotnet/client">
     Configure the .NET SDK client and log in to Infisical.
   </Card>
-  <Card title="Errors and retries" icon="triangle-exclamation" href="/sdks/languages/dotnet/errors-and-retries">
+  <Card title="Errors and retries" icon="triangle-alert" href="/sdks/languages/dotnet/errors-and-retries">
     Handle errors and retries in the .NET SDK.
-  </Card>
-  <Card title="List secrets" icon="lock" href="/sdks/languages/dotnet/secrets/list-secrets">
-    List the secrets in a folder with the .NET SDK.
-  </Card>
-  <Card title="Create a secret" icon="plus" href="/sdks/languages/dotnet/secrets/create-secret">
-    Create a secret with the .NET SDK.
   </Card>
 </CardGroup>

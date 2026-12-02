@@ -18,6 +18,9 @@ InfisicalSdk sdk = new InfisicalSdk(new SdkConfig.Builder().build());
 ```
 
 ```java EU Cloud
+import com.infisical.sdk.InfisicalSdk;
+import com.infisical.sdk.config.SdkConfig;
+
 InfisicalSdk sdk = new InfisicalSdk(
     new SdkConfig.Builder()
         .withSiteUrl("https://eu.infisical.com")
@@ -25,6 +28,9 @@ InfisicalSdk sdk = new InfisicalSdk(
 ```
 
 ```java Self-hosted
+import com.infisical.sdk.InfisicalSdk;
+import com.infisical.sdk.config.SdkConfig;
+
 InfisicalSdk sdk = new InfisicalSdk(
     new SdkConfig.Builder()
         .withSiteUrl("<your-instance-url>")

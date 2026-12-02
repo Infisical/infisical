@@ -1,105 +1,26 @@
 ---
 title: "Infisical Python SDK"
-sidebarTitle: "Overview"
+sidebarTitle: "Quickstart"
 description: "Fetch secrets from Infisical in a Python application."
 ---
 
-import MachineIdentitySetup from "/snippets/sdks/MachineIdentitySetup.mdx";
-
 The Infisical Python SDK, [`infisicalsdk`](https://pypi.org/project/infisicalsdk/), lets a Python application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and fetch its secrets at runtime. The SDK can also manage folders, dynamic secrets, KMS keys, and Agent Vault.
 
-This quickstart fetches one secret from a project and prints its value.
+## Installation
 
-## Prerequisites
-
-- Python 3.7 or later
-- A Secrets Management project with a secret named `DATABASE_URL` in the **Development** environment
-- The [Admin role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) on the project, which you need to add a machine identity to it
-
-## Step 1: Create a machine identity
-
-<MachineIdentitySetup />
-
-## Step 2: Install the SDK
-
-In your application's folder, run:
+The SDK needs Python 3.7 or later. In your application's folder, run:
 
 ```bash
 pip install infisicalsdk
 ```
 
-## Step 3: Fetch the secret
-
-<Steps>
-  <Step>
-    Save this code as `main.py`, and replace `<project-id>` with the project ID:
-
-    ```python main.py
-    import os
-
-    from infisical_sdk import InfisicalSDKClient
-
-    client = InfisicalSDKClient(host="https://app.infisical.com")
-
-    client.auth.universal_auth.login(
-        client_id=os.environ["INFISICAL_UNIVERSAL_AUTH_CLIENT_ID"],
-        client_secret=os.environ["INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET"],
-    )
-
-    secret = client.secrets.get_secret_by_name(
-        secret_name="DATABASE_URL",
-        project_id="<project-id>",
-        environment_slug="dev",
-        secret_path="/",
-    )
-
-    print(secret.secretValue)
-    ```
-
-    If you use the EU region of Infisical Cloud or self-host Infisical, also [change `host`](/sdks/languages/python/client#create-a-client).
-  </Step>
-  <Step>
-    Set the machine identity's client ID and client secret as environment variables, so they stay out of your code. Then run the code:
-
-    ```bash
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
-    python main.py
-    ```
-
-    The output is the value of `DATABASE_URL`.
-  </Step>
-</Steps>
-
-## Upgrade from a version before 1.0.3
-
-Version 1.0.3 changed the SDK in three ways that can break code written for older versions:
-
-- The SDK no longer has `rest`, which exposed the whole Infisical API
-- Methods return new types, such as `BaseSecret`, which you can import from `infisical_sdk`
-- Fields of the returned objects use the API's names, so `secret_key` is now `secretKey`
-
-For older versions, see the [legacy documentation](https://github.com/Infisical/python-sdk-official/tree/9b0403938ee5ae599d42c5f1fdf9158671a15606?tab=readme-ov-file#infisical-python-sdk).
-
-## Next steps
+## Get started
 
 <CardGroup cols={2}>
   <Card title="Client and authentication" icon="key" href="/sdks/languages/python/client">
     Configure the Python SDK client and log in to Infisical.
   </Card>
-  <Card title="Errors and retries" icon="triangle-exclamation" href="/sdks/languages/python/errors-and-retries">
+  <Card title="Errors and retries" icon="triangle-alert" href="/sdks/languages/python/errors-and-retries">
     Handle errors and retries in the Python SDK.
-  </Card>
-  <Card title="List secrets" icon="lock" href="/sdks/languages/python/secrets/list-secrets">
-    List the secrets in a folder with the Python SDK.
-  </Card>
-  <Card title="Lease credentials" icon="clock" href="/sdks/languages/python/dynamic-secrets/create-lease">
-    Lease credentials from a dynamic secret with the Python SDK.
-  </Card>
-  <Card title="Encrypt data" icon="shield" href="/sdks/languages/python/kms/encrypt">
-    Encrypt data with a KMS key from the Python SDK.
-  </Card>
-  <Card title="Agent Vault" icon="robot" href="/sdks/languages/python/agent-vault/overview">
-    Manage Agent Vault with the Python SDK.
   </Card>
 </CardGroup>

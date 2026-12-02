@@ -1,101 +1,26 @@
 ---
 title: "Infisical Node.js SDK"
-sidebarTitle: "Overview"
+sidebarTitle: "Quickstart"
 description: "Fetch secrets from Infisical in a Node.js application."
 ---
 
-import MachineIdentitySetup from "/snippets/sdks/MachineIdentitySetup.mdx";
-
 The Infisical Node.js SDK, [`@infisical/sdk`](https://www.npmjs.com/package/@infisical/sdk), lets a Node.js application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and fetch its secrets at runtime. The SDK can also manage folders, dynamic secrets, KMS keys, and Agent Vault.
 
-This quickstart fetches one secret from a project and prints its value.
+## Installation
 
-## Prerequisites
-
-- Node.js 20 or later
-- A Secrets Management project with a secret named `DATABASE_URL` in the **Development** environment
-- The [Admin role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) on the project, which you need to add a machine identity to it
-
-## Step 1: Create a machine identity
-
-<MachineIdentitySetup />
-
-## Step 2: Install the SDK
-
-In your application's folder, run:
+The SDK needs Node.js 20 or later. In your application's folder, run:
 
 ```bash
 npm install @infisical/sdk
 ```
 
-## Step 3: Fetch the secret
-
-<Steps>
-  <Step>
-    Save this code as `index.mjs`, and replace `<project-id>` with the project ID:
-
-    ```javascript index.mjs
-    import { InfisicalSDK } from "@infisical/sdk";
-
-    const client = new InfisicalSDK();
-
-    await client.auth().universalAuth.login({
-      clientId: process.env.INFISICAL_UNIVERSAL_AUTH_CLIENT_ID,
-      clientSecret: process.env.INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET,
-    });
-
-    const secret = await client.secrets().getSecret({
-      projectId: "<project-id>",
-      environment: "dev",
-      secretName: "DATABASE_URL",
-    });
-
-    console.log(secret.secretValue);
-    ```
-
-    If you use the EU region of Infisical Cloud or self-host Infisical, also [set the client's site URL](/sdks/languages/node/client#create-a-client).
-  </Step>
-  <Step>
-    Set the machine identity's client ID and client secret as environment variables, so they stay out of your code. Then run the code:
-
-    ```bash
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
-    node index.mjs
-    ```
-
-    The output is the value of `DATABASE_URL`.
-  </Step>
-</Steps>
-
-## Supported versions
-
-| SDK version | Node.js version |
-| --- | --- |
-| 5.x | 20 or later |
-| 4.x | 14 or later |
-
-Versions older than 4.0.0 no longer get updates or fixes.
-
-## Next steps
+## Get started
 
 <CardGroup cols={2}>
   <Card title="Client and authentication" icon="key" href="/sdks/languages/node/client">
     Configure the Node.js SDK client and log in to Infisical.
   </Card>
-  <Card title="Errors and retries" icon="triangle-exclamation" href="/sdks/languages/node/errors-and-retries">
+  <Card title="Errors and retries" icon="triangle-alert" href="/sdks/languages/node/errors-and-retries">
     Handle errors and retries in the Node.js SDK.
-  </Card>
-  <Card title="List secrets" icon="lock" href="/sdks/languages/node/secrets/list-secrets">
-    List the secrets in a folder with the Node.js SDK.
-  </Card>
-  <Card title="Lease credentials" icon="clock" href="/sdks/languages/node/dynamic-secrets/create-lease">
-    Lease credentials from a dynamic secret with the Node.js SDK.
-  </Card>
-  <Card title="Encrypt data" icon="shield" href="/sdks/languages/node/kms/encrypt">
-    Encrypt data with a KMS key from the Node.js SDK.
-  </Card>
-  <Card title="Agent Vault" icon="robot" href="/sdks/languages/node/agent-vault/overview">
-    Manage Agent Vault with the Node.js SDK.
   </Card>
 </CardGroup>

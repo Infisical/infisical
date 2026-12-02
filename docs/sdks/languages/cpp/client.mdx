@@ -23,6 +23,8 @@ Infisical::InfisicalClient client(
 ```
 
 ```cpp EU Cloud
+#include <libinfisical/InfisicalClient.h>
+
 Infisical::InfisicalClient client(
     Infisical::ConfigBuilder()
         .withHostUrl("https://eu.infisical.com")
@@ -34,6 +36,8 @@ Infisical::InfisicalClient client(
 ```
 
 ```cpp Self-hosted
+#include <libinfisical/InfisicalClient.h>
+
 Infisical::InfisicalClient client(
     Infisical::ConfigBuilder()
         .withHostUrl("<your-instance-url>")

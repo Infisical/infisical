@@ -1,28 +1,14 @@
 ---
 title: "Infisical Ruby SDK"
-sidebarTitle: "Overview"
+sidebarTitle: "Quickstart"
 description: "Fetch secrets from Infisical in a Ruby application."
 ---
 
-import MachineIdentitySetup from "/snippets/sdks/MachineIdentitySetup.mdx";
-
 The Infisical Ruby SDK, [`infisical-sdk`](https://rubygems.org/gems/infisical-sdk), lets a Ruby application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and fetch its secrets at runtime. The SDK can also create, update, and delete secrets.
 
-This quickstart fetches one secret from a project and prints its value.
+## Installation
 
-## Prerequisites
-
-- Ruby 3.0 or later
-- A Secrets Management project with a secret named `DATABASE_URL` in the **Development** environment
-- The [Admin role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) on the project, which you need to add a machine identity to it
-
-## Step 1: Create a machine identity
-
-<MachineIdentitySetup />
-
-## Step 2: Install the SDK
-
-Run:
+The SDK needs Ruby 3.0 or later. Run:
 
 ```bash
 gem install infisical-sdk
@@ -30,60 +16,13 @@ gem install infisical-sdk
 
 If your application has a `Gemfile`, run `bundle add infisical-sdk` instead.
 
-## Step 3: Fetch the secret
-
-<Steps>
-  <Step>
-    Save this code as `app.rb`, and replace `<project-id>` with the project ID:
-
-    ```ruby app.rb
-    require "infisical"
-
-    client = Infisical::Client.new
-
-    client.auth.universal_auth_login(
-      client_id: ENV.fetch("INFISICAL_UNIVERSAL_AUTH_CLIENT_ID"),
-      client_secret: ENV.fetch("INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET")
-    )
-
-    secret = client.secrets.get(
-      "DATABASE_URL",
-      project_id: "<project-id>",
-      environment: "dev",
-      secret_path: "/"
-    )
-
-    puts secret.secret_value
-    ```
-
-    If you use the EU region of Infisical Cloud or self-host Infisical, also [set the site URL](/sdks/languages/ruby/client#create-a-client).
-  </Step>
-  <Step>
-    Set the machine identity's client ID and client secret as environment variables, so they stay out of your code. Then run the code:
-
-    ```bash
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
-    ruby app.rb
-    ```
-
-    The output is the value of `DATABASE_URL`.
-  </Step>
-</Steps>
-
-## Next steps
+## Get started
 
 <CardGroup cols={2}>
   <Card title="Client and authentication" icon="key" href="/sdks/languages/ruby/client">
     Configure the Ruby SDK client and log in to Infisical.
   </Card>
-  <Card title="Errors and retries" icon="triangle-exclamation" href="/sdks/languages/ruby/errors-and-retries">
+  <Card title="Errors and retries" icon="triangle-alert" href="/sdks/languages/ruby/errors-and-retries">
     Handle errors and retries in the Ruby SDK.
-  </Card>
-  <Card title="List secrets" icon="lock" href="/sdks/languages/ruby/secrets/list-secrets">
-    List the secrets in a folder with the Ruby SDK.
-  </Card>
-  <Card title="Create a secret" icon="plus" href="/sdks/languages/ruby/secrets/create-secret">
-    Create a secret with the Ruby SDK.
   </Card>
 </CardGroup>

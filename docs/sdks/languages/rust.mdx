@@ -1,98 +1,27 @@
 ---
 title: "Infisical Rust SDK"
-sidebarTitle: "Overview"
+sidebarTitle: "Quickstart"
 description: "Fetch secrets from Infisical in a Rust application."
 ---
 
-import MachineIdentitySetup from "/snippets/sdks/MachineIdentitySetup.mdx";
-
 The Infisical Rust SDK, the [`infisical`](https://crates.io/crates/infisical) crate, lets a Rust application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and fetch its secrets at runtime. The SDK can also manage secrets and use KMS keys.
 
-This quickstart fetches one secret from a project and prints its value.
+## Installation
 
-## Prerequisites
-
-- Rust and Cargo
-- A Secrets Management project with a secret named `DATABASE_URL` in the **Development** environment
-- The [Admin role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) on the project, which you need to add a machine identity to it
-
-## Step 1: Create a machine identity
-
-<MachineIdentitySetup />
-
-## Step 2: Install the SDK
-
-Create a project, and add the SDK and the [`tokio`](https://tokio.rs) async runtime to it:
+The SDK has async methods, so your application also needs an async runtime, such as [`tokio`](https://tokio.rs). In your project's folder, run:
 
 ```bash
-cargo new infisical-quickstart
-cd infisical-quickstart
 cargo add infisical
 cargo add tokio --features full
 ```
 
-## Step 3: Fetch the secret
-
-<Steps>
-  <Step>
-    Replace the contents of `src/main.rs` with this code, and replace `<project-id>` with the project ID:
-
-    ```rust src/main.rs
-    use infisical::secrets::GetSecretRequest;
-    use infisical::{AuthMethod, Client};
-
-    #[tokio::main]
-    async fn main() -> Result<(), Box<dyn std::error::Error>> {
-        let mut client = Client::builder()
-            .base_url("https://app.infisical.com")
-            .build()
-            .await?;
-
-        client
-            .login(AuthMethod::new_universal_auth(
-                std::env::var("INFISICAL_UNIVERSAL_AUTH_CLIENT_ID")?,
-                std::env::var("INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET")?,
-            ))
-            .await?;
-
-        let request = GetSecretRequest::builder("DATABASE_URL", "<project-id>", "dev")
-            .path("/")
-            .build();
-        let secret = client.secrets().get(request).await?;
-
-        println!("{}", secret.secret_value);
-        Ok(())
-    }
-    ```
-
-    If you use the EU region of Infisical Cloud or self-host Infisical, also [change `base_url`](/sdks/languages/rust/client#create-a-client).
-  </Step>
-  <Step>
-    Set the machine identity's client ID and client secret as environment variables, so they stay out of your code. Then run the code:
-
-    ```bash
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
-    cargo run
-    ```
-
-    The output is the value of `DATABASE_URL`.
-  </Step>
-</Steps>
-
-## Next steps
+## Get started
 
 <CardGroup cols={2}>
   <Card title="Client and authentication" icon="key" href="/sdks/languages/rust/client">
     Configure the Rust SDK client and log in to Infisical.
   </Card>
-  <Card title="Errors" icon="triangle-exclamation" href="/sdks/languages/rust/errors">
+  <Card title="Errors" icon="triangle-alert" href="/sdks/languages/rust/errors">
     Handle errors in the Rust SDK.
-  </Card>
-  <Card title="List secrets" icon="lock" href="/sdks/languages/rust/secrets/list-secrets">
-    List the secrets in a folder with the Rust SDK.
-  </Card>
-  <Card title="Encrypt data" icon="shield" href="/sdks/languages/rust/kms/encrypt">
-    Encrypt data with a KMS key from the Rust SDK.
   </Card>
 </CardGroup>

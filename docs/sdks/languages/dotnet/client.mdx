@@ -19,6 +19,9 @@ var client = new InfisicalClient(settings);
 ```
 
 ```csharp EU Cloud
+using Infisical.Sdk;
+using Infisical.Sdk.Model;
+
 var settings = new InfisicalSdkSettingsBuilder()
     .WithHostUri("https://eu.infisical.com")
     .Build();
@@ -26,6 +29,9 @@ var client = new InfisicalClient(settings);
 ```
 
 ```csharp Self-hosted
+using Infisical.Sdk;
+using Infisical.Sdk.Model;
+
 var settings = new InfisicalSdkSettingsBuilder()
     .WithHostUri("<your-instance-url>")
     .Build();
