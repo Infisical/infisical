@@ -182,6 +182,7 @@ For production deployments with many users or secrets, increase these values.
   # Create Cloud SQL instance
   gcloud sql instances create infisical-db \
     --database-version=POSTGRES_16 \
+    --edition=ENTERPRISE \
     --tier=db-n1-standard-2 \
     --region=us-central1 \
     --network=infisical-vpc \
@@ -371,35 +372,32 @@ For production deployments with many users or secrets, increase these values.
       Google starts provisioning the certificate after the load balancer exists and DNS points to it, which can take 15 to 60 minutes.
     </Tab>
 
-    <Tab title="cert-manager with Let's Encrypt">
-      Install [cert-manager](https://cert-manager.io/docs/installation/) and create a `ClusterIssuer` that solves challenges through the GKE ingress:
+    <Tab title="Your own certificate">
+      Store your certificate and private key in a Kubernetes TLS secret, and create a `FrontendConfig` that redirects HTTP to HTTPS:
 
       ```bash
-      kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+      kubectl create secret tls infisical-tls \
+        --namespace infisical \
+        --cert=infisical.crt \
+        --key=infisical.key
       ```
 
-      ```yaml letsencrypt-prod.yaml
-      apiVersion: cert-manager.io/v1
-      kind: ClusterIssuer
+      ```yaml gke-tls.yaml
+      apiVersion: networking.gke.io/v1beta1
+      kind: FrontendConfig
       metadata:
-        name: letsencrypt-prod
+        name: ssl-redirect
+        namespace: infisical
       spec:
-        acme:
-          server: https://acme-v02.api.letsencrypt.org/directory
-          email: admin@example.com
-          privateKeySecretRef:
-            name: letsencrypt-prod
-          solvers:
-            - http01:
-                ingress:
-                  class: gce
+        redirectToHttps:
+          enabled: true
       ```
 
       ```bash
-      kubectl apply -f letsencrypt-prod.yaml
+      kubectl apply -f gke-tls.yaml
       ```
 
-      Use this `ingress` block in your Helm values. cert-manager stores the certificate in the `infisical-tls` secret:
+      Use this `ingress` block in your Helm values:
       ```yaml
       ingress:
         enabled: true
@@ -410,12 +408,14 @@ For production deployments with many users or secrets, increase these values.
         annotations:
           kubernetes.io/ingress.class: "gce"
           kubernetes.io/ingress.global-static-ip-name: "infisical-ip"
-          cert-manager.io/cluster-issuer: "letsencrypt-prod"
+          networking.gke.io/v1beta1.FrontendConfig: "ssl-redirect"
         tls:
           - secretName: infisical-tls
             hosts:
               - infisical.example.com
       ```
+
+      To issue and renew this certificate with [cert-manager](https://cert-manager.io/docs/), create a `Certificate` that writes to the `infisical-tls` secret and uses a [DNS-01 solver](https://cert-manager.io/docs/configuration/acme/dns01/).
     </Tab>
   </Tabs>
 
@@ -636,7 +636,7 @@ Your Infisical instance is now running on GCP. Open `https://infisical.example.c
         - name: OTEL_EXPORT_TYPE
           value: "otlp"
         - name: OTEL_EXPORT_OTLP_ENDPOINT
-          value: "http://otel-collector.monitoring.svc.cluster.local:4318/v1/metrics"
+          value: "http://otel-collector.monitoring.svc.cluster.local:4318"
     ```
 
     For every telemetry option, see [monitoring](/self-hosting/guides/monitoring-telemetry).
@@ -879,6 +879,7 @@ Your Infisical instance is now running on GCP. Open `https://infisical.example.c
       region           = var.region
 
       settings {
+        edition           = "ENTERPRISE"
         tier              = "db-n1-standard-2"
         availability_type = "REGIONAL"
         disk_type         = "PD_SSD"
@@ -999,7 +1000,7 @@ Your Infisical instance is now running on GCP. Open `https://infisical.example.c
 
     # Test from a debug pod
     kubectl run debug --rm -it --image=redis:7 -n infisical -- \
-      redis-cli -h <memorystore-ip> -a <auth-string> ping
+      redis-cli -h <memorystore-ip> --askpass ping
     ```
 
     **Common causes:**
