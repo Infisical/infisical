@@ -228,12 +228,18 @@ export class ProjectManagementService implements TProjectManagementService {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionMemberActions.Create, subject: OrgPermissionSubjects.Member });
     const customRoles = await this.roleService.listProjectRoles(projects.map(({ id }) => id));
+    const rolesByProject = new Map<string, TProjectListingRole[]>();
+    customRoles.forEach((role) => {
+      const record = role.toJSON();
+      if (!record.projectId) return;
+      const listed = rolesByProject.get(record.projectId) ?? [];
+      listed.push({ ...record, projectId: record.projectId });
+      rolesByProject.set(record.projectId, listed);
+    });
     const withRoles = projects.map((project) => ({
       ...project,
       roles: [
-        ...customRoles
-          .filter((role) => role.toJSON().projectId === project.id)
-          .map((role): TProjectListingRole => ({ ...role.toJSON(), projectId: project.id })),
+        ...(rolesByProject.get(project.id) ?? []),
         ...getPredefinedProjectRoles({ projectId: project.id, projectType: project.type as ProjectType })
       ]
     }));

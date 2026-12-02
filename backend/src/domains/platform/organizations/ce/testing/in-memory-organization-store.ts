@@ -206,7 +206,13 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
 
   async insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow> {
     const now = new Date();
-    const row = OrganizationsSchema.parse({ id: randomUUID(), ...subOrg, createdAt: now, updatedAt: now });
+    const row = OrganizationsSchema.parse({
+      id: randomUUID(),
+      orgWideSecretValueTrackingEnabled: true,
+      ...subOrg,
+      createdAt: now,
+      updatedAt: now
+    });
     this.orgs.set(row.id, {
       id: row.id,
       name: row.name,

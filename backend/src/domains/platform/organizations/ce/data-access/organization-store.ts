@@ -337,7 +337,9 @@ export class OrganizationStore implements TOrganizationStore {
     try {
       const [row] = (await this.connection
         .writer()(TableName.Organization)
-        .insert(subOrg)
+        // A new org writes the org-scoped secret value digest from the start, so it needs no backfill; the column
+        // defaults to false only so an org an older replica creates mid-deploy isn't marked complete.
+        .insert({ orgWideSecretValueTrackingEnabled: true, ...subOrg })
         .returning("*")) as TOrganizationRow[];
       return row;
     } catch (error) {
