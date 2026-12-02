@@ -179,6 +179,7 @@ export const main = async ({ db, auditLogDb, smtp, logger, queue, keyStore, redi
       auditLogDb,
       clickhouse,
       keyStore,
+      mailer: smtp,
       queueService: queue,
       cronJob,
       envConfig,

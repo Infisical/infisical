@@ -1,7 +1,7 @@
 import { createMongoAbility, ForbiddenError } from "@casl/ability";
 import { AxiosError } from "axios";
 
-import { StateConflictError } from "@app/domains/lib/errors";
+import { AuthenticationRefusedError, StateConflictError } from "@app/domains/lib/errors";
 import { toHttpError } from "@app/server/lib/domain-errors";
 
 import { classifyError } from "./classify";
@@ -30,6 +30,11 @@ describe("classifyError", () => {
 
   test("maps a state conflict to validation after the HTTP boundary turned it into a ConflictError", () => {
     expect(classifyError(toHttpError(new StateConflictError({ message: "x" })))).toBe("validation");
+  });
+
+  test("maps a domain authentication refusal to auth, before and after the HTTP boundary", () => {
+    expect(classifyError(new AuthenticationRefusedError({ message: "x" }))).toBe("auth");
+    expect(classifyError(toHttpError(new AuthenticationRefusedError({ message: "x" })))).toBe("auth");
   });
 
   test("maps CASL ForbiddenError (thrown by permission checks) to permission, not unknown", () => {

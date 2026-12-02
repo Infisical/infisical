@@ -1,4 +1,5 @@
 import {
+  AuthenticationRefusedError,
   EntityNotFoundError,
   ExternalSystemError,
   PERMISSION_BOUNDARY_ERROR_NAME,
@@ -12,7 +13,8 @@ import {
   ForbiddenRequestError,
   InternalServerError,
   NotFoundError,
-  PermissionBoundaryError
+  PermissionBoundaryError,
+  UnauthorizedError
 } from "@app/lib/errors";
 
 import { toHttpError } from "./domain-errors";
@@ -95,6 +97,18 @@ describe("toHttpError", () => {
     // Assert
     expect(result).toBeInstanceOf(ConflictError);
     expect(result).toMatchObject({ name: "Conflict", message: "The staged encryption key is 'a', not 'b'." });
+  });
+
+  test("should turn a refused authentication into an unauthorized error that keeps its name and message", () => {
+    // Setup
+    const error = new AuthenticationRefusedError({ name: "InvalidToken", message: "Session has expired" });
+
+    // Action
+    const result = toHttpError(error);
+
+    // Assert
+    expect(result).toBeInstanceOf(UnauthorizedError);
+    expect(result).toMatchObject({ name: "InvalidToken", message: "Session has expired" });
   });
 
   test("should return an error that is not a domain error unchanged", () => {

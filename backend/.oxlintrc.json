@@ -600,6 +600,18 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -670,6 +682,18 @@
                   "@app/domains/platform/project-management/**"
                 ],
                 "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
               },
               {
                 "group": [
@@ -767,6 +791,18 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -856,6 +892,18 @@
                   "@app/domains/platform/project-management/**"
                 ],
                 "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
               },
               {
                 "group": [
@@ -952,6 +1000,18 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1036,6 +1096,18 @@
                   "@app/domains/platform/project-management/**"
                 ],
                 "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
               },
               {
                 "group": [
@@ -1126,6 +1198,18 @@
                   "@app/domains/platform/project-management/**"
                 ],
                 "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
               },
               {
                 "group": [
@@ -1254,6 +1338,18 @@
                   "@app/domains/platform/project-management/**"
                 ],
                 "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
               },
               {
                 "group": [
@@ -1429,6 +1525,18 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1528,6 +1636,18 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1622,6 +1742,18 @@
                   "@app/domains/platform/project-management/**"
                 ],
                 "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
               },
               {
                 "group": [
@@ -1723,6 +1855,18 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1793,6 +1937,18 @@
                   "@app/domains/platform/project-management/**"
                 ],
                 "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/oauth-server/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: Accounts reads SSO config through the TSsoDirectory it is registered with, and OAuth Server verifies subject tokens through TSubjectTokenVerifier. Only domains.ts and code outside src/domains reach it. See src/domains/platform/user-federation/AGENTS.md."
               },
               {
                 "group": [

@@ -45,10 +45,11 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 
 | Folder | Exports | Test doubles |
 | --- | --- | --- |
-| `lib/errors/` | `RuleViolationError`, `EntityNotFoundError`, `StateConflictError`, `PermissionDeniedError`, `ExternalSystemError` | |
+| `lib/errors/` | `RuleViolationError`, `EntityNotFoundError`, `StateConflictError`, `PermissionDeniedError`, `ExternalSystemError`, `AuthenticationRefusedError` | |
 | `lib/transactions/` | `TransactionRunner`, `TTransaction`, `TTransactionRunner`, `TStoreLocks`, `sealKnexTransaction`, `unsealTransaction` | `InMemoryTransactionRunner` |
 | `lib/key-store/` | `TDomainKeyStore` | `InMemoryKeyStore` |
 | `lib/jobs/` | `TDomainQueue`, `TDomainCron` | `FakeQueue` |
+| `lib/mail/` | `TDomainMailer`, `SmtpTemplates` | `FakeMailer` |
 | `lib/actor-context/` | `TActorContext`, `ActorContextMemo`, and `Actor<K>` (the one reference to whoever holds access in memberships, grants and privileges; see "Actors" below), `TActorKind`, the capability kinds `TPrincipalActorKind`, `TPrivilegeHolderKind`, `TGroupMemberKind`, and `TPrincipalActor` | |
 | `lib/data-access/` | `ReadFrom`, `TReadOptions`, `TStoreConnection`, `poolStoreConnection`, `singleStoreConnection`, `findOnReplicaThenPrimary`, `toCount` and other row helpers every store needs | |
 | `lib/testing/integration/` | The integration harness: Postgres (`setupIntegration`) and Redis (`setupRedis`, a fresh logical database per test) | |
@@ -370,6 +371,7 @@ maps them at the HTTP boundary.
 | `StateConflictError` | The request is valid, but the current state prevents it: the name is taken, it is in use, or it changed since it was read | 409 |
 | `PermissionDeniedError` | The actor may not do this: a refused permission check (`permission.assert`, carrying a `denial` the 403 body and the permission-denied audit log report), a refused privilege change (`permission.assertBounds`, named `PermissionBoundaryError` and answered as that HTTP class), or a refusal with no check behind it (not a member, another org's project), which carries only its message | 403 |
 | `ExternalSystemError` | Something the domain depends on failed (the License Server, a cloud API); nothing the caller sent is wrong | 500 |
+| `AuthenticationRefusedError` | The caller's credentials were refused: a missing, expired or revoked token, a locked account, an unknown OAuth client. Not for a known caller who lacks a permission (that is `PermissionDeniedError`) | 401 |
 
 Who throws:
 
@@ -421,10 +423,16 @@ in-memory stores and lets EE plug in without `ce/` importing it.
 - A use case no product calls (an admin route, a worker) that needs products goes in a domain built after them rather
   than through a register call: Project Management (`platform/project-management`) is that layer for projects. No
   domain imports it, and lint enforces that.
+- User Federation (`platform/user-federation`) and OAuth Server (`platform/oauth-server`) sit above User Accounts the
+  same way, and lint bans importing them from any domain. Accounts reads what it needs from Federation through a type
+  it declares and a register call (`TSsoDirectory`); OAuth Server takes Federation's subject-token check as a type
+  (`TSubjectTokenVerifier`) that `domains.ts` passes in.
 - `ce/module.ts` and what it imports touch `@app/queue`, `@app/keystore/keystore` and `@app/lib/cron/*` only with
   `import type`; `domains.ts` passes the runtime pieces in. Those three are in an import cycle with
   `@app/lib/crypto` and break any test that loads them first. Take them as `TDomainQueue`, `TDomainCron` and
   `TDomainKeyStore` from `lib/`, never a fresh `Pick<>` of the legacy factory.
+- Mail goes through `TDomainMailer` (`lib/mail/`), with `SmtpTemplates` from the same folder. The SMTP service renders
+  React templates, so a domain never imports `@app/services/smtp/smtp-service` at runtime.
 - No HTTP error classes from `@app/lib/errors` in a domain; see Errors.
 - A domain never takes a legacy service or DAL (`src/services/**`, `src/ee/services/**`), and legacy code never
   feeds one in. If a module needs one, migrate that dependency first. That includes authorization: a module checks permissions through

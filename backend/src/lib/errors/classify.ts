@@ -2,6 +2,7 @@ import { ForbiddenError } from "@casl/ability";
 import jwt from "jsonwebtoken";
 
 import {
+  AuthenticationRefusedError,
   EntityNotFoundError,
   ExternalSystemError,
   PermissionDeniedError,
@@ -73,7 +74,7 @@ const getErrorCode = (err: unknown): string | undefined =>
  */
 export const classifyError = (err: unknown): ErrorType => {
   if (err instanceof jwt.JsonWebTokenError) return "auth";
-  if (err instanceof UnauthorizedError) return "auth";
+  if (err instanceof UnauthorizedError || err instanceof AuthenticationRefusedError) return "auth";
   if (
     err instanceof ForbiddenError ||
     err instanceof PermissionDeniedError ||

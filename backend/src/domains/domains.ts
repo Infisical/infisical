@@ -12,6 +12,7 @@ import { CodeSigningModule } from "./certificates/code-signing/ce/module";
 import { KmsModule, kmsProjectRoles } from "./kms/kms/ce/module";
 import { TDomainCron, TDomainQueue } from "./lib/jobs";
 import { TDomainKeyStore } from "./lib/key-store";
+import { TDomainMailer } from "./lib/mail";
 import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
 import { AccessControlModule } from "./platform/access-control/ce/module";
 import { AccessControlEeModule } from "./platform/access-control/ee/module";
@@ -52,6 +53,7 @@ export type TDomainDeps = {
   auditLogDb?: TDbClient;
   clickhouse: ClickHouseClient | null;
   keyStore: TDomainKeyStore;
+  mailer: TDomainMailer;
   queueService: TDomainQueue;
   cronJob: TDomainCron;
   envConfig: Pick<

@@ -34,6 +34,10 @@ export class StateConflictError extends DomainError {}
 // Something we depend on failed. Nothing the caller sent is wrong.
 export class ExternalSystemError extends DomainError {}
 
+// The caller's credentials were refused: a missing, expired or revoked token, a locked account, an unknown OAuth
+// client. Not a permission refusal: the caller isn't who it claims, or can't prove it.
+export class AuthenticationRefusedError extends DomainError {}
+
 // A CASL rule that matched a refused check, listed in the 403 response.
 export type TPermissionDeniedRule = {
   action: unknown;
