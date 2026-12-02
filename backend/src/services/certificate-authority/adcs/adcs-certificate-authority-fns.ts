@@ -47,6 +47,12 @@ import {
 
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
+import {
+  caAppConnectionNotFoundError,
+  caNotFoundError,
+  duplicateCaNameError,
+  externalCaNotSavedError
+} from "../certificate-authority-errors";
 import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
@@ -123,6 +129,7 @@ export const castDbEntryToADCSCertificateAuthority = (
     id: ca.id,
     type: CaType.ADCS,
     enableDirectIssuance: ca.enableDirectIssuance,
+    hasDeleteProtection: ca.hasDeleteProtection,
     name: ca.name,
     projectId: ca.projectId,
     credentials: ca.externalCa.credentials,
@@ -174,8 +181,10 @@ export const ADCSCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
-    status
+    status,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     status: CaStatus;
     name: string;
     projectId: string;
@@ -186,7 +195,7 @@ export const ADCSCertificateAuthorityFns = ({
     const appConnection = await appConnectionDAL.findById(appConnectionId);
 
     if (!appConnection) {
-      throw new NotFoundError({ message: `App connection with ID '${appConnectionId}' not found` });
+      throw caAppConnectionNotFoundError(appConnectionId, AppConnection.ADCS);
     }
 
     if (appConnection.app !== AppConnection.ADCS) {
@@ -216,6 +225,7 @@ export const ADCSCertificateAuthorityFns = ({
           {
             projectId,
             enableDirectIssuance: false,
+            hasDeleteProtection,
             name,
             status
           },
@@ -237,16 +247,14 @@ export const ADCSCertificateAuthorityFns = ({
         // 23505 = unique constraint violation
         // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-explicit-any
         if ((error as any)?.error?.code === "23505") {
-          throw new BadRequestError({
-            message: "Certificate authority with the same name already exists in your project"
-          });
+          throw duplicateCaNameError(name);
         }
         throw error;
       }
     });
 
     if (!caEntity.externalCa?.id) {
-      throw new BadRequestError({ message: "Failed to create ADCS certificate authority" });
+      throw externalCaNotSavedError(name);
     }
 
     return castDbEntryToADCSCertificateAuthority(caEntity);
@@ -257,8 +265,10 @@ export const ADCSCertificateAuthorityFns = ({
     status,
     configuration,
     actor,
-    name
+    name,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     id: string;
     status?: CaStatus;
     configuration?: TUpdateADCSCertificateAuthorityDTO["configuration"];
@@ -267,7 +277,7 @@ export const ADCSCertificateAuthorityFns = ({
   }) => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(id);
     if (!ca || !ca.externalCa) {
-      throw new NotFoundError({ message: `Certificate authority with ID '${id}' not found` });
+      throw caNotFoundError(id);
     }
 
     if (configuration) {
@@ -275,7 +285,7 @@ export const ADCSCertificateAuthorityFns = ({
       const appConnection = await appConnectionDAL.findById(appConnectionId);
 
       if (!appConnection) {
-        throw new NotFoundError({ message: `App connection with ID '${appConnectionId}' not found` });
+        throw caAppConnectionNotFoundError(appConnectionId, AppConnection.ADCS);
       }
 
       if (appConnection.app !== AppConnection.ADCS) {
@@ -325,12 +335,13 @@ export const ADCSCertificateAuthorityFns = ({
         );
       }
 
-      if (name || status) {
+      if (name || status || hasDeleteProtection !== undefined) {
         await certificateAuthorityDAL.updateById(
           id,
           {
             name,
-            status
+            status,
+            hasDeleteProtection
           },
           tx
         );

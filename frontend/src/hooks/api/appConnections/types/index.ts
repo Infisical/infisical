@@ -53,6 +53,7 @@ import { TKeeperConnection } from "./keeper-connection";
 import { TKempLoadMasterConnection } from "./kemp-loadmaster-connection";
 import { TLaravelForgeConnection } from "./laravel-forge-connection";
 import { TLdapConnection } from "./ldap-connection";
+import { TLinearConnection } from "./linear-connection";
 import { TLiteLLMConnection } from "./litellm-connection";
 import { TMicrosoftIntuneConnection } from "./microsoft-intune-connection";
 import { TMongoDBConnection } from "./mongodb-connection";
@@ -111,6 +112,7 @@ export * from "./azure-client-secrets-connection";
 export * from "./azure-devops-connection";
 export * from "./azure-dns-connection";
 export * from "./azure-entra-id-connection";
+export * from "./azure-federated-credential";
 export * from "./azure-key-vault-connection";
 export * from "./bitbucket-connection";
 export * from "./camunda-connection";
@@ -144,6 +146,7 @@ export * from "./hpe-ilo-connection";
 export * from "./humanitec-connection";
 export * from "./imperva-connection";
 export * from "./incident-io-connection";
+export * from "./linear-connection";
 export * from "./jenkins-connection";
 export * from "./coolify-connection";
 export * from "./jira-connection";
@@ -297,6 +300,7 @@ export type TAppConnection =
   | TJiraConnection
   | TClickHouseConnection
   | TIncidentIoConnection
+  | TLinearConnection
   | TJenkinsConnection
   | TCoolifyConnection
   | TRfc2136Connection;

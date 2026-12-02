@@ -8,6 +8,7 @@ import {
   PamResourcePermissionSub,
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
@@ -54,7 +55,6 @@ import {
 } from "@app/services/approval-policy/pam-access/pam-access-policy-types";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";

@@ -47,6 +47,7 @@ import {
   TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM,
   validateAppConnectionCredentials
 } from "@app/services/app-connection/app-connection-fns";
+import { TExternalCertificateAuthorityDALFactory } from "@app/services/certificate-authority/external-certificate-authority-dal";
 import { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 import { TIdentityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
@@ -162,6 +163,7 @@ import { ValidateLaravelForgeConnectionCredentialsSchema } from "./laravel-forge
 import { laravelForgeConnectionService } from "./laravel-forge/laravel-forge-connection-service";
 import { ValidateLdapConnectionCredentialsSchema } from "./ldap";
 import { ldapConnectionService } from "./ldap/ldap-connection-service";
+import { ValidateLinearConnectionCredentialsSchema } from "./linear";
 import { ValidateLiteLLMConnectionCredentialsSchema } from "./litellm";
 import { liteLLMConnectionService } from "./litellm/litellm-connection-service";
 import { ValidateMicrosoftIntuneConnectionCredentialsSchema } from "./microsoft-intune";
@@ -258,6 +260,10 @@ export type TAppConnectionServiceFactoryDep = {
   appConnectionCredentialRotationService: TAppConnectionCredentialRotationServiceFactory;
   identityUaDAL: Pick<TIdentityUaDALFactory, "findOne">;
   gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne" | "upsertConnectionLink">;
+  externalCertificateAuthorityDAL: Pick<
+    TExternalCertificateAuthorityDALFactory,
+    "hasDigiCertCaLinkingDnsZoneConnection"
+  >;
   keyStore: Pick<
     TKeyStoreFactory,
     "setItemWithExpiryNX" | "deleteItem" | "getItem" | "setItemWithExpiry" | "acquireLock"
@@ -367,6 +373,7 @@ const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnection, TValidateAp
   [AppConnection.Jira]: ValidateJiraConnectionCredentialsSchema,
   [AppConnection.ClickHouse]: ValidateClickHouseConnectionCredentialsSchema,
   [AppConnection.IncidentIo]: ValidateIncidentIoConnectionCredentialsSchema,
+  [AppConnection.Linear]: ValidateLinearConnectionCredentialsSchema,
   [AppConnection.Rfc2136]: ValidateRfc2136ConnectionCredentialsSchema
 };
 
@@ -385,6 +392,7 @@ export const appConnectionServiceFactory = ({
   appConnectionCredentialRotationService,
   identityUaDAL,
   gitHubAppDAL,
+  externalCertificateAuthorityDAL,
   keyStore,
   oidcIssuerService
 }: TAppConnectionServiceFactoryDep) => {
@@ -1019,6 +1027,25 @@ export const appConnectionServiceFactory = ({
           });
         }
       }
+
+      // Rules store this workspace's team keys and statuses, so a key from another workspace would quietly stop matching
+      if (app === AppConnection.Linear) {
+        const existingCredentials = await decryptAppConnectionCredentials({
+          orgId: appConnection.orgId,
+          projectId: appConnection.projectId,
+          encryptedCredentials: appConnection.encryptedCredentials,
+          kmsDataKeyService
+        });
+
+        const existing = existingCredentials as { workspaceId?: string; workspaceUrlKey?: string };
+        const updated = updatedCredentials as { workspaceId?: string; workspaceUrlKey?: string };
+
+        if (existing.workspaceId && updated.workspaceId !== existing.workspaceId) {
+          throw new BadRequestError({
+            message: `This connection is for the Linear workspace ${existing.workspaceUrlKey ?? existing.workspaceId}, but the new API key belongs to ${updated.workspaceUrlKey ?? "another workspace"}. Use a key from the same workspace, or create a new connection for the other one.`
+          });
+        }
+      }
     }
 
     try {
@@ -1235,7 +1262,19 @@ export const appConnectionServiceFactory = ({
     // managed separately (the app via the GitHub Apps settings page, the installation on GitHub).
 
     try {
-      const deletedAppConnection = await appConnectionDAL.deleteById(connectionId);
+      const deletedAppConnection = await appConnectionDAL.transaction(async (tx) => {
+        await appConnectionDAL.lockByIdForUpdate(connectionId, tx);
+
+        if (await externalCertificateAuthorityDAL.hasDigiCertCaLinkingDnsZoneConnection(appConnection.id, tx)) {
+          throw new BadRequestError({
+            message:
+              "Cannot delete this App Connection because one or more DigiCert certificate authorities validate domains in DNS zones linked through it. Remove those DNS zones from the certificate authorities first."
+          });
+        }
+
+        await tx.raw("SET CONSTRAINTS ALL IMMEDIATE");
+        return appConnectionDAL.deleteById(connectionId, tx);
+      });
 
       return addAppConnectionFederatedCredential(await decryptAppConnection(deletedAppConnection, kmsDataKeyService));
     } catch (err) {
@@ -1508,13 +1547,15 @@ export const appConnectionServiceFactory = ({
       connectAppConnectionById,
       appConnectionDAL,
       kmsDataKeyService,
-      instanceConfigService
+      instanceConfigService,
+      oidcIssuerService
     ),
     azureDevOps: azureDevOpsConnectionService(
       connectAppConnectionById,
       appConnectionDAL,
       kmsDataKeyService,
-      instanceConfigService
+      instanceConfigService,
+      oidcIssuerService
     ),
     auth0: auth0ConnectionService(connectAppConnectionById, appConnectionDAL, kmsDataKeyService),
     salesforce: salesforceConnectionService(connectAppConnectionById),
@@ -1548,7 +1589,7 @@ export const appConnectionServiceFactory = ({
     ldap: ldapConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService, keyStore),
     dnsMadeEasy: dnsMadeEasyConnectionService(connectAppConnectionById),
     ultraDNS: ultraDNSConnectionService(connectAppConnectionById),
-    azureDns: azureDnsConnectionService(connectAppConnectionById),
+    azureDns: azureDnsConnectionService(connectAppConnectionById, oidcIssuerService),
     zabbix: zabbixConnectionService(connectAppConnectionById),
     railway: railwayConnectionService(connectAppConnectionById),
     hasuraCloud: hasuraCloudConnectionService(connectAppConnectionById),
@@ -1573,7 +1614,12 @@ export const appConnectionServiceFactory = ({
     octopusDeploy: octopusDeployConnectionService(connectAppConnectionById),
     dbt: dbtConnectionService(connectAppConnectionById),
     circleci: circleciConnectionService(connectAppConnectionById),
-    azureEntraId: azureEntraIdConnectionService(connectAppConnectionById, appConnectionDAL, kmsDataKeyService),
+    azureEntraId: azureEntraIdConnectionService(
+      connectAppConnectionById,
+      appConnectionDAL,
+      kmsDataKeyService,
+      oidcIssuerService
+    ),
     doppler: dopplerConnectionService(connectAppConnectionById),
     digicert: digicertConnectionService(connectAppConnectionById),
     travisCI: travisCIConnectionService(connectAppConnectionById),

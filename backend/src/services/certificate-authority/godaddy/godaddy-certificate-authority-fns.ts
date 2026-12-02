@@ -31,6 +31,7 @@ import { CertKeyAlgorithm, CertStatus, CrlReason } from "@app/services/certifica
 
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
+import { caNotFoundError, duplicateCaNameError, externalCaNotSavedError } from "../certificate-authority-errors";
 import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import { createGoDaddyApiClient } from "./godaddy-api-client";
@@ -150,6 +151,7 @@ export const castDbEntryToGoDaddyCertificateAuthority = (
     id: ca.id,
     type: CaType.GODADDY,
     enableDirectIssuance: ca.enableDirectIssuance,
+    hasDeleteProtection: ca.hasDeleteProtection,
     name: ca.name,
     projectId: ca.projectId,
     credentials: ca.externalCa.credentials,
@@ -203,8 +205,10 @@ export const GoDaddyCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
-    status
+    status,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     status: CaStatus;
     name: string;
     projectId: string;
@@ -235,6 +239,7 @@ export const GoDaddyCertificateAuthorityFns = ({
           {
             projectId,
             enableDirectIssuance: false,
+            hasDeleteProtection,
             name,
             status
           },
@@ -258,16 +263,14 @@ export const GoDaddyCertificateAuthorityFns = ({
         // 23505 = unique_violation — same CA name in the same project
         // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-explicit-any
         if ((error as any)?.error?.code === "23505") {
-          throw new BadRequestError({
-            message: "Certificate authority with the same name already exists in your project"
-          });
+          throw duplicateCaNameError(name);
         }
         throw error;
       }
     });
 
     if (!caEntity.externalCa?.id) {
-      throw new BadRequestError({ message: "Failed to create external certificate authority" });
+      throw externalCaNotSavedError(name);
     }
 
     return castDbEntryToGoDaddyCertificateAuthority(caEntity);
@@ -278,8 +281,10 @@ export const GoDaddyCertificateAuthorityFns = ({
     status,
     configuration,
     actor,
-    name
+    name,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     id: string;
     status?: CaStatus;
     configuration?: TUpdateGoDaddyCertificateAuthorityDTO["configuration"];
@@ -301,7 +306,7 @@ export const GoDaddyCertificateAuthorityFns = ({
 
       const ca = await certificateAuthorityDAL.findById(id);
       if (!ca) {
-        throw new NotFoundError({ message: `Could not find Certificate Authority with ID "${id}"` });
+        throw caNotFoundError(id);
       }
 
       await appConnectionService.validateAppConnectionUsageById(
@@ -329,8 +334,8 @@ export const GoDaddyCertificateAuthorityFns = ({
         );
       }
 
-      if (name || status) {
-        await certificateAuthorityDAL.updateById(id, { name, status }, tx);
+      if (name || status || hasDeleteProtection !== undefined) {
+        await certificateAuthorityDAL.updateById(id, { name, status, hasDeleteProtection }, tx);
       }
 
       return certificateAuthorityDAL.findByIdWithAssociatedCa(id, tx);

@@ -524,6 +524,7 @@ export const identityCredentialAlertProviderFactory = ({
     },
     assertPermission,
     assertResourceInScope,
+    recipientPolicy: { allowProjectAdmins: true },
     getResourceNames: async ({ orgId, resourceIds }) =>
       new Map(
         (await identityCredentialAlertDAL.findIdentitiesByIds(resourceIds, orgId)).map((identity) => [

@@ -228,6 +228,50 @@ const secretManagerMappings: TFeatureMapping[] = [
   {
     v2Key: "secrets_folder_rbac",
     v1Field: "secretsFolderRbac"
+  },
+  {
+    v2Key: "secrets_projects_per_org_limit",
+    v1Field: "secretsProjectsPerOrgLimit"
+  },
+  {
+    v2Key: "secrets_tags_per_project_limit",
+    v1Field: "secretsTagsPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_imports_per_folder_limit",
+    v1Field: "secretsImportsPerFolderLimit"
+  },
+  {
+    v2Key: "secrets_syncs_per_project_limit",
+    v1Field: "secretsSyncsPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_rotations_per_project_limit",
+    v1Field: "secretsRotationsPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_webhooks_per_project_limit",
+    v1Field: "secretsWebhooksPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_service_tokens_per_project_limit",
+    v1Field: "secretsServiceTokensPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_integration_auths_per_project_limit",
+    v1Field: "secretsIntegrationAuthsPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_approval_policies_per_environment_limit",
+    v1Field: "secretsApprovalPoliciesPerEnvironmentLimit"
+  },
+  {
+    v2Key: "secrets_project_templates_per_org_limit",
+    v1Field: "secretsProjectTemplatesPerOrgLimit"
+  },
+  {
+    v2Key: "secrets_validation_rules_per_environment_limit",
+    v1Field: "secretsValidationRulesPerEnvironmentLimit"
   }
 ];
 

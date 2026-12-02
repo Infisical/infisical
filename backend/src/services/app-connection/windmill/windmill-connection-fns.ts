@@ -1,9 +1,8 @@
 import { AxiosError } from "axios";
 
-import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { WindmillConnectionMethod } from "./windmill-connection-enums";
@@ -32,7 +31,7 @@ export const validateWindmillConnectionCredentials = async (config: TWindmillCon
   const { accessToken } = config.credentials;
 
   try {
-    await request.get(`${instanceUrl}/api/workspaces/list`, {
+    await safeRequest.get(`${instanceUrl}/api/workspaces/list`, {
       headers: {
         Authorization: `Bearer ${accessToken}`
       }
@@ -55,7 +54,7 @@ export const listWindmillWorkspaces = async (appConnection: TWindmillConnection)
   const instanceUrl = await getWindmillInstanceUrl(appConnection);
   const { accessToken } = appConnection.credentials;
 
-  const resp = await request.get<TWindmillWorkspace[]>(`${instanceUrl}/api/workspaces/list`, {
+  const resp = await safeRequest.get<TWindmillWorkspace[]>(`${instanceUrl}/api/workspaces/list`, {
     headers: {
       Authorization: `Bearer ${accessToken}`
     }

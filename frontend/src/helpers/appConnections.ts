@@ -83,6 +83,7 @@ import { JiraConnectionMethod } from "@app/hooks/api/appConnections/types/jira-c
 import { KeeperConnectionMethod } from "@app/hooks/api/appConnections/types/keeper-connection";
 import { KempLoadMasterConnectionMethod } from "@app/hooks/api/appConnections/types/kemp-loadmaster-connection";
 import { LaravelForgeConnectionMethod } from "@app/hooks/api/appConnections/types/laravel-forge-connection";
+import { LinearConnectionMethod } from "@app/hooks/api/appConnections/types/linear-connection";
 import { LiteLLMConnectionMethod } from "@app/hooks/api/appConnections/types/litellm-connection";
 import { MicrosoftIntuneConnectionMethod } from "@app/hooks/api/appConnections/types/microsoft-intune-connection";
 import { NetlifyConnectionMethod } from "@app/hooks/api/appConnections/types/netlify-connection";
@@ -735,6 +736,12 @@ export const APP_CONNECTION_MAP: Record<
     category: "MONITORING",
     description: "On-call schedules for PAM auto-approval."
   },
+  [AppConnection.Linear]: {
+    name: "Linear",
+    image: "Linear.svg",
+    category: "PRODUCTIVITY",
+    description: "Linear issues for PAM auto-approval."
+  },
   [AppConnection.Jenkins]: {
     name: "Jenkins",
     image: "Jenkins.png",
@@ -810,10 +817,23 @@ export const POPULAR_APP_CONNECTIONS: AppConnection[] = [
   AppConnection.Vercel
 ];
 
-export const isFederatedAppConnection = ({ app, method }: Pick<TAppConnection, "app" | "method">) =>
-  (app === AppConnection.AzureKeyVault &&
-    method === AzureKeyVaultConnectionMethod.ManagedIdentity) ||
-  (app === AppConnection.GCP && method === GcpConnectionMethod.WorkloadIdentityFederation);
+// Created before it can be verified, so creating it is a step of the form rather than the end of it
+export const isFederatedAppConnection = ({
+  app,
+  method
+}: Pick<TAppConnection, "app" | "method">) => {
+  switch (method) {
+    case AzureKeyVaultConnectionMethod.ManagedIdentity:
+    case AzureAppConfigurationConnectionMethod.ManagedIdentity:
+    case AzureClientSecretsConnectionMethod.ManagedIdentity:
+    case AzureDevOpsConnectionMethod.ManagedIdentity:
+    case AzureDNSConnectionMethod.ManagedIdentity:
+    case AzureEntraIdConnectionMethod.ManagedIdentity:
+      return true;
+    default:
+      return app === AppConnection.GCP && method === GcpConnectionMethod.WorkloadIdentityFederation;
+  }
+};
 
 export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) => {
   switch (method) {
@@ -927,6 +947,7 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case PowerDnsConnectionMethod.ApiKey:
     case KeeperConnectionMethod.ApiKey:
     case IncidentIoConnectionMethod.ApiKey:
+    case LinearConnectionMethod.ApiKey:
       return { name: "API Key", icon: KeyRoundIcon };
     case ChefConnectionMethod.UserKey:
       return { name: "User Key", icon: KeyRoundIcon };
@@ -941,6 +962,11 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case AzureKeyVaultConnectionMethod.Certificate:
       return { name: "Certificate", icon: FileBadgeIcon };
     case AzureKeyVaultConnectionMethod.ManagedIdentity:
+    case AzureAppConfigurationConnectionMethod.ManagedIdentity:
+    case AzureClientSecretsConnectionMethod.ManagedIdentity:
+    case AzureDevOpsConnectionMethod.ManagedIdentity:
+    case AzureDNSConnectionMethod.ManagedIdentity:
+    case AzureEntraIdConnectionMethod.ManagedIdentity:
       return { name: "Managed Identity", icon: IdCardIcon };
     case DNSMadeEasyConnectionMethod.APIKeySecret:
     case SpaceliftConnectionMethod.ApiKeySecret:

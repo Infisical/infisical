@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
+import { OrgPermissionCan } from "@app/components/permissions";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,9 +43,14 @@ import {
   TagsInput,
   TextArea
 } from "@app/components/v3";
-import { useOrganization } from "@app/context";
+import { OrgPermissionSsoActions, OrgPermissionSubjects, useOrganization } from "@app/context";
 import { useToggle } from "@app/hooks";
-import { useCreateSSOConfig, useGetSSOConfig, useUpdateSSOConfig } from "@app/hooks/api";
+import {
+  useCreateSSOConfig,
+  useDeleteSSOConfig,
+  useGetSSOConfig,
+  useUpdateSSOConfig
+} from "@app/hooks/api";
 import { SsoMfaTrust } from "@app/hooks/api/organization/types";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
@@ -174,7 +180,7 @@ const schema = z
     authProvider: z.string().min(1, "SSO Type is required"),
     entryPoint: z.string().trim().min(1, "URL required"),
     issuer: z.string().trim().min(1, "Issuer required"),
-    cert: z.string().default(""),
+    cert: z.string().trim().min(1, "Certificate required"),
     mfaSignalAttribute: z.string().trim().max(512, "Attribute name is too long").default(""),
     mfaAuthnContexts: z
       .array(z.string().trim().min(1).max(512, "Context value is too long"))
@@ -203,6 +209,7 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
 
   const { mutateAsync: createMutateAsync, isPending: createIsLoading } = useCreateSSOConfig();
   const { mutateAsync: updateMutateAsync, isPending: updateIsLoading } = useUpdateSSOConfig();
+  const { mutateAsync: deleteMutateAsync, isPending: deleteIsLoading } = useDeleteSSOConfig();
   const [isDeletePopupOpen, setIsDeletePopupOpen] = useToggle();
   const [authnContextTagError, setAuthnContextTagError] = useState<string | null>(null);
   const [attributeValueTagError, setAttributeValueTagError] = useState<string | null>(null);
@@ -211,6 +218,7 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
   const { control, handleSubmit, reset, watch, setValue, getValues } = useForm<AddSSOFormData>({
     defaultValues: {
       authProvider: AuthProvider.OKTA_SAML,
+      cert: "",
       mfaSignalAttribute: "",
       mfaAuthnContexts: [],
       mfaAttributeValues: []
@@ -232,20 +240,14 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
     }
   }, [data]);
 
-  const handleSamlSoftDelete = async () => {
+  const handleSamlDelete = async () => {
     if (!currentOrg) {
       return;
     }
-    await updateMutateAsync({
-      organizationId: currentOrg.id,
-      isActive: false,
-      entryPoint: "",
-      issuer: "",
-      cert: "",
-      mfaSignalAttribute: null,
-      mfaAuthnContexts: null,
-      mfaAttributeValues: null
-    });
+    await deleteMutateAsync({ organizationId: currentOrg.id });
+    setIsDeletePopupOpen.off();
+    reset();
+    handlePopUpClose("addSSO");
 
     createNotification({
       text: "Successfully deleted SAML SSO configuration.",
@@ -320,7 +322,7 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
     }
   }, [authProvider]);
 
-  const isPending = createIsLoading || updateIsLoading;
+  const isPending = createIsLoading || updateIsLoading || deleteIsLoading;
   const labels = providerLabels(authProvider);
   const provider = ssoAuthProviders.find((item) => item.value === authProvider);
   const providerName = provider?.name ?? "your IdP";
@@ -338,7 +340,7 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
           discardEdits();
         }}
       >
-        <SheetContent className="sm:max-w-2xl">
+        <SheetContent className="sm:max-w-2xl" isPending={isPending}>
           <form onSubmit={handleSubmit(onSSOModalSubmit)} className="flex h-full min-h-0 flex-col">
             <SheetHeader>
               <SheetTitle className="flex items-center gap-x-2">
@@ -385,13 +387,10 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
                   title={`Add Infisical to ${providerName}`}
                   description={`Copy these values into the SAML app you create in ${providerName}.`}
                 >
-                  <CodeBlock
-                    label={withHint(labels.acsUrl, labels.acsHint)}
-                    value={`${window.origin}/api/v1/sso/saml2/${data.id}`}
-                  />
+                  <CodeBlock label={withHint(labels.acsUrl, labels.acsHint)} value={data.acsUrl} />
                   <CodeBlock
                     label={withHint(labels.entityId, labels.entityHint)}
-                    value={window.origin}
+                    value={data.spEntityId}
                   />
                 </FormSection>
               )}
@@ -443,7 +442,7 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
                   name="cert"
                   render={({ field, fieldState: { error } }) => (
                     <Field>
-                      <FieldLabel htmlFor="sso-cert">X.509 Certificate (Optional)</FieldLabel>
+                      <FieldLabel htmlFor="sso-cert">X.509 Certificate</FieldLabel>
                       <TextArea
                         id="sso-cert"
                         className="font-mono"
@@ -572,16 +571,29 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
                 </Button>
               </div>
               {!hideDelete && (
-                <Button type="button" variant="danger" onClick={() => setIsDeletePopupOpen.on()}>
-                  Delete
-                </Button>
+                <OrgPermissionCan I={OrgPermissionSsoActions.Delete} a={OrgPermissionSubjects.Sso}>
+                  {(isAllowed) => (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      isDisabled={!isAllowed}
+                      onClick={() => setIsDeletePopupOpen.on()}
+                    >
+                      Delete
+                    </Button>
+                  )}
+                </OrgPermissionCan>
               )}
             </SheetFooter>
           </form>
         </SheetContent>
       </Sheet>
 
-      <AlertDialog open={isDeletePopupOpen} onOpenChange={() => setIsDeletePopupOpen.toggle()}>
+      <AlertDialog
+        open={isDeletePopupOpen}
+        onOpenChange={() => setIsDeletePopupOpen.toggle()}
+        isPending={deleteIsLoading}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogMedia>
@@ -595,7 +607,14 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="danger" onClick={handleSamlSoftDelete}>
+            <AlertDialogAction
+              variant="danger"
+              isPending={deleteIsLoading}
+              onClick={(event) => {
+                event.preventDefault();
+                handleSamlDelete().catch(() => undefined);
+              }}
+            >
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

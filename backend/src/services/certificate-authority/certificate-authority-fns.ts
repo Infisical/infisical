@@ -32,6 +32,7 @@ import type { TCaKeySourceServiceFactory } from "./ca-key-source/ca-key-source-s
 import { TCaKeyDetails } from "./ca-key-source/ca-key-source-types";
 import { buildLocalCaSigner, TCaCrlParams, TCaSigner } from "./ca-signer";
 import { TCertificateAuthorityDALFactory } from "./certificate-authority-dal";
+import { caNotFoundError } from "./certificate-authority-errors";
 import { TCertificateAuthoritySecretDALFactory } from "./certificate-authority-secret-dal";
 import {
   TBuildIssuedCertificateChainDTO,
@@ -78,7 +79,8 @@ export const getNotAfterWithClockSkew = (expiresAt: Date) => new Date(expiresAt.
 export const assertCaInProfileProject = (ca: { projectId: string }, profile: { projectId: string }) => {
   if (ca.projectId !== profile.projectId) {
     throw new ForbiddenRequestError({
-      message: "Certificate Authority must belong to the same project as the profile"
+      message:
+        "The certificate authority attached to this certificate profile is not in this organization. Attach one of your organization's certificate authorities to the profile."
     });
   }
 };
@@ -307,37 +309,39 @@ export const keyAlgorithmToAlgCfg = (keyAlgorithm: CertKeyAlgorithm) => {
   }
 };
 
+// The hash is the part after the first "-", so only spellings without a hyphen can reach this map.
+const SIGNATURE_HASHES: Record<string, string> = {
+  SHA1: "SHA-1",
+  SHA224: "SHA-224",
+  SHA256: "SHA-256",
+  SHA384: "SHA-384",
+  SHA512: "SHA-512",
+  SHA3224: "SHA3-224",
+  SHA3256: "SHA3-256",
+  SHA3384: "SHA3-384",
+  SHA3512: "SHA3-512"
+};
+
 export const signatureAlgorithmToAlgCfg = (signatureAlgorithm: string, keyAlgorithm: CertKeyAlgorithm | string) => {
   if (signatureAlgorithm.startsWith("ML-DSA-") || signatureAlgorithm.startsWith("SLH-DSA-")) {
     return { name: signatureAlgorithm, hash: signatureAlgorithm, namedCurve: signatureAlgorithm };
   }
 
-  if (!signatureAlgorithm || typeof signatureAlgorithm !== "string" || !signatureAlgorithm.includes("-")) {
-    throw new Error(`Invalid signature algorithm format: ${signatureAlgorithm}`);
-  }
-
-  const [keyType, hashType] = signatureAlgorithm.split("-");
+  const [keyType, hashType] = typeof signatureAlgorithm === "string" ? signatureAlgorithm.split("-") : [];
 
   if (!keyType || !hashType) {
-    throw new Error(`Malformed signature algorithm: ${signatureAlgorithm}`);
+    throw new BadRequestError({
+      message: `Signature algorithm '${signatureAlgorithm}' is not in a supported format. Use the form <KEY>-<HASH>, such as RSA-SHA256 or ECDSA-SHA384, or an ML-DSA or SLH-DSA algorithm.`
+    });
   }
 
   const normalizeHashType = (hash: string) => {
-    const upperHash = hash.toUpperCase();
+    const normalized = SIGNATURE_HASHES[hash.toUpperCase()];
+    if (normalized) return normalized;
 
-    if (upperHash === "SHA1" || upperHash === "SHA-1") return "SHA-1";
-
-    if (upperHash === "SHA224" || upperHash === "SHA-224") return "SHA-224";
-    if (upperHash === "SHA256" || upperHash === "SHA-256") return "SHA-256";
-    if (upperHash === "SHA384" || upperHash === "SHA-384") return "SHA-384";
-    if (upperHash === "SHA512" || upperHash === "SHA-512") return "SHA-512";
-
-    if (upperHash === "SHA3224" || upperHash === "SHA3-224") return "SHA3-224";
-    if (upperHash === "SHA3256" || upperHash === "SHA3-256") return "SHA3-256";
-    if (upperHash === "SHA3384" || upperHash === "SHA3-384") return "SHA3-384";
-    if (upperHash === "SHA3512" || upperHash === "SHA3-512") return "SHA3-512";
-
-    throw new Error(`Unsupported hash algorithm: ${hash}`);
+    throw new BadRequestError({
+      message: `Hash '${hash}' in signature algorithm '${signatureAlgorithm}' is not supported. Supported hashes: ${Object.keys(SIGNATURE_HASHES).join(", ")}.`
+    });
   };
 
   const normalizedHash = hashType ? normalizeHashType(hashType) : undefined;
@@ -1026,6 +1030,17 @@ export const buildCrlDistributionPointUrls = (
   }, []);
 };
 
+const caDeleteProtectedError = (caName: string) =>
+  new BadRequestError({
+    message: `Certificate authority "${caName}" has delete protection enabled. Turn off delete protection on the certificate authority before deleting it.`
+  });
+
+export const assertCaNotDeleteProtected = (ca: { name: string; hasDeleteProtection: boolean }) => {
+  if (ca.hasDeleteProtection) {
+    throw caDeleteProtectedError(ca.name);
+  }
+};
+
 export const assertNoCertificateProfilesUsingCa = async (
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findByCaId">,
   caId: string,
@@ -1074,12 +1089,14 @@ export const getCaKeySourceAuditMetadata = (configuration: unknown) =>
 
 export const deleteCaAndReleaseExternalKey = async ({
   caId,
+  caName,
   certificateAuthorityDAL,
   certificateAuthoritySecretDAL,
   caKeySourceService
 }: {
   caId: string;
-  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "deleteById">;
+  caName: string;
+  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "delete" | "findById" | "primaryNode">;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne" | "primaryNode">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "describeKey" | "prepareKeyReleases">;
 }) => {
@@ -1087,7 +1104,14 @@ export const deleteCaAndReleaseExternalKey = async ({
   const keyDetails = await caKeySourceService.describeKey(caSecret);
   const releaseKeys = await caKeySourceService.prepareKeyReleases(caSecret ? [caSecret] : []);
 
-  await certificateAuthorityDAL.deleteById(caId).catch(rethrowCaDeleteError);
+  const [deletedCa] = await certificateAuthorityDAL
+    .delete({ id: caId, hasDeleteProtection: false })
+    .catch(rethrowCaDeleteError);
+  if (!deletedCa) {
+    const remainingCa = await certificateAuthorityDAL.findById(caId, certificateAuthorityDAL.primaryNode());
+    if (!remainingCa) throw caNotFoundError(caId);
+    throw caDeleteProtectedError(caName);
+  }
   await releaseKeys();
 
   return keyDetails;

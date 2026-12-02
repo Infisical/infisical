@@ -9,11 +9,19 @@ import {
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { ProjectPermissionApprovalRequestActions } from "@app/domains/platform/projects/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { ForbiddenRequestError } from "@app/lib/errors";
 import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
 
-import { ApprovalPolicyScope, ApprovalPolicyType, ApprovalRequestStatus, ApproverType } from "./approval-policy-enums";
+import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  ApprovalRequestStatus,
+  ApproverType,
+  CertRequestPolicyOperation
+} from "./approval-policy-enums";
 import { approvalPolicyServiceFactory, toApprovalActorContext } from "./approval-policy-service";
+import { certRequestApprovalResourceFactory } from "./cert-request/cert-request-policy-factory";
 import { certRevocationApprovalResourceFactory } from "./cert-revocation";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -24,6 +32,77 @@ vi.mock("@app/lib/request-context/oauth-delegation", async (importOriginal) => (
 
 type TDeps = Parameters<typeof approvalPolicyServiceFactory>[0];
 
+describe("approvalPolicyService.updateById constraints", () => {
+  const actor = { type: ActorType.USER, id: "user-1", orgId: "org-1", authMethod: null } as never;
+
+  const setup = (type: ApprovalPolicyType, storedConstraints: Record<string, unknown>) => {
+    const stored = {
+      id: "policy-1",
+      type,
+      projectId: "project-1",
+      constraints: { version: 1, constraints: storedConstraints }
+    };
+    const approvalPolicyDAL = {
+      findById: vi.fn().mockResolvedValue(stored),
+      findByIdForUpdate: vi.fn().mockResolvedValue(stored),
+      transaction: vi.fn((fn: (tx: unknown) => unknown) => fn("tx")),
+      updateById: vi.fn((id: string, doc: object) => Promise.resolve({ ...stored, ...doc })),
+      findStepsByPolicyId: vi.fn().mockResolvedValue([]),
+      findBypassersByPolicyId: vi.fn().mockResolvedValue([])
+    };
+    const domainChecks = { assertCanManagePolicy: vi.fn(), verifyPolicyActors: vi.fn() };
+    const service = approvalPolicyServiceFactory({
+      approvalPolicyDAL,
+      autoApprovalService: { findByPolicyIds: vi.fn().mockResolvedValue(new Map()), toPolicyResponse: vi.fn() },
+      resources: {
+        [ApprovalPolicyType.CertRequest]: { ...certRequestApprovalResourceFactory({} as never), ...domainChecks },
+        [ApprovalPolicyType.CertRevocation]: { ...certRevocationApprovalResourceFactory({} as never), ...domainChecks }
+      }
+    } as unknown as TDeps);
+    const written = () => approvalPolicyDAL.updateById.mock.calls[0]?.[1] as { constraints?: unknown } | undefined;
+    return { service, written };
+  };
+
+  it("keeps a cert-request policy's type when an update sends no type", async () => {
+    const { service, written } = setup(ApprovalPolicyType.CertRequest, {
+      operation: CertRequestPolicyOperation.Renewal
+    });
+
+    await service.updateById("policy-1", { constraints: {} } as never, actor, ApprovalPolicyType.CertRequest);
+
+    expect(written()?.constraints).toEqual({
+      version: 1,
+      constraints: { operation: CertRequestPolicyOperation.Renewal }
+    });
+  });
+
+  it("refuses an update that changes a cert-request policy's operation", async () => {
+    const { service, written } = setup(ApprovalPolicyType.CertRequest, {
+      operation: CertRequestPolicyOperation.Renewal
+    });
+
+    await expect(
+      service.updateById(
+        "policy-1",
+        { constraints: { operation: CertRequestPolicyOperation.Issuance } } as never,
+        actor,
+        ApprovalPolicyType.CertRequest
+      )
+    ).rejects.toThrow(
+      "This is a renewal policy, and constraints.operation can't be changed after a policy is created. Leave constraints.operation out of the update, or create a new issuance policy."
+    );
+    expect(written()).toBeUndefined();
+  });
+
+  it("replaces the constraints of a policy type without its own update rule", async () => {
+    const { service, written } = setup(ApprovalPolicyType.CertRevocation, { stale: true });
+
+    await service.updateById("policy-1", { constraints: {} } as never, actor, ApprovalPolicyType.CertRevocation);
+
+    expect(written()?.constraints).toEqual({ version: 1, constraints: {} });
+  });
+});
+
 describe("approvalPolicyService.notifyApprovedActionFailed", () => {
   const request = {
     id: "revocation-1",
@@ -33,7 +112,7 @@ describe("approvalPolicyService.notifyApprovedActionFailed", () => {
   } as TApprovalRequests;
 
   const buildNotifyingService = () => {
-    const notificationService = { createUserNotifications: vi.fn().mockResolvedValue(undefined) };
+    const inAppNotificationService = { createUserNotifications: vi.fn().mockResolvedValue(undefined) };
     const approvalRequestDAL = {
       findStepsByRequestId: vi
         .fn()
@@ -49,12 +128,12 @@ describe("approvalPolicyService.notifyApprovedActionFailed", () => {
     };
     const service = approvalPolicyServiceFactory({
       approvalRequestDAL,
-      notificationService,
+      inAppNotificationService,
       userGroupMembershipDAL: { find: vi.fn().mockResolvedValue([]) },
       resources: { [ApprovalPolicyType.CertRevocation]: revocationResource }
     } as unknown as TDeps);
     const notified = () =>
-      notificationService.createUserNotifications.mock.calls.flatMap(([rows]) =>
+      inAppNotificationService.createUserNotifications.mock.calls.flatMap(([rows]) =>
         (rows as { userId: string; body: string }[]).map(({ userId, body }) => ({ userId, body }))
       );
     return { service, approvalRequestDAL, notified };
@@ -96,7 +175,8 @@ describe("approvalPolicyService review of a revocation by an approver removed fr
       steps = [{ stepNumber: 1, approvers: [{ type: ApproverType.User, id: "approver-1" }], approvals: [] }],
       replicaMemberships = applicationMemberships,
       groupIds = [],
-      replicaGroupIds = groupIds
+      replicaGroupIds = groupIds,
+      completeDecision = false
     }: {
       type?: ApprovalPolicyType;
       status?: ApprovalRequestStatus;
@@ -105,6 +185,8 @@ describe("approvalPolicyService review of a revocation by an approver removed fr
       replicaMemberships?: TApplicationMembership[];
       groupIds?: string[];
       replicaGroupIds?: string[];
+      // Runs the decision's transaction, after which the primary has the rejected request and a replica doesn't yet.
+      completeDecision?: boolean;
     } = {}
   ) => {
     const primaryDb = { node: "primary" };
@@ -122,12 +204,19 @@ describe("approvalPolicyService review of a revocation by an approver removed fr
       scopeType: ApprovalPolicyScope.PkiApplication,
       scopeId: "app-1"
     };
+    const rejected = { ...request, status: ApprovalRequestStatus.Rejected };
     const approvalRequestDAL = {
-      findById: vi.fn().mockResolvedValue(request),
+      findById: vi.fn(async (_id: string, db?: unknown) =>
+        completeDecision ? fromNode(db, rejected, request) : request
+      ),
       findStepsByRequestId: vi.fn().mockResolvedValue(steps),
       find: vi.fn().mockResolvedValue([request]),
       findStepsByRequestIds: vi.fn().mockResolvedValue({ [request.id]: steps }),
-      transaction: vi.fn().mockRejectedValue(new Error("reached the decision"))
+      transaction: completeDecision
+        ? vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx"))
+        : vi.fn().mockRejectedValue(new Error("reached the decision")),
+      findByIdForUpdate: vi.fn().mockResolvedValue(request),
+      updateById: vi.fn().mockResolvedValue(rejected)
     };
     const certificateService = { revokeApprovedCertificate: vi.fn() };
     const approvalPolicyDAL = { findByProjectId: vi.fn(), primaryNode: vi.fn().mockReturnValue(primaryDb) };
@@ -160,9 +249,12 @@ describe("approvalPolicyService review of a revocation by an approver removed fr
       },
       userDAL: { find: vi.fn().mockResolvedValue([]) }
     } as never);
+    const postRejectionRoutine = vi.fn();
     const service = approvalPolicyServiceFactory({
       approvalRequestDAL,
       approvalPolicyDAL,
+      approvalRequestApprovalsDAL: { create: vi.fn() },
+      eventEmitter: { emit: vi.fn() },
       orgPermissionService: { getOrgPermission: vi.fn().mockResolvedValue(Permission.none()) },
       applicationPermissionService: {
         getApplicationPermission: vi.fn().mockResolvedValue(
@@ -177,10 +269,22 @@ describe("approvalPolicyService review of a revocation by an approver removed fr
         )
       },
       userGroupMembershipDAL,
-      resources: { [ApprovalPolicyType.CertRevocation]: revocationResource }
+      resources: { [ApprovalPolicyType.CertRevocation]: { ...revocationResource, postRejectionRoutine } }
     } as unknown as TDeps);
-    return { service, approvalRequestDAL, certificateService, userGroupMembershipDAL, primaryDb };
+    return { service, approvalRequestDAL, certificateService, userGroupMembershipDAL, primaryDb, postRejectionRoutine };
   };
+
+  it("hands the post-rejection routine and the response the rejected request while a replica still shows it pending", async () => {
+    const ctx = buildReviewingService([{ actorUserId: "approver-1", isActive: true }], { completeDecision: true });
+
+    const result = await ctx.service.rejectRequest("revocation-1", {}, approver, ApprovalPolicyType.CertRevocation);
+
+    expect(ctx.postRejectionRoutine).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "revocation-1", status: ApprovalRequestStatus.Rejected })
+    );
+    expect(result.request.status).toBe(ApprovalRequestStatus.Rejected);
+    expect(ctx.approvalRequestDAL.findStepsByRequestId).toHaveBeenLastCalledWith("revocation-1", ctx.primaryDb);
+  });
 
   it("refuses the approval and leaves the certificate alone", async () => {
     const ctx = buildReviewingService([{ actorUserId: "someone-else", isActive: true }]);
@@ -677,5 +781,122 @@ describe("approvalPolicyService flags a pending request its saved approvers can 
       ["revocation-1", "revocation-2", "revocation-3"],
       many.primaryDb
     );
+  });
+});
+
+describe("approvalPolicyService closure events", () => {
+  const TX = { isTransaction: true };
+  const pamRequest = (id: string, status = ApprovalRequestStatus.Pending) =>
+    ({
+      id,
+      type: ApprovalPolicyType.PamAccess,
+      organizationId: "org-1",
+      projectId: "project-1",
+      requesterId: "carol",
+      status,
+      requestData: { requestData: { accountId: "account-1" } }
+    }) as unknown as TApprovalRequests;
+
+  const buildService = (approvalRequestDAL: Record<string, unknown>) => {
+    const eventEmitter = { emit: vi.fn().mockResolvedValue(undefined) };
+    const buildEvent = vi.fn(({ event, request }: { event: string; request: TApprovalRequests }) => ({
+      type: `pam.${event}`,
+      data: { targetIds: [request.id] }
+    }));
+    const service = approvalPolicyServiceFactory({
+      approvalRequestDAL: {
+        transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(TX)),
+        ...approvalRequestDAL
+      },
+      approvalRequestGrantsDAL: { find: vi.fn().mockResolvedValue([]) },
+      eventEmitter,
+      resources: {
+        [ApprovalPolicyType.PamAccess]: { buildEvent, matchesInputs: () => true }
+      }
+    } as unknown as TDeps);
+    return { service, eventEmitter, buildEvent };
+  };
+
+  it("emits an expired event for each request the cron expires, in the expiry's transaction", async () => {
+    const markExpiredRequests = vi.fn().mockResolvedValue([pamRequest("r1"), pamRequest("r2")]);
+    const { service, eventEmitter } = buildService({ markExpiredRequests });
+
+    await expect(service.expireOverdueRequests()).resolves.toBe(2);
+
+    expect(markExpiredRequests).toHaveBeenCalledWith({ limit: 500 }, TX);
+    expect(eventEmitter.emit).toHaveBeenCalledWith(
+      [
+        { type: "pam.expired", data: { targetIds: ["r1"] } },
+        { type: "pam.expired", data: { targetIds: ["r2"] } }
+      ],
+      TX
+    );
+  });
+
+  it("expires a large backlog in committed batches", async () => {
+    const batch = (prefix: string, size: number) => Array.from({ length: size }, (_, i) => pamRequest(`${prefix}${i}`));
+    const markExpiredRequests = vi.fn().mockResolvedValueOnce(batch("a", 500)).mockResolvedValueOnce(batch("b", 3));
+    const { service, eventEmitter } = buildService({ markExpiredRequests });
+
+    await expect(service.expireOverdueRequests()).resolves.toBe(503);
+    expect(markExpiredRequests).toHaveBeenCalledTimes(2);
+    expect(eventEmitter.emit).toHaveBeenCalledTimes(2);
+  });
+
+  it("emits nothing when no request expired", async () => {
+    const { service, eventEmitter } = buildService({ markExpiredRequests: vi.fn().mockResolvedValue([]) });
+
+    await expect(service.expireOverdueRequests()).resolves.toBe(0);
+    expect(eventEmitter.emit).not.toHaveBeenCalled();
+  });
+
+  it("fails the expiry when its events can't be written, so the next run retries both", async () => {
+    const { service, eventEmitter } = buildService({
+      markExpiredRequests: vi.fn().mockResolvedValue([pamRequest("r1")])
+    });
+    eventEmitter.emit.mockRejectedValue(new Error("outbox unavailable"));
+
+    await expect(service.expireOverdueRequests()).rejects.toThrow("outbox unavailable");
+  });
+
+  it("emits a cancelled event when the requester cancels, in the cancel's transaction", async () => {
+    const update = vi.fn().mockResolvedValue([pamRequest("r1", ApprovalRequestStatus.Cancelled)]);
+    const { service, eventEmitter } = buildService({
+      findById: vi.fn().mockResolvedValue(pamRequest("r1")),
+      update,
+      findStepsByRequestId: vi.fn().mockResolvedValue([])
+    });
+
+    await service
+      .cancelRequest("r1", { id: "carol", type: "user", orgId: "org-1", authMethod: null } as never)
+      .catch(() => undefined);
+
+    expect(update).toHaveBeenCalledWith(
+      { id: "r1", status: ApprovalRequestStatus.Pending },
+      { status: ApprovalRequestStatus.Cancelled },
+      TX
+    );
+    expect(eventEmitter.emit).toHaveBeenCalledWith([{ type: "pam.cancelled", data: { targetIds: ["r1"] } }], TX);
+  });
+
+  it("cancels only still-pending requests for a removed subject and emits for each", async () => {
+    const update = vi.fn().mockResolvedValue([pamRequest("r1", ApprovalRequestStatus.Cancelled)]);
+    const { service, eventEmitter } = buildService({
+      find: vi.fn().mockResolvedValue([pamRequest("r1")]),
+      update
+    });
+
+    await service.reapSubject(
+      ApprovalPolicyType.PamAccess,
+      { projectId: "project-1", inputs: {} as never, actorId: "admin", reason: "account deleted" },
+      TX as never
+    );
+
+    expect(update).toHaveBeenCalledWith(
+      { $in: { id: ["r1"] }, status: ApprovalRequestStatus.Pending },
+      { status: ApprovalRequestStatus.Cancelled },
+      TX
+    );
+    expect(eventEmitter.emit).toHaveBeenCalledWith([{ type: "pam.cancelled", data: { targetIds: ["r1"] } }], TX);
   });
 });

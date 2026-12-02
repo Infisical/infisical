@@ -8,9 +8,9 @@ import {
   TRotationFactoryRevokeCredentials,
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
-import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { safeRequest } from "@app/lib/validator";
 import {
   getSalesforceConnectionAccessToken,
   resolveSalesforcePath,
@@ -48,7 +48,7 @@ export const salesforceOauthCredentialsRotationFactory: TRotationFactory<
 
   const $deleteStagedCredential = async (url: string, headers: Record<string, string>) => {
     try {
-      await request.request({ method: "DELETE", url, headers });
+      await safeRequest.request({ method: "DELETE", url, headers });
     } catch (error) {
       // 404 means the credential was already gone (manually deleted, or auto-expired past Salesforce's grace window)
       if (error instanceof AxiosError && error.response?.status === 404) return;
@@ -59,7 +59,7 @@ export const salesforceOauthCredentialsRotationFactory: TRotationFactory<
   const $issueConsumerSecret = async (): Promise<TSalesforceOauthCredentialsRotationGeneratedCredentials[number]> => {
     const { instanceUrl, headers } = await $authedRequest();
 
-    const { data: consumersData } = await request.request<TSalesforceConsumersResponse>({
+    const { data: consumersData } = await safeRequest.request<TSalesforceConsumersResponse>({
       method: "GET",
       url: `${instanceUrl}/services/data/${SALESFORCE_API_VERSION}/apps/oauth/credentials/${appId}`,
       headers
@@ -79,7 +79,7 @@ export const salesforceOauthCredentialsRotationFactory: TRotationFactory<
       });
     }
 
-    const { data: stagedData } = await request.request<TSalesforceStagedCredentialsResponse>({
+    const { data: stagedData } = await safeRequest.request<TSalesforceStagedCredentialsResponse>({
       method: "POST",
       url: resolveSalesforcePath(instanceUrl, consumer.stagedCredentialsUrl),
       headers
@@ -92,7 +92,7 @@ export const salesforceOauthCredentialsRotationFactory: TRotationFactory<
     const stagedUrl = resolveSalesforcePath(instanceUrl, staged.url);
 
     try {
-      await request.request({
+      await safeRequest.request({
         method: "PATCH",
         url: stagedUrl,
         headers,
@@ -100,7 +100,7 @@ export const salesforceOauthCredentialsRotationFactory: TRotationFactory<
       });
     } catch (error) {
       // best-effort cleanup of the staged credential we just created
-      await request.request({ method: "DELETE", url: stagedUrl, headers }).catch((cleanupError: Error) => {
+      await safeRequest.request({ method: "DELETE", url: stagedUrl, headers }).catch((cleanupError: Error) => {
         logger.warn(
           { err: cleanupError },
           `Failed to clean up Salesforce staged credential after PATCH rotate failure [stagedUrl=${staged.url}]`

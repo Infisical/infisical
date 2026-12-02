@@ -16,7 +16,7 @@ import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { delay } from "@app/lib/delay";
 import { followCnameChain } from "@app/lib/dns";
-import { BadRequestError, CryptographyError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, CryptographyError } from "@app/lib/errors";
 import { isPrivateIp } from "@app/lib/ip/ipRange";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
@@ -57,6 +57,12 @@ import { triggerAutoSyncForSubscriber } from "@app/services/pki-sync/pki-sync-ut
 
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
+import {
+  caAppConnectionNotFoundError,
+  caNotFoundError,
+  duplicateCaNameError,
+  externalCaNotSavedError
+} from "../certificate-authority-errors";
 import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import { route53DeleteRecord, route53UpsertRecord } from "../dns-providers/route53";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
@@ -214,6 +220,7 @@ export const castDbEntryToAcmeCertificateAuthority = (
     id: ca.id,
     type: CaType.ACME,
     enableDirectIssuance: ca.enableDirectIssuance,
+    hasDeleteProtection: ca.hasDeleteProtection,
     name: ca.name,
     projectId: ca.projectId,
     credentials: ca.externalCa.credentials,
@@ -268,7 +275,7 @@ const waitForDnsPropagation = async (
   }
 };
 
-const ACME_DNS_PROVIDER_APP_CONNECTION_MAP: Record<AcmeDnsProvider, AppConnection> = {
+export const ACME_DNS_PROVIDER_APP_CONNECTION_MAP: Record<AcmeDnsProvider, AppConnection> = {
   [AcmeDnsProvider.Route53]: AppConnection.AWS,
   [AcmeDnsProvider.Cloudflare]: AppConnection.Cloudflare,
   [AcmeDnsProvider.DNSMadeEasy]: AppConnection.DNSMadeEasy,
@@ -279,7 +286,11 @@ const ACME_DNS_PROVIDER_APP_CONNECTION_MAP: Record<AcmeDnsProvider, AppConnectio
   [AcmeDnsProvider.Rfc2136]: AppConnection.Rfc2136
 };
 
-const validateDnsProviderAppConnection = (provider: AcmeDnsProvider, dnsAppConnectionId: string, app: string) => {
+export const validateDnsProviderAppConnection = (
+  provider: AcmeDnsProvider,
+  dnsAppConnectionId: string,
+  app: string
+) => {
   const requiredApp = ACME_DNS_PROVIDER_APP_CONNECTION_MAP[provider];
   if (app !== requiredApp) {
     throw new BadRequestError({
@@ -520,7 +531,8 @@ export const executeAcmeOrder = async (
             connection as TAzureDnsConnection,
             acmeCa.configuration.dnsProviderConfig.hostedZoneId,
             recordName,
-            recordValue
+            recordValue,
+            oidcIssuerService
           );
           break;
         }
@@ -627,7 +639,8 @@ export const executeAcmeOrder = async (
             connection as TAzureDnsConnection,
             acmeCa.configuration.dnsProviderConfig.hostedZoneId,
             recordName,
-            recordValue
+            recordValue,
+            oidcIssuerService
           );
           break;
         }
@@ -800,8 +813,10 @@ export const AcmeCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
-    status
+    status,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     status: CaStatus;
     name: string;
     projectId: string;
@@ -819,7 +834,10 @@ export const AcmeCertificateAuthorityFns = ({
     const appConnection = await appConnectionDAL.findById(dnsAppConnectionId);
 
     if (!appConnection) {
-      throw new NotFoundError({ message: `App connection with ID '${dnsAppConnectionId}' not found` });
+      throw caAppConnectionNotFoundError(
+        dnsAppConnectionId,
+        ACME_DNS_PROVIDER_APP_CONNECTION_MAP[dnsProviderConfig.provider]
+      );
     }
 
     validateDnsProviderAppConnection(dnsProviderConfig.provider, dnsAppConnectionId, appConnection.app);
@@ -849,6 +867,7 @@ export const AcmeCertificateAuthorityFns = ({
           {
             projectId,
             enableDirectIssuance: false,
+            hasDeleteProtection,
             name,
             status
           },
@@ -878,16 +897,14 @@ export const AcmeCertificateAuthorityFns = ({
         // @ts-expect-error We're expecting a database error
         // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
         if (error?.error?.code === "23505") {
-          throw new BadRequestError({
-            message: "Certificate authority with the same name already exists in your project"
-          });
+          throw duplicateCaNameError(name);
         }
         throw error;
       }
     });
 
     if (!caEntity.externalCa?.id) {
-      throw new BadRequestError({ message: "Failed to create external certificate authority" });
+      throw externalCaNotSavedError(name);
     }
 
     return castDbEntryToAcmeCertificateAuthority(caEntity);
@@ -898,8 +915,10 @@ export const AcmeCertificateAuthorityFns = ({
     status,
     configuration,
     actor,
-    name
+    name,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     id: string;
     status?: CaStatus;
     configuration: TUpdateAcmeCertificateAuthorityDTO["configuration"];
@@ -912,7 +931,10 @@ export const AcmeCertificateAuthorityFns = ({
       const appConnection = await appConnectionDAL.findById(dnsAppConnectionId);
 
       if (!appConnection) {
-        throw new NotFoundError({ message: `App connection with ID '${dnsAppConnectionId}' not found` });
+        throw caAppConnectionNotFoundError(
+          dnsAppConnectionId,
+          ACME_DNS_PROVIDER_APP_CONNECTION_MAP[dnsProviderConfig.provider]
+        );
       }
 
       validateDnsProviderAppConnection(dnsProviderConfig.provider, dnsAppConnectionId, appConnection.app);
@@ -932,7 +954,7 @@ export const AcmeCertificateAuthorityFns = ({
       const ca = await certificateAuthorityDAL.findById(id);
 
       if (!ca) {
-        throw new NotFoundError({ message: `Could not find Certificate Authority with ID "${id}"` });
+        throw caNotFoundError(id);
       }
 
       // validates permission to connect
@@ -977,12 +999,13 @@ export const AcmeCertificateAuthorityFns = ({
         );
       }
 
-      if (name || status) {
+      if (name || status || hasDeleteProtection !== undefined) {
         await certificateAuthorityDAL.updateById(
           id,
           {
             name,
-            status
+            status,
+            hasDeleteProtection
           },
           tx
         );
