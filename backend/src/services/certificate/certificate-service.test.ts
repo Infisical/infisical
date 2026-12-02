@@ -7,6 +7,7 @@ import {
   ApplicationPermissionSub
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
@@ -381,7 +382,8 @@ const describeApprovedCertificateActionRequesterChecks = (c: TApprovedCertificat
         orgId: "org-1"
       });
       expect(ctx.applicationPermissionService.getApplicationPermission).toHaveBeenCalledWith(
-        expect.objectContaining({ projectId: "project-1", applicationId: "app-1" })
+        expect.objectContaining({ projectId: "project-1", applicationId: "app-1" }),
+        { readFrom: ReadFrom.Primary }
       );
     });
 

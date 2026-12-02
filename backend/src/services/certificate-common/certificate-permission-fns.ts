@@ -7,6 +7,7 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   ProjectPermissionCertificateActions,
@@ -192,7 +193,8 @@ const assertCanActOrRequestApproval = async <T extends TAssertCanEditCertificate
 
 // certificateActionAccess answered without throwing, for an actor checked outside their own
 // request (the requester of an approved action). Leaving the org or the Application is refused as a
-// PermissionDeniedError, which means they can't ask; any other error is the caller's to handle.
+// PermissionDeniedError, which means they can't ask; any other error is the caller's to handle. The Application roles
+// are read from the primary: the approval can follow the actor's removal or demotion within a replica's lag.
 export const canActOrRequestCertificateAction = async ({
   actor,
   projectId,
@@ -208,7 +210,10 @@ export const canActOrRequestCertificateAction = async ({
 }): Promise<boolean> => {
   let permission: Awaited<ReturnType<TApplicationPermissionService["getApplicationPermission"]>>;
   try {
-    permission = await applicationPermissionService.getApplicationPermission({ actor, projectId, applicationId });
+    permission = await applicationPermissionService.getApplicationPermission(
+      { actor, projectId, applicationId },
+      { readFrom: ReadFrom.Primary }
+    );
   } catch (error) {
     if (error instanceof PermissionDeniedError) return false;
     throw error;
