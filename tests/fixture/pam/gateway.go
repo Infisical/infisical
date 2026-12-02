@@ -81,34 +81,70 @@ func EnrollGateway(tt *testing.T, tn *harness.Tenant, gatewayID uuid.UUID) *api.
 // NewGateway runs a real relay and gateway; use it only where a real dial is the claim.
 func NewGateway(tt *testing.T, tn *harness.Tenant) Gateway {
 	tt.Helper()
+	return startGateway(tt, tn, true, false).Gateway
+}
+
+// DirectGateway listens for Infisical's direct dials at Address.
+type DirectGateway struct {
+	Gateway
+	Address string
+}
+
+// NewDirectGateway runs a real gateway with no relay; Infisical Cloud refuses one.
+func NewDirectGateway(tt *testing.T, tn *harness.Tenant) DirectGateway {
+	tt.Helper()
+	return startGateway(tt, tn, false, true)
+}
+
+// NewDualGateway runs a real relay and a gateway that also listens for direct dials.
+func NewDualGateway(tt *testing.T, tn *harness.Tenant) DirectGateway {
+	tt.Helper()
+	return startGateway(tt, tn, true, true)
+}
+
+const directPort = "8443"
+
+func startGateway(tt *testing.T, tn *harness.Tenant, withRelay, direct bool) DirectGateway {
+	tt.Helper()
 	holdGatewaySlot(tt)
 	domain := harness.From(tt).App().BaseURL(infra.Internal)
 	suffix := id.Short() + id.Short()
-
-	relayName := "rl-" + suffix
-	relayHost := infra.ContainerName(testParts("pam-relay", suffix))
-	relayID := createRelay(tt, tn, relayName, relayHost)
-	runAgent(tt, testParts("pam-relay", suffix), infra.ForLog("Relay server started successfully"), "relay", "start", "--type=org", "--name="+relayName,
-		"--host="+relayHost, "--enroll-method=token", "--token="+mintRelayToken(tt, tn, relayID), "--domain="+domain)
-
 	gwName := "gw-" + suffix
-	gwID := createGateway(tt, tn, gwName)
-	gatewayReady := infra.ForAll(infra.ForLog("Relay connection established for gateway"), infra.ForLog("Gateway is reachable by Infisical"))
-	runAgent(tt, testParts("pam-gateway", suffix), gatewayReady, "gateway", "start", gwName, "--target-relay-name="+relayName,
-		"--enroll-method=token", "--token="+mintGatewayToken(tt, tn, gwID), "--domain="+domain)
+	gwParts := testParts("pam-gateway", suffix)
+	args := []string{"gateway", "start", gwName}
+	ready := []infra.Ready{infra.ForLog("Gateway is reachable by Infisical")}
 
-	wait.Until(tt, "the gateway's heartbeat reaching Infisical", func() bool {
+	if withRelay {
+		relayName := "rl-" + suffix
+		relayHost := infra.ContainerName(testParts("pam-relay", suffix))
+		relayID := createRelay(tt, tn, relayName, relayHost)
+		runAgent(tt, testParts("pam-relay", suffix), infra.ForLog("Relay server started successfully"), "relay", "start", "--type=org", "--name="+relayName,
+			"--host="+relayHost, "--enroll-method=token", "--token="+mintRelayToken(tt, tn, relayID), "--domain="+domain)
+		args = append(args, "--target-relay-name="+relayName)
+		ready = append(ready, infra.ForLog("Relay connection established for gateway"))
+	}
+	var address string
+	if direct {
+		address = infra.ContainerName(gwParts) + ":" + directPort
+		args = append(args, "--listen-address="+address)
+		ready = append(ready, infra.ForLog("Direct gateway listener started"))
+	}
+
+	gwID := createGateway(tt, tn, gwName)
+	args = append(args, "--enroll-method=token", "--token="+mintGatewayToken(tt, tn, gwID), "--domain="+domain)
+	runAgent(tt, gwParts, infra.ForAll(ready...), args...)
+
+	wait.Until(tt, "Infisical reaching the gateway on each of its transports", func() bool {
 		res, err := tn.Admin.API.GetGatewayWithResponse(tt.Context(), gwID)
-		if err != nil || res.StatusCode() != http.StatusOK {
+		if err != nil || res.JSON200 == nil {
 			return false
 		}
-		var gw struct {
-			RelayID   *uuid.UUID `json:"relayId"`
-			Heartbeat *string    `json:"heartbeat"`
-		}
-		return json.Unmarshal(res.Body, &gw) == nil && gw.RelayID != nil && gw.Heartbeat != nil
+		gw := res.JSON200
+		relayUp := !withRelay || (gw.RelayId != nil && gw.Heartbeat != nil)
+		directUp := !direct || gw.DirectHeartbeat != nil
+		return relayUp && directUp
 	})
-	return Gateway{ID: gwID, Name: gwName}
+	return DirectGateway{Gateway: Gateway{ID: gwID, Name: gwName}, Address: address}
 }
 
 // More concurrent relay and gateway pairs starve the shared instance.
