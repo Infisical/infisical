@@ -1,3 +1,4 @@
+import { Badge, type BadgeTone } from "@infisical/cipher/ui/badge";
 import { Combobox, ComboboxFooterAction } from "@infisical/cipher/ui/combobox";
 import type { SelectOption } from "@infisical/cipher/ui/select";
 
@@ -17,6 +18,18 @@ export type GatewayPickerValue = { gatewayId: string | null; gatewayPoolId: stri
 
 const POOL_REQUIRED_REASON = "Your organization requires a gateway pool";
 
+const poolTone = ({
+  memberCount,
+  healthyMemberCount
+}: {
+  memberCount: number;
+  healthyMemberCount: number;
+}): BadgeTone => {
+  if (memberCount === 0) return "soft";
+  if (healthyMemberCount === memberCount) return "ok";
+  return healthyMemberCount === 0 ? "bad" : "warn";
+};
+
 export const gatewayRouteOptions = ({
   pools,
   gateways,
@@ -30,20 +43,27 @@ export const gatewayRouteOptions = ({
     ...pools.map((pool) => ({
       value: `pool:${pool.id}`,
       label: pool.name,
-      meta:
-        pool.memberCount === 0
-          ? "No members"
-          : `${pool.healthyMemberCount}/${pool.memberCount} healthy`,
+      badge: (
+        <Badge tone={poolTone(pool)} dot={pool.memberCount > 0}>
+          {pool.memberCount === 0
+            ? "No members"
+            : `${pool.healthyMemberCount}/${pool.memberCount} healthy`}
+        </Badge>
+      ),
       group: "Gateway pools"
     })),
     ...gateways.map((gateway) => {
       const blocked = isBlocked?.(gateway.id) ?? false;
-      const health = isGatewayHealthy(gateway) ? "Online" : "Offline";
+      const healthy = isGatewayHealthy(gateway);
       return {
         value: `gateway:${gateway.id}`,
         label: gateway.name,
         description: blocked ? POOL_REQUIRED_REASON : undefined,
-        meta: blocked ? undefined : health,
+        badge: blocked ? undefined : (
+          <Badge tone={healthy ? "ok" : "bad"} dot>
+            {healthy ? "Online" : "Offline"}
+          </Badge>
+        ),
         disabled: blocked,
         group: "Individual gateways"
       };
