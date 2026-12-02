@@ -29,6 +29,7 @@ import {
 } from "../pam-account-rotation/pam-account-rotation-service";
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { TPamAccountServiceFactory } from "../pam-account/pam-account-service";
+import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
 import { PamAccountType, PamPostgresAuthMethod, PamProductRole, PamSshAuthMethod } from "../pam/pam-enums";
 import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permission";
 import { validateGatewayAttachment } from "../pam/pam-validators";
@@ -71,6 +72,7 @@ type TPamDiscoverySourceServiceFactoryDep = {
   pamDiscoveredAccountDAL: TPamDiscoveredAccountDALFactory;
   pamAccountDependencyDAL: TPamAccountDependencyDALFactory;
   pamAccountDAL: Pick<TPamAccountDALFactory, "findById" | "findByIdWithDetails">;
+  pamFolderDAL: Pick<TPamFolderDALFactory, "countAccountsByFolderId">;
   pamAccountService: Pick<TPamAccountServiceFactory, "create">;
   pamAccountRotationService: Pick<
     TPamAccountRotationServiceFactory,
@@ -107,10 +109,13 @@ const MAX_STORED_MACHINE_ERRORS = 500;
 const MAX_MACHINE_ERROR_LENGTH = 1000;
 
 // A scan over a large CIDR range can fail on tens of thousands of hosts; the run row keeps only the first few hundred.
+// Cuts by code point: a split surrogate pair is invalid in jsonb and would fail the run.
+const truncate = (value: string, max: number) => Array.from(value).slice(0, max).join("");
+
 const boundMachineErrors = (machineErrors: TDiscoveryMachineError[]): TDiscoveryMachineError[] => {
   const kept = machineErrors.slice(0, MAX_STORED_MACHINE_ERRORS).map(({ machine, error }) => ({
-    machine: machine.slice(0, 255),
-    error: error.slice(0, MAX_MACHINE_ERROR_LENGTH)
+    machine: truncate(machine, 255),
+    error: truncate(error, MAX_MACHINE_ERROR_LENGTH)
   }));
   const omitted = machineErrors.length - kept.length;
   if (omitted > 0) {
@@ -168,6 +173,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     pamDiscoveredAccountDAL,
     pamAccountDependencyDAL,
     pamAccountDAL,
+    pamFolderDAL,
     pamAccountService,
     pamAccountRotationService,
     projectPermissionService,
@@ -812,6 +818,20 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     const source = await pamDiscoverySourceDAL.findById(sourceId);
     if (!source || source.projectId !== projectId) {
       throw new NotFoundError({ message: `Discovery source with ID '${sourceId}' not found` });
+    }
+
+    // The creates below run in parallel and each sees the pre-import count, so the batch is checked as a whole.
+    const resourceLimits = await getResourceLimits(licenseService, ctx.org.id);
+    const accountsPerFolder = resourceLimits.max(ResourceLimit.PamAccountsPerFolder);
+    if (accountsPerFolder !== null) {
+      const used = await pamFolderDAL.countAccountsByFolderId(folderId);
+      resourceLimits.assertWithin({
+        limit: ResourceLimit.PamAccountsPerFolder,
+        used,
+        adding: accounts.length,
+        describe: (max) =>
+          `This folder has room for ${Math.max(max - used, 0)} more accounts (maximum ${max}). Import fewer accounts or choose another folder.`
+      });
     }
 
     const { decryptor } = await getProjectCipher(projectId);

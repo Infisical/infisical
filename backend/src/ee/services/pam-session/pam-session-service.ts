@@ -593,6 +593,18 @@ export const pamSessionServiceFactory = ({
 
     const trimmedReason = reason?.trim() || null;
 
+    // An AWS IAM account with a gateway brokers CLI sessions through it, where credentials are re-minted
+    // as they expire. The console, and any account without a gateway, gets credentials directly.
+    const awsIamThroughGateway =
+      account.accountType === PamAccountType.AwsIam &&
+      accessMethod === PamAccessMethod.Cli &&
+      Boolean(account.gatewayId ?? account.templateGatewayId ?? account.gatewayPoolId ?? account.templateGatewayPoolId);
+
+    // Before MFA, so a refused launch doesn't spend the user's MFA step.
+    if (account.accountType !== PamAccountType.AwsIam || awsIamThroughGateway) {
+      await assertPostgresRecordingQuota({ licenseService, pamSessionEventChunkDAL }, account, actor.org);
+    }
+
     if (policy.requireMfa) {
       if (!isUserActor) {
         throw new ForbiddenRequestError({
@@ -696,13 +708,6 @@ export const pamSessionServiceFactory = ({
         message: "A reason is required to access this account"
       });
     }
-
-    // An AWS IAM account with a gateway brokers CLI sessions through it, where credentials are re-minted
-    // as they expire. The console, and any account without a gateway, gets credentials directly.
-    const awsIamThroughGateway =
-      account.accountType === PamAccountType.AwsIam &&
-      accessMethod === PamAccessMethod.Cli &&
-      Boolean(account.gatewayId ?? account.templateGatewayId ?? account.gatewayPoolId ?? account.templateGatewayPoolId);
 
     if (
       awsIamThroughGateway &&
@@ -841,7 +846,6 @@ export const pamSessionServiceFactory = ({
 
     await assertGatewayEnforcesOutputMasking(effectiveGatewayId, account);
     await assertGatewaySupportsRecording(gatewayV2DAL, effectiveGatewayId, account);
-    await assertPostgresRecordingQuota({ licenseService, pamSessionEventChunkDAL }, account, actor.org);
 
     if (awsIamThroughGateway) {
       const gateway = await gatewayV2DAL.findById(effectiveGatewayId);

@@ -12,6 +12,7 @@ import {
   gatewaySupportsClickHouseNative,
   getAccountAccessibilityIssues,
   isCredentialConfigured,
+  MAX_ACCOUNT_CA_CERTIFICATE_LENGTH,
   PamAccountAccessibilityIssue,
   PamAccountTypeMetadataSchema,
   PamFieldDescriptorSchema,
@@ -699,14 +700,20 @@ describe("boundAccountInput", () => {
   });
 
   test("refuses oversized credentials and certificates", () => {
-    expect(sshCredentials.safeParse({ authMethod: "password", username: "u".repeat(256), password: "p" }).success).toBe(
+    expect(sshCredentials.safeParse({ authMethod: "password", username: "u".repeat(257), password: "p" }).success).toBe(
       false
     );
     expect(
       sshCredentials.safeParse({ authMethod: "password", username: "admin", password: "p".repeat(257) }).success
     ).toBe(false);
-    expect(postgresDetails.safeParse({ ...postgresBase, sslCertificate: "c".repeat(16385) }).success).toBe(false);
-    expect(postgresDetails.safeParse({ ...postgresBase, sslCertificate: "c".repeat(16384) }).success).toBe(true);
+    expect(
+      postgresDetails.safeParse({ ...postgresBase, sslCertificate: "c".repeat(MAX_ACCOUNT_CA_CERTIFICATE_LENGTH + 1) })
+        .success
+    ).toBe(false);
+    expect(
+      postgresDetails.safeParse({ ...postgresBase, sslCertificate: "c".repeat(MAX_ACCOUNT_CA_CERTIFICATE_LENGTH) })
+        .success
+    ).toBe(true);
   });
 
   test("refuses more than 50 Active Directory hosts", () => {

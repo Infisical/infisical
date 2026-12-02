@@ -527,7 +527,7 @@ export const pamAccessApprovalResourceFactory = ({
       limit: ResourceLimit.PamPendingAccessRequestsPerUser,
       used: pending.length,
       describe: (max) =>
-        `You already have ${max} pending access requests, the maximum allowed. Wait for them to be reviewed before requesting more access.`
+        `You already have ${max} pending access requests, the maximum allowed. Cancel requests you no longer need, or wait for them to be reviewed.`
     });
   };
 

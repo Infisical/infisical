@@ -56,8 +56,8 @@ export const PamRecordingAzureBlobConfigSchema = z.object({
 
 // Input-only bounds: stored settings are re-parsed with PamRecordingS3ConfigSchema.
 const PamRecordingS3ConfigInputSchema = PamRecordingS3ConfigSchema.extend({
-  bucket: z.string().trim().min(1).max(63),
-  keyPrefix: z.string().trim().max(1024).optional()
+  bucket: z.string().trim().min(1).max(63, "Bucket name cannot exceed 63 characters"),
+  keyPrefix: z.string().trim().max(512, "Key prefix cannot exceed 512 characters").optional()
 });
 
 export const PamAccountSettingsOverridesSchema = z.object({

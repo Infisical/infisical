@@ -789,7 +789,7 @@ export const pamMembershipServiceFactory = ({
           limit: memberLimit,
           used: await membershipDAL.countResourceMembers(resourceType, resourceId, tx),
           describe: (max) =>
-            `This ${isFolder ? "folder" : "account"} already has the maximum of ${max} members. Remove members who no longer need access, or add a group instead of individual members.`
+            `This ${isFolder ? "folder" : "account"} already has the maximum of ${max} members. Remove members who no longer need access before adding another.`
         });
       }
 

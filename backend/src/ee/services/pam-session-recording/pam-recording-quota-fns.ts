@@ -45,7 +45,7 @@ export const assertPostgresRecordingQuota = async (
   if (usedBytes >= capGb * BYTES_PER_GB) {
     throw new BadRequestError({
       name: "ResourceLimitExceeded",
-      message: `Your organization has used all ${capGb} GB of session recording storage included with Infisical. Set an external recording storage location (AWS S3 or Azure Blob Storage) on this account's template to start new sessions.`
+      message: `Your organization has used all ${capGb} GB of session recording storage included with Infisical. To start new sessions on this account, a PAM admin must set an external recording storage location (AWS S3 or Azure Blob Storage) on its template.`
     });
   }
 };

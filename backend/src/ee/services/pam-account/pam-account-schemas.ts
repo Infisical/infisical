@@ -1112,12 +1112,15 @@ const getAccountTypeConfig = (accountType: PamAccountType | string) => {
   return config;
 };
 
+// Room for a full CA bundle such as the AWS RDS global bundle.
+export const MAX_ACCOUNT_CA_CERTIFICATE_LENGTH = 262_144;
+
 const ACCOUNT_INPUT_MAX_LENGTHS: Record<string, number> = {
-  username: 255,
+  username: 256,
   password: 256,
-  sslCertificate: 16384,
-  winrmCaCert: 16384,
-  ldapCaCert: 16384,
+  sslCertificate: MAX_ACCOUNT_CA_CERTIFICATE_LENGTH,
+  winrmCaCert: MAX_ACCOUNT_CA_CERTIFICATE_LENGTH,
+  ldapCaCert: MAX_ACCOUNT_CA_CERTIFICATE_LENGTH,
   ldapTlsServerName: 255
 };
 const ACCOUNT_INPUT_PORT_FIELDS = new Set(["port", "rdpPort", "winrmPort"]);

@@ -4560,6 +4560,7 @@ export const registerRoutes = async (
     pamDiscoveredAccountDAL,
     pamAccountDependencyDAL,
     pamAccountDAL,
+    pamFolderDAL,
     pamAccountService,
     pamAccountRotationService,
     kmsDataKeyService,

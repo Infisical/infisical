@@ -289,10 +289,9 @@ that receives session activity (`assertCanStreamPamSessionActivity`), since org-
 would otherwise hand session content to people PAM never let view it.
 
 **Never cut a recording short.** Recordings stored in Postgres count against the org's
-`pamPostgresRecordingStorageGbPerOrgLimit`, which `assertPostgresRecordingQuota` checks only when a session
-starts (CLI access and the web access ticket). A running session's chunks are always accepted, so a
-session never continues unrecorded; the only per-session limit is the `PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION`
-backstop, far above any real session.
+`pamPostgresRecordingStorageGbPerOrgLimit`. `assertPostgresRecordingQuota` checks it only when a session starts
+(CLI access and the web access ticket), before MFA. A running session's chunks are always accepted. The only
+per-session limit is the `PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION` backstop, far above any real session.
 
 ## Conventions
 

@@ -66,4 +66,30 @@ describe("resource limits", () => {
     expect(check(95, 5)).not.toThrow();
     expect(check(95, 6)).toThrow(BadRequestError);
   });
+
+  test("every PAM cap reads its own plan field", async () => {
+    const licenseService = new FakeLicenseService().setPlan(ORG_ID, {
+      pamFoldersPerOrgLimit: 1,
+      pamAccountsPerFolderLimit: 2,
+      pamAccountTemplatesPerOrgLimit: 3,
+      pamDiscoverySourcesPerOrgLimit: 4,
+      pamMembersPerFolderLimit: 5,
+      pamMembersPerAccountLimit: 6,
+      pamPendingAccessRequestsPerUserLimit: 7,
+      pamPostgresRecordingStorageGbPerOrgLimit: 8
+    });
+    const limits = await getResourceLimits(licenseService, ORG_ID);
+    expect(
+      [
+        ResourceLimit.PamFoldersPerOrg,
+        ResourceLimit.PamAccountsPerFolder,
+        ResourceLimit.PamAccountTemplatesPerOrg,
+        ResourceLimit.PamDiscoverySourcesPerOrg,
+        ResourceLimit.PamMembersPerFolder,
+        ResourceLimit.PamMembersPerAccount,
+        ResourceLimit.PamPendingAccessRequestsPerUser,
+        ResourceLimit.PamPostgresRecordingStorageGbPerOrg
+      ].map((limit) => limits.max(limit))
+    ).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
 });

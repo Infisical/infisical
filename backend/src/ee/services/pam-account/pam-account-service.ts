@@ -21,7 +21,7 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { logger } from "@app/lib/logger";
-import { resourceLimitsForPlan, ResourceLimit } from "@app/lib/resource-limits";
+import { getResourceLimits, resourceLimitsForPlan, ResourceLimit } from "@app/lib/resource-limits";
 import { createSshKeyPair, SshCertKeyAlgorithm } from "@app/lib/ssh";
 import { TActorInput } from "@app/lib/types";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
@@ -920,6 +920,16 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
           action: PamResourcePermissionActions.CreateAccounts,
           subject: PamResourcePermissionSub.PamResource
         });
+
+        const resourceLimits = await getResourceLimits(licenseService, ctx.org.id);
+        if (resourceLimits.max(ResourceLimit.PamAccountsPerFolder) !== null) {
+          resourceLimits.assertWithin({
+            limit: ResourceLimit.PamAccountsPerFolder,
+            used: await pamFolderDAL.countAccountsByFolderId(folderId),
+            describe: (max) =>
+              `Folder "${folder.name}" already has the maximum of ${max} accounts. Delete accounts you no longer use or move the account to another folder.`
+          });
+        }
       }
     }
 
