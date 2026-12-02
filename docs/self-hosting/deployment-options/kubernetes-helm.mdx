@@ -96,6 +96,17 @@ For production deployments with many users or secrets, increase these values acc
           Store your `ENCRYPTION_KEY` securely outside the cluster. Without this key, you cannot decrypt your secrets even if you restore the database.
         </Warning>
 
+        <Warning>
+          Also turn off the chart's in-cluster PostgreSQL and Redis when you create `values.yaml` in the next step. While they're on, the chart's own connection settings override `DB_CONNECTION_URI` and `REDIS_URL` from this secret:
+
+          ```yaml values.yaml
+          postgresql:
+            enabled: false
+          redis:
+            enabled: false
+          ```
+        </Warning>
+
         <Tip>
           For AWS RDS with SSL, add the `DB_ROOT_CERT` environment variable. See [environment variables documentation](/self-hosting/configuration/envars#aws-rds) for details.
         </Tip>
@@ -156,12 +167,15 @@ For production deployments with many users or secrets, increase these values acc
     You should see output similar to:
 
     ```
-    NAME                         READY   STATUS    RESTARTS   AGE
-    infisical-5d4f8b7c9-abc12    1/1     Running   0          2m
-    infisical-5d4f8b7c9-def34    1/1     Running   0          2m
-    postgresql-0                 1/1     Running   0          2m
-    redis-master-0               1/1     Running   0          2m
+    NAME                                                       READY   STATUS    RESTARTS   AGE
+    infisical-infisical-standalone-infisical-5d4f8b7c9-abc12   1/1     Running   0          2m
+    infisical-infisical-standalone-infisical-5d4f8b7c9-def34   1/1     Running   0          2m
+    infisical-ingress-nginx-controller-7c9d8f6b5-xyz98         1/1     Running   0          2m
+    postgresql-0                                               1/1     Running   0          2m
+    redis-master-0                                             1/1     Running   0          2m
     ```
+
+    The chart names the Infisical Deployment and Service `<release-name>-infisical-standalone-infisical`. With the release name `infisical` used in this guide, both are named `infisical-infisical-standalone-infisical`.
 
     Verify the ingress is configured:
 
@@ -172,7 +186,7 @@ For production deployments with many users or secrets, increase these values acc
     Test the health endpoint (port-forward if ingress isn't ready):
 
     ```bash
-    kubectl port-forward -n infisical svc/infisical 8080:8080 &
+    kubectl port-forward -n infisical svc/infisical-infisical-standalone-infisical 8080:8080 &
     curl http://localhost:8080/api/status
     ```
 
@@ -432,21 +446,19 @@ ingress-nginx:
 
 <AccordionGroup>
   <Accordion title="SMTP/Email Configuration">
-    Infisical uses email for user invitations, password resets, and notifications. Add SMTP configuration to your secrets:
+    Infisical uses email for user invitations, password resets, and notifications. Add the SMTP settings to your existing `infisical-secrets` secret:
 
     ```bash
-    kubectl create secret generic infisical-secrets \
-      --namespace infisical \
-      --from-literal=AUTH_SECRET="your-auth-secret" \
-      --from-literal=ENCRYPTION_KEY="your-encryption-key" \
-      --from-literal=SITE_URL="https://infisical.example.com" \
-      --from-literal=SMTP_HOST="smtp.example.com" \
-      --from-literal=SMTP_PORT="587" \
-      --from-literal=SMTP_USERNAME="your-smtp-username" \
-      --from-literal=SMTP_PASSWORD="your-smtp-password" \
-      --from-literal=SMTP_FROM_ADDRESS="infisical@example.com" \
-      --from-literal=SMTP_FROM_NAME="Infisical" \
-      --dry-run=client -o yaml | kubectl apply -f -
+    kubectl patch secret infisical-secrets -n infisical --type merge -p '{
+      "stringData": {
+        "SMTP_HOST": "smtp.example.com",
+        "SMTP_PORT": "587",
+        "SMTP_USERNAME": "<smtp-username>",
+        "SMTP_PASSWORD": "<smtp-password>",
+        "SMTP_FROM_ADDRESS": "infisical@example.com",
+        "SMTP_FROM_NAME": "Infisical"
+      }
+    }'
     ```
 
     **Common SMTP providers:**
@@ -460,12 +472,16 @@ ingress-nginx:
     After updating secrets, restart the Infisical pods:
 
     ```bash
-    kubectl rollout restart deployment/infisical -n infisical
+    kubectl rollout restart deployment -l component=infisical -n infisical
     ```
   </Accordion>
 
   <Accordion title="Custom Domain with TLS">
     To configure a custom domain with HTTPS:
+
+    <Note>
+      These examples use the chart's bundled ingress-nginx controller, whose ingress class is `infisical-nginx`. If you use your own controller (`ingress.nginx.enabled: false`), set `ingress.ingressClassName` and the issuer's `ingressClassName` to your controller's class instead.
+    </Note>
 
     **1. Using cert-manager (recommended):**
 
@@ -491,7 +507,7 @@ ingress-nginx:
         solvers:
           - http01:
               ingress:
-                class: nginx
+                ingressClassName: infisical-nginx
     ```
 
     ```bash
@@ -504,7 +520,6 @@ ingress-nginx:
     ingress:
       enabled: true
       hostName: "infisical.example.com"
-      ingressClassName: nginx
       annotations:
         cert-manager.io/cluster-issuer: "letsencrypt-prod"
       tls:
@@ -530,7 +545,6 @@ ingress-nginx:
     ingress:
       enabled: true
       hostName: "infisical.example.com"
-      ingressClassName: nginx
       tls:
         - secretName: infisical-tls
           hosts:
@@ -547,9 +561,9 @@ ingress-nginx:
   </Accordion>
 
   <Accordion title="Network Policies">
-    For enhanced security, implement network policies to restrict traffic between pods:
+    A network policy limits which pods can reach Infisical and where Infisical can connect. This policy fits the default install, with the bundled ingress-nginx controller, PostgreSQL, and Redis in the `infisical` namespace:
 
-    ```yaml network-policy.yaml
+    ```yaml network-policy.yaml expandable
     apiVersion: networking.k8s.io/v1
     kind: NetworkPolicy
     metadata:
@@ -563,28 +577,17 @@ ingress-nginx:
         - Ingress
         - Egress
       ingress:
+        # Bundled ingress-nginx controller in the release namespace
         - from:
-            - namespaceSelector:
+            - podSelector:
                 matchLabels:
-                  name: ingress-nginx
+                  app.kubernetes.io/name: ingress-nginx
+                  app.kubernetes.io/component: controller
           ports:
             - protocol: TCP
               port: 8080
       egress:
-        - to:
-            - podSelector:
-                matchLabels:
-                  app.kubernetes.io/name: postgresql
-          ports:
-            - protocol: TCP
-              port: 5432
-        - to:
-            - podSelector:
-                matchLabels:
-                  app.kubernetes.io/name: redis
-          ports:
-            - protocol: TCP
-              port: 6379
+        # Cluster DNS
         - to:
             - namespaceSelector: {}
               podSelector:
@@ -593,6 +596,25 @@ ingress-nginx:
           ports:
             - protocol: UDP
               port: 53
+            - protocol: TCP
+              port: 53
+        # Bundled PostgreSQL
+        - to:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: postgresql
+          ports:
+            - protocol: TCP
+              port: 5432
+        # Bundled Redis
+        - to:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: redis
+          ports:
+            - protocol: TCP
+              port: 6379
+        # HTTPS (license server, integrations) and SMTP
         - to:
             - ipBlock:
                 cidr: 0.0.0.0/0
@@ -601,11 +623,45 @@ ingress-nginx:
               port: 443
             - protocol: TCP
               port: 587
+            - protocol: TCP
+              port: 465
     ```
 
     ```bash
     kubectl apply -f network-policy.yaml
     ```
+
+    Change the policy to match your setup:
+
+    - **Your own ingress controller:** Replace the ingress `from` entry with the controller's namespace:
+      ```yaml
+      - from:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: ingress-nginx
+      ```
+    - **External PostgreSQL or Redis:** Replace the bundled PostgreSQL and Redis rules with the address range and port of each service:
+      ```yaml
+      - to:
+          - ipBlock:
+              cidr: 10.0.0.0/16 # Your database or Redis subnet
+        ports:
+          - protocol: TCP
+            port: 5432
+      ```
+    - **Prometheus metrics:** Add an ingress rule that lets your Prometheus namespace reach the metrics port:
+      ```yaml
+      - from:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: monitoring
+        ports:
+          - protocol: TCP
+            port: 9464
+      ```
+    - **Other services:** Add rules for any other service Infisical connects to on a port other than `443`, such as a Kubernetes API server on `6443` for [Kubernetes Auth](/documentation/platform/identities/kubernetes-auth)
+
+    To restrict HTTPS egress to the license server only, see [license server IP addresses](/self-hosting/ee).
 
     <Note>
       Network policies require a CNI plugin that supports them (e.g., Calico, Cilium, Weave Net). Verify your cluster supports network policies before applying.
@@ -648,20 +704,40 @@ ingress-nginx:
   </Accordion>
 
   <Accordion title="Prometheus Monitoring">
-    Infisical exposes Prometheus metrics when enabled.
+    When you turn on Prometheus metrics, each Infisical pod serves them on port `9464` at `/metrics`. The chart's Service only exposes port `8080`, so you create a separate Service for metrics.
 
-    **1. Add telemetry configuration to your secrets:**
-
-    Include these in your `infisical-secrets`:
+    **1. Turn on metrics:**
 
     ```bash
-    --from-literal=OTEL_TELEMETRY_COLLECTION_ENABLED="true" \
-    --from-literal=OTEL_EXPORT_TYPE="prometheus"
+    kubectl patch secret infisical-secrets -n infisical --type merge -p '{
+      "stringData": {
+        "OTEL_TELEMETRY_COLLECTION_ENABLED": "true",
+        "OTEL_EXPORT_TYPE": "prometheus"
+      }
+    }'
+
+    kubectl rollout restart deployment -l component=infisical -n infisical
     ```
 
-    **2. Create a ServiceMonitor (if using Prometheus Operator):**
+    **2. Create a metrics Service and a ServiceMonitor (if using Prometheus Operator):**
 
     ```yaml servicemonitor.yaml
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: infisical-metrics
+      namespace: infisical
+      labels:
+        app: infisical-metrics
+    spec:
+      selector:
+        component: infisical
+        release: infisical
+      ports:
+        - name: metrics
+          port: 9464
+          targetPort: 9464
+    ---
     apiVersion: monitoring.coreos.com/v1
     kind: ServiceMonitor
     metadata:
@@ -670,15 +746,20 @@ ingress-nginx:
     spec:
       selector:
         matchLabels:
-          component: infisical
+          app: infisical-metrics
       endpoints:
         - port: metrics
+          path: /metrics
           interval: 30s
     ```
 
     ```bash
     kubectl apply -f servicemonitor.yaml
     ```
+
+    <Note>
+      Prometheus only discovers a ServiceMonitor whose labels match its `serviceMonitorSelector`. For example, kube-prometheus-stack expects a `release: <prometheus-release-name>` label by default. If you applied a network policy, also add the Prometheus metrics rule from **Network Policies**.
+    </Note>
 
     See the [Monitoring Guide](/self-hosting/guides/monitoring-telemetry) for full setup instructions.
   </Accordion>
