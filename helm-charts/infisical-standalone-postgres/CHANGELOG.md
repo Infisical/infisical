@@ -2,6 +2,9 @@
 Changes:
 * Updated the default Infisical image (`appVersion`) from `v0.167.19` to `v0.167.20`.
 
+Upgrade notes:
+* HPE iLO app connection renamed to Redfish (`v0.167.20`): the `/api/v1/app-connections/hpe-ilo` endpoints are now `/api/v1/app-connections/redfish`, and API responses report `app` as `redfish` instead of `hpe-ilo`. Existing connections and HP iLO Local Account rotations keep working. Update API scripts that call the `hpe-ilo` endpoints or match `app: "hpe-ilo"` to use `redfish`.
+
 ## 1.12.9
 Changes:
 * Updated the default Infisical image (`appVersion`) from `v0.167.18` to `v0.167.19`.

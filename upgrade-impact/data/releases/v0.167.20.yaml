@@ -2,17 +2,43 @@ version: v0.167.20
 releasedAt: 2026-12-02T09:28:14-08:00
 sourceTag: v0.167.20
 previousTag: v0.167.19
-impactLevel: low
-summary: Startup runs four additive database migrations. One OAuth migration can
-  fail fast under auth_token_sessions lock contention during startup and may
-  need a retry.
+impactLevel: medium
+summary: Startup runs four database migrations, including a batched merge of
+  duplicate secret scanning findings. HPE iLO app connection endpoints move to
+  redfish. An OAuth migration can fail on lock contention and need a retry.
 requiresDbMigration: true
-breakingChanges: []
+breakingChanges:
+  - title: HPE iLO app connection API renamed to Redfish
+    description: The HPE iLO app connection is now Redfish. Its endpoints move from
+      /api/v1/app-connections/hpe-ilo to /api/v1/app-connections/redfish, and API
+      responses report app as "redfish" instead of "hpe-ilo". Existing connections
+      and HP iLO Local Account rotations keep working.
+    action: Update API scripts that call the hpe-ilo endpoints or match app "hpe-ilo"
+      to use redfish.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#9703"
+        url: https://github.com/Infisical/infisical/pull/9703
+        description: Renames the connection; its author marked it breaking
+      - type: file
+        ref: backend/src/services/app-connection/app-connection-enums.ts
+        path: backend/src/services/app-connection/app-connection-enums.ts
+        description: hpe-ilo enum value replaced by redfish
+      - type: file
+        ref: backend/src/server/routes/v1/app-connection-routers/index.ts
+        path: backend/src/server/routes/v1/app-connection-routers/index.ts
+        description: Registers the redfish router in place of hpe-ilo
+      - type: file
+        ref: backend/src/services/app-connection/app-connection-stored-app.ts
+        path: backend/src/services/app-connection/app-connection-stored-app.ts
+        description: Stored rows keep hpe-ilo, so existing connections load
 dbSchemaChanges:
   - title: Secret scanning findings schema
-    description: Secret scanning adds a cross-resource findings merge, a nullable
-      createdByScanId column with foreign key, and new indexes. Existing data is
-      merged in batches during startup.
+    description: Secret scanning merges findings for the same secret value across a
+      project's repositories into one finding. Duplicates are deleted, the merged
+      finding keeps the most open status, and other triage becomes notes. Also adds
+      a nullable createdByScanId column, foreign key, and partial index.
     action: No manual action required; Infisical runs this migration during startup.
       If startup fails during migration, keep the previous version running and
       inspect migration logs before retrying.
@@ -28,8 +54,8 @@ dbSchemaChanges:
         description: Adds createdByScanId column, FK, and index
   - title: OAuth authorizations table
     description: OAuth adds a new oauth_authorizations table. The migration sets a
-      10 second lock timeout because its foreign key can block writes to
-      auth_token_sessions during creation.
+      10 second lock timeout because its foreign keys block writes to
+      auth_token_sessions and organizations until it commits.
     action: If startup fails during migration, keep the previous version running and
       inspect migration logs before retrying.
     confidence: high
