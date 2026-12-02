@@ -342,7 +342,12 @@ export const V4Shell = ({
   let content = children;
   if (switching) content = <Loader size="page" label="Loading organization" />;
   else if (adminOnlyPage && certManagerAdmin.isPending)
-    content = <Loader size="page" label="Checking access" />;
+    content = (
+      <>
+        <PageTitle title={adminOnlyPage.label} />
+        <Loader size="page" label="Checking access" />
+      </>
+    );
   else if (adminOnlyPage && certManagerAdmin.denied)
     content = (
       <>
