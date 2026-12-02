@@ -2843,7 +2843,8 @@ export const CA_CRLS = {
 export const ALERTING = {
   CREATE: {
     name: "The name of the alert.",
-    description: "The description of the alert.",
+    description:
+      "The description of the alert. Certificate Manager alerts include it in every notification; other alert types store it without sending it. Notifications send it without leading or trailing whitespace, and a blank description isn't sent.",
     resourceType: "The type of resource the alert watches, for example `cert-manager.application`.",
     resourceId:
       "The ID of the resource the alert watches. Set to null to watch every resource of this type, where the resource type supports it.",
@@ -2860,7 +2861,9 @@ export const ALERTING = {
     resourceId: "The ID of the resource the alert watches.",
     projectId: "The ID of the project the alert belongs to.",
     alertId: "The ID of the saved alert the channel belongs to.",
-    channelId: "The ID of the saved channel to test."
+    channelId: "The ID of the saved channel to test.",
+    description:
+      "The description to show in the test notification. Only Certificate Manager alerts show it; for other resource types the test leaves it out. If omitted, the test uses the saved alert's description when `alertId` is set, and sends none otherwise. Set to an empty or blank string to send the test without a description."
   },
   LIST: {
     resourceType: "The type of resource to list alerts for.",
@@ -2877,7 +2880,8 @@ export const ALERTING = {
   UPDATE: {
     alertId: "The ID of the alert to update.",
     name: "The new name of the alert.",
-    description: "The new description of the alert. Set to null to remove it.",
+    description:
+      "The new description of the alert. Certificate Manager alerts include it in every notification; other alert types store it without sending it. Notifications send it without leading or trailing whitespace, and a blank description isn't sent. Set to null to remove it.",
     condition: "The new settings of the alert's event. The accepted fields depend on the alert's `eventType`.",
     enabled: "Whether the alert is enabled.",
     channels: "The alert's channels. Replaces the current channels, so channels left out are deleted."

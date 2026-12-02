@@ -232,6 +232,7 @@ export const certManagerAlertProviderFactory = ({
 
   return {
     resourceType: CERT_MANAGER_RESOURCE_TYPE,
+    sendsAlertDescription: true,
     supportsScopeWideAlerts: true,
     events: [
       {

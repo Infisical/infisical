@@ -258,6 +258,24 @@ const (
 	CreateAlert200JSONResponseBodyAlertLastRunStatusSuccess CreateAlert200JSONResponseBodyAlertLastRunStatus = "success"
 )
 
+// Defines values for TestAlertChannelJSONBodyChannelType.
+const (
+	TestAlertChannelJSONBodyChannelTypeEmail     TestAlertChannelJSONBodyChannelType = "email"
+	TestAlertChannelJSONBodyChannelTypePagerduty TestAlertChannelJSONBodyChannelType = "pagerduty"
+	TestAlertChannelJSONBodyChannelTypeSlack     TestAlertChannelJSONBodyChannelType = "slack"
+	TestAlertChannelJSONBodyChannelTypeSlackApp  TestAlertChannelJSONBodyChannelType = "slack-app"
+	TestAlertChannelJSONBodyChannelTypeWebhook   TestAlertChannelJSONBodyChannelType = "webhook"
+)
+
+// Defines values for TestAlertChannelJSONBodyRecipientsPrincipalType.
+const (
+	TestAlertChannelJSONBodyRecipientsPrincipalTypeEmail          TestAlertChannelJSONBodyRecipientsPrincipalType = "email"
+	TestAlertChannelJSONBodyRecipientsPrincipalTypeGroup          TestAlertChannelJSONBodyRecipientsPrincipalType = "group"
+	TestAlertChannelJSONBodyRecipientsPrincipalTypeProjectAdmins  TestAlertChannelJSONBodyRecipientsPrincipalType = "project-admins"
+	TestAlertChannelJSONBodyRecipientsPrincipalTypeProjectMembers TestAlertChannelJSONBodyRecipientsPrincipalType = "project-members"
+	TestAlertChannelJSONBodyRecipientsPrincipalTypeUser           TestAlertChannelJSONBodyRecipientsPrincipalType = "user"
+)
+
 // Defines values for GetAlertById200JSONResponseBodyAlertLastRunStatus.
 const (
 	GetAlertById200JSONResponseBodyAlertLastRunStatusFailed  GetAlertById200JSONResponseBodyAlertLastRunStatus = "failed"
@@ -16746,7 +16764,7 @@ type CreateAlertJSONBody struct {
 	// Condition The settings of the alert's event, for example `alertBefore` on an expiry event. The accepted fields depend on `eventType`.
 	Condition interface{} `json:"condition,omitempty"`
 
-	// Description The description of the alert.
+	// Description The description of the alert. Certificate Manager alerts include it in every notification; other alert types store it without sending it. Notifications send it without leading or trailing whitespace, and a blank description isn't sent.
 	Description *string `json:"description,omitempty"`
 
 	// Enabled Whether the alert is enabled. Defaults to true.
@@ -16777,6 +16795,39 @@ type CreateAlertJSONBodyChannelsRecipientsPrincipalType string
 // CreateAlert200JSONResponseBodyAlertLastRunStatus defines parameters for CreateAlert.
 type CreateAlert200JSONResponseBodyAlertLastRunStatus string
 
+// TestAlertChannelJSONBody defines parameters for TestAlertChannel.
+type TestAlertChannelJSONBody struct {
+	// AlertId The ID of the saved alert the channel belongs to.
+	AlertId *openapi_types.UUID `json:"alertId,omitempty"`
+
+	// ChannelId The ID of the saved channel to test.
+	ChannelId   *openapi_types.UUID                 `json:"channelId,omitempty"`
+	ChannelType TestAlertChannelJSONBodyChannelType `json:"channelType"`
+	Config      *map[string]interface{}             `json:"config,omitempty"`
+
+	// Description The description to show in the test notification. Only Certificate Manager alerts show it; for other resource types the test leaves it out. If omitted, the test uses the saved alert's description when `alertId` is set, and sends none otherwise. Set to an empty or blank string to send the test without a description.
+	Description *string `json:"description,omitempty"`
+
+	// ProjectId The ID of the project the alert belongs to.
+	ProjectId  *openapi_types.UUID `json:"projectId,omitempty"`
+	Recipients *[]struct {
+		PrincipalId   string                                          `json:"principalId"`
+		PrincipalType TestAlertChannelJSONBodyRecipientsPrincipalType `json:"principalType"`
+	} `json:"recipients,omitempty"`
+
+	// ResourceId The ID of the resource the alert watches.
+	ResourceId *openapi_types.UUID `json:"resourceId,omitempty"`
+
+	// ResourceType The type of resource the alert watches.
+	ResourceType string `json:"resourceType"`
+}
+
+// TestAlertChannelJSONBodyChannelType defines parameters for TestAlertChannel.
+type TestAlertChannelJSONBodyChannelType string
+
+// TestAlertChannelJSONBodyRecipientsPrincipalType defines parameters for TestAlertChannel.
+type TestAlertChannelJSONBodyRecipientsPrincipalType string
+
 // GetAlertById200JSONResponseBodyAlertLastRunStatus defines parameters for GetAlertById.
 type GetAlertById200JSONResponseBodyAlertLastRunStatus string
 
@@ -16798,7 +16849,7 @@ type UpdateAlertJSONBody struct {
 	// Condition The new settings of the alert's event. The accepted fields depend on the alert's `eventType`.
 	Condition interface{} `json:"condition,omitempty"`
 
-	// Description The new description of the alert. Set to null to remove it.
+	// Description The new description of the alert. Certificate Manager alerts include it in every notification; other alert types store it without sending it. Notifications send it without leading or trailing whitespace, and a blank description isn't sent. Set to null to remove it.
 	Description *string `json:"description,omitempty"`
 
 	// Enabled Whether the alert is enabled.
@@ -52654,6 +52705,9 @@ type UpdateAdminConfigJSONRequestBody UpdateAdminConfigJSONBody
 // CreateAlertJSONRequestBody defines body for CreateAlert for application/json ContentType.
 type CreateAlertJSONRequestBody CreateAlertJSONBody
 
+// TestAlertChannelJSONRequestBody defines body for TestAlertChannel for application/json ContentType.
+type TestAlertChannelJSONRequestBody TestAlertChannelJSONBody
+
 // UpdateAlertJSONRequestBody defines body for UpdateAlert for application/json ContentType.
 type UpdateAlertJSONRequestBody UpdateAlertJSONBody
 
@@ -88290,6 +88344,29 @@ func (c *ClientWithResponses) CreateAlertWithBodyWithResponse(ctx context.Contex
 	req := c.newRequest(http.MethodPost, "/api/v1/alerts")
 	req.setBody(contentType, body)
 	res := new(CreateAlertResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// TestAlertChannelResponse is the answer to TestAlertChannel.
+type TestAlertChannelResponse struct {
+	Response
+	JSON200 *struct {
+		DeliveredTo *float32 `json:"deliveredTo,omitempty"`
+		Error       *string  `json:"error,omitempty"`
+		Success     bool     `json:"success"`
+	}
+}
+
+// TestAlertChannelWithResponse calls POST /api/v1/alerts/channels/test with a typed body.
+func (c *ClientWithResponses) TestAlertChannelWithResponse(ctx context.Context, body TestAlertChannelJSONRequestBody, reqEditors ...RequestEditorFn) (*TestAlertChannelResponse, error) {
+	return c.TestAlertChannelWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// TestAlertChannelWithBodyWithResponse calls POST /api/v1/alerts/channels/test.
+func (c *ClientWithResponses) TestAlertChannelWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestAlertChannelResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/alerts/channels/test")
+	req.setBody(contentType, body)
+	res := new(TestAlertChannelResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
