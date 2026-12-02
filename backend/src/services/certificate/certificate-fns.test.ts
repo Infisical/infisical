@@ -1,6 +1,9 @@
-import { createPrivateKey, generateKeyPairSync, webcrypto } from "node:crypto";
+import { createHash, createPrivateKey, generateKeyPairSync, webcrypto } from "node:crypto";
 
 import * as x509 from "@peculiar/x509";
+import * as asn1js from "asn1js";
+import forge from "node-forge";
+import * as pkijs from "pkijs";
 
 import { daysToMillisecond } from "@app/lib/dates";
 import { BadRequestError } from "@app/lib/errors";
@@ -13,6 +16,7 @@ import {
   CertificateThumbprintAlgorithm,
   extractCertificateFields,
   extractExternallyIssuedCertificateFields,
+  generatePkcs12FromCertificate,
   getCertificateDisplayName,
   getSerialNumberSpellings,
   linkRenewedCertificate,
@@ -573,5 +577,278 @@ describe("linkRenewedCertificate", () => {
 
     expect(certificateDAL.updateById).toHaveBeenCalledWith("c", { renewedFromCertificateId: "a" }, undefined);
     expect(certificateDAL.updateById).toHaveBeenCalledWith("a", { renewedByCertificateId: "c" }, undefined);
+  });
+});
+
+describe("generatePkcs12FromCertificate", () => {
+  beforeAll(() => {
+    x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+  });
+
+  const PASSWORD = "Correct-Horse-Battery-7";
+  const ECDSA_P256 = { name: "ECDSA", namedCurve: "P-256" };
+  const RSA_SHA256 = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256", publicExponent: new Uint8Array([1, 0, 1]) };
+  const toArrayBuffer = (bytes: Buffer) => new Uint8Array(bytes).buffer;
+  const derOf = (pem: string) => Buffer.from(new x509.X509Certificate(pem).rawData);
+
+  const makeCa = async (algorithm: "ec" | "rsa") => {
+    const keys = (await webcrypto.subtle.generateKey(
+      algorithm === "ec" ? ECDSA_P256 : { ...RSA_SHA256, modulusLength: 2048 },
+      true,
+      ["sign", "verify"]
+    )) as CryptoKeyPair;
+    const signingAlgorithm =
+      algorithm === "ec" ? { name: "ECDSA", hash: "SHA-256" } : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
+    const cert = await x509.X509CertificateGenerator.createSelfSigned({
+      serialNumber: "01",
+      name: `CN=${algorithm.toUpperCase()} Root`,
+      keys,
+      signingAlgorithm,
+      notBefore: new Date(),
+      notAfter: new Date(Date.now() + 86_400_000),
+      extensions: [new x509.BasicConstraintsExtension(true, undefined, true)]
+    });
+    return { keys, signingAlgorithm, pem: cert.toString("pem") };
+  };
+
+  const issueRsaLeaf = async (ca: Awaited<ReturnType<typeof makeCa>>) => {
+    const keys = (await webcrypto.subtle.generateKey({ ...RSA_SHA256, modulusLength: 2048 }, true, [
+      "sign",
+      "verify"
+    ])) as CryptoKeyPair;
+    const cert = await x509.X509CertificateGenerator.create({
+      serialNumber: "02",
+      subject: "CN=leaf.example.com",
+      issuer: new x509.X509Certificate(ca.pem).subject,
+      publicKey: keys.publicKey,
+      signingKey: ca.keys.privateKey,
+      signingAlgorithm: ca.signingAlgorithm,
+      notBefore: new Date(),
+      notAfter: new Date(Date.now() + 86_400_000)
+    });
+    const keyObject = createPrivateKey({
+      key: Buffer.from(await webcrypto.subtle.exportKey("pkcs8", keys.privateKey)),
+      format: "der",
+      type: "pkcs8"
+    });
+    return {
+      pem: cert.toString("pem"),
+      privateKey: keyObject.export({ format: "pem", type: "pkcs8" }).toString(),
+      pkcs8: keyObject.export({ format: "der", type: "pkcs8" })
+    };
+  };
+
+  const readWithPkijs = async (pfxBytes: Buffer, password: string) => {
+    const pfx = pkijs.PFX.fromBER(toArrayBuffer(pfxBytes));
+    await pfx.parseInternalValues({ password: toArrayBuffer(Buffer.from(password, "utf8")), checkIntegrity: true });
+    const authenticatedSafe = pfx.parsedValue?.authenticatedSafe as pkijs.AuthenticatedSafe;
+    await authenticatedSafe.parseInternalValues({ safeContents: [{}, {}] });
+    const { safeContents } = authenticatedSafe.parsedValue as { safeContents: { value: pkijs.SafeContents }[] };
+    const bags = safeContents.flatMap((contents) => contents.value.safeBags);
+
+    const certificateBags = bags.filter((bag) => bag.bagValue instanceof pkijs.CertBag);
+    const keyBag = bags.find((bag) => bag.bagValue instanceof pkijs.PKCS8ShroudedKeyBag);
+    const shroudedKey = keyBag?.bagValue as pkijs.PKCS8ShroudedKeyBag;
+
+    const localKeyIdOf = (bag?: pkijs.SafeBag) => {
+      const value = bag?.bagAttributes?.find((attribute) => attribute.type === "1.2.840.113549.1.9.21")?.values[0] as
+        | asn1js.OctetString
+        | undefined;
+      return Buffer.from(value?.valueBlock.valueHexView ?? []);
+    };
+
+    return {
+      pfx,
+      shroudedKey,
+      certificateDers: certificateBags.map((bag) =>
+        Buffer.from(((bag.bagValue as pkijs.CertBag).certValue as asn1js.OctetString).valueBlock.valueHexView)
+      ),
+      certificateLocalKeyId: localKeyIdOf(certificateBags[0]),
+      keyLocalKeyId: localKeyIdOf(keyBag),
+      // Decrypted by OpenSSL, not pkijs, so the key's encryption is checked against another reader
+      privateKeyDer: createPrivateKey({
+        key: Buffer.from(shroudedKey.toSchema().toBER(false)),
+        format: "der",
+        type: "pkcs8",
+        passphrase: password
+      }).export({ format: "der", type: "pkcs8" })
+    };
+  };
+
+  test("keeps the issued bytes of a certificate an EC CA signed, and keeps the EC CA in the chain", async () => {
+    const ca = await makeCa("ec");
+    const leaf = await issueRsaLeaf(ca);
+
+    const pfx = await generatePkcs12FromCertificate({
+      certificate: leaf.pem,
+      certificateChain: ca.pem,
+      privateKey: leaf.privateKey,
+      password: PASSWORD,
+      alias: "leaf"
+    });
+
+    const { certificateDers } = await readWithPkijs(pfx, PASSWORD);
+    expect(certificateDers).toEqual([derOf(leaf.pem), derOf(ca.pem)]);
+  });
+
+  test("keeps the issued bytes of a certificate an RSA CA signed", async () => {
+    const ca = await makeCa("rsa");
+    const leaf = await issueRsaLeaf(ca);
+
+    const pfx = await generatePkcs12FromCertificate({
+      certificate: leaf.pem,
+      certificateChain: ca.pem,
+      privateKey: leaf.privateKey,
+      password: PASSWORD,
+      alias: "leaf"
+    });
+
+    const { certificateDers } = await readWithPkijs(pfx, PASSWORD);
+    expect(certificateDers).toEqual([derOf(leaf.pem), derOf(ca.pem)]);
+  });
+
+  test("pairs the key with the certificate by its real SHA-1 thumbprint", async () => {
+    const ca = await makeCa("ec");
+    const leaf = await issueRsaLeaf(ca);
+
+    const pfx = await generatePkcs12FromCertificate({
+      certificate: leaf.pem,
+      certificateChain: ca.pem,
+      privateKey: leaf.privateKey,
+      password: PASSWORD,
+      alias: "leaf"
+    });
+
+    const thumbprint = createHash("sha1").update(derOf(leaf.pem)).digest();
+    const { certificateLocalKeyId, keyLocalKeyId } = await readWithPkijs(pfx, PASSWORD);
+    expect(certificateLocalKeyId).toEqual(thumbprint);
+    expect(keyLocalKeyId).toEqual(thumbprint);
+  });
+
+  test("protects the file with SHA-1 and 2048 iterations: the MAC, and PBKDF2 for the key's AES-256-CBC encryption", async () => {
+    const ca = await makeCa("rsa");
+    const leaf = await issueRsaLeaf(ca);
+
+    const pfxBytes = await generatePkcs12FromCertificate({
+      certificate: leaf.pem,
+      certificateChain: "",
+      privateKey: leaf.privateKey,
+      password: PASSWORD,
+      alias: "leaf"
+    });
+
+    const { pfx, shroudedKey } = await readWithPkijs(pfxBytes, PASSWORD);
+    expect(pfx.macData?.mac.digestAlgorithm.algorithmId).toBe(pkijs.id_sha1);
+    expect(pfx.macData?.iterations).toBe(2048);
+
+    expect(shroudedKey.encryptionAlgorithm.algorithmId).toBe("1.2.840.113549.1.5.13");
+    const pbes2 = new pkijs.PBES2Params({ schema: shroudedKey.encryptionAlgorithm.algorithmParams });
+    const pbkdf2 = new pkijs.PBKDF2Params({ schema: pbes2.keyDerivationFunc.algorithmParams });
+    expect(pbkdf2.prf, "PRF left out, which means hmacWithSHA1").toBeUndefined();
+    expect(pbkdf2.iterationCount).toBe(2048);
+    // Windows imports a key with pkijs's 64-byte salt into CNG, which .NET Framework can't open
+    expect(pbkdf2.salt.getValue().byteLength).toBe(16);
+    expect(pbes2.encryptionScheme.algorithmId, "aes256-CBC").toBe("2.16.840.1.101.3.4.1.42");
+  });
+
+  test("encrypts the private key so it decrypts to the same key with the password, and refuses a wrong password", async () => {
+    const ca = await makeCa("rsa");
+    const leaf = await issueRsaLeaf(ca);
+
+    const pfx = await generatePkcs12FromCertificate({
+      certificate: leaf.pem,
+      certificateChain: ca.pem,
+      privateKey: leaf.privateKey,
+      password: PASSWORD,
+      alias: "leaf"
+    });
+
+    expect((await readWithPkijs(pfx, PASSWORD)).privateKeyDer).toEqual(leaf.pkcs8);
+    await expect(readWithPkijs(pfx, "Wrong-Password-1")).rejects.toThrow();
+  });
+
+  test("encrypts the private key with a non-ASCII password the way other PKCS#12 readers derive it", async () => {
+    const ca = await makeCa("rsa");
+    const leaf = await issueRsaLeaf(ca);
+    const password = "P\u00e4ssw\u00f6rd-\u20ac-1234";
+
+    const pfx = await generatePkcs12FromCertificate({
+      certificate: leaf.pem,
+      certificateChain: "",
+      privateKey: leaf.privateKey,
+      password,
+      alias: "leaf"
+    });
+
+    expect((await readWithPkijs(pfx, password)).privateKeyDer).toEqual(leaf.pkcs8);
+  });
+
+  test("can be read by node-forge, which Infisical's own .p12 import uses", async () => {
+    const ca = await makeCa("rsa");
+    const leaf = await issueRsaLeaf(ca);
+
+    const pfx = await generatePkcs12FromCertificate({
+      certificate: leaf.pem,
+      certificateChain: ca.pem,
+      privateKey: leaf.privateKey,
+      password: PASSWORD,
+      alias: "leaf"
+    });
+
+    const p12 = forge.pkcs12.pkcs12FromAsn1(
+      forge.asn1.fromDer(forge.util.createBuffer(pfx.toString("binary"))),
+      PASSWORD
+    );
+    expect(p12.getBags({ bagType: forge.pki.oids.certBag })[forge.pki.oids.certBag]).toHaveLength(2);
+    const keyBags = p12.getBags({ bagType: forge.pki.oids.pkcs8ShroudedKeyBag })[forge.pki.oids.pkcs8ShroudedKeyBag];
+    expect(keyBags).toHaveLength(1);
+    expect(keyBags?.[0].key).toBeTruthy();
+  });
+
+  test("skips chain entries that are not certificates", async () => {
+    const ca = await makeCa("ec");
+    const leaf = await issueRsaLeaf(ca);
+
+    const pfx = await generatePkcs12FromCertificate({
+      certificate: leaf.pem,
+      certificateChain: `${ca.pem}\n-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----`,
+      privateKey: leaf.privateKey,
+      password: PASSWORD,
+      alias: "leaf"
+    });
+
+    expect((await readWithPkijs(pfx, PASSWORD)).certificateDers).toEqual([derOf(leaf.pem), derOf(ca.pem)]);
+  });
+
+  test("refuses a key that is not RSA", async () => {
+    const ca = await makeCa("ec");
+    const ecKey = generateKeyPairSync("ec", { namedCurve: "P-256" })
+      .privateKey.export({ format: "pem", type: "pkcs8" })
+      .toString();
+
+    await expect(
+      generatePkcs12FromCertificate({
+        certificate: ca.pem,
+        certificateChain: "",
+        privateKey: ecKey,
+        password: PASSWORD,
+        alias: "ca"
+      })
+    ).rejects.toThrow("PKCS#12 export is not supported for this key type. Use PEM format instead.");
+  });
+
+  test("refuses a blank password", async () => {
+    const ca = await makeCa("rsa");
+    const leaf = await issueRsaLeaf(ca);
+
+    await expect(
+      generatePkcs12FromCertificate({
+        certificate: leaf.pem,
+        certificateChain: "",
+        privateKey: leaf.privateKey,
+        password: "   ",
+        alias: "leaf"
+      })
+    ).rejects.toThrow("Password is required for PKCS12 keystore generation");
   });
 });

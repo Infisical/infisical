@@ -1,7 +1,10 @@
 import * as x509 from "@peculiar/x509";
+import * as asn1js from "asn1js";
+import { type KeyObject, pbkdf2 } from "crypto";
 import { Knex } from "knex";
-import forge from "node-forge";
+import * as pkijs from "pkijs";
 import RE2 from "re2";
+import { promisify } from "util";
 
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -208,6 +211,32 @@ export const getCertificateCredentials = async ({
   };
 };
 
+// pkijs doesn't export the PKCS#12 bag and attribute OIDs (RFC 7292)
+const PKCS12_OID = {
+  certBag: "1.2.840.113549.1.12.10.1.3",
+  pkcs8ShroudedKeyBag: "1.2.840.113549.1.12.10.1.2",
+  localKeyId: "1.2.840.113549.1.9.21",
+  friendlyName: "1.2.840.113549.1.9.20"
+} as const;
+
+// RFC 8018
+const PBES2_OID = {
+  pbes2: "1.2.840.113549.1.5.13",
+  pbkdf2: "1.2.840.113549.1.5.12",
+  aes256Cbc: "2.16.840.1.101.3.4.1.42"
+} as const;
+
+// The MAC, and PBKDF2 for the key's AES-256 encryption key, stay on SHA-1 with 2048 iterations, the profile
+// Infisical's exports have always had: OpenJDK 8 before 8u345 and Java 11 before 11.0.12 can't verify a SHA-256 MAC.
+const PKCS12_HASH_ALGORITHM = "SHA-1";
+const PKCS12_ITERATION_COUNT = 2048;
+// NIST SP 800-132's minimum. Windows imports a key whose salt is 64 bytes (the length pkijs always uses) into CNG, where
+// .NET Framework's GetRSAPrivateKey and PowerShell's Remove-Item -DeleteKey can't open it; 16 keeps it in CryptoAPI.
+const PKCS12_KEY_SALT_BYTES = 16;
+
+const toArrayBuffer = (bytes: Buffer) => new Uint8Array(bytes).buffer;
+const pbkdf2Async = promisify(pbkdf2);
+
 export const generatePkcs12FromCertificate = async ({
   certificate,
   certificateChain,
@@ -226,49 +255,116 @@ export const generatePkcs12FromCertificate = async ({
       throw new BadRequestError({ message: "Password is required for PKCS12 keystore generation" });
     }
 
-    // node-forge only builds keystores from RSA keys, and cannot read PQC keys at all
-    let keyType: string | undefined;
+    let keyObject: KeyObject | undefined;
     try {
-      keyType = crypto.nativeCrypto.createPrivateKey({
-        key: privateKey,
-        format: "pem",
-        type: "pkcs8"
-      }).asymmetricKeyType;
+      keyObject = crypto.nativeCrypto.createPrivateKey({ key: privateKey, format: "pem", type: "pkcs8" });
     } catch {
-      keyType = undefined;
+      keyObject = undefined;
     }
 
-    if (keyType !== "rsa") {
+    if (keyObject?.asymmetricKeyType !== "rsa") {
       throw new BadRequestError({
         message: "PKCS#12 export is not supported for this key type. Use PEM format instead."
       });
     }
 
-    const cert = forge.pki.certificateFromPem(certificate);
-    const key = forge.pki.privateKeyFromPem(privateKey);
-
-    const chainCerts = [];
-    if (certificateChain) {
-      const chainPems = splitPemChain(certificateChain);
-      for (const chainPem of chainPems) {
-        try {
-          const chainCert = forge.pki.certificateFromPem(chainPem);
-          chainCerts.push(chainCert);
-        } catch (error) {
-          // Skip invalid certificates in chain
-        }
+    // Each certificate goes in as the bytes Infisical issued, never re-encoded: an encoder that writes NULL parameters
+    // into an ECDSA-signed certificate's outer signature algorithm (as node-forge does) makes clients reject it
+    const certificateDers = [new crypto.nativeCrypto.X509Certificate(certificate).raw];
+    for (const chainPem of certificateChain ? splitPemChain(certificateChain) : []) {
+      try {
+        certificateDers.push(new crypto.nativeCrypto.X509Certificate(chainPem).raw);
+      } catch {
+        // Skip invalid certificates in chain
       }
     }
 
-    // Generate PKCS12 file
-    const p12Asn1 = forge.pkcs12.toPkcs12Asn1(key, [cert, ...chainCerts], password, {
-      algorithm: "aes256", // Modern AES-256 encryption
-      friendlyName: alias
+    const passwordBytes = toArrayBuffer(Buffer.from(password, "utf8"));
+
+    // Importers pair the key with its certificate through localKeyId, the certificate's SHA-1 thumbprint
+    const localKeyId = crypto.nativeCrypto.createHash("sha1").update(certificateDers[0]).digest();
+    const pairingAttributes = () => [
+      new pkijs.Attribute({
+        type: PKCS12_OID.localKeyId,
+        values: [new asn1js.OctetString({ valueHex: toArrayBuffer(localKeyId) })]
+      }),
+      ...(alias
+        ? [new pkijs.Attribute({ type: PKCS12_OID.friendlyName, values: [new asn1js.BmpString({ value: alias })] })]
+        : [])
+    ];
+
+    const certificateBags = certificateDers.map(
+      (der, index) =>
+        new pkijs.SafeBag({
+          bagId: PKCS12_OID.certBag,
+          bagValue: new pkijs.CertBag({
+            certId: pkijs.id_CertBag_X509Certificate,
+            certValue: new asn1js.OctetString({ valueHex: toArrayBuffer(der) })
+          }),
+          ...(index === 0 ? { bagAttributes: pairingAttributes() } : {})
+        })
+    );
+
+    // Encrypted here rather than by pkijs, which always uses a 64-byte salt. The PBKDF2 parameters leave out the PRF,
+    // which means HMAC-SHA1.
+    const keySalt = crypto.randomBytes(PKCS12_KEY_SALT_BYTES);
+    const keyIv = crypto.randomBytes(16);
+    const keyEncryptionKey = await pbkdf2Async(
+      Buffer.from(password, "utf8"),
+      keySalt,
+      PKCS12_ITERATION_COUNT,
+      32,
+      "sha1"
+    );
+    const keyCipher = crypto.nativeCrypto.createCipheriv("aes-256-cbc", keyEncryptionKey, keyIv);
+    const encryptedKey = Buffer.concat([
+      keyCipher.update(keyObject.export({ format: "der", type: "pkcs8" })),
+      keyCipher.final()
+    ]);
+    const shroudedKey = new pkijs.PKCS8ShroudedKeyBag({
+      encryptionAlgorithm: new pkijs.AlgorithmIdentifier({
+        algorithmId: PBES2_OID.pbes2,
+        algorithmParams: new pkijs.PBES2Params({
+          keyDerivationFunc: new pkijs.AlgorithmIdentifier({
+            algorithmId: PBES2_OID.pbkdf2,
+            algorithmParams: new pkijs.PBKDF2Params({
+              salt: new asn1js.OctetString({ valueHex: toArrayBuffer(keySalt) }),
+              iterationCount: PKCS12_ITERATION_COUNT
+            }).toSchema()
+          }),
+          encryptionScheme: new pkijs.AlgorithmIdentifier({
+            algorithmId: PBES2_OID.aes256Cbc,
+            algorithmParams: new asn1js.OctetString({ valueHex: toArrayBuffer(keyIv) })
+          })
+        }).toSchema()
+      }),
+      encryptedData: new asn1js.OctetString({ valueHex: toArrayBuffer(encryptedKey) })
+    });
+    const keyBag = new pkijs.SafeBag({
+      bagId: PKCS12_OID.pkcs8ShroudedKeyBag,
+      bagValue: shroudedKey,
+      bagAttributes: pairingAttributes()
     });
 
-    const p12Der = forge.asn1.toDer(p12Asn1).getBytes();
+    const authenticatedSafe = new pkijs.AuthenticatedSafe({
+      parsedValue: {
+        safeContents: [
+          { privacyMode: 0, value: new pkijs.SafeContents({ safeBags: certificateBags }) },
+          { privacyMode: 0, value: new pkijs.SafeContents({ safeBags: [keyBag] }) }
+        ]
+      }
+    });
+    await authenticatedSafe.makeInternalValues({ safeContents: [{}, {}] });
 
-    return Buffer.from(p12Der, "binary");
+    const pfx = new pkijs.PFX({ parsedValue: { integrityMode: 0, authenticatedSafe } });
+    await pfx.makeInternalValues({
+      password: passwordBytes,
+      iterations: PKCS12_ITERATION_COUNT,
+      pbkdf2HashAlgorithm: PKCS12_HASH_ALGORITHM,
+      hmacHashAlgorithm: PKCS12_HASH_ALGORITHM
+    });
+
+    return Buffer.from(pfx.toSchema().toBER(false));
   } catch (error) {
     if (error instanceof BadRequestError) throw error;
     throw new BadRequestError({
