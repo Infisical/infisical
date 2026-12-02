@@ -305,24 +305,21 @@ describe("assertRewrittenSecretsWithinSizeLimits (references rewritten after a r
     bytesAfter: 60,
     ...over
   });
-  const resolveScope = async () => scope;
 
-  test("refuses a rewritten value that grows past the value limit, naming the secret", async () => {
+  test("refuses a rewritten value that grows past the value limit, without naming the secret", async () => {
     await expect(
       assertRewrittenSecretsWithinSizeLimits({
         rewrites: [rewrite({ bytesAfter: 101 })],
-        sumSharedSecretBytesInFolder: async () => 0,
-        resolveScope
+        sumSharedSecretBytesInFolder: async () => 0
       })
-    ).rejects.toThrow(/references in secret 'REF'.*101 bytes, over the 100 bytes limit/);
+    ).rejects.toThrow(/one of their values over the 100 bytes limit for one secret value/);
   });
 
   test("lets a value already over the limit be rewritten if it does not grow", async () => {
     await expect(
       assertRewrittenSecretsWithinSizeLimits({
         rewrites: [rewrite({ bytesBefore: 300, bytesAfter: 200 })],
-        sumSharedSecretBytesInFolder: async () => 0,
-        resolveScope
+        sumSharedSecretBytesInFolder: async () => 0
       })
     ).resolves.toBeUndefined();
   });
@@ -331,10 +328,9 @@ describe("assertRewrittenSecretsWithinSizeLimits (references rewritten after a r
     await expect(
       assertRewrittenSecretsWithinSizeLimits({
         rewrites: [rewrite({}), rewrite({ key: "REF2" })],
-        sumSharedSecretBytesInFolder: async () => 1005,
-        resolveScope
+        sumSharedSecretBytesInFolder: async () => 1005
       })
-    ).rejects.toThrow(/folder '\/snapshots'.*1005 bytes, over the 1000 bytes limit/);
+    ).rejects.toThrow(/bring a folder over the 1000 bytes limit for one folder/);
   });
 
   test("skips the folder whose check the caller defers, and personal overrides", async () => {
@@ -342,7 +338,6 @@ describe("assertRewrittenSecretsWithinSizeLimits (references rewritten after a r
     await assertRewrittenSecretsWithinSizeLimits({
       rewrites: [rewrite({}), rewrite({ folderId: "f2", type: SecretType.Personal })],
       sumSharedSecretBytesInFolder: sum,
-      resolveScope,
       deferredFolderId: "f1"
     });
     expect(sum).not.toHaveBeenCalled();

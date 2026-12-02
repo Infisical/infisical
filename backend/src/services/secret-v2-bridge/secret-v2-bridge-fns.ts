@@ -1045,11 +1045,7 @@ export const fnUpdateSecretLinkedReferences = async ({
   await assertRewrittenSecretsWithinSizeLimits({
     rewrites: rewrites.values(),
     deferredFolderId: deferFolderSizeCheckFor,
-    sumSharedSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSharedSecretBytesInFolder(rewrittenFolderId, tx),
-    resolveScope: async (rewrittenFolderId) => {
-      const [location] = await folderDAL.findSecretPathByFolderIds(projectId, [rewrittenFolderId], tx);
-      return { environment: location?.environmentSlug ?? "", secretPath: location?.path ?? "" };
-    }
+    sumSharedSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSharedSecretBytesInFolder(rewrittenFolderId, tx)
   });
 
   // Group updated secrets by folder for commit creation
@@ -1510,11 +1506,7 @@ export const fnUpdateMovedSecretReferences = async ({
   await assertRewrittenSecretsWithinSizeLimits({
     rewrites: rewrites.values(),
     deferredFolderId: deferFolderSizeCheckFor,
-    sumSharedSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSharedSecretBytesInFolder(rewrittenFolderId, tx),
-    resolveScope: async (rewrittenFolderId) => {
-      const [location] = await folderDAL.findSecretPathByFolderIds(projectId, [rewrittenFolderId], tx);
-      return { environment: location?.environmentSlug ?? "", secretPath: location?.path ?? "" };
-    }
+    sumSharedSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSharedSecretBytesInFolder(rewrittenFolderId, tx)
   });
 
   // Group updated secrets by folder for commit creation

@@ -80,7 +80,7 @@ import {
 } from "../secret/secret-types";
 import { secretMetadataServiceFactory } from "./secret-metadata-service";
 import { expandSecretReferencesFactory, getAllSecretReferences } from "./secret-reference-fns";
-import { secretReadPayloadBytes } from "./secret-size-limit-fns";
+import { secretReadPayloadBytes, startDeferredFolderSizeCheck } from "./secret-size-limit-fns";
 import {
   LARGE_SECRET_CACHE_LOG_BYTES,
   MAX_SECRET_CACHE_BYTES,
@@ -750,8 +750,18 @@ export const secretV2BridgeServiceFactory = ({
         })
       : undefined;
 
+    // A rename rewrites the references to it afterwards, which can shrink the folder again, so the folder is checked
+    // once both ran.
+    const isSharedRename = Boolean(inputSecret.newSecretName && inputSecret.type === SecretType.Shared);
     const updatedSecret = await secretDAL.transaction(async (tx) => {
+      const finishFolderSizeCheck = isSharedRename
+        ? await startDeferredFolderSizeCheck(() => secretDAL.sumSharedSecretBytesInFolder(folderId, tx), {
+            environment,
+            secretPath: folder.path
+          })
+        : undefined;
       const modifiedSecretsInDB = await fnSecretBulkUpdate({
+        deferFolderSizeCheck: isSharedRename,
         folderId,
         eventEmitter,
         eventScope: { projectId, environment, secretPath: folder.path },
@@ -791,7 +801,7 @@ export const secretV2BridgeServiceFactory = ({
         tx
       });
 
-      if (inputSecret.newSecretName && inputSecret.type === SecretType.Shared) {
+      if (isSharedRename && inputSecret.newSecretName) {
         await fnUpdateSecretLinkedReferences({
           orgId: actor.org.id,
           projectId,
@@ -810,9 +820,11 @@ export const secretV2BridgeServiceFactory = ({
           encryptor: ({ plainText }) => secretManagerEncryptor({ plainText }),
           decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
           blindIndexer,
-          tx
+          tx,
+          deferFolderSizeCheckFor: folderId
         });
       }
+      if (finishFolderSizeCheck) await finishFolderSizeCheck();
 
       if (preparedReminder) await reminderService.applyReminder(preparedReminder, tx);
 
@@ -2721,6 +2733,15 @@ export const secretV2BridgeServiceFactory = ({
           })
         );
 
+        // Renames rewrite references afterwards, which can shrink the folder again, so the folder is checked once both
+        // ran, unless the caller already checks it for its whole operation.
+        const finishRenameFolderSizeCheck =
+          !deferFolderSizeCheck && secretKeyUpdates.length
+            ? await startDeferredFolderSizeCheck(() => secretDAL.sumSharedSecretBytesInFolder(folderId, tx), {
+                environment,
+                secretPath
+              })
+            : undefined;
         const bulkUpdatedSecrets = await fnSecretBulkUpdate({
           folderId,
           eventEmitter,
@@ -2739,7 +2760,7 @@ export const secretV2BridgeServiceFactory = ({
             actorId: actor.principal.id
           },
           resourceMetadataDAL,
-          deferFolderSizeCheck
+          deferFolderSizeCheck: deferFolderSizeCheck || Boolean(finishRenameFolderSizeCheck)
         });
 
         if (secretKeyUpdates.length) {
@@ -2764,10 +2785,11 @@ export const secretV2BridgeServiceFactory = ({
               blindIndexer,
               tx,
               deferredSyncs: deferredReferenceSyncs,
-              deferFolderSizeCheckFor: deferFolderSizeCheck ? folderId : undefined
+              deferFolderSizeCheckFor: deferFolderSizeCheck || finishRenameFolderSizeCheck ? folderId : undefined
             });
           }
         }
+        if (finishRenameFolderSizeCheck) await finishRenameFolderSizeCheck();
 
         updatedSecrets.push(
           ...bulkUpdatedSecrets.map((el, i) => ({

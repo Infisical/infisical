@@ -117,18 +117,17 @@ export const recordRewrittenSecret = (
 };
 
 // For values rewritten as a consequence of another change (references updated after a rename or a move). Runs after
-// the rewrites, inside their transaction, so a refusal rolls them back along with the change that caused them.
+// the rewrites, inside their transaction, so a refusal rolls them back along with the change that caused them. The
+// rewritten secrets can sit where the actor has no access, so the refusal names neither them nor their folders.
 export const assertRewrittenSecretsWithinSizeLimits = async ({
   rewrites,
   sumSharedSecretBytesInFolder,
-  resolveScope,
   deferredFolderId
 }: {
   rewrites: Iterable<TRewrittenSecret>;
   // The folder whose size the caller checks itself once its other writes ran (startDeferredFolderSizeCheck).
   deferredFolderId?: string;
   sumSharedSecretBytesInFolder: (folderId: string) => Promise<number>;
-  resolveScope: (folderId: string) => Promise<Pick<TSecretEventScope, "environment" | "secretPath">>;
 }) => {
   const { SECRET_VALUE_MAX_BYTES: valueMax, SECRET_FOLDER_MAX_BYTES: folderMax } = getConfig();
   const growthByFolder = new Map<string, number>();
@@ -136,7 +135,7 @@ export const assertRewrittenSecretsWithinSizeLimits = async ({
     if (rewrite.bytesAfter > valueMax && rewrite.bytesAfter > rewrite.bytesBefore) {
       throw new BadRequestError({
         name: "ResourceLimitExceeded",
-        message: `This change updates the references in secret '${rewrite.key}', which would bring its value to ${formatByteSize(rewrite.bytesAfter)}, over the ${formatByteSize(valueMax)} limit for one secret value. Remove some references from that secret or use a shorter name or path.`
+        message: `This change rewrites the references to this secret in other secrets, which would bring one of their values over the ${formatByteSize(valueMax)} limit for one secret value. Use a shorter name or path, or reference this secret from fewer places.`
       });
     }
     if (rewrite.folderId !== deferredFolderId && isSharedSecretType(rewrite.type)) {
@@ -151,8 +150,10 @@ export const assertRewrittenSecretsWithinSizeLimits = async ({
       // eslint-disable-next-line no-await-in-loop
       const after = await sumSharedSecretBytesInFolder(folderId);
       if (after > folderMax) {
-        // eslint-disable-next-line no-await-in-loop
-        assertFolderSizeWithinLimit({ used: after - growth, adding: growth, scope: await resolveScope(folderId) });
+        throw new BadRequestError({
+          name: "ResourceLimitExceeded",
+          message: `This change rewrites the references to this secret in other secrets, which would bring a folder over the ${formatByteSize(folderMax)} limit for one folder. Use a shorter name or path, or reference this secret from fewer places.`
+        });
       }
     }
   }

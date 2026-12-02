@@ -228,7 +228,9 @@ Example values:
 
 ## Secret size limits
 
-Infisical limits the size of each secret value and the total size of the secrets in one folder. If a change would go past either limit, Infisical refuses the change with an error that names the secret or the folder.
+Infisical limits the size of each secret value and the total size of the secrets in one folder. If a change would go past either limit, Infisical refuses the change with an error that says which limit it would exceed.
+
+When a [secret rotation](/documentation/platform/secret-rotation/overview) changes a credential, Infisical always stores the new credential, even if it goes past a limit, so the stored secret keeps matching the credential at the provider. Creating a rotation is still refused if the names of its secrets don't fit in the folder.
 
 If secrets already exceed a limit you lower, they keep working:
 
