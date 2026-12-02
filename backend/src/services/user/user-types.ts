@@ -1,9 +1,4 @@
 import { MfaMethod } from "@app/lib/auth/actor-types";
-import { TActorInput } from "@app/lib/types";
-
-export type TListUserGroupsDTO = {
-  username: string;
-} & TActorInput;
 
 export enum UserEncryption {
   V1 = 1,

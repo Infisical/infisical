@@ -220,6 +220,19 @@ export class Membership {
     this.record = { ...this.record, status: OrgMembershipStatus.Accepted };
   }
 
+  // The projects a user pinned in this org, kept on its own org membership. Only projects the user is a direct member
+  // of may be pinned; the caller filters to those.
+  setProjectFavorites(projectIds: string[]): void {
+    if (this.record.scope !== AccessScope.Organization) {
+      throw new RuleViolationError({ message: "Only an organization membership holds project favorites" });
+    }
+    this.record = { ...this.record, projectFavorites: projectIds };
+  }
+
+  get projectFavorites(): string[] {
+    return this.record.projectFavorites ?? [];
+  }
+
   // Whether it holds the built-in role permanently while active: what keeps a scope administered after a change.
   holdsPermanently(builtInSlug: string): boolean {
     return (

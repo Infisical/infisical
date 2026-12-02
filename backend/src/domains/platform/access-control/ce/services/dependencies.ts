@@ -148,6 +148,14 @@ export type TMembershipStore = {
     input: { actor: TPrincipalActor; orgIds: string[] },
     options?: TReadOptions
   ): Promise<Membership[]>;
+  // Of these projects, those the actor itself holds a project membership in, active or not, in the order given.
+  filterDirectProjectMemberships(
+    input: { orgId: string; actor: Actor; projectIds: string[] },
+    options?: TReadOptions
+  ): Promise<string[]>;
+  // The groups the user is in that hold a membership in the org (its own groups and those linked from its root).
+  findUserGroupsInOrg(input: { orgId: string; userId: string }, options?: TReadOptions): Promise<TGroup[]>;
+  saveProjectFavorites(membership: Membership): Promise<void>;
   listGroupMemberships(
     scope: TGroupMembershipScope,
     filter: TGroupMembershipFilter,

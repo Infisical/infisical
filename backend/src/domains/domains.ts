@@ -33,6 +33,7 @@ import { OrganizationsEeModule } from "./platform/organizations/ee/module";
 import { ProjectManagementModule } from "./platform/project-management/ce/module";
 import { ProjectManagementEeModule } from "./platform/project-management/ee/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
+import { UserAccountsModule } from "./platform/user-accounts/ce/module";
 import { SecretsModule } from "./secrets-manager/secrets/ce/module";
 
 type TKmsCoreEnvConfig = Pick<
@@ -75,6 +76,9 @@ export type TDomainDeps = {
     | "CLICKHOUSE_AUDIT_LOG_TABLE_NAME"
     | "CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS"
     | "JWT_REFRESH_LIFETIME"
+    | "PYLON_API_KEY"
+    | "SECRETS_ACTIVATION_ORG_MAX_AGE_MONTHS"
+    | "SECRETS_ACTIVATION_ORG_MAX_MEMBERS"
   > &
     TKmsCoreEnvConfig;
   // Gets each actor's project access as it resolves, feeding the request's audit context.
@@ -264,6 +268,18 @@ export const createDomains = async (deps: TDomainDeps) => {
     membershipService: accessControl.membershipService,
     organizationsService: organizations.organizationsService
   });
+  const userAccounts = new UserAccountsModule({
+    db: deps.db,
+    membershipService: accessControl.membershipService,
+    groupService: accessControl.groupService,
+    orgPermissionService: organizations.orgPermissionService,
+    organizationsService,
+    secretsActivation: {
+      orgMaxAgeMonths: deps.envConfig.SECRETS_ACTIVATION_ORG_MAX_AGE_MONTHS,
+      orgMaxMembers: deps.envConfig.SECRETS_ACTIVATION_ORG_MAX_MEMBERS
+    },
+    pylonApiKey: deps.envConfig.PYLON_API_KEY
+  });
   const projects = new ProjectsModule({
     db: deps.db,
     keyStore: deps.keyStore,
@@ -390,6 +406,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     instanceConfigCore,
     organizations,
     organizationsEe,
+    userAccounts,
     projects,
     projectManagement,
     projectManagementEe,

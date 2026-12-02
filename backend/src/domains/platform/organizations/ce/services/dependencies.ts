@@ -41,6 +41,8 @@ export type TOrganizationWithSubOrgs = TOrganizationWithAuthMethod & {
   subOrganizations: TSubOrganizationSummary[];
 };
 
+export type TOrganizationAgeAndMembers = { createdAt: Date; memberCount: number };
+
 export type TOrganizationStore = {
   findRootOrgId(orgId: string, options?: TReadOptions): Promise<string | null>;
   findById(orgId: string, options?: TReadOptions): Promise<TOrganization | null>;
@@ -62,6 +64,8 @@ export type TOrganizationStore = {
   listUserOrganizationsWithSubOrgs(userId: string, options?: TReadOptions): Promise<TOrganizationWithSubOrgs[]>;
   // Root orgs the user created and still holds an accepted, active membership in.
   countJoinedRootOrgsCreatedBy(userId: string, options?: TReadOptions): Promise<number>;
+  // Counts accepted, active, non-ghost users with a direct membership in the org. Null when the org doesn't exist.
+  findAgeAndMemberCount(orgId: string, options?: TReadOptions): Promise<TOrganizationAgeAndMembers | null>;
   insert(organization: Organization): Promise<TOrganizationRow>;
   insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow>;
   // Null when the org doesn't exist.

@@ -45,5 +45,11 @@ export class FakeMembershipService implements TMembershipService {
   findOrgsWithActiveMembership = (input: { actor: TPrincipalActor; orgIds: string[] }) =>
     this.access.membershipService.findOrgsWithActiveMembership(input);
 
+  getProjectFavorites = (input: { orgId: string; userId: string }) =>
+    this.access.membershipService.getProjectFavorites(input);
+
+  setProjectFavorites = (input: { orgId: string; userId: string; projectIds: string[] }) =>
+    this.access.membershipService.setProjectFavorites(input);
+
   within = (tx: TTransaction) => this.access.membershipService.within(tx);
 }

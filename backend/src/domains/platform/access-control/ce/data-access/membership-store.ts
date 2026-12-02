@@ -19,6 +19,7 @@ import { TRoleAssignmentRecord } from "../models/role-assignment";
 import {
   GroupMembershipOrderBy,
   TAdminCountScope,
+  TGroup,
   TGroupMembershipFilter,
   TGroupMembershipRoleView,
   TGroupMembershipScope,
@@ -529,6 +530,63 @@ export class MembershipStore implements TMembershipStore {
       return await MembershipStore.withRoles(knex, rows);
     } catch (error) {
       throw new DatabaseError({ error, name: "Find org memberships reaching actor" });
+    }
+  }
+
+  async filterDirectProjectMemberships(
+    { orgId, actor, projectIds }: { orgId: string; actor: Actor; projectIds: string[] },
+    options?: TReadOptions
+  ): Promise<string[]> {
+    if (!projectIds.length) return [];
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .where(`${TableName.Membership}.scopeOrgId`, orgId)
+        .where(`${TableName.Membership}.${MembershipStore.actorColumn(actor.type)}`, actor.id)
+        .whereIn(`${TableName.Membership}.scopeProjectId`, projectIds)
+        .distinct(`${TableName.Membership}.scopeProjectId`)) as { scopeProjectId: string }[];
+      const held = new Set(rows.map((row) => row.scopeProjectId));
+      return [...new Set(projectIds)].filter((projectId) => held.has(projectId));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Filter direct project memberships" });
+    }
+  }
+
+  async findUserGroupsInOrg(
+    { orgId, userId }: { orgId: string; userId: string },
+    options?: TReadOptions
+  ): Promise<TGroup[]> {
+    try {
+      const knex = this.connection.reader(options);
+      const groupsInOrg = knex(TableName.Membership)
+        .where(`${TableName.Membership}.scopeOrgId`, orgId)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .whereNotNull(`${TableName.Membership}.actorGroupId`)
+        .select(`${TableName.Membership}.actorGroupId`);
+      return (await knex(TableName.UserGroupMembership)
+        .where(`${TableName.UserGroupMembership}.userId`, userId)
+        .whereIn(`${TableName.UserGroupMembership}.groupId`, groupsInOrg)
+        .join(TableName.Groups, `${TableName.UserGroupMembership}.groupId`, `${TableName.Groups}.id`)
+        .select(
+          `${TableName.Groups}.id`,
+          `${TableName.Groups}.name`,
+          `${TableName.Groups}.slug`,
+          `${TableName.Groups}.orgId`
+        )) as TGroup[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find user groups in org" });
+    }
+  }
+
+  async saveProjectFavorites(membership: Membership): Promise<void> {
+    try {
+      await this.connection
+        .writer()(TableName.Membership)
+        .where("id", membership.id)
+        .update({ projectFavorites: membership.projectFavorites });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Save project favorites" });
     }
   }
 

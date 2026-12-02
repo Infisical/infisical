@@ -22,6 +22,7 @@ src/domains/
 │   ├── instance-config-core/
 │   ├── access-control/
 │   ├── organizations/
+│   ├── user-accounts/
 │   ├── projects/
 │   ├── in-app-notifications/
 │   └── project-management/     # admin plane above products; no domain imports it
@@ -34,7 +35,7 @@ src/domains/
 ```
 
 Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENTS.md), [billing](platform/billing/AGENTS.md),
-[access-control](platform/access-control/AGENTS.md), [organizations](platform/organizations/AGENTS.md), [projects](platform/projects/AGENTS.md), [project-management](platform/project-management/AGENTS.md), [secrets](secrets-manager/secrets/AGENTS.md),
+[access-control](platform/access-control/AGENTS.md), [organizations](platform/organizations/AGENTS.md), [user-accounts](platform/user-accounts/AGENTS.md), [projects](platform/projects/AGENTS.md), [project-management](platform/project-management/AGENTS.md), [secrets](secrets-manager/secrets/AGENTS.md),
 [pam](pam/pam/AGENTS.md), [agent-vault](agent-vault/agent-vault/AGENTS.md),
 [cert-manager](certificates/cert-manager/AGENTS.md), [kms-core](platform/kms-core/AGENTS.md),
 [events](platform/events/AGENTS.md), [audit-log](platform/audit-log/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),

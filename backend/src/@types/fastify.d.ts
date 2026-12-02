@@ -14,6 +14,7 @@ import type {
   TProjectAccessNotifier,
   TProjectManagementService
 } from "@app/domains/platform/project-management/ce/module";
+import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { TSecretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { TSecretAccessApprovalRequestServiceFactory } from "@app/ee/services/access-approval-request/access-approval-request-service";
 import { TAgentProxyCaServiceFactory } from "@app/ee/services/agent-proxy-ca/agent-proxy-ca-service";
@@ -208,8 +209,6 @@ import { TSuperAdminServiceFactory } from "@app/services/super-admin/super-admin
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TTotpServiceFactory } from "@app/services/totp/totp-service";
 import { TUpdateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
-import { TUserActivationServiceFactory } from "@app/services/user-activation/user-activation-service";
-import { TUserEngagementServiceFactory } from "@app/services/user-engagement/user-engagement-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TUserServiceFactory } from "@app/services/user/user-service";
 import { TWebAuthnServiceFactory } from "@app/services/webauthn/webauthn-service";
@@ -459,6 +458,7 @@ declare module "fastify" {
     actorContextService: TActorContextService;
     blocklistService: TBlocklistService;
     orgPermissionService: TOrgPermissionService;
+    userService: TUserService;
     memberPermissionAudit: TMemberPermissionAuditServiceFactory;
     trustedIp: TTrustedIpServiceFactory;
     secretBlindIndex: TSecretBlindIndexServiceFactory;
@@ -467,8 +467,6 @@ declare module "fastify" {
     dynamicSecret: TDynamicSecretServiceFactory;
     dynamicSecretLease: TDynamicSecretLeaseServiceFactory;
     secretSharing: TSecretSharingServiceFactory;
-    userActivation: TUserActivationServiceFactory;
-    userEngagement: TUserEngagementServiceFactory;
     externalKms: TExternalKmsServiceFactory;
     // The org-admin grant router's notifier; built at the top level because it sends mail through legacy services.
     projectAccessNotifier: TProjectAccessNotifier;

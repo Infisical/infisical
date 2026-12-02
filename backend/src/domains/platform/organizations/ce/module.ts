@@ -62,6 +62,7 @@ export type {
   TIdentityOwnership,
   TListRootOrganizationsQuery,
   TOrganization,
+  TOrganizationAgeAndMembers,
   TOrganizationName,
   TOrganizationPage,
   TOrganizationRow,

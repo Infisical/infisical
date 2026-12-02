@@ -90,7 +90,7 @@ export const ensureStepUpMfa = async (
 
   await server.services.mfaSession.enforceStepUpMfaLockout(userId);
 
-  const user = await server.services.user.getMe(userId);
+  const user = await server.services.userService.getProfile(userId);
 
   const newMfaSessionId = await server.services.mfaSession.createMfaSession(
     userId,

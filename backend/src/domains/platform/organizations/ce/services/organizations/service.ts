@@ -11,6 +11,7 @@ import {
   TIdentityOwnership,
   TListRootOrganizationsQuery,
   TOrganization,
+  TOrganizationAgeAndMembers,
   TOrganizationName,
   TOrganizationPage,
   TOrganizationRow,
@@ -34,6 +35,8 @@ export type TOrganizationsService = {
   resolveRootOrgId(orgId: string): Promise<string>;
   // Not cached: name and slug can change.
   findOrganization(orgId: string): Promise<TOrganization | null>;
+  // When the org was created and how many accepted, active, non-ghost users are its direct members.
+  findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null>;
   // The org's root and every org under it, whichever org of the tree is given.
   listOrgTreeNames(orgId: string): Promise<TOrganizationName[]>;
   // Every org on the instance, for reads that span it (self-hosted usage).
@@ -89,6 +92,10 @@ export class OrganizationsService implements TOrganizationsService {
 
   findOrganization(orgId: string): Promise<TOrganization | null> {
     return this.organizationStore.findById(orgId);
+  }
+
+  findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null> {
+    return this.organizationStore.findAgeAndMemberCount(orgId);
   }
 
   listOrgTreeNames(orgId: string) {

@@ -484,6 +484,71 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
+  describe(`MembershipStore.filterDirectProjectMemberships contract (${name})`, () => {
+    test("should keep the projects the actor itself is a member of, in the order given, without duplicates", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, projectId, newProject, newUser } = await arrange();
+      const [user, otherProject, groupProject] = [await newUser(), await newProject(orgId), await newProject(orgId)];
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId: user }, isActive: false });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId: otherProject, actor: { userId: user } });
+      const group = await seed.group({ orgId });
+      await seed.membership({
+        scope: AccessScope.Project,
+        orgId,
+        projectId: groupProject,
+        actor: { groupId: group.id }
+      });
+      await seed.groupMember({ groupId: group.id, userId: user });
+
+      // Action
+      const held = await membershipStore.filterDirectProjectMemberships({
+        orgId,
+        actor: Actor.user(user),
+        projectIds: [otherProject, groupProject, projectId, otherProject]
+      });
+
+      // Assert
+      expect(held).toEqual([otherProject, projectId]);
+    });
+  });
+
+  describe(`MembershipStore.findUserGroupsInOrg contract (${name})`, () => {
+    test("should list the user's groups that hold a membership in the org", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, newUser } = await arrange();
+      const user = await newUser();
+      const [inOrg, notInOrg] = [await seed.group({ orgId }), await seed.group({ orgId })];
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: inOrg.id } });
+      await seed.groupMember({ groupId: inOrg.id, userId: user });
+      await seed.groupMember({ groupId: notInOrg.id, userId: user });
+
+      // Action
+      const groups = await membershipStore.findUserGroupsInOrg({ orgId, userId: user });
+
+      // Assert
+      expect(groups).toEqual([{ id: inOrg.id, name: inOrg.name, slug: inOrg.slug, orgId }]);
+    });
+  });
+
+  describe(`MembershipStore.saveProjectFavorites contract (${name})`, () => {
+    test("should write only the favorites of the org membership", async () => {
+      // Setup
+      const { membershipStore, orgScope, projectId, insertMember, newUser } = await arrange();
+      const user = Actor.user(await newUser());
+      const membership = await insertMember(orgScope, user);
+      membership.deactivate();
+      membership.setProjectFavorites([projectId]);
+
+      // Action
+      await membershipStore.saveProjectFavorites(membership);
+
+      // Assert
+      const [saved] = await membershipStore.findByActors(orgScope, [user]);
+      expect(saved.projectFavorites).toEqual([projectId]);
+      expect(saved.isActive).toBe(true);
+    });
+  });
+
   describe(`MembershipStore.findActorsWithOrgAccess contract (${name})`, () => {
     test("should count any org row, direct or through a group, whatever its status", async () => {
       // Setup

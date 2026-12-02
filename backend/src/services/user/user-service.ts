@@ -5,8 +5,6 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
-  OrgPermissionMemberActions,
-  OrgPermissionSubjects,
   TActorContextService,
   TOrgPermissionService,
   TSsoSessionService
@@ -17,7 +15,7 @@ import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { PgSqlLock } from "@app/keystore/keystore";
-import { ActorType, AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
+import { AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
@@ -39,7 +37,6 @@ import {
   resolveMfaChallenge
 } from "../auth/auth-fns";
 import { AuthModeSignUpTokenPayload } from "../auth/auth-type";
-import { TGroupProjectDALFactory } from "../group-project/group-project-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMfaRecoveryCodeServiceFactory } from "../mfa-recovery-code/mfa-recovery-code-service";
 import { TTotpConfigDALFactory } from "../totp/totp-config-dal";
@@ -49,7 +46,6 @@ import { TUserDALFactory } from "./user-dal";
 import {
   TActivateUserMfaDTO,
   TDeactivateUserMfaDTO,
-  TListUserGroupsDTO,
   TSetSelectedMfaMethodDTO,
   TUpdateUserEmailDTO,
   TVerifyCurrentEmailOTPDTO
@@ -69,35 +65,18 @@ const enforceMinimumExecutionTime = async (startTime: Date, minimumMs = 2000) =>
 type TUserServiceFactoryDep = {
   userDAL: Pick<
     TUserDALFactory,
-    | "find"
-    | "findOne"
-    | "findById"
-    | "transaction"
-    | "updateById"
-    | "update"
-    | "deleteById"
-    | "findOneUserAction"
-    | "createUserAction"
-    | "findUserEncKeyByUserId"
-    | "delete"
-    | "findAllMyAccounts"
+    "find" | "findOne" | "findById" | "transaction" | "updateById" | "update" | "deleteById" | "delete"
   >;
-  groupProjectDAL: Pick<TGroupProjectDALFactory, "findByUserId">;
   orgDAL: Pick<
     TOrgDALFactory,
     | "findById"
     | "find"
-    | "findEffectiveOrgMembership"
-    | "findEffectiveOrgMemberships"
     | "findActiveEffectiveOrgMembershipsByUserId"
     | "findOrgsWhereUserIsLastMember"
     | "lockOrgTreeAccessForDeletion"
   >;
   orgDeletionService: Pick<TOrgDeletionServiceFactory, "deleteOrganization">;
-  membershipUserDAL: Pick<
-    TMembershipUserDALFactory,
-    "find" | "insertMany" | "findOne" | "updateById" | "findOrgsWhereUserIsLastAdmin"
-  >;
+  membershipUserDAL: Pick<TMembershipUserDALFactory, "find" | "findOrgsWhereUserIsLastAdmin">;
   tokenService: Pick<TAuthTokenServiceFactory, "createTokenForUser" | "validateTokenForUser" | "revokeAllMySessions">;
   smtpService: Pick<TSmtpService, "sendMail">;
   orgPermissionService: TOrgPermissionService;
@@ -121,7 +100,6 @@ export const userServiceFactory = ({
   orgDAL,
   orgDeletionService,
   membershipUserDAL,
-  groupProjectDAL,
   tokenService,
   smtpService,
   orgPermissionService,
@@ -338,33 +316,6 @@ export const userServiceFactory = ({
     await assertMfaMethodConfigured(userId, selectedMfaMethod);
 
     return userDAL.updateById(userId, { selectedMfaMethod });
-  };
-
-  const updateUserName = async (userId: string, firstName: string, lastName: string) => {
-    const updatedUser = await userDAL.updateById(userId, {
-      firstName,
-      lastName
-    });
-    return updatedUser;
-  };
-
-  const updateAuthMethods = async (userId: string, authMethods: AuthMethod[]) => {
-    const user = await userDAL.findById(userId);
-    if (!user) throw new NotFoundError({ message: `User with ID '${userId}' not found`, name: "UpdateAuthMethods" });
-
-    if (user.authMethods?.includes(AuthMethod.LDAP) || authMethods.includes(AuthMethod.LDAP)) {
-      throw new BadRequestError({ message: "LDAP auth method cannot be updated", name: "UpdateAuthMethods" });
-    }
-
-    // When email auth is removed, clear the stored password so no stale credential lingers.
-    // Re-enabling email auth later requires a fresh password via the setup flow.
-    const isRemovingEmailAuth = user.authMethods?.includes(AuthMethod.EMAIL) && !authMethods.includes(AuthMethod.EMAIL);
-
-    const updatedUser = await userDAL.updateById(userId, {
-      authMethods,
-      ...(isRemovingEmailAuth ? { hashedPassword: null } : {})
-    });
-    return updatedUser;
   };
 
   /**
@@ -635,11 +586,6 @@ export const userServiceFactory = ({
     return changedUser;
   };
 
-  const getAllMyAccounts = async (email: string, userId: string) => {
-    const users = await userDAL.findAllMyAccounts(email);
-    return users?.map((el) => ({ ...el, isMyAccount: el.id === userId }));
-  };
-
   const removeMyDuplicateAccounts = async (email: string, userId: string) => {
     const users = await userDAL.find({ email });
     const duplicatedAccounts = users?.filter((el) => el.id !== userId);
@@ -658,17 +604,6 @@ export const userServiceFactory = ({
         await userDAL.updateById(userId, { username: (myAccount.email || myAccount.username).toLowerCase() }, tx);
       });
     }
-  };
-
-  const getMe = async (userId: string) => {
-    const user = await userDAL.findUserEncKeyByUserId(userId);
-    if (!user) throw new NotFoundError({ message: `User with ID '${userId}' not found`, name: "GetMe" });
-
-    return {
-      ...user,
-      hashedPassword: null,
-      encryptionVersion: 2
-    };
   };
 
   // Picks the step-up method by the login rule (resolveMfaChallenge) for the current org. Reaching a
@@ -935,22 +870,6 @@ export const userServiceFactory = ({
     return user;
   };
 
-  // user actions operations
-  const createUserAction = async (userId: string, action: string) => {
-    const userAction = await userDAL.transaction(async (tx) => {
-      const existingAction = await userDAL.findOneUserAction({ action, userId }, tx);
-      if (existingAction) return existingAction;
-      return userDAL.createUserAction({ action, userId }, tx);
-    });
-
-    return userAction;
-  };
-
-  const getUserAction = async (userId: string, action: string) => {
-    const userAction = await userDAL.findOneUserAction({ action, userId });
-    return userAction;
-  };
-
   const unlockUser = async (userId: string, token: string) => {
     await tokenService.validateTokenForUser({
       userId,
@@ -964,108 +883,24 @@ export const userServiceFactory = ({
     );
   };
 
-  const getUserProjectFavorites = async (userId: string, orgId: string) => {
-    const orgMemberships = await orgDAL.findEffectiveOrgMemberships({
-      actorType: ActorType.USER,
-      actorId: userId,
-      orgId
-    });
-
-    if (!orgMemberships.length) {
-      throw new ForbiddenRequestError({
-        message: "User does not belong in the organization."
-      });
-    }
-
-    // Project favorites are stored on the user's direct membership row; group-only members have no favorites
-    const directMembership = orgMemberships.find((m) => m.actorUserId === userId);
-    const projectFavorites = directMembership?.projectFavorites ?? [];
-    return { projectFavorites };
-  };
-
-  const updateUserProjectFavorites = async (userId: string, orgId: string, projectIds: string[]) => {
-    const orgMemberships = await orgDAL.findEffectiveOrgMemberships({
-      actorType: ActorType.USER,
-      actorId: userId,
-      orgId
-    });
-
-    if (!orgMemberships.length) {
-      throw new ForbiddenRequestError({
-        message: "User does not belong in the organization."
-      });
-    }
-
-    const directMembership = orgMemberships.find((m) => m.actorUserId === userId);
-    if (!directMembership) {
-      throw new ForbiddenRequestError({
-        message: "Project favorites can only be updated when you have direct membership in the organization."
-      });
-    }
-
-    const matchingUserProjectMemberships = await membershipUserDAL.find({
-      scope: AccessScope.Project,
-      scopeOrgId: orgId,
-      actorUserId: userId,
-      $in: {
-        scopeProjectId: projectIds
-      }
-    });
-
-    const memberProjectFavorites = matchingUserProjectMemberships.map(
-      (projectMembership) => projectMembership.scopeProjectId as string
-    );
-
-    const updatedOrgMembership = await membershipUserDAL.updateById(directMembership.id, {
-      projectFavorites: memberProjectFavorites
-    });
-
-    return updatedOrgMembership.projectFavorites;
-  };
-
-  const listUserGroups = async ({ username, actor }: TListUserGroupsDTO) => {
-    // akhilmhdh: case sensitive email resolution
-    const user = await userDAL.findOne({ username });
-
-    if (!user) throw new NotFoundError({ name: `User with username '${username}' not found` });
-
-    // This makes it so the user can always read information about themselves, but no one else if they don't have the Members Read permission.
-    if (user.id !== actor.principal.id) {
-      const permission = await orgPermissionService.getOrgPermission({ actor });
-      permission.assert({ action: OrgPermissionMemberActions.Read, subject: OrgPermissionSubjects.Member });
-    }
-
-    const memberships = await groupProjectDAL.findByUserId(user.id, actor.org.id);
-    return memberships;
-  };
-
   return {
     sendEmailVerificationCode,
     activateMfa,
     deactivateMfa,
     assertMfaDisableAllowed,
     setSelectedMfaMethod,
-    updateUserName,
-    updateAuthMethods,
     requestEmailChangeOTP,
     verifyCurrentEmailOTP,
     updateUserEmail,
     deleteUser,
     getMyDeletionEligibility,
-    getMe,
     getStepUpMfaMethod,
     getEnrolledMfaMethods,
     getFactorEnrollmentStepUpMfaMethods,
     isStepUpMfaRequired,
     resolveMfaMethodAfterRemoval,
     assertMfaFactorRemovable,
-    createUserAction,
-    listUserGroups,
-    getUserAction,
     unlockUser,
-    getAllMyAccounts,
-    getUserProjectFavorites,
-    removeMyDuplicateAccounts,
-    updateUserProjectFavorites
+    removeMyDuplicateAccounts
   };
 };

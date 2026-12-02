@@ -8,6 +8,12 @@ import {
   registerProjectRouter as registerProjectManagementRouter,
   TProjectsRouterDeps
 } from "@app/domains/platform/project-management/ce/module";
+import {
+  registerUserActionRouter,
+  registerUserActivationRouter,
+  registerUserEngagementRouter,
+  registerUserRouter as registerUserAccountRouter
+} from "@app/domains/platform/user-accounts/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
@@ -112,9 +118,6 @@ import { registerSignerMembershipRoutes } from "./signer-membership-routers";
 import { registerSignerRouter } from "./signer-routers";
 import { registerSlackRouter } from "./slack-router";
 import { registerSsoRouter } from "./sso-router";
-import { registerUserActionRouter } from "./user-action-router";
-import { registerUserActivationRouter } from "./user-activation-router";
-import { registerUserEngagementRouter } from "./user-engagement-router";
 import { registerUserRouter } from "./user-router";
 import { registerWebhookRouter } from "./webhook-router";
 import { registerWorkflowIntegrationRouter } from "./workflow-integration-router";
@@ -188,12 +191,24 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     prefix: "/organization-admin",
     ...projectsRouterDeps(server, domains)
   });
-  await server.register(registerUserRouter, { prefix: "/user" });
+  await server.register(
+    async (userRouter) => {
+      await userRouter.register(registerUserRouter);
+      await userRouter.register(registerUserAccountRouter, { userService: domains.userAccounts.userService });
+    },
+    { prefix: "/user" }
+  );
   await server.register(registerAlertRouter, { prefix: "/alerts" });
   await server.register(registerAnnouncementRouter, { prefix: "/announcement" });
   await server.register(registerInviteOrgRouter, { prefix: "/invite-org" });
-  await server.register(registerUserActionRouter, { prefix: "/user-action" });
-  await server.register(registerUserActivationRouter, { prefix: "/user-activation" });
+  await server.register(registerUserActionRouter, {
+    prefix: "/user-action",
+    userService: domains.userAccounts.userService
+  });
+  await server.register(registerUserActivationRouter, {
+    prefix: "/user-activation",
+    secretsActivationService: domains.userAccounts.secretsActivationService
+  });
   await server.register(registerDeprecatedSecretImportRouter, { prefix: "/secret-imports" });
   await server.register(registerProjectFolderGrantRouter, { prefix: "/project-folder-grants" });
   await server.register(registerDeprecatedSecretFolderRouter, { prefix: "/folders" });
@@ -371,7 +386,10 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     { prefix: "/shared-secrets" }
   );
 
-  await server.register(registerUserEngagementRouter, { prefix: "/user-engagement" });
+  await server.register(registerUserEngagementRouter, {
+    prefix: "/user-engagement",
+    userEngagementService: domains.userAccounts.userEngagementService
+  });
   await server.register(registerDashboardRouter, { prefix: "/dashboard" });
   await server.register(registerCmekRouter, { prefix: "/kms" });
   await server.register(registerExternalGroupOrgRoleMappingRouter, { prefix: "/scim/group-org-role-mappings" });

@@ -8,6 +8,7 @@ import { Membership, TMembershipScope } from "../models/membership";
 import {
   GroupMembershipOrderBy,
   TAdminCountScope,
+  TGroup,
   TGroupMembershipFilter,
   TGroupMembershipRoleView,
   TGroupMembershipScope,
@@ -346,6 +347,42 @@ export class InMemoryMembershipStore implements TMembershipStore {
           (membership[column] === actor.id || (membership.actorGroupId && groupIds.includes(membership.actorGroupId)))
       )
       .map((membership) => this.restore(membership));
+  }
+
+  async filterDirectProjectMemberships({
+    orgId,
+    actor,
+    projectIds
+  }: {
+    orgId: string;
+    actor: Actor;
+    projectIds: string[];
+  }): Promise<string[]> {
+    const column = MembershipStore.actorColumn(actor.type);
+    const held = new Set(
+      this.rows()
+        .filter((row) => row.scope === AccessScope.Project && row.scopeOrgId === orgId && row[column] === actor.id)
+        .map((row) => row.scopeProjectId as string)
+    );
+    return [...new Set(projectIds)].filter((projectId) => held.has(projectId));
+  }
+
+  async findUserGroupsInOrg({ orgId, userId }: { orgId: string; userId: string }): Promise<TGroup[]> {
+    const groupsInOrg = new Set(
+      this.rows()
+        .filter((row) => row.scope === AccessScope.Organization && row.scopeOrgId === orgId && row.actorGroupId)
+        .map((row) => row.actorGroupId as string)
+    );
+    return [...this.grantStore.rows.userGroupMembers.values()]
+      .filter((member) => member.userId === userId && groupsInOrg.has(member.groupId))
+      .map((member) => this.grantStore.rows.groups.get(member.groupId))
+      .filter((group) => group !== undefined)
+      .map(({ id, name, slug, orgId: groupOrgId }) => ({ id, name, slug, orgId: groupOrgId }));
+  }
+
+  async saveProjectFavorites(membership: Membership): Promise<void> {
+    const row = this.grantStore.rows.memberships.get(membership.id);
+    if (row) this.grantStore.rows.memberships.set(row.id, { ...row, projectFavorites: membership.projectFavorites });
   }
 
   async findGroupMembership(scope: TGroupMembershipScope, groupId: string): Promise<TGroupMembershipView | null> {

@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import { AccessScope, OrgMembershipRole, ProjectMembershipRole } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus, ProjectMembershipRole } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 
-import { TMembershipScope } from "../../models/membership";
+import { Membership, TMembershipScope } from "../../models/membership";
 import { buildAccessControl } from "../../testing/build-access-control";
 import { ORG_MEMBERSHIP_REMOVED_EVENT, ScopedMembershipRemovedEvent } from "../helpers/membership-events";
 
@@ -374,5 +374,78 @@ describe("MembershipService.within", () => {
     // Assert
     await expect(result).rejects.toThrow("caller failed");
     expect(await membershipService.getMember(projectScope, actor)).toBeNull();
+  });
+});
+
+describe("MembershipService.setProjectFavorites", () => {
+  test("should pin only the projects the user directly belongs to, on its own org membership", async () => {
+    // Setup
+    const { membershipService, seed, orgId, projectId } = arrange();
+    const userId = randomUUID();
+    await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId } });
+    await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId } });
+
+    // Action
+    const pinned = await membershipService.setProjectFavorites({
+      orgId,
+      userId,
+      projectIds: [randomUUID(), projectId]
+    });
+
+    // Assert
+    expect(pinned).toEqual([projectId]);
+    expect(await membershipService.getProjectFavorites({ orgId, userId })).toEqual([projectId]);
+  });
+
+  test("should refuse a user who reaches the org only through a group, and keep nothing", async () => {
+    // Setup
+    const { membershipService, seed, orgId, projectId } = arrange();
+    const userId = randomUUID();
+    const group = await seed.group({ orgId });
+    await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id } });
+    await seed.groupMember({ groupId: group.id, userId });
+
+    // Action
+    const result = membershipService.setProjectFavorites({ orgId, userId, projectIds: [projectId] });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      "Project favorites can only be updated when you have direct membership in the organization."
+    );
+    expect(await membershipService.getProjectFavorites({ orgId, userId })).toEqual([]);
+  });
+
+  test("should refuse a user with no membership in the org", async () => {
+    // Setup
+    const { membershipService, orgId, projectId } = arrange();
+
+    // Action
+    const result = membershipService.setProjectFavorites({ orgId, userId: randomUUID(), projectIds: [projectId] });
+
+    // Assert
+    await expect(result).rejects.toThrow("User does not belong in the organization.");
+  });
+});
+
+describe("MembershipService.getProjectFavorites", () => {
+  test("should refuse a user whose only org membership is still an invitation", async () => {
+    // Setup
+    const { membershipService, membershipStore, orgScope, orgId } = arrange();
+    const userId = randomUUID();
+    await membershipStore.insert(
+      Membership.create({
+        scope: orgScope,
+        actor: Actor.user(userId),
+        roles: [{ role: OrgMembershipRole.Member, isTemporary: false }],
+        customRoleIds: new Map(),
+        status: OrgMembershipStatus.Invited
+      })
+    );
+
+    // Action
+    const result = membershipService.getProjectFavorites({ orgId, userId });
+
+    // Assert
+    await expect(result).rejects.toThrow("User does not belong in the organization.");
   });
 });

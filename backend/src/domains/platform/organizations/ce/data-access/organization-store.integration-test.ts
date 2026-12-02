@@ -62,6 +62,29 @@ describe("OrganizationsService organizations for License", () => {
     expect(found).toEqual([{ id: root.id, name: root.name, slug: root.slug }, null]);
   });
 
+  test("should leave ghost users out of the member count", async () => {
+    // Setup
+    const { root } = await orgTree();
+    const member = await h.factories.user();
+    const ghost = await h.factories.user({ isGhost: true });
+    await h.db(TableName.Membership).insert(
+      [member, ghost].map((user) => ({
+        scope: AccessScope.Organization,
+        scopeOrgId: root.id,
+        actorUserId: user.id,
+        status: OrgMembershipStatus.Accepted,
+        isActive: true
+      }))
+    );
+    const store = new OrganizationStore(poolStoreConnection(h.db));
+
+    // Action
+    const found = await store.findAgeAndMemberCount(root.id);
+
+    // Assert
+    expect(found?.memberCount).toBe(1);
+  });
+
   test("should read the primary and not the replica when asked for the primary", async () => {
     // Setup
     const { root } = await orgTree();

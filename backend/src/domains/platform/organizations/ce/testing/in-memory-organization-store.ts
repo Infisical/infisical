@@ -8,6 +8,7 @@ import {
   TListRootOrganizationsQuery,
   TNewSubOrganizationRow,
   TOrganization,
+  TOrganizationAgeAndMembers,
   TOrganizationName,
   TOrganizationPage,
   TOrganizationRow,
@@ -175,6 +176,17 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
             membership.status === OrgMembershipStatus.Accepted
         )
     ).length;
+  }
+
+  // Users aren't modeled here, so no member counts as a ghost.
+  async findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null> {
+    const org = this.orgs.get(orgId);
+    if (!org) return null;
+    const memberCount = this.userMemberships.filter(
+      (membership) =>
+        membership.orgId === orgId && membership.isActive && membership.status === OrgMembershipStatus.Accepted
+    ).length;
+    return { createdAt: org.row.createdAt, memberCount };
   }
 
   async insert(organization: Organization): Promise<TOrganizationRow> {

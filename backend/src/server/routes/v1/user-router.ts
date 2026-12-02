@@ -1,7 +1,6 @@
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { z } from "zod";
 
-import { UsersSchema } from "@app/db/schemas";
 import { AuthMode, MfaMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { NotFoundError } from "@app/lib/errors";
@@ -16,63 +15,8 @@ import {
   MfaStepUpResource
 } from "../mfa-step-up-fns";
 
-const SantizedUserSchema = UsersSchema.omit({
-  hashedPassword: true
-});
-
 export const registerUserRouter = async (server: FastifyZodProvider) => {
   const appCfg = getConfig();
-
-  server.route({
-    method: "GET",
-    url: "/",
-    config: {
-      rateLimit: readLimit,
-      skipOrgBlocklistCheck: true
-    },
-    schema: {
-      operationId: "getCurrentUserV1",
-      response: {
-        200: z.object({
-          user: SantizedUserSchema.extend({
-            encryptionVersion: z.number()
-          })
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
-    handler: async (req) => {
-      const user = await server.services.user.getMe(req.actor.id);
-      return { user };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/duplicate-accounts",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "getDuplicateUserAccounts",
-      response: {
-        200: z.object({
-          users: SantizedUserSchema.extend({
-            isMyAccount: z.boolean(),
-            organizations: z.object({ name: z.string(), slug: z.string() }).array()
-          }).array()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
-    handler: async (req) => {
-      if (req.auth.authMode === AuthMode.JWT && req.auth.user.email) {
-        const users = await server.services.user.getAllMyAccounts(req.auth.user.email, req.actor.id);
-        return { users };
-      }
-      return { users: [] };
-    }
-  });
 
   server.route({
     method: "POST",
@@ -120,81 +64,6 @@ export const registerUserRouter = async (server: FastifyZodProvider) => {
         logger.error(err);
       }
       return res.redirect(`${appCfg.SITE_URL}/login`);
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/me/project-favorites",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "getUserProjectFavorites",
-      querystring: z.object({
-        orgId: z.string().trim()
-      }),
-      response: {
-        200: z.object({
-          projectFavorites: z.string().array()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT]),
-    handler: async (req) => {
-      return server.services.user.getUserProjectFavorites(req.actor.id, req.query.orgId);
-    }
-  });
-
-  server.route({
-    method: "PUT",
-    url: "/me/project-favorites",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "updateUserProjectFavorites",
-      body: z.object({
-        orgId: z.string().trim(),
-        projectFavorites: z.string().array()
-      })
-    },
-    onRequest: verifyAuth([AuthMode.JWT]),
-    handler: async (req) => {
-      return server.services.user.updateUserProjectFavorites(req.actor.id, req.body.orgId, req.body.projectFavorites);
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/me/:username/groups",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "listUserGroups",
-      params: z.object({
-        username: z.string().trim()
-      }),
-      response: {
-        200: z
-          .object({
-            id: z.string(),
-            name: z.string(),
-            slug: z.string(),
-            orgId: z.string()
-          })
-          .array()
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT]),
-    handler: async (req) => {
-      const groupMemberships = await server.services.user.listUserGroups({
-        username: req.params.username,
-        actor: req.actor
-      });
-
-      return groupMemberships;
     }
   });
 

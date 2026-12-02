@@ -24,6 +24,12 @@ export class FakeOrganizationsService implements TOrganizationsService {
   findOrganization: TOrganizationsService["findOrganization"] = async (orgId) =>
     this.missing.has(orgId) ? null : { id: orgId, name: `org ${orgId}`, slug: `org-${orgId}` };
 
+  // orgId -> creation time and member count; orgs missing from it don't exist.
+  ageAndMembers = new Map<string, { createdAt: Date; memberCount: number }>();
+
+  findAgeAndMemberCount: TOrganizationsService["findAgeAndMemberCount"] = async (orgId) =>
+    this.ageAndMembers.get(orgId) ?? null;
+
   // What the name lists return; tests set it.
   orgNames: { id: string; name: string; rootOrgId: string | null }[] = [];
 

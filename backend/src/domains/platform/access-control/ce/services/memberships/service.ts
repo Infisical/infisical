@@ -1,6 +1,6 @@
 import { RESOURCE_SCOPE, AccessScope } from "@app/db/schemas";
 import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
-import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
@@ -70,8 +70,15 @@ export type TMembershipService = {
   pageReachableProjects(input: TReachableProjectsPage): Promise<{ projectIds: string[]; totalCount: number }>;
   // Of these orgs, those where the actor's effective org membership is accepted and active.
   findOrgsWithActiveMembership(input: { actor: TPrincipalActor; orgIds: string[] }): Promise<Set<string>>;
+  // The projects the user pinned in the org. A user who reaches the org only through a group has none. Refuses a user
+  // with no accepted membership in the org.
+  getProjectFavorites(input: { orgId: string; userId: string }): Promise<string[]>;
+  // Pins those of the projects the user directly belongs to, on its own org membership, and returns them.
+  setProjectFavorites(input: { orgId: string; userId: string; projectIds: string[] }): Promise<string[]>;
   within(tx: TTransaction): TMembershipsTransaction;
 };
+
+const NOT_AN_ORG_MEMBER = "User does not belong in the organization.";
 
 const roleOwnerOf = (scope: TMembershipScope): TRoleOwner =>
   scope.scope === AccessScope.Organization || scope.scope === RESOURCE_SCOPE
@@ -92,6 +99,42 @@ export class MembershipService implements TMembershipService {
 
   async findOrgsWithActiveMembership(input: { actor: TPrincipalActor; orgIds: string[] }): Promise<Set<string>> {
     return Membership.activeOrgIds(await this.membershipStore.findOrgMembershipsReaching(input), input.actor);
+  }
+
+  async getProjectFavorites({ orgId, userId }: { orgId: string; userId: string }): Promise<string[]> {
+    const memberships = await this.membershipStore.findOrgMembershipsReaching({
+      actor: Actor.user(userId),
+      orgIds: [orgId]
+    });
+    if (!memberships.length) throw new PermissionDeniedError({ message: NOT_AN_ORG_MEMBER });
+    return memberships.find((membership) => !membership.viaGroupId)?.projectFavorites ?? [];
+  }
+
+  setProjectFavorites({
+    orgId,
+    userId,
+    projectIds
+  }: {
+    orgId: string;
+    userId: string;
+    projectIds: string[];
+  }): Promise<string[]> {
+    const user = Actor.user(userId);
+    return this.transactionRunner.run(async ({ stores }) => {
+      const memberships = await stores.membershipStore.findOrgMembershipsReaching({ actor: user, orgIds: [orgId] });
+      if (!memberships.length) throw new PermissionDeniedError({ message: NOT_AN_ORG_MEMBER });
+      const own = memberships.find((membership) => !membership.viaGroupId);
+      if (!own) {
+        throw new PermissionDeniedError({
+          message: "Project favorites can only be updated when you have direct membership in the organization."
+        });
+      }
+      own.setProjectFavorites(
+        await stores.membershipStore.filterDirectProjectMemberships({ orgId, actor: user, projectIds })
+      );
+      await stores.membershipStore.saveProjectFavorites(own);
+      return own.projectFavorites;
+    });
   }
 
   async resolveRoles({

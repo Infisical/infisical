@@ -34,10 +34,10 @@ const makeServer = (patch: ServerPatch = {}) => {
     isStepUpMfaRequired: vi.fn().mockResolvedValue(patch.isStepUpMfaRequired ?? true),
     getStepUpMfaMethod: vi
       .fn()
-      .mockResolvedValue(patch.resolved ?? { challenge: MfaMethod.TOTP, accepted: [MfaMethod.TOTP] }),
-    getMe: vi.fn().mockResolvedValue({ id: USER_ID, email: "user@example.com" })
+      .mockResolvedValue(patch.resolved ?? { challenge: MfaMethod.TOTP, accepted: [MfaMethod.TOTP] })
   };
-  return { server: { services: { mfaSession, user } } as never, mfaSession, user };
+  const userService = { getProfile: vi.fn().mockResolvedValue({ id: USER_ID, email: "user@example.com" }) };
+  return { server: { services: { mfaSession, user, userService } } as never, mfaSession, user };
 };
 
 const baseArgs = {

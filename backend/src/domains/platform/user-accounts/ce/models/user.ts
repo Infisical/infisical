@@ -1,0 +1,62 @@
+import { TUsers } from "@app/db/schemas";
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { AuthMethod } from "@app/lib/auth/actor-types";
+import { asDate } from "@app/lib/fn/dates";
+
+export type TUserRecord = TUsers;
+
+// A person's account. The row is global: every org the user joins shares it.
+export class User {
+  private constructor(private record: TUserRecord) {}
+
+  // No validation. Dates can come back as strings from a cache.
+  static restore(record: TUserRecord): User {
+    return new User({ ...record, createdAt: asDate(record.createdAt), updatedAt: asDate(record.updatedAt) });
+  }
+
+  get id(): string {
+    return this.record.id;
+  }
+
+  get username(): string {
+    return this.record.username;
+  }
+
+  get email(): string | null {
+    return this.record.email ?? null;
+  }
+
+  get firstName(): string | null {
+    return this.record.firstName ?? null;
+  }
+
+  get lastName(): string | null {
+    return this.record.lastName ?? null;
+  }
+
+  get authMethods(): string[] {
+    return this.record.authMethods ?? [];
+  }
+
+  get hasPassword(): boolean {
+    return Boolean(this.record.hashedPassword);
+  }
+
+  rename({ firstName, lastName }: { firstName: string; lastName: string }): void {
+    this.record = { ...this.record, firstName, lastName };
+  }
+
+  // LDAP is set by the LDAP sign-in alone. Dropping email sign-in clears the password, so no stale credential lingers;
+  // turning it back on needs a fresh password through the setup flow.
+  changeAuthMethods(authMethods: AuthMethod[]): void {
+    if (this.authMethods.includes(AuthMethod.LDAP) || authMethods.includes(AuthMethod.LDAP)) {
+      throw new RuleViolationError({ message: "LDAP auth method cannot be updated", name: "UpdateAuthMethods" });
+    }
+    const dropsEmail = this.authMethods.includes(AuthMethod.EMAIL) && !authMethods.includes(AuthMethod.EMAIL);
+    this.record = { ...this.record, authMethods, ...(dropsEmail ? { hashedPassword: null } : {}) };
+  }
+
+  toJSON(): TUserRecord {
+    return { ...this.record };
+  }
+}

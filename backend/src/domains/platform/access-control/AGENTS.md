@@ -99,14 +99,17 @@ permission from what Access Control returns.
   checks: Projects EE (`projectPrivilegeService`) authorizes and calls in. Declared exception: deleting a privilege
   revokes the active approval grant behind it, and the approval listing (`listPrivilegesWithApprovalStatus`) reads the
   approval tables, until Approvals owns both.
+- **Project favorites** live on the user's own org membership row (`projectFavorites`). `membershipService`
+  `getProjectFavorites` / `setProjectFavorites` refuse a non-member, and a group-only member on set, and keep only
+  projects the user is a direct member of. `groupService.findUserGroupsInOrg` lists the groups a user is in that hold a
+  membership in the org.
 - **Deferred legacy writers.** These still write membership rows through DALs and take the frozen locks themselves,
   until their own domain moves:
   - User Accounts and federation: SCIM (`ee/services/scim`, except its org exit, which uses `deleteOrgMembershipsFn`),
     SAML, OIDC, LDAP, GitHub org sync, `auth-login-service` (`oauth2Login`, and the membership columns
     `generateUserTokens`, `processProviderCallback` and `selectOrganization` write: last login, invited to accepted),
     `auth-signup-service`, `group-fns` add and remove, `membership-user` org adds, the invite `lastInvitedAt` writes
-    (`org-service.resendOrgMemberInvitation` and `notifyInvitedUsers` through `orgMembershipDAL.updateLastInvitedAtByIds`),
-    and `user-service.updateUserProjectFavorites` (`projectFavorites`).
+    (`org-service.resendOrgMemberInvitation` and `notifyInvitedUsers` through `orgMembershipDAL.updateLastInvitedAtByIds`).
   - Machine Identities: `identity-service` and `identity-v2/identity-service` create and update (membership, roles,
     metadata), `membership-identity-fns.recordIdentityLastLogin`, and the project-managed identities
     `project-service.createProject` adds from a template.

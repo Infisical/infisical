@@ -581,10 +581,7 @@ import { telemetryServiceFactory } from "@app/services/telemetry/telemetry-servi
 import { totpConfigDALFactory } from "@app/services/totp/totp-config-dal";
 import { totpServiceFactory } from "@app/services/totp/totp-service";
 import { updateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
-import { userActivationDALFactory } from "@app/services/user-activation/user-activation-dal";
-import { userActivationServiceFactory } from "@app/services/user-activation/user-activation-service";
 import { userAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
-import { userEngagementServiceFactory } from "@app/services/user-engagement/user-engagement-service";
 import { userDALFactory } from "@app/services/user/user-dal";
 import { userServiceFactory } from "@app/services/user/user-service";
 import { webAuthnCredentialDALFactory } from "@app/services/webauthn/webauthn-credential-dal";
@@ -680,7 +677,6 @@ export const registerRoutes = async (
   const authTokenDAL = tokenDALFactory(db);
   const orgDAL = orgDALFactory(db);
   const orgMembershipDAL = orgMembershipDALFactory(db);
-  const userActivationDAL = userActivationDALFactory(db);
 
   const projectDAL = projectDALFactory(db);
   const projectAccessRequestDAL = projectAccessRequestDALFactory(db);
@@ -1506,7 +1502,6 @@ export const registerRoutes = async (
     orgDAL,
     orgDeletionService,
     tokenService,
-    groupProjectDAL,
     smtpService,
     userAliasDAL,
     membershipUserDAL,
@@ -3283,17 +3278,6 @@ export const registerRoutes = async (
     gatewayV2Service,
     identityGroupMembershipDAL,
     agentVaultPersonalValueDAL
-  });
-
-  const userActivationService = userActivationServiceFactory({
-    orgPermissionService,
-    userActivationDAL,
-    orgDAL
-  });
-
-  const userEngagementService = userEngagementServiceFactory({
-    userDAL,
-    orgDAL
   });
 
   const slackService = slackServiceFactory({
@@ -5242,6 +5226,7 @@ export const registerRoutes = async (
     actorContextService,
     blocklistService: domains.blocklist.blocklistService,
     orgPermissionService,
+    userService: domains.userAccounts.userService,
     memberPermissionAudit: memberPermissionAuditService,
     trustedIp: trustedIpService,
     scim: scimService,
@@ -5249,8 +5234,6 @@ export const registerRoutes = async (
     telemetry: telemetryService,
     updateCheck: updateCheckService,
     secretSharing: secretSharingService,
-    userActivation: userActivationService,
-    userEngagement: userEngagementService,
     externalKms: externalKmsService,
     cmek: cmekService,
     projectAccessNotifier,

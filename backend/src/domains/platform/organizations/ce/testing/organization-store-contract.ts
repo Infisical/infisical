@@ -211,6 +211,27 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       ]);
     });
 
+    test("should count only accepted, active members with the org's creation time", async () => {
+      // Setup
+      const { organizationStore, newOrg, newUser, addUserMembership } = await setup();
+      const orgId = await newOrg();
+      const otherOrgId = await newOrg();
+      await addUserMembership({ orgId, userId: await newUser() });
+      await addUserMembership({ orgId, userId: await newUser() });
+      await addUserMembership({ orgId, userId: await newUser(), status: OrgMembershipStatus.Invited });
+      await addUserMembership({ orgId, userId: await newUser(), isActive: false });
+      await addUserMembership({ orgId: otherOrgId, userId: await newUser() });
+
+      // Action
+      const found = await organizationStore.findAgeAndMemberCount(orgId);
+      const missing = await organizationStore.findAgeAndMemberCount(randomUUID());
+
+      // Assert
+      expect(found?.memberCount).toBe(2);
+      expect(found?.createdAt).toBeInstanceOf(Date);
+      expect(missing).toBeNull();
+    });
+
     test("should find the org's PAM project", async () => {
       // Setup
       const { organizationStore, newOrg, addPamProject } = await setup();

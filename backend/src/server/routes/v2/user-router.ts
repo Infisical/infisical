@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { AuthTokenSessionsSchema } from "@app/db/schemas";
 import { USERS } from "@app/lib/api-docs";
-import { AuthMethod, AuthMode, MfaMethod } from "@app/lib/auth/actor-types";
+import { AuthMode, MfaMethod } from "@app/lib/auth/actor-types";
 import { UnauthorizedError } from "@app/lib/errors";
 import { readLimit, smtpRateLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -196,7 +196,7 @@ export const registerUserRouter = async (server: FastifyZodProvider) => {
         throw new UnauthorizedError({ message: "Invalid auth mode" });
       }
 
-      const me = await server.services.user.getMe(req.actor.id);
+      const me = await server.services.userService.getProfile(req.actor.id);
       const selectedMfaMethod =
         req.body.selectedMfaMethod ?? (me.selectedMfaMethod as MfaMethod | null) ?? MfaMethod.EMAIL;
 
@@ -263,55 +263,6 @@ export const registerUserRouter = async (server: FastifyZodProvider) => {
         userId: req.actor.id
       });
 
-      return { user };
-    }
-  });
-
-  server.route({
-    method: "PATCH",
-    url: "/me/name",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "updateUserName",
-      body: z.object({
-        firstName: z.string().trim(),
-        lastName: z.string().trim()
-      }),
-      response: {
-        200: z.object({
-          user: SanitizedUserSchema
-        })
-      }
-    },
-    preHandler: verifyAuth([AuthMode.JWT, AuthMode.API_KEY]),
-    handler: async (req) => {
-      const user = await server.services.user.updateUserName(req.actor.id, req.body.firstName, req.body.lastName);
-      return { user };
-    }
-  });
-
-  server.route({
-    method: "PUT",
-    url: "/me/auth-methods",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "updateUserAuthMethods",
-      body: z.object({
-        authMethods: z.nativeEnum(AuthMethod).array().min(1)
-      }),
-      response: {
-        200: z.object({
-          user: SanitizedUserSchema
-        })
-      }
-    },
-    preHandler: verifyAuth([AuthMode.JWT, AuthMode.API_KEY], { requireOrg: false }),
-    handler: async (req) => {
-      const user = await server.services.user.updateAuthMethods(req.actor.id, req.body.authMethods);
       return { user };
     }
   });
@@ -470,70 +421,6 @@ export const registerUserRouter = async (server: FastifyZodProvider) => {
       return {
         message: "Successfully revoked session"
       };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/me",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "getCurrentUser",
-      description: "Retrieve the current user on the request",
-      response: {
-        200: z.object({
-          user: z.object({
-            id: z.string().uuid(),
-            email: z.string().nullable().optional(),
-            authMethods: z.string().array().nullable().optional(),
-            superAdmin: z.boolean().default(false).nullable().optional(),
-            firstName: z.string().nullable().optional(),
-            lastName: z.string().nullable().optional(),
-            isAccepted: z.boolean().default(false).nullable().optional(),
-            isMfaEnabled: z.boolean().default(false).nullable().optional(),
-            mfaMethods: z
-              .string()
-              .array()
-              .nullable()
-              .optional()
-              .default(null)
-              .describe(
-                JSON.stringify({
-                  deprecated: true,
-                  description: "Deprecated: no longer used and always null. Use selectedMfaMethod instead."
-                })
-              ),
-            devices: z.unknown().nullable().optional(),
-            createdAt: z.date(),
-            updatedAt: z.date(),
-            isGhost: z.boolean().default(false),
-            username: z.string(),
-            isEmailVerified: z.boolean().default(false).nullable().optional(),
-            consecutiveFailedMfaAttempts: z.number().default(0).nullable().optional(),
-            isLocked: z.boolean().default(false).nullable().optional(),
-            temporaryLockDateEnd: z.date().nullable().optional(),
-            consecutiveFailedPasswordAttempts: z.number().default(0).nullable().optional(),
-            selectedMfaMethod: z.string().nullable().optional(),
-            isGitHubVerified: z.boolean().nullable().optional(),
-            isGitLabVerified: z.boolean().nullable().optional(),
-            isGoogleVerified: z.boolean().nullable().optional(),
-            encryptedPrivateKey: z.string().nullable().optional(),
-            iv: z.string().nullable().optional(),
-            tag: z.string().nullable().optional(),
-            salt: z.string().nullable().optional(),
-            protectedKey: z.string().nullable().optional(),
-            protectedKeyIV: z.string().nullable().optional(),
-            protectedKeyTag: z.string().nullable().optional()
-          })
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.API_KEY]),
-    handler: async (req) => {
-      const user = await server.services.user.getMe(req.actor.id);
-      return { user };
     }
   });
 

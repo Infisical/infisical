@@ -11,6 +11,7 @@ import { Organization } from "../models/organization";
 import {
   TListRootOrganizationsQuery,
   TOrganization,
+  TOrganizationAgeAndMembers,
   TOrganizationName,
   TOrganizationPage,
   TNewSubOrganizationRow,
@@ -316,6 +317,31 @@ export class OrganizationStore implements TOrganizationStore {
       return toCount((row as { count?: string | number } | undefined)?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "Count joined root orgs created by user id" });
+    }
+  }
+
+  async findAgeAndMemberCount(orgId: string, options?: TReadOptions): Promise<TOrganizationAgeAndMembers | null> {
+    try {
+      const knex = this.connection.reader(options);
+      const org = (await knex(TableName.Organization).where("id", orgId).select("createdAt").first()) as
+        | { createdAt: Date }
+        | undefined;
+      if (!org) return null;
+      const row = await knex(TableName.Membership)
+        .join(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
+        .where(`${TableName.Membership}.scopeOrgId`, orgId)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
+        .where(`${TableName.Membership}.isActive`, true)
+        .where(`${TableName.Users}.isGhost`, false)
+        .count("*", { as: "count" })
+        .first();
+      return {
+        createdAt: org.createdAt,
+        memberCount: toCount((row as { count?: string | number } | undefined)?.count)
+      };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find organization age and member count" });
     }
   }
 
