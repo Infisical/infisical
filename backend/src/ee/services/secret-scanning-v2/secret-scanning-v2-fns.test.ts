@@ -11,6 +11,8 @@ import {
   SecretScanningExecPhase
 } from "@app/ee/services/secret-scanning/secret-scanning-exec";
 
+import { getPullRequestScanCheckRunResult } from "./github/github-secret-scanning-fns";
+import { SecretScanningFindingStatus } from "./secret-scanning-v2-enums";
 import { SecretScanningAlertEvent } from "./secret-scanning-v2-events";
 import {
   assertClonedRepositoryWithinSizeLimit,
@@ -482,6 +484,57 @@ describe("completeDiffScan", () => {
       "a:file:rule:1:1"
     ]);
     expect(getMetadata).toHaveBeenCalledWith(result.scannedLocations);
+  });
+
+  test("keeps the next check failing on a carried unresolved finding, and passing once it's ignored or a false positive", async () => {
+    // A check that scans only the new commit b, while commit a was covered by the previous check, which found f-old.
+    const runNextCheck = async (status: SecretScanningFindingStatus) => {
+      const { deps } = buildOutcome({
+        coveredLocations: [
+          {
+            id: "f-old",
+            status,
+            fingerprint: "a:config.js:github-pat:2:17",
+            rule: "github-pat",
+            details: { file: "config.js", startLine: 2, endLine: 2, commit: "a", description: "Token.", link: "" },
+            isNew: false
+          }
+        ]
+      });
+      const getMetadata = vi.fn((locations: { id: string }[]) => ({ findingIds: locations.map(({ id }) => id) }));
+
+      const { scannedLocations } = await completeDiffScan(deps, {
+        dataSource,
+        resourceId: "r-1",
+        scanId: "scan-2",
+        rows: [],
+        covered: { commitShas: ["a"], findingIds: ["f-old"] },
+        getMetadata
+      });
+
+      return {
+        findingIds: getMetadata.mock.results[0].value.findingIds,
+        conclusion: getPullRequestScanCheckRunResult({
+          findings: scannedLocations,
+          scannedCommitCount: 1,
+          totalCommitCount: 2,
+          coveredCommitCount: 1
+        }).conclusion
+      };
+    };
+
+    await expect(runNextCheck(SecretScanningFindingStatus.Unresolved)).resolves.toEqual({
+      findingIds: ["f-old"],
+      conclusion: "failure"
+    });
+    await expect(runNextCheck(SecretScanningFindingStatus.Ignore)).resolves.toEqual({
+      findingIds: ["f-old"],
+      conclusion: "success"
+    });
+    await expect(runNextCheck(SecretScanningFindingStatus.FalsePositive)).resolves.toEqual({
+      findingIds: ["f-old"],
+      conclusion: "success"
+    });
   });
 
   test("carries nothing when the previous check matched no findings", async () => {
