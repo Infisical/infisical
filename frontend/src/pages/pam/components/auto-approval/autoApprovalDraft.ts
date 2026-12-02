@@ -272,6 +272,17 @@ export const getSubjectsMissingCheck = (
   });
 };
 
+// Every condition in a rule must pass, so one requester check listing only identities admits no user
+export const isRuleLimitedToIdentityRequesters = (rule: TDraftRule) =>
+  rule.conditions.some(
+    (condition) =>
+      isRequesterCheck(condition) &&
+      condition.values.length > 0 &&
+      condition.values.every(
+        (value) => getRequesterCheckKind(value) === RequesterCheckKind.Identity
+      )
+  );
+
 export const getIdentitiesFailingAssigneeCheck = (rule: TDraftRule) => {
   const hasAssigneeCheck = rule.conditions.some(
     (condition) =>

@@ -50,6 +50,7 @@ import {
   getSubjectsMissingCheck,
   isAiCondition,
   isRequesterCheck,
+  isRuleLimitedToIdentityRequesters,
   newKey,
   REQUESTER_CHECKS,
   RequesterCheckKind,
@@ -369,14 +370,15 @@ export const AutoApprovalRuleCard = ({
       message: () => `Without a ${required.name} check, this rule ${required.reason}.`,
       action: `Add ${required.name} check`
     })),
-    ...getSubjectsMissingCheck(rule, catalog, ASSIGNED_TO_REQUESTER_CONSTRAINT).map(
-      (condition) => ({
-        condition,
-        constraint: ASSIGNED_TO_REQUESTER_CONSTRAINT,
-        message: (label: string) => `Anyone could link someone else's ${label}.`,
-        action: "Add assignee check"
-      })
-    ),
+    ...(source.kind === "secret-change" && isRuleLimitedToIdentityRequesters(rule)
+      ? []
+      : getSubjectsMissingCheck(rule, catalog, ASSIGNED_TO_REQUESTER_CONSTRAINT)
+    ).map((condition) => ({
+      condition,
+      constraint: ASSIGNED_TO_REQUESTER_CONSTRAINT,
+      message: (label: string) => `Anyone could link someone else's ${label}.`,
+      action: "Add assignee check"
+    })),
     ...getSubjectsMissingCheck(rule, catalog, UNUSED_CONSTRAINT).map((condition) => ({
       condition,
       constraint: UNUSED_CONSTRAINT,
