@@ -364,7 +364,7 @@ export const pamDevicePostureServiceFactory = ({
         const entry = facts[config.connectionId];
         if (!entry || "error" in entry || !entry.facts.found) return;
         const known = normalize(entry.facts.agentId);
-        if (entry.facts.platform !== PamDevicePlatform.MacOS && !reported) return;
+        if (entry.facts.platform === PamDevicePlatform.Linux && !reported) return;
         const matches = Boolean(reported && known && reported === known);
         let detail = "This device's ID matches SentinelOne's record for this serial number.";
         if (!reported) detail = "The Infisical CLI didn't send this device's ID. Update the CLI to the latest version.";
