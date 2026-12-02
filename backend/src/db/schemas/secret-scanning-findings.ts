@@ -24,7 +24,8 @@ export const SecretScanningFindingsSchema = z.object({
   triagedAt: z.date().nullable().optional(),
   resolvedAt: z.date().nullable().optional(),
   secretFindingBlindIndex: z.string().nullable().optional(),
-  lastDetectedAt: z.date()
+  lastDetectedAt: z.date(),
+  createdByScanId: z.string().uuid().nullable().optional()
 });
 
 export type TSecretScanningFindings = z.infer<typeof SecretScanningFindingsSchema>;

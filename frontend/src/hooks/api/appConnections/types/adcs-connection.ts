@@ -4,7 +4,8 @@ import { AppConnection } from "../enums";
 import { TRootAppConnection } from "./root-connection";
 
 export enum AdcsConnectionMethod {
-  UsernamePassword = "username-password"
+  UsernamePassword = "username-password",
+  Kerberos = "kerberos"
 }
 
 export const CreateAdcsConnectionSchema = z.object({
@@ -15,7 +16,19 @@ export const CreateAdcsConnectionSchema = z.object({
 
 export type TCreateAdcsConnection = z.infer<typeof CreateAdcsConnectionSchema>;
 
-export type TAdcsConnection = TRootAppConnection & { app: AppConnection.ADCS } & {
-  method: AdcsConnectionMethod.UsernamePassword;
-  credentials: TCreateAdcsConnection;
+export type TAdcsKerberosCredentials = TCreateAdcsConnection & {
+  realm: string;
+  kdcAddress?: string;
+  spn?: string;
 };
+
+export type TAdcsConnection = TRootAppConnection & { app: AppConnection.ADCS } & (
+    | {
+        method: AdcsConnectionMethod.UsernamePassword;
+        credentials: TCreateAdcsConnection;
+      }
+    | {
+        method: AdcsConnectionMethod.Kerberos;
+        credentials: TAdcsKerberosCredentials;
+      }
+  );

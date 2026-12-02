@@ -22,8 +22,8 @@ import (
 
 const vercelProject = "prj_app"
 
-// The message Vercel answers a name it does not accept with, which the sync reports.
-const vercelInvalidKeyMessage = "The name of your Environment Variable contains invalid characters. Only letters, digits, and underscores are allowed. Furthermore, the name should not start with a digit."
+// The sync checks names against Vercel's rule itself and reports this, naming the secret.
+const vercelInvalidKeyMessage = "Vercel environment variable names can only contain letters, digits, and underscores, and can't start with a digit."
 
 func setupVercel(t *testing.T) (*fixture.Project, uuid.UUID, *vercel.ControlPlane) {
 	t.Helper()
@@ -90,11 +90,11 @@ func TestVercelSecretSync_Keys(t *testing.T) {
 	t.Parallel()
 
 	for _, key := range []string{"1API_KEY", "API-KEY"} {
-		t.Run("should fail on the first attempt with Vercel's reason when Vercel refuses the name "+key, func(t *testing.T) {
+		t.Run("should fail without writing anything when Vercel would refuse the name "+key, func(t *testing.T) {
 			t.Parallel()
-			spec.Why(t, `Vercel answers env_key_invalid_characters, which the sync treats as unable to
-				ever succeed. A sync records failed only once no attempt is left, so a failed status
-				after a single create proves the queue did not retry it.`)
+			spec.Why(t, `Vercel refuses a name that breaks its rule. The sync checks every name before
+				its first write, so one bad name cannot leave the others half applied, and the
+				failure names the secret to rename.`)
 
 			// Setup
 			proj, syncID, fake := setupVercel(t)
@@ -106,7 +106,8 @@ func TestVercelSecretSync_Keys(t *testing.T) {
 			// Assert
 			require.Equal(t, "failed", got.status)
 			require.Contains(t, got.message, vercelInvalidKeyMessage)
-			require.Equal(t, 1, fake.Received(t, "POST", "/v10/projects/"+vercelProject+"/env"))
+			require.Contains(t, got.message, key)
+			require.Zero(t, fake.Received(t, "POST", "/v10/projects/"+vercelProject+"/env"))
 			require.Empty(t, fake.Envs(t, vercelProject))
 		})
 	}

@@ -694,6 +694,18 @@ export interface OauthClientAuthorizeEvent {
   };
 }
 
+export interface RevokeMcpConnectionEvent {
+  type: EventType.REVOKE_MCP_CONNECTION;
+  metadata: {
+    connectionId: string;
+    memberUserId: string;
+    memberEmail: string | null;
+    memberUsername: string;
+    clientId: string | null;
+    clientName: string;
+  };
+}
+
 export interface OauthClientTokenExchangeEvent {
   type: EventType.OAUTH_CLIENT_TOKEN_EXCHANGE;
   metadata: {
@@ -800,6 +812,7 @@ export type TOrganizationAuditLogEvent =
   | DeleteOauthClientEvent
   | RotateOauthClientSecretEvent
   | OauthClientAuthorizeEvent
+  | RevokeMcpConnectionEvent
   | OauthClientTokenExchangeEvent
   | IssueOidcTokenEvent
   | CreateEmailDomainEvent

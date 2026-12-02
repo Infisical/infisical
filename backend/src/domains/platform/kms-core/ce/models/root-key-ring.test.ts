@@ -240,10 +240,11 @@ describe("RootKeyRing.status", () => {
     // Assert
     expect(status).toEqual({
       encryptionStrategy: RootKeyEncryptionStrategy.Software,
-      active: { label: "current", activatedAt: daysAgo(90) },
-      staged: { label: "next", createdAt: daysAgo(2) },
+      active: { label: "current", name: null, activatedAt: daysAgo(90) },
+      staged: { label: "next", name: null, createdAt: daysAgo(2) },
       expiring: {
         label: "previous",
+        name: null,
         supersededAt: daysAgo(10),
         lastResolvedAt: null,
         expiresAt: new Date(daysAgo(10).getTime() + 30 * DAY_MS)

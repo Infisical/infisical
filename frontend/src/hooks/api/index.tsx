@@ -37,6 +37,7 @@ export * from "./integrations";
 export * from "./kmipServers";
 export * from "./kms";
 export * from "./ldapConfig";
+export * from "./mcpConnections";
 export * from "./mfaSession";
 export * from "./oauthClients";
 export * from "./oidcConfig";
