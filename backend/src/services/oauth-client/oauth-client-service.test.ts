@@ -253,6 +253,16 @@ describe("Recording MCP connections", () => {
     expect(setup.oauthAuthorizationDAL.insertIfMissing).not.toHaveBeenCalled();
   });
 
+  test("exchanging a code reads its session from the primary, since consent may have just created it", async () => {
+    const setup = createService({ mcpEnabled: true });
+
+    await exchangeMcpCode(setup);
+
+    expect(setup.tokenService.getUserTokenSessionById).toHaveBeenCalledWith("session-id", "user-id", {
+      readFromPrimary: true
+    });
+  });
+
   const refresh = (service: ReturnType<typeof createService>["service"]) =>
     service.exchangeToken({
       grantType: OauthGrantType.RefreshToken,

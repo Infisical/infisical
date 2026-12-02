@@ -274,7 +274,11 @@ export const tokenServiceFactory = ({
   const clearTokenSessionById = async (userId: string, sessionId: string): Promise<TAuthTokenSessions | undefined> =>
     tokenDAL.incrementTokenSessionVersion(userId, sessionId);
 
-  const getUserTokenSessionById = async (id: string, userId: string) => tokenDAL.findOneTokenSession({ id, userId });
+  const getUserTokenSessionById = async (
+    id: string,
+    userId: string,
+    { readFromPrimary = false }: { readFromPrimary?: boolean } = {}
+  ) => tokenDAL.findOneTokenSession({ id, userId }, undefined, { readFromPrimary });
 
   const getTokenSessionByUser = async (userId: string) => tokenDAL.findTokenSessions({ userId });
 

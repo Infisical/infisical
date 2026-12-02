@@ -1115,7 +1115,11 @@ export const oauthClientServiceFactory = ({
         );
       }
 
-      const tokenSession = await tokenService.getUserTokenSessionById(codePayload.tokenVersionId, codePayload.userId);
+      // Consent may have created this session moments ago, on the primary, and the code is already spent, so a replica that
+      // hasn't caught up would end the sign-in.
+      const tokenSession = await tokenService.getUserTokenSessionById(codePayload.tokenVersionId, codePayload.userId, {
+        readFromPrimary: true
+      });
       if (!tokenSession) throw new UnauthorizedError({ message: "User session not found" });
 
       const { accessTokenExpiresIn, refreshTokenExpiresIn } = await getTokenLifetimes(client, codePayload.orgId);
