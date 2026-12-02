@@ -631,7 +631,7 @@ export const scanSecretPolicyViolations = async (
  * attempt) keeps that outcome: completing it returns null counts and failing it returns false, and neither emits.
  */
 export type TScanOutcomeDeps = {
-  secretScanningV2DAL: Pick<TSecretScanningV2DALFactory, "scans" | "findings">;
+  secretScanningV2DAL: Pick<TSecretScanningV2DALFactory, "scans" | "findings" | "locations">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   eventEmitter: TEventEmitter;
 };
@@ -686,12 +686,16 @@ export const completeDiffScan = async (
     resourceId,
     scanId,
     rows,
+    coveredCommits = [],
     getMetadata
   }: {
     dataSource: TScanDataSource;
     resourceId: string;
     scanId: string;
     rows: TFindingLocationRow[];
+    // Commits an earlier scan of the resource already scanned, so this one didn't; their saved locations count as
+    // matched by this scan.
+    coveredCommits?: string[];
     getMetadata?: (scannedLocations: TSecretScanningScannedLocation[]) => unknown;
   }
 ) => {
@@ -701,6 +705,18 @@ export const completeDiffScan = async (
     const persisted = rows.length
       ? await secretScanningV2DAL.findings.persistLocations({ resourceId, scanId, rows }, tx)
       : { scannedLocations: [], reopenedFindings: [] };
+
+    if (coveredCommits.length) {
+      const scannedFingerprints = new Set(persisted.scannedLocations.map(({ fingerprint }) => fingerprint));
+      const coveredLocations = await secretScanningV2DAL.locations.findScannedByCommits(
+        { resourceId, commitShas: coveredCommits },
+        tx
+      );
+
+      persisted.scannedLocations.push(
+        ...coveredLocations.filter(({ fingerprint }) => !scannedFingerprints.has(fingerprint))
+      );
+    }
 
     const completed = await secretScanningV2DAL.scans.markCompleted(
       { scanId, metadata: getMetadata?.(persisted.scannedLocations) },

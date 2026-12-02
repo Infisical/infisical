@@ -17,6 +17,13 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
   provide (commits past the compare limit, files past the 3,000 a commit lists, a missing patch for a file over
   `MISSING_PATCH_MAX_FILE_BYTES`) is skipped and listed on the check instead, which concludes `neutral` when nothing
   else fails it, because re-running never changes those.
+- A PR check scans only the commits since its pull request's last completed check (`previousScan` on the payload,
+  found by `findPreviousPullRequestScan`), and `completeDiffScan` adds the saved locations at the rest
+  (`coveredCommitShas`) to what the scan matched, so the check and its `findingIds` still cover the whole pull
+  request. It builds on a check only if that one scanned every commit it listed (`isComplete`) with the same
+  merge-commit setting and scan config (`scanSettingsDigest`); otherwise, or when GitHub can't compare the two heads,
+  it scans the whole pull request. Anything new that changes a scan's result belongs in that digest. A rebase or force push needs no special case:
+  rewritten commits have new SHAs, so they come back as new.
 - Don't skip push commits GitHub marks `distinct: false`. It means the commit was pushed before, not that it was
   scanned: scanning new commits may have been off then, or the repository not yet in the data source.
 - Options for how a data source scans go in its `config` (jsonb), not in new columns. Keys every type has live in

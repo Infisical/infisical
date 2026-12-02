@@ -871,6 +871,7 @@ export const secretScanningV2QueueServiceFactory = ({
         resourceId,
         scanId,
         rows: findingRows,
+        coveredCommits: details?.coveredCommitShas,
         getMetadata: report ? (findings) => report.getCompletedScanMetadata({ findings, details }) : undefined
       });
 

@@ -13,6 +13,7 @@ import {
   SecretScanningFindingStatus,
   SecretScanningResourceOrderBy,
   SecretScanningScanStatus,
+  SecretScanningScanTrigger,
   SecretScanningScanType
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import {
@@ -1064,6 +1065,62 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  // A fingerprint starts with the commit its location was found in.
+  const findScannedLocationsByCommits = async (
+    { resourceId, commitShas }: { resourceId: string; commitShas: string[] },
+    tx?: Knex
+  ): Promise<TSecretScanningScannedLocation[]> => {
+    try {
+      const locations: TSecretScanningScannedLocation[] = [];
+
+      for (const chunk of chunkArray(commitShas, FINDINGS_UPSERT_CHUNK_SIZE)) {
+        // eslint-disable-next-line no-await-in-loop
+        const rows = await (tx || db)(TableName.SecretScanningFindingLocation)
+          .join(
+            TableName.SecretScanningFinding,
+            `${TableName.SecretScanningFinding}.id`,
+            `${TableName.SecretScanningFindingLocation}.findingId`
+          )
+          .where(`${TableName.SecretScanningFindingLocation}.resourceId`, resourceId)
+          .whereRaw(`split_part(??, ':', 1) = ANY(?)`, [`${TableName.SecretScanningFindingLocation}.fingerprint`, chunk])
+          .select(
+            db.ref("id").withSchema(TableName.SecretScanningFinding),
+            db.ref("status").withSchema(TableName.SecretScanningFinding),
+            db.ref("fingerprint").withSchema(TableName.SecretScanningFindingLocation),
+            db.ref("rule").withSchema(TableName.SecretScanningFindingLocation),
+            db.ref("details").withSchema(TableName.SecretScanningFindingLocation)
+          );
+
+        locations.push(...rows.map((row) => ({ ...row, isNew: false })));
+      }
+
+      return locations;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find Scanned By Commits - Secret Scanning Finding Location" });
+    }
+  };
+
+  const findLatestCompletedPullRequestScan = async (
+    { resourceId, pullRequestNumber }: { resourceId: string; pullRequestNumber: number },
+    tx?: Knex
+  ) => {
+    try {
+      const scan = await (tx || db.replicaNode())(TableName.SecretScanningScan)
+        .where({
+          resourceId,
+          trigger: SecretScanningScanTrigger.PullRequest,
+          status: SecretScanningScanStatus.Completed
+        })
+        .whereRaw(`?? ->> 'pullRequestNumber' = ?`, ["metadata", String(pullRequestNumber)])
+        .orderBy("completedAt", "desc")
+        .first();
+
+      return scan ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find Latest Completed Pull Request - Secret Scanning Scan" });
+    }
+  };
+
   const primaryNode = () => db.primaryNode();
 
   return {
@@ -1090,7 +1147,8 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
       findStuck: findStuckScans,
       markCompleted: markScanCompleted,
       markFailed: markScanFailed,
-      findQueuedHistorical: findQueuedHistoricalScans
+      findQueuedHistorical: findQueuedHistoricalScans,
+      findLatestCompletedPullRequest: findLatestCompletedPullRequestScan
     },
     findings: {
       ...findingOrm,
@@ -1103,7 +1161,8 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
       countByProjectId: countFindingsByProjectId
     },
     locations: {
-      findByFindingId: findLocationsByFindingId
+      findByFindingId: findLocationsByFindingId,
+      findScannedByCommits: findScannedLocationsByCommits
     },
     configs: configOrm
   };

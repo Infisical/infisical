@@ -11,7 +11,8 @@ import {
   completePullRequestCheckRun,
   createSkippedPullRequestCheckRun,
   getPullRequestScanCheckRunResult,
-  scanGitHubCommitsAndGetFindings
+  scanGitHubCommitsAndGetFindings,
+  scanGitHubPullRequest
 } from "./github-secret-scanning-fns";
 
 type TCheckRunParams = {
@@ -26,8 +27,14 @@ const checksCreate = vi.fn<(params: TCheckRunParams) => Promise<void>>();
 const checksListForRef =
   vi.fn<(params: Record<string, unknown>) => Promise<{ data: { total_count: number; check_runs: unknown[] } }>>();
 
+const reposCompareCommitsWithBasehead = vi.fn<(params: { basehead: string; page: number }) => Promise<unknown>>();
+const reposGetCommit = vi.fn<(params: { ref: string; page: number }) => Promise<unknown>>();
+
 vi.mock("probot", () => ({
-  ProbotOctokit: vi.fn(() => ({ checks: { update: checksUpdate, create: checksCreate, listForRef: checksListForRef } }))
+  ProbotOctokit: vi.fn(() => ({
+    checks: { update: checksUpdate, create: checksCreate, listForRef: checksListForRef },
+    repos: { compareCommitsWithBasehead: reposCompareCommitsWithBasehead, getCommit: reposGetCommit }
+  }))
 }));
 
 vi.mock("@app/lib/config/env", async (importOriginal) => ({
@@ -193,6 +200,19 @@ describe("getPullRequestScanCheckRunResult", () => {
 
     expect(result.conclusion).toBe("success");
     expect(result.summary).toContain("Skipped 2 merge commit(s)");
+    expect(result.summary).not.toContain("[!WARNING]");
+  });
+
+  test("passes and says which commits an earlier check scanned, without going neutral", () => {
+    const result = getPullRequestScanCheckRunResult({
+      findings: [],
+      scannedCommitCount: 1,
+      totalCommitCount: 4,
+      coveredCommitCount: 3
+    });
+
+    expect(result.conclusion).toBe("success");
+    expect(result.summary).toContain("3 commit(s) were scanned by an earlier check of this pull request");
     expect(result.summary).not.toContain("[!WARNING]");
   });
 
@@ -679,5 +699,93 @@ describe("createSkippedPullRequestCheckRun", () => {
 
     expect(await createSkippedPullRequestCheckRun(params)).toBe(false);
     expect(checksCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("scanGitHubPullRequest", () => {
+  const sha = (char: string) => char.repeat(40);
+  const toCompareCommit = (commitSha: string) => ({
+    sha: commitSha,
+    parents: [{ sha: sha("0") }],
+    commit: { author: { name: "Dev", email: "dev@example.com", date: "" }, message: "m" }
+  });
+  const pullRequestCommits = [sha("a"), sha("b"), sha("c")].map(toCompareCommit);
+  const payload = {
+    installationId: "1",
+    repository: { id: 1, full_name: "acme/api" },
+    pullRequest: { number: 7, baseSha: sha("e"), headSha: sha("c") },
+    checkRunId: 1
+  };
+  const scan = (
+    scanPayload: typeof payload & { previousScan?: { headSha: string; scanSettingsDigest: string } },
+    skipMergeCommits = true
+  ) =>
+    scanGitHubPullRequest({ payload: scanPayload, resourceName: "acme/api", skipMergeCommits, instanceConfigService });
+  // The digest a scan with the same settings saves, so a check built on it can skip its commits.
+  const getPreviousScan = async () => {
+    const { details } = await scan(payload);
+    reposGetCommit.mockClear();
+    reposCompareCommitsWithBasehead.mockClear();
+    return { headSha: sha("b"), scanSettingsDigest: details!.scanSettingsDigest! };
+  };
+  const comparePullRequestOr = (compareSince: () => Promise<unknown>) =>
+    reposCompareCommitsWithBasehead.mockImplementation(async ({ basehead }) =>
+      basehead === `${sha("e")}...${sha("c")}`
+        ? { data: { total_commits: 3, commits: pullRequestCommits } }
+        : compareSince()
+    );
+
+  beforeEach(() => {
+    scanContents.mockReset();
+    scanContents.mockResolvedValue([]);
+    reposGetCommit.mockReset();
+    reposGetCommit.mockResolvedValue({ data: { parents: [{ sha: sha("0") }], files: [] } });
+    reposCompareCommitsWithBasehead.mockReset();
+    comparePullRequestOr(async () => ({ data: { total_commits: 1, commits: [toCompareCommit(sha("c"))] } }));
+  });
+
+  test("scans only the commits since the previous check's head and returns the rest as covered", async () => {
+    const { details } = await scan({ ...payload, previousScan: await getPreviousScan() });
+
+    expect(reposCompareCommitsWithBasehead).toHaveBeenCalledWith(
+      expect.objectContaining({ basehead: `${sha("b")}...${sha("c")}` })
+    );
+    expect(reposGetCommit.mock.calls.map(([{ ref }]) => ref)).toEqual([sha("c")]);
+    expect(details).toEqual(
+      expect.objectContaining({ scannedCommitCount: 1, totalCommitCount: 3, coveredCommitShas: [sha("a"), sha("b")] })
+    );
+  });
+
+  test("scans the whole pull request when the previous check's head can't be compared", async () => {
+    const previousScan = await getPreviousScan();
+    comparePullRequestOr(async () => {
+      throw Object.assign(new Error("No common ancestor"), { status: 404 });
+    });
+
+    const { details } = await scan({ ...payload, previousScan });
+
+    expect(reposGetCommit).toHaveBeenCalledTimes(3);
+    expect(details).toEqual(expect.objectContaining({ scannedCommitCount: 3, coveredCommitShas: [] }));
+  });
+
+  test("fails rather than scanning everything when comparing with the previous check's head is rate limited", async () => {
+    const previousScan = await getPreviousScan();
+    comparePullRequestOr(async () => {
+      throw Object.assign(new Error("API rate limit exceeded"), { status: 403 });
+    });
+
+    await expect(scan({ ...payload, previousScan })).rejects.toThrow("API rate limit exceeded");
+    expect(reposGetCommit).not.toHaveBeenCalled();
+  });
+
+  test("scans the whole pull request when the previous check used other settings", async () => {
+    const previousScan = await getPreviousScan();
+
+    const { details } = await scan({ ...payload, previousScan }, false);
+
+    expect(reposCompareCommitsWithBasehead).toHaveBeenCalledTimes(1);
+    expect(reposGetCommit).toHaveBeenCalledTimes(3);
+    expect(details).toEqual(expect.objectContaining({ scannedCommitCount: 3, coveredCommitShas: [] }));
+    expect(details?.scanSettingsDigest).not.toBe(previousScan.scanSettingsDigest);
   });
 });
