@@ -714,6 +714,7 @@
                   "documentation/platform/agent-vault/guides/overview",
                   {
                     "group": "Agents",
+                    "icon": "/images/agent-vault-agents/stack-agents.svg",
                     "pages": [
                       "documentation/platform/agent-vault/guides/claude-code",
                       "documentation/platform/agent-vault/guides/codex",
@@ -741,6 +742,7 @@
                   },
                   {
                     "group": "Compute",
+                    "icon": "/images/agent-vault-agents/stack-compute.svg",
                     "pages": [
                       "documentation/platform/agent-vault/guides/docker",
                       {
@@ -758,6 +760,7 @@
                   },
                   {
                     "group": "Use cases",
+                    "icon": "/images/agent-vault-agents/stack-use-cases.svg",
                     "pages": [
                       "documentation/platform/agent-vault/guides/team-assistant",
                       "documentation/platform/agent-vault/guides/on-call-slack-agent",

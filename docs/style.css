@@ -2951,6 +2951,19 @@ div:has(> img[src*="/stack-use-cases."]) {
   order: 1;
 }
 
+button:has(> div > img[src*="/stack-agents."]) > div:last-child,
+button:has(> div > img[src*="/stack-compute."]) > div:last-child,
+button:has(> div > img[src*="/stack-use-cases."]) > div:last-child {
+  order: 2;
+}
+
+/* An expanded group already lists its pages with their own logos. */
+button[aria-expanded="true"] > div:has(> img[src*="/stack-agents."]),
+button[aria-expanded="true"] > div:has(> img[src*="/stack-compute."]),
+button[aria-expanded="true"] > div:has(> img[src*="/stack-use-cases."]) {
+  display: none;
+}
+
 /* An Agent Vault guide card (snippets/AgentVaultGuides.jsx) shows every agent and platform it combines in place of
    Card's single icon. The logos use the quickstart configurator's chip icons, sized to a Card icon. */
 .ifx-avg__card-icons {
