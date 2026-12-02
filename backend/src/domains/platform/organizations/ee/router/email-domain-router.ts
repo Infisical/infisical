@@ -7,7 +7,7 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { OrganizationsEeTelemetryEvent, organizationsEeAuditLog } from "./audit";
+import { OrganizationsEeTelemetryEvent } from "./audit";
 import { TEmailDomainRouterDeps } from "./types";
 
 const EmailDomainResponseSchema = EmailDomainsSchema.omit({
@@ -27,7 +27,6 @@ export const registerEmailDomainRouter = async (
   server: FastifyZodProvider,
   { emailDomainService, auditLogRecorderService, telemetry }: TEmailDomainRouterDeps
 ) => {
-  const auditLog = organizationsEeAuditLog(auditLogRecorderService);
   server.route({
     method: "POST",
     url: "/",
@@ -57,9 +56,11 @@ export const registerEmailDomainRouter = async (
     handler: async (req) => {
       const emailDomain = await emailDomainService.createEmailDomain({ domain: req.body.domain, actor: req.actor });
 
-      await auditLog.record(req, {
-        type: EventType.CREATE_EMAIL_DOMAIN,
-        metadata: { emailDomainId: emailDomain.id, domain: emailDomain.domain }
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.CREATE_EMAIL_DOMAIN,
+          metadata: { emailDomainId: emailDomain.id, domain: emailDomain.domain }
+        }
       });
 
       telemetry.record(req, {
@@ -104,9 +105,11 @@ export const registerEmailDomainRouter = async (
         actor: req.actor
       });
 
-      await auditLog.record(req, {
-        type: EventType.VERIFY_EMAIL_DOMAIN,
-        metadata: { emailDomainId: emailDomain.id, domain: emailDomain.domain }
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.VERIFY_EMAIL_DOMAIN,
+          metadata: { emailDomainId: emailDomain.id, domain: emailDomain.domain }
+        }
       });
 
       telemetry.record(req, {
@@ -181,9 +184,11 @@ export const registerEmailDomainRouter = async (
         actor: req.actor
       });
 
-      await auditLog.record(req, {
-        type: EventType.DELETE_EMAIL_DOMAIN,
-        metadata: { emailDomainId: emailDomain.id, domain: emailDomain.domain }
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.DELETE_EMAIL_DOMAIN,
+          metadata: { emailDomainId: emailDomain.id, domain: emailDomain.domain }
+        }
       });
 
       telemetry.record(req, {

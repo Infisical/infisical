@@ -10,7 +10,6 @@ import { OrderByDirection } from "@app/lib/types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { organizationsAuditLog } from "./audit";
 import { TOrganizationsRouterDeps } from "./types";
 
 // Organization group memberships: a sub-org links its root org's groups. Mounted at /api/v1/organizations, beside the
@@ -45,7 +44,6 @@ export const registerOrgGroupMembershipRouter = async (
   server: FastifyZodProvider,
   { orgMembershipService, auditLogRecorderService }: TOrganizationsRouterDeps
 ) => {
-  const auditLog = organizationsAuditLog(auditLogRecorderService);
   server.route({
     method: "GET",
     url: "/memberships/groups",
@@ -146,20 +144,22 @@ export const registerOrgGroupMembershipRouter = async (
       const full = await orgMembershipService.getGroup({ actor: req.actor, groupId: req.params.groupId });
 
       // Only a sub-org can link a group.
-      await auditLog.record(req, {
-        type: EventType.LINK_GROUP_TO_SUB_ORG,
-        metadata: {
-          groupId: req.params.groupId,
-          groupName: group.name,
-          roles: req.body.roles.map((r) => ({
-            role: r.role,
-            isTemporary: r.isTemporary,
-            ...(r.isTemporary && {
-              temporaryMode: r.temporaryMode,
-              temporaryRange: r.temporaryRange,
-              temporaryAccessStartTime: r.temporaryAccessStartTime
-            })
-          }))
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.LINK_GROUP_TO_SUB_ORG,
+          metadata: {
+            groupId: req.params.groupId,
+            groupName: group.name,
+            roles: req.body.roles.map((r) => ({
+              role: r.role,
+              isTemporary: r.isTemporary,
+              ...(r.isTemporary && {
+                temporaryMode: r.temporaryMode,
+                temporaryRange: r.temporaryRange,
+                temporaryAccessStartTime: r.temporaryAccessStartTime
+              })
+            }))
+          }
         }
       });
 
@@ -245,20 +245,22 @@ export const registerOrgGroupMembershipRouter = async (
 
       const full = await orgMembershipService.getGroup({ actor: req.actor, groupId: req.params.groupId });
 
-      await auditLog.record(req, {
-        type: EventType.UPDATE_GROUP_ORG_MEMBERSHIP,
-        metadata: {
-          groupId: req.params.groupId,
-          groupName: group.name,
-          roles: req.body.roles.map((r) => ({
-            role: r.role,
-            isTemporary: r.isTemporary,
-            ...(r.isTemporary && {
-              temporaryMode: r.temporaryMode,
-              temporaryRange: r.temporaryRange,
-              temporaryAccessStartTime: r.temporaryAccessStartTime
-            })
-          }))
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.UPDATE_GROUP_ORG_MEMBERSHIP,
+          metadata: {
+            groupId: req.params.groupId,
+            groupName: group.name,
+            roles: req.body.roles.map((r) => ({
+              role: r.role,
+              isTemporary: r.isTemporary,
+              ...(r.isTemporary && {
+                temporaryMode: r.temporaryMode,
+                temporaryRange: r.temporaryRange,
+                temporaryAccessStartTime: r.temporaryAccessStartTime
+              })
+            }))
+          }
         }
       });
 

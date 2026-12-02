@@ -10,7 +10,7 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedOrgRoleSchema } from "@app/server/routes/sanitizedSchemas";
 
-import { OrganizationsEeTelemetryEvent, organizationsEeAuditLog } from "./audit";
+import { OrganizationsEeTelemetryEvent } from "./audit";
 import { TOrgRoleRouterDeps } from "./types";
 
 // Mounted at /api/v1/organization.
@@ -18,7 +18,6 @@ export const registerOrgRoleRouter = async (
   server: FastifyZodProvider,
   { orgRoleService, auditLogRecorderService, telemetry }: TOrgRoleRouterDeps
 ) => {
-  const auditLog = organizationsEeAuditLog(auditLogRecorderService);
   server.route({
     method: "POST",
     url: "/roles",
@@ -62,14 +61,16 @@ export const registerOrgRoleRouter = async (
         rules: req.body.permissions
       });
 
-      await auditLog.record(req, {
-        type: EventType.CREATE_ORG_ROLE,
-        metadata: {
-          roleId: role.id,
-          slug: req.body.slug,
-          name: req.body.name,
-          description: req.body.description,
-          permissions: JSON.stringify(req.body.permissions)
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.CREATE_ORG_ROLE,
+          metadata: {
+            roleId: role.id,
+            slug: req.body.slug,
+            name: req.body.name,
+            description: req.body.description,
+            permissions: JSON.stringify(req.body.permissions)
+          }
         }
       });
 
@@ -170,14 +171,16 @@ export const registerOrgRoleRouter = async (
         }
       });
 
-      await auditLog.record(req, {
-        type: EventType.UPDATE_ORG_ROLE,
-        metadata: {
-          roleId: role.id,
-          slug: req.body.slug,
-          name: req.body.name,
-          description: req.body.description,
-          permissions: req.body.permissions ? JSON.stringify(req.body.permissions) : undefined
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.UPDATE_ORG_ROLE,
+          metadata: {
+            roleId: role.id,
+            slug: req.body.slug,
+            name: req.body.name,
+            description: req.body.description,
+            permissions: req.body.permissions ? JSON.stringify(req.body.permissions) : undefined
+          }
         }
       });
 
@@ -226,9 +229,8 @@ export const registerOrgRoleRouter = async (
     handler: async (req) => {
       const role = await orgRoleService.deleteRole({ actor: req.actor, roleId: req.params.roleId });
 
-      await auditLog.record(req, {
-        type: EventType.DELETE_ORG_ROLE,
-        metadata: { roleId: role.id, slug: role.slug, name: role.name }
+      await auditLogRecorderService.record(req.actor, {
+        event: { type: EventType.DELETE_ORG_ROLE, metadata: { roleId: role.id, slug: role.slug, name: role.name } }
       });
 
       telemetry.record(req, {

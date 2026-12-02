@@ -51,7 +51,6 @@ export const PROJECT_PRODUCT_POLICIES = ProjectProductPolicy.byType;
 export const projectProductPolicy = (projectType: string | null | undefined) =>
   ProjectProductPolicy.forType(projectType);
 export type { TProjectProductPolicy } from "./models/project-product-policies";
-export type { TProjectsAuditLog } from "./router/audit";
 export { registerOrgAdminProjectRouter } from "./router/org-admin-project-router";
 export { deletedBySchema, projectWithEnv, registerProjectRouter } from "./router/project-router";
 export type { TProjectRouterDeps } from "./router/project-router";

@@ -8,7 +8,7 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { OrganizationsEeTelemetryEvent, organizationsEeAuditLog } from "./audit";
+import { OrganizationsEeTelemetryEvent } from "./audit";
 import { TGroupRouterDeps } from "./types";
 
 const GroupWithRoleSchema = GroupsSchema.extend({
@@ -22,7 +22,6 @@ export const registerOrgGroupRouter = async (
   server: FastifyZodProvider,
   { orgGroupService, auditLogRecorderService, telemetry }: TGroupRouterDeps
 ) => {
-  const auditLog = organizationsEeAuditLog(auditLogRecorderService);
   server.route({
     url: "/",
     method: "POST",
@@ -51,13 +50,15 @@ export const registerOrgGroupRouter = async (
         role: req.body.role
       });
 
-      await auditLog.record(req, {
-        type: EventType.CREATE_GROUP,
-        metadata: {
-          groupId: group.id,
-          name: group.name,
-          slug: group.slug,
-          role: req.body.role
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.CREATE_GROUP,
+          metadata: {
+            groupId: group.id,
+            name: group.name,
+            slug: group.slug,
+            role: req.body.role
+          }
         }
       });
 
@@ -149,13 +150,15 @@ export const registerOrgGroupRouter = async (
         role: req.body.role
       });
 
-      await auditLog.record(req, {
-        type: EventType.UPDATE_GROUP,
-        metadata: {
-          groupId: group.id,
-          name: req.body.name,
-          slug: req.body.slug,
-          role: req.body.role
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.UPDATE_GROUP,
+          metadata: {
+            groupId: group.id,
+            name: req.body.name,
+            slug: req.body.slug,
+            role: req.body.role
+          }
         }
       });
 

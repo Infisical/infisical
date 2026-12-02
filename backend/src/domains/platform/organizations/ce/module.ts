@@ -73,7 +73,6 @@ export type { TIncidentContactsService } from "./services/incident-contacts/serv
 export { OrganizationModifiedEventV1 } from "./services/helpers/organization-events";
 export type { TOrganizationModifiedEventData } from "./services/helpers/organization-events";
 export { OrgWithSubOrgsSchema, sanitizedOrganizationSchema } from "./router/organization-schemas";
-export type { TOrganizationsAuditEntry, TOrganizationsAuditLog } from "./router/audit";
 export { registerOrgGroupMembershipRouter } from "./router/org-group-membership-router";
 export {
   registerOrganizationRouter,

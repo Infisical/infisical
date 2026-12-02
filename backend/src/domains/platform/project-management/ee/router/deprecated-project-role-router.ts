@@ -14,14 +14,13 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedRoleSchemaV1 } from "@app/server/routes/sanitizedSchemas";
 
-import { ProjectsEeTelemetryEvent, projectsEeAuditLog } from "./audit";
+import { ProjectsEeTelemetryEvent } from "./audit";
 import { TProjectRoleRouterDeps } from "./project-role-router";
 
 export const registerDeprecatedProjectRoleRouter = async (
   server: FastifyZodProvider,
   { projectRoleService, projectsService, auditLogRecorderService, telemetry }: TProjectRoleRouterDeps
 ) => {
-  const auditLog = projectsEeAuditLog(auditLogRecorderService);
   server.route({
     method: "POST",
     url: "/:projectSlug/roles",
@@ -74,16 +73,18 @@ export const registerDeprecatedProjectRoleRouter = async (
         rules: backfillPermissionV1SchemaToV2Schema(req.body.permissions, true)
       });
 
-      await auditLog.record(req, {
-        type: EventType.CREATE_PROJECT_ROLE,
-        projectId,
-        metadata: {
-          roleId: role.id,
-          slug: req.body.slug,
-          name: req.body.name,
-          description: req.body.description,
-          permissions: stringifiedPermissions
-        }
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.CREATE_PROJECT_ROLE,
+          metadata: {
+            roleId: role.id,
+            slug: req.body.slug,
+            name: req.body.name,
+            description: req.body.description,
+            permissions: stringifiedPermissions
+          }
+        },
+        projectId
       });
 
       telemetry.record(req, {
@@ -159,16 +160,18 @@ export const registerDeprecatedProjectRoleRouter = async (
         }
       });
 
-      await auditLog.record(req, {
-        type: EventType.UPDATE_PROJECT_ROLE,
-        projectId: role.projectId as string,
-        metadata: {
-          roleId: role.id,
-          slug: req.body.slug,
-          name: req.body.name,
-          description: req.body.description,
-          permissions: stringifiedPermissions
-        }
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.UPDATE_PROJECT_ROLE,
+          metadata: {
+            roleId: role.id,
+            slug: req.body.slug,
+            name: req.body.name,
+            description: req.body.description,
+            permissions: stringifiedPermissions
+          }
+        },
+        projectId: role.projectId as string
       });
 
       telemetry.record(req, {
@@ -223,14 +226,16 @@ export const registerDeprecatedProjectRoleRouter = async (
         roleId: req.params.roleId
       });
 
-      await auditLog.record(req, {
-        type: EventType.DELETE_PROJECT_ROLE,
-        projectId: role.projectId as string,
-        metadata: {
-          roleId: role.id,
-          slug: role.slug,
-          name: role.name
-        }
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.DELETE_PROJECT_ROLE,
+          metadata: {
+            roleId: role.id,
+            slug: role.slug,
+            name: role.name
+          }
+        },
+        projectId: role.projectId as string
       });
 
       telemetry.record(req, {

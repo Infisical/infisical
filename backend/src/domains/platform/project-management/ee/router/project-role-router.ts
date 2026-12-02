@@ -14,7 +14,7 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedRoleSchema } from "@app/server/routes/sanitizedSchemas";
 
 import type { TProjectRoleService } from "../../ce/services/project-roles/service";
-import { ProjectsEeTelemetryEvent, TProjectsEeTelemetry, projectsEeAuditLog } from "./audit";
+import { ProjectsEeTelemetryEvent, TProjectsEeTelemetry } from "./audit";
 
 export type TProjectRoleRouterDeps = {
   projectRoleService: TProjectRoleService;
@@ -27,7 +27,6 @@ export const registerProjectRoleRouter = async (
   server: FastifyZodProvider,
   { projectRoleService, auditLogRecorderService, telemetry }: TProjectRoleRouterDeps
 ) => {
-  const auditLog = projectsEeAuditLog(auditLogRecorderService);
   server.route({
     method: "POST",
     url: "/:projectId/roles",
@@ -79,16 +78,18 @@ export const registerProjectRoleRouter = async (
         rules: req.body.permissions
       });
 
-      await auditLog.record(req, {
-        type: EventType.CREATE_PROJECT_ROLE,
-        projectId: role.projectId as string,
-        metadata: {
-          roleId: role.id,
-          slug: req.body.slug,
-          name: req.body.name,
-          description: req.body.description,
-          permissions: stringifiedPermissions
-        }
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.CREATE_PROJECT_ROLE,
+          metadata: {
+            roleId: role.id,
+            slug: req.body.slug,
+            name: req.body.name,
+            description: req.body.description,
+            permissions: stringifiedPermissions
+          }
+        },
+        projectId: role.projectId as string
       });
 
       telemetry.record(req, {
@@ -162,16 +163,18 @@ export const registerProjectRoleRouter = async (
         }
       });
 
-      await auditLog.record(req, {
-        type: EventType.UPDATE_PROJECT_ROLE,
-        projectId: role.projectId as string,
-        metadata: {
-          roleId: role.id,
-          slug: req.body.slug,
-          name: req.body.name,
-          description: req.body.description,
-          permissions: stringifiedPermissions
-        }
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.UPDATE_PROJECT_ROLE,
+          metadata: {
+            roleId: role.id,
+            slug: req.body.slug,
+            name: req.body.name,
+            description: req.body.description,
+            permissions: stringifiedPermissions
+          }
+        },
+        projectId: role.projectId as string
       });
 
       telemetry.record(req, {
@@ -224,14 +227,16 @@ export const registerProjectRoleRouter = async (
         roleId: req.params.roleId
       });
 
-      await auditLog.record(req, {
-        type: EventType.DELETE_PROJECT_ROLE,
-        projectId: role.projectId as string,
-        metadata: {
-          roleId: role.id,
-          slug: role.slug,
-          name: role.name
-        }
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.DELETE_PROJECT_ROLE,
+          metadata: {
+            roleId: role.id,
+            slug: role.slug,
+            name: role.name
+          }
+        },
+        projectId: role.projectId as string
       });
 
       telemetry.record(req, {
