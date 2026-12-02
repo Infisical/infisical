@@ -129,6 +129,7 @@ export const castDbEntryToADCSCertificateAuthority = (
     id: ca.id,
     type: CaType.ADCS,
     enableDirectIssuance: ca.enableDirectIssuance,
+    hasDeleteProtection: ca.hasDeleteProtection,
     name: ca.name,
     projectId: ca.projectId,
     credentials: ca.externalCa.credentials,
@@ -180,8 +181,10 @@ export const ADCSCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
-    status
+    status,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     status: CaStatus;
     name: string;
     projectId: string;
@@ -222,6 +225,7 @@ export const ADCSCertificateAuthorityFns = ({
           {
             projectId,
             enableDirectIssuance: false,
+            hasDeleteProtection,
             name,
             status
           },
@@ -261,8 +265,10 @@ export const ADCSCertificateAuthorityFns = ({
     status,
     configuration,
     actor,
-    name
+    name,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     id: string;
     status?: CaStatus;
     configuration?: TUpdateADCSCertificateAuthorityDTO["configuration"];
@@ -329,12 +335,13 @@ export const ADCSCertificateAuthorityFns = ({
         );
       }
 
-      if (name || status) {
+      if (name || status || hasDeleteProtection !== undefined) {
         await certificateAuthorityDAL.updateById(
           id,
           {
             name,
-            status
+            status,
+            hasDeleteProtection
           },
           tx
         );

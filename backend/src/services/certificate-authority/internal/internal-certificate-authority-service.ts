@@ -91,6 +91,7 @@ import {
 } from "../certificate-authority-errors";
 import {
   assertCaValidityDates,
+  assertCaNotDeleteProtected,
   assertNoCertificateProfilesUsingCa,
   assertPathLengthMatchesCa,
   buildAuthorityInfoAccessExtension,
@@ -142,10 +143,11 @@ type TInternalCertificateAuthorityServiceFactoryDep = {
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     | "transaction"
+    | "primaryNode"
     | "create"
     | "findById"
     | "updateById"
-    | "deleteById"
+    | "delete"
     | "findOne"
     | "findByIdWithAssociatedCa"
     | "findWithAssociatedCa"
@@ -398,6 +400,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     disableManagedCrlDistributionPointUrl,
     isOcspEnabled,
     crlValidityDays,
+    hasDeleteProtection,
     ...dto
   }: TCreateCaDTO) => {
     let projectId: string;
@@ -614,7 +617,8 @@ export const internalCertificateAuthorityServiceFactory = ({
               projectId,
               name: resolvedCaName,
               status: notAfter && type === InternalCaType.ROOT ? CaStatus.ACTIVE : CaStatus.PENDING_CERTIFICATE,
-              enableDirectIssuance: false
+              enableDirectIssuance: false,
+              hasDeleteProtection
             },
             tx
           )
@@ -733,6 +737,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     caId,
     status,
     name,
+    hasDeleteProtection,
     crlDistributionPointUrls,
     disableManagedCrlDistributionPointUrl,
     isOcspEnabled,
@@ -797,8 +802,8 @@ export const internalCertificateAuthorityServiceFactory = ({
     }
 
     const updatedCa = await certificateAuthorityDAL.transaction(async (tx) => {
-      if (status !== undefined || name !== undefined) {
-        await certificateAuthorityDAL.updateById(ca.id, { status, name }, tx);
+      if (status !== undefined || name !== undefined || hasDeleteProtection !== undefined) {
+        await certificateAuthorityDAL.updateById(ca.id, { status, name, hasDeleteProtection }, tx);
       }
 
       if (
@@ -835,7 +840,7 @@ export const internalCertificateAuthorityServiceFactory = ({
    * Delete CA with id [caId]
    */
   const deleteCaById = async ({ caId, actor }: TDeleteCaDTO) => {
-    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId, certificateAuthorityDAL.primaryNode());
     await $assertCaInActorOrg(ca, caId, actor.org.id);
     if (!ca.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
 
@@ -851,10 +856,12 @@ export const internalCertificateAuthorityServiceFactory = ({
       fields: { name: ca.name }
     });
 
+    assertCaNotDeleteProtected(ca);
     await assertNoCertificateProfilesUsingCa(certificateProfileDAL, ca.id, ca.name);
 
     const keyDetails = await deleteCaAndReleaseExternalKey({
       caId: ca.id,
+      caName: ca.name,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       caKeySourceService

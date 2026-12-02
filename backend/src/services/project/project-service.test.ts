@@ -1,14 +1,22 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { ProjectType } from "@app/db/schemas";
+import { ProjectType, RESOURCE_SCOPE, ResourceType } from "@app/db/schemas";
+import { applicationAuditorPermissions } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeActorGrantsService } from "@app/domains/platform/access-control/ce/testing/fake-actor-grants-service";
+import { InMemoryGrantSeeder } from "@app/domains/platform/access-control/ce/testing/in-memory-grant-seeder";
+import { InMemoryGrantStore } from "@app/domains/platform/access-control/ce/testing/in-memory-grant-store";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { ProjectPermissionCertificateActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
+import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 
 import { projectServiceFactory } from "./project-service";
+import { ProjectFilterType, TListProjectCertsDTO } from "./project-types";
 
 const config = { isCloud: false };
 
@@ -174,34 +182,94 @@ describe("org-scoped product projects", () => {
   });
 });
 
+const actorContext = (type: ActorType.USER | ActorType.IDENTITY, id: string) =>
+  ({ principal: { type, id }, org: { id: "org" } }) as TActorContext;
+
+const searchActorId = "identity";
+
+const setupCertificateSearch = async ({
+  memberOf = [],
+  readableApplications = [],
+  productRules
+}: {
+  memberOf?: string[];
+  readableApplications?: string[];
+  productRules: Parameters<typeof Permission.fromRules>[0]["rules"];
+}) => {
+  const certificateDAL = {
+    findWithPrivateKeyInfo: vi.fn<TCertificateDALFactory["findWithPrivateKeyInfo"]>().mockResolvedValue([]),
+    countCertificatesInProject: vi.fn<TCertificateDALFactory["countCertificatesInProject"]>().mockResolvedValue(0)
+  };
+  const grantStore = new InMemoryGrantStore();
+  const seed = new InMemoryGrantSeeder(grantStore);
+  const applicationMembership = (identityId: string, projectId: string, resourceId: string, resourceType: string) =>
+    seed.membership({
+      scope: RESOURCE_SCOPE,
+      orgId: "org",
+      projectId,
+      resourceType,
+      resourceId,
+      actor: { identityId }
+    });
+  await Promise.all(
+    memberOf.map((applicationId) =>
+      applicationMembership(searchActorId, "project", applicationId, ResourceType.CertificateApplication)
+    )
+  );
+  // Memberships that must not count: another identity, another project, and another resource type.
+  await Promise.all(
+    ["app-a", "app-b"].flatMap((applicationId) => [
+      applicationMembership("other-identity", "project", applicationId, ResourceType.CertificateApplication),
+      applicationMembership(searchActorId, "other-project", applicationId, ResourceType.CertificateApplication),
+      applicationMembership(searchActorId, "project", applicationId, ResourceType.Signer)
+    ])
+  );
+  const actorGrantsService = new FakeActorGrantsService(grantStore);
+  const listResourceMemberships = vi.spyOn(actorGrantsService, "listResourceMemberships");
+  const applicationPermissionService = {
+    getApplicationPermission: vi.fn(async ({ applicationId }: { applicationId: string }) =>
+      Permission.fromRules({
+        rules: readableApplications.includes(applicationId) ? applicationAuditorPermissions : []
+      })
+    )
+  };
+  const projectPermissionService = {
+    getProjectPermission: vi.fn().mockResolvedValue(Permission.fromRules({ rules: productRules }))
+  };
+  const service = projectServiceFactory({
+    projectDAL: { findProjectByFilter: vi.fn().mockResolvedValue({ id: "project" }) },
+    applicationPermissionService,
+    projectPermissionService,
+    actorGrantsService,
+    certificateDAL,
+    licenseService: new FakeLicenseService()
+  } as unknown as Parameters<typeof projectServiceFactory>[0]);
+
+  return { service, certificateDAL, listResourceMemberships, applicationPermissionService, projectPermissionService };
+};
+
 describe("certificate search with current status", () => {
   test("derives each status and reads rows and count at the same instant", async () => {
     const past = new Date(Date.now() - 86_400_000);
     const future = new Date(Date.now() + 86_400_000);
-    const certificateDAL = {
-      findWithPrivateKeyInfo: vi.fn().mockResolvedValue([
-        { id: "expired", status: CertStatus.ACTIVE, notAfter: past, deletedAt: null },
-        { id: "active", status: CertStatus.ACTIVE, notAfter: future, deletedAt: null },
-        { id: "deleted", status: CertStatus.ACTIVE, notAfter: future, deletedAt: past }
-      ]),
-      countCertificatesInProject: vi.fn().mockResolvedValue(3)
-    };
-    const service = projectServiceFactory({
-      projectDAL: { findProjectByFilter: vi.fn().mockResolvedValue({ id: "project" }) },
-      projectPermissionService: {
-        getProjectPermission: vi
-          .fn()
-          .mockResolvedValue(Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }))
-      },
-      certificateDAL,
-      licenseService: new FakeLicenseService()
-    } as unknown as Parameters<typeof projectServiceFactory>[0]);
+    const { service, certificateDAL } = await setupCertificateSearch({
+      productRules: [{ action: "manage", subject: "all" }]
+    });
+    certificateDAL.findWithPrivateKeyInfo.mockResolvedValue([
+      { id: "expired", status: CertStatus.ACTIVE, notAfter: past, deletedAt: null },
+      { id: "active", status: CertStatus.ACTIVE, notAfter: future, deletedAt: null },
+      { id: "deleted", status: CertStatus.ACTIVE, notAfter: future, deletedAt: past }
+    ] as never);
+    certificateDAL.countCertificatesInProject.mockResolvedValue(3);
 
     const result = await service.searchCertificatesWithCurrentStatus({
-      filter: { type: "id", projectId: "project" },
-      actor: { principal: { type: ActorType.USER, id: "user" }, org: { id: "org" } },
-      sortBy: "status"
-    } as unknown as Parameters<typeof service.searchCertificatesWithCurrentStatus>[0]);
+      filter: { type: ProjectFilterType.ID, projectId: "project" },
+      offset: 0,
+      limit: 25,
+      actor: actorContext(ActorType.USER, "user"),
+      sortBy: "status",
+      authorizeByApplicationRoles: true
+    });
 
     expect(result.certificates.map(({ id, status }) => ({ id, status }))).toEqual([
       { id: "expired", status: CertStatus.EXPIRED },
@@ -210,12 +278,222 @@ describe("certificate search with current status", () => {
     ]);
     expect(result.totalCount).toBe(3);
 
-    const [, listOptions] = certificateDAL.findWithPrivateKeyInfo.mock.calls[0] as [
-      unknown,
-      { sortByCurrentStatus?: boolean; statusAt?: Date }
-    ];
-    expect(listOptions.sortByCurrentStatus).toBe(true);
-    expect(listOptions.statusAt).toBeInstanceOf(Date);
-    expect(certificateDAL.countCertificatesInProject.mock.calls[0][2]).toBe(listOptions.statusAt);
+    const [, listOptions] = certificateDAL.findWithPrivateKeyInfo.mock.calls[0];
+    expect(listOptions?.sortByCurrentStatus).toBe(true);
+    expect(listOptions?.statusAt).toBeInstanceOf(Date);
+    expect(certificateDAL.countCertificatesInProject.mock.calls[0][2]).toBe(listOptions?.statusAt);
   });
+});
+
+describe("certificate search scoped to applications", () => {
+  const readCertificates = [
+    { action: ProjectPermissionCertificateActions.Read, subject: ProjectPermissionSub.Certificates }
+  ];
+
+  const setupSearch = async (options: Parameters<typeof setupCertificateSearch>[0]) => {
+    const { service, certificateDAL, listResourceMemberships, applicationPermissionService, projectPermissionService } =
+      await setupCertificateSearch(options);
+
+    const request = (applicationIds?: string[]): TListProjectCertsDTO => ({
+      filter: { type: ProjectFilterType.ID, projectId: "project" },
+      offset: 0,
+      limit: 25,
+      actor: actorContext(ActorType.IDENTITY, searchActorId),
+      applicationIds
+    });
+    const search = (applicationIds?: string[]) =>
+      service.searchCertificatesWithCurrentStatus({ ...request(applicationIds), authorizeByApplicationRoles: true });
+    const list = (applicationIds?: string[]) => service.listProjectCertificates(request(applicationIds));
+    const searchedWith = () => {
+      const [filters, , permissionFilters] = certificateDAL.findWithPrivateKeyInfo.mock.calls[0];
+      return { applicationIds: filters.applicationIds, permissionFilters };
+    };
+
+    return {
+      search,
+      list,
+      searchedWith,
+      certificateDAL,
+      listResourceMemberships,
+      applicationPermissionService,
+      projectPermissionService
+    };
+  };
+
+  test("allows a caller who can read certificates in every listed application without product-level Read", async () => {
+    const { search, searchedWith, applicationPermissionService, projectPermissionService } = await setupSearch({
+      memberOf: ["app-a", "app-b"],
+      readableApplications: ["app-a", "app-b"],
+      productRules: []
+    });
+
+    await search(["app-a", "app-b"]);
+
+    expect(projectPermissionService.getProjectPermission).not.toHaveBeenCalled();
+    expect(applicationPermissionService.getApplicationPermission).toHaveBeenCalledTimes(2);
+    expect(searchedWith()).toEqual({ applicationIds: ["app-a", "app-b"], permissionFilters: undefined });
+  });
+
+  test("checks one application's permission at a time", async () => {
+    const { search, applicationPermissionService } = await setupSearch({
+      memberOf: ["app-a", "app-b"],
+      readableApplications: ["app-a", "app-b"],
+      productRules: []
+    });
+    const check = applicationPermissionService.getApplicationPermission.getMockImplementation()!;
+    let firstDone = false;
+    let secondStartedAfterFirst = false;
+    applicationPermissionService.getApplicationPermission
+      .mockImplementationOnce(async (args) => {
+        const result = await check(args);
+        firstDone = true;
+        return result;
+      })
+      .mockImplementationOnce(async (args) => {
+        secondStartedAfterFirst = firstDone;
+        return check(args);
+      });
+
+    await search(["app-a", "app-b"]);
+
+    expect(applicationPermissionService.getApplicationPermission).toHaveBeenCalledTimes(2);
+    expect(secondStartedAfterFirst).toBe(true);
+  });
+
+  test("matches application IDs in any case", async () => {
+    const { search, applicationPermissionService, projectPermissionService } = await setupSearch({
+      memberOf: ["app-a"],
+      readableApplications: ["app-a"],
+      productRules: []
+    });
+
+    await search(["APP-A", "app-a"]);
+
+    expect(projectPermissionService.getProjectPermission).not.toHaveBeenCalled();
+    expect(applicationPermissionService.getApplicationPermission).toHaveBeenCalledOnce();
+  });
+
+  test("lets application Read take precedence over a product role limited by conditions", async () => {
+    const { search, searchedWith, projectPermissionService } = await setupSearch({
+      memberOf: ["app-a"],
+      readableApplications: ["app-a"],
+      productRules: [{ ...readCertificates[0], conditions: { commonName: "a.example.com" } }]
+    });
+
+    await search(["app-a"]);
+
+    expect(projectPermissionService.getProjectPermission).not.toHaveBeenCalled();
+    expect(searchedWith().permissionFilters).toBeUndefined();
+  });
+
+  test("rejects the whole request when one application's role doesn't grant certificate Read", async () => {
+    const { search, certificateDAL } = await setupSearch({
+      memberOf: ["app-a", "app-b"],
+      readableApplications: ["app-a"],
+      productRules: []
+    });
+
+    await expect(search(["app-a", "app-b"])).rejects.toBeInstanceOf(PermissionDeniedError);
+    expect(certificateDAL.findWithPrivateKeyInfo).not.toHaveBeenCalled();
+  });
+
+  test("rejects without per-application checks when the caller isn't a member of a listed application", async () => {
+    const { search, certificateDAL, applicationPermissionService } = await setupSearch({
+      memberOf: ["app-a"],
+      readableApplications: ["app-a"],
+      productRules: []
+    });
+
+    await expect(search(["app-a", "app-b"])).rejects.toBeInstanceOf(PermissionDeniedError);
+    expect(applicationPermissionService.getApplicationPermission).not.toHaveBeenCalled();
+    expect(certificateDAL.findWithPrivateKeyInfo).not.toHaveBeenCalled();
+  });
+
+  test("falls back to product-level Read for applications the caller isn't a member of", async () => {
+    const { search, searchedWith, applicationPermissionService, projectPermissionService } = await setupSearch({
+      memberOf: ["app-a"],
+      readableApplications: ["app-a"],
+      productRules: readCertificates
+    });
+
+    await search(["app-a", "app-b"]);
+
+    expect(applicationPermissionService.getApplicationPermission).not.toHaveBeenCalled();
+    expect(projectPermissionService.getProjectPermission).toHaveBeenCalledOnce();
+    expect(searchedWith()).toEqual({
+      applicationIds: ["app-a", "app-b"],
+      permissionFilters: { allowRules: [], forbidRules: [] }
+    });
+  });
+
+  test("falls back to product-level Read, with its conditions, when an application denies the caller", async () => {
+    const { search, searchedWith, certificateDAL, applicationPermissionService, projectPermissionService } =
+      await setupSearch({
+        memberOf: ["app-a", "app-b"],
+        readableApplications: ["app-a"],
+        productRules: [{ ...readCertificates[0], conditions: { commonName: "a.example.com" } }]
+      });
+    const check = applicationPermissionService.getApplicationPermission.getMockImplementation()!;
+    applicationPermissionService.getApplicationPermission.mockImplementation(async (args) => {
+      if (args.applicationId === "app-b") throw new PermissionDeniedError({ message: "Not a member" });
+      return check(args);
+    });
+
+    await search(["app-a", "app-b"]);
+
+    expect(applicationPermissionService.getApplicationPermission).toHaveBeenCalledTimes(2);
+    expect(projectPermissionService.getProjectPermission).toHaveBeenCalledOnce();
+    const { applicationIds, permissionFilters } = searchedWith();
+    expect(applicationIds).toEqual(["app-a", "app-b"]);
+    expect(permissionFilters).toEqual({
+      allowRules: [{ commonName: [{ operator: "=", value: "a.example.com", isPattern: false, isInverted: false }] }],
+      forbidRules: []
+    });
+    expect(certificateDAL.countCertificatesInProject.mock.calls[0][1]).toBe(permissionFilters);
+  });
+
+  test("fails the search when an application check fails for a reason other than permission", async () => {
+    const { search, certificateDAL, applicationPermissionService, projectPermissionService } = await setupSearch({
+      memberOf: ["app-a"],
+      readableApplications: ["app-a"],
+      productRules: readCertificates
+    });
+    const failure = new Error("connection lost");
+    applicationPermissionService.getApplicationPermission.mockRejectedValue(failure);
+
+    await expect(search(["app-a"])).rejects.toBe(failure);
+    expect(projectPermissionService.getProjectPermission).not.toHaveBeenCalled();
+    expect(certificateDAL.findWithPrivateKeyInfo).not.toHaveBeenCalled();
+  });
+
+  test("keeps product-level Read on the project certificate listing, which doesn't bound applicationIds", async () => {
+    const { list, listResourceMemberships, applicationPermissionService } = await setupSearch({
+      memberOf: ["app-a"],
+      readableApplications: ["app-a"],
+      productRules: []
+    });
+
+    await expect(list(["app-a"])).rejects.toBeInstanceOf(PermissionDeniedError);
+    expect(listResourceMemberships).not.toHaveBeenCalled();
+    expect(applicationPermissionService.getApplicationPermission).not.toHaveBeenCalled();
+  });
+
+  test.each([{ productRead: true }, { productRead: false }])(
+    "uses only product-level Read without applicationIds (product Read: $productRead)",
+    async ({ productRead }) => {
+      const { search, listResourceMemberships, applicationPermissionService } = await setupSearch({
+        memberOf: ["app-a"],
+        readableApplications: ["app-a"],
+        productRules: productRead ? readCertificates : []
+      });
+
+      if (productRead) {
+        await expect(search()).resolves.toEqual({ certificates: [], totalCount: 0 });
+      } else {
+        await expect(search()).rejects.toBeInstanceOf(PermissionDeniedError);
+      }
+      expect(listResourceMemberships).not.toHaveBeenCalled();
+      expect(applicationPermissionService.getApplicationPermission).not.toHaveBeenCalled();
+    }
+  );
 });

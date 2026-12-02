@@ -70,6 +70,7 @@ export type TCreateCaDTO =
       disableManagedCrlDistributionPointUrl?: boolean;
       isOcspEnabled?: boolean;
       crlValidityDays?: number;
+      hasDeleteProtection?: boolean;
     }
   | ({
       isInternal: false;
@@ -92,6 +93,7 @@ export type TCreateCaDTO =
       disableManagedCrlDistributionPointUrl?: boolean;
       isOcspEnabled?: boolean;
       crlValidityDays?: number;
+      hasDeleteProtection?: boolean;
     } & TActorInput);
 
 export type TGetCaDTO = {
@@ -108,6 +110,7 @@ export type TUpdateCaDTO =
       disableManagedCrlDistributionPointUrl?: boolean;
       isOcspEnabled?: boolean;
       crlValidityDays?: number;
+      hasDeleteProtection?: boolean;
     }
   | ({
       isInternal: false;
@@ -118,6 +121,7 @@ export type TUpdateCaDTO =
       disableManagedCrlDistributionPointUrl?: boolean;
       isOcspEnabled?: boolean;
       crlValidityDays?: number;
+      hasDeleteProtection?: boolean;
     } & TActorInput);
 
 export type TDeleteCaDTO = {
