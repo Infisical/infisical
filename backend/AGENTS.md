@@ -460,8 +460,9 @@ product's scopes, so a connection only lists the tools of products it was grante
 **Recording connections.** Every MCP grant records the session's organization, client name, scopes and resource in
 `oauth_authorizations` (`oauth-authorization-dal.ts`), because the session row holds none of them and the
 organization's MCP connections list reads only this table. MCP consent writes it in the transaction that creates the
-connection's session, and a refresh of an MCP token fills it in for sessions issued before the table existed, so a new
-way to issue MCP tokens must write it too or its connections can't be listed or revoked. REST API grants and token exchange aren't recorded yet. Every MCP consent gets its own session (`authorizeConsent`),
+connection's session, and a refresh of a public client's MCP token fills it in for sessions issued before the table
+existed (not an organization's own app, whose older sessions can also hold a REST grant), so a new way to issue MCP
+tokens must write it too or its connections can't be listed or revoked. REST API grants and token exchange aren't recorded yet. Every MCP consent gets its own session (`authorizeConsent`),
 and a REST consent or token exchange that reuses one of an application's sessions skips MCP sessions
 (`skipMcpSessions`), so revoking an MCP connection never ends another grant. That skip finds MCP sessions by this row,
 so write the row with the session, never later. Revoke a connection by deleting its session through `tokenService` once

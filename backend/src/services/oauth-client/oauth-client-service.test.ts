@@ -50,6 +50,7 @@ const createService = ({ mcpEnabled }: { mcpEnabled: boolean }) => {
     revokeMySessionById: vi.fn()
   };
   const permission = { assert: vi.fn() };
+  const oauthClientDAL = { findOne: vi.fn().mockResolvedValue(registeredClient) };
   const oauthAuthorizationDAL = {
     transaction: vi.fn((callback: (tx: unknown) => unknown) => callback("tx")),
     create: vi.fn(),
@@ -59,7 +60,7 @@ const createService = ({ mcpEnabled }: { mcpEnabled: boolean }) => {
   };
 
   const service = oauthClientServiceFactory({
-    oauthClientDAL: { findOne: vi.fn().mockResolvedValue(registeredClient) },
+    oauthClientDAL,
     oauthAuthorizationDAL,
     actorContextService: { forPrincipal: vi.fn().mockResolvedValue({}) },
     ssoSessionService: { findSsoSessionRefusal: vi.fn().mockResolvedValue(null) },
@@ -73,7 +74,7 @@ const createService = ({ mcpEnabled }: { mcpEnabled: boolean }) => {
     auditLogService: { createAuditLog: vi.fn() }
   } as never);
 
-  return { service, keyStore, tokenService, permission, oauthAuthorizationDAL };
+  return { service, keyStore, tokenService, permission, oauthClientDAL, oauthAuthorizationDAL };
 };
 
 const consent = (resource?: string) => ({
@@ -272,14 +273,14 @@ describe("Recording MCP connections", () => {
 
   const mockValidRefreshToken = (
     tokenService: ReturnType<typeof createService>["tokenService"],
-    { aud }: { aud?: string } = { aud: MCP_RESOURCE }
+    { aud, oauthClientId = PUBLIC_CLIENT_ID }: { aud?: string; oauthClientId?: string } = { aud: MCP_RESOURCE }
   ) => {
     tokenService.validateRefreshToken.mockResolvedValue({
       decodedToken: {
         authMethod: AuthMethod.EMAIL,
         userId: "user-id",
         organizationId: "org-id",
-        oauthClientId: PUBLIC_CLIENT_ID,
+        oauthClientId,
         scopes: ["secrets:describe"],
         aud
       },
@@ -310,6 +311,26 @@ describe("Recording MCP connections", () => {
 
     await refresh(service);
 
+    expect(oauthAuthorizationDAL.insertIfMissing).not.toHaveBeenCalled();
+  });
+
+  test("an organization's own application gets no row at refresh, since its older sessions can also hold a REST grant", async () => {
+    const { service, tokenService, oauthClientDAL, oauthAuthorizationDAL } = createService({ mcpEnabled: true });
+    oauthClientDAL.findOne.mockResolvedValue({
+      ...registeredClient,
+      accessTokenTTL: 3600,
+      clientSecretHash: await crypto.hashing().createHash("client-secret", 4)
+    });
+    mockValidRefreshToken(tokenService, { aud: MCP_RESOURCE, oauthClientId: registeredClient.clientId });
+
+    const tokens = await service.exchangeToken({
+      grantType: OauthGrantType.RefreshToken,
+      clientId: registeredClient.clientId,
+      clientSecret: "client-secret",
+      refreshToken: "refresh-token"
+    } as never);
+
+    expect(tokens).toHaveProperty("access_token");
     expect(oauthAuthorizationDAL.insertIfMissing).not.toHaveBeenCalled();
   });
 });

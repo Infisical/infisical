@@ -1030,29 +1030,6 @@ export const oauthClientServiceFactory = ({
     };
   };
 
-  // Consent records new connections, so this only fills in one consented before oauth_authorizations existed. A public
-  // client's name is only known at consent, so such a connection is named after its client's host.
-  const $recordMcpConnection = async ({
-    sessionId,
-    orgId,
-    scopes,
-    client
-  }: {
-    sessionId: string;
-    orgId: string;
-    scopes: string[];
-    client: { clientId: string; name?: string };
-  }) => {
-    const isRecorded = await oauthAuthorizationDAL.insertIfMissing({
-      sessionId,
-      orgId,
-      clientName: client.name ?? new URL(client.clientId).hostname,
-      scopes,
-      resource: OauthAuthorizationResource.Mcp
-    });
-    if (!isRecorded) throw $sessionEnded();
-  };
-
   const exchangeToken = async (dto: TOauthTokenExchangeDTO) => {
     const assertClientGrant = (client: Pick<TOauthClients, "grantTypes">) =>
       assertGrantEnabled(
@@ -1194,14 +1171,19 @@ export const oauthClientServiceFactory = ({
     // Carry the originally-granted scopes forward; a refresh must never broaden delegation.
     const grantedScopes = oauthDecodedToken.scopes ?? [];
 
-    // An MCP connection made before oauth_authorizations existed gets its row from its token's claims.
-    if (oauthDecodedToken.aud) {
-      await $recordMcpConnection({
+    // Consent records new MCP connections. One a public client made before oauth_authorizations existed gets its row
+    // here, from its token's claims, named after the client's host because its name is only known at consent. An
+    // organization's own application is left out: its sessions were shared then, so one could also hold a REST grant
+    // that revoking the listed connection would end.
+    if (oauthDecodedToken.aud && isClientMetadataDocumentUrl(client.clientId)) {
+      const isRecorded = await oauthAuthorizationDAL.insertIfMissing({
         sessionId: tokenVersion.id,
         orgId: decodedToken.organizationId,
+        clientName: new URL(client.clientId).hostname,
         scopes: grantedScopes,
-        client
+        resource: OauthAuthorizationResource.Mcp
       });
+      if (!isRecorded) throw $sessionEnded();
     }
 
     const sharedClaims = {
