@@ -25,6 +25,7 @@ import {
   TSecretScanningFactoryValidateConfigUpdate
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-types";
 import { BadRequestError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 import { BasicRepositoryRegex } from "@app/lib/regex";
 import { listGitHubRadarRepositories, TGitHubRadarConnection } from "@app/services/app-connection/github-radar";
 
@@ -33,6 +34,7 @@ import {
   getGitHubRadarInstallationOctokit,
   getPullRequestScanMetadata,
   isGitHubPullRequestScanPayload,
+  isOpenPullRequestHead,
   processGitHubPullRequestEvent,
   scanGitHubCommitsAndGetFindings,
   scanGitHubPullRequest
@@ -167,13 +169,21 @@ export const GitHubSecretScanningFactory = ({ instanceConfigService }: TSecretSc
       return scanGitHubPullRequest({ payload, resourceName, configPath, skipMergeCommits, instanceConfigService });
     }
 
-    const { commits, repository } = payload;
+    const { commits, repository, after, hasPullRequestChecks } = payload;
+    const octokit = await getGitHubRadarInstallationOctokit(
+      dataSource.connection.credentials.installationId,
+      instanceConfigService
+    );
+
+    if (hasPullRequestChecks && commits.length && (await isOpenPullRequestHead(octokit, { repository, sha: after }))) {
+      logger.info(
+        `secretScanningV2DiffScan: GitHub - push is to an open pull request's branch, leaving it to the pull request check [repository=${repository.full_name}] [headSha=${after}] [commits=${commits.length}]`
+      );
+      return { findings: [] };
+    }
 
     const { findings } = await scanGitHubCommitsAndGetFindings({
-      octokit: await getGitHubRadarInstallationOctokit(
-        dataSource.connection.credentials.installationId,
-        instanceConfigService
-      ),
+      octokit,
       repositoryFullName: repository.full_name,
       resourceName,
       commits: commits.map((commit) => ({

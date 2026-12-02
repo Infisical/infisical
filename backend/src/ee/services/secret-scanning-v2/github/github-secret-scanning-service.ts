@@ -69,10 +69,20 @@ export const githubSecretScanningService = (
       return;
     }
 
+    // A completed pull request check shows the installation can run them; one that never accepted the Checks permission
+    // gets none, so its pushes must still be scanned.
+    const resource = await secretScanningV2DAL.resources.findOne({
+      dataSourceId: dataSource.id,
+      externalId: String(repository.id)
+    });
+    const hasPullRequestChecks = Boolean(
+      resource && (await secretScanningV2DAL.scans.findLatestCompletedPullRequest({ resourceId: resource.id }))
+    );
+
     await secretScanningV2Queue.handleResourcePushEvent({
       dataSource,
       dataSourceType: SecretScanningDataSource.GitHub,
-      payload
+      payload: { ...payload, hasPullRequestChecks }
     });
   };
 

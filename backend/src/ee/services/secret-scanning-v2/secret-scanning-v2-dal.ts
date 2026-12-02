@@ -1082,7 +1082,10 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
             `${TableName.SecretScanningFindingLocation}.findingId`
           )
           .where(`${TableName.SecretScanningFindingLocation}.resourceId`, resourceId)
-          .whereRaw(`split_part(??, ':', 1) = ANY(?)`, [`${TableName.SecretScanningFindingLocation}.fingerprint`, chunk])
+          .whereRaw(`split_part(??, ':', 1) = ANY(?)`, [
+            `${TableName.SecretScanningFindingLocation}.fingerprint`,
+            chunk
+          ])
           .select(
             db.ref("id").withSchema(TableName.SecretScanningFinding),
             db.ref("status").withSchema(TableName.SecretScanningFinding),
@@ -1100,20 +1103,23 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  // Without a pull request number, the latest completed check of any of the resource's pull requests.
   const findLatestCompletedPullRequestScan = async (
-    { resourceId, pullRequestNumber }: { resourceId: string; pullRequestNumber: number },
+    { resourceId, pullRequestNumber }: { resourceId: string; pullRequestNumber?: number },
     tx?: Knex
   ) => {
     try {
-      const scan = await (tx || db.replicaNode())(TableName.SecretScanningScan)
-        .where({
-          resourceId,
-          trigger: SecretScanningScanTrigger.PullRequest,
-          status: SecretScanningScanStatus.Completed
-        })
-        .whereRaw(`?? ->> 'pullRequestNumber' = ?`, ["metadata", String(pullRequestNumber)])
-        .orderBy("completedAt", "desc")
-        .first();
+      const query = (tx || db.replicaNode())(TableName.SecretScanningScan).where({
+        resourceId,
+        trigger: SecretScanningScanTrigger.PullRequest,
+        status: SecretScanningScanStatus.Completed
+      });
+
+      if (pullRequestNumber !== undefined) {
+        void query.whereRaw(`?? ->> 'pullRequestNumber' = ?`, ["metadata", String(pullRequestNumber)]);
+      }
+
+      const scan = await query.orderBy("completedAt", "desc").first();
 
       return scan ?? null;
     } catch (error) {

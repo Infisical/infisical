@@ -44,9 +44,15 @@ export type TGitHubPullRequestScanPayload = {
   previousScan?: { headSha: string; scanSettingsDigest: string };
 };
 
+export type TGitHubPushScanPayload = PushEvent & {
+  // Whether the repository has had a completed pull request check, so a push to an open pull request's branch can be
+  // left to that pull request's check.
+  hasPullRequestChecks?: boolean;
+};
+
 export type TQueueGitHubResourceDiffScan = {
   dataSourceType: SecretScanningDataSource.GitHub;
-  payload: PushEvent | TGitHubPullRequestScanPayload;
+  payload: TGitHubPushScanPayload | TGitHubPullRequestScanPayload;
   dataSourceId: string;
   resourceId: string;
   scanId: string;

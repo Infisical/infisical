@@ -24,6 +24,10 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
   merge-commit setting and scan config (`scanSettingsDigest`); otherwise, or when GitHub can't compare the two heads,
   it scans the whole pull request. Anything new that changes a scan's result belongs in that digest. A rebase or force push needs no special case:
   rewritten commits have new SHAs, so they come back as new.
+- A GitHub push to an open pull request's branch (`isOpenPullRequestHead` on the pushed head) is left to that pull
+  request's check, which scans the same commits. It's skipped only when the repository has had a completed pull request
+  check (`hasPullRequestChecks`, set by the webhook): an installation without the Checks permission gets no checks, so
+  its pushes must still be scanned.
 - Don't skip push commits GitHub marks `distinct: false`. It means the commit was pushed before, not that it was
   scanned: scanning new commits may have been off then, or the repository not yet in the data source.
 - Options for how a data source scans go in its `config` (jsonb), not in new columns. Keys every type has live in

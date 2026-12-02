@@ -144,6 +144,31 @@ export const isGitHubPullRequestScanPayload = (
   payload: TQueueSecretScanningResourceDiffScan["payload"]
 ): payload is TGitHubPullRequestScanPayload => "pullRequest" in payload && "checkRunId" in payload;
 
+/**
+ * Whether the commit is the head of an open pull request from the same repository. A push to that pull request's branch
+ * is scanned by its check, which scans every commit of the push that's in the pull request. The commits it leaves out
+ * are already on the base branch, and a merge commit its data source chose not to scan.
+ */
+export const isOpenPullRequestHead = async (
+  octokit: TGitHubOctokit,
+  { repository, sha }: { repository: Pick<Repository, "id" | "full_name">; sha: string }
+) => {
+  const { owner, repo } = splitRepositoryFullName(repository.full_name);
+
+  // A commit is the head of only the few pull requests opened from its branch, so they're on the first page.
+  const { data: pullRequests } = await octokit.repos.listPullRequestsAssociatedWithCommit({
+    owner,
+    repo,
+    commit_sha: sha,
+    per_page: 100
+  });
+
+  return pullRequests.some(
+    (pullRequest) =>
+      pullRequest.state === "open" && pullRequest.head.sha === sha && pullRequest.head.repo?.id === repository.id
+  );
+};
+
 // A commit's files are paginated; one response alone holds only the first page of them.
 const listCommitFiles = async (
   octokit: TGitHubOctokit,

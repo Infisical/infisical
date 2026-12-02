@@ -11,6 +11,7 @@ import {
   completePullRequestCheckRun,
   createSkippedPullRequestCheckRun,
   getPullRequestScanCheckRunResult,
+  isOpenPullRequestHead,
   scanGitHubCommitsAndGetFindings,
   scanGitHubPullRequest
 } from "./github-secret-scanning-fns";
@@ -699,6 +700,29 @@ describe("createSkippedPullRequestCheckRun", () => {
 
     expect(await createSkippedPullRequestCheckRun(params)).toBe(false);
     expect(checksCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("isOpenPullRequestHead", () => {
+  const repository = { id: 1, full_name: "acme/api" };
+  const sha = "a".repeat(40);
+  const isHead = (pullRequests: { state: string; head: { sha: string; repo: { id: number } | null } }[]) =>
+    isOpenPullRequestHead(
+      {
+        repos: { listPullRequestsAssociatedWithCommit: vi.fn().mockResolvedValue({ data: pullRequests }) }
+      } as unknown as Parameters<typeof isOpenPullRequestHead>[0],
+      { repository, sha }
+    );
+
+  test("is true for an open pull request from the repository whose head is the commit", async () => {
+    expect(await isHead([{ state: "open", head: { sha, repo: { id: 1 } } }])).toBe(true);
+  });
+
+  test("is false for a closed pull request, a fork's, or one whose head has moved on", async () => {
+    expect(await isHead([{ state: "closed", head: { sha, repo: { id: 1 } } }])).toBe(false);
+    expect(await isHead([{ state: "open", head: { sha, repo: { id: 2 } } }])).toBe(false);
+    expect(await isHead([{ state: "open", head: { sha: "b".repeat(40), repo: { id: 1 } } }])).toBe(false);
+    expect(await isHead([])).toBe(false);
   });
 });
 
