@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { AccessScope, RESOURCE_SCOPE, TableName, TAdditionalPrivileges } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 import { selectAllTableCols } from "@app/lib/knex";
@@ -10,8 +11,8 @@ import { ApprovalPolicyType, ApprovalRequestGrantStatus } from "@app/services/ap
 
 import { TMembershipScope } from "../models/membership";
 import { Privilege } from "../models/privilege";
-import { TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore } from "../services/dependencies";
-import { PRIVILEGE_ACTOR_COLUMNS } from "./actor-columns";
+import { TActorPrivilegeScope, TOrgActors, TPrivilegeApprovalStatus, TPrivilegeStore } from "../services/dependencies";
+import { GROUP_MEMBER_TABLES, MEMBERSHIP_ACTOR_COLUMNS, PRIVILEGE_ACTOR_COLUMNS } from "./actor-columns";
 
 // The packed rules go in as JSON text: the driver would send a JS array as a Postgres array literal.
 const writable = (privilege: Privilege) => {
@@ -271,6 +272,63 @@ export class PrivilegeStore implements TPrivilegeStore {
       return total;
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete actor privileges in orgs" });
+    }
+  }
+
+  // Privileges in the orgs' projects whose holder no longer reaches the project: no project membership of their own and
+  // none through a group they are in, pending group members included (GrantStore ignores isPending). One statement per
+  // kind, so a membership written at the same time is seen or blocks it, never neither.
+  async deleteUnreachableForActorsInOrgs({ orgIds, userIds, identityIds }: TOrgActors): Promise<number> {
+    if (!orgIds.length || (!userIds.length && !identityIds.length)) return 0;
+    try {
+      const knex = this.connection.writer();
+      const orgProjects = knex(TableName.Project)
+        .where(inList(knex, `${TableName.Project}.orgId`, orgIds, "uuid"))
+        .select(`${TableName.Project}.id`);
+      let total = 0;
+      for (const [kind, ids] of [
+        [ActorType.USER, userIds],
+        [ActorType.IDENTITY, identityIds]
+      ] as const) {
+        if (ids.length) {
+          const privilegeColumn = `${TableName.AdditionalPrivilege}.${PRIVILEGE_ACTOR_COLUMNS[kind]}`;
+          const { table: groupTable, actorColumn: groupActorColumn } = GROUP_MEMBER_TABLES[kind];
+          // eslint-disable-next-line no-await-in-loop
+          const deleted = (await knex(TableName.AdditionalPrivilege)
+            .whereIn(privilegeColumn, ids)
+            .whereIn(`${TableName.AdditionalPrivilege}.projectId`, orgProjects.clone())
+            .whereNotExists((reach) => {
+              void reach
+                .select(knex.raw("1"))
+                .from(TableName.Membership)
+                .where(`${TableName.Membership}.scope`, AccessScope.Project)
+                .whereRaw("??.?? = ??.??", [
+                  TableName.Membership,
+                  "scopeProjectId",
+                  TableName.AdditionalPrivilege,
+                  "projectId"
+                ])
+                .where((holder) => {
+                  void holder
+                    .whereRaw("??.?? = ??", [TableName.Membership, MEMBERSHIP_ACTOR_COLUMNS[kind], privilegeColumn])
+                    .orWhereIn(
+                      `${TableName.Membership}.actorGroupId`,
+                      knex(groupTable)
+                        .select(`${groupTable}.groupId`)
+                        .whereRaw("??.?? = ??", [groupTable, groupActorColumn, privilegeColumn])
+                    );
+                });
+            })
+            .delete()
+            .returning(["id", "grantId"])) as { id: string; grantId?: string | null }[];
+          // eslint-disable-next-line no-await-in-loop
+          await this.revokeGrants(deleted);
+          total += deleted.length;
+        }
+      }
+      return total;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete unreachable actor privileges in orgs" });
     }
   }
 

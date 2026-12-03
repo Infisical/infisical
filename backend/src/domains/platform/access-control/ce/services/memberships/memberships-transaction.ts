@@ -58,6 +58,9 @@ export type TMembershipsTransaction = {
   assertActiveOrgAccess(input: { scope: TMembershipScope; actors: Actor[]; rootOrgId: string }): Promise<void>;
   // The same locks without the recheck, for a removal that takes the actors out whatever they reach.
   lockOrgAccess(input: { rootOrgId: string; actorIds: string[] }): Promise<void>;
+  // Deletes the actors' privileges in the orgs' projects they no longer reach, for a member who left a group. Hold the
+  // actors' org-access locks first, so a project or group add at the same time commits before the check or after it.
+  reapUnreachablePrivilegesInOrgs(input: TOrgActors): Promise<number>;
 };
 
 export class MembershipsTransaction implements TMembershipsTransaction {
@@ -140,6 +143,10 @@ export class MembershipsTransaction implements TMembershipsTransaction {
 
   lockOrgAccess(input: { rootOrgId: string; actorIds: string[] }) {
     return this.transactionRunner.run(({ stores }) => stores.accessControlLocks.orgAccess(input));
+  }
+
+  reapUnreachablePrivilegesInOrgs(input: TOrgActors) {
+    return this.transactionRunner.run(({ stores }) => stores.privilegeStore.deleteUnreachableForActorsInOrgs(input));
   }
 
   lockAndFindActorsWithOrgAccess(input: TOrgAccessCheckInput) {

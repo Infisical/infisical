@@ -14,6 +14,7 @@ import { PrivilegeStore } from "./data-access/privilege-store";
 import { RoleStore } from "./data-access/role-store";
 import { ActorGrantsService, TActorGrantsService } from "./services/actor-grants/service";
 import { TAccessControlStores } from "./services/dependencies";
+import { GroupMemberService, TGroupMemberService } from "./services/group-members/service";
 import { GroupService, TGroupService } from "./services/groups/service";
 import { MembershipService, TMembershipService } from "./services/memberships/service";
 import { PrivilegeService, TPrivilegeService } from "./services/privileges/service";
@@ -31,6 +32,7 @@ export type {
 } from "@app/domains/lib/actor-context";
 export * from "./models/actor-permission";
 export * from "./models/grant";
+export * from "./models/group-member";
 export * from "./models/membership";
 export * from "./models/permission";
 export * from "./models/privilege";
@@ -56,6 +58,12 @@ export type {
   TGroupMembershipView
 } from "./services/dependencies";
 export type { TGroupService } from "./services/groups/service";
+export type { TGroupMemberService } from "./services/group-members/service";
+export type {
+  TGroupMembersTransaction,
+  TGroupRef,
+  TNewGroupMember
+} from "./services/group-members/group-members-transaction";
 export type { TActorPrivilegeScope, TPrivilegeApprovalStatus } from "./services/dependencies";
 export type { TPrivilegeService } from "./services/privileges/service";
 export type {
@@ -104,6 +112,8 @@ export class AccessControlModule {
 
   readonly groupService: TGroupService;
 
+  readonly groupMemberService: TGroupMemberService;
+
   readonly membershipService: TMembershipService;
 
   readonly privilegeService: TPrivilegeService;
@@ -132,6 +142,11 @@ export class AccessControlModule {
     );
     this.roleService = new RoleService(grantStore, new RoleStore(connection));
     this.groupService = new GroupService(grantStore, membershipStore);
+    this.groupMemberService = new GroupMemberService(
+      new GroupMemberStore(connection),
+      transactionRunner,
+      eventEmitterService
+    );
     this.privilegeService = new PrivilegeService(new PrivilegeStore(connection), transactionRunner);
     this.membershipService = new MembershipService(membershipStore, grantStore, transactionRunner, eventEmitterService);
   }

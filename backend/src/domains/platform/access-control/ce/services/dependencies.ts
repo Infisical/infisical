@@ -1,10 +1,11 @@
 import { AccessScope, TGroups } from "@app/db/schemas";
-import { Actor, TPrincipalActor, TPrivilegeHolderKind } from "@app/domains/lib/actor-context";
+import { Actor, TGroupMemberKind, TPrincipalActor, TPrivilegeHolderKind } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 import { OrderByDirection } from "@app/lib/types";
 
 import { ActorGrants } from "../models/actor-grants";
+import { GroupMember } from "../models/group-member";
 import { Membership, TMembershipScope } from "../models/membership";
 import { Privilege } from "../models/privilege";
 import { ProjectMemberGrants } from "../models/project-member-grants";
@@ -274,9 +275,22 @@ export type TPrivilegeStore = {
   // The actors' privileges in these projects, folder grants included, revoking their approval grants.
   // The actors' privileges in every project of the orgs, pending deletion included.
   deleteForActorsInOrgs(input: { orgIds: string[]; userIds: string[]; identityIds: string[] }): Promise<number>;
+  // The actors' privileges, folder grants included, in the orgs' projects they no longer reach (no project membership
+  // of their own or through a group), revoking their approval grants. Returns how many were deleted.
+  deleteUnreachableForActorsInOrgs(input: TOrgActors): Promise<number>;
 };
 
 export type TGroupMemberStore = {
+  // The group's rows for these actors, pending ones included.
+  findMembers(
+    input: { groupId: string; actors: Actor<TGroupMemberKind>[] },
+    options?: TReadOptions
+  ): Promise<GroupMember[]>;
+  // The org that owns the group and every org it is linked into, for the removed event.
+  findGroupOrgIds(groupId: string, options?: TReadOptions): Promise<string[]>;
+  insert(members: GroupMember[]): Promise<void>;
+  // Returns the rows it deleted.
+  removeMembers(input: { groupId: string; actors: Actor<TGroupMemberKind>[] }): Promise<GroupMember[]>;
   // Only groups these orgs own: a root org's group linked into a sub-org is the root's to manage.
   removeFromGroupsOwnedByOrgs(input: TOrgActors): Promise<void>;
 };
