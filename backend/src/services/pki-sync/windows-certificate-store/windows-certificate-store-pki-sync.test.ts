@@ -1,3 +1,5 @@
+import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+
 import { PkiSync } from "../pki-sync-enums";
 import {
   assertPkiSyncCanHoldCertificateCount,
@@ -6,7 +8,6 @@ import {
   isPkiSyncSerialisedPerConnection
 } from "../pki-sync-fns";
 import { buildHostCommandContext, HostCommandKind } from "../pki-sync-host-command-fns";
-import { isPkiSyncTargetChanging } from "../pki-sync-target-host-fns";
 import {
   WINDOWS_CERTIFICATE_STORE_UNAVAILABLE_HOST_COMMAND_VARIABLES,
   WINDOWS_RUN_COMMAND_MAX_CHARS
@@ -14,6 +15,7 @@ import {
 import {
   planBindingRelease,
   planInstalledCleanup,
+  getStoreServerHost,
   readDestinationState,
   replacedThumbprints,
   recordConfiguredBindings
@@ -237,9 +239,35 @@ describe("Windows Certificate Store destination record", () => {
     });
 
   test("reads only the record, so a certificate row never brings back what the record dropped", () => {
-    expect(readDestinationState(null)).toEqual({ installed: [], bindings: [] });
-    const record = { installed: [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }], bindings: [] };
-    expect(readDestinationState(record)).toEqual(record);
+    expect(readDestinationState(null, "web-01")).toEqual({ host: "web-01", installed: [], bindings: [] });
+    const record = {
+      host: "web-01",
+      installed: [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }],
+      bindings: []
+    };
+    expect(readDestinationState(record, "web-01")).toEqual(record);
+  });
+
+  test("ignores a record that describes another server", () => {
+    const record = {
+      host: "web-01",
+      installed: [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }],
+      bindings: []
+    };
+    expect(readDestinationState(record, "web-02")).toEqual({ host: "web-02", installed: [], bindings: [] });
+    expect(readDestinationState({ installed: record.installed, bindings: [] }, "web-01").installed).toEqual([]);
+  });
+
+  test("the server is the WinRM connection's host, or the sync's target host on an LDAP connection", () => {
+    expect(
+      getStoreServerHost({ connection: { app: AppConnection.WinRM, credentials: { host: " Web-01.corp " } } })
+    ).toBe("web-01.corp");
+    expect(
+      getStoreServerHost({
+        connection: { app: AppConnection.LDAP, credentials: { host: "dc-01" } },
+        destinationConfig: { host: "WEB-02" }
+      })
+    ).toBe("web-02");
   });
 
   test("deletes the copy left in the old store after a store change", () => {
@@ -389,33 +417,12 @@ describe("Windows Certificate Store sync around a run", () => {
     expect(doesPkiSyncRunKeepLocksAlive(PkiSync.WindowsServer)).toBe(false);
   });
 
-  test("a new connection or target host is a new server, and a new store is not", () => {
-    const config = { store: "My", host: "web-01" };
-    expect(isPkiSyncTargetChanging({ isConnectionChanging: true, currentConfig: config, nextConfig: config })).toBe(
-      true
-    );
-    expect(
-      isPkiSyncTargetChanging({
-        isConnectionChanging: false,
-        currentConfig: config,
-        nextConfig: { ...config, host: "web-02" }
-      })
-    ).toBe(true);
-    expect(
-      isPkiSyncTargetChanging({
-        isConnectionChanging: false,
-        currentConfig: config,
-        nextConfig: { ...config, store: "WebHosting" }
-      })
-    ).toBe(false);
-  });
-
   test("a rollback checks each binding it restores and names the ones it could not", () => {
     const script = buildStoreInstallScript(installInput);
     expect(script).toContain(
-      "if ($r.Code -ne 0 -or -not $after -or $after.Thumb -ne $s.Previous.Thumb) { $notRestored += $name }"
+      "if ($r.Code -ne 0 -or -not $after -or $after.Thumb -ne $s.Previous.Thumb) { $restored = $false }"
     );
-    expect(script).toContain("These bindings could not be put back the way they were");
+    expect(script).toContain("Not everything could be put back the way it was. Check in IIS Manager: ");
     expect(script.indexOf("if ($notRestored.Count -gt 0)")).toBeLessThan(
       script.indexOf("Every binding was put back the way it was.")
     );

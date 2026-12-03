@@ -232,6 +232,8 @@ export const WindowsCertificateStorePkiSyncHealthCheckTestSchema = BaseHealthChe
 // What the sync has put on the server, kept on the sync (pki_syncs.destinationState) rather than on certificate
 // rows, which renewal replaces and unlinking deletes. Never returned by the API.
 export const WindowsCertificateStoreDestinationStateSchema = z.object({
+  // The server the record describes. A record for another server is ignored (readDestinationState).
+  host: z.string().optional(),
   installed: z
     .object({
       thumbprint: z.string(),

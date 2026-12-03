@@ -285,22 +285,24 @@ try {
   $failure = $_.Exception.Message
   $notRestored = @()
   foreach ($s in $swapped) {
-    $name = $s.Key
+    $name = ($s.Key -replace '^(ipport|hostnameport)=', '')
     if ($s.Binding) { $name = Get-Label $s.Binding }
+    $restored = $true
     try {
       if ($s.Previous -and -not ($s.Previous.Thumb -eq $Thumb -and $s.Previous.Store -eq $StoreName)) {
         $r = Invoke-Netsh @('http', 'update', 'sslcert', $s.Key, ('certhash=' + $s.Previous.Thumb), ('appid=' + $IisAppId), ('certstorename=' + $s.Previous.Store))
         $after = Get-SslEntry $s.Key
-        if ($r.Code -ne 0 -or -not $after -or $after.Thumb -ne $s.Previous.Thumb) { $notRestored += $name }
+        if ($r.Code -ne 0 -or -not $after -or $after.Thumb -ne $s.Previous.Thumb) { $restored = $false }
       } elseif (-not $s.Previous) {
         $r = Invoke-Netsh @('http', 'delete', 'sslcert', $s.Key)
-        if ($r.Code -ne 0 -and (Get-SslEntry $s.Key)) { $notRestored += $name }
-        elseif ($s.Created) { Get-WebBindingFor $s.Binding | Remove-WebBinding }
+        if ($r.Code -ne 0 -and (Get-SslEntry $s.Key)) { $restored = $false }
       }
-    } catch { $notRestored += $name }
+      if ($restored -and $s.Created) { Get-WebBindingFor $s.Binding | Remove-WebBinding }
+    } catch { $restored = $false }
+    if (-not $restored) { $notRestored += $name }
   }
   if ($notRestored.Count -gt 0) {
-    throw ($failure + ' These bindings could not be put back the way they were and need checking in IIS Manager: ' + ($notRestored -join ', ') + '.')
+    throw ($failure + ' Not everything could be put back the way it was. Check in IIS Manager: ' + ($notRestored -join ', ') + '.')
   }
   throw ($failure + ' Every binding was put back the way it was.')
 }

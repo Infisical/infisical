@@ -3,6 +3,7 @@ import nodeCrypto from "node:crypto";
 import * as x509 from "@peculiar/x509";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { executeWinRMGatewayOperation } from "@app/services/app-connection/winrm";
 
 import { PkiSyncStatus } from "../pki-sync-enums";
@@ -70,7 +71,8 @@ const harness = ({
   record,
   removeStatus,
   renewed = [],
-  removeResult = {}
+  removeResult = {},
+  serverHost = "web-01"
 }: {
   bindings: (typeof shop)[];
   rows: TRow[];
@@ -78,8 +80,13 @@ const harness = ({
   removeStatus?: string;
   renewed?: string[];
   removeResult?: Record<string, unknown>;
+  serverHost?: string;
 }) => {
-  const syncRow: Record<string, unknown> = { id: "sync", destinationState: record, removeStatus };
+  const syncRow: Record<string, unknown> = {
+    id: "sync",
+    destinationState: { host: "web-01", ...record },
+    removeStatus
+  };
   const scripts: TScriptInput[] = [];
 
   vi.mocked(executeWinRMGatewayOperation).mockImplementation(async (operation) => {
@@ -133,11 +140,13 @@ const harness = ({
 
   const pkiSync = {
     id: "sync",
+    connection: { app: AppConnection.WinRM, credentials: { host: serverHost } },
     destinationConfig: { store: "My" },
     syncOptions: { iisBindings: bindings, canRemoveCertificates: false }
   } as unknown as TPkiSyncWithCredentials;
 
-  const savedRecord = () => syncRow.destinationState as { installed: { thumbprint: string }[]; bindings: unknown[] };
+  const savedRecord = () =>
+    syncRow.destinationState as { host?: string; installed: { thumbprint: string }[]; bindings: unknown[] };
   return { factory, pkiSync, scripts, certificateSyncDAL, certificateDAL, pkiSyncDAL, savedRecord };
 };
 
@@ -205,7 +214,7 @@ describe("Windows Certificate Store sync run", () => {
     ).toEqual([oldCert.thumbprint, newCert.thumbprint].sort());
     expect(result.failedRemovals).toBeUndefined();
     expect(result.details?.failedRemovals).toHaveLength(1);
-    expect(result.partialFailureMessage).toContain("could not finish removing replaced copies from the server");
+    expect(result.partialFailureMessage).toContain("The sync could not finish cleaning up the server. ");
     expect(result.removed).toBeUndefined();
     expect(run.certificateDAL.findActiveCertificatesByIds).toHaveBeenCalledWith(["c1"], PRIMARY);
     expect(run.certificateDAL.find).toHaveBeenCalledWith({ $in: { id: ["c1"] } }, { tx: PRIMARY });
@@ -276,6 +285,26 @@ describe("Windows Certificate Store sync run", () => {
     await next.factory.syncCertificates(next.pkiSync, {} as TCertificateMap);
     expect(next.savedRecord().installed).toEqual([]);
     expect(next.pkiSyncDAL.updateById).toHaveBeenCalledWith(
+      "sync",
+      expect.objectContaining({ removeStatus: PkiSyncStatus.Succeeded, lastRemoveMessage: null })
+    );
+  });
+
+  test("a sync pointed at another server ignores the old server's record and clears a removal failure left there", async () => {
+    const rows = [{ id: "row-1", certificateId: "c2", externalIdentifier: oldCert.thumbprint }];
+    const record = {
+      installed: [{ thumbprint: oldCert.thumbprint, store: "My", certificateId: "c1", removalRequested: true }],
+      bindings: [{ ...shop, created: false }]
+    };
+    const run = harness({ bindings: [shop], rows, record, serverHost: "web-02", removeStatus: PkiSyncStatus.Failed });
+
+    await run.factory.syncCertificates(run.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c2" } }));
+
+    expect(run.scripts.filter((script) => !script.pfx)).toEqual([]);
+    expect(run.scripts.find((script) => script.pfx)?.managed).toEqual([]);
+    expect(run.savedRecord().host).toBe("web-02");
+    expect(run.savedRecord().installed.map((entry) => entry.thumbprint)).toEqual([newCert.thumbprint]);
+    expect(run.pkiSyncDAL.updateById).toHaveBeenCalledWith(
       "sync",
       expect.objectContaining({ removeStatus: PkiSyncStatus.Succeeded, lastRemoveMessage: null })
     );
