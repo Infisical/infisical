@@ -12,8 +12,15 @@ consumer uses to tunnel through a gateway. It is EE: `ce/` holds only the types,
   `TGatewayRoutingService` for pool selection and failover, `TGatewayAttachService` for attach-time checks,
   `TGatewayReadService` for reads. None of these check permissions: the caller must already own the binding.
 - **Usage registry.** A consumer that stores `gatewayId` / `gatewayPoolId` registers a `TGatewayUsageProvider` (one per
-  `GatewayUsageKind`) before `start()`. The registry is sealed by `start()`, which refuses to run with a kind missing
-  or a pool kind without pool methods. Delete guards and the "connected resources" views read only through it.
+  `GatewayUsageKind`) before `start()`. The registry is sealed by `start()`, which refuses to run with a kind missing,
+  a pool kind (`POOL_USAGE_KINDS`) without pool methods, or another kind with them. Delete guards and the "connected
+  resources" views read only through it. PAM is not a pool kind: add it to `POOL_USAGE_KINDS` only together with
+  the pool response keys, which are frozen.
+- **Certificate authorities.** The org gateway CA (`OrgGatewayCaService`), the instance relay CA (root key,
+  `InstanceRelayCaStore`) and the org relay CAs (org data key, `OrgRelayCaStore`) are created on first use under the
+  frozen locks, taken instance then org. KMS calls run before the transaction, never inside it.
+- **Host checks** for a direct gateway address and a relay host go through `clients/host-validation`, so services and
+  their tests never resolve DNS themselves.
 - **Frozen.** Advisory lock ids (`ee/data-access/gateway-locks.ts`, equal to the legacy `PgSqlLock` values), the Redis
   load keys (`lib/gateway-v2/gateway-load-tracker.ts`), the `HealthAlert` cron name and schedule, the
   `networking.gateway.offline` event type and payload, error messages and status codes.
