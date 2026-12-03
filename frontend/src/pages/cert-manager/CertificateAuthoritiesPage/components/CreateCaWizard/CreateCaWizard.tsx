@@ -63,7 +63,7 @@ const DEFAULT_VALUES: CaWizardForm = {
   hsmConnectorId: null,
   appConnectionId: null,
   region: null,
-  keyAlgorithm: CertKeyAlgorithm.ECDSA_P256,
+  keyAlgorithm: CertKeyAlgorithm.ECDSA_P384,
   notAfter: getDateTenYearsFromToday(),
   maxPathLength: "-1",
   isOcspEnabled: false,

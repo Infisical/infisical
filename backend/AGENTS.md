@@ -945,6 +945,15 @@ logger.error({ sessionId, err }, "Failed to get connection details");
 
 Note that `logger.ts` also has a `redactedKeys` list applied to structured-object fields up to depth three. It only matches by key name, so it does **not** help with a secret embedded in a `url` field.
 
+### Sending email
+
+Send email only through the `smtpService` built in `main.ts`, and never create a second nodemailer transport from
+`formatSmtpConfig()`. With `SMTP_OAUTH_*` set, that config carries no credential: route wiring attaches the access
+token source (`smtpService.useOAuthAccessTokens`), and it is the only code allowed to call the token endpoint. A
+provider that rotates refresh tokens can revoke the old one on use, so every exchange goes through
+`smtpOAuthRefreshTokenStoreFactory` (`services/smtp/`), which holds a Redis lock across pods and saves the new token
+in `smtp_oauth_refresh_tokens`. A second caller would spend the stored token and lose its replacement.
+
 ### Outbound requests to user-configured URLs
 
 **Fetch a URL a user configured through `safeRequest` (`src/lib/validator/safe-request.ts`), never `blockLocalAndPrivateIpAddresses` followed by `request` or another client.** The check and the connection each resolve DNS, so a name that answers a public address to the check and an internal one to the connection gets through. `safeRequest` connects to the IPs it validated. For a client that does not go through axios, pick by what it accepts:
@@ -960,12 +969,19 @@ Do not hand such a URL to a vendor SDK that makes its own requests; it follows r
 
 **Before changing certificate deletion, the expiry cleanup job, renewal or certificate syncs, read
 [`src/services/certificate/AGENTS.md`](src/services/certificate/AGENTS.md).** For code elsewhere:
-- Delete only through `softDeleteCertificates` (`certificate-fns.ts`); nothing hard deletes certificates, so
-  the row stays.
+- Delete only through `softDeleteCertificates` (`certificate-fns.ts`), so the row stays. The only hard deletes
+  are the `ON DELETE CASCADE` foreign keys `certificates.caId` and `certificates.projectId`, when a CA or a
+  project is deleted.
 - A new query over `certificates` filters `whereNull("deletedAt")` unless it deliberately shows deleted rows.
 - Deletion is not revocation: CRL and OCSP keep deleted certificates, the licence quota still counts an
   issued one until it expires or is revoked, and a deleted certificate is never renewed
   (`assertCertificateNotDeleted`).
+
+**A delete someone asks for goes through `certificateService.deleteCert`**, never straight to
+`softDeleteCertificates`, because `deleteCert` is where an Application's deletion approval policy holds the
+request (`cert-deletion` type). Only an approved request deletes through `deleteApprovedCertificate`. Not
+gated, by decision: the expiry cleanup job (`certificate-cleanup-queue.ts`), and CA and project deletion,
+which remove certificates through those foreign key cascades.
 
 ### PKI error messages
 

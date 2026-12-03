@@ -289,6 +289,7 @@ export * from "./secrets-v2";
 export * from "./service-tokens";
 export * from "./signup-onboarding-responses";
 export * from "./slack-integrations";
+export * from "./smtp-oauth-refresh-tokens";
 export * from "./super-admin";
 export * from "./totp-configs";
 export * from "./trusted-ips";

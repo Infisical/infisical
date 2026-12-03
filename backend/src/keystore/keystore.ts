@@ -63,6 +63,7 @@ export const SECRET_MANAGER_CACHE_PREFIX = "secret-manager";
 // all the key prefixes used must be set here to avoid conflict
 export const KeyStorePrefixes = {
   SecretReplication: "secret-replication-import-lock",
+  SmtpOAuthRefreshLock: (seedFingerprint: string) => `smtp-oauth-refresh-lock-${seedFingerprint}` as const,
   FolderTreeCheckpoint: (envId: string) => `folder-tree-checkpoint-${envId}`,
 
   WaitUntilReadyProjectEnvironmentOperation: (projectId: string) =>
