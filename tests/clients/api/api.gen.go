@@ -5574,6 +5574,442 @@ const (
 	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsZabbix                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "zabbix"
 )
 
+// Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalogParamsScope.
+const (
+	GetSecretChangeApprovalPolicyAutoApprovalCatalogParamsScopeProject GetSecretChangeApprovalPolicyAutoApprovalCatalogParamsScope = "project"
+)
+
+// Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps.
+const (
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAdcs                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "adcs"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAnthropic             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "anthropic"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAuth0                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "auth0"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAws                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "aws"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAdcs             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-adcs"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAppConfiguration GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-app-configuration"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureBlobStorage      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-blob-storage"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureClientSecrets    GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-client-secrets"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDevops           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-devops"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-dns"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureEntraId          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-entra-id"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureKeyVault         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-key-vault"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsBitbucket             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "bitbucket"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCamunda               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "camunda"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCheckly               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "checkly"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsChef                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "chef"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCircleci              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "circleci"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsClickhouse            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "clickhouse"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloud66               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "cloud-66"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloudflare            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "cloudflare"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsConvex                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "convex"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCoolify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "coolify"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatabricks            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "databricks"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatadog               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "datadog"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDaytona               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "daytona"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDbt                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "dbt"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDevin                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "devin"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigicert              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "digicert"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigitalOcean          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "digital-ocean"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDnsMadeEasy           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "dns-made-easy"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDoppler               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "doppler"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsExternalInfisical     GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "external-infisical"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsF5BigIp               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "f5-big-ip"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsFireworks             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "fireworks"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsFlyio                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "flyio"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGcp                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "gcp"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithub                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "github"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithubRadar           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "github-radar"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGitlab                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "gitlab"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGodaddy               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "godaddy"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHashicorpVault        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hashicorp-vault"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHasuraCloud           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hasura-cloud"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHeroku                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "heroku"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHumanitec             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "humanitec"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsImperva               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "imperva"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsIncidentIo            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "incident-io"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJenkins               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jenkins"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jira"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "keeper"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "kemp-loadmaster"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "laravel-forge"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ldap"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "linear"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLitellm               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "litellm"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMicrosoftIntune       GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "microsoft-intune"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMongodb               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mongodb"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMssql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mssql"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMysql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mysql"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsN1password            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "1password"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetlify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "netlify"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetscaler             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "netscaler"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNorthflank            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "northflank"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNutanixPrismCentral   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "nutanix-prism-central"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOci                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "oci"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOctopusDeploy         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "octopus-deploy"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOkta                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "okta"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOna                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ona"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenRouter            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "open-router"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenai                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "openai"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOracledb              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "oracledb"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOvh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ovh"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPaloAltoNetworks      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "palo-alto-networks"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPortainer             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "portainer"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPostgres              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "postgres"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPowerdns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "powerdns"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsQovery                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "qovery"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRailway               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "railway"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRedfish               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "redfish"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRedis                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "redis"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRender                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "render"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRfc2136               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "rfc2136"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRundeck               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "rundeck"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsS3Compatible          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "s3-compatible"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSalesforce            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "salesforce"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsServicenow            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "servicenow"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSmb                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "smb"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSnowflake             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "snowflake"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSpacelift             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "spacelift"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSsh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ssh"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsStripe                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "stripe"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSupabase              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "supabase"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTeamcity              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "teamcity"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTerraformCloud        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "terraform-cloud"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTravisCi              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "travis-ci"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTriggerDev            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "trigger-dev"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsUltradns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ultradns"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafi                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "venafi"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafiTpp             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "venafi-tpp"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVercel                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "vercel"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "windmill"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "winrm"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "zabbix"
+)
+
+// Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps.
+const (
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAdcs                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "adcs"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAnthropic             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "anthropic"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAuth0                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "auth0"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAws                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "aws"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureAdcs             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-adcs"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureAppConfiguration GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-app-configuration"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureBlobStorage      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-blob-storage"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureClientSecrets    GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-client-secrets"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureDevops           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-devops"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureDns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-dns"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureEntraId          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-entra-id"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureKeyVault         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-key-vault"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsBitbucket             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "bitbucket"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCamunda               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "camunda"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCheckly               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "checkly"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsChef                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "chef"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCircleci              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "circleci"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsClickhouse            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "clickhouse"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCloud66               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "cloud-66"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCloudflare            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "cloudflare"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsConvex                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "convex"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCoolify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "coolify"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDatabricks            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "databricks"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDatadog               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "datadog"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDaytona               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "daytona"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDbt                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "dbt"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDevin                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "devin"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDigicert              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "digicert"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDigitalOcean          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "digital-ocean"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDnsMadeEasy           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "dns-made-easy"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDoppler               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "doppler"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsExternalInfisical     GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "external-infisical"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsF5BigIp               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "f5-big-ip"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsFireworks             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "fireworks"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsFlyio                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "flyio"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGcp                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "gcp"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGithub                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "github"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGithubRadar           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "github-radar"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGitlab                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "gitlab"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGodaddy               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "godaddy"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHashicorpVault        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "hashicorp-vault"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHasuraCloud           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "hasura-cloud"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHeroku                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "heroku"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHumanitec             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "humanitec"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsImperva               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "imperva"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsIncidentIo            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "incident-io"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJenkins               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "jenkins"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "jira"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "keeper"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "kemp-loadmaster"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "laravel-forge"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ldap"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "linear"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLitellm               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "litellm"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMicrosoftIntune       GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "microsoft-intune"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMongodb               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "mongodb"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMssql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "mssql"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMysql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "mysql"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsN1password            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "1password"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNetlify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "netlify"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNetscaler             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "netscaler"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNorthflank            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "northflank"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNutanixPrismCentral   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "nutanix-prism-central"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOci                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "oci"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOctopusDeploy         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "octopus-deploy"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOkta                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "okta"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOna                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ona"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOpenRouter            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "open-router"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOpenai                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "openai"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOracledb              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "oracledb"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOvh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ovh"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPaloAltoNetworks      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "palo-alto-networks"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPortainer             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "portainer"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPostgres              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "postgres"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPowerdns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "powerdns"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsQovery                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "qovery"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRailway               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "railway"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRedfish               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "redfish"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRedis                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "redis"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRender                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "render"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRfc2136               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "rfc2136"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRundeck               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "rundeck"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsS3Compatible          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "s3-compatible"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSalesforce            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "salesforce"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsServicenow            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "servicenow"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSmb                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "smb"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSnowflake             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "snowflake"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSpacelift             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "spacelift"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSsh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ssh"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsStripe                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "stripe"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSupabase              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "supabase"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTeamcity              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "teamcity"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTerraformCloud        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "terraform-cloud"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTravisCi              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "travis-ci"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTriggerDev            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "trigger-dev"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsUltradns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ultradns"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVenafi                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "venafi"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVenafiTpp             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "venafi-tpp"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVercel                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "vercel"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "windmill"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "winrm"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "zabbix"
+)
+
+// Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue.
+const (
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueMany GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "many"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueNone GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "none"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueOne  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "one"
+)
+
+// Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps.
+const (
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAdcs                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "adcs"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAnthropic             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "anthropic"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAuth0                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "auth0"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAws                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "aws"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAdcs             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-adcs"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAppConfiguration GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-app-configuration"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureBlobStorage      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-blob-storage"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureClientSecrets    GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-client-secrets"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDevops           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-devops"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-dns"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureEntraId          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-entra-id"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureKeyVault         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-key-vault"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsBitbucket             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "bitbucket"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCamunda               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "camunda"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCheckly               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "checkly"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsChef                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "chef"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCircleci              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "circleci"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsClickhouse            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "clickhouse"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCloud66               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "cloud-66"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCloudflare            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "cloudflare"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsConvex                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "convex"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCoolify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "coolify"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDatabricks            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "databricks"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDatadog               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "datadog"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDaytona               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "daytona"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDbt                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "dbt"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDevin                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "devin"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDigicert              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "digicert"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDigitalOcean          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "digital-ocean"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDnsMadeEasy           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "dns-made-easy"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDoppler               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "doppler"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsExternalInfisical     GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "external-infisical"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsF5BigIp               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "f5-big-ip"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsFireworks             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "fireworks"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsFlyio                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "flyio"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGcp                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "gcp"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGithub                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "github"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGithubRadar           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "github-radar"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGitlab                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "gitlab"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGodaddy               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "godaddy"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHashicorpVault        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "hashicorp-vault"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHasuraCloud           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "hasura-cloud"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHeroku                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "heroku"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHumanitec             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "humanitec"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsImperva               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "imperva"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsIncidentIo            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "incident-io"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJenkins               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "jenkins"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "jira"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "keeper"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "kemp-loadmaster"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "laravel-forge"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ldap"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "linear"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLitellm               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "litellm"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMicrosoftIntune       GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "microsoft-intune"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMongodb               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "mongodb"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMssql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "mssql"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMysql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "mysql"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsN1password            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "1password"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNetlify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "netlify"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNetscaler             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "netscaler"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNorthflank            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "northflank"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNutanixPrismCentral   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "nutanix-prism-central"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOci                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "oci"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOctopusDeploy         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "octopus-deploy"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOkta                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "okta"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOna                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ona"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenRouter            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "open-router"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenai                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "openai"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOracledb              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "oracledb"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOvh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ovh"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPaloAltoNetworks      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "palo-alto-networks"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPortainer             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "portainer"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPostgres              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "postgres"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPowerdns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "powerdns"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsQovery                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "qovery"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRailway               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "railway"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRedfish               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "redfish"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRedis                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "redis"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRender                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "render"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRfc2136               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "rfc2136"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRundeck               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "rundeck"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsS3Compatible          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "s3-compatible"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSalesforce            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "salesforce"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsServicenow            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "servicenow"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSmb                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "smb"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSnowflake             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "snowflake"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSpacelift             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "spacelift"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSsh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ssh"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsStripe                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "stripe"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSupabase              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "supabase"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTeamcity              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "teamcity"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTerraformCloud        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "terraform-cloud"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTravisCi              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "travis-ci"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTriggerDev            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "trigger-dev"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsUltradns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ultradns"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafi                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "venafi"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafiTpp             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "venafi-tpp"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVercel                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "vercel"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "windmill"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "winrm"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "zabbix"
+)
+
+// Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps.
+const (
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAdcs                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "adcs"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAnthropic             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "anthropic"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAuth0                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "auth0"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAws                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "aws"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAdcs             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-adcs"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAppConfiguration GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-app-configuration"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureBlobStorage      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-blob-storage"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureClientSecrets    GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-client-secrets"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDevops           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-devops"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-dns"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureEntraId          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-entra-id"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureKeyVault         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-key-vault"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsBitbucket             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "bitbucket"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCamunda               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "camunda"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCheckly               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "checkly"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsChef                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "chef"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCircleci              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "circleci"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsClickhouse            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "clickhouse"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloud66               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "cloud-66"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloudflare            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "cloudflare"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsConvex                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "convex"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCoolify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "coolify"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatabricks            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "databricks"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatadog               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "datadog"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDaytona               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "daytona"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDbt                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "dbt"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDevin                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "devin"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigicert              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "digicert"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigitalOcean          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "digital-ocean"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDnsMadeEasy           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "dns-made-easy"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDoppler               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "doppler"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsExternalInfisical     GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "external-infisical"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsF5BigIp               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "f5-big-ip"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsFireworks             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "fireworks"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsFlyio                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "flyio"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGcp                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "gcp"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithub                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "github"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithubRadar           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "github-radar"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGitlab                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "gitlab"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGodaddy               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "godaddy"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHashicorpVault        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hashicorp-vault"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHasuraCloud           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hasura-cloud"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHeroku                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "heroku"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHumanitec             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "humanitec"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsImperva               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "imperva"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsIncidentIo            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "incident-io"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJenkins               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jenkins"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jira"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "keeper"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "kemp-loadmaster"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "laravel-forge"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ldap"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "linear"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLitellm               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "litellm"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMicrosoftIntune       GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "microsoft-intune"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMongodb               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mongodb"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMssql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mssql"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMysql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mysql"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsN1password            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "1password"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetlify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "netlify"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetscaler             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "netscaler"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNorthflank            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "northflank"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNutanixPrismCentral   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "nutanix-prism-central"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOci                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "oci"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOctopusDeploy         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "octopus-deploy"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOkta                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "okta"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOna                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ona"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenRouter            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "open-router"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenai                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "openai"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOracledb              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "oracledb"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOvh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ovh"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPaloAltoNetworks      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "palo-alto-networks"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPortainer             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "portainer"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPostgres              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "postgres"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPowerdns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "powerdns"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsQovery                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "qovery"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRailway               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "railway"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRedfish               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "redfish"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRedis                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "redis"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRender                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "render"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRfc2136               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "rfc2136"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRundeck               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "rundeck"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsS3Compatible          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "s3-compatible"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSalesforce            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "salesforce"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsServicenow            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "servicenow"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSmb                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "smb"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSnowflake             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "snowflake"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSpacelift             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "spacelift"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSsh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ssh"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsStripe                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "stripe"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSupabase              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "supabase"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTeamcity              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "teamcity"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTerraformCloud        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "terraform-cloud"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTravisCi              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "travis-ci"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTriggerDev            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "trigger-dev"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsUltradns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ultradns"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafi                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "venafi"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafiTpp             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "venafi-tpp"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVercel                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "vercel"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "windmill"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "winrm"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "zabbix"
+)
+
 // Defines values for ListAuditLogStreams200JSONResponseBodyAuditLogStreams0FiltersProducts.
 const (
 	ListAuditLogStreams200JSONResponseBodyAuditLogStreams0FiltersProductsAgentVault     ListAuditLogStreams200JSONResponseBodyAuditLogStreams0FiltersProducts = "agent-vault"
@@ -16464,437 +16900,6 @@ const (
 const (
 	CreateSecretApprovalPolicyJSONBodyEnforcementLevelHard CreateSecretApprovalPolicyJSONBodyEnforcementLevel = "hard"
 	CreateSecretApprovalPolicyJSONBodyEnforcementLevelSoft CreateSecretApprovalPolicyJSONBodyEnforcementLevel = "soft"
-)
-
-// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps.
-const (
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAdcs                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "adcs"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAnthropic             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "anthropic"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAuth0                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "auth0"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAws                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "aws"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAdcs             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-adcs"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAppConfiguration GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-app-configuration"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureBlobStorage      GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-blob-storage"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureClientSecrets    GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-client-secrets"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDevops           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-devops"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-dns"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureEntraId          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-entra-id"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureKeyVault         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-key-vault"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsBitbucket             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "bitbucket"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCamunda               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "camunda"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCheckly               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "checkly"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsChef                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "chef"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCircleci              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "circleci"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsClickhouse            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "clickhouse"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloud66               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "cloud-66"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloudflare            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "cloudflare"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsConvex                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "convex"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCoolify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "coolify"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatabricks            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "databricks"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatadog               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "datadog"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDaytona               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "daytona"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDbt                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "dbt"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDevin                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "devin"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigicert              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "digicert"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigitalOcean          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "digital-ocean"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDnsMadeEasy           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "dns-made-easy"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDoppler               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "doppler"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsExternalInfisical     GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "external-infisical"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsF5BigIp               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "f5-big-ip"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsFireworks             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "fireworks"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsFlyio                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "flyio"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGcp                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "gcp"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithub                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "github"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithubRadar           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "github-radar"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGitlab                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "gitlab"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGodaddy               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "godaddy"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHashicorpVault        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hashicorp-vault"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHasuraCloud           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hasura-cloud"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHeroku                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "heroku"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHumanitec             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "humanitec"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsImperva               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "imperva"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsIncidentIo            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "incident-io"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJenkins               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jenkins"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJira                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jira"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKeeper                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "keeper"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKempLoadmaster        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "kemp-loadmaster"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLaravelForge          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "laravel-forge"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLdap                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ldap"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLinear                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "linear"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLitellm               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "litellm"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMicrosoftIntune       GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "microsoft-intune"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMongodb               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mongodb"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMssql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mssql"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMysql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mysql"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsN1password            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "1password"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetlify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "netlify"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetscaler             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "netscaler"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNorthflank            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "northflank"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNutanixPrismCentral   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "nutanix-prism-central"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOci                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "oci"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOctopusDeploy         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "octopus-deploy"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOkta                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "okta"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOna                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ona"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenRouter            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "open-router"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenai                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "openai"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOracledb              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "oracledb"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOvh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ovh"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPaloAltoNetworks      GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "palo-alto-networks"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPortainer             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "portainer"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPostgres              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "postgres"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPowerdns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "powerdns"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsQovery                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "qovery"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRailway               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "railway"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRedfish               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "redfish"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRedis                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "redis"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRender                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "render"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRfc2136               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "rfc2136"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRundeck               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "rundeck"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsS3Compatible          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "s3-compatible"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSalesforce            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "salesforce"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsServicenow            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "servicenow"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSmb                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "smb"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSnowflake             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "snowflake"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSpacelift             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "spacelift"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSsh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ssh"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsStripe                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "stripe"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSupabase              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "supabase"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTeamcity              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "teamcity"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTerraformCloud        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "terraform-cloud"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTravisCi              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "travis-ci"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTriggerDev            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "trigger-dev"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsUltradns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ultradns"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafi                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "venafi"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafiTpp             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "venafi-tpp"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVercel                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "vercel"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWindmill              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "windmill"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWinrm                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "winrm"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsZabbix                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "zabbix"
-)
-
-// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps.
-const (
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAdcs                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "adcs"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAnthropic             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "anthropic"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAuth0                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "auth0"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAws                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "aws"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureAdcs             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-adcs"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureAppConfiguration GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-app-configuration"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureBlobStorage      GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-blob-storage"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureClientSecrets    GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-client-secrets"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureDevops           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-devops"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureDns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-dns"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureEntraId          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-entra-id"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureKeyVault         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-key-vault"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsBitbucket             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "bitbucket"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCamunda               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "camunda"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCheckly               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "checkly"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsChef                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "chef"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCircleci              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "circleci"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsClickhouse            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "clickhouse"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCloud66               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "cloud-66"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCloudflare            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "cloudflare"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsConvex                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "convex"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCoolify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "coolify"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDatabricks            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "databricks"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDatadog               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "datadog"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDaytona               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "daytona"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDbt                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "dbt"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDevin                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "devin"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDigicert              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "digicert"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDigitalOcean          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "digital-ocean"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDnsMadeEasy           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "dns-made-easy"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDoppler               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "doppler"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsExternalInfisical     GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "external-infisical"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsF5BigIp               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "f5-big-ip"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsFireworks             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "fireworks"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsFlyio                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "flyio"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGcp                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "gcp"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGithub                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "github"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGithubRadar           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "github-radar"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGitlab                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "gitlab"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGodaddy               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "godaddy"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHashicorpVault        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "hashicorp-vault"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHasuraCloud           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "hasura-cloud"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHeroku                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "heroku"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHumanitec             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "humanitec"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsImperva               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "imperva"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsIncidentIo            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "incident-io"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJenkins               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "jenkins"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJira                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "jira"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKeeper                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "keeper"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKempLoadmaster        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "kemp-loadmaster"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLaravelForge          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "laravel-forge"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLdap                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ldap"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLinear                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "linear"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLitellm               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "litellm"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMicrosoftIntune       GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "microsoft-intune"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMongodb               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "mongodb"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMssql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "mssql"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMysql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "mysql"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsN1password            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "1password"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNetlify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "netlify"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNetscaler             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "netscaler"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNorthflank            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "northflank"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNutanixPrismCentral   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "nutanix-prism-central"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOci                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "oci"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOctopusDeploy         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "octopus-deploy"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOkta                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "okta"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOna                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ona"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOpenRouter            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "open-router"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOpenai                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "openai"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOracledb              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "oracledb"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOvh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ovh"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPaloAltoNetworks      GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "palo-alto-networks"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPortainer             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "portainer"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPostgres              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "postgres"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPowerdns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "powerdns"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsQovery                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "qovery"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRailway               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "railway"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRedfish               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "redfish"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRedis                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "redis"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRender                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "render"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRfc2136               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "rfc2136"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRundeck               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "rundeck"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsS3Compatible          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "s3-compatible"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSalesforce            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "salesforce"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsServicenow            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "servicenow"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSmb                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "smb"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSnowflake             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "snowflake"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSpacelift             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "spacelift"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSsh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ssh"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsStripe                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "stripe"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSupabase              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "supabase"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTeamcity              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "teamcity"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTerraformCloud        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "terraform-cloud"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTravisCi              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "travis-ci"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTriggerDev            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "trigger-dev"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsUltradns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ultradns"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVenafi                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "venafi"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVenafiTpp             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "venafi-tpp"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVercel                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "vercel"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWindmill              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "windmill"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWinrm                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "winrm"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsZabbix                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "zabbix"
-)
-
-// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue.
-const (
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueMany GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "many"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueNone GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "none"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueOne  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "one"
-)
-
-// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps.
-const (
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAdcs                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "adcs"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAnthropic             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "anthropic"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAuth0                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "auth0"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAws                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "aws"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAdcs             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-adcs"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAppConfiguration GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-app-configuration"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureBlobStorage      GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-blob-storage"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureClientSecrets    GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-client-secrets"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDevops           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-devops"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-dns"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureEntraId          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-entra-id"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureKeyVault         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-key-vault"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsBitbucket             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "bitbucket"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCamunda               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "camunda"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCheckly               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "checkly"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsChef                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "chef"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCircleci              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "circleci"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsClickhouse            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "clickhouse"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCloud66               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "cloud-66"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCloudflare            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "cloudflare"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsConvex                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "convex"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCoolify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "coolify"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDatabricks            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "databricks"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDatadog               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "datadog"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDaytona               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "daytona"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDbt                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "dbt"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDevin                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "devin"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDigicert              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "digicert"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDigitalOcean          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "digital-ocean"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDnsMadeEasy           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "dns-made-easy"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDoppler               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "doppler"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsExternalInfisical     GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "external-infisical"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsF5BigIp               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "f5-big-ip"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsFireworks             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "fireworks"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsFlyio                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "flyio"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGcp                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "gcp"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGithub                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "github"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGithubRadar           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "github-radar"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGitlab                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "gitlab"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGodaddy               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "godaddy"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHashicorpVault        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "hashicorp-vault"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHasuraCloud           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "hasura-cloud"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHeroku                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "heroku"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHumanitec             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "humanitec"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsImperva               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "imperva"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsIncidentIo            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "incident-io"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJenkins               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "jenkins"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJira                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "jira"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKeeper                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "keeper"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKempLoadmaster        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "kemp-loadmaster"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLaravelForge          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "laravel-forge"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLdap                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ldap"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLinear                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "linear"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLitellm               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "litellm"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMicrosoftIntune       GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "microsoft-intune"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMongodb               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "mongodb"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMssql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "mssql"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMysql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "mysql"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsN1password            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "1password"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNetlify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "netlify"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNetscaler             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "netscaler"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNorthflank            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "northflank"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNutanixPrismCentral   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "nutanix-prism-central"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOci                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "oci"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOctopusDeploy         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "octopus-deploy"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOkta                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "okta"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOna                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ona"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenRouter            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "open-router"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenai                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "openai"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOracledb              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "oracledb"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOvh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ovh"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPaloAltoNetworks      GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "palo-alto-networks"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPortainer             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "portainer"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPostgres              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "postgres"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPowerdns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "powerdns"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsQovery                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "qovery"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRailway               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "railway"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRedfish               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "redfish"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRedis                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "redis"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRender                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "render"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRfc2136               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "rfc2136"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRundeck               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "rundeck"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsS3Compatible          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "s3-compatible"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSalesforce            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "salesforce"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsServicenow            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "servicenow"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSmb                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "smb"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSnowflake             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "snowflake"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSpacelift             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "spacelift"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSsh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ssh"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsStripe                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "stripe"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSupabase              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "supabase"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTeamcity              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "teamcity"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTerraformCloud        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "terraform-cloud"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTravisCi              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "travis-ci"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTriggerDev            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "trigger-dev"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsUltradns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ultradns"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafi                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "venafi"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafiTpp             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "venafi-tpp"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVercel                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "vercel"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWindmill              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "windmill"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWinrm                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "winrm"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsZabbix                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "zabbix"
-)
-
-// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps.
-const (
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAdcs                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "adcs"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAnthropic             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "anthropic"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAuth0                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "auth0"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAws                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "aws"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAdcs             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-adcs"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAppConfiguration GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-app-configuration"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureBlobStorage      GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-blob-storage"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureClientSecrets    GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-client-secrets"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDevops           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-devops"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-dns"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureEntraId          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-entra-id"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureKeyVault         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-key-vault"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsBitbucket             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "bitbucket"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCamunda               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "camunda"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCheckly               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "checkly"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsChef                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "chef"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCircleci              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "circleci"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsClickhouse            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "clickhouse"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloud66               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "cloud-66"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloudflare            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "cloudflare"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsConvex                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "convex"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCoolify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "coolify"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatabricks            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "databricks"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatadog               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "datadog"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDaytona               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "daytona"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDbt                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "dbt"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDevin                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "devin"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigicert              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "digicert"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigitalOcean          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "digital-ocean"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDnsMadeEasy           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "dns-made-easy"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDoppler               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "doppler"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsExternalInfisical     GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "external-infisical"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsF5BigIp               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "f5-big-ip"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsFireworks             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "fireworks"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsFlyio                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "flyio"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGcp                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "gcp"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithub                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "github"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithubRadar           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "github-radar"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGitlab                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "gitlab"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGodaddy               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "godaddy"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHashicorpVault        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hashicorp-vault"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHasuraCloud           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hasura-cloud"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHeroku                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "heroku"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHumanitec             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "humanitec"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsImperva               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "imperva"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsIncidentIo            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "incident-io"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJenkins               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jenkins"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJira                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jira"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKeeper                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "keeper"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKempLoadmaster        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "kemp-loadmaster"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLaravelForge          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "laravel-forge"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLdap                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ldap"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLinear                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "linear"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLitellm               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "litellm"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMicrosoftIntune       GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "microsoft-intune"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMongodb               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mongodb"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMssql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mssql"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMysql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mysql"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsN1password            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "1password"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetlify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "netlify"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetscaler             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "netscaler"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNorthflank            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "northflank"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNutanixPrismCentral   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "nutanix-prism-central"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOci                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "oci"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOctopusDeploy         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "octopus-deploy"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOkta                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "okta"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOna                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ona"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenRouter            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "open-router"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenai                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "openai"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOracledb              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "oracledb"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOvh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ovh"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPaloAltoNetworks      GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "palo-alto-networks"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPortainer             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "portainer"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPostgres              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "postgres"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPowerdns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "powerdns"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsQovery                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "qovery"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRailway               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "railway"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRedfish               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "redfish"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRedis                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "redis"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRender                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "render"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRfc2136               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "rfc2136"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRundeck               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "rundeck"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsS3Compatible          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "s3-compatible"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSalesforce            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "salesforce"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsServicenow            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "servicenow"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSmb                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "smb"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSnowflake             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "snowflake"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSpacelift             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "spacelift"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSsh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ssh"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsStripe                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "stripe"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSupabase              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "supabase"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTeamcity              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "teamcity"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTerraformCloud        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "terraform-cloud"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTravisCi              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "travis-ci"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTriggerDev            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "trigger-dev"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsUltradns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ultradns"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafi                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "venafi"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafiTpp             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "venafi-tpp"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVercel                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "vercel"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWindmill              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "windmill"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWinrm                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "winrm"
-	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsZabbix                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "zabbix"
 )
 
 // Defines values for GetSecretApprovalPolicy200JSONResponseBodyApprovalApproversType.
@@ -34512,7 +34517,7 @@ type GetPamAccessApprovalPolicyAutoApprovalCatalogParams struct {
 	Scope GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScope `form:"scope" json:"scope"`
 
 	// Id The ID of the scope.
-	Id openapi_types.UUID `form:"id" json:"id"`
+	Id string `form:"id" json:"id"`
 }
 
 // GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScope defines parameters for GetPamAccessApprovalPolicyAutoApprovalCatalog.
@@ -34532,6 +34537,33 @@ type GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps s
 
 // GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps defines parameters for GetPamAccessApprovalPolicyAutoApprovalCatalog.
 type GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps string
+
+// GetSecretChangeApprovalPolicyAutoApprovalCatalogParams defines parameters for GetSecretChangeApprovalPolicyAutoApprovalCatalog.
+type GetSecretChangeApprovalPolicyAutoApprovalCatalogParams struct {
+	// Scope The scope of the policy the rules are for.
+	Scope GetSecretChangeApprovalPolicyAutoApprovalCatalogParamsScope `form:"scope" json:"scope"`
+
+	// Id The ID of the scope.
+	Id string `form:"id" json:"id"`
+}
+
+// GetSecretChangeApprovalPolicyAutoApprovalCatalogParamsScope defines parameters for GetSecretChangeApprovalPolicyAutoApprovalCatalog.
+type GetSecretChangeApprovalPolicyAutoApprovalCatalogParamsScope string
+
+// GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps defines parameters for GetSecretChangeApprovalPolicyAutoApprovalCatalog.
+type GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps string
+
+// GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps defines parameters for GetSecretChangeApprovalPolicyAutoApprovalCatalog.
+type GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps string
+
+// GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue defines parameters for GetSecretChangeApprovalPolicyAutoApprovalCatalog.
+type GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue string
+
+// GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps defines parameters for GetSecretChangeApprovalPolicyAutoApprovalCatalog.
+type GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps string
+
+// GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps defines parameters for GetSecretChangeApprovalPolicyAutoApprovalCatalog.
+type GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps string
 
 // ListAuditLogStreams200JSONResponseBodyAuditLogStreams0 defines parameters for ListAuditLogStreams.
 type ListAuditLogStreams200JSONResponseBodyAuditLogStreams0 struct {
@@ -53102,27 +53134,6 @@ type CreateSecretApprovalPolicyJSONBodyDelegatedApprovalType string
 
 // CreateSecretApprovalPolicyJSONBodyEnforcementLevel defines parameters for CreateSecretApprovalPolicy.
 type CreateSecretApprovalPolicyJSONBodyEnforcementLevel string
-
-// GetSecretApprovalPolicyAutoApprovalCatalogParams defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
-type GetSecretApprovalPolicyAutoApprovalCatalogParams struct {
-	// ProjectId The ID of the project the policy belongs to.
-	ProjectId string `form:"projectId" json:"projectId"`
-}
-
-// GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
-type GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps string
-
-// GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
-type GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps string
-
-// GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
-type GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue string
-
-// GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
-type GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps string
-
-// GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
-type GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps string
 
 // GetSecretApprovalPolicyBoardParams defines parameters for GetSecretApprovalPolicyBoard.
 type GetSecretApprovalPolicyBoardParams struct {
@@ -94903,6 +94914,64 @@ func (c *ClientWithResponses) GetPamAccessApprovalPolicyAutoApprovalCatalogWithR
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// GetSecretChangeApprovalPolicyAutoApprovalCatalogResponse is the answer to GetSecretChangeApprovalPolicyAutoApprovalCatalog.
+type GetSecretChangeApprovalPolicyAutoApprovalCatalogResponse struct {
+	Response
+	JSON200 *struct {
+		Ai struct {
+			ContextApps        []GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps `json:"contextApps"`
+			ContextConnections []struct {
+				App   string             `json:"app"`
+				Id    openapi_types.UUID `json:"id"`
+				Name  string             `json:"name"`
+				Tools []struct {
+					Description string `json:"description"`
+					Name        string `json:"name"`
+				} `json:"tools"`
+			} `json:"contextConnections"`
+			Model *string `json:"model"`
+		} `json:"ai"`
+		Apps        []GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps `json:"apps"`
+		Connections []struct {
+			App      string             `json:"app"`
+			Id       openapi_types.UUID `json:"id"`
+			Name     string             `json:"name"`
+			Subjects []struct {
+				Constraints []struct {
+					HasOptions bool   `json:"hasOptions"`
+					Id         string `json:"id"`
+					Label      string `json:"label"`
+					Requires   []struct {
+						Constraint string `json:"constraint"`
+						Name       string `json:"name"`
+						Reason     string `json:"reason"`
+					} `json:"requires"`
+					Value GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue `json:"value"`
+				} `json:"constraints"`
+				Id    string `json:"id"`
+				Input *struct {
+					Label       string `json:"label"`
+					Placeholder string `json:"placeholder"`
+				} `json:"input"`
+				Label string `json:"label"`
+			} `json:"subjects"`
+		} `json:"connections"`
+		FieldApps     []GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps     `json:"fieldApps"`
+		RequesterApps []GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps `json:"requesterApps"`
+	}
+}
+
+// GetSecretChangeApprovalPolicyAutoApprovalCatalogWithResponse calls GET /api/v1/approval-policies/secret-change/auto-approval/catalog.
+func (c *ClientWithResponses) GetSecretChangeApprovalPolicyAutoApprovalCatalogWithResponse(ctx context.Context, params *GetSecretChangeApprovalPolicyAutoApprovalCatalogParams, reqEditors ...RequestEditorFn) (*GetSecretChangeApprovalPolicyAutoApprovalCatalogResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/approval-policies/secret-change/auto-approval/catalog")
+	if params != nil {
+		req.queryParam("scope", params.Scope)
+		req.queryParam("id", params.Id)
+	}
+	res := new(GetSecretChangeApprovalPolicyAutoApprovalCatalogResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // ListAuditLogStreamsResponse is the answer to ListAuditLogStreams.
 type ListAuditLogStreamsResponse struct {
 	Response
@@ -115390,9 +115459,12 @@ type ListSecretApprovalRequestsResponse struct {
 			Approvers []struct {
 				UserId *string `json:"userId,omitempty"`
 			} `json:"approvers"`
-			BypassReason  *string `json:"bypassReason,omitempty"`
-			CommitMessage *string `json:"commitMessage,omitempty"`
-			Commits       []struct {
+			BypassReason *string `json:"bypassReason,omitempty"`
+
+			// CanSubmitAutoApproval Whether the caller can submit the request for auto-approval: true only for the user who opened it, while it is open, not auto-approved or rejected, not checked yet, and its policy has auto-approval rules.
+			CanSubmitAutoApproval bool    `json:"canSubmitAutoApproval"`
+			CommitMessage         *string `json:"commitMessage,omitempty"`
+			Commits               []struct {
 				Op       string  `json:"op"`
 				SecretId *string `json:"secretId,omitempty"`
 			} `json:"commits"`
@@ -115565,7 +115637,7 @@ type GetSecretApprovalRequestResponse struct {
 	Response
 	JSON200 *struct {
 		Approval struct {
-			// AutoApproval The result of the most recent auto-approval check on this request: which rules and conditions passed or failed, and why. Returned only to the request's approvers and project admins, including one who opened the request, though the AI's reasoning is hidden from whoever opened it. Absent when the request was never checked or the caller can't see it.
+			// AutoApproval The result of the most recent auto-approval check on this request: when a rule approved it (approvedAt), and which rules and conditions passed or failed, and why. The rules, conditions and inputs are returned only to the request's approvers and project admins, including one who opened the request, though the AI's reasoning is hidden from whoever opened it; anyone else gets only approvedAt, and only when a rule approved the request. Absent when the request was never checked, or the caller can't see the results and no rule approved it.
 			AutoApproval *struct {
 				ApprovedAt       *time.Time `json:"approvedAt"`
 				ApprovedByRuleId *string    `json:"approvedByRuleId"`
@@ -115608,10 +115680,7 @@ type GetSecretApprovalRequestResponse struct {
 				Placeholder    string             `json:"placeholder"`
 				Subject        string             `json:"subject"`
 			} `json:"autoApprovalInputs"`
-
-			// AutoApprovedAt When an auto-approval rule approved this request, or null when none has.
-			AutoApprovedAt *time.Time `json:"autoApprovedAt"`
-			BypassReason   *string    `json:"bypassReason,omitempty"`
+			BypassReason *string `json:"bypassReason,omitempty"`
 
 			// CanSubmitAutoApproval Whether the caller can submit the request for auto-approval: true only for the user who opened it, while it is open, not auto-approved or rejected, not checked yet, and its policy has auto-approval rules.
 			CanSubmitAutoApproval bool    `json:"canSubmitAutoApproval"`
@@ -115699,11 +115768,8 @@ type GetSecretApprovalRequestResponse struct {
 			HasFailedAutoApproval bool               `json:"hasFailedAutoApproval"`
 			HasMerged             *bool              `json:"hasMerged,omitempty"`
 			Id                    openapi_types.UUID `json:"id"`
-
-			// IsAutoApprovalInputRequired Whether submitting the request for auto-approval needs a value for one of autoApprovalInputs, because every rule reads a request form field. False when the caller can't submit the request.
-			IsAutoApprovalInputRequired bool  `json:"isAutoApprovalInputRequired"`
-			IsReplicated                *bool `json:"isReplicated,omitempty"`
-			Policy                      struct {
+			IsReplicated          *bool              `json:"isReplicated,omitempty"`
+			Policy                struct {
 				AllowedSelfApprovals bool    `json:"allowedSelfApprovals"`
 				Approvals            float32 `json:"approvals"`
 				Approvers            []struct {
@@ -115724,8 +115790,11 @@ type GetSecretApprovalRequestResponse struct {
 				DeletedAt        *time.Time `json:"deletedAt,omitempty"`
 				EnforcementLevel string     `json:"enforcementLevel"`
 				Id               string     `json:"id"`
-				Name             string     `json:"name"`
-				SecretPath       *string    `json:"secretPath,omitempty"`
+
+				// IsAutoApprovalInputRequired Whether submitting the request for auto-approval needs a value for one of autoApprovalInputs, because every rule reads a request form field. False when the caller can't submit the request.
+				IsAutoApprovalInputRequired bool    `json:"isAutoApprovalInputRequired"`
+				Name                        string  `json:"name"`
+				SecretPath                  *string `json:"secretPath,omitempty"`
 			} `json:"policy"`
 			PolicyId  *openapi_types.UUID `json:"policyId"`
 			Reviewers []struct {
@@ -121200,63 +121269,6 @@ func (c *ClientWithResponses) CreateSecretApprovalPolicyWithBodyWithResponse(ctx
 	req := c.newRequest(http.MethodPost, "/api/v2/secret-approvals")
 	req.setBody(contentType, body)
 	res := new(CreateSecretApprovalPolicyResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// GetSecretApprovalPolicyAutoApprovalCatalogResponse is the answer to GetSecretApprovalPolicyAutoApprovalCatalog.
-type GetSecretApprovalPolicyAutoApprovalCatalogResponse struct {
-	Response
-	JSON200 *struct {
-		Ai struct {
-			ContextApps        []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps `json:"contextApps"`
-			ContextConnections []struct {
-				App   string             `json:"app"`
-				Id    openapi_types.UUID `json:"id"`
-				Name  string             `json:"name"`
-				Tools []struct {
-					Description string `json:"description"`
-					Name        string `json:"name"`
-				} `json:"tools"`
-			} `json:"contextConnections"`
-			Model *string `json:"model"`
-		} `json:"ai"`
-		Apps        []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps `json:"apps"`
-		Connections []struct {
-			App      string             `json:"app"`
-			Id       openapi_types.UUID `json:"id"`
-			Name     string             `json:"name"`
-			Subjects []struct {
-				Constraints []struct {
-					HasOptions bool   `json:"hasOptions"`
-					Id         string `json:"id"`
-					Label      string `json:"label"`
-					Requires   []struct {
-						Constraint string `json:"constraint"`
-						Name       string `json:"name"`
-						Reason     string `json:"reason"`
-					} `json:"requires"`
-					Value GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue `json:"value"`
-				} `json:"constraints"`
-				Id    string `json:"id"`
-				Input *struct {
-					Label       string `json:"label"`
-					Placeholder string `json:"placeholder"`
-				} `json:"input"`
-				Label string `json:"label"`
-			} `json:"subjects"`
-		} `json:"connections"`
-		FieldApps     []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps     `json:"fieldApps"`
-		RequesterApps []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps `json:"requesterApps"`
-	}
-}
-
-// GetSecretApprovalPolicyAutoApprovalCatalogWithResponse calls GET /api/v2/secret-approvals/auto-approval/catalog.
-func (c *ClientWithResponses) GetSecretApprovalPolicyAutoApprovalCatalogWithResponse(ctx context.Context, params *GetSecretApprovalPolicyAutoApprovalCatalogParams, reqEditors ...RequestEditorFn) (*GetSecretApprovalPolicyAutoApprovalCatalogResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v2/secret-approvals/auto-approval/catalog")
-	if params != nil {
-		req.queryParam("projectId", params.ProjectId)
-	}
-	res := new(GetSecretApprovalPolicyAutoApprovalCatalogResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

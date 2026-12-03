@@ -912,7 +912,7 @@ output-options:
     - createPowerdnsAppConnection
     - createUltradnsAppConnection
     - submitSecretApprovalRequestAutoApproval
-    - getSecretApprovalPolicyAutoApprovalCatalog
+    - getSecretChangeApprovalPolicyAutoApprovalCatalog
     - createPamFolder
     - createPamAccessApprovalPolicy
     - getPamAccessApprovalPolicyAutoApprovalCatalog

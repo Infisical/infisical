@@ -389,8 +389,8 @@ func TestAutoApprovalCatalog_SecretChangeOnlyChecks(t *testing.T) {
 		fixture.NewAppConnection(t, tn, fixture.JiraAPITokenAppConnection)
 
 		// Action
-		res, err := tn.Admin.API.GetSecretApprovalPolicyAutoApprovalCatalogWithResponse(t.Context(),
-			&api.GetSecretApprovalPolicyAutoApprovalCatalogParams{ProjectId: proj.ID})
+		res, err := tn.Admin.API.GetSecretChangeApprovalPolicyAutoApprovalCatalogWithResponse(t.Context(),
+			&api.GetSecretChangeApprovalPolicyAutoApprovalCatalogParams{Scope: "project", Id: proj.ID})
 
 		// Assert
 		require.NoError(t, err)
@@ -408,7 +408,7 @@ func TestAutoApprovalCatalog_SecretChangeOnlyChecks(t *testing.T) {
 
 		// Action
 		res, err := tn.Admin.API.GetPamAccessApprovalPolicyAutoApprovalCatalogWithResponse(t.Context(),
-			&api.GetPamAccessApprovalPolicyAutoApprovalCatalogParams{Scope: "pam-folder", Id: folderID})
+			&api.GetPamAccessApprovalPolicyAutoApprovalCatalogParams{Scope: "pam-folder", Id: folderID.String()})
 
 		// Assert
 		require.NoError(t, err)

@@ -93,6 +93,12 @@ export type TAutoApprovalEndpointHandlers = {
   ) => ReturnType<TAutoApprovalServiceFactory["listOptions"]>;
 };
 
+const refineAutoApprovalScopeId = ({ scope, id }: { scope: ApprovalPolicyScope; id: string }, ctx: z.RefinementCtx) => {
+  if (scope !== ApprovalPolicyScope.Project && !z.string().uuid().safeParse(id).success) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["id"], message: `Invalid ${scope} ID` });
+  }
+};
+
 // A type whose policies aren't on these endpoints (secret change) passes its own handlers, so its product
 // service keeps deciding who may read the catalog and which checks it offers.
 export const registerAutoApprovalEndpoints = ({
@@ -120,10 +126,12 @@ export const registerAutoApprovalEndpoints = ({
       operationId: "getApprovalPolicyAutoApprovalCatalog",
       description:
         "List the App Connections auto-approval rules can use for a policy's scope, with what each one can check",
-      querystring: z.object({
-        scope: scopeSchema.describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScope),
-        id: z.string().uuid().describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScopeId)
-      }),
+      querystring: z
+        .object({
+          scope: scopeSchema.describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScope),
+          id: z.string().trim().min(1).max(36).describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScopeId)
+        })
+        .superRefine(refineAutoApprovalScopeId),
       response: {
         200: AutoApprovalCatalogSchema
       }
@@ -148,16 +156,18 @@ export const registerAutoApprovalEndpoints = ({
     schema: {
       operationId: "listApprovalPolicyAutoApprovalOptions",
       description: "List the values a condition can check, read from the connected service",
-      querystring: z.object({
-        scope: scopeSchema.describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScope),
-        id: z.string().uuid().describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScopeId),
-        connectionId: z.string().uuid().describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsConnectionId),
-        subject: z.string().trim().min(1).max(64).describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsSubject),
-        constraint: z.string().trim().min(1).max(64).describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsConstraint),
-        search: z.string().trim().max(255).optional().describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsSearch),
-        siblings: AutoApprovalSiblingsSchema,
-        selected: AutoApprovalSelectedSchema
-      }),
+      querystring: z
+        .object({
+          scope: scopeSchema.describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScope),
+          id: z.string().trim().min(1).max(36).describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScopeId),
+          connectionId: z.string().uuid().describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsConnectionId),
+          subject: z.string().trim().min(1).max(64).describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsSubject),
+          constraint: z.string().trim().min(1).max(64).describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsConstraint),
+          search: z.string().trim().max(255).optional().describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsSearch),
+          siblings: AutoApprovalSiblingsSchema,
+          selected: AutoApprovalSelectedSchema
+        })
+        .superRefine(refineAutoApprovalScopeId),
       response: {
         200: z.object({
           options: z.object({ value: z.string(), label: z.string() }).array()

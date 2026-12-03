@@ -194,6 +194,9 @@ actions:
   - target: $.paths['/api/v1/approval-policies/pam-access/auto-approval/catalog'].get
     update:
       operationId: getPamAccessApprovalPolicyAutoApprovalCatalog
+  - target: $.paths['/api/v1/approval-policies/secret-change/auto-approval/catalog'].get
+    update:
+      operationId: getSecretChangeApprovalPolicyAutoApprovalCatalog
   - target: $.paths['/api/v1/cert-manager/certificates/certificate-requests'].get.parameters[?(@.name == 'profileIds')].schema.allOf
     remove: true
   - target: $.paths['/api/v1/cert-manager/certificates/certificate-requests'].get.parameters[?(@.name == 'profileIds')].schema
