@@ -9,6 +9,7 @@ import { prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
 import { isValidFolderName } from "@app/lib/validator";
 import { BaseSecretNameSchema, GenericResourceNameSchema, SecretNameSchema, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
+import { countReturnedSecrets, secretImportSearchSlot } from "@app/server/plugins/secrets-org-budget";
 import { OauthScope } from "@app/services/oauth-client/oauth-scope";
 import {
   PersonalOverridesBehavior,
@@ -372,6 +373,8 @@ export const registerSecretManagerTools = ({
     }) => {
       // References expanded with the reader's own overrides are credited to the secrets they resolved to.
       const referencedSecretIds: string[] = [];
+      const orgBudget = server.secretsOrgBudget(req);
+      const readSlot = server.secretReadSlot(req);
       const { secrets, imports, etag, notModified } = await server.services.secret.getSecretsRaw({
         ...actor,
         onSecretReferenced: (secretId) => referencedSecretIds.push(secretId),
@@ -388,8 +391,13 @@ export const registerSecretManagerTools = ({
           ? PersonalOverridesBehavior.Priority
           : PersonalOverridesBehavior.NeverInclude,
         expandPersonalOverrides: includePersonalOverrides,
-        secretImportReferencesBehavior: SecretImportReferencesBehavior.Relative
+        secretImportReferencesBehavior: SecretImportReferencesBehavior.Relative,
+        secretReadSlot: async (work, opts) => {
+          await orgBudget.check();
+          return readSlot(work, opts);
+        }
       });
+      orgBudget.charge(countReturnedSecrets({ secrets, imports }));
 
       if (canReadSecretValues) {
         void server.services.secretReadActivity.recordBulkRead({
@@ -464,7 +472,8 @@ export const registerSecretManagerTools = ({
         expandSecretReferences,
         expandPersonalOverrides: true,
         includeImports,
-        viewSecretValue: canReadSecretValues
+        viewSecretValue: canReadSecretValues,
+        secretReadSlot: secretImportSearchSlot(server.secretsOrgBudget(req), server.secretReadSlot(req))
       });
 
       if (canReadSecretValues) {

@@ -226,6 +226,7 @@ Example values:
   </Warning>
 </ParamField>
 
+
 ## CORS
 
 Cross-Origin Resource Sharing (CORS) is a security feature that allows web applications running on one domain to access resources from another domain.
@@ -1212,8 +1213,18 @@ If the export type is set to `otlp`, you will have to configure a value for `OTE
   type="string"
   default="x-identity-tls-cert-auth-client-cert"
 >
-  The TLS header used to propagate the client certificate from the load balancer
-  to the server.
+  The header that your load balancer or proxy uses to forward the client
+  certificate to Infisical.
+</ParamField>
+
+<ParamField
+  query="IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY"
+  type="string"
+>
+  The header that carries the client certificate's intermediate certificates, if
+  your proxy forwards them in a separate header in [RFC 9440](https://www.rfc-editor.org/rfc/rfc9440)
+  format. Set it when client certificates are issued by an intermediate CA and your proxy sends the
+  leaf and its intermediates in separate headers; otherwise the certificate chain can't be validated.
 </ParamField>
 
 ## Environment variable overrides

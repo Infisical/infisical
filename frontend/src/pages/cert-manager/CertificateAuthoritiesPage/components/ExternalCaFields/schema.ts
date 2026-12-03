@@ -11,7 +11,8 @@ const baseSchema = z.object({
   name: slugSchema({
     field: "Name"
   }),
-  status: z.nativeEnum(CaStatus)
+  status: z.nativeEnum(CaStatus),
+  hasDeleteProtection: z.boolean().optional()
 });
 
 const acmeConfigurationSchema = z

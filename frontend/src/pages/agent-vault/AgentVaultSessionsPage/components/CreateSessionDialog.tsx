@@ -32,6 +32,7 @@ import {
   Item,
   ItemMedia,
   ItemTitle,
+  ProviderIcon,
   Tabs,
   TabsList,
   TabsTrigger
@@ -96,9 +97,12 @@ const SNIPPET_CODE_LANGUAGES: Record<SnippetLanguage, CodeLanguage> = {
   [SnippetLanguage.Cli]: CodeLanguage.Shell
 };
 
+// One stored choice serves both the session snippets and the platform scripts, so the CLI
+// snippet and the Bash scripts share it.
 const SCRIPT_LANGUAGES: Partial<Record<TCreateSessionTab, ScriptLanguage>> = {
   [SnippetLanguage.Python]: ScriptLanguage.Python,
-  [SnippetLanguage.Go]: ScriptLanguage.Go
+  [SnippetLanguage.Go]: ScriptLanguage.Go,
+  [SnippetLanguage.Cli]: ScriptLanguage.Bash
 };
 
 const TAB_STORAGE_KEY = "agentVaultCreateSessionTab";
@@ -275,7 +279,13 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
     ...Object.values(SandboxPlatform).map((value) => ({
       value,
       name: PLATFORMS[value].name,
-      icon: <img src={PLATFORMS[value].logo} alt="" className="size-8 rounded-sm object-contain" />
+      icon: (
+        <ProviderIcon
+          icon={PLATFORMS[value].logo}
+          alt=""
+          className="size-8 rounded-sm object-contain"
+        />
+      )
     })),
     {
       value: OWN_SANDBOX,
@@ -526,8 +536,8 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {platformDetails ? (
-                <img
-                  src={platformDetails.logo}
+                <ProviderIcon
+                  icon={platformDetails.logo}
                   alt=""
                   className="size-5 shrink-0 rounded-sm object-contain"
                 />
@@ -566,7 +576,9 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
                 key={platform}
                 platform={platform}
                 language={scriptLanguage}
-                onLanguageChange={onTabChange}
+                onLanguageChange={(value) =>
+                  onTabChange(value === ScriptLanguage.Bash ? SnippetLanguage.Cli : value)
+                }
                 siteUrl={siteUrl}
                 projectId={projectId}
                 accessBundle={accessBundleName}

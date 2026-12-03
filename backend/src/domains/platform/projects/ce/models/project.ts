@@ -3,7 +3,7 @@ import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/erro
 
 export type TProjectRecord = Pick<
   TProjects,
-  "id" | "name" | "slug" | "orgId" | "type" | "enforceEncryptedSecretManagerSecretMetadata"
+  "id" | "name" | "slug" | "orgId" | "type" | "enforceEncryptedSecretManagerSecretMetadata" | "auditLogsRetentionDays"
 >;
 
 export class Project {
@@ -31,6 +31,11 @@ export class Project {
 
   get type(): ProjectType {
     return this.record.type as ProjectType;
+  }
+
+  // Null when the project keeps its plan's retention.
+  get auditLogsRetentionDays(): number | null {
+    return this.record.auditLogsRetentionDays ?? null;
   }
 
   get enforcesEncryptedSecretMetadata(): boolean {
