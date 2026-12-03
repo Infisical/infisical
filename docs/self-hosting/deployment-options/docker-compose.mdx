@@ -81,7 +81,7 @@ These requirements include resources for Infisical, PostgreSQL, and Redis contai
   </Step>
 
   <Step title="Configure environment variables">
-    Infisical requires a set of credentials used for connecting to dependent services such as PostgreSQL, Redis, etc. The default credentials can be downloaded using one of the commands listed below.
+    Infisical requires a set of credentials used for connecting to dependent services such as PostgreSQL, Redis, etc. Download the sample configuration with one of the following commands.
 
     <Tabs>
       <Tab title="curl">
@@ -103,6 +103,26 @@ These requirements include resources for Infisical, PostgreSQL, and Redis contai
       ```bash
       chmod 600 .env
       ```
+    </Warning>
+  </Step>
+
+  <Step title="Replace the sample secrets">
+    The downloaded `.env` file contains sample values for `ENCRYPTION_KEY`, `AUTH_SECRET`, and `POSTGRES_PASSWORD`. Anyone can read these values in the Infisical repository, so replace them with your own before you start Infisical:
+
+    ```bash
+    sed -i.bak \
+      -e "s|^ENCRYPTION_KEY=.*|ENCRYPTION_KEY=$(openssl rand -base64 32)|" \
+      -e "s|^AUTH_SECRET=.*|AUTH_SECRET=$(openssl rand -base64 32)|" \
+      -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 32)|" \
+      .env && rm .env.bak
+    ```
+
+    To edit `.env` by hand instead, generate each value with the `openssl` command shown for it. Use a hex value for `POSTGRES_PASSWORD`, because a `/` in the password breaks `DB_CONNECTION_URI`.
+
+    A base64 `ENCRYPTION_KEY` requires Infisical v0.167.18 or later. If you pin `docker-compose.prod.yml` to an older image, generate the key with `openssl rand -hex 16` instead.
+
+    <Warning>
+      Replace `ENCRYPTION_KEY` before you start Infisical for the first time. After the first start, you can only change the key by [rotating it](/self-hosting/guides/rotating-the-encryption-key). If you replace the value any other way, Infisical won't start.
     </Warning>
   </Step>
 
@@ -176,7 +196,7 @@ Podman Compose is an alternative way to run Infisical using Podman as a replacem
   </Step>
 
   <Step title="Configure environment variables">
-    Infisical requires a set of credentials used for connecting to dependent services such as PostgreSQL, Redis, etc. The default credentials can be downloaded using one of the commands listed below.
+    Infisical requires a set of credentials used for connecting to dependent services such as PostgreSQL, Redis, etc. Download the sample configuration with one of the following commands. You replace its sample secrets in the next step.
 
     <Tabs>
       <Tab title="curl">
@@ -192,6 +212,26 @@ Podman Compose is an alternative way to run Infisical using Podman as a replacem
     </Tabs>
 
     Once downloaded, the credentials file will be saved to your working directory as `.env` file. View all available configurations [here](/self-hosting/configuration/envars).
+  </Step>
+
+  <Step title="Replace the sample secrets">
+    The downloaded `.env` file contains sample values for `ENCRYPTION_KEY`, `AUTH_SECRET`, and `POSTGRES_PASSWORD`. Anyone can read these values in the Infisical repository, so replace them with your own before you start Infisical:
+
+    ```bash
+    sed -i.bak \
+      -e "s|^ENCRYPTION_KEY=.*|ENCRYPTION_KEY=$(openssl rand -base64 32)|" \
+      -e "s|^AUTH_SECRET=.*|AUTH_SECRET=$(openssl rand -base64 32)|" \
+      -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 32)|" \
+      .env && rm .env.bak
+    ```
+
+    To edit `.env` by hand instead, generate each value with the `openssl` command shown for it. Use a hex value for `POSTGRES_PASSWORD`, because a `/` in the password breaks `DB_CONNECTION_URI`.
+
+    A base64 `ENCRYPTION_KEY` requires Infisical v0.167.18 or later. If you pin `docker-compose.prod.yml` to an older image, generate the key with `openssl rand -hex 16` instead.
+
+    <Warning>
+      Replace `ENCRYPTION_KEY` before you start Infisical for the first time. After the first start, you can only change the key by [rotating it](/self-hosting/guides/rotating-the-encryption-key). If you replace the value any other way, Infisical won't start.
+    </Warning>
   </Step>
 
   <Step title="Set up Podman">
