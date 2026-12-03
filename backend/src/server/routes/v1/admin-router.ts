@@ -25,7 +25,7 @@ import {
 } from "@app/lib/validator/password-policy";
 import { invalidateCacheLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
-import { GenericResourceNameSchema } from "@app/server/lib/schemas";
+import { auditSafeText, GenericResourceNameSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifySuperAdmin } from "@app/server/plugins/auth/superAdmin";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -210,6 +210,7 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
           }),
         slackClientId: z.string().optional(),
         slackClientSecret: z.string().optional(),
+        slackSigningSecret: z.string().trim().max(256).optional(),
         microsoftTeamsAppId: z.string().optional(),
         microsoftTeamsClientSecret: z.string().optional(),
         microsoftTeamsBotId: z.string().optional(),
@@ -481,7 +482,8 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
         200: z.object({
           slack: z.object({
             clientId: z.string(),
-            clientSecret: z.string()
+            clientSecret: z.string(),
+            signingSecret: z.string()
           }),
           microsoftTeams: z.object({
             appId: z.string(),
@@ -698,11 +700,13 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
             encryptionStrategy: z.string().nullable().describe(ENCRYPTION_KEY_ROTATION.ROOT_KEY.encryptionStrategy),
             active: z.object({
               label: z.string().nullable().describe(ENCRYPTION_KEY_ROTATION.ROOT_KEY.active.label),
+              name: z.string().nullable().describe(ENCRYPTION_KEY_ROTATION.ROOT_KEY.active.name),
               activatedAt: z.date().describe(ENCRYPTION_KEY_ROTATION.ROOT_KEY.active.activatedAt)
             }),
             staged: z
               .object({
                 label: z.string().nullable().describe(ENCRYPTION_KEY_ROTATION.ROOT_KEY.staged.label),
+                name: z.string().nullable().describe(ENCRYPTION_KEY_ROTATION.ROOT_KEY.staged.name),
                 createdAt: z.date().describe(ENCRYPTION_KEY_ROTATION.ROOT_KEY.staged.createdAt)
               })
               .nullable()
@@ -710,6 +714,7 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
             expiring: z
               .object({
                 label: z.string().nullable().describe(ENCRYPTION_KEY_ROTATION.ROOT_KEY.expiring.label),
+                name: z.string().nullable().describe(ENCRYPTION_KEY_ROTATION.ROOT_KEY.expiring.name),
                 supersededAt: z.date().describe(ENCRYPTION_KEY_ROTATION.ROOT_KEY.expiring.supersededAt),
                 lastResolvedAt: z.date().nullable().describe(ENCRYPTION_KEY_ROTATION.ROOT_KEY.expiring.lastResolvedAt),
                 expiresAt: z.date().describe(ENCRYPTION_KEY_ROTATION.ROOT_KEY.expiring.expiresAt)
@@ -750,6 +755,7 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
           rotations: z
             .object({
               label: z.string().describe(ENCRYPTION_KEY_ROTATION.ROTATIONS.label),
+              name: z.string().nullable().describe(ENCRYPTION_KEY_ROTATION.ROTATIONS.name),
               activatedAt: z.date().describe(ENCRYPTION_KEY_ROTATION.ROTATIONS.activatedAt),
               supersededAt: z.date().nullable().describe(ENCRYPTION_KEY_ROTATION.ROTATIONS.supersededAt),
               retiredAt: z.date().nullable().describe(ENCRYPTION_KEY_ROTATION.ROTATIONS.retiredAt)
@@ -782,15 +788,24 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
       operationId: "createAdminEncryptionKeyRotation",
       description: ENCRYPTION_KEY_ROTATION.CREATE.description,
       body: z.object({
-        replaceStaged: z.boolean().default(false).describe(ENCRYPTION_KEY_ROTATION.CREATE.replaceStaged)
+        replaceStaged: z.boolean().default(false).describe(ENCRYPTION_KEY_ROTATION.CREATE.replaceStaged),
+        name: auditSafeText(z.string().trim().max(64))
+          .nullable()
+          .optional()
+          .describe(ENCRYPTION_KEY_ROTATION.CREATE.name)
       }),
       response: {
         201: z.object({
           rotation: z.object({
             label: z.string().describe(ENCRYPTION_KEY_ROTATION.CREATE.label),
+            name: z.string().nullable().describe(ENCRYPTION_KEY_ROTATION.CREATE.name),
             key: z.string().describe(ENCRYPTION_KEY_ROTATION.CREATE.key),
             removesExpiringKey: z
-              .object({ label: z.string().nullable(), lastResolvedAt: z.date().nullable() })
+              .object({
+                label: z.string().nullable(),
+                name: z.string().nullable(),
+                lastResolvedAt: z.date().nullable()
+              })
               .optional()
               .describe(ENCRYPTION_KEY_ROTATION.CREATE.removesExpiringKey)
           })
@@ -804,12 +819,52 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req, res) => {
       const rotation = await server.services.kmsRootKeyService.createRotation({
-        replaceStaged: req.body.replaceStaged
+        replaceStaged: req.body.replaceStaged,
+        name: req.body.name
       });
 
       // The key appears here and nowhere else, so it must not be cached along the way.
       void res.header("Cache-Control", "no-store");
       void res.status(201);
+      return { rotation };
+    }
+  });
+
+  server.route({
+    method: "PATCH",
+    url: "/encryption/root-key/rotations/:label",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      operationId: "updateAdminEncryptionKeyRotation",
+      description: ENCRYPTION_KEY_ROTATION.UPDATE.description,
+      params: z.object({
+        label: z.string().trim().min(1).max(64).describe(ENCRYPTION_KEY_ROTATION.UPDATE.label)
+      }),
+      body: z.object({
+        name: auditSafeText(z.string().trim().max(64)).nullable().describe(ENCRYPTION_KEY_ROTATION.UPDATE.name)
+      }),
+      response: {
+        200: z.object({
+          rotation: z.object({
+            label: z.string().describe(ENCRYPTION_KEY_ROTATION.UPDATE.label),
+            name: z.string().nullable().describe(ENCRYPTION_KEY_ROTATION.UPDATE.name)
+          })
+        })
+      }
+    },
+    onRequest: (req, res, done) => {
+      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
+        verifySuperAdmin(req, res, done);
+      });
+    },
+    handler: async (req) => {
+      const rotation = await server.services.kmsRootKeyService.updateKeyName({
+        label: req.params.label,
+        name: req.body.name
+      });
+
       return { rotation };
     }
   });

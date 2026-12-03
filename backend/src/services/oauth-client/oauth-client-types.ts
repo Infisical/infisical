@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { TActorContext } from "@app/domains/lib/actor-context";
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
 import { AuthModeRefreshJwtTokenPayload } from "@app/services/auth/auth-type";
 
@@ -33,6 +34,12 @@ export const ACCEPTED_SUBJECT_TOKEN_TYPES: readonly OauthTokenType[] = [OauthTok
 // permissions, so a dropped claim fails closed.
 export enum OauthDelegationMode {
   Full = "full"
+}
+
+// What a session's tokens were issued for. Stored as a word rather than the MCP server's URL, which changes with the
+// instance's address.
+export enum OauthAuthorizationResource {
+  Mcp = "mcp"
 }
 
 export const DEFAULT_OAUTH_ACCESS_TOKEN_TTL_SECONDS = 86400;
@@ -134,4 +141,16 @@ export const OauthAuthorizationCodePayloadSchema = z.object({
 export type TOauthRefreshJwtTokenPayload = AuthModeRefreshJwtTokenPayload & {
   oauthClientId?: string;
   aud?: string;
+};
+
+export type TListMcpConnectionsDTO = {
+  actor: TActorContext;
+  offset: number;
+  limit: number;
+  search?: string;
+};
+
+export type TRevokeMcpConnectionDTO = {
+  actor: TActorContext;
+  connectionId: string;
 };

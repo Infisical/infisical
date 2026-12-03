@@ -1084,9 +1084,11 @@ export const gatewayV2ServiceFactory = ({
       pkcs11MlDsa?: boolean;
       sessionLogMaskingBuiltInDetection?: boolean;
       clickhouseNativeProtocol?: boolean;
+      azureBlobRecording?: boolean;
       outputMasking?: boolean;
       certificateScan?: boolean;
       windowsCertificateScan?: boolean;
+      adcsKerberos?: boolean;
       supported_account_types?: string[];
     };
   }) => {

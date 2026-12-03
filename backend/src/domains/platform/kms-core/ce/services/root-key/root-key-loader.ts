@@ -74,7 +74,9 @@ export class RootKeyLoader {
 
     const label = this.rootKeyWrappings.currentKekLabel;
     const history = await this.stores.kekHistoryStore.findPage({ offset: 0, limit: 5 }).catch(() => []);
-    const known = history.map((entry) => entry.kekLabel).join(", ");
+    const known = history
+      .map((entry) => (entry.kekName ? `${entry.kekName} (${entry.kekLabel})` : entry.kekLabel))
+      .join(", ");
     logger?.error({ err: errors[0] }, "KMS: No stored root key could be decrypted with the configured encryption key");
     throw new ExternalSystemError({
       message: `The configured encryption key (label ${label ?? "unknown"}) does not decrypt this database's root key. ${
@@ -105,7 +107,8 @@ export class RootKeyLoader {
       const config = RootKeyConfig.bootstrap({
         encryptedRootKey,
         strategy,
-        withRotationState: !this.skipRotationState
+        withRotationState: !this.skipRotationState,
+        kekLabel: this.rootKeyWrappings.currentKekLabel
       });
       await stores.rootKeyConfigStore.insert(config);
       return config;
@@ -156,7 +159,9 @@ export class RootKeyLoader {
         await stores.kekHistoryStore.save(previous);
       }
       if (active.kekLabel) {
-        await stores.kekHistoryStore.insert(KekHistoryEntry.create({ kekLabel: active.kekLabel, activatedAt: now }));
+        await stores.kekHistoryStore.insert(
+          KekHistoryEntry.create({ kekLabel: active.kekLabel, kekName: active.kekName, activatedAt: now })
+        );
       }
 
       for (const stale of superseded) {
@@ -224,6 +229,7 @@ export class RootKeyLoader {
         await stores.kekHistoryStore.insert(
           KekHistoryEntry.create({
             kekLabel: label,
+            kekName: active?.kekName ?? null,
             activatedAt: active?.activatedAt ?? active?.createdAt ?? new Date()
           })
         );
