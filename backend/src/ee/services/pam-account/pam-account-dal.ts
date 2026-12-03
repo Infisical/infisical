@@ -447,21 +447,22 @@ export const pamAccountDALFactory = (db: TDbClient) => {
         .whereNull(`${TableName.Project}.deleteAfter`)
         .distinct(rootOrgIdSelect)) as { rootOrgId: string }[];
 
-      const accounts = reader(TableName.PamAccount)
-        .select("id", "projectId", "templateId", reader.raw(`(${ACCOUNT_WILL_ROTATE_SQL}) as "willRotate"`))
-        .as("accounts");
-
-      const typeRows = (await reader
-        .from(accounts)
-        .join(TableName.Project, "accounts.projectId", `${TableName.Project}.id`)
+      // nextRotationAt is set only while the template schedules rotation and the account can rotate, so it is the
+      // one signal for accounts that rotate automatically.
+      const typeRows = (await reader(TableName.PamAccount)
+        .join(TableName.Project, `${TableName.PamAccount}.projectId`, `${TableName.Project}.id`)
         .join(TableName.Organization, `${TableName.Project}.orgId`, `${TableName.Organization}.id`)
-        .join(TableName.PamAccountTemplate, "accounts.templateId", `${TableName.PamAccountTemplate}.id`)
+        .join(TableName.PamAccountTemplate, `${TableName.PamAccount}.templateId`, `${TableName.PamAccountTemplate}.id`)
         .whereNull(`${TableName.Project}.deleteAfter`)
         .groupBy(rootOrgIdSql)
         .groupBy(`${TableName.PamAccountTemplate}.type`)
         .select(rootOrgIdSelect, { accountType: `${TableName.PamAccountTemplate}.type` })
         .select(reader.raw(`count(*)::int as "accounts"`))
-        .select(reader.raw(`(count(*) filter (where accounts."willRotate"))::int as "rotatingAccounts"`))) as {
+        .select(
+          reader.raw(`(count(*) filter (where ?? is not null))::int as "rotatingAccounts"`, [
+            `${TableName.PamAccount}.nextRotationAt`
+          ])
+        )) as {
         rootOrgId: string;
         accountType: string;
         accounts: number;
@@ -473,7 +474,8 @@ export const pamAccountDALFactory = (db: TDbClient) => {
         .join(TableName.Project, `${TableName.PamAccount}.projectId`, `${TableName.Project}.id`)
         .join(TableName.Organization, `${TableName.Project}.orgId`, `${TableName.Organization}.id`)
         .whereNull(`${TableName.Project}.deleteAfter`)
-        .whereRaw(`${TableName.PamSession}."createdAt" > now() - interval '30 days'`)
+        // A launch that failed before connecting is saved without startedAt, so it doesn't count as use.
+        .where(`${TableName.PamSession}.startedAt`, ">", reader.raw(`now() - interval '30 days'`))
         .groupBy(rootOrgIdSql)
         .select(rootOrgIdSelect)
         .select(reader.raw(`count(distinct ${TableName.PamSession}."accountId")::int as "accounts"`))) as {

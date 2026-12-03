@@ -2,9 +2,9 @@ import { PostHog } from "posthog-node";
 
 import { TCertManagerService } from "@app/domains/certificates/cert-manager/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
+import { TPamAccountDALFactory, TPamRootOrgUsage } from "@app/ee/services/pam-account/pam-account-dal";
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
-import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
@@ -22,15 +22,29 @@ const PKI_ORG_USAGE_HANDLER_TIMEOUT_MS = 15 * 60 * 1000;
 const PAM_ORG_USAGE_HANDLER_TIMEOUT_MS = 15 * 60 * 1000;
 
 // Every type is written on every run, zero included, so a type an org stops using doesn't keep its last count.
-const PAM_ACCOUNT_TYPE_PROPERTIES = Object.values(PamAccountType).map((type) => ({
-  type,
-  property: `pam_accounts_${type.replaceAll("-", "_")}`
-}));
+const buildPamOrgUsageProperties = ({
+  accounts,
+  accountsByType,
+  rotatingAccounts,
+  accountsWithSessionsLast30Days,
+  countedAt
+}: Omit<TPamRootOrgUsage, "rootOrgId"> & { countedAt: string }) => ({
+  pam_accounts: accounts,
+  ...Object.fromEntries(
+    Object.values(PamAccountType).map((type) => [
+      `pam_accounts_${type.replaceAll("-", "_")}`,
+      accountsByType[type] ?? 0
+    ])
+  ),
+  pam_accounts_rotating: rotatingAccounts,
+  pam_accounts_with_sessions_30d: accountsWithSessionsLast30Days,
+  pam_usage_counted_at: countedAt
+});
 
 type TTelemetryQueueServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   cronJob: TCronJobFactory;
-  keyStore: Pick<TKeyStoreFactory, "getItem" | "deleteItem">;
+  keyStore: Pick<TKeyStoreFactory, "getItem" | "deleteItem" | "setItemWithExpiry">;
   telemetryDAL: TTelemetryDALFactory;
   certManagerService: TCertManagerService;
   pamAccountDAL: Pick<TPamAccountDALFactory, "getUsageByRootOrg">;
@@ -147,21 +161,39 @@ export const telemetryQueueServiceFactory = ({
         const usage = await pamAccountDAL.getUsageByRootOrg();
         const countedAt = new Date().toISOString();
 
-        await telemetryService.setOrgGroupProperties(
-          usage.map(({ rootOrgId, accounts, accountsByType, rotatingAccounts, accountsWithSessionsLast30Days }) => ({
+        // A root org drops out of the usage once its last PAM project is gone (deleting the sub-org that held it),
+        // and PostHog keeps a group's properties until they are overwritten, so zero every org reported last run
+        // that is missing now.
+        const reportedOrgIds = new Set(usage.map(({ rootOrgId }) => rootOrgId));
+        const previousOrgIds = JSON.parse(
+          (await keyStore.getItem(KeyStorePrefixes.TelemetryPamOrgUsageReportedOrgs)) || "[]"
+        ) as string[];
+        const droppedOrgIds = previousOrgIds.filter((orgId) => !reportedOrgIds.has(orgId));
+
+        await telemetryService.setOrgGroupProperties([
+          ...usage.map(({ rootOrgId, ...counts }) => ({
             organizationId: rootOrgId,
-            properties: {
-              pam_accounts: accounts,
-              ...Object.fromEntries(
-                PAM_ACCOUNT_TYPE_PROPERTIES.map(({ type, property }) => [property, accountsByType[type] ?? 0])
-              ),
-              pam_accounts_rotating: rotatingAccounts,
-              pam_accounts_with_sessions_30d: accountsWithSessionsLast30Days,
-              pam_usage_counted_at: countedAt
-            }
+            properties: buildPamOrgUsageProperties({ ...counts, countedAt })
+          })),
+          ...droppedOrgIds.map((orgId) => ({
+            organizationId: orgId,
+            properties: buildPamOrgUsageProperties({
+              accounts: 0,
+              accountsByType: {},
+              rotatingAccounts: 0,
+              accountsWithSessionsLast30Days: 0,
+              countedAt
+            })
           }))
+        ]);
+        await keyStore.setItemWithExpiry(
+          KeyStorePrefixes.TelemetryPamOrgUsageReportedOrgs,
+          KeyStoreTtls.TelemetryPamOrgUsageReportedOrgsInSeconds,
+          JSON.stringify([...reportedOrgIds])
         );
-        logger.info(`telemetry: updated PAM org usage [orgCount=${usage.length}]`);
+        logger.info(
+          `telemetry: updated PAM org usage [orgCount=${usage.length}] [droppedOrgCount=${droppedOrgIds.length}]`
+        );
       }
     });
   };
