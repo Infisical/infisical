@@ -11,7 +11,7 @@ import { buildSsrfSafeUrl, PRIVATE_ADDRESS_REFUSED_MESSAGE } from "@app/lib/vali
 
 import { TLdapClient, TLdapGroup, TLdapServer, TLdapTlsOptions } from "../../services/dependencies";
 import { assertUrlAllowed, isRefusedRequest } from "./errors";
-import { extractCnFromDn } from "./helpers";
+import { extractCnFromDn, isValidLdapFilter } from "./helpers";
 
 export type TLdapClientEnv = Pick<TEnvConfig, "isCloud">;
 
@@ -21,6 +21,11 @@ export class LdapClient implements TLdapClient {
   // eslint-disable-next-line class-methods-use-this
   assertUrlAllowed(url: string): Promise<void> {
     return assertUrlAllowed(url);
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  isValidFilter(filter: string): boolean {
+    return isValidLdapFilter(filter);
   }
 
   // eslint-disable-next-line class-methods-use-this

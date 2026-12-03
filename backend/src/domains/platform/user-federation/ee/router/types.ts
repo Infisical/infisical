@@ -3,6 +3,7 @@ import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/c
 import type { TSignInAuditDeps } from "@app/domains/platform/user-accounts/ce/module";
 
 import { TGithubOrgSyncService } from "../services/github-org-sync/service";
+import { TLdapSignInService } from "../services/ldap-sign-in/service";
 import { TLdapService } from "../services/ldap/service";
 import { TOidcSignInService } from "../services/oidc-sign-in/service";
 import { TOidcService } from "../services/oidc/service";
@@ -53,4 +54,10 @@ export type TSamlSignInRouterDeps = TSignInAuditDeps & {
 export type TOidcSignInRouterDeps = TSignInAuditDeps & {
   oidcSignInService: TOidcSignInService;
   signUpTelemetry: TSsoSignUpTelemetry;
+};
+
+export type TLdapSignInRouterDeps = TSignInAuditDeps & {
+  ldapSignInService: TLdapSignInService;
+  signUpTelemetry: TSsoSignUpTelemetry;
+  isLegacyPath?: boolean;
 };

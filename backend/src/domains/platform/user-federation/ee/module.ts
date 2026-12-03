@@ -38,6 +38,7 @@ import type {
 } from "./services/dependencies";
 import { GithubOrgSyncService, TGithubOrgSyncService } from "./services/github-org-sync/service";
 import { SsoConfigGuards } from "./services/helpers/sso-config-guards";
+import { LdapSignInService, TLdapSignInService } from "./services/ldap-sign-in/service";
 import { LdapService, TLdapService } from "./services/ldap/service";
 import { OidcSignInService, TOidcSignInService } from "./services/oidc-sign-in/service";
 import { OidcService, TOidcService } from "./services/oidc/service";
@@ -58,6 +59,7 @@ export * from "./models/scim-token";
 export * from "./models/sso-method-selection";
 export { registerGithubOrgSyncConfigRouter } from "./router/github-org-sync-config-router";
 export { registerLdapConfigRouter } from "./router/ldap-config-router";
+export { registerLdapSignInRouter } from "./router/ldap-sign-in-router";
 export { registerOidcConfigRouter } from "./router/oidc-config-router";
 export { registerOidcSignInRouter } from "./router/oidc-sign-in-router";
 export { registerSamlConfigRouter } from "./router/saml-config-router";
@@ -66,6 +68,7 @@ export { registerScimTokenRouter } from "./router/scim-token-router";
 export type {
   TGithubOrgSyncConfigRouterDeps,
   TLdapConfigRouterDeps,
+  TLdapSignInRouterDeps,
   TOidcConfigRouterDeps,
   TOidcSignInRouterDeps,
   TSamlConfigRouterDeps,
@@ -76,6 +79,13 @@ export type {
 } from "./router/types";
 export type { TGithubOrgSyncService } from "./services/github-org-sync/service";
 export type { TLdapService } from "./services/ldap/service";
+export type {
+  TLdapLoginConfig,
+  TLdapLoginOptions,
+  TLdapSignIn,
+  TLdapSignInInput,
+  TLdapSignInService
+} from "./services/ldap-sign-in/service";
 export type { TOidcService } from "./services/oidc/service";
 export type {
   TOidcLoginClient,
@@ -150,6 +160,8 @@ export class UserFederationEeModule {
   readonly oidcSignInService: TOidcSignInService;
 
   readonly ldapService: TLdapService;
+
+  readonly ldapSignInService: TLdapSignInService;
 
   readonly scimService: TScimService;
 
@@ -278,6 +290,21 @@ export class UserFederationEeModule {
       groupManagementService,
       guards,
       metrics,
+      this.ldapClient
+    );
+    this.ldapSignInService = new LdapSignInService(
+      ldapConfigStore,
+      new LdapGroupMapStore(connection),
+      transactionRunner,
+      federatedAccountService,
+      instanceConfigService,
+      organizationsService,
+      verifiedEmailDomains,
+      usageMeteringService,
+      kmsDataKeyService,
+      groupManagementService,
+      groupService,
+      userGroupMemberships,
       this.ldapClient
     );
     this.scimService = new ScimService(

@@ -191,12 +191,13 @@ export type { TBlocklistService } from "./platform/blocklist/ee/module";
 export { registerUserGroupMemberRouter } from "./platform/user-accounts/ee/module";
 export type { TUserGroupMembershipService } from "./platform/user-accounts/ee/module";
 
-// User Federation's pure helper for the legacy LDAP sign-in and machine-identity LDAP code, which never import ee/.
+// User Federation's pure helper for the machine-identity LDAP code, which never imports ee/.
 export { isValidLdapFilter } from "./platform/user-federation/ee/module";
 // User Federation's EE routers, for the same reason as Organizations'.
 export {
   registerGithubOrgSyncConfigRouter,
   registerLdapConfigRouter,
+  registerLdapSignInRouter,
   registerOidcConfigRouter,
   registerOidcSignInRouter,
   registerSamlConfigRouter,
@@ -209,6 +210,7 @@ export type {
   TGithubTeamMember,
   TLdapClient,
   TLdapGroup,
+  TLdapLoginConfig,
   TLdapServer,
   TOidcClient,
   TSamlConfigView,

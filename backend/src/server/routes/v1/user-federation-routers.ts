@@ -1,6 +1,7 @@
 import {
   registerGithubOrgSyncConfigRouter,
   registerLdapConfigRouter,
+  registerLdapSignInRouter,
   registerOidcConfigRouter,
   registerOidcSignInRouter,
   registerSamlConfigRouter,
@@ -82,7 +83,22 @@ export const registerUserFederationRouters = async (server: FastifyZodProvider, 
     signUpTelemetry
   });
 
-  // The legacy SSO routers keep the sign-in routes under the same prefixes.
+  await server.register(registerLdapSignInRouter, {
+    prefix: "/sso/ldap",
+    ldapSignInService: domains.userFederationEe.ldapSignInService,
+    auditLogRecorderService,
+    actorContextService,
+    signUpTelemetry
+  });
+  await server.register(registerLdapSignInRouter, {
+    prefix: "/ldap",
+    ldapSignInService: domains.userFederationEe.ldapSignInService,
+    auditLogRecorderService,
+    actorContextService,
+    signUpTelemetry,
+    isLegacyPath: true
+  });
+
   await server.register(registerSamlConfigRouter, {
     prefix: "/sso/saml",
     samlService,

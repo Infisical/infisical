@@ -124,9 +124,6 @@ import { kmipOperationServiceFactory } from "@app/ee/services/kmip/kmip-operatio
 import { kmipOrgConfigDALFactory } from "@app/ee/services/kmip/kmip-org-config-dal";
 import { kmipOrgServerCertificateDALFactory } from "@app/ee/services/kmip/kmip-org-server-certificate-dal";
 import { kmipServiceFactory } from "@app/ee/services/kmip/kmip-service";
-import { ldapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-dal";
-import { ldapConfigServiceFactory } from "@app/ee/services/ldap-config/ldap-config-service";
-import { ldapGroupMapDALFactory } from "@app/ee/services/ldap-config/ldap-group-map-dal";
 import { channelBindingCacheFactory } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-channel-binding-cache";
 import { checkMicrosoftAutoenrollmentRequestBeforeSigning } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-eligibility-fns";
 import { microsoftAutoenrollmentRequestDALFactory } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-request-dal";
@@ -761,8 +758,6 @@ export const registerRoutes = async (
   // ee db layer ops
   const scimDAL = scimDALFactory(db);
   const scimEventsDAL = scimEventsDALFactory(db);
-  const ldapConfigDAL = ldapConfigDALFactory(db);
-  const ldapGroupMapDAL = ldapGroupMapDALFactory(db);
 
   const secretAccessApprovalPolicyDAL = secretAccessApprovalPolicyDALFactory(db);
   const secretAccessApprovalRequestDAL = secretAccessApprovalRequestDALFactory(db);
@@ -1430,22 +1425,6 @@ export const registerRoutes = async (
   });
 
   const { signInService } = domains.userAccounts;
-  const ldapService = ldapConfigServiceFactory({
-    ldapClient: domains.userFederationEe.ldapClient,
-    federatedAccountService: domains.userAccounts.federatedAccountService,
-    instanceConfigService,
-    ldapConfigDAL,
-    ldapGroupMapDAL,
-    orgDAL,
-    groupDAL,
-    userGroupMembershipDAL,
-    userDAL,
-    usageMeteringService,
-    kmsDataKeyService,
-    emailDomainDAL,
-    telemetryService,
-    userGroupMembershipService: domains.userAccountsEe.userGroupMembershipService
-  });
   const certificatePolicyDAL = certificatePolicyDALFactory(db);
 
   const orgService = orgServiceFactory({
@@ -4930,7 +4909,6 @@ export const registerRoutes = async (
     secretChangeRequest: secretChangeRequestService,
     dynamicSecret: dynamicSecretService,
     dynamicSecretLease: dynamicSecretLeaseService,
-    ldap: ldapService,
     ldapClient: domains.userFederationEe.ldapClient,
     auditLog: auditLogService,
     auditLogRecorderService: domains.auditLog.auditLogRecorderService,

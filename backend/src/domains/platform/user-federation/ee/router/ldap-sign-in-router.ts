@@ -11,24 +11,87 @@ import { FastifyRequest } from "fastify";
 import LdapStrategy from "passport-ldapauth";
 import { z } from "zod";
 
-import { isValidLdapFilter } from "@app/domains/domains";
+import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   recordSignInAudits,
   resolveAssertedProfileName,
   signInAuditsOf
 } from "@app/domains/platform/user-accounts/ce/module";
-import { TLDAPConfig } from "@app/ee/services/ldap-config/ldap-config-types";
 import { getConfig } from "@app/lib/config/env";
-import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import {
+  AuthAttemptAuthMethod,
+  AuthAttemptAuthResult,
+  authAttemptCounter,
+  recordAuthAttemptMetric
+} from "@app/lib/telemetry/metrics";
 import { writeLimit } from "@app/server/config/rateLimiter";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
 
-export const registerLdapRouter = async (
-  server: FastifyZodProvider,
-  { isLegacyPath = false }: { isLegacyPath?: boolean } = {}
-) => {
+import { TLdapLoginConfig, TLdapSignInInput } from "../services/ldap-sign-in/service";
+import { TLdapSignInRouterDeps } from "./types";
+
+// Mounted at /api/v1/sso/ldap, and at /api/v1/ldap as a legacy path: LDAP sign-in.
+export const registerLdapSignInRouter = async (server: FastifyZodProvider, deps: TLdapSignInRouterDeps) => {
+  const { ldapSignInService, signUpTelemetry, isLegacyPath = false } = deps;
   const appCfg = getConfig();
+
+  const ldapLogin = async (dto: TLdapSignInInput) => {
+    const authMetricStartTime = performance.now();
+    try {
+      const { newUser, ...callbackResult } = await ldapSignInService.signIn(dto);
+      if (newUser) {
+        signUpTelemetry.recordSignUp({
+          distinctId: newUser.username,
+          orgId: dto.orgId,
+          username: newUser.username,
+          email: newUser.email,
+          signupMethod: "ldap"
+        });
+      }
+
+      if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
+        authAttemptCounter.add(1, {
+          "infisical.user.email": dto.email,
+          "infisical.organization.id": dto.orgId,
+          "infisical.auth.method": AuthAttemptAuthMethod.LDAP,
+          "infisical.auth.result": AuthAttemptAuthResult.SUCCESS,
+          "client.address": dto.ip,
+          "user_agent.original": dto.userAgent
+        });
+      }
+
+      recordAuthAttemptMetric({
+        startTime: authMetricStartTime,
+        method: AuthAttemptAuthMethod.LDAP,
+        result: AuthAttemptAuthResult.SUCCESS,
+        orgId: dto.orgId
+      });
+
+      return callbackResult;
+    } catch (error) {
+      if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
+        authAttemptCounter.add(1, {
+          "infisical.user.email": dto.email,
+          "infisical.organization.id": dto.orgId,
+          "infisical.auth.method": AuthAttemptAuthMethod.LDAP,
+          "infisical.auth.result": AuthAttemptAuthResult.FAILURE,
+          "client.address": dto.ip,
+          "user_agent.original": dto.userAgent
+        });
+      }
+
+      recordAuthAttemptMetric({
+        startTime: authMetricStartTime,
+        method: AuthAttemptAuthMethod.LDAP,
+        result: AuthAttemptAuthResult.FAILURE,
+        orgId: dto.orgId,
+        error
+      });
+
+      throw error;
+    }
+  };
   const passport = new Authenticator({ key: "ldap", userProperty: "passportUser" });
   await server.register(fastifySession, { secret: server.cookieSigningKey });
   await server.register(passport.initialize());
@@ -41,7 +104,7 @@ export const registerLdapRouter = async (
 
     process.nextTick(async () => {
       try {
-        const { opts, ldapConfig } = await server.services.ldap.bootLdap(organizationSlug);
+        const { opts, ldapConfig } = await ldapSignInService.bootLogin(organizationSlug);
         req.ldapConfig = ldapConfig;
         done(null, opts);
       } catch (err) {
@@ -56,25 +119,13 @@ export const registerLdapRouter = async (
       // eslint-disable-next-line
       async (req, user, cb) => {
         try {
-          if (!user.mail) throw new BadRequestError({ message: "Invalid request. Missing mail attribute on user." });
+          if (!user.mail) throw new RuleViolationError({ message: "Invalid request. Missing mail attribute on user." });
           const fastifyReq = req as unknown as FastifyRequest;
-          const ldapConfig = (req as unknown as FastifyRequest).ldapConfig as TLDAPConfig;
+          const ldapConfig = (req as unknown as FastifyRequest).ldapConfig as TLdapLoginConfig;
 
           let groups: { dn: string; cn: string }[] | undefined;
           if (ldapConfig.groupSearchBase) {
-            const groupFilter = "(|(memberUid={{.Username}})(member={{.UserDN}})(uniqueMember={{.UserDN}}))";
-            const groupSearchFilter = (ldapConfig.groupSearchFilter || groupFilter)
-              .replaceAll("{{.Username}}", user.uid)
-              .replaceAll("{{.UserDN}}", user.dn);
-
-            if (!isValidLdapFilter(groupSearchFilter)) {
-              throw new Error("Generated LDAP search filter is invalid.");
-            }
-
-            groups = await server.services.ldapClient.searchGroups(ldapConfig, {
-              filter: groupSearchFilter,
-              base: ldapConfig.groupSearchBase
-            });
+            groups = await ldapSignInService.findUserGroups(ldapConfig, { uid: user.uid, dn: user.dn });
           }
 
           const externalId = ldapConfig.uniqueUserAttribute ? user[ldapConfig.uniqueUserAttribute] : user.uidNumber;
@@ -91,7 +142,7 @@ export const registerLdapRouter = async (
             displayName: user.cn
           });
 
-          const loginResult = await server.services.ldap.ldapLogin({
+          const loginResult = await ldapLogin({
             externalId,
             username,
             ldapConfigId: ldapConfig.id,
@@ -108,13 +159,7 @@ export const registerLdapRouter = async (
           return cb(null, loginResult);
         } catch (error) {
           logger.error(error);
-          await recordSignInAudits(
-            {
-              auditLogRecorderService: server.services.auditLogRecorderService,
-              actorContextService: server.services.actorContextService
-            },
-            signInAuditsOf(error)
-          );
+          await recordSignInAudits(deps, signInAuditsOf(error));
           return cb(error, false);
         }
       }
@@ -143,13 +188,7 @@ export const registerLdapRouter = async (
     handler: async (req, res) => {
       const passportResult = req.passportUser;
       const cbPort = passportResult.callbackPort;
-      await recordSignInAudits(
-        {
-          auditLogRecorderService: server.services.auditLogRecorderService,
-          actorContextService: server.services.actorContextService
-        },
-        passportResult.audits
-      );
+      await recordSignInAudits(deps, passportResult.audits);
       let nextUrl;
 
       if (passportResult.result === ProviderAuthResult.SESSION) {
@@ -168,7 +207,7 @@ export const registerLdapRouter = async (
         if (cbPort) signupUrl.searchParams.set("callback_port", String(cbPort));
         nextUrl = signupUrl.toString();
       } else {
-        throw new BadRequestError({ message: "Unexpected auth result" });
+        throw new RuleViolationError({ message: "Unexpected auth result" });
       }
 
       return res.status(200).send({ nextUrl });

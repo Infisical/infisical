@@ -25,7 +25,6 @@ import { registerInsightsRouter } from "./insights-router";
 import { registerKmipRouter } from "./kmip-router";
 import { registerKmipServerRouter } from "./kmip-server-router";
 import { registerKmipSpecRouter } from "./kmip-spec-router";
-import { registerLdapRouter } from "./ldap-router";
 import { registerPamRouters } from "./pam-routers";
 import { registerPITRouter } from "./pit-router";
 import { registerPkiAcmeRouter } from "./pki-acme-router";
@@ -120,15 +119,7 @@ export const registerV1EERoutes = async (server: FastifyZodProvider) => {
     { prefix: "/ai/mcp" }
   );
 
-  await server.register(
-    async (ssoRouter) => {
-      await ssoRouter.register(registerLdapRouter, { prefix: "/ldap" });
-    },
-    { prefix: "/sso" }
-  );
-
   await server.register(registerScimRouter, { prefix: "/scim" });
-  await server.register(registerLdapRouter, { prefix: "/ldap", isLegacyPath: true });
   await server.register(registerSecretScanningRouter, { prefix: "/secret-scanning" });
   await server.register(registerSecretRouter, { prefix: "/secrets" });
   await server.register(registerSecretVersionRouter, { prefix: "/secret" });

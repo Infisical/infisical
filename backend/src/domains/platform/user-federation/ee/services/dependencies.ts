@@ -155,6 +155,8 @@ export type TLdapClient = {
   testConnection(server: TLdapServer): Promise<boolean>;
   // Every group under `base` matching `filter`, as its DN and CN. Rejects with the server's own error, or a RuleViolationError for a refused address.
   searchGroups(server: TLdapServer, query: { filter: string; base: string }): Promise<TLdapGroup[]>;
+  // Whether the string parses as an LDAP search filter.
+  isValidFilter(filter: string): boolean;
   // The TLS options for the PEM material on the server, or undefined when it has none.
   buildTlsOptions(
     server: Pick<TLdapServer, "url" | "caCert" | "clientCertificate" | "clientKeyCertificate">

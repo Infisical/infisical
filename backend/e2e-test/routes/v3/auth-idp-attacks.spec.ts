@@ -100,7 +100,7 @@ describe("Auth IdP Attack Vector Tests", () => {
 
     test("LDAP login to Org-A with Org-B's verified domain email throws", async () => {
       await expect(
-        getServices().ldap.ldapLogin({
+        getUntypedDomains().userFederationEe.ldapSignInService.signIn({
           ldapConfigId: "00000000-0000-0000-0000-000000000000",
           externalId: `ldap-cross-org-${crypto.randomUUID()}`,
           username: `ldapattacker@${ORG_B_DOMAIN}`,

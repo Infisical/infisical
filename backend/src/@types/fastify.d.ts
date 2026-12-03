@@ -4,7 +4,7 @@ import { Cluster, Redis } from "ioredis";
 
 import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
-import type { TBlocklistService, TLdapClient, TSamlConfigView } from "@app/domains/domains";
+import type { TBlocklistService, TLdapClient, TLdapLoginConfig, TSamlConfigView } from "@app/domains/domains";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -61,7 +61,6 @@ import { TKmipServerServiceFactory } from "@app/ee/services/kmip-server/kmip-ser
 import { TKmipClientDALFactory } from "@app/ee/services/kmip/kmip-client-dal";
 import { TKmipOperationServiceFactory } from "@app/ee/services/kmip/kmip-operation-service";
 import { TKmipServiceFactory } from "@app/ee/services/kmip/kmip-service";
-import { TLdapConfigServiceFactory } from "@app/ee/services/ldap-config/ldap-config-service";
 import { TMicrosoftAutoenrollmentServiceFactory } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-service";
 import { TPamAccessRequestServiceFactory } from "@app/ee/services/pam-access-request/pam-access-request-service";
 import { TPamAccountHeartbeatServiceFactory } from "@app/ee/services/pam-account-heartbeat/pam-account-heartbeat-service";
@@ -313,7 +312,7 @@ declare module "fastify" {
     internalPamProjectId: string;
     internalSecretScanningProjectId: string;
     ssoConfig: TSamlConfigView;
-    ldapConfig: Awaited<ReturnType<TLdapConfigServiceFactory["getLdapCfg"]>> & {
+    ldapConfig: TLdapLoginConfig & {
       allowedFields?: TAllowedFields[];
     };
   }
@@ -383,7 +382,6 @@ declare module "fastify" {
     secretChangePolicy: TSecretChangePolicyServiceFactory;
     secretChangeRequest: TSecretChangeRequestServiceFactory;
     scim: TScimServiceFactory;
-    ldap: TLdapConfigServiceFactory;
     ldapClient: TLdapClient;
     auditLog: TAuditLogServiceFactory;
     auditLogRecorderService: TAuditLogRecorderService;

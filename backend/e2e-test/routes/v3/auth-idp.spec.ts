@@ -444,7 +444,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `ldap-ext-${crypto.randomUUID()}`;
       const email = `ldapuser-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result = await getServices().ldap.ldapLogin({
+      const result = await getUntypedDomains().userFederationEe.ldapSignInService.signIn({
         ldapConfigId,
         externalId,
         username: email,
@@ -469,7 +469,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `ldap-reuse-${crypto.randomUUID()}`;
       const email = `ldapreuse-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      await getServices().ldap.ldapLogin({
+      await getUntypedDomains().userFederationEe.ldapSignInService.signIn({
         ldapConfigId,
         externalId,
         username: email,
@@ -486,7 +486,7 @@ describe("Auth IdP Service-Level Tests", () => {
       expect(alias1).toBeDefined();
       if (alias1) createdUserIds.push(alias1.userId);
 
-      await getServices().ldap.ldapLogin({
+      await getUntypedDomains().userFederationEe.ldapSignInService.signIn({
         ldapConfigId,
         externalId,
         username: email,
@@ -524,7 +524,7 @@ describe("Auth IdP Service-Level Tests", () => {
       expect(invitedUser.lastName).toBeNull();
 
       // First LDAP login for that pre-invited user, with names from the directory
-      await getServices().ldap.ldapLogin({
+      await getUntypedDomains().userFederationEe.ldapSignInService.signIn({
         ldapConfigId,
         externalId,
         username: email,
@@ -548,7 +548,7 @@ describe("Auth IdP Service-Level Tests", () => {
 
     test("Login without verified domain throws", async () => {
       await expect(
-        getServices().ldap.ldapLogin({
+        getUntypedDomains().userFederationEe.ldapSignInService.signIn({
           ldapConfigId,
           externalId: `ldap-no-domain-${crypto.randomUUID()}`,
           username: "user@unverified-ldap.local",
@@ -760,7 +760,7 @@ describe("Auth IdP Service-Level Tests", () => {
         name: "LDAP",
         slug: "ldap",
         login: (args) =>
-          getServices().ldap.ldapLogin({
+          getUntypedDomains().userFederationEe.ldapSignInService.signIn({
             ...args,
             username: args.email,
             ldapConfigId,
