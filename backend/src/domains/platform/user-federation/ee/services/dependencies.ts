@@ -1,3 +1,7 @@
+import type { ConnectionOptions } from "node:tls";
+
+import type { Client, ClientMetadata, Issuer } from "openid-client";
+
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 
@@ -123,4 +127,90 @@ export type TUserFederationEeStores = {
   githubOrgSyncConfigStore: TGithubOrgSyncConfigStore;
   scimGroupLocks: TScimGroupLocks;
   locks: TStoreLocks;
+};
+
+// What reaches an LDAP server: where it is, the service account the sign-in searches with, and the TLS material.
+export type TLdapServer = {
+  url: string;
+  bindDN: string;
+  bindPass: string;
+  caCert?: string;
+  clientCertificate?: string;
+  clientKeyCertificate?: string;
+};
+
+export type TLdapTlsOptions = Pick<ConnectionOptions, "ca" | "cert" | "key" | "servername" | "checkServerIdentity">;
+
+export type TLdapGroup = { dn: string; cn: string };
+
+export type TLdapClient = {
+  // True when the service account binds. A host that does not resolve is false; a URL the instance refuses to
+  // connect to, or TLS material that does not parse, is a RuleViolationError.
+  testConnection(server: TLdapServer): Promise<boolean>;
+  // Every group under `base` matching `filter`, as its DN and CN. Rejects with the server's own error.
+  searchGroups(server: TLdapServer, query: { filter: string; base: string }): Promise<TLdapGroup[]>;
+  // The TLS options for the PEM material on the server, or undefined when it has none.
+  buildTlsOptions(
+    server: Pick<TLdapServer, "url" | "caCert" | "clientCertificate" | "clientKeyCertificate">
+  ): TLdapTlsOptions | undefined;
+  // The URL with its host replaced by an address that was checked, so a DNS answer that changes before the
+  // connection cannot send it somewhere internal. Hand the result to the LDAP library instead of the saved URL.
+  pinTarget(
+    url: string,
+    tlsOptions: TLdapTlsOptions | undefined
+  ): Promise<{ url: string; tlsOptions: TLdapTlsOptions | undefined }>;
+};
+
+// Everything that calls an identity provider on an admin's behalf goes through an issuer or client from here, so
+// every request is checked against internal addresses when it is made, not only when the config is saved.
+export type TOidcClient = {
+  // Fetches the provider's discovery document. `discoveryUrl` may name the document or its base.
+  discoverIssuer(discoveryUrl: string): Promise<Issuer>;
+  // Checks the endpoints the issuer names (keys, token, user info) and makes its later requests checked.
+  secureIssuer(issuer: Issuer): Promise<void>;
+  createClient(issuer: Issuer, metadata: ClientMetadata): Client;
+};
+
+export type TGithubTeamMember = {
+  login: string;
+  databaseId: number | null;
+};
+
+export type TGithubTeam = {
+  slug: string;
+  name: string;
+  description: string | null;
+  members: TGithubTeamMember[];
+};
+
+export type TGithubOrganizationInfo = {
+  id: number;
+  login: string;
+  name: string;
+  publicRepos: number;
+  privateRepos: number;
+};
+
+export type TGithubUserTeams = {
+  // The GitHub login of the token's owner.
+  login: string;
+  teams: { name: string; description: string | null }[];
+};
+
+export type TGithubAccess = { accessToken: string; organizationName: string };
+
+// None of these keeps the token. A refused token, missing scope or missing organization is a RuleViolationError
+// that says which; an error GitHub raised that the method does not translate rejects as it came.
+export type TGithubClient = {
+  // Checks that the token (none reads what GitHub shows without one) can read the organization and that the name
+  // matches the one GitHub returns.
+  assertOrganizationReadable(input: { accessToken?: string | null; organizationName: string }): Promise<void>;
+  // Checks a token already stored for the organization still works.
+  assertStoredTokenUsable(input: TGithubAccess): Promise<void>;
+  // The checks an admin entering a token needs, with the organization's details.
+  validateToken(input: TGithubAccess): Promise<TGithubOrganizationInfo>;
+  // Every team of the organization with every member, following GitHub's cursors on both lists.
+  listTeams(input: TGithubAccess): Promise<TGithubTeam[]>;
+  // The teams of the organization the token's owner belongs to. Rejects when the owner is not a member.
+  listUserTeams(input: TGithubAccess): Promise<TGithubUserTeams>;
 };

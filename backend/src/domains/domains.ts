@@ -68,6 +68,8 @@ export type TDomainDeps = {
     | "LICENSE_SERVER_URL"
     | "INTERNAL_REGION"
     | "isCloud"
+    | "isDevelopmentMode"
+    | "ALLOW_INTERNAL_IP_CONNECTIONS"
     | "SITE_URL"
     | "isSmtpConfigured"
     | "isProductionMode"
@@ -180,6 +182,22 @@ export { registerOrgPlanRouter } from "./platform/billing/ee/router/org-plan-rou
 // Blocklist is EE only too; the auth middleware checks every request against it.
 export { BlockScope } from "./platform/blocklist/ee/module";
 export type { TBlocklistService } from "./platform/blocklist/ee/module";
+
+// User Federation's pure helpers for the legacy SSO and machine-identity LDAP code, which never import ee/.
+export {
+  isValidLdapFilter,
+  sanitizeLdapConfigAuditFields,
+  sanitizeOidcConfigAuditUrls
+} from "./platform/user-federation/ee/module";
+export type {
+  TGithubClient,
+  TGithubTeam,
+  TGithubTeamMember,
+  TLdapClient,
+  TLdapGroup,
+  TLdapServer,
+  TOidcClient
+} from "./platform/user-federation/ee/module";
 
 // Only file outside a domain that imports ee/.
 export const createDomains = async (deps: TDomainDeps) => {
@@ -321,7 +339,7 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
   // Built on User Accounts, which reads from it only through what it registers there.
   const userFederation = new UserFederationModule({ db: deps.db });
-  const userFederationEe = new UserFederationEeModule({ db: deps.db });
+  const userFederationEe = new UserFederationEeModule({ db: deps.db, envConfig: deps.envConfig });
   userAccounts.register({ ssoDirectory: userFederationEe.oidcService });
   const projects = new ProjectsModule({
     db: deps.db,

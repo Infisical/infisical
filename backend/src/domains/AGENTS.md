@@ -54,7 +54,7 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 | `lib/mail/` | `TDomainMailer`, `SmtpTemplates`, `sendMailOrThrow` | `FakeMailer` |
 | `lib/actor-context/` | `TActorContext`, `ActorContextMemo`, and `Actor<K>` (the one reference to whoever holds access in memberships, grants and privileges; see "Actors" below), `TActorKind`, the capability kinds `TPrincipalActorKind`, `TPrivilegeHolderKind`, `TGroupMemberKind`, and `TPrincipalActor` | |
 | `lib/data-access/` | `ReadFrom`, `TReadOptions`, `TStoreConnection`, `poolStoreConnection`, `singleStoreConnection`, `findOnReplicaThenPrimary`, `toCount` and other row helpers every store needs | |
-| `lib/testing/integration/` | The integration harness: Postgres (`setupIntegration`) and Redis (`setupRedis`, a fresh logical database per test) | |
+| `lib/testing/integration/` | The integration harness: Postgres (`setupIntegration`), Redis (`setupRedis`, a fresh logical database per test) and OpenLDAP (`setupLdap`, a subtree per test, plain LDAP) | |
 
 Import `@app/domains/lib/<folder>` or `@app/domains/lib/<folder>/testing/<file>`, never a file inside a folder;
 lint enforces it. Code goes here only when it has no business rule and a second domain needs it (or will, like

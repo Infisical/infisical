@@ -4,6 +4,7 @@ import http from "node:http";
 import { Issuer } from "openid-client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   connectTimeAnswer,
   installConnectTimeDns,
@@ -15,7 +16,9 @@ import {
   TTargetPair
 } from "@app/lib/validator/dns-rebinding.test-utils";
 
-import { createSsrfSafeOidcClient, discoverOidcIssuer, secureOidcIssuer, SsrfSafeIssuer } from "./oidc-ssrf-fns";
+import { OidcClient } from "./client";
+
+const oidcClient = new OidcClient({ isDevelopmentMode: false, ALLOW_INTERNAL_IP_CONNECTIONS: false });
 
 // The OIDC login makes server-side requests to IdP endpoints an org admin configures: discovery, JWKS and the
 // token exchange. Each test points them at a name whose DNS answer changes after validation (see
@@ -59,7 +62,7 @@ const unsignedIdToken = (issuer: string, audience: string) => {
   return `${header}.${payload}.signature`;
 };
 
-describe("OIDC SSO requests under DNS rebinding", () => {
+describe("OidcClient under DNS rebinding", () => {
   let restoreDns: () => void;
   let targets: TTargetPair;
   // What the IdP's discovery document names as its token endpoint
@@ -107,7 +110,7 @@ describe("OIDC SSO requests under DNS rebinding", () => {
 
   const discoverFromPublicAnswer = async () => {
     connectTimeAnswer.address = PUBLIC_IP;
-    const issuer = await SsrfSafeIssuer.discover(idpBase());
+    const issuer = await oidcClient.discoverIssuer(idpBase());
     targets.hits.public = 0;
     return issuer;
   };
@@ -119,15 +122,15 @@ describe("OIDC SSO requests under DNS rebinding", () => {
   });
 
   it("refuses the discovery request when the connect-time answer is internal", async () => {
-    await expect(SsrfSafeIssuer.discover(idpBase())).rejects.toThrow("Local IPs not allowed as URL");
+    await expect(oidcClient.discoverIssuer(idpBase())).rejects.toThrow("Local IPs not allowed as URL");
 
     expect(targets.hits).toEqual({ public: 0, internal: 0 });
   });
 
   it("refuses the JWKS fetch when DNS changes after discovery", async () => {
     const issuer = await discoverFromPublicAnswer();
-    await secureOidcIssuer(issuer);
-    const client = createSsrfSafeOidcClient(issuer, { client_id: "id", client_secret: "secret" });
+    await oidcClient.secureIssuer(issuer);
+    const client = oidcClient.createClient(issuer, { client_id: "id", client_secret: "secret" });
     connectTimeAnswer.address = INTERNAL_IP;
 
     // Verifying an RS256 ID token makes openid-client fetch the issuer's JWKS to find the signing key. callback()
@@ -142,8 +145,8 @@ describe("OIDC SSO requests under DNS rebinding", () => {
 
   it("refuses the token exchange when DNS changes after the config was checked", async () => {
     const issuer = await discoverFromPublicAnswer();
-    await secureOidcIssuer(issuer);
-    const client = createSsrfSafeOidcClient(issuer, { client_id: "id", client_secret: "secret" });
+    await oidcClient.secureIssuer(issuer);
+    const client = oidcClient.createClient(issuer, { client_id: "id", client_secret: "secret" });
     connectTimeAnswer.address = INTERNAL_IP;
 
     await expect(client.grant({ grant_type: "client_credentials" })).rejects.toThrow("Local IPs not allowed as URL");
@@ -153,8 +156,8 @@ describe("OIDC SSO requests under DNS rebinding", () => {
 
   it("still completes the token exchange when DNS keeps answering the public address", async () => {
     const issuer = await discoverFromPublicAnswer();
-    await secureOidcIssuer(issuer);
-    const client = createSsrfSafeOidcClient(issuer, { client_id: "id", client_secret: "secret" });
+    await oidcClient.secureIssuer(issuer);
+    const client = oidcClient.createClient(issuer, { client_id: "id", client_secret: "secret" });
 
     const tokenSet = await client.grant({ grant_type: "client_credentials" });
 
@@ -166,15 +169,17 @@ describe("OIDC SSO requests under DNS rebinding", () => {
     discoveredTokenEndpoint = `http://${INTERNAL_IP}:${targets.port}/token`;
     const issuer = await discoverFromPublicAnswer();
 
-    await expect(secureOidcIssuer(issuer)).rejects.toThrow("Local IPs not allowed as URL");
+    await expect(oidcClient.secureIssuer(issuer)).rejects.toThrow("Local IPs not allowed as URL");
   });
 
   it("accepts a discovered endpoint on a public IPv6 literal and refuses an internal one", async () => {
     discoveredTokenEndpoint = "https://[2606:4700:4700::1111]/token";
-    await expect(secureOidcIssuer(await discoverFromPublicAnswer())).resolves.toBeUndefined();
+    await expect(oidcClient.secureIssuer(await discoverFromPublicAnswer())).resolves.toBeUndefined();
 
     discoveredTokenEndpoint = `http://[::1]:${targets.port}/token`;
-    await expect(secureOidcIssuer(await discoverFromPublicAnswer())).rejects.toThrow("Local IPs not allowed as URL");
+    await expect(oidcClient.secureIssuer(await discoverFromPublicAnswer())).rejects.toThrow(
+      "Local IPs not allowed as URL"
+    );
   });
 
   // To the WHATWG parser this host is 127.0.0.2a.rebind.invalid; the legacy url.parse reads it as 127.0.0.2
@@ -198,7 +203,7 @@ describe("OIDC SSO requests under DNS rebinding", () => {
   it("discovers from the host that was checked when the parsers disagree on it", async () => {
     connectTimeAnswer.address = PUBLIC_IP;
 
-    await discoverOidcIssuer(parserDifferentialUrl());
+    await oidcClient.discoverIssuer(parserDifferentialUrl());
 
     expect(targets.hits).toEqual({ public: 1, internal: 0 });
   });
@@ -206,9 +211,12 @@ describe("OIDC SSO requests under DNS rebinding", () => {
   it("refuses a request to an internal IP literal even when nothing checked the URL first", async () => {
     discoveredTokenEndpoint = `http://${INTERNAL_IP}:${targets.port}/token`;
     const issuer = await discoverFromPublicAnswer();
-    const client = createSsrfSafeOidcClient(issuer, { client_id: "id", client_secret: "secret" });
+    const client = oidcClient.createClient(issuer, { client_id: "id", client_secret: "secret" });
 
-    await expect(client.grant({ grant_type: "client_credentials" })).rejects.toThrow("Local IPs not allowed as URL");
+    const grant = client.grant({ grant_type: "client_credentials" });
+
+    await expect(grant).rejects.toThrow("Local IPs not allowed as URL");
+    await expect(grant).rejects.toBeInstanceOf(RuleViolationError);
 
     expect(targets.hits.internal).toBe(0);
   });

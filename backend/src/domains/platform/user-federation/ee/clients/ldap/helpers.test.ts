@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { extractCnFromDn } from "./ldap-fns";
+import { extractCnFromDn } from "./helpers";
 
 describe("extractCnFromDn", () => {
   test("extracts CN from an Active Directory style DN (uppercase attribute types)", () => {

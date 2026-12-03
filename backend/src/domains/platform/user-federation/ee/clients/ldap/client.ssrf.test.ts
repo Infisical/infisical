@@ -6,6 +6,7 @@ import ldapjs from "@infisical/ldapjs";
 import LdapAuth from "ldapauth-fork";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   connectTimeAnswer,
   createSelfSignedCert,
@@ -16,10 +17,10 @@ import {
   startTargetPair,
   TTargetPair
 } from "@app/lib/validator/dns-rebinding.test-utils";
-import { LdapProvider } from "@app/services/app-connection/ldap/ldap-connection-enums";
-import { getLdapConnectionClient } from "@app/services/app-connection/ldap/ldap-connection-fns";
 
-import { pinLdapTarget, testLDAPConfig } from "./ldap-fns";
+import { LdapClient } from "./client";
+
+const ldapClient = new LdapClient({ isCloud: false });
 
 // Every LDAP client here connects to a name whose DNS answer changes after validation (see
 // dns-rebinding.test-utils). Each test opens real sockets and checks which address received them.
@@ -58,7 +59,7 @@ vi.mock("@app/lib/logger", () => ({
 
 const ignore = () => {};
 
-describe("LDAP connections under DNS rebinding", () => {
+describe("LdapClient under DNS rebinding", () => {
   let restoreDns: () => void;
   let targets: TTargetPair;
 
@@ -90,22 +91,22 @@ describe("LDAP connections under DNS rebinding", () => {
     expect(targets.hits.public).toBe(0);
   });
 
-  it("pinLdapTarget puts the validated IP in the URL", async () => {
-    const { url } = await pinLdapTarget(`ldap://${REBIND_HOST}:${targets.port}/dc=example,dc=com`, undefined);
+  it("pinTarget puts the validated IP in the URL", async () => {
+    const { url } = await ldapClient.pinTarget(`ldap://${REBIND_HOST}:${targets.port}/dc=example,dc=com`, undefined);
     expect(url).toBe(`ldap://${PUBLIC_IP}:${targets.port}/dc=example,dc=com`);
   });
 
   it("falls back to the next validated address when the first does not answer, as connecting by name would", async () => {
     validationAnswer.addresses = ["127.0.0.3", PUBLIC_IP];
 
-    const { url } = await pinLdapTarget(`ldap://${REBIND_HOST}:${targets.port}`, undefined);
+    const { url } = await ldapClient.pinTarget(`ldap://${REBIND_HOST}:${targets.port}`, undefined);
 
     expect(url).toBe(`ldap://${PUBLIC_IP}:${targets.port}`);
     expect(targets.hits.internal).toBe(0);
   });
 
-  it("testLDAPConfig (config save and test) connects only to the validated address", async () => {
-    await testLDAPConfig({
+  it("testConnection (config save and test) connects only to the validated address", async () => {
+    await ldapClient.testConnection({
       url: `ldap://${REBIND_HOST}:${targets.port}`,
       bindDN: "cn=admin,dc=example,dc=com",
       bindPass: "password",
@@ -117,7 +118,7 @@ describe("LDAP connections under DNS rebinding", () => {
   });
 
   it("SSO and identity login options keep passport-ldapauth's client on the validated address", async () => {
-    const { url, tlsOptions } = await pinLdapTarget(`ldap://${REBIND_HOST}:${targets.port}`, undefined);
+    const { url, tlsOptions } = await ldapClient.pinTarget(`ldap://${REBIND_HOST}:${targets.port}`, undefined);
     const auth = new LdapAuth({
       url,
       bindDN: "cn=admin,dc=example,dc=com",
@@ -134,24 +135,10 @@ describe("LDAP connections under DNS rebinding", () => {
 
     expect(targets.hits.internal).toBe(0);
   });
-
-  it("the LDAP app connection connects only to the validated address", async () => {
-    getLdapConnectionClient({
-      provider: LdapProvider.ActiveDirectory,
-      url: `ldap://${REBIND_HOST}:${targets.port}`,
-      dn: "cn=admin",
-      password: "password"
-    }).catch(ignore);
-
-    await targets.waitForHit("public");
-
-    expect(targets.hits.internal).toBe(0);
-  });
-
   it("refuses before connecting when the validated answer is internal", async () => {
     validationAnswer.addresses = [INTERNAL_IP];
 
-    await expect(pinLdapTarget(`ldap://${REBIND_HOST}:${targets.port}`, undefined)).rejects.toThrow(
+    await expect(ldapClient.pinTarget(`ldap://${REBIND_HOST}:${targets.port}`, undefined)).rejects.toThrow(
       "The LDAP server URL resolves to a private or local IP address"
     );
     expect(targets.hits.public + targets.hits.internal).toBe(0);
@@ -161,14 +148,74 @@ describe("LDAP connections under DNS rebinding", () => {
     validationAnswer.addresses = [INTERNAL_IP];
 
     await expect(
-      testLDAPConfig({ url: `ldap://${REBIND_HOST}:${targets.port}`, bindDN: "cn=admin", bindPass: "x", caCert: "" })
+      ldapClient.testConnection({
+        url: `ldap://${REBIND_HOST}:${targets.port}`,
+        bindDN: "cn=admin",
+        bindPass: "x",
+        caCert: ""
+      })
     ).rejects.toThrow("set the ALLOW_INTERNAL_IP_CONNECTIONS environment variable to true");
   });
 
-  it("testLDAPConfig reports an unresolvable host as a failed connection instead of throwing", async () => {
+  it("testConnection reports an unresolvable host as a failed connection instead of throwing", async () => {
     await expect(
-      testLDAPConfig({ url: "ldap://unresolvable.invalid:389", bindDN: "cn=admin", bindPass: "x", caCert: "" })
+      ldapClient.testConnection({
+        url: "ldap://unresolvable.invalid:389",
+        bindDN: "cn=admin",
+        bindPass: "x",
+        caCert: ""
+      })
     ).resolves.toBe(false);
+  });
+
+  it("refuses an internal address as a rule violation", async () => {
+    validationAnswer.addresses = [INTERNAL_IP];
+
+    await expect(ldapClient.pinTarget(`ldap://${REBIND_HOST}:${targets.port}`, undefined)).rejects.toBeInstanceOf(
+      RuleViolationError
+    );
+  });
+
+  it("leaves out the self-hosting advice on Infisical Cloud", async () => {
+    validationAnswer.addresses = [INTERNAL_IP];
+    const cloudClient = new LdapClient({ isCloud: true });
+
+    await expect(cloudClient.pinTarget(`ldap://${REBIND_HOST}:${targets.port}`, undefined)).rejects.toThrow(
+      /^The LDAP server URL resolves to a private or local IP address, which is not allowed\.$/
+    );
+  });
+
+  it("lets a refusal the address check does not reword through as the 400 it was", async () => {
+    const refused = ldapClient.pinTarget(`ldap://user:secret@${REBIND_HOST}:${targets.port}`, undefined);
+
+    await expect(refused).rejects.toMatchObject({
+      name: "BadRequest",
+      message: "URLs with user credentials (e.g., user:pass@) are not allowed"
+    });
+    expect(targets.hits.public + targets.hits.internal).toBe(0);
+  });
+
+  it("testConnection throws a refusal instead of reporting a failed connection", async () => {
+    const result = ldapClient.testConnection({
+      url: `ldap://user:secret@${REBIND_HOST}:${targets.port}`,
+      bindDN: "cn=admin",
+      bindPass: "x",
+      caCert: ""
+    });
+
+    await expect(result).rejects.toMatchObject({ name: "BadRequest" });
+  });
+
+  it("searchGroups refuses an internal address before connecting", async () => {
+    validationAnswer.addresses = [INTERNAL_IP];
+
+    const result = ldapClient.searchGroups(
+      { url: `ldap://${REBIND_HOST}:${targets.port}`, bindDN: "cn=admin", bindPass: "x" },
+      { filter: "(cn=*)", base: "dc=example,dc=com" }
+    );
+
+    await expect(result).rejects.toBeInstanceOf(RuleViolationError);
+    expect(targets.hits.public + targets.hits.internal).toBe(0);
   });
 });
 
@@ -186,7 +233,7 @@ describe("ldaps after pinning", () => {
   const connectOverTls = async (certHostname: string) => {
     const { key, cert } = createSelfSignedCert(certHostname);
     const targets = await startTargetPair(() => tls.createServer({ key, cert }, ignore));
-    const { url, tlsOptions } = await pinLdapTarget(`ldaps://${REBIND_HOST}:${targets.port}`, { ca: [cert] });
+    const { url, tlsOptions } = await ldapClient.pinTarget(`ldaps://${REBIND_HOST}:${targets.port}`, { ca: [cert] });
 
     const client = ldapjs.createClient({ url, tlsOptions });
     const outcome = await new Promise<{ connected: boolean; code?: string }>((resolve) => {

@@ -4,7 +4,7 @@ How an org's members sign in through, and are provisioned by, an outside identit
 GitHub org sync, the external group to org role mappings, social login and the org's SSO settings. It sits above User
 Accounts; lint bans importing it from any domain (see "Wiring" in `../../AGENTS.md`).
 
-So far it holds the models and stores. The legacy services in `ee/services/{saml-config,oidc,ldap-config,scim,
+So far it holds the models, stores and clients. The legacy services in `ee/services/{saml-config,oidc,ldap-config,scim,
 github-org-sync,sso-config}` and `services/external-group-org-role-mapping` still serve every request and write every
 table below; they move here phase by phase, each with its callers.
 
@@ -64,3 +64,25 @@ table below; they move here phase by phase, each with its callers.
   returns null so its caller can name the group in the legacy `ConflictError` message.
 - Tests: each store has a contract suite in `testing/` run in memory (`*.test.ts`) and on Postgres
   (`*.integration-test.ts`).
+- **Clients (`ee/clients/`), built by `UserFederationEeModule` and handed to the legacy SSO services from
+  `server/routes/index.ts` until their callers move here.** Each takes only what it reads from the env config (`isCloud`,
+  `isDevelopmentMode`, `ALLOW_INTERNAL_IP_CONNECTIONS`), read per call, because `@app/lib/validator` reads the same
+  values itself.
+  - `LdapClient` (`testConnection`, `searchGroups`, `buildTlsOptions`, `pinTarget`). Every connection goes to an
+    address `pinTarget` checked, since ldapjs resolves the host again when it connects. User search and bind is not
+    here: `passport-ldapauth` does it from the options `pinTarget` returns (`LdapAuth` in the integration test shows
+    the shape). The machine-identity LDAP login (`services/identity-ldap-auth`) uses the same client through
+    `server.services.ldapClient`, and `isValidLdapFilter` through `domains.ts`; its raw `{ ca }` TLS options go to
+    `pinTarget` without `buildTlsOptions`, so no new certificate error appears on that path.
+  - `OidcClient` (`discoverIssuer`, `secureIssuer`, `createClient`): every request openid-client makes is checked
+    when it connects, not only when the config is saved. Keep the two agents without keep-alive.
+  - `GithubClient` (`assertOrganizationReadable`, `assertStoredTokenUsable`, `validateToken`, `listTeams`,
+    `listUserTeams`): owns GitHub's cursors and the messages for a refused token, so callers never match on a status.
+  - Errors: only what the legacy code built as a `BadRequestError` is a `RuleViolationError` (same 400, same message).
+    A refusal `@app/lib/validator` raises is passed through unchanged (it is the HTTP layer's 400 and a domain cannot
+    name it, so `isRefusedRequest` in `ee/clients/ldap/errors.ts` recognises it), and a raw ldapjs or octokit error
+    is not wrapped, because wrapping would change the 500 body.
+  - The pure helpers legacy routers need (`isValidLdapFilter`, `sanitizeLdapConfigAuditFields`,
+    `sanitizeOidcConfigAuditUrls`) are re-exported from `domains.ts`.
+  - Tests: the LDAP client runs against a real OpenLDAP (`setupLdap`, `client.integration-test.ts`); the address
+    checks run against sockets in `client.ssrf.test.ts`; GitHub against a fake Octokit factory.

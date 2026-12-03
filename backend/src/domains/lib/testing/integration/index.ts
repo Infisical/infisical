@@ -7,3 +7,5 @@ export type { TIntegration, TSetupIntegrationOptions } from "./setup-integration
 export { setupIntegration } from "./setup-integration";
 export { setupRedis } from "./servers/redis";
 export type { TRedisServer } from "./servers/redis";
+export { setupLdap } from "./servers/ldap";
+export type { TLdapDirectory, TLdapServer, TLdapUserInput } from "./servers/ldap";
