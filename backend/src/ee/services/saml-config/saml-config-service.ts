@@ -806,7 +806,7 @@ export const samlConfigServiceFactory = ({
     const shouldSyncGroups = !!samlConfig?.enableGroupSync && plan.has(PlanFeature.Groups);
 
     let user: TUsers;
-    let sendPamCancellations = () => {};
+    let isStaleAlias = false;
     if (userAlias) {
       const foundUser = await userDAL.findById(userAlias.userId);
       // Verify the existing user's stored email domain + cross-org check
@@ -819,7 +819,7 @@ export const samlConfigServiceFactory = ({
       // account's org membership / identity metadata / group state until the IdP proves control of
       // it (the email-verification fallback below issues no session). This guard must run before the
       // mutations, not just before ensureSsoAccountVerified at the end.
-      const isStaleAlias = isStaleSsoAlias({ user: foundUser, userAlias, assertedEmail: sanitizedEmail });
+      isStaleAlias = isStaleSsoAlias({ user: foundUser, userAlias, assertedEmail: sanitizedEmail });
       // An alias whose membership was removed, or never written, admits the user again: count the seat it takes.
       const seatUsage =
         !isStaleAlias && plan.isLimited(PlanLimit.Identities) ? await licenseService.getSeatUsage(orgId) : null;
@@ -878,17 +878,6 @@ export const samlConfigServiceFactory = ({
               tx
             );
           }
-        }
-
-        if (shouldSyncGroups && metadata && foundUser.id) {
-          const samlGroups = groupsMetadata?.value ? parseSamlGroups(groupsMetadata.value) : [];
-
-          sendPamCancellations = await syncUserGroupMemberships({
-            userId: foundUser.id,
-            orgId,
-            samlGroups,
-            tx
-          });
         }
 
         return foundUser;
@@ -982,17 +971,6 @@ export const samlConfigServiceFactory = ({
           }
         }
 
-        if (shouldSyncGroups && metadata && newUser.id) {
-          const samlGroups = groupsMetadata?.value ? parseSamlGroups(groupsMetadata.value) : [];
-
-          sendPamCancellations = await syncUserGroupMemberships({
-            userId: newUser.id,
-            orgId,
-            samlGroups,
-            tx
-          });
-        }
-
         return newUser;
       });
 
@@ -1009,7 +987,17 @@ export const samlConfigServiceFactory = ({
         });
       }
     }
-    sendPamCancellations();
+
+    // In its own transaction once the membership and attributes committed, as OIDC and LDAP sync groups: a failed sync
+    // fails the sign-in but leaves the membership in place for the next one to sync.
+    if (shouldSyncGroups && metadata && !isStaleAlias) {
+      const sendPamCancellations = await syncUserGroupMemberships({
+        userId: user.id,
+        orgId,
+        samlGroups: groupsMetadata?.value ? parseSamlGroups(groupsMetadata.value) : []
+      });
+      sendPamCancellations();
+    }
 
     await usageMeteringService.syncSeats(organization.id);
 
