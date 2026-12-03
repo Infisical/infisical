@@ -134,7 +134,7 @@ describe("Auth SSO session binding", () => {
     await addMemberToOrgA(userId);
     await setAuthEnforced(ORG_A_ID, true);
     // Recorded at the call: the e2e plan keeps no audit logs, so none reach the audit_logs table.
-    const auditLogSpy = vi.spyOn(getServices().auditLog, "createAuditLog");
+    const auditLogSpy = vi.spyOn(getServices().auditLogRecorderService, "record");
 
     try {
       const { statusCode, payload } = await selectOrg(tokens.access, ORG_A_ID);
@@ -142,7 +142,10 @@ describe("Auth SSO session binding", () => {
       expect(statusCode).toBe(403);
       expect(payload.message).toMatch(/another organization's identity provider/);
 
-      const calls = auditLogSpy.mock.calls.map(([dto]) => dto as { orgId: string; actor: unknown; event: unknown });
+      const calls = auditLogSpy.mock.calls.map(([actorContext, dto]) => ({
+        orgId: (actorContext as { org: { id: string } }).org.id,
+        ...(dto as { actor: unknown; event: unknown })
+      }));
       const refusals = calls.filter(
         ({ event }) => (event as { type: string }).type === EventType.SELECT_ORGANIZATION_REFUSED
       );
