@@ -236,7 +236,7 @@ export const registerScimRouter = async (
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req) =>
       scimUserService.listUsers({
-        orgId: req.actor.org.id,
+        orgId: req.actor.orgId,
         startIndex: req.query.startIndex,
         limit: req.query.count,
         filter: req.query.filter
@@ -257,7 +257,7 @@ export const registerScimRouter = async (
     },
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req) =>
-      scimUserService.getUser({ orgId: req.actor.org.id, orgMembershipId: req.params.orgMembershipId })
+      scimUserService.getUser({ orgId: req.actor.orgId, orgMembershipId: req.params.orgMembershipId })
   });
 
   server.route({
@@ -293,7 +293,7 @@ export const registerScimRouter = async (
     },
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req) => {
-      const orgId = req.actor.org.id;
+      const orgId = req.actor.orgId;
       const { user, signUp } = await withScimMetric(ScimOperation.CreateUser, orgId, () =>
         scimUserService.createUser({
           orgId,
@@ -341,7 +341,7 @@ export const registerScimRouter = async (
     },
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req) => {
-      const orgId = req.actor.org.id;
+      const orgId = req.actor.orgId;
       return withScimMetric(ScimOperation.CreateGroup, orgId, () =>
         scimGroupService.createGroup({ orgId, displayName: req.body.displayName, members: req.body.members })
       );
@@ -372,7 +372,7 @@ export const registerScimRouter = async (
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req) =>
       scimGroupService.listGroups({
-        orgId: req.actor.org.id,
+        orgId: req.actor.orgId,
         startIndex: req.query.startIndex,
         filter: req.query.filter,
         limit: req.query.count,
@@ -402,7 +402,7 @@ export const registerScimRouter = async (
     handler: async (req) =>
       scimGroupService.getGroup({
         groupId: req.params.groupId,
-        orgId: req.actor.org.id,
+        orgId: req.actor.orgId,
         isMembersExcluded: req.query.excludedAttributes === "members"
       })
   });
@@ -434,7 +434,7 @@ export const registerScimRouter = async (
     },
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req) => {
-      const orgId = req.actor.org.id;
+      const orgId = req.actor.orgId;
       return withScimMetric(ScimOperation.ReplaceGroup, orgId, () =>
         scimGroupService.replaceGroup({
           orgId,
@@ -465,7 +465,7 @@ export const registerScimRouter = async (
     },
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req) => {
-      const orgId = req.actor.org.id;
+      const orgId = req.actor.orgId;
       return withScimMetric(ScimOperation.UpdateGroup, orgId, () =>
         scimGroupService.patchGroup({ orgId, groupId: req.params.groupId, operations: req.body.Operations })
       );

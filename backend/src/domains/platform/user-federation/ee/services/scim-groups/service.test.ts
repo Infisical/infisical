@@ -509,6 +509,28 @@ describe("ScimGroupService.patchGroup", () => {
     expect(scim.groupChanges.map((change) => change.change.strict)).toEqual([false]);
   });
 
+  test.each([
+    ["removing the only member by filter", (membershipId: string) => `members[value eq "${membershipId}"]`],
+    ["removing members with no value", () => "members"]
+  ])("should empty the group when %s", async (_case, pathOf) => {
+    // Setup
+    const { scim, ada, group } = setup();
+
+    // Action
+    const result = await scim.scimGroupService.patchGroup({
+      orgId: SCIM_ORG_ID,
+      groupId: group.id,
+      operations: [{ op: "remove", path: pathOf(ada.membership.id) }]
+    });
+
+    // Assert
+    expect(scim.groupMemberUserIds(group.id)).toEqual([]);
+    expect(result).toMatchObject({ id: group.id, displayName: "Eng", members: [] });
+    expect(await scim.events()).toEqual([
+      { eventType: ScimEventType.UPDATE_GROUP, event: { groupName: "Eng", numberOfMembers: 0 } }
+    ]);
+  });
+
   test("should refuse an operation that does not apply in the SCIM body, changing nothing", async () => {
     // Setup
     const { scim, ada, group } = setup();

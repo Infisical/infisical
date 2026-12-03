@@ -307,7 +307,8 @@ export class ScimGroupService implements TScimGroupService {
         orgId,
         rootOrgId,
         displayName: patched.displayName,
-        members: patched.members
+        // Removing the last member, or "members" itself, leaves the patched group without the key.
+        members: patched.members ?? []
       });
       return {
         scimGroup: patched,
