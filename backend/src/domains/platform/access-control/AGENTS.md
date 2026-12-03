@@ -130,7 +130,7 @@ permission from what Access Control returns.
   `accessibleTo`), `pageSignInUserIds` and `listOrgsWhereUserIsLastRoleHolder` (User Accounts' deletion rules),
   `countAcceptedUserMembers` and `pageAcceptedUserMemberIds` (the activation banner),
   `listUserRoleAssignmentsInOrgs` (the users holding a role on their own org row; Federation's SCIM token expiry
-  notices), `findUsersWithActiveOrgMembership` (`findOrgsWithActiveMembership`'s rule for one org and a page of users;
+  notices and Gateway's offline gateway and relay alerts), `findUsersWithActiveOrgMembership` (`findOrgsWithActiveMembership`'s rule for one org and a page of users;
   the OAuth Server's MCP connections), and in a caller's transaction
   `within(tx).countAcceptedUserOrgs` (the one-org-per-creator limit) and `findUsersWithAnyMembership` (the orphan
   sweep). Return ids and let the caller ask the owning domain about the rest (ghosts, org rows). `groupService.findUserGroupsInOrg` lists the groups a user is in that hold a
