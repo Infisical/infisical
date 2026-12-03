@@ -340,7 +340,6 @@ export const alertServiceFactory = ({
       projectId,
       resourceId: dto.resourceId
     });
-    await provider.assertWithinAlertLimit?.({ orgId: dto.actor.org.id, projectId, resourceId: dto.resourceId });
 
     await provider.assertConditionInScope?.({ projectId, resourceId: dto.resourceId, condition });
 

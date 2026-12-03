@@ -18,7 +18,6 @@ import { PamAccessType } from "@app/ee/services/pam/pam-enums";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { formatDuration, ms } from "@app/lib/ms";
-import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import {
   ApprovalRequestApprovalDecision,
   ApprovalRequestStatus
@@ -355,18 +354,6 @@ export const pamFolderAlertProviderFactory = ({
     }
   };
 
-  const assertWithinAlertLimit = async ({ orgId, resourceId }: { orgId: string; resourceId?: string | null }) => {
-    if (!resourceId) return;
-    const resourceLimits = await getResourceLimits(licenseService, orgId);
-    if (resourceLimits.max(ResourceLimit.PamAlertsPerFolder) === null) return;
-    resourceLimits.assertWithin({
-      limit: ResourceLimit.PamAlertsPerFolder,
-      used: await pamFolderAlertDAL.countAlertsByFolderId(resourceId, PAM_FOLDER_RESOURCE_TYPE),
-      describe: (max) =>
-        `This folder already has the maximum of ${max} alerts. Delete alerts you no longer use before creating another.`
-    });
-  };
-
   const assertPermission = async ({
     action,
     orgId,
@@ -436,7 +423,6 @@ export const pamFolderAlertProviderFactory = ({
     targetId: (target) => target.requestId,
     assertPermission,
     assertResourceInScope,
-    assertWithinAlertLimit,
     assertChannelTypesAllowed,
     recipientPolicy: { allowEmailAddresses: true },
     resolveProjectId,

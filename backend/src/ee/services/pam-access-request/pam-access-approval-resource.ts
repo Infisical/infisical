@@ -525,7 +525,9 @@ export const pamAccessApprovalResourceFactory = ({
 
   const assertCanCreatePendingRequest: NonNullable<
     TPamAccessApprovalResource["assertCanCreatePendingRequest"]
-  > = async ({ projectId, actor }) => {
+  > = async ({ projectId, actor, skipsApproverNotification }) => {
+    // Break-glass requests are the only ones that skip approver notification, and they are bypassed right away.
+    if (skipsApproverNotification) return;
     const resourceLimits = await getResourceLimits(licenseService, actor.orgId);
     if (resourceLimits.max(ResourceLimit.PamPendingAccessRequestsPerUser) === null) return;
 
@@ -540,9 +542,10 @@ export const pamAccessApprovalResourceFactory = ({
         { tx }
       )
     );
+    const now = new Date();
     resourceLimits.assertWithin({
       limit: ResourceLimit.PamPendingAccessRequestsPerUser,
-      used: pending.length,
+      used: pending.filter((request) => !request.expiresAt || request.expiresAt > now).length,
       describe: (max) =>
         `You already have ${max} pending access requests, the maximum allowed. Cancel requests you no longer need, or wait for them to be reviewed.`
     });

@@ -446,10 +446,6 @@ const pamMappings: TFeatureMapping[] = [
     v1Field: "pamActivePostgresRecordingSessionsPerOrgLimit"
   },
   {
-    v2Key: "pam_alerts_per_folder_limit",
-    v1Field: "pamAlertsPerFolderLimit"
-  },
-  {
     v2Key: "pam_discovered_accounts_per_source_limit",
     v1Field: "pamDiscoveredAccountsPerSourceLimit"
   },

@@ -11,6 +11,7 @@ import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2
 import { ActorType } from "@app/lib/auth/actor-types";
 import { CliCapability, cliSupports, isCliUserAgent } from "@app/lib/cli-version/cli-version-fns";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
@@ -603,8 +604,13 @@ export const pamSessionServiceFactory = ({
       accessMethod === PamAccessMethod.Cli &&
       Boolean(account.gatewayId ?? account.templateGatewayId ?? account.gatewayPoolId ?? account.templateGatewayPoolId);
 
-    // Before MFA: a refused launch must not spend the user's MFA step.
-    if (accessMethod === PamAccessMethod.Cli) {
+    // Before MFA, so a refused launch keeps the MFA step. Every launch but the AWS console is stored as a CLI session.
+    const storesCliSession = !(
+      account.accountType === PamAccountType.AwsIam &&
+      !awsIamThroughGateway &&
+      accessMethod === PamAccessMethod.Web
+    );
+    if (storesCliSession) {
       const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
       if (resourceLimits.max(ResourceLimit.PamCliSessionsPerUser) !== null) {
         resourceLimits.assertWithin({
@@ -614,7 +620,7 @@ export const pamSessionServiceFactory = ({
             projectId
           ),
           describe: (max) =>
-            `You already have the maximum of ${max} active PAM CLI sessions. End a session you no longer need before starting another.`
+            `You already have the maximum of ${max} active PAM CLI sessions. Close a session you no longer need, or wait for one to expire, before starting another.`
         });
       }
     }
@@ -924,27 +930,39 @@ export const pamSessionServiceFactory = ({
       );
     });
 
-    await pamSessionDAL.activateSession(session.id);
-    await pamSessionExpirationService.scheduleSessionExpiration(session.id, expiresAt);
-
-    const certs = await gatewayV2Service.getPAMConnectionDetails({
-      gatewayId: effectiveGatewayId,
-      sessionId: session.id,
-      accountType: resolveGatewayAccountType(account.accountType as PamAccountType),
-      host: connectHost,
-      port: gatewayTarget.port,
-      duration: sessionDurationMs,
-      actorMetadata: {
-        id: actor.principal.id,
-        type: actor.principal.type,
-        name: user?.email ?? actorName
-      },
-      // The platform dials for web sessions, so only a CLI caller is gated on its version.
-      clientSupportsDirect:
-        accessMethod === PamAccessMethod.Web || cliSupports(actorUserAgent, CliCapability.DirectGatewayTransport)
-    });
+    // A launch that fails after the row exists must not leave it live, or it holds a session cap slot until it expires.
+    const certs = await (async () => {
+      try {
+        await pamSessionDAL.activateSession(session.id);
+        await pamSessionExpirationService.scheduleSessionExpiration(session.id, expiresAt);
+        return await gatewayV2Service.getPAMConnectionDetails({
+          gatewayId: effectiveGatewayId,
+          sessionId: session.id,
+          accountType: resolveGatewayAccountType(account.accountType as PamAccountType),
+          host: connectHost,
+          port: gatewayTarget.port,
+          duration: sessionDurationMs,
+          actorMetadata: {
+            id: actor.principal.id,
+            type: actor.principal.type,
+            name: user?.email ?? actorName
+          },
+          // The platform dials for web sessions, so only a CLI caller is gated on its version.
+          clientSupportsDirect:
+            accessMethod === PamAccessMethod.Web || cliSupports(actorUserAgent, CliCapability.DirectGatewayTransport)
+        });
+      } catch (err) {
+        await pamSessionDAL
+          .endSessionById(session.id)
+          .catch((endErr) =>
+            logger.error(endErr, `Failed to end PAM session after a failed launch [sessionId=${session.id}]`)
+          );
+        throw err;
+      }
+    })();
 
     if (!certs) {
+      await pamSessionDAL.endSessionById(session.id);
       throw new BadRequestError({ message: "Failed to obtain gateway connection details" });
     }
 

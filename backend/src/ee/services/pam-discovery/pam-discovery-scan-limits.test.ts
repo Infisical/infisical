@@ -28,16 +28,20 @@ const setup = ({
   plan,
   stored,
   accounts,
-  dependencies = []
+  dependencies = [],
+  storedDependencies = [],
+  machineErrors = []
 }: {
   plan: Record<string, number | null | undefined>;
   stored: string[];
   accounts: ReturnType<typeof discovered>[];
   dependencies?: ReturnType<typeof dependency>[];
+  storedDependencies?: ReturnType<typeof dependency>[];
+  machineErrors?: { machine: string; error: string }[];
 }) => {
   scanResult.value = {
     accounts,
-    machineErrors: [],
+    machineErrors: [...machineErrors],
     dependencies,
     scannedDependencyMachines: dependencies.length ? ["host-1"] : [],
     scannedAccountMachines: []
@@ -60,6 +64,7 @@ const setup = ({
     deleteByIds: vi.fn()
   };
   const pamAccountDependencyDAL = {
+    find: vi.fn(async () => storedDependencies),
     upsertByIdentity: vi.fn(async () => ({ id: "dep", isNew: true })),
     deleteStaleForSource: vi.fn()
   };
@@ -163,5 +168,32 @@ describe("PAM discovery scan caps", () => {
     });
     await run();
     expect(pamDiscoveredAccountDAL.upsertByFingerprint).toHaveBeenCalledTimes(3);
+  });
+
+  test("refreshes stored dependencies even when the account is already at its cap", async () => {
+    const { run, pamAccountDependencyDAL, pamDiscoverySourceRunDAL } = setup({
+      plan: { pamDependenciesPerAccountLimit: 2 },
+      stored: [],
+      accounts: [discovered("a")],
+      storedDependencies: [dependency("a", "svc-1"), dependency("a", "svc-2")],
+      dependencies: [dependency("a", "svc-1"), dependency("a", "svc-2"), dependency("a", "svc-3")]
+    });
+    await run();
+    expect(pamAccountDependencyDAL.upsertByIdentity).toHaveBeenCalledTimes(2);
+    expect(pamAccountDependencyDAL.deleteStaleForSource).toHaveBeenCalled();
+    expect(storedMachineErrors(pamDiscoverySourceRunDAL)[0].error).toContain("1 dependencies were not stored");
+  });
+
+  test("keeps the limit notice when the scan also has hundreds of machine errors", async () => {
+    const { run, pamDiscoverySourceRunDAL } = setup({
+      plan: { pamDiscoveredAccountsPerSourceLimit: 1 },
+      stored: [],
+      accounts: ["a", "b"].map(discovered),
+      machineErrors: Array.from({ length: 600 }, (_, i) => ({ machine: `host-${i}`, error: "unreachable" }))
+    });
+    await run();
+    const errors = storedMachineErrors(pamDiscoverySourceRunDAL);
+    expect(errors[0].machine).toBe("Discovery limit");
+    expect(errors[0].error).toContain("1 newly found accounts were not stored");
   });
 });

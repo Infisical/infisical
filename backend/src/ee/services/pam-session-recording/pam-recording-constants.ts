@@ -6,7 +6,7 @@ export const PAM_RECORDING_PRESIGNED_URL_EXPIRY_SECONDS = 300;
 export const PAM_RECORDING_MAX_CHUNK_BYTES = 256 * 1024 * 1024;
 
 // Far above any real session; only a modified gateway reaches it.
-export const PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION = 10 * 1024 * 1024 * 1024;
+export const PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION = 10_000_000_000;
 
 // Server-side readers hold several copies of a chunk while decrypting and parsing it.
 export const PAM_RECORDING_MAX_SERVER_READ_BYTES = 16 * 1024 * 1024;

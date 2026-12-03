@@ -51,7 +51,7 @@ describe("PAM folder count cap", () => {
   test("refuses a folder once the org tree is at its cap", async () => {
     const { create, pamFolderDAL } = setup(2, 2);
     await expect(create()).rejects.toThrow(BadRequestError);
-    await expect(create()).rejects.toThrow(/maximum of 2 PAM folders/);
+    await expect(create()).rejects.toThrow("maximum of 2 PAM folders");
     expect(pamFolderDAL.create).not.toHaveBeenCalled();
   });
 

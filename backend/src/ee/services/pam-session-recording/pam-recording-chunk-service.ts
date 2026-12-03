@@ -258,15 +258,13 @@ export const pamSessionChunkServiceFactory = ({
         });
       }
 
-      const isRetry = Boolean(await pamSessionEventChunkDAL.findByChunkIndex(sessionId, chunkIndex));
       if (
-        !isRetry &&
         (await pamSessionEventChunkDAL.sumPostgresBytesBySessionId(sessionId)) + ciphertextBytes >
-          PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION
+        PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION
       ) {
         throw new BadRequestError({
           name: "PAM_RECORDING_SESSION_STORAGE_EXCEEDED",
-          message: `Session recording exceeds the ${PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION / 1024 ** 3} GB limit for recordings stored in Infisical [sessionId=${sessionId}]`
+          message: `Session recording exceeds the ${PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION / 1_000_000_000} GB limit for recordings stored in Infisical [sessionId=${sessionId}]`
         });
       }
     }

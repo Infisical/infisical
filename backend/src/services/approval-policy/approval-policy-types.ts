@@ -375,6 +375,7 @@ export type TApprovalResource<
     projectId: string;
     requestData: TApprovalRequestData;
     actor: TApprovalActor;
+    skipsApproverNotification: boolean;
   }) => Promise<void>;
   // stepApprovers are the saved approver entries of the step being decided. tx is set when the check runs under the
   // request's lock, which happens only for a type that sets assertCanReviewReadsThroughTx: its reads must all go

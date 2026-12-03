@@ -298,6 +298,17 @@ would otherwise hand session content to people PAM never let view it.
 which bounds how many sessions can overshoot the quota at once. A running session's chunks are always accepted. The only
 per-session limit is the `PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION` backstop, far above any real session.
 
+## Resource Caps
+
+Cloud-only plan caps follow `backend/AGENTS.md` (Resource Limits) with `pam_*_limit` License Server keys. Per-org caps
+count the whole org tree through `pamProjectIdsInOrgTree`. Where each one is checked:
+- Folders, templates, discovery sources: their service `create`.
+- Accounts per folder: `pam-account-service` create and folder moves, plus a whole-batch check in discovery import.
+- Folder and account members: `addResourceMember`.
+- Pending access requests: the approval resource's `assertCanCreatePendingRequest`, which skips break-glass.
+- CLI sessions per actor, live Postgres-recording sessions and recording storage: session start, before MFA.
+- Discovered accounts per source and dependencies per account: the scan job (see Discovery).
+
 ## Conventions
 
 - **DAL**: reads use `db.replicaNode()`, writes hit primary, all methods take an optional `tx`.

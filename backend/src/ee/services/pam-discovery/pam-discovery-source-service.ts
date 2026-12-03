@@ -9,7 +9,7 @@ import {
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -22,7 +22,7 @@ import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { getResourceLimits, NO_RESOURCE_LIMITS, ResourceLimit } from "@app/lib/resource-limits";
+import { getResourceLimits, NO_RESOURCE_LIMITS, ResourceLimit, resourceLimitsForPlan } from "@app/lib/resource-limits";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
@@ -76,7 +76,7 @@ type TPamDiscoverySourceServiceFactoryDep = {
   pamDiscoverySourceRunDAL: TPamDiscoverySourceRunDALFactory;
   pamDiscoveredAccountDAL: TPamDiscoveredAccountDALFactory;
   pamAccountDependencyDAL: TPamAccountDependencyDALFactory;
-  pamAccountDAL: Pick<TPamAccountDALFactory, "findById" | "findByIdWithDetails">;
+  pamAccountDAL: Pick<TPamAccountDALFactory, "findById" | "findByIdWithDetails" | "countByOrgId">;
   pamFolderDAL: Pick<TPamFolderDALFactory, "findById" | "countAccountsByFolderId">;
   pamAccountService: Pick<TPamAccountServiceFactory, "create">;
   pamAccountRotationService: Pick<
@@ -572,7 +572,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
         });
         const skipped = scannedAccounts.length - accounts.length;
         if (skipped > 0) {
-          machineErrors.push({
+          machineErrors.unshift({
             machine: "Discovery limit",
             error: `${skipped} newly found accounts were not stored: this discovery source has reached its maximum of ${accountsCap} discovered accounts.`
           });
@@ -580,9 +580,19 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
       }
       const dependenciesCap = resourceLimits.max(ResourceLimit.PamDependenciesPerAccount);
       let dependencies = scannedDependencies;
-      if (dependenciesCap !== null) {
+      if (dependenciesCap !== null && scannedDependencies.length) {
+        // Known dependencies always refresh; new ones are added only while the run-as account has room.
+        const dependencyKey = (dep: { fingerprint: string; machine: string; type: string; name: string }) =>
+          `${dep.fingerprint}\u0000${dep.machine}\u0000${dep.type}\u0000${dep.name}`;
+        const stored = await pamAccountDependencyDAL.find({
+          projectId: source.projectId,
+          $in: { fingerprint: [...new Set(scannedDependencies.map((dep) => dep.fingerprint))] }
+        });
+        const storedKeys = new Set(stored.map(dependencyKey));
         const perAccount = new Map<string, number>();
+        stored.forEach((dep) => perAccount.set(dep.fingerprint, (perAccount.get(dep.fingerprint) ?? 0) + 1));
         dependencies = scannedDependencies.filter((dep) => {
+          if (storedKeys.has(dependencyKey(dep))) return true;
           const used = perAccount.get(dep.fingerprint) ?? 0;
           if (used >= dependenciesCap) return false;
           perAccount.set(dep.fingerprint, used + 1);
@@ -590,7 +600,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
         });
         const skipped = scannedDependencies.length - dependencies.length;
         if (skipped > 0) {
-          machineErrors.push({
+          machineErrors.unshift({
             machine: "Discovery limit",
             error: `${skipped} dependencies were not stored: an account can have at most ${dependenciesCap} dependencies.`
           });
@@ -885,8 +895,11 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     });
 
     // The creates below run in parallel and all see the pre-import count: check the whole batch here.
-    const resourceLimits = await getResourceLimits(licenseService, ctx.org.id);
-    if (resourceLimits.max(ResourceLimit.PamAccountsPerFolder) !== null) {
+    const plan = await licenseService.getPlan(ctx.org.id);
+    const resourceLimits = resourceLimitsForPlan(plan);
+    const limitsBatch =
+      plan.isLimited(PlanLimit.PamAccounts) || resourceLimits.max(ResourceLimit.PamAccountsPerFolder) !== null;
+    if (limitsBatch) {
       const alreadyImported = new Set(
         (
           await pamDiscoveredAccountDAL.find({
@@ -897,14 +910,27 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
           .filter((row) => row.importedAccountId)
           .map((row) => row.id)
       );
-      const used = await pamFolderDAL.countAccountsByFolderId(folderId);
-      resourceLimits.assertWithin({
-        limit: ResourceLimit.PamAccountsPerFolder,
-        used,
-        adding: accounts.filter((a) => !alreadyImported.has(a.discoveredAccountId)).length,
-        describe: (max) =>
-          `This folder has room for ${Math.max(max - used, 0)} more accounts (maximum ${max}). Import fewer accounts or choose another folder.`
-      });
+      const adding = accounts.filter((a) => !alreadyImported.has(a.discoveredAccountId)).length;
+      if (
+        adding > 0 &&
+        plan.isLimited(PlanLimit.PamAccounts) &&
+        plan.exceeds(PlanLimit.PamAccounts, await pamAccountDAL.countByOrgId(ctx.org.id), adding)
+      ) {
+        throw new BadRequestError({
+          name: "PAM_ACCOUNT_LIMIT_REACHED",
+          message: "Failed to import PAM accounts due to plan limit reached. Upgrade plan to add more PAM accounts."
+        });
+      }
+      if (adding > 0 && resourceLimits.max(ResourceLimit.PamAccountsPerFolder) !== null) {
+        const used = await pamFolderDAL.countAccountsByFolderId(folderId);
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.PamAccountsPerFolder,
+          used,
+          adding,
+          describe: (max) =>
+            `This folder has room for ${Math.max(max - used, 0)} more accounts (maximum ${max}). Import fewer accounts or choose another folder.`
+        });
+      }
     }
 
     const { decryptor } = await getProjectCipher(projectId);

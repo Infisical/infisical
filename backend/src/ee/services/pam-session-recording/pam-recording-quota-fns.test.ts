@@ -11,7 +11,7 @@ vi.mock("@app/lib/config/env", () => ({
 }));
 
 const ORG = { id: "org-1", rootOrgId: "org-1" };
-const GB = 1024 * 1024 * 1024;
+const GB = 1_000_000_000;
 
 const postgresAccount = {
   templateSettings: { recordingStorageBackend: PamRecordingStorageBackend.Postgres },
@@ -97,7 +97,7 @@ describe("assertPostgresRecordingQuota", () => {
   test("refuses a new session once the org has used its quota", async () => {
     const { check } = setup(10, 10 * GB);
     await expect(check(postgresAccount)).rejects.toThrow(BadRequestError);
-    await expect(check(postgresAccount)).rejects.toThrow(/10 GB of session recording storage/);
+    await expect(check(postgresAccount)).rejects.toThrow("10 GB of session recording storage");
   });
 
   test("never counts storage for an account recording to an external location", async () => {
@@ -121,7 +121,7 @@ describe("assertPostgresRecordingQuota", () => {
 
   test("refuses a new session once the org has the maximum of live recording sessions", async () => {
     const { check } = setup(10, 0, { cap: 200, count: 200 });
-    await expect(check(postgresAccount)).rejects.toThrow(/maximum of 200 sessions recording to Infisical/);
+    await expect(check(postgresAccount)).rejects.toThrow("maximum of 200 sessions recording to Infisical");
   });
 
   test("allows a session below the live recording cap even with no storage quota", async () => {

@@ -146,20 +146,7 @@ export const pamFolderAlertDALFactory = (db: TDbClient) => {
     }
   };
 
-  const countAlertsByFolderId = async (folderId: string, resourceType: string, tx?: Knex) => {
-    try {
-      const doc = await (tx || db)(TableName.Alert)
-        .where({ resourceType, resourceId: folderId })
-        .count({ count: "id" })
-        .first();
-      return Number(doc?.count ?? 0);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "CountPamFolderAlerts" });
-    }
-  };
-
   return {
-    countAlertsByFolderId,
     findFolderById,
     findFolderNamesByIds,
     findAccessRequestsByIds,

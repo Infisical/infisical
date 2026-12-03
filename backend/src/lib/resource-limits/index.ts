@@ -25,7 +25,6 @@ export enum ResourceLimit {
   PamPendingAccessRequestsPerUser = "pamPendingAccessRequestsPerUser",
   PamPostgresRecordingStorageGbPerOrg = "pamPostgresRecordingStorageGbPerOrg",
   PamActivePostgresRecordingSessionsPerOrg = "pamActivePostgresRecordingSessionsPerOrg",
-  PamAlertsPerFolder = "pamAlertsPerFolder",
   PamDiscoveredAccountsPerSource = "pamDiscoveredAccountsPerSource",
   PamDependenciesPerAccount = "pamDependenciesPerAccount",
   PamCliSessionsPerUser = "pamCliSessionsPerUser"
@@ -52,7 +51,6 @@ const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
   [ResourceLimit.PamPendingAccessRequestsPerUser]: PlanLimit.PamPendingAccessRequestsPerUser,
   [ResourceLimit.PamPostgresRecordingStorageGbPerOrg]: PlanLimit.PamPostgresRecordingStorageGbPerOrg,
   [ResourceLimit.PamActivePostgresRecordingSessionsPerOrg]: PlanLimit.PamActivePostgresRecordingSessionsPerOrg,
-  [ResourceLimit.PamAlertsPerFolder]: PlanLimit.PamAlertsPerFolder,
   [ResourceLimit.PamDiscoveredAccountsPerSource]: PlanLimit.PamDiscoveredAccountsPerSource,
   [ResourceLimit.PamDependenciesPerAccount]: PlanLimit.PamDependenciesPerAccount,
   [ResourceLimit.PamCliSessionsPerUser]: PlanLimit.PamCliSessionsPerUser
@@ -77,7 +75,11 @@ const resourceLimitsFromPlan = (plan: Plan | null): TResourceLimits => {
     assertWithin: ({ limit, used, adding = 1, describe }) => {
       const cap = max(limit);
       if (cap !== null && used + adding > cap) {
-        throw new BadRequestError({ name: "ResourceLimitExceeded", message: describe(cap) });
+        throw new BadRequestError({
+          name: "ResourceLimitExceeded",
+          message: describe(cap),
+          details: { limit, max: cap, used, adding }
+        });
       }
     }
   };

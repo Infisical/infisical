@@ -9,7 +9,7 @@ import { isExternalRecordingBackend } from "./pam-recording-backends";
 import { TPamSessionEventChunkDALFactory } from "./pam-recording-chunk-dal";
 import { getRecordingLocation, getTemplateRecordingBackend } from "./pam-recording-config-fns";
 
-const BYTES_PER_GB = 1024 * 1024 * 1024;
+const BYTES_PER_GB = 1_000_000_000;
 
 type TRecordingAccount = Pick<
   TPamAccountDetail,
@@ -59,6 +59,7 @@ export const assertPostgresRecordingQuota = async (
   if (usedBytes >= capGb * BYTES_PER_GB) {
     throw new BadRequestError({
       name: "ResourceLimitExceeded",
+      details: { limit: ResourceLimit.PamPostgresRecordingStorageGbPerOrg, max: capGb, usedBytes },
       message: `Your organization has used all ${capGb} GB of session recording storage included with Infisical. To start new sessions on this account, a PAM admin must set an external recording storage location (AWS S3 or Azure Blob Storage) on its template.`
     });
   }
