@@ -76,7 +76,7 @@ If you do enable parallel workers, also ensure the IdP `/saml-idp/identity` flow
 These external dependencies have to stay in sync — if you change the backend or the Worker, the test breaks silently. Worth grepping for after any change in these areas:
 
 - **SCIM endpoint URL** (`backend/src/ee/routes/v1/scim-router.ts`, mounted at `/api/v1/scim`). `helpers/scim.ts` hardcodes `/api/v1/scim/Users` and `/api/v1/scim/Users/:id`. If the router prefix moves, update here.
-- **SAML start/ACS URLs** (routes in `backend/src/ee/routes/v1/saml-router.ts`; the ACS URL is built by `buildSamlAcsUrl` in `backend/src/ee/services/saml-config/saml-config-fns.ts`). `helpers/idp-client.ts` hardcodes `/api/v1/sso/redirect/saml2/organizations/:orgSlug` (SP-initiated) and `/api/v1/sso/saml2/:samlConfigId` (IdP-initiated ACS, built from `SAML_CONFIG_ID` in `helpers/constants.ts`). If either path moves, both consumer sites need to follow.
+- **SAML start/ACS URLs** (routes in `backend/src/domains/platform/user-federation/ee/router/saml-sign-in-router.ts`; the ACS URL is built as `acsUrl` in `backend/src/domains/platform/user-federation/ee/services/saml-sign-in/service.ts` and `saml/service.ts`). `helpers/idp-client.ts` hardcodes `/api/v1/sso/redirect/saml2/organizations/:orgSlug` (SP-initiated) and `/api/v1/sso/saml2/:samlConfigId` (IdP-initiated ACS, built from `SAML_CONFIG_ID` in `helpers/constants.ts`). If either path moves, both consumer sites need to follow.
 - **Post-login redirect** (`saml-config-service.ts` → User Accounts' `signInService.issueProviderSession`). `tests/scim-saml-auth.spec.ts` asserts `/signup/sso?token=…`; if SCIM gets patched to mark aliases verified, the redirect flips to `/login/select-organization` and the assertion needs to follow.
 - **NameID-to-externalId mapping** (`saml-config-service.ts:535`). Currently `profile.nameID`. If the matching attribute changes, the identity-coupling section above becomes stale.
 - **`scimEnabled` / `orgAuthMethod` semantics** (`scim-service.ts:413, 419`). If new gating gets added (e.g. additional flags), the seed script in `backend/scripts/seed-gamma-fixtures.ts` needs to set them.
@@ -100,7 +100,7 @@ These external dependencies have to stay in sync — if you change the backend o
 - CI workflow: `infrastructure` repo, `.github/workflows/infisical-deployment.yml` (the `gamma-playwright-e2e` job)
 - Seed script: [`../backend/scripts/seed-gamma-fixtures.ts`](../backend/scripts/seed-gamma-fixtures.ts)
 - Backend SCIM service: `../backend/src/ee/services/scim/`
-- Backend SAML service: `../backend/src/ee/services/saml-config/`
+- Backend SAML services: `../backend/src/domains/platform/user-federation/ee/services/{saml,saml-sign-in}/`
 - Mock IdP Worker code: `preview-environments` repo, `src/saml-idp/` (separate repo — owned independently)
 - IdP keypair provenance + rotation: [`fixtures/README.md`](fixtures/README.md)
 - Root architectural notes: [`../AGENTS.md`](../AGENTS.md), [`../backend/AGENTS.md`](../backend/AGENTS.md)
