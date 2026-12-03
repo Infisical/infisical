@@ -241,8 +241,7 @@ Calling another domain is a last resort. Before adding one:
 Domains don't share a transaction by default. A shared one keeps one domain's row locks held while another
 works, and with a pool of ~10 connections you get deadlocks Postgres can't see. A cross-domain use case is a
 sequence of short, repeatable calls; the exceptions are in "Sharing a transaction", "KMS Core joins
-transactions" and "Events joins transactions" below, plus User Accounts' `sessionService.within(tx).createSession`,
-which only the OAuth Server takes, to record an MCP connection with its session (see `platform/oauth-server/AGENTS.md`).
+transactions" and "Events joins transactions" below.
 
 ```ts
 async createSecret(input: TCreateSecretInput) {
