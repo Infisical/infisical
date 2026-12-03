@@ -2,6 +2,8 @@ import { TDbClient } from "@app/db";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
+import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
+import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { FakeInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/testing/fake-in-app-notification-service";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
@@ -27,7 +29,8 @@ export const buildUserAccountsModule = (
     kmsCore = new FakeKmsCore(),
     emailDomainOwnership = new FakeEmailDomainOwnership(),
     licenseService = new FakeLicenseService(),
-    invitations = {}
+    invitations = {},
+    eventEmitterService = new FakeEventEmitterService()
   }: {
     mailer?: FakeMailer;
     managedEmailPolicy?: FakeManagedEmailPolicy;
@@ -35,6 +38,7 @@ export const buildUserAccountsModule = (
     emailDomainOwnership?: FakeEmailDomainOwnership;
     licenseService?: TLicenseService;
     invitations?: Partial<TInvitationConfig>;
+    eventEmitterService?: TEventEmitterService;
   } = {}
 ) => {
   const { membershipService, groupService } = accessControlServices(db);
@@ -51,6 +55,7 @@ export const buildUserAccountsModule = (
     ssoSessionService: organizations.ssoSessionService,
     instanceConfigService: new FakeInstanceConfigService(),
     inAppNotificationService: new FakeInAppNotificationService(),
+    eventEmitterService,
     licenseService,
     mailer,
     managedEmailPolicy,

@@ -3,6 +3,7 @@ import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-k
 import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { TGroupService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { FakeInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/testing/fake-in-app-notification-service";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -160,7 +161,8 @@ export const buildUserAccounts = ({
   ssoDirectory = new FakeSsoDirectory(),
   invitations = {},
   mfa = {},
-  captcha = {}
+  captcha = {},
+  eventEmitterService = new FakeEventEmitterService()
 }: {
   membershipService: TMembershipService;
   groupService: TGroupService;
@@ -181,6 +183,7 @@ export const buildUserAccounts = ({
   invitations?: Partial<TInvitationConfig>;
   mfa?: { isSmtpConfigured?: boolean; siteUrl?: string; isFipsEnabled?: () => boolean };
   captcha?: TCaptchaConfig;
+  eventEmitterService?: FakeEventEmitterService;
 }) => {
   const userStore = new InMemoryUserStore();
   const userActionStore = new InMemoryUserActionStore();
@@ -448,6 +451,7 @@ export const buildUserAccounts = ({
     userActionStore,
     secretsActivationStore,
     engagementClient,
+    eventEmitterService,
     userService: new UserService(
       userStore,
       userActionStore,
@@ -458,7 +462,8 @@ export const buildUserAccounts = ({
       organizationsService,
       actorContextService,
       ssoSessionService,
-      new InMemoryTransactionRunner<TUserStores>(userStore, (locks) => ({ userStore, locks }))
+      new InMemoryTransactionRunner<TUserStores>(userStore, (locks) => ({ userStore, locks })),
+      eventEmitterService
     ),
     secretsActivationService: new SecretsActivationService(
       new InMemoryTransactionRunner<TSecretsActivationStores>(secretsActivationStore, (locks) => ({

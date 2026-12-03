@@ -6,6 +6,7 @@ import { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TDomainMailer } from "@app/domains/lib/mail";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TGroupService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -183,6 +184,7 @@ export type { TUserEngagementService } from "./services/user-engagement/service"
 export type { TUserService } from "./services/users/service";
 export type { TUserTransaction } from "./services/users/user-transaction";
 export { AccountDeletion } from "./models/account-deletion";
+export { UserDeletedEventV1 } from "./services/helpers/user-events";
 export type { TAccountDeletionRecord, TDeletionOrg } from "./models/account-deletion";
 
 export type TUserAccountsDeps = {
@@ -197,6 +199,7 @@ export type TUserAccountsDeps = {
   ssoSessionService: TSsoSessionService;
   instanceConfigService: TInstanceConfigService;
   inAppNotificationService: TInAppNotificationService;
+  eventEmitterService: TEventEmitterService;
   licenseService: TLicenseService;
   mailer: TDomainMailer;
   managedEmailPolicy: TManagedEmailPolicy;
@@ -279,6 +282,7 @@ export class UserAccountsModule {
     ssoSessionService,
     instanceConfigService,
     inAppNotificationService,
+    eventEmitterService,
     licenseService,
     mailer,
     managedEmailPolicy,
@@ -319,7 +323,8 @@ export class UserAccountsModule {
       new TransactionRunner<TUserStores>(db, (trx, locks) => ({
         userStore: new UserStore(singleStoreConnection(trx)),
         locks
-      }))
+      })),
+      eventEmitterService
     );
     this.secretsActivationService = new SecretsActivationService(
       new TransactionRunner<TSecretsActivationStores>(db, (trx, locks) => ({

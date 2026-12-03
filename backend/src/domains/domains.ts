@@ -316,6 +316,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     ssoSessionService: organizations.ssoSessionService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
     inAppNotificationService: inAppNotifications.inAppNotificationService,
+    eventEmitterService: events.eventEmitterService,
     licenseService: license.licenseService,
     mailer: deps.mailer,
     managedEmailPolicy: organizationsEe.emailDomainService,

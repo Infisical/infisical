@@ -4,6 +4,7 @@ import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TGroup, TGroupService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import {
   OrgPermissionMemberActions,
   OrgPermissionSubjects,
@@ -69,7 +70,8 @@ export class UserService implements TUserService {
     private readonly organizationsService: TOrganizationsService,
     private readonly actorContextService: TActorContextService<TActorContextBase>,
     private readonly ssoSessionService: TSsoSessionService,
-    private readonly transactionRunner: TTransactionRunner<TUserStores>
+    private readonly transactionRunner: TTransactionRunner<TUserStores>,
+    private readonly eventEmitterService: TEventEmitterService
   ) {}
 
   async getProfile(userId: string): Promise<TUserProfile> {
@@ -164,7 +166,7 @@ export class UserService implements TUserService {
   }
 
   within(tx: TTransaction): TUserTransaction {
-    return new UserTransaction(this.transactionRunner.within(tx));
+    return new UserTransaction(this.transactionRunner.within(tx), this.eventEmitterService.within(tx));
   }
 
   // Why the actor's login could not act in the org: not a member, or the org's SSO policy. Null when it can.

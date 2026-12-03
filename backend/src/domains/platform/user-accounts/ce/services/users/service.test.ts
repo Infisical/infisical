@@ -11,6 +11,7 @@ import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
 import { buildUserAccounts } from "../../testing/build-user-accounts";
+import { UserDeletedEventV1 } from "../helpers/user-events";
 
 const arrange = async ({ role = OrgMembershipRole.Admin }: { role?: string } = {}) => {
   const accessControl = buildAccessControl();
@@ -430,23 +431,38 @@ describe("UserService.authorizeAdminDeletion", () => {
 });
 
 describe("UserService.within", () => {
-  test("should delete the users that exist and return their rows", async () => {
+  test("should delete the users that exist, return their rows and announce each in the caller's transaction", async () => {
     // Setup
-    const { userService, userStore, me } = await arrangeDeletion();
+    const { userService, userStore, eventEmitterService, me } = await arrangeDeletion();
     const other = userStore.add();
+    const tx = {} as never;
 
     // Action
-    const deleted = await userService.within({} as never).deleteUsers([me.id, "00000000-0000-0000-0000-000000000000"]);
+    const deleted = await userService.within(tx).deleteUsers([me.id, "00000000-0000-0000-0000-000000000000"]);
 
     // Assert
     expect(deleted.map((user) => user.id)).toEqual([me.id]);
     expect(userStore.row(me.id)).toBeUndefined();
     expect(userStore.row(other.id)).toBeDefined();
+    expect(eventEmitterService.emittedInTransaction).toEqual([
+      { tx, events: [expect.objectContaining({ type: UserDeletedEventV1.type, data: { userId: me.id } })] }
+    ]);
+  });
+
+  test("should announce nothing when no user was deleted", async () => {
+    // Setup
+    const { userService, eventEmitterService } = await arrangeDeletion();
+
+    // Action
+    await userService.within({} as never).deleteUsers(["00000000-0000-0000-0000-000000000000"]);
+
+    // Assert
+    expect(eventEmitterService.emitted).toEqual([]);
   });
 
   test("should delete the other accounts holding the email and lowercase the user's username", async () => {
     // Setup
-    const { userService, userStore } = await arrangeDeletion();
+    const { userService, userStore, eventEmitterService } = await arrangeDeletion();
     const mine = userStore.add({ email: "Dup@example.com", username: "Dup@Example.com" });
     const duplicate = userStore.add({ email: "Dup@example.com", username: "dup-other" });
     const unrelated = userStore.add({ email: "dup@example.com", username: "dup-lower" });
@@ -458,6 +474,9 @@ describe("UserService.within", () => {
 
     // Assert
     expect(removed).toEqual([duplicate.id]);
+    expect(eventEmitterService.emitted).toEqual([
+      expect.objectContaining({ type: UserDeletedEventV1.type, data: { userId: duplicate.id } })
+    ]);
     expect(userStore.row(mine.id)?.username).toBe("dup@example.com");
     expect([userStore.row(duplicate.id), userStore.row(unrelated.id)?.id]).toEqual([undefined, unrelated.id]);
   });
