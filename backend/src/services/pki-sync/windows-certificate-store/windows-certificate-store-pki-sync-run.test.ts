@@ -84,7 +84,7 @@ const harness = ({
 }) => {
   const syncRow: Record<string, unknown> = {
     id: "sync",
-    destinationState: { host: "web-01", ...record },
+    destinationState: { server: "web-01@gw", ...record },
     removeStatus
   };
   const scripts: TScriptInput[] = [];
@@ -140,13 +140,13 @@ const harness = ({
 
   const pkiSync = {
     id: "sync",
-    connection: { app: AppConnection.WinRM, credentials: { host: serverHost } },
+    connection: { app: AppConnection.WinRM, credentials: { host: serverHost }, gatewayId: "gw" },
     destinationConfig: { store: "My" },
     syncOptions: { iisBindings: bindings, canRemoveCertificates: false }
   } as unknown as TPkiSyncWithCredentials;
 
   const savedRecord = () =>
-    syncRow.destinationState as { host?: string; installed: { thumbprint: string }[]; bindings: unknown[] };
+    syncRow.destinationState as { server?: string; installed: { thumbprint: string }[]; bindings: unknown[] };
   return { factory, pkiSync, scripts, certificateSyncDAL, certificateDAL, pkiSyncDAL, savedRecord };
 };
 
@@ -157,6 +157,11 @@ const asMap = (entries: Record<string, { issued: TIssued; certificateId: string 
       { cert: issued.cert, privateKey: issued.privateKey, certificateId, commonName: name }
     ])
   ) as unknown as TCertificateMap;
+
+const removeMessages = (run: ReturnType<typeof harness>) =>
+  run.pkiSyncDAL.updateById.mock.calls
+    .map(([, patch]) => (patch as { lastRemoveMessage?: string | null }).lastRemoveMessage)
+    .filter((message): message is string => typeof message === "string");
 
 describe("Windows Certificate Store sync run", () => {
   let oldCert: TIssued;
@@ -290,7 +295,7 @@ describe("Windows Certificate Store sync run", () => {
     );
   });
 
-  test("a sync pointed at another server ignores the old server's record and clears a removal failure left there", async () => {
+  test("a sync pointed at another server ignores the old server's record and says a removal's leftovers stay on the old server", async () => {
     const rows = [{ id: "row-1", certificateId: "c2", externalIdentifier: oldCert.thumbprint }];
     const record = {
       installed: [{ thumbprint: oldCert.thumbprint, store: "My", certificateId: "c1", removalRequested: true }],
@@ -302,11 +307,27 @@ describe("Windows Certificate Store sync run", () => {
 
     expect(run.scripts.filter((script) => !script.pfx)).toEqual([]);
     expect(run.scripts.find((script) => script.pfx)?.managed).toEqual([]);
-    expect(run.savedRecord().host).toBe("web-02");
+    expect(run.scripts.find((script) => script.pfx)?.replaces).toEqual([]);
+    expect(run.savedRecord().server).toBe("web-02@gw");
     expect(run.savedRecord().installed.map((entry) => entry.thumbprint)).toEqual([newCert.thumbprint]);
-    expect(run.pkiSyncDAL.updateById).toHaveBeenCalledWith(
+    expect(run.pkiSyncDAL.updateById).not.toHaveBeenCalledWith(
       "sync",
-      expect.objectContaining({ removeStatus: PkiSyncStatus.Succeeded, lastRemoveMessage: null })
+      expect.objectContaining({ removeStatus: PkiSyncStatus.Succeeded })
     );
+    expect(removeMessages(run)).toEqual([expect.stringContaining("delivers to a different server")]);
+  });
+
+  test("a move to another server leaves a removal failure that marked nothing for deletion", async () => {
+    const run = harness({
+      bindings: [shop],
+      rows: [{ id: "row-1", certificateId: "c2" }],
+      record: { installed: [{ thumbprint: oldCert.thumbprint, store: "My", certificateId: "c1" }], bindings: [] },
+      serverHost: "web-02",
+      removeStatus: PkiSyncStatus.Failed
+    });
+
+    await run.factory.syncCertificates(run.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c2" } }));
+
+    expect(removeMessages(run)).toEqual([]);
   });
 });

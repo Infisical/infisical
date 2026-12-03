@@ -15,7 +15,7 @@ import {
 import {
   planBindingRelease,
   planInstalledCleanup,
-  getStoreServerHost,
+  getStoreServerKey,
   readDestinationState,
   replacedThumbprints,
   recordConfiguredBindings
@@ -239,35 +239,46 @@ describe("Windows Certificate Store destination record", () => {
     });
 
   test("reads only the record, so a certificate row never brings back what the record dropped", () => {
-    expect(readDestinationState(null, "web-01")).toEqual({ host: "web-01", installed: [], bindings: [] });
+    expect(readDestinationState(null, "web-01@gw")).toEqual({ server: "web-01@gw", installed: [], bindings: [] });
     const record = {
-      host: "web-01",
+      server: "web-01@gw",
       installed: [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }],
       bindings: []
     };
-    expect(readDestinationState(record, "web-01")).toEqual(record);
+    expect(readDestinationState(record, "web-01@gw")).toEqual(record);
   });
 
   test("ignores a record that describes another server", () => {
     const record = {
-      host: "web-01",
+      server: "web-01@gw",
       installed: [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }],
       bindings: []
     };
-    expect(readDestinationState(record, "web-02")).toEqual({ host: "web-02", installed: [], bindings: [] });
-    expect(readDestinationState({ installed: record.installed, bindings: [] }, "web-01").installed).toEqual([]);
+    expect(readDestinationState(record, "web-02@gw")).toEqual({ server: "web-02@gw", installed: [], bindings: [] });
+    expect(readDestinationState({ installed: record.installed, bindings: [] }, "web-01@gw").installed).toEqual([]);
   });
 
-  test("the server is the WinRM connection's host, or the sync's target host on an LDAP connection", () => {
+  test("the server is the WinRM connection's host, or the sync's target host on an LDAP connection, plus its Gateway", () => {
     expect(
-      getStoreServerHost({ connection: { app: AppConnection.WinRM, credentials: { host: " Web-01.corp " } } })
-    ).toBe("web-01.corp");
+      getStoreServerKey({
+        connection: { app: AppConnection.WinRM, credentials: { host: " Web-01.corp " }, gatewayId: "gw-1" }
+      })
+    ).toBe("web-01.corp@gw-1");
     expect(
-      getStoreServerHost({
-        connection: { app: AppConnection.LDAP, credentials: { host: "dc-01" } },
+      getStoreServerKey({
+        connection: { app: AppConnection.LDAP, credentials: { host: "dc-01" }, gatewayPoolId: "pool-1" },
         destinationConfig: { host: "WEB-02" }
       })
-    ).toBe("web-02");
+    ).toBe("web-02@pool-1");
+    expect(
+      getStoreServerKey({
+        connection: { app: AppConnection.WinRM, credentials: { host: "localhost" }, gatewayId: "gw-2" }
+      })
+    ).not.toBe(
+      getStoreServerKey({
+        connection: { app: AppConnection.WinRM, credentials: { host: "localhost" }, gatewayId: "gw-1" }
+      })
+    );
   });
 
   test("deletes the copy left in the old store after a store change", () => {

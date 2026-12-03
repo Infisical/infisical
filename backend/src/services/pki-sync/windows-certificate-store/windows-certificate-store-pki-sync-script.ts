@@ -263,7 +263,7 @@ try {
     [void]$swapped.Add(@{ Binding = $null; Key = $e.Key; Previous = $e; Created = $false })
     $r = Invoke-Netsh @('http', 'update', 'sslcert', $e.Key, ('certhash=' + $Thumb), ('appid=' + $IisAppId), ('certstorename=' + $StoreName))
     $after = Get-SslEntry $e.Key
-    if ($r.Code -ne 0 -or -not $after -or $after.Thumb -ne $Thumb) { throw ('HTTP.sys did not accept the certificate for binding ' + $e.Key + ': ' + $r.Out) }
+    if ($r.Code -ne 0 -or -not $after -or $after.Thumb -ne $Thumb) { throw ('HTTP.sys did not accept the certificate for binding ' + ($e.Key -replace '^(ipport|hostnameport)=', '') + ': ' + $r.Out) }
     $Result.followed += $e.Key
   }
   # Every wait here is bounded and the whole check gets 60 seconds, so the rollback below starts
