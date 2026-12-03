@@ -10,6 +10,7 @@ import { TFindingsPayload } from "@app/ee/services/secret-scanning-v2/secret-sca
 import {
   completePullRequestCheckRun,
   createSkippedPullRequestCheckRun,
+  findPreviousPullRequestScan,
   getPullRequestScanCheckRunResult,
   scanGitHubCommitsAndGetFindings,
   scanGitHubPullRequest
@@ -219,8 +220,23 @@ describe("getPullRequestScanCheckRunResult", () => {
     });
 
     expect(result.conclusion).toBe("success");
-    expect(result.summary).toContain("3 commit(s) were scanned by an earlier check of this pull request");
+    expect(result.summary).toContain(
+      "Checked 4 commit(s) in this pull request: 1 scanned now, 3 by an earlier check. No secrets found."
+    );
     expect(result.summary).not.toContain("[!WARNING]");
+  });
+
+  test("still says a check that scanned nothing new checked every commit", () => {
+    const result = getPullRequestScanCheckRunResult({
+      findings: [],
+      scannedCommitCount: 0,
+      totalCommitCount: 12,
+      coveredCommitCount: 12
+    });
+
+    expect(result.summary).toContain(
+      "Checked 12 commit(s) in this pull request: 0 scanned now, 12 by an earlier check."
+    );
   });
 
   test("doesn't count skipped merge commits as scanned when GitHub lists only some of the commits", () => {
@@ -706,6 +722,56 @@ describe("createSkippedPullRequestCheckRun", () => {
 
     expect(await createSkippedPullRequestCheckRun(params)).toBe(false);
     expect(checksCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("findPreviousPullRequestScan", () => {
+  const scanId = "11111111-1111-4111-8111-111111111111";
+  const completedCheck = {
+    id: scanId,
+    resourceId: "resource-1",
+    trigger: "pull-request",
+    status: "completed",
+    metadata: {
+      pullRequestNumber: 7,
+      baseSha: "e".repeat(40),
+      headSha: "b".repeat(40),
+      checkRunId: 1,
+      isComplete: true,
+      scanSettingsDigest: "digest",
+      fingerprints: ["fingerprint"]
+    }
+  };
+  const find = (scan: unknown, overrides: { scanId?: string; resourceId?: string; pullRequestNumber?: number } = {}) =>
+    findPreviousPullRequestScan(
+      { scans: { findById: vi.fn().mockResolvedValue(scan) } } as unknown as Parameters<
+        typeof findPreviousPullRequestScan
+      >[0],
+      { scanId, resourceId: "resource-1", pullRequestNumber: 7, ...overrides }
+    );
+
+  test("builds on a completed check of the same pull request that scanned everything it listed", async () => {
+    await expect(find(completedCheck)).resolves.toEqual({
+      baseSha: "e".repeat(40),
+      headSha: "b".repeat(40),
+      scanSettingsDigest: "digest",
+      fingerprints: ["fingerprint"]
+    });
+  });
+
+  test("never builds on a check of another repository or pull request, an unfinished or partial one, or a missing one", async () => {
+    await expect(find(completedCheck, { resourceId: "resource-2" })).resolves.toBeUndefined();
+    await expect(find(completedCheck, { pullRequestNumber: 8 })).resolves.toBeUndefined();
+    await expect(find({ ...completedCheck, status: "failed" })).resolves.toBeUndefined();
+    await expect(find({ ...completedCheck, trigger: "push" })).resolves.toBeUndefined();
+    await expect(
+      find({ ...completedCheck, metadata: { ...completedCheck.metadata, isComplete: false } })
+    ).resolves.toBeUndefined();
+    await expect(
+      find({ ...completedCheck, metadata: { ...completedCheck.metadata, fingerprints: undefined } })
+    ).resolves.toBeUndefined();
+    await expect(find(undefined)).resolves.toBeUndefined();
+    await expect(find(completedCheck, { scanId: "not-a-scan-id" })).resolves.toBeUndefined();
   });
 });
 

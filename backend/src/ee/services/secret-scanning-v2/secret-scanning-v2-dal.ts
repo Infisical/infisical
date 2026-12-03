@@ -13,7 +13,6 @@ import {
   SecretScanningFindingStatus,
   SecretScanningResourceOrderBy,
   SecretScanningScanStatus,
-  SecretScanningScanTrigger,
   SecretScanningScanType
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import {
@@ -1719,27 +1718,6 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
     }
   };
 
-  const findLatestCompletedPullRequestScan = async (
-    { resourceId, pullRequestNumber }: { resourceId: string; pullRequestNumber: number },
-    tx?: Knex
-  ) => {
-    try {
-      const scan = await (tx || db.replicaNode())(TableName.SecretScanningScan)
-        .where({
-          resourceId,
-          trigger: SecretScanningScanTrigger.PullRequest,
-          status: SecretScanningScanStatus.Completed
-        })
-        .whereRaw(`?? ->> 'pullRequestNumber' = ?`, ["metadata", String(pullRequestNumber)])
-        .orderBy("completedAt", "desc")
-        .first();
-
-      return scan ?? null;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find Latest Completed Pull Request - Secret Scanning Scan" });
-    }
-  };
-
   const findLocationResourcesByFindingIds = async (findingIds: string[], tx?: Knex) => {
     if (!findingIds.length) return [];
 
@@ -1787,8 +1765,7 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
       findStuck: findStuckScans,
       markCompleted: markScanCompleted,
       markFailed: markScanFailed,
-      findQueuedHistorical: findQueuedHistoricalScans,
-      findLatestCompletedPullRequest: findLatestCompletedPullRequestScan
+      findQueuedHistorical: findQueuedHistoricalScans
     },
     findings: {
       ...findingOrm,

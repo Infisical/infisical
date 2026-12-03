@@ -81,6 +81,8 @@ export type TQueueGitHubPullRequestEvent = {
       event: GitHubPullRequestEvent.PullRequest;
       pullRequest: TGitHubPullRequestScanPayload["pullRequest"];
       isFromFork: boolean;
+      // The head before a push to the pull request; opening or reopening one has none.
+      previousHeadSha?: string;
     }
   | { event: GitHubPullRequestEvent.CheckRunRerequested; checkRunId: number; externalId: string | null }
   | { event: GitHubPullRequestEvent.CheckSuiteRerequested; checkSuiteId: number }

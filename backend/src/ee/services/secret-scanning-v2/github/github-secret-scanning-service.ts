@@ -102,7 +102,8 @@ export const githubSecretScanningService = (
           headSha: pullRequest.head.sha
         },
         // A fork whose repository was deleted has no head repository.
-        isFromFork: pullRequest.head.repo?.id !== repository.id
+        isFromFork: pullRequest.head.repo?.id !== repository.id,
+        previousHeadSha: payload.action === "synchronize" ? payload.before : undefined
       },
       deliveryId
     );

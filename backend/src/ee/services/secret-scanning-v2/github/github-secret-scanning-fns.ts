@@ -12,6 +12,7 @@ import {
   SecretScanningDataSource,
   SecretScanningFindingSeverity,
   SecretScanningFindingStatus,
+  SecretScanningScanStatus,
   SecretScanningScanTrigger
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import {
@@ -553,16 +554,16 @@ export const scanGitHubPullRequest = async ({
   const commits = previousCheckCommits
     ? commitsToScan.filter(({ sha }) => !previousCheckCommits.has(sha))
     : commitsToScan;
-  const coveredCommitShas = previousCheckCommits
-    ? commitsToScan.filter(({ sha }) => previousCheckCommits.has(sha)).map(({ sha }) => sha)
-    : [];
+  const coveredCommitShas = new Set(
+    previousCheckCommits ? commitsToScan.filter(({ sha }) => previousCheckCommits.has(sha)).map(({ sha }) => sha) : []
+  );
   // A fingerprint starts with the commit its location was found in.
   const covered =
     previousScan && previousCheckCommits
       ? {
-          commitShas: coveredCommitShas,
+          commitShas: [...coveredCommitShas],
           fingerprints: previousScan.fingerprints.filter((fingerprint) =>
-            coveredCommitShas.includes(fingerprint.split(":")[0])
+            coveredCommitShas.has(fingerprint.split(":")[0])
           )
         }
       : undefined;
@@ -696,6 +697,35 @@ export const getLatestPullRequestCheckRunExternalId = async ({
   return data.check_runs.length ? data.check_runs[0].external_id : null;
 };
 
+// `latest` returns only the newest of our check runs on the commit, so a re-run's replaces the one it re-ran.
+const getLatestPullRequestCheckRunExternalIdForCommit = async ({
+  installationId,
+  repositoryFullName,
+  commitSha,
+  instanceConfigService
+}: {
+  installationId: string;
+  repositoryFullName: string;
+  commitSha: string;
+  instanceConfigService: TInstanceConfigService;
+}) => {
+  const octokit = await getGitHubRadarInstallationOctokit(installationId, instanceConfigService);
+  const { INF_APP_CONNECTION_GITHUB_RADAR_APP_ID } = await instanceConfigService.getOverridableEnv();
+  const { owner, repo } = splitRepositoryFullName(repositoryFullName);
+
+  const { data } = await octokit.checks.listForRef({
+    owner,
+    repo,
+    ref: commitSha,
+    check_name: GITHUB_PULL_REQUEST_CHECK_NAME,
+    app_id: Number(INF_APP_CONNECTION_GITHUB_RADAR_APP_ID),
+    filter: "latest",
+    per_page: 1
+  });
+
+  return data.check_runs.length ? data.check_runs[0].external_id : null;
+};
+
 export const startPullRequestCheckRun = async ({
   installationId,
   repositoryFullName,
@@ -800,13 +830,14 @@ export const getPullRequestScanCheckRunResult = ({
   const listedCommitCount = scannedCommitCount + skippedMergeCommitCount + coveredCommitCount;
   // Neither a skipped merge commit (the data source's setting) nor one an earlier check scanned is a limit, so neither
   // makes the check neutral.
+  const mergeCommitNote = skippedMergeCommitCount
+    ? `Skipped ${skippedMergeCommitCount} merge commit(s), as this data source is set not to scan merge commits.`
+    : "";
   const skippedCommitsNote = [
     coveredCommitCount
       ? `${coveredCommitCount} commit(s) were scanned by an earlier check of this pull request, and their findings are included here.`
       : "",
-    skippedMergeCommitCount
-      ? `Skipped ${skippedMergeCommitCount} merge commit(s), as this data source is set not to scan merge commits.`
-      : ""
+    mergeCommitNote
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -867,7 +898,12 @@ export const getPullRequestScanCheckRunResult = ({
     return {
       conclusion: "success",
       title: "No secrets found",
-      summary: [`Scanned ${scannedCommitCount} commit(s) in this pull request. No secrets found.`, skippedCommitsNote]
+      summary: [
+        coveredCommitCount
+          ? `Checked ${scannedCommitCount + coveredCommitCount} commit(s) in this pull request: ${scannedCommitCount} scanned now, ${coveredCommitCount} by an earlier check. No secrets found.`
+          : `Scanned ${scannedCommitCount} commit(s) in this pull request. No secrets found.`,
+        mergeCommitNote
+      ]
         .filter(Boolean)
         .join("\n\n")
     };
@@ -1094,17 +1130,24 @@ export const createPullRequestScanReport = ({
   };
 };
 
-// A check builds only on the pull request's latest completed check, and only if that one scanned every commit it listed.
-// A check saved before it recorded the locations it matched isn't built on.
-const findPreviousPullRequestScan = async (
+// A check builds only on a completed check of the same pull request that scanned every commit it listed. A check saved
+// before it recorded the locations it matched isn't built on.
+export const findPreviousPullRequestScan = async (
   secretScanningV2DAL: Pick<TSecretScanningV2DALFactory, "scans">,
-  { resourceId, pullRequestNumber }: { resourceId: string; pullRequestNumber: number }
+  { scanId, resourceId, pullRequestNumber }: { scanId: string; resourceId: string; pullRequestNumber: number }
 ): Promise<TGitHubPullRequestScanPayload["previousScan"]> => {
-  const scan = await secretScanningV2DAL.scans.findLatestCompletedPullRequest({ resourceId, pullRequestNumber });
+  if (!z.string().uuid().safeParse(scanId).success) return undefined;
+
+  const scan = await secretScanningV2DAL.scans.findById(scanId);
   const metadata = GitHubPullRequestScanMetadataSchema.safeParse(scan?.metadata);
 
   if (
+    !scan ||
+    scan.resourceId !== resourceId ||
+    scan.trigger !== SecretScanningScanTrigger.PullRequest ||
+    scan.status !== SecretScanningScanStatus.Completed ||
     !metadata.success ||
+    metadata.data.pullRequestNumber !== pullRequestNumber ||
     !metadata.data.isComplete ||
     !metadata.data.scanSettingsDigest ||
     !metadata.data.fingerprints
@@ -1138,13 +1181,16 @@ export const processGitHubPullRequestEvent: TSecretScanningFactoryProcessEvent<T
     repository,
     pullRequest,
     isFromFork,
-    expectedResourceId
+    expectedResourceId,
+    previousCheck
   }: {
     installationId: number;
     repository: Pick<Repository, "id" | "full_name">;
     pullRequest: TGitHubPullRequestScanPayload["pullRequest"];
     isFromFork?: boolean;
     expectedResourceId?: string;
+    // The check this one can build on: the scan of a re-run check, or our check on the pull request's previous head.
+    previousCheck?: { scanId: string } | { headSha: string };
   }) => {
     const logDetails = `[installationId=${installationId}] [repository=${repository.full_name}] [pullRequest=${pullRequest.number}] [headSha=${pullRequest.headSha}]`;
 
@@ -1231,11 +1277,33 @@ export const processGitHubPullRequestEvent: TSecretScanningFactoryProcessEvent<T
         ? `${SITE_URL}/organizations/${orgId}/secret-scanning/findings?resourceId=${resource.id}`
         : undefined;
 
-    // Looked up before the check run exists, since nothing would close the check if this failed after it.
-    const previousScan = await findPreviousPullRequestScan(secretScanningV2DAL, {
-      resourceId: resource.id,
-      pullRequestNumber: pullRequest.number
-    });
+    // Looked up before the check run exists, since nothing would close the check if this failed after it. Without a
+    // previous check, the whole pull request is scanned.
+    let previousScan: TGitHubPullRequestScanPayload["previousScan"];
+    try {
+      const previousScanId =
+        previousCheck && "headSha" in previousCheck
+          ? await getLatestPullRequestCheckRunExternalIdForCommit({
+              installationId: String(installationId),
+              repositoryFullName: repository.full_name,
+              commitSha: previousCheck.headSha,
+              instanceConfigService
+            })
+          : previousCheck?.scanId;
+
+      previousScan = previousScanId
+        ? await findPreviousPullRequestScan(secretScanningV2DAL, {
+            scanId: previousScanId,
+            resourceId: resource.id,
+            pullRequestNumber: pullRequest.number
+          })
+        : undefined;
+    } catch (error) {
+      logger.warn(
+        error,
+        `secretScanningV2PullRequestEvent: GitHub - could not find the previous check, scanning the whole pull request ${logDetails}`
+      );
+    }
 
     let checkRunId: number;
     try {
@@ -1313,7 +1381,8 @@ export const processGitHubPullRequestEvent: TSecretScanningFactoryProcessEvent<T
         baseSha: metadata.data.baseSha,
         headSha: metadata.data.headSha
       },
-      expectedResourceId: previousScan.resourceId
+      expectedResourceId: previousScan.resourceId,
+      previousCheck: { scanId: previousScan.id }
     });
   };
 
@@ -1487,7 +1556,8 @@ export const processGitHubPullRequestEvent: TSecretScanningFactoryProcessEvent<T
         baseSha: metadata.data.baseSha,
         headSha: metadata.data.headSha
       },
-      expectedResourceId: resource.id
+      expectedResourceId: resource.id,
+      previousCheck: { scanId: previousScan.id }
     });
   };
 
@@ -1499,7 +1569,8 @@ export const processGitHubPullRequestEvent: TSecretScanningFactoryProcessEvent<T
         installationId,
         repository,
         pullRequest: event.pullRequest,
-        isFromFork: event.isFromFork
+        isFromFork: event.isFromFork,
+        previousCheck: event.previousHeadSha ? { headSha: event.previousHeadSha } : undefined
       });
     case GitHubPullRequestEvent.CheckRunRerequested:
       return rerunPullRequestScan({
