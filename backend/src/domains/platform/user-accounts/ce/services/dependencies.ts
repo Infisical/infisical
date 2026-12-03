@@ -83,6 +83,13 @@ export type TUserStore = {
   // Only superAdmin.
   saveServerAdmin(user: User): Promise<User>;
   countServerAdmins(options?: TReadOptions): Promise<number>;
+  listServerAdminIds(options?: TReadOptions): Promise<string[]>;
+  // Every account with exactly this email, ghosts included.
+  listByEmail(email: string, options?: TReadOptions): Promise<User[]>;
+  // Only the username.
+  saveUsername(user: User): Promise<User>;
+  // The rows as they were, for the ids that existed. Memberships, aliases and the user's other rows cascade.
+  deleteByIds(userIds: string[]): Promise<User[]>;
   // Non-ghost users, by username, whose email, names or username contain the search term (case-insensitive). Read from
   // the replica.
   listForServerAdmin(
@@ -164,6 +171,11 @@ export type TOnboardingResponseStore = {
 // Organizations EE's verified email domains: an address on one an SSO-enforcing org verified signs in only through it.
 export type TSsoEnforcedDomains = {
   isDomainSsoEnforced(domain: string): Promise<boolean>;
+};
+
+export type TUserStores = {
+  userStore: TUserStore;
+  locks: TStoreLocks;
 };
 
 export type TInvitationStores = {

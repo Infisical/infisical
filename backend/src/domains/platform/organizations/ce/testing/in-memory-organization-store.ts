@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { OrganizationsSchema, OrgMembershipStatus } from "@app/db/schemas";
+import { OrganizationsSchema, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 
 import { Organization } from "../models/organization";
@@ -17,6 +17,7 @@ import {
   TOrganizationStore,
   TOrganizationWithAuthMethod,
   TOrganizationWithSubOrgs,
+  TOrgIdAndName,
   TUserOrganization
 } from "../services/dependencies";
 
@@ -257,6 +258,50 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
         })
     );
     return [...rootOrgIds].map((id) => this.mfaSettingsOf(id)).filter((settings) => settings.enforceMfa);
+  }
+
+  // Ghost users, groups and temporary roles are not modeled; those cases are tested on Postgres.
+  async listOrgsWhereUserIsLastMember(userId: string): Promise<TOrgIdAndName[]> {
+    const canSignIn = (membership: TInMemoryUserMembership) =>
+      membership.isActive && membership.status !== OrgMembershipStatus.Invited;
+    const orgIds = new Set(
+      this.userMemberships
+        .filter((membership) => membership.userId === userId && canSignIn(membership))
+        .map((membership) => membership.orgId)
+    );
+    return [...orgIds].flatMap((orgId) => {
+      const org = this.orgs.get(orgId);
+      if (!org || org.rootOrgId !== org.id) return [];
+      const someoneElse = this.userMemberships.some(
+        (membership) =>
+          membership.userId !== userId &&
+          canSignIn(membership) &&
+          this.orgs.get(membership.orgId)?.rootOrgId === org.id
+      );
+      return someoneElse ? [] : [{ id: org.id, name: org.name }];
+    });
+  }
+
+  async listOrgsWhereUserIsLastAdmin(userId: string): Promise<TOrganizationName[]> {
+    const isActiveAdmin = (membership: TInMemoryUserMembership) =>
+      membership.isActive && membership.role === OrgMembershipRole.Admin;
+    const orgIds = new Set(
+      this.userMemberships
+        .filter(
+          (membership) =>
+            membership.userId === userId &&
+            isActiveAdmin(membership) &&
+            membership.status !== OrgMembershipStatus.Invited
+        )
+        .map((membership) => membership.orgId)
+    );
+    return [...orgIds].flatMap((orgId) => {
+      const org = this.orgs.get(orgId);
+      const otherAdmin = this.userMemberships.some(
+        (membership) => membership.orgId === orgId && membership.userId !== userId && isActiveAdmin(membership)
+      );
+      return !org || otherAdmin ? [] : [toName(org)];
+    });
   }
 
   async findDefaultMembershipRole(orgId: string): Promise<string | null> {

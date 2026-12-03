@@ -269,6 +269,140 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       ]);
     });
 
+    test("should list a root org whose only member is the user, with its name", async () => {
+      // Setup
+      const { organizationStore, newOrg, newUser, addUserMembership } = await setup();
+      const userId = await newUser();
+      const orgId = await newOrg();
+      await addUserMembership({ orgId, userId, role: OrgMembershipRole.Admin });
+
+      // Action
+      const orgs = await organizationStore.listOrgsWhereUserIsLastMember(userId);
+
+      // Assert
+      expect(orgs).toEqual([{ id: orgId, name: (await organizationStore.findById(orgId))?.name }]);
+    });
+
+    test("should keep an org another member can sign in to, and ignore invited and deactivated members", async () => {
+      // Setup
+      const { organizationStore, newOrg, newUser, addUserMembership } = await setup();
+      const userId = await newUser();
+      const shared = await newOrg();
+      const soleWithInactive = await newOrg();
+      await addUserMembership({ orgId: shared, userId });
+      await addUserMembership({ orgId: shared, userId: await newUser() });
+      await addUserMembership({ orgId: soleWithInactive, userId });
+      await addUserMembership({
+        orgId: soleWithInactive,
+        userId: await newUser(),
+        role: OrgMembershipRole.Admin,
+        status: OrgMembershipStatus.Invited
+      });
+      await addUserMembership({ orgId: soleWithInactive, userId: await newUser(), isActive: false });
+
+      // Action
+      const orgs = await organizationStore.listOrgsWhereUserIsLastMember(userId);
+
+      // Assert
+      expect(orgs.map((org) => org.id)).toEqual([soleWithInactive]);
+    });
+
+    test("should keep a root org someone else reaches through a sub-org, and never list a sub-org", async () => {
+      // Setup
+      const { organizationStore, newOrg, newUser, addUserMembership } = await setup();
+      const userId = await newUser();
+      const root = await newOrg();
+      const subOrg = await newOrg({ rootOrgId: root });
+      const otherRoot = await newOrg();
+      const otherSubOrg = await newOrg({ rootOrgId: otherRoot });
+      await addUserMembership({ orgId: root, userId });
+      await addUserMembership({ orgId: subOrg, userId: await newUser() });
+      await addUserMembership({ orgId: otherSubOrg, userId });
+
+      // Action
+      const orgs = await organizationStore.listOrgsWhereUserIsLastMember(userId);
+
+      // Assert
+      expect(orgs).toEqual([]);
+    });
+
+    test("should not list an org the user was deactivated in or is only invited to", async () => {
+      // Setup
+      const { organizationStore, newOrg, newUser, addUserMembership } = await setup();
+      const userId = await newUser();
+      await addUserMembership({ orgId: await newOrg(), userId, isActive: false });
+      await addUserMembership({ orgId: await newOrg(), userId, status: OrgMembershipStatus.Invited });
+
+      // Action
+      const orgs = await organizationStore.listOrgsWhereUserIsLastMember(userId);
+
+      // Assert
+      expect(orgs).toEqual([]);
+    });
+
+    test("should list the orgs and sub-orgs whose other members are not admins", async () => {
+      // Setup
+      const { organizationStore, newOrg, newUser, addUserMembership } = await setup();
+      const userId = await newUser();
+      const root = await newOrg();
+      const subOrg = await newOrg({ rootOrgId: root });
+      await addUserMembership({ orgId: root, userId, role: OrgMembershipRole.Admin });
+      await addUserMembership({ orgId: root, userId: await newUser() });
+      await addUserMembership({ orgId: subOrg, userId, role: OrgMembershipRole.Admin });
+
+      // Action
+      const orgs = await organizationStore.listOrgsWhereUserIsLastAdmin(userId);
+
+      // Assert
+      expect(orgs.sort((a, b) => (a.rootOrgId ?? "").localeCompare(b.rootOrgId ?? ""))).toEqual([
+        { id: root, name: (await organizationStore.findById(root))?.name, rootOrgId: null },
+        { id: subOrg, name: (await organizationStore.findById(subOrg))?.name, rootOrgId: root }
+      ]);
+    });
+
+    test("should not list an org with another active admin, and not count a deactivated one", async () => {
+      // Setup
+      const { organizationStore, newOrg, newUser, addUserMembership } = await setup();
+      const userId = await newUser();
+      const withAdmin = await newOrg();
+      const withDeactivatedAdmin = await newOrg();
+      await addUserMembership({ orgId: withAdmin, userId, role: OrgMembershipRole.Admin });
+      await addUserMembership({ orgId: withAdmin, userId: await newUser(), role: OrgMembershipRole.Admin });
+      await addUserMembership({ orgId: withDeactivatedAdmin, userId, role: OrgMembershipRole.Admin });
+      await addUserMembership({
+        orgId: withDeactivatedAdmin,
+        userId: await newUser(),
+        role: OrgMembershipRole.Admin,
+        isActive: false
+      });
+
+      // Action
+      const orgs = await organizationStore.listOrgsWhereUserIsLastAdmin(userId);
+
+      // Assert
+      expect(orgs.map((org) => org.id)).toEqual([withDeactivatedAdmin]);
+    });
+
+    test("should not list an org where the user is not an active, accepted admin", async () => {
+      // Setup
+      const { organizationStore, newOrg, newUser, addUserMembership } = await setup();
+      const userId = await newUser();
+      await addUserMembership({ orgId: await newOrg(), userId });
+      await addUserMembership({ orgId: await newOrg(), userId, role: OrgMembershipRole.Admin, isActive: false });
+      await addUserMembership({
+        orgId: await newOrg(),
+        userId,
+        role: OrgMembershipRole.Admin,
+        status: OrgMembershipStatus.Invited
+      });
+
+      // Action
+      const orgs = await organizationStore.listOrgsWhereUserIsLastAdmin(userId);
+
+      // Assert
+      expect(orgs).toEqual([]);
+    });
+
     test("should count only accepted, active members with the org's creation time", async () => {
       // Setup
       const { organizationStore, newOrg, newUser, addUserMembership } = await setup();

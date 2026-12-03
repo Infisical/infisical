@@ -442,6 +442,11 @@ export class User {
     this.enableEmailAuth();
   }
 
+  // Once the other accounts holding its email are gone, the account signs in with the email, lowercased.
+  takeEmailAsUsername(): void {
+    this.record = { ...this.record, username: (this.record.email || this.record.username).toLowerCase() };
+  }
+
   toJSON(): TUserRecord {
     return { ...this.record };
   }

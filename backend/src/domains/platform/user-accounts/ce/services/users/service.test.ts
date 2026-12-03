@@ -7,6 +7,7 @@ import {
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
+import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
 import { buildUserAccounts } from "../../testing/build-user-accounts";
@@ -187,5 +188,295 @@ describe("UserService.findUser", () => {
     // Assert
     expect(found?.username).toBe("ada@example.com");
     expect(missing).toBeNull();
+  });
+});
+
+// Orgs the user's deletion would take with it: in the fake Organizations service, and in Access Control and the org
+// store so the login check can build the user's permission there.
+const arrangeDeletion = async () => {
+  const accessControl = buildAccessControl();
+  const { organizationStore, orgPermissionService, actorContextService, ssoSessionService } =
+    buildOrganizations(accessControl);
+  const organizationsService = new FakeOrganizationsService();
+  const accounts = buildUserAccounts({
+    ...accessControl,
+    orgPermissionService,
+    actorContextService,
+    ssoSessionService,
+    organizationsService
+  });
+  const me = accounts.userStore.add({ username: "ada@example.com" });
+  const home = actorOrg();
+  organizationStore.add(home);
+  const actor = actorContext({ principal: userPrincipal({ id: me.id, username: me.username }), org: home });
+  const addOrg = async ({
+    name,
+    isMember = true,
+    ssoPolicy
+  }: {
+    name: string;
+    isMember?: boolean;
+    ssoPolicy?: { authEnforced: boolean };
+  }) => {
+    const org = actorOrg({ name, ssoPolicy });
+    organizationStore.add(org);
+    if (isMember) {
+      await accessControl.seed.membership({
+        scope: AccessScope.Organization,
+        orgId: org.id,
+        actor: { userId: me.id },
+        roles: [{ role: OrgMembershipRole.Admin }]
+      });
+    }
+    return { id: org.id, name };
+  };
+  return { ...accounts, organizationsService, me, actor, addOrg };
+};
+
+describe("UserService.getEligibility", () => {
+  test("should list the orgs deleted with the account and ignore their admin orgs and sub-orgs", async () => {
+    // Setup
+    const { userService, organizationsService, me } = await arrangeDeletion();
+    organizationsService.lastMemberOrgs.set(me.id, [{ id: "org-1", name: "Acme" }]);
+    organizationsService.lastAdminOrgs.set(me.id, [
+      { id: "org-1", name: "Acme", rootOrgId: null },
+      { id: "sub-1", name: "Acme Team", rootOrgId: "org-1" }
+    ]);
+
+    // Action
+    const eligibility = await userService.getEligibility(me.id);
+
+    // Assert
+    expect(eligibility).toEqual({
+      canDelete: true,
+      isOnlyServerAdmin: false,
+      lastMemberOrganizations: [{ id: "org-1", name: "Acme" }],
+      lastAdminOrganizations: []
+    });
+  });
+
+  test("should report the sub-orgs the user is the only admin of", async () => {
+    // Setup
+    const { userService, organizationsService, me } = await arrangeDeletion();
+    organizationsService.lastAdminOrgs.set(me.id, [{ id: "sub-1", name: "Acme Team", rootOrgId: "org-1" }]);
+
+    // Action
+    const eligibility = await userService.getEligibility(me.id);
+
+    // Assert
+    expect(eligibility).toMatchObject({
+      canDelete: false,
+      lastAdminOrganizations: [{ id: "sub-1", name: "Acme Team" }]
+    });
+  });
+
+  test("should flag the only server admin and nobody once there is another", async () => {
+    // Setup
+    const { userService, userStore, me } = await arrangeDeletion();
+    userStore.add({ id: me.id, username: me.username, superAdmin: true });
+    const onlyAdmin = await userService.getEligibility(me.id);
+    userStore.add({ superAdmin: true });
+
+    // Action
+    const withAnotherAdmin = await userService.getEligibility(me.id);
+
+    // Assert
+    expect(onlyAdmin).toMatchObject({ canDelete: false, isOnlyServerAdmin: true });
+    expect(withAnotherAdmin).toMatchObject({ canDelete: true, isOnlyServerAdmin: false });
+  });
+});
+
+describe("UserService.authorizeSelfDeletion", () => {
+  test("should return the confirmed orgs the current login can delete", async () => {
+    // Setup
+    const { userService, organizationsService, me, actor, addOrg } = await arrangeDeletion();
+    const acme = await addOrg({ name: "Acme" });
+    const beta = await addOrg({ name: "Beta" });
+    organizationsService.lastMemberOrgs.set(me.id, [acme, beta]);
+
+    // Action
+    const orgs = await userService.authorizeSelfDeletion({ actor, lastMemberOrganizationIds: [beta.id, acme.id] });
+
+    // Assert
+    expect(orgs).toEqual([acme, beta]);
+  });
+
+  test("should refuse without confirmed organizations and name them", async () => {
+    // Setup
+    const { userService, organizationsService, me, actor, addOrg } = await arrangeDeletion();
+    organizationsService.lastMemberOrgs.set(me.id, [await addOrg({ name: "Acme" })]);
+
+    // Action
+    const result = userService.authorizeSelfDeletion({ actor });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(RuleViolationError);
+    await expect(result).rejects.toThrow(/last member of the organization 'Acme'/);
+  });
+
+  test("should refuse confirmed organizations that changed since the user looked", async () => {
+    // Setup
+    const { userService, organizationsService, me, actor, addOrg } = await arrangeDeletion();
+    const acme = await addOrg({ name: "Acme" });
+    const beta = await addOrg({ name: "Beta" });
+    organizationsService.lastMemberOrgs.set(me.id, [acme, beta]);
+
+    // Action
+    const result = userService.authorizeSelfDeletion({ actor, lastMemberOrganizationIds: [acme.id] });
+
+    // Assert
+    await expect(result).rejects.toThrow(/have changed.*'Acme', 'Beta'.*nothing was deleted/);
+  });
+
+  test("should refuse the only server admin", async () => {
+    // Setup
+    const { userService, userStore, me, actor } = await arrangeDeletion();
+    userStore.add({ id: me.id, username: me.username, superAdmin: true });
+
+    // Action
+    const result = userService.authorizeSelfDeletion({ actor });
+
+    // Assert
+    await expect(result).rejects.toThrow(/only server admin/);
+  });
+
+  test("should refuse the only admin of an org with other members", async () => {
+    // Setup
+    const { userService, organizationsService, me, actor } = await arrangeDeletion();
+    organizationsService.lastAdminOrgs.set(me.id, [{ id: "org-2", name: "Beta", rootOrgId: null }]);
+
+    // Action
+    const result = userService.authorizeSelfDeletion({ actor });
+
+    // Assert
+    await expect(result).rejects.toThrow(/only admin of the organization 'Beta'/);
+  });
+
+  test("should refuse when the login does not satisfy an org's SSO, naming the org and the reason", async () => {
+    // Setup
+    const { userService, organizationsService, me, actor, addOrg } = await arrangeDeletion();
+    const acme = await addOrg({ name: "Acme" });
+    const beta = await addOrg({ name: "Beta", ssoPolicy: { authEnforced: true } });
+    organizationsService.lastMemberOrgs.set(me.id, [acme, beta]);
+
+    // Action
+    const result = userService.authorizeSelfDeletion({ actor, lastMemberOrganizationIds: [acme.id, beta.id] });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
+    await expect(result).rejects.toThrow(/cannot delete the organization 'Beta'.*SAML SSO.*nothing was deleted/);
+  });
+
+  test("should refuse an org the login holds no permission in, with the permission's message", async () => {
+    // Setup
+    const { userService, organizationsService, me, actor, addOrg } = await arrangeDeletion();
+    const acme = await addOrg({ name: "Acme", isMember: false });
+    organizationsService.lastMemberOrgs.set(me.id, [acme]);
+
+    // Action
+    const result = userService.authorizeSelfDeletion({ actor, lastMemberOrganizationIds: [acme.id] });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
+    await expect(result).rejects.toThrow(/^Your current login cannot delete the organization 'Acme': .+ nothing was/);
+  });
+
+  test("should pass on an org that no longer exists as not found", async () => {
+    // Setup
+    const { userService, organizationsService, me, actor } = await arrangeDeletion();
+    organizationsService.lastMemberOrgs.set(me.id, [{ id: "00000000-0000-0000-0000-000000000000", name: "Gone" }]);
+
+    // Action
+    const result = userService.authorizeSelfDeletion({
+      actor,
+      lastMemberOrganizationIds: ["00000000-0000-0000-0000-000000000000"]
+    });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
+  });
+});
+
+describe("UserService.authorizeAdminDeletion", () => {
+  test("should refuse deleting the only server admin alone and allow it once another exists", async () => {
+    // Setup
+    const { userService, userStore } = await arrangeDeletion();
+    const admin = userStore.add({ superAdmin: true });
+    const refused = userService.authorizeAdminDeletion({ userId: admin.id });
+    await expect(refused).rejects.toThrow(/Add another server admin to delete this user/);
+    userStore.add({ superAdmin: true });
+
+    // Action
+    const allowed = userService.authorizeAdminDeletion({ userId: admin.id });
+
+    // Assert
+    await expect(allowed).resolves.toBeUndefined();
+  });
+
+  test("should refuse deleting every server admin at once, also when the instance has none", async () => {
+    // Setup
+    const { userService, userStore, me } = await arrangeDeletion();
+    const noAdmins = userService.authorizeAdminDeletion({ userIds: [me.id] });
+    await expect(noAdmins).rejects.toThrow(/Instance must have at least one server admin/);
+    const admin = userStore.add({ superAdmin: true });
+
+    // Action
+    const result = userService.authorizeAdminDeletion({ userIds: [admin.id, me.id] });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(RuleViolationError);
+    await expect(userService.authorizeAdminDeletion({ userIds: [me.id] })).resolves.toBeUndefined();
+  });
+});
+
+describe("UserService.within", () => {
+  test("should delete the users that exist and return their rows", async () => {
+    // Setup
+    const { userService, userStore, me } = await arrangeDeletion();
+    const other = userStore.add();
+
+    // Action
+    const deleted = await userService.within({} as never).deleteUsers([me.id, "00000000-0000-0000-0000-000000000000"]);
+
+    // Assert
+    expect(deleted.map((user) => user.id)).toEqual([me.id]);
+    expect(userStore.row(me.id)).toBeUndefined();
+    expect(userStore.row(other.id)).toBeDefined();
+  });
+
+  test("should delete the other accounts holding the email and lowercase the user's username", async () => {
+    // Setup
+    const { userService, userStore } = await arrangeDeletion();
+    const mine = userStore.add({ email: "Dup@example.com", username: "Dup@Example.com" });
+    const duplicate = userStore.add({ email: "Dup@example.com", username: "dup-other" });
+    const unrelated = userStore.add({ email: "dup@example.com", username: "dup-lower" });
+
+    // Action
+    const removed = await userService
+      .within({} as never)
+      .removeDuplicateAccounts({ userId: mine.id, email: "Dup@example.com" });
+
+    // Assert
+    expect(removed).toEqual([duplicate.id]);
+    expect(userStore.row(mine.id)?.username).toBe("dup@example.com");
+    expect([userStore.row(duplicate.id), userStore.row(unrelated.id)?.id]).toEqual([undefined, unrelated.id]);
+  });
+
+  test("should change nothing when the user has no duplicate or does not hold the email", async () => {
+    // Setup
+    const { userService, userStore } = await arrangeDeletion();
+    const alone = userStore.add({ email: "alone@example.com", username: "Alone@example.com" });
+    const holder = userStore.add({ email: "held@example.com", username: "held-1" });
+    const outsider = userStore.add({ email: "other@example.com", username: "Other" });
+
+    // Action
+    const results = await Promise.all([
+      userService.within({} as never).removeDuplicateAccounts({ userId: alone.id, email: "alone@example.com" }),
+      userService.within({} as never).removeDuplicateAccounts({ userId: outsider.id, email: "held@example.com" })
+    ]);
+
+    // Assert
+    expect(results).toEqual([[], []]);
+    expect([userStore.row(alone.id)?.username, userStore.row(holder.id)?.id]).toEqual(["Alone@example.com", holder.id]);
   });
 });

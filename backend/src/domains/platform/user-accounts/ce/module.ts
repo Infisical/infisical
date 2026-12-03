@@ -57,7 +57,8 @@ import {
   TSignupStores,
   TSsoEnforcedDomains,
   TUserAccountsDependents,
-  TUserActionStores
+  TUserActionStores,
+  TUserStores
 } from "./services/dependencies";
 import { EmailChangeService, TEmailChangeService } from "./services/email-change/service";
 import { EmailDispatchService, TEmailDispatchConfig, TEmailDispatchService } from "./services/email-dispatch/service";
@@ -180,6 +181,8 @@ export type {
 } from "./services/sign-in/service";
 export type { TUserEngagementService } from "./services/user-engagement/service";
 export type { TUserService } from "./services/users/service";
+export type { TUserTransaction } from "./services/users/user-transaction";
+export type { TAccountDeletionRecord, TDeletionOrg } from "./models/account-deletion";
 
 export type TUserAccountsDeps = {
   db: TDbClient;
@@ -308,7 +311,14 @@ export class UserAccountsModule {
       })),
       membershipService,
       groupService,
-      orgPermissionService
+      orgPermissionService,
+      organizationsService,
+      actorContextService,
+      ssoSessionService,
+      new TransactionRunner<TUserStores>(db, (trx, locks) => ({
+        userStore: new UserStore(singleStoreConnection(trx)),
+        locks
+      }))
     );
     this.secretsActivationService = new SecretsActivationService(
       new TransactionRunner<TSecretsActivationStores>(db, (trx, locks) => ({
@@ -490,6 +500,7 @@ export class UserAccountsModule {
     this.orphanSweepService = new OrphanSweepService(userStore);
     this.signupService = new SignupService(
       userStore,
+      new UserAliasStore(connection),
       new TransactionRunner<TSignupStores>(db, (trx, locks) => ({
         userStore: new UserStore(singleStoreConnection(trx)),
         userAliasStore: new UserAliasStore(singleStoreConnection(trx)),

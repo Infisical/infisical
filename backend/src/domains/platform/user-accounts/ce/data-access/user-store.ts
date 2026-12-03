@@ -301,6 +301,45 @@ export class UserStore implements TUserStore {
     }
   }
 
+  async listServerAdminIds(options?: TReadOptions): Promise<string[]> {
+    try {
+      const rows = (await this.connection.reader(options)(TableName.Users).where("superAdmin", true).select("id")) as {
+        id: string;
+      }[];
+      return rows.map((row) => row.id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List server admin ids" });
+    }
+  }
+
+  async listByEmail(email: string, options?: TReadOptions): Promise<User[]> {
+    try {
+      const rows = (await this.connection.reader(options)(TableName.Users).where({ email })) as TUsers[];
+      return rows.map((row) => User.restore(row));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List users by email" });
+    }
+  }
+
+  async saveUsername(user: User): Promise<User> {
+    const { id, username } = user.toJSON();
+    return this.update(id, { username }, "Save user username");
+  }
+
+  async deleteByIds(userIds: string[]): Promise<User[]> {
+    if (!userIds.length) return [];
+    try {
+      const rows = (await this.connection
+        .writer()(TableName.Users)
+        .whereIn("id", userIds)
+        .delete()
+        .returning("*")) as TUsers[];
+      return rows.map((row) => User.restore(row));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete users" });
+    }
+  }
+
   async listForServerAdmin(
     {
       limit,

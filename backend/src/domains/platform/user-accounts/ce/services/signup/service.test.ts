@@ -1,4 +1,9 @@
-import { ExternalSystemError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import {
+  EntityNotFoundError,
+  ExternalSystemError,
+  PermissionDeniedError,
+  RuleViolationError
+} from "@app/domains/lib/errors";
 import { SmtpTemplates } from "@app/domains/lib/mail";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { TInstanceConfigSettings } from "@app/domains/platform/instance-config-core/ce/module";
@@ -351,6 +356,102 @@ describe("SignupService.recordOnboardingResponse", () => {
 
     // Assert
     expect(await onboardingResponseStore.find({ userId: "user-1", orgId: "org-1" })).toBeNull();
+  });
+});
+
+describe("SignupService.sendEmailVerificationCode", () => {
+  const signupToken = (claims: { userId: string; aliasId?: string; authTokenType?: AuthTokenType }) =>
+    crypto
+      .jwt()
+      .sign({ authTokenType: AuthTokenType.SIGNUP_TOKEN, ...claims }, TEST_AUTH_SECRET, { expiresIn: "1h" });
+
+  test("should mail a confirmation code to an unverified account's email", async () => {
+    // Setup
+    const { signupService, userStore, mailer } = arrange();
+    const row = userStore.add({ email: "ada@example.com", isEmailVerified: false });
+
+    // Action
+    await signupService.sendEmailVerificationCode(signupToken({ userId: row.id }));
+
+    // Assert
+    expect(mailer.sent).toHaveLength(1);
+    const code = (mailer.sent[0].substitutions as { code: string }).code;
+    expect(mailer.sent[0]).toMatchObject({
+      template: SmtpTemplates.EmailVerification,
+      recipients: ["ada@example.com"],
+      subjectLine: `Infisical confirmation code: ${code}`
+    });
+  });
+
+  test("should judge the alias the token names rather than the account", async () => {
+    // Setup
+    const { signupService, userStore, userAliasStore, mailer } = arrange();
+    const row = userStore.add({ email: "ada@example.com", isEmailVerified: true });
+    const alias = userAliasStore.add(row.id, { aliasType: UserAliasType.GOOGLE, isEmailVerified: false });
+
+    // Action
+    await signupService.sendEmailVerificationCode(signupToken({ userId: row.id, aliasId: alias.id }));
+
+    // Assert
+    expect(mailer.sent).toHaveLength(1);
+  });
+
+  test("should refuse an already verified address with the legacy error name", async () => {
+    // Setup
+    const { signupService, userStore, mailer } = arrange();
+    const row = userStore.add({ email: "ada@example.com", isEmailVerified: true });
+
+    // Action
+    const result = signupService.sendEmailVerificationCode(signupToken({ userId: row.id }));
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(RuleViolationError);
+    await expect(result).rejects.toMatchObject({ name: "Invalid token", message: "The request is invalid" });
+    expect(mailer.sent).toHaveLength(0);
+  });
+
+  test("should refuse a token that is not a signup token", async () => {
+    // Setup
+    const { signupService, userStore } = arrange();
+    const row = userStore.add({ isEmailVerified: false });
+
+    // Action
+    const result = signupService.sendEmailVerificationCode(
+      signupToken({ userId: row.id, authTokenType: AuthTokenType.ACCOUNT_RECOVERY_TOKEN })
+    );
+
+    // Assert
+    await expect(result).rejects.toMatchObject({ name: "Invalid auth token type" });
+  });
+
+  test("should refuse a token for an account that no longer exists or has no email", async () => {
+    // Setup
+    const { signupService, userStore } = arrange();
+    const row = userStore.add({ email: null, isEmailVerified: false });
+
+    // Action
+    const missing = signupService.sendEmailVerificationCode(
+      signupToken({ userId: "00000000-0000-0000-0000-000000000000" })
+    );
+    const noEmail = signupService.sendEmailVerificationCode(signupToken({ userId: row.id }));
+
+    // Assert
+    await expect(missing).rejects.toThrow("Invalid token");
+    await expect(noEmail).rejects.toThrow("Invalid token");
+  });
+
+  test("should report an alias the account does not hold as not found", async () => {
+    // Setup
+    const { signupService, userStore, userAliasStore } = arrange();
+    const row = userStore.add({ isEmailVerified: false });
+    const othersAlias = userAliasStore.add(userStore.add().id);
+
+    // Action
+    const result = signupService.sendEmailVerificationCode(signupToken({ userId: row.id, aliasId: othersAlias.id }));
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
+    await expect(result).rejects.toMatchObject({ name: `User alias with ID '${othersAlias.id}' not found` });
   });
 });
 

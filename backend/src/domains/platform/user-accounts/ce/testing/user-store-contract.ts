@@ -487,6 +487,76 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       expect((await userStore.findById(userId))!.toJSON()).toMatchObject({ superAdmin: false, firstName: "Kept" });
     });
 
+    test("should list the server admins' ids", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const adminId = await newUser({ superAdmin: true });
+      const userId = await newUser();
+
+      // Action
+      const adminIds = await userStore.listServerAdminIds();
+
+      // Assert
+      expect(adminIds).toContain(adminId);
+      expect(adminIds).not.toContain(userId);
+    });
+
+    test("should list every account with exactly the email, ghosts included", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const email = `dup-${randomUUID()}@example.com`;
+      const first = await newUser({ email, username: `a-${randomUUID()}` });
+      const ghost = await newUser({ email, username: `b-${randomUUID()}`, isGhost: true });
+      await newUser({ email: email.toUpperCase(), username: `c-${randomUUID()}` });
+
+      // Action
+      const accounts = await userStore.listByEmail(email);
+
+      // Assert
+      expect(accounts.map((account) => account.id).sort()).toEqual([first, ghost].sort());
+    });
+
+    test("should save the username and leave the rest of the row alone", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const email = `Mixed-${randomUUID()}@Example.com`;
+      const userId = await newUser({ email, username: `old-${randomUUID()}`, hashedPassword: "hash" });
+      const user = (await userStore.findById(userId))!;
+      user.takeEmailAsUsername();
+      user.rename({ firstName: "Unsaved", lastName: "Unsaved" });
+
+      // Action
+      await userStore.saveUsername(user);
+
+      // Assert
+      expect((await userStore.findById(userId))!.toJSON()).toMatchObject({
+        username: email.toLowerCase(),
+        email,
+        hashedPassword: "hash",
+        firstName: "Test"
+      });
+    });
+
+    test("should delete the given users once, returning the rows as they were, and leave others alone", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const first = await newUser({ firstName: "First" });
+      const second = await newUser();
+      const kept = await newUser();
+
+      // Action
+      const deleted = await userStore.deleteByIds([first, second, randomUUID()]);
+      const again = await userStore.deleteByIds([first]);
+
+      // Assert
+      expect(deleted.map((user) => user.id).sort()).toEqual([first, second].sort());
+      expect(deleted.find((user) => user.id === first)?.firstName).toBe("First");
+      expect(again).toEqual([]);
+      expect(await userStore.findById(first)).toBeNull();
+      expect(await userStore.findById(kept)).not.toBeNull();
+      expect(await userStore.deleteByIds([])).toEqual([]);
+    });
+
     test("should list non-ghost users for a server admin by search term, admins only on request, ordered by username", async () => {
       // Setup
       const { userStore, newUser } = await setup();

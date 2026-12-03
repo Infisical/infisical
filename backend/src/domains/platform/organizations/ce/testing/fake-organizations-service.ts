@@ -93,6 +93,19 @@ export class FakeOrganizationsService implements TOrganizationsService {
   listMfaEnforcingOrgs: TOrganizationsService["listMfaEnforcingOrgs"] = async (userId) =>
     this.mfaEnforcingOrgs.get(userId) ?? [];
 
+  // userId -> the orgs the user is the last member of, and the orgs the user is the last admin of; tests set them.
+  readonly lastMemberOrgs = new Map<string, { id: string; name: string }[]>();
+
+  readonly lastAdminOrgs = new Map<string, { id: string; name: string; rootOrgId: string | null }[]>();
+
+  listOrgsWhereUserIsLastMember: TOrganizationsService["listOrgsWhereUserIsLastMember"] = async (userId) => [
+    ...(this.lastMemberOrgs.get(userId) ?? [])
+  ];
+
+  listOrgsWhereUserIsLastAdmin: TOrganizationsService["listOrgsWhereUserIsLastAdmin"] = async (userId) => [
+    ...(this.lastAdminOrgs.get(userId) ?? [])
+  ];
+
   findAgeAndMemberCount: TOrganizationsService["findAgeAndMemberCount"] = async (orgId) =>
     this.ageAndMembers.get(orgId) ?? null;
 

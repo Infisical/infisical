@@ -68,6 +68,7 @@ export type {
   TOrganizationRow,
   TOrganizationWithAuthMethod,
   TOrganizationWithSubOrgs,
+  TOrgIdAndName,
   TUserOrganization
 } from "./services/dependencies";
 export type { TIncidentContactsService } from "./services/incident-contacts/service";

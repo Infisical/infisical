@@ -39,7 +39,8 @@ import {
   TSecretsActivationStores,
   TSignupStores,
   TSsoDirectory,
-  TUserActionStores
+  TUserActionStores,
+  TUserStores
 } from "../services/dependencies";
 import { EmailChangeService } from "../services/email-change/service";
 import { EmailDispatchService } from "../services/email-dispatch/service";
@@ -321,6 +322,7 @@ export const buildUserAccounts = ({
   );
   const signupService = new SignupService(
     userStore,
+    userAliasStore,
     new InMemoryTransactionRunner<TSignupStores>(
       {
         snapshot: () => ({ users: userStore.snapshot(), aliases: userAliasStore.snapshot() }),
@@ -452,7 +454,11 @@ export const buildUserAccounts = ({
       new InMemoryTransactionRunner<TUserActionStores>(userActionStore, (locks) => ({ userActionStore, locks })),
       membershipService,
       groupService,
-      orgPermissionService
+      orgPermissionService,
+      organizationsService,
+      actorContextService,
+      ssoSessionService,
+      new InMemoryTransactionRunner<TUserStores>(userStore, (locks) => ({ userStore, locks }))
     ),
     secretsActivationService: new SecretsActivationService(
       new InMemoryTransactionRunner<TSecretsActivationStores>(secretsActivationStore, (locks) => ({

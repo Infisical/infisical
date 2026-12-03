@@ -1,4 +1,4 @@
-import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { sendMailOrThrow, SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { SignUpRefusal, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -6,9 +6,11 @@ import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
+import type { AuthModeSignUpTokenPayload } from "@app/services/auth/auth-type";
 
 import { EmailDispatchPurpose } from "../../models/email-dispatch";
 import { OnboardingAnswers } from "../../models/onboarding-answers";
+import { TokenType } from "../../models/one-time-token";
 import { User } from "../../models/user";
 import { TCaptchaService } from "../captcha/service";
 import {
@@ -16,6 +18,7 @@ import {
   TOnboardingResponseStore,
   TSignupStores,
   TSsoEnforcedDomains,
+  TUserAliasStore,
   TUserStore
 } from "../dependencies";
 import { TEmailDispatchService } from "../email-dispatch/service";
@@ -35,6 +38,9 @@ export type TSignupService = {
   // Spends the code and creates the account it was for (or takes the one an earlier flow created), then issues the
   // signup token that completing the account takes.
   verifyEmailSignup(input: { email: string; code: string }): Promise<{ user: User; token: string }>;
+  // Mails a new code proving the address of a signup an identity provider started, named by its signup token. Refuses
+  // an address already verified.
+  sendEmailVerificationCode(signupToken: string): Promise<void>;
   // Merges what a signup answered while onboarding into its one row for the org.
   recordOnboardingResponse(input: {
     userId: string;
@@ -73,9 +79,13 @@ const assertValidEmail = (email: string) => {
 export class SignupService implements TSignupService {
   constructor(
     private readonly userStore: TUserStore,
+    private readonly userAliasStore: TUserAliasStore,
     private readonly transactionRunner: TTransactionRunner<TSignupStores>,
     private readonly onboardingResponseStore: TOnboardingResponseStore,
-    private readonly oneTimeTokenService: Pick<TOneTimeTokenService, "issueEmailSignupOtp" | "consumeEmailSignupOtp">,
+    private readonly oneTimeTokenService: Pick<
+      TOneTimeTokenService,
+      "issue" | "issueEmailSignupOtp" | "consumeEmailSignupOtp"
+    >,
     private readonly emailDispatchService: TEmailDispatchService,
     private readonly captchaService: Pick<TCaptchaService, "verifyPublicEmailCaptcha">,
     private readonly emailDispatchMetrics: TEmailDispatchMetrics,
@@ -231,6 +241,46 @@ export class SignupService implements TSignupService {
     const answers = OnboardingAnswers.from({ selectedProducts, launchDestination, attributionSource });
     if (!answers) return;
     await this.onboardingResponseStore.merge({ userId, orgId, answers });
+  }
+
+  async sendEmailVerificationCode(signupToken: string): Promise<void> {
+    // An invalid signature or an expired token throws the JWT library's own error, which the HTTP layer answers.
+    const { aliasId, userId, authTokenType } = crypto
+      .jwt()
+      .verify(signupToken, this.config.authSecret) as AuthModeSignUpTokenPayload;
+    if (authTokenType !== AuthTokenType.SIGNUP_TOKEN) {
+      throw new RuleViolationError({ message: "The request is invalid", name: "Invalid auth token type" });
+    }
+
+    const user = await this.userStore.findById(userId);
+    if (!user) throw invalidToken();
+
+    let { isEmailVerified } = user;
+    if (aliasId) {
+      const alias = await this.userAliasStore.findOfUser({ id: aliasId, userId: user.id });
+      if (!alias) {
+        throw new EntityNotFoundError({
+          message: "The requested entity is not found",
+          name: `User alias with ID '${aliasId}' not found`
+        });
+      }
+      isEmailVerified = alias.isEmailVerified;
+    }
+
+    if (!user.email) throw invalidToken();
+    if (isEmailVerified) throw new RuleViolationError({ message: "The request is invalid", name: "Invalid token" });
+
+    const code = await this.oneTimeTokenService.issue({
+      type: TokenType.TOKEN_EMAIL_VERIFICATION,
+      userId: user.id,
+      aliasId
+    });
+    await this.mailer.sendMail({
+      template: SmtpTemplates.EmailVerification,
+      subjectLine: `Infisical confirmation code: ${code}`,
+      recipients: [user.email],
+      substitutions: { code }
+    });
   }
 
   within(tx: TTransaction): TSignupTransaction {

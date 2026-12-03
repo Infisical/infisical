@@ -247,6 +247,111 @@ describe("Organization stores on Postgres", () => {
     expect(throughGroup.map((org) => org.id)).toEqual([root.id]);
     expect(outsider).toEqual([]);
   });
+
+  describe("OrganizationStore last member and last admin reads", () => {
+    const store = () => new OrganizationStore(poolStoreConnection(h.db, () => h.db));
+
+    const addMembership = async ({
+      orgId,
+      userId,
+      groupId,
+      role = OrgMembershipRole.Member,
+      isTemporary = false
+    }: {
+      orgId: string;
+      userId?: string;
+      groupId?: string;
+      role?: string;
+      isTemporary?: boolean;
+    }) => {
+      const [membership] = await h
+        .db(TableName.Membership)
+        .insert({
+          scope: AccessScope.Organization,
+          scopeOrgId: orgId,
+          actorUserId: userId ?? null,
+          actorGroupId: groupId ?? null,
+          status: userId ? OrgMembershipStatus.Accepted : null,
+          isActive: true
+        })
+        .returning("id");
+      await h.db(TableName.MembershipRole).insert({
+        membershipId: membership.id,
+        role,
+        isTemporary,
+        ...(isTemporary ? { temporaryMode: "relative", temporaryRange: "1h", temporaryAccessStartTime: new Date() } : {})
+      });
+    };
+
+    const newGroup = async (orgId: string, memberIds: string[]) => {
+      const [group] = await h
+        .db(TableName.Groups)
+        .insert({ orgId, name: `group-${randomUUID()}`, slug: `group-${randomUUID()}` })
+        .returning("*");
+      if (memberIds.length) {
+        await h
+          .db(TableName.UserGroupMembership)
+          .insert(memberIds.map((userId) => ({ groupId: group.id, userId, isPending: false })));
+      }
+      await addMembership({ orgId, groupId: group.id });
+      return group.id as string;
+    };
+
+    test("should not count a ghost user as someone who can sign in", async () => {
+      // Setup
+      const org = await h.factories.organization();
+      const user = await h.factories.user();
+      const ghost = await h.factories.user({ isGhost: true });
+      await addMembership({ orgId: org.id, userId: user.id, role: OrgMembershipRole.Admin });
+      await addMembership({ orgId: org.id, userId: ghost.id, role: OrgMembershipRole.Admin });
+
+      // Action
+      const orgs = await store().listOrgsWhereUserIsLastMember(user.id);
+
+      // Assert
+      expect(orgs.map((found) => found.id)).toEqual([org.id]);
+    });
+
+    test("should keep an org someone else reaches through a group, and list it while the group is empty", async () => {
+      // Setup
+      const withMember = await h.factories.organization();
+      const empty = await h.factories.organization();
+      const user = await h.factories.user();
+      const other = await h.factories.user();
+      await addMembership({ orgId: withMember.id, userId: user.id });
+      await addMembership({ orgId: empty.id, userId: user.id });
+      await newGroup(withMember.id, [other.id]);
+      await newGroup(empty.id, [user.id]);
+
+      // Action
+      const orgs = await store().listOrgsWhereUserIsLastMember(user.id);
+
+      // Assert
+      expect(orgs.map((found) => found.id)).toEqual([empty.id]);
+    });
+
+    test("should count only permanent admin roles, on the user and on the others", async () => {
+      // Setup
+      const temporaryOwn = await h.factories.organization();
+      const temporaryOther = await h.factories.organization();
+      const user = await h.factories.user();
+      const other = await h.factories.user();
+      await addMembership({ orgId: temporaryOwn.id, userId: user.id, role: OrgMembershipRole.Admin, isTemporary: true });
+      await addMembership({ orgId: temporaryOther.id, userId: user.id, role: OrgMembershipRole.Admin });
+      await addMembership({
+        orgId: temporaryOther.id,
+        userId: other.id,
+        role: OrgMembershipRole.Admin,
+        isTemporary: true
+      });
+
+      // Action
+      const orgs = await store().listOrgsWhereUserIsLastAdmin(user.id);
+
+      // Assert
+      expect(orgs.map((found) => found.id)).toEqual([temporaryOther.id]);
+    });
+  });
 });
 
 describe("OrganizationsService organization names", () => {

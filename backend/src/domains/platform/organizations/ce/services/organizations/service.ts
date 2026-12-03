@@ -1,6 +1,7 @@
 import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
@@ -21,6 +22,7 @@ import {
   TOrganizationsStores,
   TOrganizationWithAuthMethod,
   TOrganizationWithSubOrgs,
+  TOrgIdAndName,
   TUserOrganization
 } from "../dependencies";
 import { TOrgPermissionService } from "../org-permission/service";
@@ -50,6 +52,11 @@ export type TOrganizationsService = {
   findOrganizationSettings(orgId: string): Promise<TOrganizationSettings | null>;
   // The root orgs enforcing MFA that the user actively belongs to, directly or through a group.
   listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]>;
+  // The root orgs nobody but the user can sign in to, which go with the account when it is deleted. Reads the primary:
+  // replica lag could hide someone who just joined.
+  listOrgsWhereUserIsLastMember(userId: string): Promise<TOrgIdAndName[]>;
+  // The orgs and sub-orgs where the user is the only active admin. Reads the primary, so a guard sees a change just made.
+  listOrgsWhereUserIsLastAdmin(userId: string): Promise<TOrganizationName[]>;
   // How long the org's sessions last: its own setting, else the instance default.
   getUserTokenExpiration(orgId: string): Promise<string>;
   // When an org enforcing Google SSO last saw a Google sign-in, shown on its security settings.
@@ -129,6 +136,14 @@ export class OrganizationsService implements TOrganizationsService {
 
   listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]> {
     return this.organizationStore.listMfaEnforcingRootOrgsForUser(userId);
+  }
+
+  listOrgsWhereUserIsLastMember(userId: string): Promise<TOrgIdAndName[]> {
+    return this.organizationStore.listOrgsWhereUserIsLastMember(userId, { readFrom: ReadFrom.Primary });
+  }
+
+  listOrgsWhereUserIsLastAdmin(userId: string): Promise<TOrganizationName[]> {
+    return this.organizationStore.listOrgsWhereUserIsLastAdmin(userId, { readFrom: ReadFrom.Primary });
   }
 
   async getUserTokenExpiration(orgId: string): Promise<string> {
