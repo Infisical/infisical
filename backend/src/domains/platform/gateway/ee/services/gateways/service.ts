@@ -40,15 +40,16 @@ import { Gateway } from "../../models/gateway";
 import { Relay } from "../../models/relay";
 import {
   TGatewayListItem,
+  TGatewayProbeClient,
   TGatewayStore,
   TGatewayStores,
+  TGatewayUsageReader,
   TGetLoadTracker,
+  THostValidationClient,
   TKubernetesGatewayReview,
   TRelayCredentialIssuer,
-  TRelayStore,
-  TGatewayUsageReader
+  TRelayStore
 } from "../dependencies";
-import { THostValidationClient, TGatewayProbeClient } from "../helpers/gateway-network-types";
 import { constructPemChain } from "../helpers/pem-chain";
 import { TOrgGatewayCas, TOrgGatewayCaService } from "../org-gateway-ca/service";
 

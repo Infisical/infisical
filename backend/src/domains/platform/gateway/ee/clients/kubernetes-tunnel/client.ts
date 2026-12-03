@@ -3,7 +3,7 @@ import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayHttpProxyActions, GatewayProxyProtocol, TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 import { getSharedHttpsAgent } from "@app/lib/validator/safe-request";
 
-import { TKubernetesTunnelClient } from "../../services/helpers/gateway-network-types";
+import { TKubernetesTunnelClient } from "../../services/dependencies";
 
 const PROXY_TIMEOUT_MS = 10_000;
 const PROXY_MAX_RESPONSE_BYTES = 64 * 1024;
