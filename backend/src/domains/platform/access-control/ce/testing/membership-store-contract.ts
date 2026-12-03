@@ -609,6 +609,80 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
+  describe(`MembershipStore.listInvitationsDue contract (${name})`, () => {
+    test("should list invitations never reminded and sent between a week and 360 days ago, or reminded over a week ago and sent within 30 days", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, newUser } = await arrange();
+      const day = 24 * 60 * 60 * 1000;
+      const now = new Date();
+      const ago = (days: number) => new Date(now.getTime() - days * day);
+      const invite = async (createdAt: Date, lastInvitedAt?: Date, status: string = OrgMembershipStatus.Invited) => {
+        const userId = await newUser();
+        const { id } = await seed.membership({
+          scope: AccessScope.Organization,
+          orgId,
+          actor: { userId },
+          status,
+          inviteEmail: `${userId}@invite.test`,
+          createdAt,
+          lastInvitedAt
+        });
+        return { id, userId };
+      };
+      const neverReminded = await invite(ago(10));
+      await invite(ago(2));
+      await invite(ago(400));
+      const remindedLongAgo = await invite(ago(20), ago(8));
+      await invite(ago(20), ago(2));
+      await invite(ago(40), ago(8));
+      await invite(ago(10), undefined, OrgMembershipStatus.Accepted);
+
+      // Action
+      const due = (await membershipStore.listInvitationsDue(now)).filter((row) => row.orgId === orgId);
+
+      // Assert
+      expect(due.map((row) => row.membershipId).sort()).toEqual([neverReminded.id, remindedLongAgo.id].sort());
+      expect(due.find((row) => row.membershipId === neverReminded.id)).toEqual({
+        membershipId: neverReminded.id,
+        orgId,
+        userId: neverReminded.userId,
+        inviteEmail: `${neverReminded.userId}@invite.test`
+      });
+    });
+  });
+
+  describe(`MembershipStore.markInvited contract (${name})`, () => {
+    test("should stamp lastInvitedAt on the user org memberships named and leave others alone", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, newUser } = await arrange();
+      const day = 24 * 60 * 60 * 1000;
+      const now = new Date();
+      const [first, second] = [await newUser(), await newUser()];
+      const created = new Date(now.getTime() - 10 * day);
+      const named = await seed.membership({
+        scope: AccessScope.Organization,
+        orgId,
+        actor: { userId: first },
+        status: OrgMembershipStatus.Invited,
+        createdAt: created
+      });
+      const other = await seed.membership({
+        scope: AccessScope.Organization,
+        orgId,
+        actor: { userId: second },
+        status: OrgMembershipStatus.Invited,
+        createdAt: created
+      });
+
+      // Action
+      await membershipStore.markInvited({ membershipIds: [named.id], at: now });
+
+      // Assert
+      const due = (await membershipStore.listInvitationsDue(now)).filter((row) => row.orgId === orgId);
+      expect(due.map((row) => row.membershipId)).toEqual([other.id]);
+    });
+  });
+
   describe(`MembershipStore.findActorsWithOrgAccess contract (${name})`, () => {
     test("should count any org row, direct or through a group, whatever its status", async () => {
       // Setup

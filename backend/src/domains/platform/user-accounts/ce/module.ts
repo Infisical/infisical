@@ -1,6 +1,7 @@
 import { TDbClient } from "@app/db";
 import { TActorContextBase } from "@app/domains/lib/actor-context";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
+import { TDomainCron } from "@app/domains/lib/jobs";
 import { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TDomainMailer } from "@app/domains/lib/mail";
 import { TransactionRunner } from "@app/domains/lib/transactions";
@@ -8,6 +9,7 @@ import { TGroupService, TMembershipService } from "@app/domains/platform/access-
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   TActorContextService,
   TOrganizationsService,
@@ -15,6 +17,8 @@ import {
   TOrgPermissionService,
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
+import { CronJobName } from "@app/lib/cron/cron-job";
+import { logger } from "@app/lib/logger";
 
 import { BreachedPasswordClient } from "./clients/breached-password/client";
 import { CaptchaClient } from "./clients/captcha/client";
@@ -23,6 +27,7 @@ import { PylonClient } from "./clients/pylon/client";
 import { AccountRecoveryTokenCache } from "./data-access/account-recovery-token-cache";
 import { EmailDispatchCache } from "./data-access/email-dispatch-cache";
 import { EmailSignupOtpCache } from "./data-access/email-signup-otp-cache";
+import { InviteQuotaCache } from "./data-access/invite-quota-cache";
 import { MfaChallengeCache } from "./data-access/mfa-challenge-cache";
 import { MfaLockoutCache } from "./data-access/mfa-lockout-cache";
 import { MfaSessionCache } from "./data-access/mfa-session-cache";
@@ -42,6 +47,7 @@ import {
   TEmailChangeStores,
   TEmailDomainOwnership,
   TFederatedAccountStores,
+  TInvitationStores,
   TManagedEmailPolicy,
   TMfaLockoutStores,
   TMfaStores,
@@ -54,10 +60,12 @@ import {
 import { EmailChangeService, TEmailChangeService } from "./services/email-change/service";
 import { EmailDispatchService, TEmailDispatchConfig, TEmailDispatchService } from "./services/email-dispatch/service";
 import { FederatedAccountService, TFederatedAccountService } from "./services/federated-accounts/service";
+import { InvitationService, TInvitationConfig, TInvitationService } from "./services/invitations/service";
 import { MfaFactorService, TMfaFactorConfig, TMfaFactorService } from "./services/mfa-factors/service";
 import { MfaLockoutService, TMfaLockoutService } from "./services/mfa-lockout/service";
 import { MfaSessionService, TMfaSessionService } from "./services/mfa-session/service";
 import { OneTimeTokenService, TOneTimeTokenConfig, TOneTimeTokenService } from "./services/one-time-tokens/service";
+import { OrphanSweepService, TOrphanSweepService } from "./services/orphan-sweep/service";
 import { PasskeyService, TPasskeyConfig, TPasskeyService } from "./services/passkeys/service";
 import {
   SecretsActivationService,
@@ -132,6 +140,12 @@ export type { TCaptchaService } from "./services/captcha/service";
 export type { TCredentialService } from "./services/credentials/service";
 export type { TEmailChangeService } from "./services/email-change/service";
 export type { TEmailDispatchService } from "./services/email-dispatch/service";
+export type {
+  TInvitationService,
+  TInvitationTransaction,
+  TInviteLink,
+  TResentMembership
+} from "./services/invitations/service";
 export type { TOneTimeTokenService } from "./services/one-time-tokens/service";
 export type { TPasskeyService } from "./services/passkeys/service";
 export type { TSecretsActivationService, TSecretsActivationStatus } from "./services/secrets-activation/service";
@@ -167,6 +181,7 @@ export type TUserAccountsDeps = {
   ssoSessionService: TSsoSessionService;
   instanceConfigService: TInstanceConfigService;
   inAppNotificationService: TInAppNotificationService;
+  licenseService: TLicenseService;
   mailer: TDomainMailer;
   managedEmailPolicy: TManagedEmailPolicy;
   emailDomainOwnership: TEmailDomainOwnership;
@@ -179,6 +194,10 @@ export type TUserAccountsDeps = {
   emailDispatch: TEmailDispatchConfig;
   captcha: TCaptchaConfig;
   signIn: TSignInConfig;
+  invitations: TInvitationConfig;
+  cronJob: TDomainCron;
+  // A secondary instance runs no crons.
+  isSecondaryInstance: boolean;
   // PYLON_API_KEY: wishes are refused without it.
   pylonApiKey?: string;
 };
@@ -216,6 +235,14 @@ export class UserAccountsModule {
 
   readonly socialSignInService: TSocialSignInService;
 
+  readonly invitationService: TInvitationService;
+
+  readonly orphanSweepService: TOrphanSweepService;
+
+  private readonly cronJob: TDomainCron;
+
+  private readonly isSecondaryInstance: boolean;
+
   private dependents: TUserAccountsDependents | null = null;
 
   constructor({
@@ -230,6 +257,7 @@ export class UserAccountsModule {
     ssoSessionService,
     instanceConfigService,
     inAppNotificationService,
+    licenseService,
     mailer,
     managedEmailPolicy,
     emailDomainOwnership,
@@ -242,8 +270,13 @@ export class UserAccountsModule {
     emailDispatch,
     captcha,
     signIn,
+    invitations,
+    cronJob,
+    isSecondaryInstance,
     pylonApiKey
   }: TUserAccountsDeps) {
+    this.cronJob = cronJob;
+    this.isSecondaryInstance = isSecondaryInstance;
     const connection = poolStoreConnection(db);
     const userStore = new UserStore(connection);
     this.userService = new UserService(
@@ -418,6 +451,27 @@ export class UserAccountsModule {
       membershipService,
       { isCloud: signIn.isCloud }
     );
+    this.invitationService = new InvitationService(
+      userStore,
+      new TransactionRunner<TInvitationStores>(db, (trx, locks) => ({
+        userStore: new UserStore(singleStoreConnection(trx)),
+        locks
+      })),
+      new InviteQuotaCache(keyStore),
+      orgPermissionService,
+      orgMembershipService,
+      membershipService,
+      organizationsService,
+      licenseService,
+      instanceConfigService,
+      emailDomainOwnership,
+      () => this.registered().ssoDirectory,
+      this.federatedAccountService,
+      this.oneTimeTokenService,
+      mailer,
+      invitations
+    );
+    this.orphanSweepService = new OrphanSweepService(userStore);
   }
 
   // User Federation is built after this module, so createDomains hands over what is read from it here, once.
@@ -426,11 +480,26 @@ export class UserAccountsModule {
     this.dependents = dependents;
   }
 
+  private registered(): TUserAccountsDependents {
+    if (!this.dependents) throw new Error("User Accounts' dependents were never registered");
+    return this.dependents;
+  }
+
   start(): void {
     if (!this.dependents) {
       throw new Error(
         "User Accounts' dependents were never registered. Call userAccounts.register in createDomains before userAccounts.start."
       );
     }
+    this.cronJob.register({
+      name: CronJobName.UserOrphanSweep,
+      pattern: "30 4 * * *",
+      runHashTtlS: 24 * 60 * 60,
+      enabled: !this.isSecondaryInstance,
+      handler: async () => {
+        const { deleted } = await this.orphanSweepService.sweep();
+        logger.info(`cron[${CronJobName.UserOrphanSweep}]: deleted ${deleted} orphaned users`);
+      }
+    });
   }
 }

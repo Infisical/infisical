@@ -203,9 +203,8 @@ export class FederatedAccountService implements TFederatedAccountService {
     try {
       await this.orgMembershipService.addUserMember({
         orgId,
-        userId: resolved.user.id,
+        users: [{ userId: resolved.user.id, inviteEmail }],
         status,
-        inviteEmail,
         refuseInactive,
         seatCheckVia: seatCheck ?? undefined,
         attributes

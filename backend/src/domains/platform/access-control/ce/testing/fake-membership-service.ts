@@ -62,5 +62,15 @@ export class FakeMembershipService implements TMembershipService {
   acceptUserInvitation = (input: { userId: string; orgId: string; onlyIfInvited: boolean }) =>
     this.access.membershipService.acceptUserInvitation(input);
 
+  getMembersByActors = (scope: TMembershipScope, actors: Actor[]) =>
+    this.access.membershipService.getMembersByActors(scope, actors);
+
+  listInvitationsDue = () => this.access.membershipService.listInvitationsDue();
+
+  markInvited = (membershipIds: string[]) => this.access.membershipService.markInvited(membershipIds);
+
+  findUsersWithActiveOrgAccess = (orgId: string, userIds: string[]) =>
+    this.access.membershipService.findUsersWithActiveOrgAccess(orgId, userIds);
+
   within = (tx: TTransaction) => this.access.membershipService.within(tx);
 }

@@ -486,3 +486,86 @@ describe("MembershipService.acceptUserInvitation", () => {
     expect(membership.status).toBe(OrgMembershipStatus.Accepted);
   });
 });
+
+describe("MembershipService.getMembersByActors", () => {
+  test("should return only the named actors' own memberships in the scope", async () => {
+    // Setup
+    const { membershipService, seed, orgId, orgScope } = arrange();
+    const [member, outsider, elsewhere] = [randomUUID(), randomUUID(), randomUUID()];
+    await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: member } });
+    await seed.membership({ scope: AccessScope.Organization, orgId: randomUUID(), actor: { userId: elsewhere } });
+
+    // Action
+    const memberships = await membershipService.getMembersByActors(orgScope, [
+      Actor.user(member),
+      Actor.user(outsider),
+      Actor.user(elsewhere)
+    ]);
+
+    // Assert
+    expect(memberships.map((membership) => membership.actor.id)).toEqual([member]);
+  });
+
+  test("should return nothing for no actors", async () => {
+    // Setup
+    const { membershipService, orgScope } = arrange();
+
+    // Action
+    const memberships = await membershipService.getMembersByActors(orgScope, []);
+
+    // Assert
+    expect(memberships).toEqual([]);
+  });
+});
+
+describe("MembershipService invitation reminders", () => {
+  test("should list a pending invitation last sent over a week ago and record a resend", async () => {
+    // Setup
+    const { membershipService, membershipStore, seed, orgId, orgScope } = arrange();
+    const userId = randomUUID();
+    const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    const membership = await seed.membership({
+      scope: AccessScope.Organization,
+      orgId,
+      actor: { userId },
+      status: OrgMembershipStatus.Invited,
+      inviteEmail: "invited@example.com",
+      lastInvitedAt: eightDaysAgo,
+      createdAt: eightDaysAgo
+    });
+
+    // Action
+    const due = await membershipService.listInvitationsDue();
+    await membershipService.markInvited([membership.id]);
+
+    // Assert
+    expect(due).toEqual([{ membershipId: membership.id, orgId, userId, inviteEmail: "invited@example.com" }]);
+    const [after] = await membershipStore.findByActors(orgScope, [Actor.user(userId)]);
+    expect(new Date(after.toJSON().lastInvitedAt!).getTime()).toBeGreaterThan(eightDaysAgo.getTime());
+    expect(await membershipService.listInvitationsDue()).toEqual([]);
+  });
+});
+
+describe("MembershipService.findUsersWithActiveOrgAccess", () => {
+  test("should count an active direct membership or an active group's, not an inactive direct one", async () => {
+    // Setup
+    const { membershipService, seed, orgId } = arrange();
+    const [direct, inactive, viaGroup, outsider] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: direct } });
+    await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: inactive }, isActive: false });
+    const group = await seed.group({ orgId });
+    await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id } });
+    await seed.groupMember({ groupId: group.id, userId: viaGroup });
+
+    // Action
+    const withAccess = await membershipService.findUsersWithActiveOrgAccess(orgId, [
+      direct,
+      inactive,
+      viaGroup,
+      outsider
+    ]);
+
+    // Assert
+    expect([...withAccess].sort()).toEqual([direct, viaGroup].sort());
+  });
+});

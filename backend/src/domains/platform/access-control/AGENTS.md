@@ -109,12 +109,15 @@ permission from what Access Control returns.
   single statements that do nothing without a membership; User Accounts' sign-in calls them, never the table.
   `listUserOrgMemberships` returns each membership's `status` and `isActive`, which sign-in reads for the invited and
   inactive checks.
+- **Invitation reads and writes** for User Accounts' invitation service: `getMembersByActors` (the actors' own rows in a
+  scope), `findUsersWithActiveOrgAccess`, `listInvitationsDue` (the daily reminder windows) and `markInvited` (stamps
+  `lastInvitedAt`). Invitations never write `memberships` any other way; the add itself goes through Organizations'
+  `addUserMember`.
 - **Deferred legacy writers.** These still write membership rows through DALs and take the frozen locks themselves,
   until their own domain moves:
   - User Accounts and federation: SCIM (`ee/services/scim`, except its org exit, which uses `deleteOrgMembershipsFn`),
     the SAML, OIDC and LDAP group sync (their org membership goes through Organizations' `addUserMember`), GitHub org
-    sync, `auth-signup-service`, `group-fns` add and remove, `membership-user` org adds, the invite `lastInvitedAt` writes
-    (`org-service.resendOrgMemberInvitation` and `notifyInvitedUsers` through `orgMembershipDAL.updateLastInvitedAtByIds`).
+    sync, `auth-signup-service.completeAccount` (accepts the invitations), `group-fns` add and remove.
   - Machine Identities: `identity-service` and `identity-v2/identity-service` create and update (membership, roles,
     metadata), `membership-identity-fns.recordIdentityLastLogin`, and the project-managed identities
     `project-service.createProject` adds from a template.

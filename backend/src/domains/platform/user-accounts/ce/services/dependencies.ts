@@ -3,6 +3,7 @@ import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 
 import { EmailDispatchPurpose } from "../models/email-dispatch";
+import { InviteQuota } from "../models/invite-quota";
 import { MfaSession } from "../models/mfa-session";
 import { OneTimeToken, TokenType } from "../models/one-time-token";
 import { RecoveryCodeSet } from "../models/recovery-code-set";
@@ -72,6 +73,16 @@ export type TUserStore = {
   saveEmail(user: User): Promise<User>;
   // Ghost users are left out.
   listByIds(userIds: string[], options?: TReadOptions): Promise<User[]>;
+  // Exact (case-sensitive) usernames, ghosts included.
+  listByUsernames(usernames: string[], options?: TReadOptions): Promise<User[]>;
+  // Inserts the invited placeholder, or returns the account that already holds its username with updatedAt touched,
+  // so the orphan sweep leaves an account an invitation is reusing alone.
+  findOrInsertInvited(user: User): Promise<User>;
+  // An unaccepted account gets an empty key row, which completing signup fills in. Nothing when it has one.
+  ensureKeyPlaceholder(userId: string): Promise<void>;
+  // Deletes up to `limit` accounts a provisioning step left behind: never accepted, no password, not a ghost or a
+  // server admin, untouched since `updatedBefore`, and holding no membership or group membership. Returns how many.
+  deleteOrphans(input: { updatedBefore: Date; limit: number }): Promise<number>;
   // A username another account holds is a StateConflictError.
   insert(user: User): Promise<User>;
   // isAccepted and isEmailVerified.
@@ -117,6 +128,20 @@ export type TUserAliasStore = {
   saveEmailVerified(alias: UserAlias): Promise<UserAlias>;
   // The emails and isEmailVerified.
   saveEmails(alias: UserAlias): Promise<UserAlias>;
+};
+
+export type TInvitationStores = {
+  userStore: TUserStore;
+  locks: TStoreLocks;
+};
+
+// Counts a free org's invitations per UTC day. Increments are all or nothing.
+export type TInviteQuotaCache = {
+  // False when the count would pass the daily limit; nothing is counted then.
+  reserve(quota: InviteQuota, count: number): Promise<boolean>;
+  release(quota: InviteQuota, count: number): Promise<void>;
+  // Read from the primary.
+  findUsed(quota: InviteQuota): Promise<number>;
 };
 
 export type TFederatedAccountStores = {
@@ -234,6 +259,8 @@ export type TOneTimeTokenStores = {
 export type TSsoDirectory = {
   // The org's active OIDC config syncs group memberships from the identity provider, so they change only there.
   managesGroupMemberships(orgId: string): Promise<boolean>;
+  // The emails the org's active OIDC config refuses by its allowed email domains; none without such a config.
+  findEmailsRefusedByOidc(orgId: string, emails: string[]): Promise<string[]>;
 };
 
 export type TUserAccountsDependents = {

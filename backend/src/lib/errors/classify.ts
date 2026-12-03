@@ -7,6 +7,7 @@ import {
   EntityNotFoundError,
   ExternalSystemError,
   PermissionDeniedError,
+  QuotaExceededError,
   RuleViolationError,
   StateConflictError
 } from "@app/domains/lib/errors";
@@ -83,7 +84,8 @@ export const classifyError = (err: unknown): ErrorType => {
     err instanceof PermissionBoundaryError
   )
     return "permission";
-  if (err instanceof RateLimitError || err instanceof DailyQuotaExceededError) return "rate_limit";
+  if (err instanceof RateLimitError || err instanceof DailyQuotaExceededError || err instanceof QuotaExceededError)
+    return "rate_limit";
   if (err instanceof NotFoundError || err instanceof EntityNotFoundError) return "not_found";
   // StateConflictError only gets here outside HTTP: the HTTP error handler maps it to ConflictError first.
   if (

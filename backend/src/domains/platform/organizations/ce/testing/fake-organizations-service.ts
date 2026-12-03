@@ -1,5 +1,7 @@
 /* eslint-disable class-methods-use-this */
-import { TOrganizationWithSubOrgs, TOrgMfaSettings } from "../services/dependencies";
+import { OrganizationsSchema } from "@app/db/schemas";
+
+import { TOrganizationWithAuthMethod, TOrganizationWithSubOrgs, TOrgMfaSettings } from "../services/dependencies";
 import { TOrganizationsService } from "../services/organizations/service";
 
 // Every org is its own root and counts are zero until a test sets a root or overrides a method.
@@ -23,6 +25,26 @@ export class FakeOrganizationsService implements TOrganizationsService {
 
   findOrganization: TOrganizationsService["findOrganization"] = async (orgId) =>
     this.missing.has(orgId) ? null : { id: orgId, name: `org ${orgId}`, slug: `org-${orgId}` };
+
+  // orgId -> row overrides for findOrganizationWithAuthMethod (rootOrgId, authEnforced, orgAuthMethod, ...).
+  orgRows = new Map<string, Partial<TOrganizationWithAuthMethod>>();
+
+  findOrganizationWithAuthMethod: TOrganizationsService["findOrganizationWithAuthMethod"] = async (orgId) => {
+    if (this.missing.has(orgId)) return null;
+    const now = new Date();
+    const { orgAuthMethod = "", ...overrides } = this.orgRows.get(orgId) ?? {};
+    return {
+      ...OrganizationsSchema.parse({
+        id: orgId,
+        name: `org ${orgId}`,
+        slug: `org-${orgId}`,
+        createdAt: now,
+        updatedAt: now,
+        ...overrides
+      }),
+      orgAuthMethod
+    };
+  };
 
   // slug -> org; slugs missing from it don't exist.
   slugs = new Map<string, { id: string; name: string; slug: string }>();

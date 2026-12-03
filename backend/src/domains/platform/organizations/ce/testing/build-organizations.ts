@@ -1,3 +1,4 @@
+import { AccessScope } from "@app/db/schemas";
 import { ActorContextMemo } from "@app/domains/lib/actor-context";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import {
@@ -10,6 +11,7 @@ import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ActorOrgCache } from "../data-access/actor-org-cache";
 import { ActorContextService } from "../services/actor-context/service";
@@ -26,7 +28,8 @@ import { InMemoryOrganizationStore } from "./in-memory-organization-store";
 // Real permission, actor context and org membership services over the given Access Control (usually
 // buildAccessControl()), with orgs kept in memory (add them via `organizationStore.add`). Membership management needs
 // the Access Control write and group services; without them `orgMembershipService` and `organizationsService` are left
-// out. Billable actor counts aren't modeled in memory.
+// out. Billable actor counts aren't modeled in memory; seat holders are the org's user members plus what a test adds to
+// `machineIdentitySeats`.
 export const buildOrganizations = ({
   actorGrantsService,
   roleService,
@@ -50,9 +53,23 @@ export const buildOrganizations = ({
   const notModeled = async () => {
     throw new Error("Billable actor counts are not modeled in memory");
   };
+  // orgId -> machine identities holding a seat.
+  const machineIdentitySeats = new Map<string, number>();
+  const billableActorStore = {
+    countBillableOrgActors: notModeled,
+    getBillableIdentityOwnershipBreakdown: notModeled,
+    countSeatHolders: async (orgId: string) => {
+      if (!membershipService) return notModeled();
+      const members = await membershipService.listMembers(
+        { scope: AccessScope.Organization, orgId },
+        { actorType: ActorType.USER }
+      );
+      return members.length + (machineIdentitySeats.get(orgId) ?? 0);
+    }
+  };
   const transactionRunner = new InMemoryTransactionRunner<TOrganizationsStores>(organizationStore, (locks) => ({
     organizationStore,
-    billableActorStore: { countBillableOrgActors: notModeled, getBillableIdentityOwnershipBreakdown: notModeled },
+    billableActorStore,
     organizationLocks,
     locks
   }));
@@ -71,7 +88,7 @@ export const buildOrganizations = ({
   const organizationsService = membershipService
     ? new OrganizationsService(
         organizationStore,
-        { countBillableOrgActors: notModeled, getBillableIdentityOwnershipBreakdown: notModeled },
+        billableActorStore,
         transactionRunner,
         membershipService,
         eventEmitterService,
@@ -84,6 +101,7 @@ export const buildOrganizations = ({
   return {
     organizationStore,
     organizationLocks,
+    machineIdentitySeats,
     incidentContactStore,
     orgPermissionService,
     ssoSessionService,

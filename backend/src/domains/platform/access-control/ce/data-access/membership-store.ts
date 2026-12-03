@@ -19,6 +19,7 @@ import { TRoleAssignmentRecord } from "../models/role-assignment";
 import {
   GroupMembershipOrderBy,
   TAdminCountScope,
+  TDueInvitation,
   TEffectiveOrgMembership,
   TGroup,
   TGroupMembershipFilter,
@@ -687,6 +688,55 @@ export class MembershipStore implements TMembershipStore {
       await query.update({ status: OrgMembershipStatus.Accepted });
     } catch (error) {
       throw new DatabaseError({ error, name: "Accept user invitation" });
+    }
+  }
+
+  async listInvitationsDue(now: Date, options?: TReadOptions): Promise<TDueInvitation[]> {
+    const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const oneMonthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const twelveMonthsAgo = new Date(now.getTime() - 360 * 24 * 60 * 60 * 1000);
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .whereNotNull(`${TableName.Membership}.actorUserId`)
+        .where("status", OrgMembershipStatus.Invited)
+        .where((qb) => {
+          void qb
+            .whereNull(`${TableName.Membership}.lastInvitedAt`)
+            .whereBetween(`${TableName.Membership}.createdAt`, [twelveMonthsAgo, oneWeekAgo]);
+          void qb.orWhere((inner) => {
+            void inner
+              .where(`${TableName.Membership}.lastInvitedAt`, "<", oneWeekAgo)
+              .where(`${TableName.Membership}.createdAt`, ">", oneMonthAgo);
+          });
+        })
+        .select("id", "scopeOrgId", "actorUserId", "inviteEmail")) as Pick<
+        TMemberships,
+        "id" | "scopeOrgId" | "actorUserId" | "inviteEmail"
+      >[];
+      return rows.map((row) => ({
+        membershipId: row.id,
+        orgId: row.scopeOrgId,
+        userId: row.actorUserId as string,
+        inviteEmail: row.inviteEmail ?? null
+      }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List invitations due" });
+    }
+  }
+
+  async markInvited({ membershipIds, at }: { membershipIds: string[]; at: Date }): Promise<void> {
+    if (!membershipIds.length) return;
+    try {
+      await this.connection
+        .writer()(TableName.Membership)
+        .whereIn("id", membershipIds)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .whereNotNull(`${TableName.Membership}.actorUserId`)
+        .update({ lastInvitedAt: at });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Mark invited" });
     }
   }
 

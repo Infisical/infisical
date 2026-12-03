@@ -315,6 +315,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     ssoSessionService: organizations.ssoSessionService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
     inAppNotificationService: inAppNotifications.inAppNotificationService,
+    licenseService: license.licenseService,
     mailer: deps.mailer,
     managedEmailPolicy: organizationsEe.emailDomainService,
     emailDomainOwnership: organizationsEe.emailDomainService,
@@ -357,6 +358,15 @@ export const createDomains = async (deps: TDomainDeps) => {
       isCloud: deps.envConfig.isCloud,
       isTelemetryEnabled: deps.envConfig.OTEL_TELEMETRY_COLLECTION_ENABLED
     },
+    invitations: {
+      siteUrl: deps.envConfig.SITE_URL,
+      isCloud: deps.envConfig.isCloud,
+      isSmtpConfigured: deps.envConfig.isSmtpConfigured,
+      authSecret: deps.envConfig.AUTH_SECRET,
+      signupTokenLifetime: deps.envConfig.JWT_SIGNUP_LIFETIME
+    },
+    cronJob: deps.cronJob,
+    isSecondaryInstance: deps.envConfig.isSecondaryInstance,
     pylonApiKey: deps.envConfig.PYLON_API_KEY
   });
   // Built on User Accounts, which reads from it only through what it registers there.

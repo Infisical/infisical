@@ -134,6 +134,14 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
   }
 
   // No SSO configs in memory, so orgAuthMethod is always "".
+  // orgId -> "saml" or "oidc", the org's active SSO config; tests set it.
+  readonly authMethods = new Map<string, string>();
+
+  async findWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
+    const org = this.orgs.get(orgId);
+    return org ? { ...org.row, orgAuthMethod: this.authMethods.get(orgId) ?? "" } : null;
+  }
+
   async findRootWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
     const org = this.orgs.get(orgId);
     if (!org || org.rootOrgId !== org.id) return null;

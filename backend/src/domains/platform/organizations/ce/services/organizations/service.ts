@@ -18,6 +18,7 @@ import {
   TOrganizationRow,
   TOrganizationStore,
   TOrganizationsStores,
+  TOrganizationWithAuthMethod,
   TOrganizationWithSubOrgs,
   TUserOrganization
 } from "../dependencies";
@@ -37,6 +38,9 @@ export type TOrganizationsService = {
   // Not cached: name and slug can change.
   findOrganization(orgId: string): Promise<TOrganization | null>;
   findOrganizationBySlug(slug: string): Promise<TOrganization | null>;
+  // The org's own row, root or sub-org, with its active SSO method ("saml", "oidc" or ""), for mail that sends people
+  // to sign in to it. Null when it doesn't exist.
+  findOrganizationWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null>;
   // When the org was created and how many accepted, active, non-ghost users are its direct members.
   findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null>;
   // The MFA settings of the org's root, whichever org of the tree is given. Null when the org does not exist.
@@ -106,6 +110,10 @@ export class OrganizationsService implements TOrganizationsService {
 
   findOrganizationBySlug(slug: string): Promise<TOrganization | null> {
     return this.organizationStore.findBySlug(slug);
+  }
+
+  findOrganizationWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
+    return this.organizationStore.findWithAuthMethod(orgId);
   }
 
   findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null> {

@@ -1,3 +1,5 @@
+import { Knex } from "knex";
+
 import { AccessScope, TableName, TUsers, UsersSchema } from "@app/db/schemas";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
@@ -176,6 +178,74 @@ export class UserStore implements TUserStore {
       return rows.map((row) => User.restore(row));
     } catch (error) {
       throw new DatabaseError({ error, name: "List users by ids" });
+    }
+  }
+
+  async listByUsernames(usernames: string[], options?: TReadOptions): Promise<User[]> {
+    if (!usernames.length) return [];
+    try {
+      const rows = (await this.connection.reader(options)(TableName.Users).whereIn("username", usernames)) as TUsers[];
+      return rows.map((row) => User.restore(row));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List users by usernames" });
+    }
+  }
+
+  async findOrInsertInvited(user: User): Promise<User> {
+    try {
+      const { devices: _devices, ...record } = user.toJSON();
+      const knex = this.connection.writer();
+      const [row] = (await knex(TableName.Users)
+        .insert(record)
+        .onConflict("username")
+        // Rewrites the username it already holds: the table's update trigger stamps updatedAt, which keeps the orphan
+        // sweep off an account an invitation is reusing.
+        .merge(["username"])
+        .returning("*")) as TUsers[];
+      return User.restore(row);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find or create invited user" });
+    }
+  }
+
+  async ensureKeyPlaceholder(userId: string): Promise<void> {
+    try {
+      await this.connection
+        .writer()(TableName.UserEncryptionKey)
+        .insert({ userId, encryptionVersion: 2 })
+        .onConflict("userId")
+        .ignore();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Create user encryption key placeholder" });
+    }
+  }
+
+  async deleteOrphans({ updatedBefore, limit }: { updatedBefore: Date; limit: number }): Promise<number> {
+    try {
+      const knex = this.connection.writer();
+      const isOrphan = (query: Knex.QueryBuilder) =>
+        query
+          .whereRaw(`"${TableName.Users}"."isAccepted" IS NOT TRUE`)
+          .whereNull(`${TableName.Users}.hashedPassword`)
+          .where(`${TableName.Users}.isGhost`, false)
+          .whereRaw(`"${TableName.Users}"."superAdmin" IS NOT TRUE`)
+          .where(`${TableName.Users}.updatedAt`, "<", updatedBefore)
+          .whereNotExists(
+            knex(TableName.Membership)
+              .select(knex.raw("1"))
+              .whereRaw(`"${TableName.Membership}"."actorUserId" = "${TableName.Users}"."id"`)
+          )
+          .whereNotExists(
+            knex(TableName.UserGroupMembership)
+              .select(knex.raw("1"))
+              .whereRaw(`"${TableName.UserGroupMembership}"."userId" = "${TableName.Users}"."id"`)
+          );
+      // The conditions are repeated on the delete so a row an invitation touched after the scan is rechecked and kept.
+      return await isOrphan(
+        knex(TableName.Users).whereIn("id", isOrphan(knex(TableName.Users).select("id")).limit(limit))
+      ).del();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete orphaned users" });
     }
   }
 

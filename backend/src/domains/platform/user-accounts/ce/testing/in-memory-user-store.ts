@@ -34,8 +34,11 @@ export class InMemoryUserStore implements TUserStore {
   // userId -> the orgs listAccountsByEmail reports; tests set it.
   readonly organizations = new Map<string, { name: string; slug: string }[]>();
 
+  // Users holding a membership or a group membership, which Access Control owns; tests set it.
+  readonly membershipHolders = new Set<string>();
+
   // Fills what the database defaults, like the integration factory.
-  add(overrides: Partial<TUsersInsert> & { id?: string } = {}, keyMaterial?: TKeyMaterial): TUsers {
+  add(overrides: Partial<TUsersInsert> & { id?: string; updatedAt?: Date } = {}, keyMaterial?: TKeyMaterial): TUsers {
     const id = overrides.id ?? randomUUID();
     const email = `${id}@unit.test`;
     const now = new Date();
@@ -170,6 +173,45 @@ export class InMemoryUserStore implements TUserStore {
       .map((id) => this.rows.get(id))
       .filter((row): row is TUsers => Boolean(row && !row.isGhost))
       .map((row) => User.restore(row));
+  }
+
+  async deleteOrphans({ updatedBefore, limit }: { updatedBefore: Date; limit: number }): Promise<number> {
+    const orphans = [...this.rows.values()]
+      .filter(
+        (row) =>
+          !row.isAccepted &&
+          !row.hashedPassword &&
+          !row.isGhost &&
+          !row.superAdmin &&
+          new Date(row.updatedAt).getTime() < updatedBefore.getTime() &&
+          !this.membershipHolders.has(row.id)
+      )
+      .slice(0, limit);
+    orphans.forEach((row) => {
+      this.rows.delete(row.id);
+      this.keys.delete(row.id);
+    });
+    return orphans.length;
+  }
+
+  async listByUsernames(usernames: string[]): Promise<User[]> {
+    return [...this.rows.values()].filter((row) => usernames.includes(row.username)).map((row) => User.restore(row));
+  }
+
+  async findOrInsertInvited(user: User): Promise<User> {
+    const existing = [...this.rows.values()].find((row) => row.username === user.username);
+    if (!existing) return this.insert(user);
+    const touched = { ...existing, updatedAt: new Date() };
+    this.rows.set(existing.id, touched);
+    return User.restore(touched);
+  }
+
+  async ensureKeyPlaceholder(userId: string): Promise<void> {
+    if (!this.keys.has(userId)) this.keys.set(userId, {});
+  }
+
+  hasKeyRow(userId: string): boolean {
+    return this.keys.has(userId);
   }
 
   async insert(user: User): Promise<User> {

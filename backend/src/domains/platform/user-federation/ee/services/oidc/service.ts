@@ -56,6 +56,8 @@ export type TOidcService = {
   // Whether the org's active OIDC config syncs group memberships from the identity provider, in which case members
   // are added to and removed from its groups only there.
   managesGroupMemberships(orgId: string): Promise<boolean>;
+  // The emails the org's active config would refuse by its allowed email domains.
+  findEmailsRefusedByOidc(orgId: string, emails: string[]): Promise<string[]>;
   getConfig(actor: TActorContext): Promise<TOidcConfigView>;
   createConfig(input: { actor: TActorContext } & TOidcConfigInput): Promise<TOidcConfigResult>;
   updateConfig(
@@ -93,6 +95,11 @@ export class OidcService implements TOidcService {
   async managesGroupMemberships(orgId: string): Promise<boolean> {
     const config = await this.oidcConfigStore.findActiveByOrgId(orgId);
     return Boolean(config?.managesGroupMemberships);
+  }
+
+  async findEmailsRefusedByOidc(orgId: string, emails: string[]): Promise<string[]> {
+    const config = await this.oidcConfigStore.findActiveByOrgId(orgId);
+    return config ? emails.filter((email) => !config.allowsEmail(email)) : [];
   }
 
   async getConfig(actor: TActorContext): Promise<TOidcConfigView> {

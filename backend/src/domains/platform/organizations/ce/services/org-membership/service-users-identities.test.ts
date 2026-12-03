@@ -331,14 +331,13 @@ describe("OrgMembershipService.addUserMember", () => {
     // Action
     const result = await service.addUserMember({
       orgId: root.id,
-      userId,
-      status: OrgMembershipStatus.Invited,
-      inviteEmail: "new@example.com"
+      users: [{ userId, inviteEmail: "new@example.com" }],
+      status: OrgMembershipStatus.Invited
     });
 
     // Assert
     const membership = await memberOf(root.id, Actor.user(userId));
-    expect(result).toEqual({ added: true });
+    expect(result).toEqual({ addedUserIds: [userId] });
     expect(membership?.status).toBe(OrgMembershipStatus.Invited);
     expect(membership?.inviteEmail).toBe("new@example.com");
     expect(membership?.isActive).toBe(true);
@@ -353,7 +352,7 @@ describe("OrgMembershipService.addUserMember", () => {
     const userId = randomUUID();
 
     // Action
-    await service.addUserMember({ orgId: root.id, userId, status: OrgMembershipStatus.Invited });
+    await service.addUserMember({ orgId: root.id, users: [{ userId }], status: OrgMembershipStatus.Invited });
 
     // Assert
     const membership = await memberOf(root.id, Actor.user(userId));
@@ -370,7 +369,7 @@ describe("OrgMembershipService.addUserMember", () => {
     // Action
     const result = await service.addUserMember({
       orgId: root.id,
-      userId,
+      users: [{ userId }],
       status: OrgMembershipStatus.Invited,
       seatCheckVia: "saml",
       attributes: [{ key: "team", value: "infra" }]
@@ -379,7 +378,7 @@ describe("OrgMembershipService.addUserMember", () => {
     // Assert
     const membership = await memberOf(root.id, Actor.user(userId));
     const attributes = [...grantStore.rows.attributes.values()].filter((row) => row.userId === userId);
-    expect(result).toEqual({ added: false });
+    expect(result).toEqual({ addedUserIds: [] });
     expect(membership?.roles.map((role) => role.role)).toEqual([OrgMembershipRole.Admin]);
     expect(attributes.map(({ key, value }) => ({ key, value }))).toEqual([{ key: "team", value: "infra" }]);
   });
@@ -393,16 +392,20 @@ describe("OrgMembershipService.addUserMember", () => {
     // Action
     const refused = service.addUserMember({
       orgId: root.id,
-      userId,
+      users: [{ userId }],
       status: OrgMembershipStatus.Invited,
       refuseInactive: true
     });
-    const kept = await service.addUserMember({ orgId: root.id, userId, status: OrgMembershipStatus.Invited });
+    const kept = await service.addUserMember({
+      orgId: root.id,
+      users: [{ userId }],
+      status: OrgMembershipStatus.Invited
+    });
 
     // Assert
     await expect(refused).rejects.toThrow(PermissionDeniedError);
     await expect(refused).rejects.toThrow("User organization membership is inactive");
-    expect(kept).toEqual({ added: false });
+    expect(kept).toEqual({ addedUserIds: [] });
   });
 
   test("should refuse a new member once the plan's seats are used, naming the provisioning method", async () => {
@@ -415,7 +418,7 @@ describe("OrgMembershipService.addUserMember", () => {
     // Action
     const result = service.addUserMember({
       orgId: root.id,
-      userId,
+      users: [{ userId }],
       status: OrgMembershipStatus.Invited,
       seatCheckVia: "oidc"
     });
@@ -434,7 +437,7 @@ describe("OrgMembershipService.addUserMember", () => {
     // Action
     const result = service.addUserMember({
       orgId: randomUUID(),
-      userId: randomUUID(),
+      users: [{ userId: randomUUID() }],
       status: OrgMembershipStatus.Invited
     });
 

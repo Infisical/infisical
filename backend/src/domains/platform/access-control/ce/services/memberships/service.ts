@@ -8,6 +8,7 @@ import { Membership, TCustomRoleIds, TMembershipScope } from "../../models/membe
 import { TRoleInput } from "../../models/role-assignment";
 import {
   TAccessControlStores,
+  TDueInvitation,
   TEffectiveOrgMembership,
   TGrantStore,
   TMembershipStore,
@@ -91,6 +92,15 @@ export type TMembershipService = {
   // Accepts the user's own org membership once they sign in to the org: only an invited one when onlyIfInvited, else
   // whatever its status. Nothing without one.
   acceptUserInvitation(input: { userId: string; orgId: string; onlyIfInvited: boolean }): Promise<void>;
+  // The actors' own memberships in the scope; groups are not followed.
+  getMembersByActors(scope: TMembershipScope, actors: Actor[]): Promise<Membership[]>;
+  // Pending user invitations to any org that are due a reminder now.
+  listInvitationsDue(): Promise<TDueInvitation[]>;
+  // Records that these user org invitations were (re)sent now.
+  markInvited(membershipIds: string[]): Promise<void>;
+  // Of these users, those who can be granted something in the org now: an active direct membership, or none and an
+  // active group holding one.
+  findUsersWithActiveOrgAccess(orgId: string, userIds: string[]): Promise<Set<string>>;
   within(tx: TTransaction): TMembershipsTransaction;
 };
 
@@ -171,6 +181,24 @@ export class MembershipService implements TMembershipService {
 
   async acceptUserInvitation(input: { userId: string; orgId: string; onlyIfInvited: boolean }) {
     await this.membershipStore.acceptUserInvitation(input);
+  }
+
+  getMembersByActors(scope: TMembershipScope, actors: Actor[]): Promise<Membership[]> {
+    if (!actors.length) return Promise.resolve([]);
+    return this.membershipStore.findByActors(scope, actors);
+  }
+
+  listInvitationsDue(): Promise<TDueInvitation[]> {
+    return this.membershipStore.listInvitationsDue(new Date());
+  }
+
+  async markInvited(membershipIds: string[]): Promise<void> {
+    await this.membershipStore.markInvited({ membershipIds, at: new Date() });
+  }
+
+  async findUsersWithActiveOrgAccess(orgId: string, userIds: string[]): Promise<Set<string>> {
+    if (!userIds.length) return new Set();
+    return (await this.membershipStore.findActorsWithActiveOrgAccess({ orgId, userIds, identityIds: [] })).userIds;
   }
 
   async resolveRoles({

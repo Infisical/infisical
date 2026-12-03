@@ -43,10 +43,19 @@ What every request and every domain needs about orgs.
     org, a user updating itself, with legacy error classes) is passed in as a callback and runs where it always ran,
     so refusal order and messages don't change. When User Accounts and Machine Identities move, they become the
     callers and the callbacks move with them.
-  - Sign-ins that provision an account (SSO, social sign-in) add the user through `addUserMember`, in its own
-    transaction after User Accounts committed the user: idempotent on user and org, the org's default role
-    (`findDefaultMembershipRole`, a custom role stored by id), an optional inactive refusal, the user's org attributes,
-    and the plan's seat check (`seatCheckVia`) read before the transaction and not locked, as legacy SSO always read it.
+  - Sign-ins that provision an account (SSO, social sign-in) and invitations add users through `addUserMember`, in its
+    own transaction after User Accounts committed the users: idempotent on user and org (returns who it added), the
+    org's default role (`findDefaultMembershipRole`, a custom role stored by id) unless an `addition` from
+    `authorizeUserAdd` names one, an optional inactive refusal, the users' org attributes, and the plan's seat check
+    (`seatCheckVia`) read before the transaction and not locked, as legacy SSO always read it.
+  - Invitations: `authorizeUserAdd` refuses in legacy's order (permission, privilege boundary, `InviteSeats.assertNotFull`,
+    the caller's `assertInvitees`, a sub-org's root membership, the custom role and RBAC). On a free cloud plan the
+    invitation passes `inviteSeatPlan`, and `addUserMember` takes the frozen `PgSqlLock.OrgInviteSeats` key
+    (`organizationLocks.lockInviteSeats`, the same JS hash legacy pods take) before it counts seat holders
+    (`billableActorStore.countSeatHolders`: every user member, invited or not, and the org's machine identities) and
+    adds all the invitees or none (`InviteSeats.assertRoom`). Never count seat holders before taking that lock.
+  - `organizationsService.findOrganizationWithAuthMethod` reads any org, root or sub-org, with its active SSO method,
+    for mail that sends people to sign in to it.
   - Member reads (`findAllOrgMembers`, `listOrgUserAccess`, `getOrgMembership`) stay in legacy `org-service` for now:
     they return user profiles, which User Accounts will compose.
 - **Org create and delete join the orchestrator's transaction.** `organizationsService.within(sealKnexTransaction(trx))`

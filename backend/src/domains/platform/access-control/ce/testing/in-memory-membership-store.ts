@@ -8,6 +8,7 @@ import { Membership, TMembershipScope } from "../models/membership";
 import {
   GroupMembershipOrderBy,
   TAdminCountScope,
+  TDueInvitation,
   TEffectiveOrgMembership,
   TGroup,
   TGroupMembershipFilter,
@@ -449,6 +450,34 @@ export class InMemoryMembershipStore implements TMembershipStore {
     this.ownOrgRows(userId, orgId)
       .filter((row) => !onlyIfInvited || row.status === OrgMembershipStatus.Invited)
       .forEach((row) => this.grantStore.rows.memberships.set(row.id, { ...row, status: OrgMembershipStatus.Accepted }));
+  }
+
+  async listInvitationsDue(now: Date): Promise<TDueInvitation[]> {
+    const day = 24 * 60 * 60 * 1000;
+    const [oneWeekAgo, oneMonthAgo, twelveMonthsAgo] = [7, 30, 360].map((days) => now.getTime() - days * day);
+    return [...this.grantStore.rows.memberships.values()]
+      .filter((row) => row.scope === AccessScope.Organization && row.actorUserId)
+      .filter((row) => row.status === OrgMembershipStatus.Invited)
+      .filter((row) => {
+        const createdAt = new Date(row.createdAt).getTime();
+        if (!row.lastInvitedAt) return createdAt >= twelveMonthsAgo && createdAt <= oneWeekAgo;
+        return new Date(row.lastInvitedAt).getTime() < oneWeekAgo && createdAt > oneMonthAgo;
+      })
+      .map((row) => ({
+        membershipId: row.id,
+        orgId: row.scopeOrgId,
+        userId: row.actorUserId as string,
+        inviteEmail: row.inviteEmail ?? null
+      }));
+  }
+
+  async markInvited({ membershipIds, at }: { membershipIds: string[]; at: Date }): Promise<void> {
+    membershipIds.forEach((id) => {
+      const row = this.grantStore.rows.memberships.get(id);
+      if (row && row.scope === AccessScope.Organization && row.actorUserId) {
+        this.grantStore.rows.memberships.set(id, { ...row, lastInvitedAt: at });
+      }
+    });
   }
 
   private ownOrgRows(userId: string, orgId: string) {

@@ -425,3 +425,34 @@ describe("OidcService.managesGroupMemberships", () => {
     expect(managed).toEqual([false, false]);
   });
 });
+
+describe("OidcService.findEmailsRefusedByOidc", () => {
+  test("should name the emails outside the active config's allowed domains", async () => {
+    // Setup
+    const { oidcConfigStore, oidcService } = buildUserFederationEe();
+    const orgId = randomUUID();
+    await oidcConfigStore.insert(OidcConfig.create({ orgId, ...oidcSettings({ allowedEmailDomains: "example.com" }) }));
+
+    // Action
+    const refused = await oidcService.findEmailsRefusedByOidc(orgId, ["ada@example.com", "bob@elsewhere.com"]);
+
+    // Assert
+    expect(refused).toEqual(["bob@elsewhere.com"]);
+  });
+
+  test("should refuse nothing without allowed domains, an active config or any config", async () => {
+    // Setup
+    const { oidcConfigStore, oidcService } = buildUserFederationEe();
+    const [open, inactive, none] = [randomUUID(), randomUUID(), randomUUID()];
+    await oidcConfigStore.insert(OidcConfig.create({ orgId: open, ...oidcSettings({ allowedEmailDomains: null }) }));
+    await oidcConfigStore.insert(OidcConfig.create({ orgId: inactive, ...oidcSettings({ isActive: false }) }));
+
+    // Action
+    const refused = await Promise.all(
+      [open, inactive, none].map((orgId) => oidcService.findEmailsRefusedByOidc(orgId, ["bob@elsewhere.com"]))
+    );
+
+    // Assert
+    expect(refused).toEqual([[], [], []]);
+  });
+});

@@ -25,6 +25,9 @@ export class KnexGrantSeeder implements TGrantSeeder {
     isActive = true,
     status,
     lastLoginAuthMethod,
+    inviteEmail,
+    lastInvitedAt,
+    createdAt,
     updatedAt,
     roles = [{ role: "member" }]
   }: Parameters<TGrantSeeder["membership"]>[0]) {
@@ -41,6 +44,9 @@ export class KnexGrantSeeder implements TGrantSeeder {
         isActive,
         status,
         lastLoginAuthMethod,
+        inviteEmail,
+        lastInvitedAt,
+        ...(createdAt ? ({ createdAt } as object) : {}),
         ...(updatedAt ? ({ updatedAt } as object) : {})
       })
       .returning("*");

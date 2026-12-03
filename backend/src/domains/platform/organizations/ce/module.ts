@@ -66,6 +66,7 @@ export type {
   TOrganizationName,
   TOrganizationPage,
   TOrganizationRow,
+  TOrganizationWithAuthMethod,
   TOrganizationWithSubOrgs,
   TUserOrganization
 } from "./services/dependencies";

@@ -38,6 +38,9 @@ export type TGrantSeeder = {
     // An org membership's invitation status. Unset leaves the column as the insert defaults it.
     status?: string;
     lastLoginAuthMethod?: string;
+    inviteEmail?: string;
+    lastInvitedAt?: Date;
+    createdAt?: Date;
     updatedAt?: Date;
     roles?: TSeedRole[];
   }): Promise<TSeededMembership>;

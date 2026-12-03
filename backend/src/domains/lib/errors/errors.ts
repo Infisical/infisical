@@ -37,6 +37,9 @@ export class ExternalSystemError extends DomainError {}
 // Something we depend on didn't answer in time (a lock wait, a statement or pool timeout). Retrying may work.
 export class DependencyTimeoutError extends ExternalSystemError {}
 
+// A quota counted over a period (a day's invitations) is used up. Retrying once the period resets may work.
+export class QuotaExceededError extends DomainError {}
+
 // The caller's credentials were refused: a missing, expired or revoked token, a locked account, an unknown OAuth
 // client. Not a permission refusal: the caller isn't who it claims, or can't prove it.
 export class AuthenticationRefusedError extends DomainError {}

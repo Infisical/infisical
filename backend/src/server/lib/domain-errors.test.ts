@@ -5,12 +5,14 @@ import {
   ExternalSystemError,
   PERMISSION_BOUNDARY_ERROR_NAME,
   PermissionDeniedError,
+  QuotaExceededError,
   RuleViolationError,
   StateConflictError
 } from "@app/domains/lib/errors";
 import {
   BadRequestError,
   ConflictError,
+  DailyQuotaExceededError,
   ForbiddenRequestError,
   GatewayTimeoutError,
   InternalServerError,
@@ -139,6 +141,18 @@ describe("toHttpError", () => {
       new GatewayTimeoutError({}).name
     ]);
     expect(results.map((result) => result.name)).not.toContain("AuthenticationRefusedError");
+  });
+
+  test("should turn a used up quota into the 429 named DailyQuotaExceeded, keeping its message", () => {
+    // Setup
+    const error = new QuotaExceededError({ message: "Daily invite limit reached", name: "SomethingElse" });
+
+    // Action
+    const result = toHttpError(error);
+
+    // Assert
+    expect(result).toBeInstanceOf(DailyQuotaExceededError);
+    expect(result).toMatchObject({ name: "DailyQuotaExceeded", message: "Daily invite limit reached" });
   });
 
   test("should return an error that is not a domain error unchanged", () => {

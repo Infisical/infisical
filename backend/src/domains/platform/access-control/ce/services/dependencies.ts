@@ -22,6 +22,9 @@ export type TUserOrgMembership = {
   updatedAt: Date;
 };
 
+// A pending org invitation; inviteEmail is the address it went to.
+export type TDueInvitation = { membershipId: string; orgId: string; userId: string; inviteEmail: string | null };
+
 export type TGrantScope = TMembershipScope;
 
 export type TGroup = Pick<TGroups, "id" | "orgId" | "name" | "slug">;
@@ -181,6 +184,11 @@ export type TMembershipStore = {
   // Sets the user's own org membership to accepted: only an invited one when onlyIfInvited, else whatever its status.
   // Nothing happens without one.
   acceptUserInvitation(input: { userId: string; orgId: string; onlyIfInvited: boolean }): Promise<void>;
+  // Pending org invitations due a reminder at `now`: never reminded and sent between a week and 360 days ago, or last
+  // reminded over a week ago and sent within the last 30 days. Users only. Read from the replica.
+  listInvitationsDue(now: Date, options?: TReadOptions): Promise<TDueInvitation[]>;
+  // Stamps lastInvitedAt on these user org memberships.
+  markInvited(input: { membershipIds: string[]; at: Date }): Promise<void>;
   listGroupMemberships(
     scope: TGroupMembershipScope,
     filter: TGroupMembershipFilter,

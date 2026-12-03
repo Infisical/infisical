@@ -150,6 +150,23 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       expect(asRoot).toBeNull();
     });
 
+    test("should read any org, root or sub-org, with no SSO method when none is active", async () => {
+      // Setup
+      const { organizationStore, newOrg } = await setup();
+      const root = await newOrg();
+      const subOrg = await newOrg({ rootOrgId: root });
+
+      // Action
+      const asRoot = await organizationStore.findWithAuthMethod(root);
+      const asSubOrg = await organizationStore.findWithAuthMethod(subOrg);
+      const missing = await organizationStore.findWithAuthMethod(randomUUID());
+
+      // Assert
+      expect(asRoot).toMatchObject({ id: root, orgAuthMethod: "" });
+      expect(asSubOrg).toMatchObject({ id: subOrg, rootOrgId: root, orgAuthMethod: "" });
+      expect(missing).toBeNull();
+    });
+
     test("should record a Google SSO sign-in on the org and nothing for a missing org", async () => {
       // Setup
       const { organizationStore, newOrg } = await setup();

@@ -5,9 +5,12 @@ import { accessControlServices } from "@app/domains/platform/access-control/ce/t
 import { FakeInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/testing/fake-in-app-notification-service";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 
 import { UserAccountsModule } from "../module";
+import { TInvitationConfig } from "../services/invitations/service";
 import { FakeEmailDomainOwnership } from "./fake-email-domain-ownership";
 import { FakeManagedEmailPolicy } from "./fake-managed-email-policy";
 
@@ -21,16 +24,20 @@ export const buildUserAccountsModule = (
     mailer = new FakeMailer(),
     managedEmailPolicy = new FakeManagedEmailPolicy(),
     kmsCore = new FakeKmsCore(),
-    emailDomainOwnership = new FakeEmailDomainOwnership()
+    emailDomainOwnership = new FakeEmailDomainOwnership(),
+    licenseService = new FakeLicenseService(),
+    invitations = {}
   }: {
     mailer?: FakeMailer;
     managedEmailPolicy?: FakeManagedEmailPolicy;
     kmsCore?: FakeKmsCore;
     emailDomainOwnership?: FakeEmailDomainOwnership;
+    licenseService?: TLicenseService;
+    invitations?: Partial<TInvitationConfig>;
   } = {}
 ) => {
   const { membershipService, groupService } = accessControlServices(db);
-  const organizations = buildOrganizationsModule(db);
+  const organizations = buildOrganizationsModule(db, { licenseService });
   return new UserAccountsModule({
     db,
     keyStore,
@@ -43,6 +50,7 @@ export const buildUserAccountsModule = (
     ssoSessionService: organizations.ssoSessionService,
     instanceConfigService: new FakeInstanceConfigService(),
     inAppNotificationService: new FakeInAppNotificationService(),
+    licenseService,
     mailer,
     managedEmailPolicy,
     emailDomainOwnership,
@@ -69,6 +77,16 @@ export const buildUserAccountsModule = (
       siteUrl: "https://app.infisical.test",
       isCloud: false,
       isTelemetryEnabled: false
-    }
+    },
+    invitations: {
+      siteUrl: "https://app.infisical.test",
+      isCloud: false,
+      isSmtpConfigured: true,
+      authSecret: TEST_AUTH_SECRET,
+      signupTokenLifetime: "15m",
+      ...invitations
+    },
+    cronJob: { register: () => {} },
+    isSecondaryInstance: false
   });
 };

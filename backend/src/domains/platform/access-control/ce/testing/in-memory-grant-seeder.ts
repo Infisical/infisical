@@ -41,6 +41,9 @@ export class InMemoryGrantSeeder implements TGrantSeeder {
     isActive = true,
     status,
     lastLoginAuthMethod,
+    inviteEmail,
+    lastInvitedAt,
+    createdAt,
     updatedAt,
     roles = [{ role: "member" }]
   }: Parameters<TGrantSeeder["membership"]>[0]) {
@@ -58,7 +61,9 @@ export class InMemoryGrantSeeder implements TGrantSeeder {
       isActive,
       ...(status ? { status } : {}),
       ...(lastLoginAuthMethod ? { lastLoginAuthMethod } : {}),
-      createdAt: now,
+      ...(inviteEmail ? { inviteEmail } : {}),
+      ...(lastInvitedAt ? { lastInvitedAt } : {}),
+      createdAt: createdAt ?? now,
       updatedAt: updatedAt ?? now
     };
     this.store.rows.memberships.set(membership.id, membership);

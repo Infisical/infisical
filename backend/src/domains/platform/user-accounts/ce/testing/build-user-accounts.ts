@@ -8,6 +8,8 @@ import { FakeInAppNotificationService } from "@app/domains/platform/in-app-notif
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
   TActorContextService,
   TOrganizationsService,
@@ -20,6 +22,7 @@ import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce
 import { AccountRecoveryTokenCache } from "../data-access/account-recovery-token-cache";
 import { EmailDispatchCache } from "../data-access/email-dispatch-cache";
 import { EmailSignupOtpCache } from "../data-access/email-signup-otp-cache";
+import { InviteQuotaCache } from "../data-access/invite-quota-cache";
 import { MfaChallengeCache } from "../data-access/mfa-challenge-cache";
 import { MfaLockoutCache } from "../data-access/mfa-lockout-cache";
 import { MfaSessionCache } from "../data-access/mfa-session-cache";
@@ -29,16 +32,19 @@ import { CredentialService } from "../services/credentials/service";
 import {
   TEmailChangeStores,
   TFederatedAccountStores,
+  TInvitationStores,
   TMfaLockoutStores,
   TMfaStores,
   TOneTimeTokenStores,
   TSecretsActivationStores,
   TSessionStores,
+  TSsoDirectory,
   TUserActionStores
 } from "../services/dependencies";
 import { EmailChangeService } from "../services/email-change/service";
 import { EmailDispatchService } from "../services/email-dispatch/service";
 import { FederatedAccountService } from "../services/federated-accounts/service";
+import { InvitationService, TInvitationConfig } from "../services/invitations/service";
 import { MfaFactorService } from "../services/mfa-factors/service";
 import { MfaLockoutService } from "../services/mfa-lockout/service";
 import { MfaSessionService } from "../services/mfa-session/service";
@@ -74,11 +80,34 @@ const actorContextNotGiven = new Proxy({} as TActorContextService<TActorContextB
   }
 });
 
-const orgMembershipNotGiven = new Proxy({} as Pick<TOrgMembershipService, "addUserMember">, {
+const orgMembershipNotGiven = new Proxy({} as Pick<TOrgMembershipService, "addUserMember" | "authorizeUserAdd">, {
   get: () => {
-    throw new Error("buildUserAccounts: pass orgMembershipService to admit federated accounts");
+    throw new Error("buildUserAccounts: pass orgMembershipService to admit federated accounts or invite users");
   }
 });
+
+export const TEST_INVITATION_CONFIG: TInvitationConfig = {
+  siteUrl: "https://app.infisical.test",
+  isCloud: false,
+  isSmtpConfigured: true,
+  authSecret: TEST_AUTH_SECRET,
+  signupTokenLifetime: "15m"
+};
+
+// What User Federation registers: an OIDC config refusing the emails of these "orgId:domain" pairs.
+export class FakeSsoDirectory implements TSsoDirectory {
+  readonly refusedDomains = new Set<string>();
+
+  readonly groupSyncOrgs = new Set<string>();
+
+  async managesGroupMemberships(orgId: string): Promise<boolean> {
+    return this.groupSyncOrgs.has(orgId);
+  }
+
+  async findEmailsRefusedByOidc(orgId: string, emails: string[]): Promise<string[]> {
+    return emails.filter((email) => this.refusedDomains.has(`${orgId}:${email.split("@")[1]}`));
+  }
+}
 
 const ssoSessionNotGiven = new Proxy({} as TSsoSessionService, {
   get: () => {
@@ -115,6 +144,9 @@ export const buildUserAccounts = ({
   keyStore = new InMemoryKeyStore(),
   mailer = new FakeMailer(),
   kmsCore = new FakeKmsCore(),
+  licenseService = new FakeLicenseService(),
+  ssoDirectory = new FakeSsoDirectory(),
+  invitations = {},
   mfa = {},
   captcha = {}
 }: {
@@ -126,12 +158,15 @@ export const buildUserAccounts = ({
   organizationsService?: TOrganizationsService;
   instanceConfigService?: TInstanceConfigService;
   inAppNotificationService?: TInAppNotificationService;
-  orgMembershipService?: Pick<TOrgMembershipService, "addUserMember">;
+  orgMembershipService?: Pick<TOrgMembershipService, "addUserMember" | "authorizeUserAdd">;
   emailDomainOwnership?: FakeEmailDomainOwnership;
   secretsActivation?: TSecretsActivationConfig;
   keyStore?: InMemoryKeyStore;
   mailer?: FakeMailer;
   kmsCore?: FakeKmsCore;
+  licenseService?: Pick<TLicenseService, "getPlan">;
+  ssoDirectory?: FakeSsoDirectory;
+  invitations?: Partial<TInvitationConfig>;
   mfa?: { isSmtpConfigured?: boolean; siteUrl?: string; isFipsEnabled?: () => boolean };
   captcha?: TCaptchaConfig;
 }) => {
@@ -259,9 +294,28 @@ export const buildUserAccounts = ({
     mailer,
     { isCloud: false }
   );
+  const invitationService = new InvitationService(
+    userStore,
+    new InMemoryTransactionRunner<TInvitationStores>(userStore, (locks) => ({ userStore, locks })),
+    new InviteQuotaCache(keyStore),
+    orgPermissionService,
+    orgMembershipService,
+    membershipService,
+    organizationsService,
+    licenseService,
+    instanceConfigService,
+    emailDomainOwnership,
+    () => ssoDirectory,
+    federatedAccountService,
+    oneTimeTokenService,
+    mailer,
+    { ...TEST_INVITATION_CONFIG, ...invitations }
+  );
   return {
     signInService,
     federatedAccountService,
+    invitationService,
+    ssoDirectory,
     socialSignInService: new SocialSignInService(
       federatedAccountService,
       instanceConfigService,

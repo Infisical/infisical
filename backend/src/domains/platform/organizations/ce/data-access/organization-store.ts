@@ -183,6 +183,20 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
+  async findWithAuthMethod(orgId: string, options?: TReadOptions): Promise<TOrganizationWithAuthMethod | null> {
+    try {
+      const knex = this.connection.reader(options);
+      const query = knex(TableName.Organization).where(`${TableName.Organization}.id`, orgId);
+      const row = (await joinActiveSsoConfigs(knex, query)
+        .select(selectAllTableCols(TableName.Organization))
+        .select(orgAuthMethodColumn(knex))
+        .first()) as TOrganizationWithAuthMethod | undefined;
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find org with auth method" });
+    }
+  }
+
   async findRootWithAuthMethod(orgId: string, options?: TReadOptions): Promise<TOrganizationWithAuthMethod | null> {
     try {
       const knex = this.connection.reader(options);

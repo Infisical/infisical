@@ -62,6 +62,8 @@ export type TOrganizationStore = {
   listAllOrgNames(options?: TReadOptions): Promise<TOrganizationName[]>;
   // Ordered by name.
   listRootOrganizations(query: TListRootOrganizationsQuery, options?: TReadOptions): Promise<TOrganizationPage>;
+  // Any org, root or sub-org, with its own row's columns.
+  findWithAuthMethod(orgId: string, options?: TReadOptions): Promise<TOrganizationWithAuthMethod | null>;
   // Root orgs only: a sub-org id gives null.
   findRootWithAuthMethod(orgId: string, options?: TReadOptions): Promise<TOrganizationWithAuthMethod | null>;
   findSubOrg(rootOrgId: string, subOrgId: string, options?: TReadOptions): Promise<TOrganizationRow | null>;
@@ -111,6 +113,8 @@ export type TIncidentContactStore = {
 export type TOrganizationLocks = {
   // Tried, not waited on: false when another transaction holds it.
   tryLockOrganizationCreation(userId: string): Promise<boolean>;
+  // Waited on: every invite that counts the org's seats takes it before counting.
+  lockInviteSeats(orgId: string): Promise<void>;
 };
 
 // Per process and short-lived, for actors the org's sign-in policy never applies to.
@@ -127,6 +131,10 @@ export type TExternalGroupRoleMappingStore = {
 export type TBillableActorStore = {
   countBillableOrgActors(orgId: string | null, options?: TReadOptions): Promise<{ users: number; identities: number }>;
   getBillableIdentityOwnershipBreakdown(orgId: string | null, options?: TReadOptions): Promise<TIdentityOwnership[]>;
+  // Everyone holding one of the org's identity seats: every non-ghost user with an org membership, accepted or still
+  // invited, plus every machine identity created in the org or its sub-orgs. Read on the store's connection, so a
+  // caller counting under a lock sees its own transaction.
+  countSeatHolders(orgId: string): Promise<number>;
 };
 
 export type TOrganizationsStores = {

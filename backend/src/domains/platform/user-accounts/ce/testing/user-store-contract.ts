@@ -22,12 +22,19 @@ export type TUserAccountsStoreFixture = {
   userActionStore: TUserActionStore;
   userAliasStore: TUserAliasStore;
   secretsActivationStore: TSecretsActivationStore;
-  newUser: (overrides?: Partial<TUsersInsert>, keyMaterial?: TUserKeyMaterial) => Promise<string>;
+  newUser: (
+    overrides?: Partial<TUsersInsert> & { updatedAt?: Date },
+    keyMaterial?: TUserKeyMaterial
+  ) => Promise<string>;
   newOrg: () => Promise<string>;
   newAlias: (userId: string) => Promise<void>;
   aliasCount: (userId: string) => Promise<number>;
   // A legacy writer changing the password outside the store.
   setPassword: (userId: string, hashedPassword: string) => Promise<void>;
+  hasKeyRow: (userId: string) => Promise<boolean>;
+  // Access Control's rows, which keep an account from being an orphan.
+  addMembership: (userId: string) => Promise<void>;
+  addGroupMembership: (userId: string) => Promise<void>;
 };
 
 export const inMemoryUserAccountsStoreFixture = async (): Promise<TUserAccountsStoreFixture> => {
@@ -44,7 +51,14 @@ export const inMemoryUserAccountsStoreFixture = async (): Promise<TUserAccountsS
       userAliasStore.add(userId);
     },
     aliasCount: async (userId) => userAliasStore.count(userId),
-    setPassword: async (userId, hashedPassword) => userStore.setPassword(userId, hashedPassword)
+    setPassword: async (userId, hashedPassword) => userStore.setPassword(userId, hashedPassword),
+    hasKeyRow: async (userId) => userStore.hasKeyRow(userId),
+    addMembership: async (userId) => {
+      userStore.membershipHolders.add(userId);
+    },
+    addGroupMembership: async (userId) => {
+      userStore.membershipHolders.add(userId);
+    }
   };
 };
 
@@ -327,6 +341,99 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
 
       // Assert
       expect(users.map((user) => user.id)).toEqual([real]);
+    });
+
+    test("should list users by their exact usernames, ghosts included", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const username = `Exact.${randomUUID()}@example.com`;
+      const [exact, ghost] = [
+        await newUser({ username, email: username }),
+        await newUser({ username: `ghost-${username}`, isGhost: true })
+      ];
+
+      // Action
+      const users = await userStore.listByUsernames([username, `ghost-${username}`, username.toLowerCase()]);
+
+      // Assert
+      expect(users.map((user) => user.id).sort()).toEqual([exact, ghost].sort());
+      expect(await userStore.listByUsernames([])).toEqual([]);
+    });
+
+    test("should insert an invited placeholder once and touch the account an invitation reuses", async () => {
+      // Setup
+      const { userStore } = await setup();
+      const email = `invited-${randomUUID()}@example.com`;
+      const inserted = await userStore.findOrInsertInvited(User.invited(email));
+      const before = inserted.toJSON().updatedAt;
+
+      // Action
+      await new Promise((resolve) => {
+        setTimeout(resolve, 5);
+      });
+      const reused = await userStore.findOrInsertInvited(User.invited(email));
+
+      // Assert
+      expect(inserted).toMatchObject({ username: email, email, isAccepted: false, isEmailVerified: false });
+      expect(reused.id).toBe(inserted.id);
+      expect(new Date(reused.toJSON().updatedAt).getTime()).toBeGreaterThan(new Date(before).getTime());
+    });
+
+    test("should delete only the accounts a provisioning step left behind", async () => {
+      // Setup
+      const { userStore, newUser, addMembership, addGroupMembership } = await setup();
+      const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const orphan = { isAccepted: false, hashedPassword: null, updatedAt: old };
+      const [swept, accepted, withPassword, ghost, admin, recent, member, groupMember] = await Promise.all([
+        newUser(orphan),
+        newUser({ ...orphan, isAccepted: true }),
+        newUser({ ...orphan, hashedPassword: "hash" }),
+        newUser({ ...orphan, isGhost: true }),
+        newUser({ ...orphan, superAdmin: true }),
+        newUser({ ...orphan, updatedAt: new Date() }),
+        newUser(orphan),
+        newUser(orphan)
+      ]);
+      await addMembership(member);
+      await addGroupMembership(groupMember);
+
+      // Action
+      await userStore.deleteOrphans({ updatedBefore: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000), limit: 1000 });
+
+      // Assert
+      expect(await userStore.findById(swept)).toBeNull();
+      const kept = await userStore.listByIds([accepted, withPassword, admin, recent, member, groupMember]);
+      expect(kept.map((user) => user.id).sort()).toEqual(
+        [accepted, withPassword, admin, recent, member, groupMember].sort()
+      );
+      expect(await userStore.findById(ghost)).not.toBeNull();
+    });
+
+    test("should delete at most the given number of orphans at once", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const orphan = { isAccepted: false, hashedPassword: null, updatedAt: new Date("2001-01-01T00:00:00Z") };
+      const ids = await Promise.all([newUser(orphan), newUser(orphan), newUser(orphan)]);
+
+      // Action
+      const deleted = await userStore.deleteOrphans({ updatedBefore: new Date("2001-01-02T00:00:00Z"), limit: 2 });
+
+      // Assert
+      expect(deleted).toBe(2);
+      expect(await userStore.listByIds(ids)).toHaveLength(1);
+    });
+
+    test("should give an account one key placeholder however often it is asked", async () => {
+      // Setup
+      const { userStore, newUser, hasKeyRow } = await setup();
+      const userId = await newUser({ isAccepted: false });
+
+      // Action
+      await userStore.ensureKeyPlaceholder(userId);
+      await userStore.ensureKeyPlaceholder(userId);
+
+      // Assert
+      expect(await hasKeyRow(userId)).toBe(true);
     });
 
     test("should read the SRP key material by username in any case and save a handshake", async () => {

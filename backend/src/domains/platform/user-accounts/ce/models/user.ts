@@ -68,6 +68,38 @@ export class User {
     });
   }
 
+  // The placeholder an invitation creates for an address no account holds: nobody has claimed or verified it.
+  static invited(email: string): User {
+    const now = new Date();
+    return new User({
+      id: randomUUID(),
+      username: email,
+      email,
+      isEmailVerified: false,
+      isAccepted: false,
+      authMethods: [AuthMethod.EMAIL],
+      isGhost: false,
+      createdAt: now,
+      updatedAt: now
+    } as TUserRecord);
+  }
+
+  // An email signup whose code was confirmed: verified, accepted only once the account is completed.
+  static signedUp(email: string): User {
+    const now = new Date();
+    return new User({
+      id: randomUUID(),
+      username: email,
+      email,
+      isEmailVerified: true,
+      isAccepted: false,
+      authMethods: [AuthMethod.EMAIL],
+      isGhost: false,
+      createdAt: now,
+      updatedAt: now
+    } as TUserRecord);
+  }
+
   get id(): string {
     return this.record.id;
   }
@@ -165,6 +197,11 @@ export class User {
 
   markVerified(): void {
     this.record = { ...this.record, isAccepted: true, isEmailVerified: true };
+  }
+
+  // The person proved the address (an invitation or signup code) without completing the account.
+  markEmailVerified(): void {
+    this.record = { ...this.record, isEmailVerified: true };
   }
 
   // A sign-in through a provider the account doesn't use yet adds it, takes the provider's name for the person
