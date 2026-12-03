@@ -1,11 +1,20 @@
 import { createHash } from "node:crypto";
 
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
+import { KeyStorePrefixes } from "@app/keystore/keystore";
 
-import { SamlAssertionReplayCache } from "./saml-assertion-replay-cache";
+import { SAML_ASSERTION_REPLAY_KEYS, SamlAssertionReplayCache } from "./saml-assertion-replay-cache";
 
 describe("SamlAssertionReplayCache", () => {
-  test("should claim an assertion once under the frozen key, until its window ends", async () => {
+  test("should use the exact key legacy SAML login claims", () => {
+    // Action
+    const key = SAML_ASSERTION_REPLAY_KEYS.assertion("saml-1", "abc123");
+
+    // Assert
+    expect(key).toBe(KeyStorePrefixes.SamlAssertionReplay("saml-1", "abc123"));
+  });
+
+  test("should claim an assertion once per config, until its window ends", async () => {
     // Setup
     let now = Date.parse("2026-01-01T00:00:00Z");
     const keyStore = new InMemoryKeyStore(() => now);

@@ -96,7 +96,12 @@ What every request and every domain needs about orgs.
   `orgAuthMethod`), and its org rows carry columns other domains own (login, MFA, secret sharing, AI, billing). Updating
   those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for now. Each moves behind the owning
   domain's service once it exists. Also read, never written: `organizations.authEnforced` (deleting the last verified
-  email domain) and `external_group_org_role_mappings` (User Federation's). Sub-org rows are written only by
+  email domain) and `external_group_org_role_mappings` (User Federation's).
+- **Declared exception, SSO columns on the org row:** `authEnforced`, `scimEnabled`, `googleSsoAuthEnforced`,
+  `googleSsoAuthLastUsed`, `bypassOrgAuthEnabled` and `ssoMfaTrust` belong to User Federation, whose
+  `OrgSsoSettingsStore` is their only domain writer. `OrganizationStore` never writes them, and the legacy writers move
+  to User Federation (see `../user-federation/AGENTS.md`). The `organizations` foreign keys that cascade an org delete
+  into User Federation's tables stay until it consumes `OrganizationModifiedEventV1`. Sub-org rows are written only by
   `OrganizationStore` (`within(tx).createSubOrganization`, `renameSubOrganization`); `ee/data-access/sub-org-store.ts`
   only reads them.
 - Tests: model and service tests run on Access Control's in-memory grant store and `testing/` helpers; the counters

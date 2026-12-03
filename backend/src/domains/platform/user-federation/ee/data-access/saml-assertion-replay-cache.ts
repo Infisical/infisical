@@ -1,11 +1,16 @@
+import { createHash } from "node:crypto";
+
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
-import { KeyStorePrefixes } from "@app/keystore/keystore";
-import { crypto } from "@app/lib/crypto";
 
 import { TSamlAssertionReplayCache } from "../services/dependencies";
 
-// The key and value are frozen: pods of the previous release claim the same assertions during a rolling deploy, and a
-// different key would let one replay through each.
+// Frozen: KeyStorePrefixes.SamlAssertionReplay in @app/keystore/keystore, which legacy SAML login still claims. Pods
+// of either kind share the claims during a rolling deploy, so a different key or value would let a replay through.
+export const SAML_ASSERTION_REPLAY_KEYS = {
+  assertion: (samlConfigId: string, assertionIdHash: string) =>
+    `saml-assertion-replay:${samlConfigId}:${assertionIdHash}`
+};
+
 export class SamlAssertionReplayCache implements TSamlAssertionReplayCache {
   constructor(private readonly keyStore: Pick<TDomainKeyStore, "setItemWithExpiryNX">) {}
 
@@ -18,9 +23,9 @@ export class SamlAssertionReplayCache implements TSamlAssertionReplayCache {
     assertionId: string;
     ttlSeconds: number;
   }): Promise<{ claimed: boolean; assertionIdHash: string }> {
-    const assertionIdHash = crypto.nativeCrypto.createHash("sha256").update(assertionId).digest("hex");
+    const assertionIdHash = createHash("sha256").update(assertionId).digest("hex");
     const claimed = await this.keyStore.setItemWithExpiryNX(
-      KeyStorePrefixes.SamlAssertionReplay(samlConfigId, assertionIdHash),
+      SAML_ASSERTION_REPLAY_KEYS.assertion(samlConfigId, assertionIdHash),
       ttlSeconds,
       "1"
     );
