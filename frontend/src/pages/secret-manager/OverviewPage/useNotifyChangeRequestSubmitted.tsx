@@ -71,7 +71,11 @@ export const useNotifyChangeRequestSubmitted = (
                 navigate({
                   to: ROUTE_PATHS.SecretManager.ApprovalPage.path,
                   params: { orgId: currentOrg.id, projectId },
-                  search: { selectedTab: "approval-requests", requestId }
+                  search: {
+                    selectedTab: "approval-requests",
+                    requestId,
+                    focus: requestId ? "auto-approval" : undefined
+                  }
                 });
               }}
             >
