@@ -18,6 +18,7 @@ import {
   type TInsightStaleSecretItem,
   type TOrgDuplicatedSecretGroup,
   type TOrgProjectInsight,
+  type TSecretValueMatch,
   type TUnusedAccessActor,
   type TUnusedSecret
 } from "@app/hooks/api/secretInsights/types";
@@ -497,6 +498,31 @@ const valueTrackingStore = createFixtureStore<
   loading: trackingStatus("completed")
 });
 
+const VALUE_MATCH_PROJECTS = [
+  { projectId: "payments-api", projectName: "payments-api" },
+  { projectId: "platform-core", projectName: "platform-core" },
+  { projectId: "web-dashboard", projectName: "web-dashboard" },
+  { projectId: "mobile-app", projectName: "mobile-app" },
+  { projectId: "data-pipeline", projectName: "data-pipeline" }
+];
+
+const valueMatch = (index: number, stressed: boolean): TSecretValueMatch => {
+  const env = ENVS[index % ENVS.length] ?? "dev";
+  return {
+    ...VALUE_MATCH_PROJECTS[index % VALUE_MATCH_PROJECTS.length],
+    key: keyAt(index, stressed),
+    environment: { name: ENV_NAMES[env] ?? env, slug: env },
+    secretPath: pathAt(index, stressed)
+  };
+};
+
+// Only a value that looks like the demo's leaked key is found, so any other paste shows the no-match state.
+const valueMatches = (secretValue: string, scenario: Scenario) => {
+  if (!secretValue.startsWith("sk_live_")) return [];
+  const stressed = scenario === "stress";
+  return repeat(stressed ? 1000 : 6, (index) => valueMatch(index, stressed));
+};
+
 const orgReport = (index: number, stressed: boolean): TOrgAuditReport => ({
   id: `org-report-${index}`,
   orgId: "demo",
@@ -692,6 +718,9 @@ export const secretInsightsDemo: SecretInsightsAdapter = {
     );
     return { message: "ok" };
   }),
+  useSearchByValue: fixtureMutation(({ secretValue }) => ({
+    secrets: valueMatches(secretValue, scenarioFromUrl())
+  })),
   useOrgAuditReports: () => {
     const scenario = useScenario();
     const reports = orgReportsStore.use()[scenario];

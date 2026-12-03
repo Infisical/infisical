@@ -16,6 +16,7 @@ import { AuditReportStatus } from "@app/hooks/api/auditReports/types";
 
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { AccessRestricted } from "../../access/ui";
+import { useValueSearch } from "../../components/secret-value-search/use-value-search";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 import { GenerateReportDialog } from "../../secret-manager/InsightsPage/shared/generate-report-dialog";
@@ -102,6 +103,7 @@ const SecretInsightsContent = ({ orgId }: { orgId: string }) => {
   const requestReport = insights.useRequestOrgAuditReport();
   const [isReportOpen, setIsReportOpen] = useState(false);
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
+  const valueSearch = useValueSearch();
 
   const handleUpgrade = useCallback(
     () =>
@@ -128,13 +130,20 @@ const SecretInsightsContent = ({ orgId }: { orgId: string }) => {
         <PageHeader
           title="Insights"
           actions={
-            <Button
-              variant="primary"
-              disabledReason={generateDisabledReason(canGenerateReport, hasInFlightReport)}
-              onClick={() => (hasPlan ? setIsReportOpen(true) : handleUpgrade())}
-            >
-              Generate Report
-            </Button>
+            <>
+              {valueSearch.canSearch && (
+                <Button variant="outline" icon="search" onClick={valueSearch.open}>
+                  Search by value
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                disabledReason={generateDisabledReason(canGenerateReport, hasInFlightReport)}
+                onClick={() => (hasPlan ? setIsReportOpen(true) : handleUpgrade())}
+              >
+                Generate Report
+              </Button>
+            </>
           }
         />
         {hasPlan ? (
@@ -157,6 +166,7 @@ const SecretInsightsContent = ({ orgId }: { orgId: string }) => {
         />
       )}
       {upgradeGate}
+      {valueSearch.element}
     </TooltipProvider>
   );
 };

@@ -6,14 +6,12 @@ import {
   AccordionTrigger
 } from "@infisical/cipher/ui/accordion";
 import { Badge } from "@infisical/cipher/ui/badge";
-import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { EmptyState } from "@infisical/cipher/ui/empty";
-import { Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
-import { Progress } from "@infisical/cipher/ui/progress";
+import { Inline, InlineGrow } from "@infisical/cipher/ui/layout";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
-import { SmallText, Text } from "@infisical/cipher/ui/text";
+import { Text } from "@infisical/cipher/ui/text";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
 
@@ -22,13 +20,12 @@ import {
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import type {
-  TGetOrgSecretValueTrackingStatusResponse,
   TOrgDuplicatedSecretEntry,
   TOrgDuplicatedSecretGroup
 } from "@app/hooks/api/secretInsights/types";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
-import { failed } from "../../../access/toast";
+import { ValueTrackingPrompt } from "../../../components/secret-value-search/value-tracking-prompt";
 import { useV4Adapter } from "../../../data/adapters";
 import { v4Path } from "../../../links";
 
@@ -147,64 +144,6 @@ const DuplicateGroups = ({ groups }: { groups: TOrgDuplicatedSecretGroup[] }) =>
   );
 };
 
-const TrackingPrompt = ({
-  orgId,
-  status
-}: {
-  orgId: string;
-  status?: TGetOrgSecretValueTrackingStatusResponse;
-}) => {
-  const enableTracking = useV4Adapter("secretInsights").useEnableOrgValueTracking();
-  const enable = () =>
-    enableTracking
-      .mutateAsync({ orgId })
-      .catch((cause: unknown) => failed(`Couldn't enable ${FEATURE}`, cause));
-
-  if (status?.status === "failed" && !enableTracking.isPending)
-    return (
-      <EmptyState
-        size="sm"
-        icon="alert"
-        title={`Couldn't enable ${FEATURE}`}
-        description={status.message ?? "Unknown error"}
-        actions={
-          <Button variant="outline" onClick={enable}>
-            Retry
-          </Button>
-        }
-      />
-    );
-  if (status?.status === "pending" || enableTracking.isPending)
-    return (
-      <Stack gap={8}>
-        <Progress
-          label={`Enabling ${FEATURE}`}
-          value={status?.projectsTotal ? status.projectsDone : null}
-          max={status?.projectsTotal || undefined}
-          valueLabel={
-            status?.projectsTotal
-              ? `${status.projectsDone} of ${status.projectsTotal} projects ready`
-              : undefined
-          }
-        />
-        <SmallText muted>You can leave this page. This finishes in the background.</SmallText>
-      </Stack>
-    );
-  return (
-    <EmptyState
-      size="sm"
-      icon="search"
-      title="Duplicate detection is off"
-      description="Finds secrets that share a value across the organization."
-      actions={
-        <Button variant="primary" onClick={enable}>
-          Enable
-        </Button>
-      }
-    />
-  );
-};
-
 const DuplicatedSecretsBody = ({ orgId }: { orgId: string }) => {
   const insights = useV4Adapter("secretInsights");
   const { data: status, isPending: isStatusPending } = insights.useOrgValueTrackingStatus(orgId);
@@ -212,7 +151,16 @@ const DuplicatedSecretsBody = ({ orgId }: { orgId: string }) => {
   const { data, isPending, error } = insights.useOrgDuplication(orgId, { enabled: isTrackingOn });
 
   if (isStatusPending) return <Skeleton height={200} />;
-  if (!isTrackingOn) return <TrackingPrompt orgId={orgId} status={status} />;
+  if (!isTrackingOn)
+    return (
+      <ValueTrackingPrompt
+        orgId={orgId}
+        status={status}
+        feature={FEATURE}
+        title="Duplicate detection is off"
+        description="Finds secrets that share a value across the organization."
+      />
+    );
   if (isPending) return <Skeleton height={280} />;
   if (error)
     return (
