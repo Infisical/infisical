@@ -22,7 +22,8 @@ vi.mock("./platform/kms-core/ce/module", () => ({
 }));
 
 // Instance Config Core creates its row in the database when it is built, which this test has none of.
-vi.mock("./platform/instance-config-core/ce/module", () => ({
+vi.mock("./platform/instance-config-core/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./platform/instance-config-core/ce/module")>()),
   InstanceConfigCoreModule: { create: vi.fn(async () => ({})) }
 }));
 
