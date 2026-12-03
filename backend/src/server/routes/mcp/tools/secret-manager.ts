@@ -1,7 +1,12 @@
 import { z } from "zod";
 
 import { ProjectType, SecretType, TSecretApprovalRequests } from "@app/db/schemas";
-import { EventType, SecretApprovalEvent, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
+import {
+  EventType,
+  filterableSecretEvents,
+  SecretApprovalEvent,
+  UserAgentType
+} from "@app/ee/services/audit-log/audit-log-types";
 import { STALE_SECRET_THRESHOLD_DAYS } from "@app/ee/services/insights/insights-fns";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 import { AUDIT_LOGS, ENVIRONMENTS, FOLDERS, PROJECTS, RAW_SECRETS, SECRET_IMPORTS } from "@app/lib/api-docs";
@@ -1094,23 +1099,47 @@ export const registerSecretManagerTools = ({
             .describe(
               "Only these event types, such as get-secret, get-secrets, create-secret, update-secret or delete-secret."
             ),
-          startDate: z.string().datetime().optional().describe(AUDIT_LOGS.EXPORT.startDate),
-          endDate: z.string().datetime().optional().describe(AUDIT_LOGS.EXPORT.endDate),
+          startDate: z.string().max(64).datetime().optional().describe(AUDIT_LOGS.EXPORT.startDate),
+          endDate: z.string().max(64).datetime().optional().describe(AUDIT_LOGS.EXPORT.endDate),
           offset: z.number().int().min(0).max(10_000).default(0).describe("How many audit logs to skip."),
           limit: z.number().int().min(1).max(100).default(20).describe("How many audit logs to return.")
         })
-        .superRefine(({ startDate, endDate }, ctx) => {
-          if (!startDate || !endDate) return;
+        // A missing date gets its default before the range is checked, so one date alone can't escape the check.
+        .transform(({ startDate, endDate, ...filters }) => ({
+          ...filters,
+          startDate: startDate || getLastMidnightDateISO(),
+          endDate: endDate || new Date().toISOString()
+        }))
+        .superRefine(({ startDate, endDate, environmentSlug, secretPath, secretKey, eventTypes }, ctx) => {
           const latestEndDate = new Date(startDate);
           latestEndDate.setMonth(latestEndDate.getMonth() + 3);
           if (new Date(endDate) < new Date(startDate)) {
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
               path: ["endDate"],
-              message: "End date cannot be before start date"
+              message:
+                "End date cannot be before start date. Without a start date, the range starts at the start of yesterday (UTC)."
             });
           } else if (new Date(endDate) > latestEndDate) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["endDate"], message: "Dates must be within 3 months" });
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["endDate"],
+              message: "Dates must be within 3 months. Without an end date, the range ends now."
+            });
+          }
+
+          // The audit log store applies these filters only when the event types include a secret event, and would
+          // otherwise drop them without saying so.
+          if (
+            (environmentSlug || secretPath || secretKey) &&
+            eventTypes &&
+            !eventTypes.some((type) => filterableSecretEvents.includes(type))
+          ) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["eventTypes"],
+              message: `environmentSlug, secretPath and secretKey only filter these secret events: ${filterableSecretEvents.join(", ")}. Add one of them to eventTypes, or leave those filters out.`
+            });
           }
         }),
       annotations: { readOnlyHint: true }
@@ -1128,8 +1157,6 @@ export const registerSecretManagerTools = ({
         });
       }
 
-      const dateRangeStart = startDate || getLastMidnightDateISO();
-      const dateRangeEnd = endDate || new Date().toISOString();
       const auditLogs = await server.services.auditLog.listAuditLogs({
         ...actor,
         filter: {
@@ -1138,8 +1165,8 @@ export const registerSecretManagerTools = ({
           secretPath,
           secretKey,
           eventType: eventTypes,
-          startDate: dateRangeStart,
-          endDate: dateRangeEnd,
+          startDate,
+          endDate,
           offset,
           limit
         }
@@ -1167,8 +1194,8 @@ export const registerSecretManagerTools = ({
             orgId: req.actor.orgId,
             projectId,
             resultCount: auditLogs.length,
-            dateRangeStart,
-            dateRangeEnd,
+            dateRangeStart: startDate,
+            dateRangeEnd: endDate,
             actorType: req.actor.type
           }
         });

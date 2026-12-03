@@ -527,4 +527,30 @@ describe("list-audit-logs", () => {
     expect(result.content[0].text).toContain("not-an-event is not an audit log event type");
     expect(listAuditLogs).not.toHaveBeenCalled();
   });
+
+  test.each([
+    { dates: { startDate: "2020-01-01T00:00:00Z" }, error: "Dates must be within 3 months" },
+    { dates: { endDate: "2020-01-01T00:00:00Z" }, error: "End date cannot be before start date" }
+  ])("checks the range with the default for the date not given ($dates)", async ({ dates, error }) => {
+    const listAuditLogs = vi.fn();
+
+    const result = await callListAuditLogs(dates, { listAuditLogs });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain(error);
+    expect(listAuditLogs).not.toHaveBeenCalled();
+  });
+
+  test("refuses location filters with event types they don't apply to", async () => {
+    const listAuditLogs = vi.fn();
+
+    const result = await callListAuditLogs(
+      { environmentSlug: "prod", eventTypes: [EventType.CREATE_DYNAMIC_SECRET_LEASE] },
+      { listAuditLogs }
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("only filter these secret events");
+    expect(listAuditLogs).not.toHaveBeenCalled();
+  });
 });
