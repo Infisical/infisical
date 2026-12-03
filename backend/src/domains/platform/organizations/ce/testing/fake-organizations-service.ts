@@ -35,6 +35,13 @@ export class FakeOrganizationsService implements TOrganizationsService {
   getUserTokenExpiration: TOrganizationsService["getUserTokenExpiration"] = async (orgId) =>
     this.userTokenExpirations.get(orgId) ?? this.defaultUserTokenExpiration;
 
+  // Root orgs a Google SSO sign-in was recorded on, in order.
+  googleSsoLogins: string[] = [];
+
+  recordGoogleSsoLogin: TOrganizationsService["recordGoogleSsoLogin"] = async (rootOrgId) => {
+    this.googleSsoLogins.push(rootOrgId);
+  };
+
   // orgId -> the MFA settings of its root; orgs missing from it don't exist.
   mfaSettings = new Map<string, TOrgMfaSettings>();
 

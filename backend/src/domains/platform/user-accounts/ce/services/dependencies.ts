@@ -107,7 +107,10 @@ export type TUserAliasStore = {
   // Any alias of the user, of any type and org.
   findAnyByUserId(userId: string, options?: TReadOptions): Promise<UserAlias | null>;
   // The org-scoped (SSO) aliases with one of these external ids in one of these orgs.
-  listBySsoExternalIds(input: { externalIds: string[]; orgIds: string[] }, options?: TReadOptions): Promise<UserAlias[]>;
+  listBySsoExternalIds(
+    input: { externalIds: string[]; orgIds: string[] },
+    options?: TReadOptions
+  ): Promise<UserAlias[]>;
   // A social alias another sign-in inserted first is a StateConflictError (the unique index on social aliases).
   insert(alias: UserAlias): Promise<UserAlias>;
   saveEmailVerified(alias: UserAlias): Promise<UserAlias>;

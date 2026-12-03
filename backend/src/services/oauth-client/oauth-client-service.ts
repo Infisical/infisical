@@ -10,7 +10,7 @@ import {
   TOrgPermissionService,
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
-import { MfaPolicy, TSessionService } from "@app/domains/platform/user-accounts/ce/module";
+import { MfaPolicy, TSessionService, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
@@ -28,7 +28,6 @@ import { safeRequest } from "@app/lib/validator";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
-import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TOauthClientDALFactory } from "./oauth-client-dal";

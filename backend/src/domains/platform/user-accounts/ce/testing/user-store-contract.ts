@@ -240,7 +240,11 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       user.markVerified();
       user.recordDevice({ ip: "10.0.0.1", userAgent: "agent" });
       user.linkProvider({ authMethod: AuthMethod.GOOGLE, firstName: "Ada", lastName: "L", isVerifiedByProvider: true });
-      user.moveToProviderEmail({ email: "moved@example.com", authMethod: AuthMethod.GOOGLE, isVerifiedByProvider: true });
+      user.moveToProviderEmail({
+        email: "moved@example.com",
+        authMethod: AuthMethod.GOOGLE,
+        isVerifiedByProvider: true
+      });
 
       // Action
       await userStore.saveVerification(user);
@@ -412,7 +416,14 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       const [userId, otherUserId, orgId] = [await newUser(), await newUser(), await newOrg()];
       const externalId = `subject-${randomUUID()}`;
       const alias = (aliasType: UserAliasType, forUserId: string, aliasOrgId: string | null) =>
-        UserAlias.create({ userId: forUserId, aliasType, externalId, emails: [], orgId: aliasOrgId, isEmailVerified: true });
+        UserAlias.create({
+          userId: forUserId,
+          aliasType,
+          externalId,
+          emails: [],
+          orgId: aliasOrgId,
+          isEmailVerified: true
+        });
       await userAliasStore.insert(alias(UserAliasType.GITHUB, userId, null));
       await userAliasStore.insert(alias(UserAliasType.SAML, userId, orgId));
 

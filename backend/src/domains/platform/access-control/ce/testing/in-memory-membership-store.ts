@@ -446,9 +446,7 @@ export class InMemoryMembershipStore implements TMembershipStore {
   }): Promise<void> {
     this.ownOrgRows(userId, orgId)
       .filter((row) => !onlyIfInvited || row.status === OrgMembershipStatus.Invited)
-      .forEach((row) =>
-        this.grantStore.rows.memberships.set(row.id, { ...row, status: OrgMembershipStatus.Accepted })
-      );
+      .forEach((row) => this.grantStore.rows.memberships.set(row.id, { ...row, status: OrgMembershipStatus.Accepted }));
   }
 
   private ownOrgRows(userId: string, orgId: string) {

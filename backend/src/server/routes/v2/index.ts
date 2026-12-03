@@ -7,6 +7,7 @@ import {
   registerMfaSessionRouter,
   registerPasswordV2Router,
   registerSessionV2Router,
+  registerSignInMfaRouter,
   registerUserMfaV2Router,
   registerUserV2Router
 } from "@app/domains/platform/user-accounts/ce/module";
@@ -21,7 +22,6 @@ import { registerDeprecatedProjectMembershipRouter } from "./deprecated-project-
 import { registerDeprecatedProjectRouter } from "./deprecated-project-router";
 import { registerIdentityOrgRouter } from "./identity-org-router";
 import { registerIdentityRouter } from "./identity-router";
-import { registerMfaRouter } from "./mfa-router";
 import { registerOrgRouter } from "./organization-router";
 import { registerPkiAlertRouter } from "./pki-alert-router";
 import { registerPkiTemplatesRouter } from "./pki-templates-router";
@@ -37,10 +37,12 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
     projectPrivilegeService: domains.projectManagementEe.projectPrivilegeService
   });
   await registerProjectsEeV2Routers(server, domains);
-  await server.register(registerMfaRouter, {
+  await server.register(registerSignInMfaRouter, {
     prefix: "/auth",
+    signInService: domains.userAccounts.signInService,
     mfaFactorService: domains.userAccounts.mfaFactorService,
-    passkeyService: domains.userAccounts.passkeyService
+    passkeyService: domains.userAccounts.passkeyService,
+    secureCookies: getConfig().HTTPS_ENABLED
   });
   await server.register(registerMfaSessionRouter, {
     prefix: "/mfa-sessions",

@@ -1,11 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
-import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
-import { arrangeMfa } from "@app/domains/platform/user-accounts/ce/testing/arrange-mfa";
-import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
+import { AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { BadRequestError } from "@app/lib/errors";
 
 import { authLoginServiceFactory } from "./auth-login-service";
 import { ProviderAuthResult } from "./auth-type";
@@ -25,6 +22,14 @@ vi.mock("@app/lib/logger", () => ({
 }));
 
 type TDeps = Parameters<typeof authLoginServiceFactory>[0];
+
+// What the sign-in ends in: a session only for an accepted account with a verified alias.
+const issueProviderSession = vi.fn(
+  async ({ user, isEmailVerified }: { user: { isAccepted?: boolean | null }; isEmailVerified: boolean }) =>
+    user.isAccepted && isEmailVerified
+      ? { result: ProviderAuthResult.SESSION, tokens: { access: "a", refresh: "r" }, audits: [] }
+      : { result: ProviderAuthResult.SIGNUP_REQUIRED, signupToken: "s", audits: [] }
+);
 
 const googleLogin = {
   email: "alice@mailinator.com",
@@ -76,10 +81,7 @@ const existingAccount = ({
     userAliasDAL,
     smtpService,
     oneTimeTokenService: { issue: vi.fn().mockResolvedValue("123456") },
-    sessionService: {
-      findOrCreateSession: vi.fn().mockResolvedValue({ id: "session-1", accessVersion: 1, refreshVersion: 1 })
-    },
-    mfaLockoutService: { clearRecentMfaAuth: vi.fn() },
+    signInService: { issueProviderSession },
     instanceConfigService: new FakeInstanceConfigService()
   } as unknown as TDeps);
 
@@ -147,60 +149,4 @@ describe("oauth2Login", () => {
       expect(smtpService.sendMail).not.toHaveBeenCalled();
     }
   );
-});
-
-describe("verifyMfaToken with a recovery code", () => {
-  beforeAll(async () => {
-    vi.stubEnv("FIPS_ENABLED", "false");
-    await crypto.initialize(async () => null);
-  });
-
-  afterAll(() => {
-    vi.unstubAllEnvs();
-  });
-
-  const arrange = () => {
-    const arranged = arrangeMfa();
-    const user = arranged.addUser();
-    const handleFailedMfaAttempt = vi.spyOn(arranged.mfaLockoutService, "handleFailedMfaAttempt");
-    const service = authLoginServiceFactory({
-      userDAL: { findById: vi.fn().mockResolvedValue({ ...user, isLocked: false, temporaryLockDateEnd: null }) },
-      mfaFactorService: arranged.mfaFactorService,
-      mfaLockoutService: arranged.mfaLockoutService,
-      instanceConfigService: new FakeInstanceConfigService()
-    } as unknown as TDeps);
-    const verify = (recoveryCode: string) =>
-      service.verifyMfaToken({
-        userId: user.id,
-        mfaToken: recoveryCode,
-        mfaMethod: MfaMethod.EMAIL,
-        allowedMfaMethods: [MfaMethod.EMAIL],
-        mfaJwtToken: "unused",
-        ip: "127.0.0.1",
-        userAgent: "test",
-        isRecoveryCode: true
-      });
-    return { ...arranged, user, handleFailedMfaAttempt, verify };
-  };
-
-  test("answers a user with no recovery codes as a bad request, without counting a failed attempt", async () => {
-    const { verify, handleFailedMfaAttempt } = arrange();
-
-    const error = await verify("11111111").catch((err: unknown) => err);
-
-    expect(error).toBeInstanceOf(BadRequestError);
-    expect((error as BadRequestError).message).toBe(
-      "No recovery codes are configured for this account. Please use another MFA method."
-    );
-    expect(handleFailedMfaAttempt).not.toHaveBeenCalled();
-  });
-
-  test("counts a wrong recovery code as a failed attempt and refuses it as is", async () => {
-    const { verify, mfaFactorService, user, handleFailedMfaAttempt } = arrange();
-    await mfaFactorService.activateMfa({ userId: user.id });
-
-    await expect(verify("99999999")).rejects.toBeInstanceOf(PermissionDeniedError);
-
-    expect(handleFailedMfaAttempt).toHaveBeenCalledWith(user.id);
-  });
 });

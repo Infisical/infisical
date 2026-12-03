@@ -2,6 +2,8 @@ import { TDbClient } from "@app/db";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
+import { FakeInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/testing/fake-in-app-notification-service";
+import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 
@@ -30,6 +32,9 @@ export const buildUserAccountsModule = (
     groupService,
     orgPermissionService: organizations.orgPermissionService,
     organizationsService: organizations.organizationsService,
+    ssoSessionService: organizations.ssoSessionService,
+    instanceConfigService: new FakeInstanceConfigService(),
+    inAppNotificationService: new FakeInAppNotificationService(),
     mailer,
     managedEmailPolicy,
     secretsActivation: { orgMaxAgeMonths: 3, orgMaxMembers: 5 },
@@ -45,6 +50,16 @@ export const buildUserAccountsModule = (
       isCloud: false
     },
     emailDispatch: { authSecret: TEST_AUTH_SECRET },
-    captcha: {}
+    captcha: {},
+    signIn: {
+      authSecret: TEST_AUTH_SECRET,
+      accessTokenLifetime: "1d",
+      refreshTokenLifetime: "90d",
+      mfaTokenLifetime: "5m",
+      signupTokenLifetime: "15m",
+      siteUrl: "https://app.infisical.test",
+      isCloud: false,
+      isTelemetryEnabled: false
+    }
   });
 };

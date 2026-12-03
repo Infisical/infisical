@@ -30,6 +30,7 @@ import {
   TOrgPermissionService,
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
+import type { TSignInService } from "@app/domains/platform/user-accounts/ce/module";
 import { MfaPolicy, TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
@@ -56,7 +57,6 @@ import { TOrgMembershipDALFactory } from "@app/services/org-membership/org-membe
 import { getDefaultOrgMembershipRoleForUpdateOrg } from "@app/services/org/org-role-fns";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 
-import { TAuthLoginFactory } from "../auth/auth-login-service";
 import { AuthModeJwtTokenPayload, SsoMfaTrust } from "../auth/auth-type";
 import { bootstrapCertManagerProject } from "../cert-manager-instance/cert-manager-project-bootstrap";
 import { TCertificatePolicyDALFactory } from "../certificate-policy/certificate-policy-dal";
@@ -122,7 +122,7 @@ type TOrgServiceFactoryDep = {
   ssoSessionService: TSsoSessionService;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  loginService: Pick<TAuthLoginFactory, "generateUserTokens">;
+  signInService: Pick<TSignInService, "issueUserTokens">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
   membershipService: Pick<TMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -158,7 +158,7 @@ export const orgServiceFactory = ({
   samlConfigDAL,
   oidcConfigDAL,
   ldapConfigDAL,
-  loginService,
+  signInService,
   membershipRoleDAL,
   membershipUserDAL,
   membershipDAL,
@@ -746,7 +746,7 @@ export const orgServiceFactory = ({
     // After commit: a new session needs nothing from the deleted org, and minting it inside the delete would hold the
     // delete's connection while the session is written.
     const user = await userDAL.findById(userId);
-    const { access: accessToken, refresh: refreshToken } = await loginService.generateUserTokens({
+    const { access: accessToken, refresh: refreshToken } = await signInService.issueUserTokens({
       userId: user.id,
       authMethod: decodedToken.authMethod,
       issuingRootOrgId: decodedToken.issuingRootOrgId,
@@ -1026,7 +1026,7 @@ export const orgServiceFactory = ({
     });
 
     // If user already completed signup, they'll be promoted to Accepted
-    // when they authenticate via selectOrganization or processProviderCallback
+    // when they authenticate via selectOrganization or issueProviderSession
     if (user.isAccepted) {
       return { user, organizationName: organization.name };
     }

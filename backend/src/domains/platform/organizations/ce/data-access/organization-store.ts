@@ -474,6 +474,19 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
+  async recordGoogleSsoLogin(orgId: string, at: Date): Promise<TOrganizationRow | null> {
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.Organization)
+        .where({ id: orgId })
+        .update({ googleSsoAuthLastUsed: at })
+        .returning("*")) as TOrganizationRow[];
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Update organization" });
+    }
+  }
+
   async markPrivilegeSystemUpgraded(
     orgId: string,
     { initiatedByUsername, at }: { initiatedByUsername: string; at: Date }

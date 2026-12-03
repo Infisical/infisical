@@ -5,11 +5,14 @@ import { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TDomainMailer } from "@app/domains/lib/mail";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TGroupService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   TActorContextService,
   TOrganizationsService,
-  TOrgPermissionService
+  TOrgPermissionService,
+  TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
 
 import { BreachedPasswordClient } from "./clients/breached-password/client";
@@ -58,6 +61,7 @@ import {
   TSecretsActivationService
 } from "./services/secrets-activation/service";
 import { SessionService, TSessionConfig, TSessionService } from "./services/sessions/service";
+import { SignInService, TSignInConfig, TSignInService } from "./services/sign-in/service";
 import { TUserEngagementService, UserEngagementService } from "./services/user-engagement/service";
 import { TUserService, UserService } from "./services/users/service";
 
@@ -68,6 +72,7 @@ export * from "./models/email-dispatch";
 export * from "./models/one-time-token";
 export * from "./models/secrets-activation";
 export * from "./models/session";
+export { isSsoAuthMethod, isSsoSessionIssuedByOrg } from "./models/sso-session-issuer";
 export * from "./models/user";
 export {
   registerAccountRecoveryRouter,
@@ -82,6 +87,12 @@ export {
   registerUserV2Router
 } from "./router/user-router";
 export { registerAuthRouter, registerSessionV2Router } from "./router/session-router";
+export { recordSignInAudits } from "./router/helpers/sign-in-audits";
+export type { TSignInAuditDeps } from "./router/helpers/sign-in-audits";
+export { registerSignInMfaRouter } from "./router/sign-in-mfa-router";
+export type { TSignInMfaRouterDeps } from "./router/sign-in-mfa-router";
+export { registerSignInRouter } from "./router/sign-in-router";
+export type { TGithubOrgSyncHook, TSignInRouterDeps, TSignInTelemetry } from "./router/sign-in-router";
 export { registerMfaSessionRouter, registerUserMfaRouter, registerUserMfaV2Router } from "./router/mfa-router";
 export type { TMfaRouterDeps } from "./router/mfa-router";
 export type { TSessionRouterDeps } from "./router/session-router";
@@ -110,6 +121,16 @@ export type {
   TVerifiedRefreshToken
 } from "./services/sessions/service";
 export type { TSessionTransaction } from "./services/sessions/session-transaction";
+export { AuditedSignInRefusal } from "./services/sign-in/service";
+export type {
+  TIssueProviderSessionInput,
+  TIssueUserTokensInput,
+  TProviderSession,
+  TSignInAudit,
+  TSignInConfig,
+  TSignInService,
+  TUserTokens
+} from "./services/sign-in/service";
 export type { TUserEngagementService } from "./services/user-engagement/service";
 export type { TUserService } from "./services/users/service";
 
@@ -121,6 +142,9 @@ export type TUserAccountsDeps = {
   groupService: TGroupService;
   orgPermissionService: TOrgPermissionService;
   organizationsService: TOrganizationsService;
+  ssoSessionService: TSsoSessionService;
+  instanceConfigService: TInstanceConfigService;
+  inAppNotificationService: TInAppNotificationService;
   mailer: TDomainMailer;
   managedEmailPolicy: TManagedEmailPolicy;
   secretsActivation: TSecretsActivationConfig;
@@ -131,6 +155,7 @@ export type TUserAccountsDeps = {
   credentials: TCredentialConfig;
   emailDispatch: TEmailDispatchConfig;
   captcha: TCaptchaConfig;
+  signIn: TSignInConfig;
   // PYLON_API_KEY: wishes are refused without it.
   pylonApiKey?: string;
 };
@@ -162,6 +187,8 @@ export class UserAccountsModule {
 
   readonly captchaService: TCaptchaService;
 
+  readonly signInService: TSignInService;
+
   private dependents: TUserAccountsDependents | null = null;
 
   constructor({
@@ -172,6 +199,9 @@ export class UserAccountsModule {
     groupService,
     orgPermissionService,
     organizationsService,
+    ssoSessionService,
+    instanceConfigService,
+    inAppNotificationService,
     mailer,
     managedEmailPolicy,
     secretsActivation,
@@ -182,6 +212,7 @@ export class UserAccountsModule {
     credentials,
     emailDispatch,
     captcha,
+    signIn,
     pylonApiKey
   }: TUserAccountsDeps) {
     const connection = poolStoreConnection(db);
@@ -316,6 +347,23 @@ export class UserAccountsModule {
       managedEmailPolicy,
       mailer,
       { isCloud: credentials.isCloud }
+    );
+    this.signInService = new SignInService(
+      userStore,
+      this.sessionService,
+      this.oneTimeTokenService,
+      this.captchaService,
+      this.mfaFactorService,
+      this.mfaLockoutService,
+      membershipService,
+      organizationsService,
+      actorContextService,
+      ssoSessionService,
+      orgPermissionService,
+      instanceConfigService,
+      inAppNotificationService,
+      mailer,
+      signIn
     );
   }
 

@@ -14,7 +14,11 @@ import type {
   TProjectAccessNotifier,
   TProjectManagementService
 } from "@app/domains/platform/project-management/ce/module";
-import type { TOneTimeTokenService, TSessionService } from "@app/domains/platform/user-accounts/ce/module";
+import type {
+  TOneTimeTokenService,
+  TProviderSession,
+  TSessionService
+} from "@app/domains/platform/user-accounts/ce/module";
 import { TSecretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { TSecretAccessApprovalRequestServiceFactory } from "@app/ee/services/access-approval-request/access-approval-request-service";
 import { TAgentProxyCaServiceFactory } from "@app/ee/services/agent-proxy-ca/agent-proxy-ca-service";
@@ -109,7 +113,6 @@ import { TAppConnectionCredentialRotationServiceFactory } from "@app/services/ap
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { TAuthLoginFactory } from "@app/services/auth/auth-login-service";
 import { TAuthSignupFactory } from "@app/services/auth/auth-signup-service";
-import { TProviderAuthCallback } from "@app/services/auth/auth-type";
 import { TCertManagerExportServiceFactory } from "@app/services/cert-manager-export/cert-manager-export-service";
 import { TCertManagerInstanceServiceFactory } from "@app/services/cert-manager-instance/cert-manager-instance-service";
 import { TCertManagerProjectResolverFactory } from "@app/services/cert-manager-instance/cert-manager-project-resolver";
@@ -294,7 +297,7 @@ declare module "fastify" {
     shouldForwardWritesToPrimaryInstance: boolean;
     actor: TRequestActor;
     rateLimits: RateLimitConfiguration;
-    passportUser: TProviderAuthCallback;
+    passportUser: TProviderSession;
     passportMachineIdentity: {
       identityId: string;
       user: {

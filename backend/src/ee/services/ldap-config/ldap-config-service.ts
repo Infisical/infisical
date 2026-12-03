@@ -23,7 +23,8 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
+import type { TSignInService } from "@app/domains/platform/user-accounts/ce/module";
+import { TOneTimeTokenService, TokenType, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import {
   clearPersonalValuesInProjects,
   TClearPersonalValuesInProjectsDeps
@@ -61,7 +62,6 @@ import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { TAuthLoginFactory } from "@app/services/auth/auth-login-service";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
@@ -74,7 +74,6 @@ import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-serv
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { ensureSsoAccountVerified, isStaleSsoAlias, syncSsoUserProfile } from "@app/services/user-alias/user-alias-fns";
-import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TEmailDomainDALFactory } from "../email-domain/email-domain-dal";
@@ -141,7 +140,7 @@ type TLdapConfigServiceFactoryDep = {
   oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
   smtpService: Pick<TSmtpService, "sendMail">;
   kmsDataKeyService: TKmsDataKeyService;
-  loginService: Pick<TAuthLoginFactory, "processProviderCallback">;
+  signInService: Pick<TSignInService, "issueProviderSession">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
@@ -181,7 +180,7 @@ export const ldapConfigServiceFactory = ({
   oneTimeTokenService,
   smtpService,
   kmsDataKeyService,
-  loginService,
+  signInService,
   emailDomainDAL,
   telemetryService,
   pamAccountDAL,
@@ -885,7 +884,7 @@ export const ldapConfigServiceFactory = ({
       });
     }
 
-    const callbackResult = await loginService.processProviderCallback({
+    const callbackResult = await signInService.issueProviderSession({
       user,
       authMethod: AuthMethod.LDAP,
       isEmailVerified: Boolean(userAlias.isEmailVerified),

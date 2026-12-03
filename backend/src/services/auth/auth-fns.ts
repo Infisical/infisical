@@ -1,5 +1,4 @@
 import { LoginMethod, LoginPolicy } from "@app/domains/platform/instance-config-core/ce/module";
-import { SsoPolicy } from "@app/domains/platform/organizations/ce/module";
 import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
@@ -45,25 +44,6 @@ export const assertOAuthLoginMethodEnabled = ({
     name: "Oauth 2 login"
   });
 };
-
-export const isSsoAuthMethod = (authMethod: AuthMethod) =>
-  SsoPolicy.isSamlMethod(authMethod) || authMethod === AuthMethod.OIDC || authMethod === AuthMethod.LDAP;
-
-/**
- * Whether a session counts as this root org's own SSO. The method alone is not enough: a SAML
- * session another org's IdP minted would otherwise satisfy this org's enforcement without its IdP,
- * MFA or deprovisioning ever seeing the login. Tokens issued before the claim existed carry no
- * issuer and are taken at their method, as before.
- */
-export const isSsoSessionIssuedByOrg = ({
-  authMethod,
-  issuingRootOrgId,
-  rootOrgId
-}: {
-  authMethod: AuthMethod;
-  issuingRootOrgId?: string;
-  rootOrgId: string;
-}) => isSsoAuthMethod(authMethod) && (!issuingRootOrgId || issuingRootOrgId === rootOrgId);
 
 export const extractBearerToken = (token?: string): string => {
   if (!token) {

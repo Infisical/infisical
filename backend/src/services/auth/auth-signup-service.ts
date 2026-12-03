@@ -1,5 +1,6 @@
 import { AccessScope, OrgMembershipStatus, TSignupOnboardingResponsesUpdate } from "@app/db/schemas";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import type { TSignInService } from "@app/domains/platform/user-accounts/ce/module";
 import {
   EmailDispatchPurpose,
   TCaptchaService,
@@ -33,7 +34,6 @@ import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
 import { TUserDALFactory } from "../user/user-dal";
 import { TAuthDALFactory } from "./auth-dal";
 import { extractBearerToken, resolveInvitingOrgId } from "./auth-fns";
-import { TAuthLoginFactory } from "./auth-login-service";
 import { TSignupOnboardingResponseDALFactory } from "./auth-signup-onboarding-dal";
 import { CompleteAccountType, TCompleteAccountDTO, TRecordSignupOnboardingDTO } from "./auth-signup-type";
 import { AuthModeSignUpTokenPayload } from "./auth-type";
@@ -46,7 +46,7 @@ type TAuthSignupDep = {
   orgDAL: TOrgDALFactory;
   oneTimeTokenService: Pick<TOneTimeTokenService, "consume" | "issueEmailSignupOtp" | "consumeEmailSignupOtp">;
   smtpService: TSmtpService;
-  loginService: Pick<TAuthLoginFactory, "generateUserTokens">;
+  signInService: Pick<TSignInService, "issueUserTokens">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   signupOnboardingResponseDAL: Pick<TSignupOnboardingResponseDALFactory, "upsert">;
   captchaService: Pick<TCaptchaService, "verifyPublicEmailCaptcha">;
@@ -76,7 +76,7 @@ export const authSignupServiceFactory = ({
   smtpService,
   orgService,
   orgDAL,
-  loginService,
+  signInService,
   emailDomainDAL,
   signupOnboardingResponseDAL,
   captchaService,
@@ -421,7 +421,7 @@ export const authSignupServiceFactory = ({
     }
 
     // Step 5: Issue session tokens
-    const tokens = await loginService.generateUserTokens({
+    const tokens = await signInService.issueUserTokens({
       userId: user.id,
       ip: dto.ip,
       userAgent: dto.userAgent,

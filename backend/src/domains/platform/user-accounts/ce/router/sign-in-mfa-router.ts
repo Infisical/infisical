@@ -1,66 +1,74 @@
 import { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
-import { TUsers } from "@app/db/schemas";
-import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { MfaPolicy, TMfaFactorService, TPasskeyService } from "@app/domains/platform/user-accounts/ce/module";
-import { AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
-import { getConfig } from "@app/lib/config/env";
-import { crypto } from "@app/lib/crypto";
-import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
+import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { MfaMethod } from "@app/lib/auth/actor-types";
 import { mfaRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
-import { AuthModeMfaJwtTokenPayload } from "@app/services/auth/auth-type";
 
-const handleMfaVerification = async (
-  req: FastifyRequest & {
-    mfa: { userId: string; orgId?: string; user: TUsers; allowedMfaMethods: MfaMethod[] };
-  },
-  res: FastifyReply,
-  server: FastifyZodProvider,
-  mfaToken: string,
-  mfaMethod: MfaMethod,
-  isRecoveryCode?: boolean
-) => {
-  const userAgent = req.headers["user-agent"];
-  const mfaJwtToken = req.headers.authorization?.replace("Bearer ", "");
-  if (!userAgent) throw new BadRequestError({ message: "User agent header is required" });
-  if (!mfaJwtToken) throw new UnauthorizedError({ message: "Authorization header is required" });
-  const appCfg = getConfig();
+import { MfaPolicy } from "../models/mfa-policy";
+import { TMfaFactorService } from "../services/mfa-factors/service";
+import { TPasskeyService } from "../services/passkeys/service";
+import { TSignInService } from "../services/sign-in/service";
 
-  const { user, token } = await server.services.login.verifyMfaToken({
-    userAgent,
-    mfaJwtToken,
-    ip: req.realIp,
-    userId: req.mfa.userId,
-    orgId: req.mfa.orgId,
-    mfaToken,
-    mfaMethod,
-    allowedMfaMethods: req.mfa.allowedMfaMethods,
-    isRecoveryCode
-  });
-
-  void res.setCookie("jid", token.refresh, {
-    httpOnly: true,
-    path: "/api",
-    sameSite: "strict",
-    secure: appCfg.HTTPS_ENABLED
-  });
-
-  addAuthOriginDomainCookie(res);
-
-  return {
-    ...user,
-    hashedPassword: null,
-    token: token.access
-  };
+export type TSignInMfaRouterDeps = {
+  signInService: TSignInService;
+  mfaFactorService: TMfaFactorService;
+  passkeyService: TPasskeyService;
+  // HTTPS_ENABLED: the session cookie is sent over HTTPS only.
+  secureCookies: boolean;
 };
 
-export const registerMfaRouter = async (
+const verificationResponse = z.object({
+  encryptionVersion: z.number().default(1).nullable().optional(),
+  protectedKey: z.string().nullish(),
+  protectedKeyIV: z.string().nullish(),
+  protectedKeyTag: z.string().nullish(),
+  publicKey: z.string().nullish(),
+  encryptedPrivateKey: z.string().nullish(),
+  iv: z.string().nullish(),
+  tag: z.string().nullish(),
+  token: z.string()
+});
+
+// /api/v2/auth/mfa: the MFA step of a sign-in, authenticated by the MFA token the sign-in handed out.
+export const registerSignInMfaRouter = async (
   server: FastifyZodProvider,
-  { mfaFactorService, passkeyService }: { mfaFactorService: TMfaFactorService; passkeyService: TPasskeyService }
+  { signInService, mfaFactorService, passkeyService, secureCookies }: TSignInMfaRouterDeps
 ) => {
-  const cfg = getConfig();
+  const completeSignIn = async (
+    req: FastifyRequest,
+    res: FastifyReply,
+    { mfaToken, mfaMethod, isRecoveryCode }: { mfaToken: string; mfaMethod: MfaMethod; isRecoveryCode?: boolean }
+  ) => {
+    const userAgent = req.headers["user-agent"];
+    const mfaJwtToken = req.headers.authorization?.replace("Bearer ", "");
+    if (!userAgent) throw new RuleViolationError({ message: "User agent header is required" });
+    if (!mfaJwtToken) throw new AuthenticationRefusedError({ message: "Authorization header is required" });
+
+    const { user, token } = await signInService.verifyMfaToken({
+      userAgent,
+      mfaJwtToken,
+      ip: req.realIp,
+      userId: req.mfa.userId,
+      orgId: req.mfa.orgId,
+      mfaToken,
+      mfaMethod,
+      allowedMfaMethods: req.mfa.allowedMfaMethods,
+      isRecoveryCode
+    });
+
+    void res.setCookie("jid", token.refresh, {
+      httpOnly: true,
+      path: "/api",
+      sameSite: "strict",
+      secure: secureCookies
+    });
+
+    addAuthOriginDomainCookie(res);
+
+    return { ...user, hashedPassword: null, token: token.access };
+  };
 
   server.decorateRequest("mfa");
   server.addHook("preValidation", async (req, res) => {
@@ -76,19 +84,7 @@ export const registerMfaRouter = async (
       return res;
     }
 
-    const decodedToken = crypto.jwt().verify(token, cfg.AUTH_SECRET) as AuthModeMfaJwtTokenPayload;
-    if (decodedToken.authTokenType !== AuthTokenType.MFA_TOKEN)
-      throw new UnauthorizedError({ message: "Unauthorized access" });
-
-    const user = await server.store.user.findById(decodedToken.userId);
-    if (!user) throw new UnauthorizedError({ message: "Unauthorized access" });
-
-    req.mfa = {
-      userId: user.id,
-      user,
-      orgId: decodedToken.organizationId,
-      allowedMfaMethods: decodedToken.allowedMfaMethods
-    };
+    req.mfa = await signInService.authenticateMfaToken(token);
   });
 
   server.route({
@@ -106,7 +102,7 @@ export const registerMfaRouter = async (
       }
     },
     handler: async (req) => {
-      await server.services.login.resendMfaToken(req.mfa.userId, req.mfa.allowedMfaMethods);
+      await signInService.resendMfaToken(req.mfa.userId, req.mfa.allowedMfaMethods);
       return { message: "Successfully send new mfa code" };
     }
   });
@@ -155,22 +151,11 @@ export const registerMfaRouter = async (
         mfaMethod: z.nativeEnum(MfaMethod).optional().default(MfaMethod.EMAIL)
       }),
       response: {
-        200: z.object({
-          encryptionVersion: z.number().default(1).nullable().optional(),
-          protectedKey: z.string().nullish(),
-          protectedKeyIV: z.string().nullish(),
-          protectedKeyTag: z.string().nullish(),
-          publicKey: z.string().nullish(),
-          encryptedPrivateKey: z.string().nullish(),
-          iv: z.string().nullish(),
-          tag: z.string().nullish(),
-          token: z.string()
-        })
+        200: verificationResponse
       }
     },
-    handler: async (req, res) => {
-      return handleMfaVerification(req, res, server, req.body.mfaToken, req.body.mfaMethod);
-    }
+    handler: async (req, res) =>
+      completeSignIn(req, res, { mfaToken: req.body.mfaToken, mfaMethod: req.body.mfaMethod })
   });
 
   server.route({
@@ -185,27 +170,19 @@ export const registerMfaRouter = async (
         recoveryCode: z.string().trim().length(8, "Recovery code must be 8 characters")
       }),
       response: {
-        200: z.object({
-          encryptionVersion: z.number().default(1).nullable().optional(),
-          protectedKey: z.string().nullish(),
-          protectedKeyIV: z.string().nullish(),
-          protectedKeyTag: z.string().nullish(),
-          publicKey: z.string().nullish(),
-          encryptedPrivateKey: z.string().nullish(),
-          iv: z.string().nullish(),
-          tag: z.string().nullish(),
-          token: z.string()
-        })
+        200: verificationResponse
       }
     },
-    handler: async (req, res) => {
-      // A recovery code stands in for any factor. The session records an allowed method so switching orgs
-      // doesn't treat it as a changed method and ask for MFA again.
-      return handleMfaVerification(req, res, server, req.body.recoveryCode, req.mfa.allowedMfaMethods[0], true);
-    }
+    // A recovery code stands in for any factor. The session records an allowed method so switching orgs doesn't treat
+    // it as a changed method and ask for MFA again.
+    handler: async (req, res) =>
+      completeSignIn(req, res, {
+        mfaToken: req.body.recoveryCode,
+        mfaMethod: req.mfa.allowedMfaMethods[0],
+        isRecoveryCode: true
+      })
   });
 
-  // WebAuthn MFA routes
   server.route({
     method: "GET",
     url: "/mfa/check/webauthn",
@@ -226,7 +203,7 @@ export const registerMfaRouter = async (
     }
   });
 
-  // What the login MFA step offers: the method to show first, the other set-up methods the org allows ("More
+  // What the sign-in MFA step offers: the method to show first, the other set-up methods the org allows ("More
   // options"), and, when nothing usable is set up, the allowed methods the user can enroll.
   server.route({
     method: "GET",

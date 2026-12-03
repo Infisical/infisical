@@ -4,8 +4,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
-// All the any rules are disabled because passport typesense with fastify is really poor
-
 import { Authenticator, Strategy } from "@fastify/passport";
 import fastifySession from "@fastify/session";
 import RedisStore from "connect-redis";
@@ -13,6 +11,7 @@ import { z } from "zod";
 
 import { OidcConfigsSchema } from "@app/db/schemas";
 import { sanitizeOidcConfigAuditUrls } from "@app/domains/domains";
+import { recordSignInAudits } from "@app/domains/platform/user-accounts/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import {
   OIDC_CONFIG_AUDIT_FIELDS,
@@ -177,6 +176,13 @@ export const registerOidcRouter = async (server: FastifyZodProvider) => {
       await req.session.destroy();
       const passportResult = req.passportUser;
       const cbPort = passportResult.callbackPort;
+      await recordSignInAudits(
+        {
+          auditLogRecorderService: server.services.auditLogRecorderService,
+          actorContextService: server.services.actorContextService
+        },
+        passportResult.audits
+      );
 
       if (passportResult.result === ProviderAuthResult.SESSION) {
         void res.setCookie("jid", passportResult.tokens.refresh, {

@@ -3,11 +3,16 @@ import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-k
 import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { TGroupService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
+import { FakeInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/testing/fake-in-app-notification-service";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import {
   TActorContextService,
   TOrganizationsService,
-  TOrgPermissionService
+  TOrgPermissionService,
+  TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 
@@ -38,6 +43,7 @@ import { OneTimeTokenService } from "../services/one-time-tokens/service";
 import { PasskeyService } from "../services/passkeys/service";
 import { SecretsActivationService, TSecretsActivationConfig } from "../services/secrets-activation/service";
 import { SessionService } from "../services/sessions/service";
+import { SignInService, TSignInConfig } from "../services/sign-in/service";
 import { UserEngagementService } from "../services/user-engagement/service";
 import { UserService } from "../services/users/service";
 import { FakeBreachedPasswordClient } from "./fake-breached-password-client";
@@ -63,6 +69,23 @@ const actorContextNotGiven = new Proxy({} as TActorContextService<TActorContextB
   }
 });
 
+const ssoSessionNotGiven = new Proxy({} as TSsoSessionService, {
+  get: () => {
+    throw new Error("buildUserAccounts: pass ssoSessionService to select an organization");
+  }
+});
+
+export const TEST_SIGN_IN_CONFIG: TSignInConfig = {
+  authSecret: TEST_AUTH_SECRET,
+  accessTokenLifetime: "1d",
+  refreshTokenLifetime: "90d",
+  mfaTokenLifetime: "5m",
+  signupTokenLifetime: "15m",
+  siteUrl: "https://app.infisical.test",
+  isCloud: false,
+  isTelemetryEnabled: false
+};
+
 // Real services over in-memory stores and the given Access Control and Organizations (usually buildAccessControl()
 // and buildOrganizations()). Add users with `userStore.add`. Sessions need actorContextService; keyStore is in memory
 // with the given clock.
@@ -71,7 +94,10 @@ export const buildUserAccounts = ({
   groupService,
   orgPermissionService,
   actorContextService = actorContextNotGiven,
+  ssoSessionService = ssoSessionNotGiven,
   organizationsService = new FakeOrganizationsService(),
+  instanceConfigService = new FakeInstanceConfigService(),
+  inAppNotificationService = new FakeInAppNotificationService(),
   secretsActivation = { orgMaxAgeMonths: 3, orgMaxMembers: 5 },
   keyStore = new InMemoryKeyStore(),
   mailer = new FakeMailer(),
@@ -83,7 +109,10 @@ export const buildUserAccounts = ({
   groupService: TGroupService;
   orgPermissionService: TOrgPermissionService;
   actorContextService?: TActorContextService<TActorContextBase>;
+  ssoSessionService?: TSsoSessionService;
   organizationsService?: TOrganizationsService;
+  instanceConfigService?: TInstanceConfigService;
+  inAppNotificationService?: TInAppNotificationService;
   secretsActivation?: TSecretsActivationConfig;
   keyStore?: InMemoryKeyStore;
   mailer?: FakeMailer;
@@ -175,7 +204,27 @@ export const buildUserAccounts = ({
     authSecret: TEST_AUTH_SECRET
   });
   const captchaService = new CaptchaService(captchaClient, captcha);
+  const signInService = new SignInService(
+    userStore,
+    sessionService,
+    oneTimeTokenService,
+    captchaService,
+    mfaFactorService,
+    mfaLockoutService,
+    membershipService,
+    organizationsService,
+    actorContextService,
+    ssoSessionService,
+    orgPermissionService,
+    instanceConfigService,
+    inAppNotificationService,
+    mailer,
+    TEST_SIGN_IN_CONFIG
+  );
   return {
+    signInService,
+    instanceConfigService,
+    inAppNotificationService,
     mailer,
     kmsCore,
     userAliasStore,

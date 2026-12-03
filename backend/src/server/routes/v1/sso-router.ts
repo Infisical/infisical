@@ -4,8 +4,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
-// All the any rules are disabled because passport typesense with fastify is really poor
-
 import { Authenticator } from "@fastify/passport";
 import { requestContext } from "@fastify/request-context";
 import fastifySession from "@fastify/session";
@@ -16,6 +14,8 @@ import { Strategy as OAuth2Strategy } from "passport-oauth2";
 import { z } from "zod";
 
 import type { TOverridableEnvConfig } from "@app/domains/platform/instance-config-core/ce/module";
+// All the any rules are disabled because passport typesense with fastify is really poor
+import { recordSignInAudits } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { INFISICAL_PROVIDER_GITHUB_ACCESS_TOKEN } from "@app/lib/config/const";
 import { getConfig } from "@app/lib/config/env";
@@ -564,6 +564,13 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
     const passportResult = req.passportUser;
     const cbPort = passportResult.callbackPort;
     const reqOrigin = getOAuthCallbackUrl(req, "") || appCfg.SITE_URL;
+    await recordSignInAudits(
+      {
+        auditLogRecorderService: server.services.auditLogRecorderService,
+        actorContextService: server.services.actorContextService
+      },
+      passportResult.audits
+    );
 
     if (passportResult.result === ProviderAuthResult.SESSION) {
       // This login completed the user's signup (provider-verified email), so it never goes

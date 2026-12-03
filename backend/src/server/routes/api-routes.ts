@@ -150,7 +150,7 @@ export const registerApiRoutes = async (
     await server.register(
       async (v3Server) => {
         await v3Server.register(registerV3EERoutes);
-        await v3Server.register(registerV3Routes);
+        await v3Server.register(registerV3Routes, { domains });
       },
       { prefix: "/api/v3" }
     );

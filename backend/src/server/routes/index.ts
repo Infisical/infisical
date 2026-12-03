@@ -858,14 +858,8 @@ export const registerRoutes = async (
     projectEnvDAL
   });
 
-  const {
-    sessionService,
-    oneTimeTokenService,
-    mfaFactorService,
-    mfaLockoutService,
-    mfaSessionService,
-    captchaService
-  } = domains.userAccounts;
+  const { sessionService, oneTimeTokenService, mfaFactorService, mfaSessionService, captchaService } =
+    domains.userAccounts;
   const emailDispatchGuard = domains.userAccounts.emailDispatchService;
 
   const agentVaultPersonalValueDAL = agentVaultPersonalValueDALFactory(db);
@@ -1290,7 +1284,6 @@ export const registerRoutes = async (
     licenseService
   });
 
-  // samlService is created after loginService (below) due to dependency on processProviderCallback
   const groupService = groupServiceFactory({
     orgPermissionService,
     identityDAL,
@@ -1444,8 +1437,6 @@ export const registerRoutes = async (
 
   // gitHubAppService is created after gatewayPoolService (below) due to dependency on gateway services
 
-  // ldapService is created after loginService (below) due to dependency on processProviderCallback
-
   const invalidateCacheQueue = invalidateCacheQueueFactory({
     keyStore,
     queueService
@@ -1489,24 +1480,17 @@ export const registerRoutes = async (
     gatewayV2Service: deferredGatewayV2Service
   });
 
+  const { signInService } = domains.userAccounts;
   const loginService = authLoginServiceFactory({
-    actorContextService,
-    ssoSessionService,
-    orgPermissionService,
     instanceConfigService,
     userDAL,
     userAliasDAL,
     smtpService,
-    sessionService,
     oneTimeTokenService,
-    captchaService,
     orgDAL,
-    mfaFactorService,
-    auditLogService,
-    inAppNotificationService,
     membershipRoleDAL,
     membershipUserDAL,
-    mfaLockoutService
+    signInService
   });
 
   const samlService = samlConfigServiceFactory({
@@ -1534,7 +1518,7 @@ export const registerRoutes = async (
     pamPermissionService,
     membershipRoleDAL,
     membershipGroupDAL,
-    loginService,
+    signInService,
     emailDomainDAL,
     telemetryService,
     alertChannelRecipientDAL,
@@ -1573,7 +1557,7 @@ export const registerRoutes = async (
     membershipGroupDAL,
     pamPermissionService,
     membershipRoleDAL,
-    loginService,
+    signInService,
     emailDomainDAL,
     telemetryService,
     alertChannelRecipientDAL,
@@ -1611,7 +1595,7 @@ export const registerRoutes = async (
     groupDAL,
     oidcConfigDAL,
     ldapConfigDAL,
-    loginService,
+    signInService,
     membershipRoleDAL,
     membershipUserDAL,
     membershipDAL,
@@ -1642,7 +1626,7 @@ export const registerRoutes = async (
     userAliasDAL,
     orgDAL,
     orgService,
-    loginService,
+    signInService,
     emailDomainDAL,
     signupOnboardingResponseDAL,
     captchaService,
@@ -1667,7 +1651,7 @@ export const registerRoutes = async (
     emailDomainDAL,
     identityTokenAuthDAL,
     identityAccessTokenService,
-    authService: loginService,
+    signInService,
     instanceConfigService,
     orgService,
     keyStore,
@@ -3198,7 +3182,7 @@ export const registerRoutes = async (
     membershipGroupDAL,
     pamPermissionService,
     membershipRoleDAL,
-    loginService,
+    signInService,
     emailDomainDAL,
     telemetryService,
     alertChannelRecipientDAL,

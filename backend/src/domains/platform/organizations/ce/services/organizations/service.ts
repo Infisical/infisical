@@ -44,6 +44,8 @@ export type TOrganizationsService = {
   listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]>;
   // How long the org's sessions last: its own setting, else the instance default.
   getUserTokenExpiration(orgId: string): Promise<string>;
+  // When an org enforcing Google SSO last saw a Google sign-in, shown on its security settings.
+  recordGoogleSsoLogin(rootOrgId: string): Promise<void>;
   // The org's root and every org under it, whichever org of the tree is given.
   listOrgTreeNames(orgId: string): Promise<TOrganizationName[]>;
   // Every org on the instance, for reads that span it (self-hosted usage).
@@ -111,6 +113,10 @@ export class OrganizationsService implements TOrganizationsService {
 
   async getUserTokenExpiration(orgId: string): Promise<string> {
     return (await this.organizationStore.findUserTokenExpiration(orgId)) ?? this.defaultUserTokenExpiration;
+  }
+
+  async recordGoogleSsoLogin(rootOrgId: string): Promise<void> {
+    await this.organizationStore.recordGoogleSsoLogin(rootOrgId, new Date());
   }
 
   findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null> {

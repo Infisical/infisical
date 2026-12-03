@@ -1,14 +1,12 @@
 import { beforeAll, describe, expect, test, vi } from "vitest";
 
-import { TMfaFactorService, TPasskeyService } from "@app/domains/platform/user-accounts/ce/module";
-import { arrangeMfa } from "@app/domains/platform/user-accounts/ce/testing/arrange-mfa";
 import { crypto } from "@app/lib/crypto/cryptography";
 
-import { registerMfaRouter } from "./mfa-router";
-
-vi.mock("@app/lib/config/env", () => ({
-  getConfig: () => ({ AUTH_SECRET: "test-secret" })
-}));
+import { TMfaFactorService } from "../services/mfa-factors/service";
+import { TPasskeyService } from "../services/passkeys/service";
+import { TSignInService } from "../services/sign-in/service";
+import { arrangeMfa } from "../testing/arrange-mfa";
+import { registerSignInMfaRouter } from "./sign-in-mfa-router";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
@@ -18,13 +16,18 @@ type THandler = (req: { mfa: { userId: string } }) => Promise<unknown>;
 
 const getHandler = async (mfaFactorService: TMfaFactorService, method: string, url: string) => {
   const routes: { method: string; url: string; handler: THandler }[] = [];
-  await registerMfaRouter(
+  await registerSignInMfaRouter(
     {
       decorateRequest: vi.fn(),
       addHook: vi.fn(),
       route: (route: (typeof routes)[number]) => routes.push(route)
     } as never,
-    { mfaFactorService, passkeyService: {} as TPasskeyService }
+    {
+      signInService: {} as TSignInService,
+      mfaFactorService,
+      passkeyService: {} as TPasskeyService,
+      secureCookies: false
+    }
   );
   const route = routes.find((candidate) => candidate.method === method && candidate.url === url);
   if (!route) throw new Error(`${method} ${url} is not registered`);

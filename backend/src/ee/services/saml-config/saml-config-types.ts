@@ -1,6 +1,6 @@
 import { TSamlConfigs } from "@app/db/schemas";
+import type { TProviderSession } from "@app/domains/platform/user-accounts/ce/module";
 import { TActorInput } from "@app/lib/types";
-import { TProviderAuthResult } from "@app/services/auth/auth-login-type";
 import { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
 export enum SamlProviders {
@@ -108,6 +108,6 @@ export type TSamlConfigServiceFactory = {
     acsUrl: string;
     spEntityId: string;
   }>;
-  samlLogin: (arg: TSamlLoginDTO) => Promise<TProviderAuthResult & { userId: string; orgId: string; orgName: string }>;
+  samlLogin: (arg: TSamlLoginDTO) => Promise<TProviderSession & { userId: string; orgId: string; orgName: string }>;
   consumeSamlAssertion: (arg: { samlConfigId: string; parsedAssertion: unknown }) => Promise<void>;
 };

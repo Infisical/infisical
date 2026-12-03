@@ -89,6 +89,8 @@ export type TOrganizationStore = {
   renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<TOrganizationRow | null>;
   // Null when the org doesn't exist.
   deleteById(orgId: string): Promise<TOrganizationRow | null>;
+  // Null when the org doesn't exist.
+  recordGoogleSsoLogin(orgId: string, at: Date): Promise<TOrganizationRow | null>;
   // Only when the org is still on the old privilege system; null otherwise.
   markPrivilegeSystemUpgraded(
     orgId: string,

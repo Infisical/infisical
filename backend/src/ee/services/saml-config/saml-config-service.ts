@@ -27,7 +27,8 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
+import type { TSignInService } from "@app/domains/platform/user-accounts/ce/module";
+import { TOneTimeTokenService, TokenType, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { AuthMethod } from "@app/lib/auth/actor-types";
@@ -45,7 +46,6 @@ import { SsoProvider } from "@app/lib/types";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { TAuthLoginFactory } from "@app/services/auth/auth-login-service";
 import { TIdentityMetadataDALFactory } from "@app/services/identity/identity-metadata-dal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
@@ -59,7 +59,6 @@ import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-serv
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { ensureSsoAccountVerified, isStaleSsoAlias, syncSsoUserProfile } from "@app/services/user-alias/user-alias-fns";
-import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import {
@@ -137,7 +136,7 @@ type TSamlConfigServiceFactoryDep = {
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
   eventEmitter: TEventEmitter;
   membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find" | "create">;
-  loginService: Pick<TAuthLoginFactory, "processProviderCallback">;
+  signInService: Pick<TSignInService, "issueProviderSession">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
@@ -175,7 +174,7 @@ export const samlConfigServiceFactory = ({
   pamPermissionService,
   membershipRoleDAL,
   membershipGroupDAL,
-  loginService,
+  signInService,
   emailDomainDAL,
   telemetryService,
   keyStore,
@@ -1055,7 +1054,7 @@ export const samlConfigServiceFactory = ({
       });
     }
 
-    const callbackResult = await loginService.processProviderCallback({
+    const callbackResult = await signInService.issueProviderSession({
       user,
       authMethod: authProvider as AuthMethod,
       isEmailVerified: Boolean(userAlias.isEmailVerified),

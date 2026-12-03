@@ -78,6 +78,11 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     if (org) org.row = { ...org.row, defaultMembershipRole: role };
   }
 
+  setUserTokenExpiration(orgId: string, userTokenExpiration: string): void {
+    const org = this.orgs.get(orgId);
+    if (org) org.row = { ...org.row, userTokenExpiration };
+  }
+
   addUserMembership(membership: Omit<TInMemoryUserMembership, "isActive"> & { isActive?: boolean }): void {
     this.userMemberships.push({ isActive: true, ...membership });
   }
@@ -306,6 +311,18 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     const kept = this.userMemberships.filter((membership) => this.orgs.has(membership.orgId));
     this.userMemberships.splice(0, this.userMemberships.length, ...kept);
     return { ...org.row };
+  }
+
+  async recordGoogleSsoLogin(orgId: string, at: Date): Promise<TOrganizationRow | null> {
+    const org = this.orgs.get(orgId);
+    if (!org) return null;
+    const row = { ...org.row, googleSsoAuthLastUsed: at, updatedAt: at };
+    this.orgs.set(orgId, { ...org, row });
+    return { ...row };
+  }
+
+  googleSsoLoginAt(orgId: string): Date | null {
+    return this.orgs.get(orgId)?.row.googleSsoAuthLastUsed ?? null;
   }
 
   async markPrivilegeSystemUpgraded(

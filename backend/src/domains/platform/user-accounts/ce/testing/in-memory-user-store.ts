@@ -209,7 +209,8 @@ export class InMemoryUserStore implements TUserStore {
 
   async incrementFailedPasswordAttempts(userId: string): Promise<void> {
     const row = this.rows.get(userId);
-    if (row) this.update(userId, { consecutiveFailedPasswordAttempts: (row.consecutiveFailedPasswordAttempts ?? 0) + 1 });
+    if (row)
+      this.update(userId, { consecutiveFailedPasswordAttempts: (row.consecutiveFailedPasswordAttempts ?? 0) + 1 });
   }
 
   async resetFailedPasswordAttempts(userId: string): Promise<void> {

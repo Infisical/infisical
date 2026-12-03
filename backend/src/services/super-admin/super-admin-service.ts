@@ -17,7 +17,8 @@ import {
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
 import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
-import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
+import type { TSignInService } from "@app/domains/platform/user-accounts/ce/module";
+import { TOneTimeTokenService, TokenType, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
@@ -40,7 +41,6 @@ import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 
 import { TAlertChannelRecipientDALFactory } from "../alert/alert-channel-recipient-dal";
 import { AlertPrincipalType } from "../alert/alert-types";
-import { TAuthLoginFactory } from "../auth/auth-login-service";
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { TIdentityTokenAuthDALFactory } from "../identity-token-auth/identity-token-auth-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
@@ -51,7 +51,6 @@ import { TOrgDALFactory } from "../org/org-dal";
 import { deleteOrgMembershipsFn } from "../org/org-fns";
 import { TOrgServiceFactory } from "../org/org-service";
 import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
-import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { TUserDALFactory } from "../user/user-dal";
 import { TInvalidateCacheQueueFactory } from "./invalidate-cache-queue";
 import { assertInstanceSetupToken } from "./super-admin-fns";
@@ -88,7 +87,7 @@ type TSuperAdminServiceFactoryDep = {
   orgMembershipService: Pick<TOrgMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   emailDomainDAL: TEmailDomainDALFactory;
-  authService: Pick<TAuthLoginFactory, "generateUserTokens">;
+  signInService: Pick<TSignInService, "issueUserTokens">;
   kmsRootKeyService: TKmsRootKeyService;
   orgService: Pick<TOrgServiceFactory, "createOrganization">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry" | "deleteItem" | "deleteItems">;
@@ -109,7 +108,7 @@ export const superAdminServiceFactory = ({
   orgDAL,
   userAliasDAL,
   emailDomainDAL,
-  authService,
+  signInService,
   orgService,
   keyStore,
   kmsRootKeyService,
@@ -258,7 +257,7 @@ export const superAdminServiceFactory = ({
     usageMeteringService.emit(organization.id, Meter.PamIdentities);
     await instanceConfigService.refreshSharedCopy();
 
-    const token = await authService.generateUserTokens({
+    const token = await signInService.issueUserTokens({
       userId: userInfo.user.id,
       authMethod: AuthMethod.EMAIL,
       ip,

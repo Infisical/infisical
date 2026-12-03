@@ -4,8 +4,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
-// All the any rules are disabled because passport typesense with fastify is really poor
-
 import { Authenticator } from "@fastify/passport";
 import { requestContext } from "@fastify/request-context";
 import fastifySession from "@fastify/session";
@@ -15,6 +13,7 @@ import { z } from "zod";
 
 import { LdapGroupMapsSchema } from "@app/db/schemas";
 import { isValidLdapFilter, sanitizeLdapConfigAuditFields } from "@app/domains/domains";
+import { recordSignInAudits } from "@app/domains/platform/user-accounts/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { LDAP_CONFIG_AUDIT_FIELDS, TLDAPConfig } from "@app/ee/services/ldap-config/ldap-config-types";
 import { ApiDocsTags, LdapSso } from "@app/lib/api-docs";
@@ -143,9 +142,16 @@ export const registerLdapRouter = async (
       // failureRedirect: "/login/provider/error"
       // this is due to zod type difference
     }) as any,
-    handler: (req, res) => {
+    handler: async (req, res) => {
       const passportResult = req.passportUser;
       const cbPort = passportResult.callbackPort;
+      await recordSignInAudits(
+        {
+          auditLogRecorderService: server.services.auditLogRecorderService,
+          actorContextService: server.services.actorContextService
+        },
+        passportResult.audits
+      );
       let nextUrl;
 
       if (passportResult.result === ProviderAuthResult.SESSION) {

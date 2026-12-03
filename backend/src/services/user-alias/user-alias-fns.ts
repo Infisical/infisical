@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { AccessScope, TableName, TUserAliases, TUsers } from "@app/db/schemas";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import {
   EventType,
   TAuditLogServiceFactory,
@@ -18,7 +19,6 @@ import { sanitizeEmail } from "@app/lib/validator/validate-email";
 import { TOrgDALFactory } from "../org/org-dal";
 import { TUserDALFactory } from "../user/user-dal";
 import { TUserAliasDALFactory } from "./user-alias-dal";
-import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 
 type TEnsureSsoAccountVerifiedDTO = {
   user: TUsers;

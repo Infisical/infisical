@@ -137,6 +137,21 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       expect(asRoot).toBeNull();
     });
 
+    test("should record a Google SSO sign-in on the org and nothing for a missing org", async () => {
+      // Setup
+      const { organizationStore, newOrg } = await setup();
+      const orgId = await newOrg();
+      const at = new Date("2026-01-02T03:04:05.000Z");
+
+      // Action
+      const row = await organizationStore.recordGoogleSsoLogin(orgId, at);
+      const missing = await organizationStore.recordGoogleSsoLogin(randomUUID(), at);
+
+      // Assert
+      expect(row?.googleSsoAuthLastUsed).toEqual(at);
+      expect(missing).toBeNull();
+    });
+
     test("should upgrade the privilege system only once", async () => {
       // Setup
       const { organizationStore, newOrg } = await setup();

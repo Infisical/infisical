@@ -84,6 +84,7 @@ export type TDomainDeps = {
     | "CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS"
     | "JWT_REFRESH_LIFETIME"
     | "JWT_AUTH_LIFETIME"
+    | "JWT_MFA_LIFETIME"
     | "AUTH_SECRET"
     | "SALT_ROUNDS"
     | "JWT_SIGNUP_LIFETIME"
@@ -305,6 +306,9 @@ export const createDomains = async (deps: TDomainDeps) => {
     groupService: accessControl.groupService,
     orgPermissionService: organizations.orgPermissionService,
     organizationsService,
+    ssoSessionService: organizations.ssoSessionService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    inAppNotificationService: inAppNotifications.inAppNotificationService,
     mailer: deps.mailer,
     managedEmailPolicy: organizationsEe.emailDomainService,
     secretsActivation: {
@@ -336,6 +340,16 @@ export const createDomains = async (deps: TDomainDeps) => {
     },
     emailDispatch: { authSecret: deps.envConfig.AUTH_SECRET },
     captcha: { secret: deps.envConfig.CAPTCHA_SECRET, siteKey: deps.envConfig.CAPTCHA_SITE_KEY },
+    signIn: {
+      authSecret: deps.envConfig.AUTH_SECRET,
+      accessTokenLifetime: deps.envConfig.JWT_AUTH_LIFETIME,
+      refreshTokenLifetime: deps.envConfig.JWT_REFRESH_LIFETIME,
+      mfaTokenLifetime: deps.envConfig.JWT_MFA_LIFETIME,
+      signupTokenLifetime: deps.envConfig.JWT_SIGNUP_LIFETIME,
+      siteUrl: deps.envConfig.SITE_URL,
+      isCloud: deps.envConfig.isCloud,
+      isTelemetryEnabled: deps.envConfig.OTEL_TELEMETRY_COLLECTION_ENABLED
+    },
     pylonApiKey: deps.envConfig.PYLON_API_KEY
   });
   // Built on User Accounts, which reads from it only through what it registers there.

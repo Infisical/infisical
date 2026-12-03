@@ -411,7 +411,7 @@ describe("Full delegation marker on a delegated OAuth token", async () => {
     expect(res.statusCode).toBe(403);
   });
 
-  // Org deletion reissues the caller's session through generateUserTokens, which has no oauthClientId
+  // Org deletion reissues the caller's session through issueUserTokens, which has no oauthClientId
   // or delegation parameter, so a delegated caller would exit holding a first-party session.
   test("a fully-delegated token cannot delete the organization", async () => {
     const token = signDelegatedToken({ delegation: OauthDelegationMode.Full });

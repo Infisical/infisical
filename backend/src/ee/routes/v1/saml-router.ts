@@ -4,8 +4,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
-// All the any rules are disabled because passport typesense with fastify is really poor
-
 import { Authenticator } from "@fastify/passport";
 import { requestContext } from "@fastify/request-context";
 import fastifySession from "@fastify/session";
@@ -14,6 +12,8 @@ import { AuthenticateOptions } from "@node-saml/passport-saml/lib/types";
 import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
+// All the any rules are disabled because passport typesense with fastify is really poor
+import { recordSignInAudits, TProviderSession } from "@app/domains/platform/user-accounts/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { extractSamlAuthnContextClassRefs } from "@app/ee/services/saml-config/saml-assertion-fns";
 import {
@@ -44,7 +44,7 @@ import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedSamlConfigSchema } from "@app/server/routes/sanitizedSchema/directory-config";
-import { ProviderAuthResult, TProviderAuthCallback } from "@app/services/auth/auth-type";
+import { ProviderAuthResult } from "@app/services/auth/auth-type";
 import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -400,12 +400,19 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
         if (err) {
           throw new BadRequestError({ message: `Saml authentication failed. ${err?.message}`, error: err });
         }
-        req.passportUser = user as TProviderAuthCallback;
+        req.passportUser = user as TProviderSession;
       }
     ) as any, // this is due to zod type difference
-    handler: (req, res) => {
+    handler: async (req, res) => {
       const passportResult = req.passportUser;
       const cbPort = passportResult.callbackPort;
+      await recordSignInAudits(
+        {
+          auditLogRecorderService: server.services.auditLogRecorderService,
+          actorContextService: server.services.actorContextService
+        },
+        passportResult.audits
+      );
 
       if (passportResult.result === ProviderAuthResult.SESSION) {
         void res.setCookie("jid", passportResult.tokens.refresh, {

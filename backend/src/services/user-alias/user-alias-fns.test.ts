@@ -2,6 +2,7 @@ import { Knex } from "knex";
 import { describe, expect, test, vi } from "vitest";
 
 import { TUserAliases, TUsers } from "@app/db/schemas";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError, ForbiddenRequestError } from "@app/lib/errors";
 
@@ -11,7 +12,6 @@ import {
   resolveAssertedProfileName,
   syncSsoUserProfile
 } from "./user-alias-fns";
-import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() }
