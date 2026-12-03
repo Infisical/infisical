@@ -6,8 +6,7 @@ import {
 } from "@app/domains/platform/resource-auth/ce/module";
 
 import { TGatewayConnectionService, TGatewayRoutingService } from "../../../ce/services/dependencies";
-import { TGatewayPoolStore, TGatewayStore, TKubernetesGatewayReview } from "../dependencies";
-import { TKubernetesTunnelClient } from "../helpers/gateway-network-types";
+import { TGatewayPoolStore, TGatewayStore, TKubernetesGatewayReview, TKubernetesTunnelClient } from "../dependencies";
 
 // The cycle walk stops here, so a cycle already in the data cannot spin it.
 const MAX_PROXY_CHAIN_DEPTH = 10;
