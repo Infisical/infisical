@@ -647,6 +647,47 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async recordUserLogin({
+    userId,
+    orgId,
+    authMethod,
+    at
+  }: {
+    userId: string;
+    orgId: string;
+    authMethod: string;
+    at: Date;
+  }): Promise<void> {
+    try {
+      await this.connection
+        .writer()(TableName.Membership)
+        .where({ actorUserId: userId, scopeOrgId: orgId, scope: AccessScope.Organization })
+        .update({ lastLoginAuthMethod: authMethod, lastLoginTime: at });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Record user login" });
+    }
+  }
+
+  async acceptUserInvitation({
+    userId,
+    orgId,
+    onlyIfInvited
+  }: {
+    userId: string;
+    orgId: string;
+    onlyIfInvited: boolean;
+  }): Promise<void> {
+    try {
+      const query = this.connection
+        .writer()(TableName.Membership)
+        .where({ actorUserId: userId, scopeOrgId: orgId, scope: AccessScope.Organization });
+      if (onlyIfInvited) void query.where({ status: OrgMembershipStatus.Invited });
+      await query.update({ status: OrgMembershipStatus.Accepted });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Accept user invitation" });
+    }
+  }
+
   async findGroupMembership(
     scope: TGroupMembershipScope,
     groupId: string,

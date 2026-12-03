@@ -321,6 +321,19 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
+  async findDefaultMembershipRole(orgId: string, options?: TReadOptions): Promise<string | null> {
+    try {
+      const row = (await this.connection
+        .reader(options)(TableName.Organization)
+        .where("id", orgId)
+        .select("defaultMembershipRole")
+        .first()) as { defaultMembershipRole: string } | undefined;
+      return row?.defaultMembershipRole ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find organization default membership role" });
+    }
+  }
+
   async findUserTokenExpiration(orgId: string, options?: TReadOptions): Promise<string | null> {
     try {
       const row = (await this.connection

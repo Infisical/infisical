@@ -76,6 +76,8 @@ export type TOrganizationStore = {
   findAgeAndMemberCount(orgId: string, options?: TReadOptions): Promise<TOrganizationAgeAndMembers | null>;
   // The org's own session lifetime setting. Null when it has none or doesn't exist.
   findUserTokenExpiration(orgId: string, options?: TReadOptions): Promise<string | null>;
+  // A built-in role slug or a custom role's id. Null when the org doesn't exist.
+  findDefaultMembershipRole(orgId: string, options?: TReadOptions): Promise<string | null>;
   // The MFA settings of the org's root, whichever org of the tree is given. Null when the org doesn't exist.
   findRootMfaSettings(orgId: string, options?: TReadOptions): Promise<TOrgMfaSettings | null>;
   // The root orgs enforcing MFA among those the user belongs to: an active membership that is accepted or has no

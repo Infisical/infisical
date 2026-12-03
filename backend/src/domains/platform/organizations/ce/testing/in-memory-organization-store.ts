@@ -73,6 +73,11 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     return [...this.orgs.values()].filter((org) => org.rootOrgId !== org.id).map((org) => ({ ...org.row }));
   }
 
+  setDefaultMembershipRole(orgId: string, role: string): void {
+    const org = this.orgs.get(orgId);
+    if (org) org.row = { ...org.row, defaultMembershipRole: role };
+  }
+
   addUserMembership(membership: Omit<TInMemoryUserMembership, "isActive"> & { isActive?: boolean }): void {
     this.userMemberships.push({ isActive: true, ...membership });
   }
@@ -212,6 +217,10 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
         })
     );
     return [...rootOrgIds].map((id) => this.mfaSettingsOf(id)).filter((settings) => settings.enforceMfa);
+  }
+
+  async findDefaultMembershipRole(orgId: string): Promise<string | null> {
+    return this.orgs.get(orgId)?.row.defaultMembershipRole ?? null;
   }
 
   async findUserTokenExpiration(orgId: string): Promise<string | null> {

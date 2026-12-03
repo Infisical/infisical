@@ -2,10 +2,11 @@ import { randomUUID } from "node:crypto";
 
 import { packRules } from "@casl/ability/extra";
 
-import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
-import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
+import { SeatUsage } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { enterprisePlan } from "@app/domains/platform/license/ce/testing/test-features";
 
@@ -50,6 +51,7 @@ const arrange = async ({
   return {
     ...accessControl,
     service: orgMembershipService!,
+    organizationStore,
     licenseService,
     root,
     subOrg,
@@ -317,5 +319,126 @@ describe("OrgMembershipService identities", () => {
 
     // Assert
     await expect(result).rejects.toThrow(new RuleViolationError({ message: "Identity doesn't have membership" }));
+  });
+});
+
+describe("OrgMembershipService.addUserMember", () => {
+  test("should add the user with the org's default role, its invite email and the given status", async () => {
+    // Setup
+    const { service, root, memberOf } = await arrange();
+    const userId = randomUUID();
+
+    // Action
+    const result = await service.addUserMember({
+      orgId: root.id,
+      userId,
+      status: OrgMembershipStatus.Invited,
+      inviteEmail: "new@example.com"
+    });
+
+    // Assert
+    const membership = await memberOf(root.id, Actor.user(userId));
+    expect(result).toEqual({ added: true });
+    expect(membership?.status).toBe(OrgMembershipStatus.Invited);
+    expect(membership?.inviteEmail).toBe("new@example.com");
+    expect(membership?.isActive).toBe(true);
+    expect(membership?.roles.map((role) => role.role)).toEqual([OrgMembershipRole.Member]);
+  });
+
+  test("should assign a custom default role by its id", async () => {
+    // Setup
+    const { service, root, memberOf, organizationStore, seed } = await arrange();
+    const customRole = await seed.role({ owner: { orgId: root.id }, slug: "auditor" });
+    organizationStore.setDefaultMembershipRole(root.id, customRole.id);
+    const userId = randomUUID();
+
+    // Action
+    await service.addUserMember({ orgId: root.id, userId, status: OrgMembershipStatus.Invited });
+
+    // Assert
+    const membership = await memberOf(root.id, Actor.user(userId));
+    expect(membership?.roles.map((role) => [role.role, role.customRoleId])).toEqual([
+      [OrgMembershipRole.Custom, customRole.id]
+    ]);
+  });
+
+  test("should leave an existing membership as it is and still replace the user's attributes", async () => {
+    // Setup
+    const { service, root, memberOf, addUser, grantStore } = await arrange();
+    const { userId } = await addUser(root.id, OrgMembershipRole.Admin);
+
+    // Action
+    const result = await service.addUserMember({
+      orgId: root.id,
+      userId,
+      status: OrgMembershipStatus.Invited,
+      seatCheckVia: "saml",
+      attributes: [{ key: "team", value: "infra" }]
+    });
+
+    // Assert
+    const membership = await memberOf(root.id, Actor.user(userId));
+    const attributes = [...grantStore.rows.attributes.values()].filter((row) => row.userId === userId);
+    expect(result).toEqual({ added: false });
+    expect(membership?.roles.map((role) => role.role)).toEqual([OrgMembershipRole.Admin]);
+    expect(attributes.map(({ key, value }) => ({ key, value }))).toEqual([{ key: "team", value: "infra" }]);
+  });
+
+  test("should refuse an inactive membership only when asked to", async () => {
+    // Setup
+    const { service, root, seed } = await arrange();
+    const userId = randomUUID();
+    await seed.membership({ scope: AccessScope.Organization, orgId: root.id, actor: { userId }, isActive: false });
+
+    // Action
+    const refused = service.addUserMember({
+      orgId: root.id,
+      userId,
+      status: OrgMembershipStatus.Invited,
+      refuseInactive: true
+    });
+    const kept = await service.addUserMember({ orgId: root.id, userId, status: OrgMembershipStatus.Invited });
+
+    // Assert
+    await expect(refused).rejects.toThrow(PermissionDeniedError);
+    await expect(refused).rejects.toThrow("User organization membership is inactive");
+    expect(kept).toEqual({ added: false });
+  });
+
+  test("should refuse a new member once the plan's seats are used, naming the provisioning method", async () => {
+    // Setup
+    const { service, root, memberOf, licenseService } = await arrange();
+    licenseService.setPlan(root.id, { identityLimit: 1 });
+    licenseService.getSeatUsage = async () => SeatUsage.create({ membersUsed: 1, identitiesUsed: 1 });
+    const userId = randomUUID();
+
+    // Action
+    const result = service.addUserMember({
+      orgId: root.id,
+      userId,
+      status: OrgMembershipStatus.Invited,
+      seatCheckVia: "oidc"
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      "Failed to create new member via OIDC due to member limit reached. Upgrade plan to add more members."
+    );
+    expect(await memberOf(root.id, Actor.user(userId))).toBeNull();
+  });
+
+  test("should answer a missing org as not found", async () => {
+    // Setup
+    const { service } = await arrange();
+
+    // Action
+    const result = service.addUserMember({
+      orgId: randomUUID(),
+      userId: randomUUID(),
+      status: OrgMembershipStatus.Invited
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow(EntityNotFoundError);
   });
 });

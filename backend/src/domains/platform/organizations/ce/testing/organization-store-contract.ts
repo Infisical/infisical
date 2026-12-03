@@ -257,6 +257,20 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       expect(missing).toBeNull();
     });
 
+    test("should find an org's default membership role, member until one is set, and none for a missing org", async () => {
+      // Setup
+      const { organizationStore, newOrg } = await setup();
+      const orgId = await newOrg();
+
+      // Action
+      const role = await organizationStore.findDefaultMembershipRole(orgId);
+      const missing = await organizationStore.findDefaultMembershipRole(randomUUID());
+
+      // Assert
+      expect(role).toBe("member");
+      expect(missing).toBeNull();
+    });
+
     test("should find the MFA settings of an org's root from any org of the tree", async () => {
       // Setup
       const { organizationStore, newOrg, setMfaSettings } = await setup();

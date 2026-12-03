@@ -86,6 +86,11 @@ export type TMembershipService = {
   getProjectFavorites(input: { orgId: string; userId: string }): Promise<string[]>;
   // Pins those of the projects the user directly belongs to, on its own org membership, and returns them.
   setProjectFavorites(input: { orgId: string; userId: string; projectIds: string[] }): Promise<string[]>;
+  // Stamps the sign-in method and time on the user's own org membership; nothing without one.
+  recordUserLogin(input: { userId: string; orgId: string; authMethod: string }): Promise<void>;
+  // Accepts the user's own org membership once they sign in to the org: only an invited one when onlyIfInvited, else
+  // whatever its status. Nothing without one.
+  acceptUserInvitation(input: { userId: string; orgId: string; onlyIfInvited: boolean }): Promise<void>;
   within(tx: TTransaction): TMembershipsTransaction;
 };
 
@@ -158,6 +163,14 @@ export class MembershipService implements TMembershipService {
       await stores.membershipStore.saveProjectFavorites(own);
       return own.projectFavorites;
     });
+  }
+
+  async recordUserLogin({ userId, orgId, authMethod }: { userId: string; orgId: string; authMethod: string }) {
+    await this.membershipStore.recordUserLogin({ userId, orgId, authMethod, at: new Date() });
+  }
+
+  async acceptUserInvitation(input: { userId: string; orgId: string; onlyIfInvited: boolean }) {
+    await this.membershipStore.acceptUserInvitation(input);
   }
 
   async resolveRoles({

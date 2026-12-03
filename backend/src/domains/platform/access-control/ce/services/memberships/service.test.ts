@@ -449,3 +449,40 @@ describe("MembershipService.getProjectFavorites", () => {
     await expect(result).rejects.toThrow("User does not belong in the organization.");
   });
 });
+
+describe("MembershipService.recordUserLogin", () => {
+  test("should stamp the sign-in method on the user's own org membership", async () => {
+    // Setup
+    const { membershipService, membershipStore, seed, orgId } = arrange();
+    const userId = randomUUID();
+    await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId } });
+
+    // Action
+    await membershipService.recordUserLogin({ userId, orgId, authMethod: "email" });
+
+    // Assert
+    const [membership] = await membershipStore.listUserOrgMemberships(userId);
+    expect(membership.lastLoginAuthMethod).toBe("email");
+  });
+});
+
+describe("MembershipService.acceptUserInvitation", () => {
+  test("should accept the user's invited org membership", async () => {
+    // Setup
+    const { membershipService, membershipStore, seed, orgId, orgScope } = arrange();
+    const userId = randomUUID();
+    await seed.membership({
+      scope: AccessScope.Organization,
+      orgId,
+      actor: { userId },
+      status: OrgMembershipStatus.Invited
+    });
+
+    // Action
+    await membershipService.acceptUserInvitation({ userId, orgId, onlyIfInvited: true });
+
+    // Assert
+    const [membership] = await membershipStore.findByActors(orgScope, [Actor.user(userId)]);
+    expect(membership.status).toBe(OrgMembershipStatus.Accepted);
+  });
+});

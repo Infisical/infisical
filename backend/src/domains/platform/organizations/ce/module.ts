@@ -138,15 +138,16 @@ export class OrganizationsModule {
       this.ssoSessionService,
       new ActorOrgCache(actorOrgCacheTtlSeconds)
     );
+    const transactionRunner = new TransactionRunner<TOrganizationsStores>(db, (trx, locks) => ({
+      organizationStore: new OrganizationStore(singleStoreConnection(trx)),
+      billableActorStore: new BillableActorStore(singleStoreConnection(trx)),
+      organizationLocks: new PostgresOrganizationLocks(trx),
+      locks
+    }));
     this.organizationsService = new OrganizationsService(
       organizationStore,
       new BillableActorStore(connection),
-      new TransactionRunner<TOrganizationsStores>(db, (trx, locks) => ({
-        organizationStore: new OrganizationStore(singleStoreConnection(trx)),
-        billableActorStore: new BillableActorStore(singleStoreConnection(trx)),
-        organizationLocks: new PostgresOrganizationLocks(trx),
-        locks
-      })),
+      transactionRunner,
       membershipService,
       eventEmitterService,
       this.orgPermissionService,
@@ -162,7 +163,8 @@ export class OrganizationsModule {
       licenseService,
       membershipService,
       groupService,
-      roleService
+      roleService,
+      transactionRunner
     );
     this.orgRoleService = new OrgRoleService(
       this.orgPermissionService,

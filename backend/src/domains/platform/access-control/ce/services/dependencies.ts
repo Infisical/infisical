@@ -170,6 +170,11 @@ export type TMembershipStore = {
   // The groups the user is in that hold a membership in the org (its own groups and those linked from its root).
   findUserGroupsInOrg(input: { orgId: string; userId: string }, options?: TReadOptions): Promise<TGroup[]>;
   saveProjectFavorites(membership: Membership): Promise<void>;
+  // Stamps the sign-in on the user's own org membership. Nothing happens without one.
+  recordUserLogin(input: { userId: string; orgId: string; authMethod: string; at: Date }): Promise<void>;
+  // Sets the user's own org membership to accepted: only an invited one when onlyIfInvited, else whatever its status.
+  // Nothing happens without one.
+  acceptUserInvitation(input: { userId: string; orgId: string; onlyIfInvited: boolean }): Promise<void>;
   listGroupMemberships(
     scope: TGroupMembershipScope,
     filter: TGroupMembershipFilter,

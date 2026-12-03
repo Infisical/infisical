@@ -549,6 +549,66 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
+  describe(`MembershipStore.recordUserLogin contract (${name})`, () => {
+    test("should stamp only the user's own org membership in that org", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, newOrg, newUser } = await arrange();
+      const [user, someoneElse, otherOrg] = [await newUser(), await newUser(), await newOrg()];
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: user } });
+      await seed.membership({ scope: AccessScope.Organization, orgId: otherOrg, actor: { userId: user } });
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: someoneElse } });
+
+      // Action
+      await membershipStore.recordUserLogin({ userId: user, orgId, authMethod: "okta-saml", at: new Date() });
+
+      // Assert
+      const byOrg = new Map((await membershipStore.listUserOrgMemberships(user)).map((m) => [m.orgId, m]));
+      expect(byOrg.get(orgId)?.lastLoginAuthMethod).toBe("okta-saml");
+      expect(byOrg.get(otherOrg)?.lastLoginAuthMethod).toBeNull();
+      const [other] = await membershipStore.listUserOrgMemberships(someoneElse);
+      expect(other.lastLoginAuthMethod).toBeNull();
+    });
+  });
+
+  describe(`MembershipStore.acceptUserInvitation contract (${name})`, () => {
+    test("should accept an invited membership and leave another status alone when only invited ones are asked for", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, orgScope, newUser } = await arrange();
+      const [invited, pending] = [await newUser(), await newUser()];
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId,
+        actor: { userId: invited },
+        status: OrgMembershipStatus.Invited
+      });
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: pending }, status: "pending" });
+
+      // Action
+      await membershipStore.acceptUserInvitation({ userId: invited, orgId, onlyIfInvited: true });
+      await membershipStore.acceptUserInvitation({ userId: pending, orgId, onlyIfInvited: true });
+
+      // Assert
+      const [accepted] = await membershipStore.findByActors(orgScope, [Actor.user(invited)]);
+      const [untouched] = await membershipStore.findByActors(orgScope, [Actor.user(pending)]);
+      expect(accepted.status).toBe(OrgMembershipStatus.Accepted);
+      expect(untouched.status).toBe("pending");
+    });
+
+    test("should accept whatever the status when not only invited ones are asked for", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, orgScope, newUser } = await arrange();
+      const user = await newUser();
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: user }, status: "pending" });
+
+      // Action
+      await membershipStore.acceptUserInvitation({ userId: user, orgId, onlyIfInvited: false });
+
+      // Assert
+      const [accepted] = await membershipStore.findByActors(orgScope, [Actor.user(user)]);
+      expect(accepted.status).toBe(OrgMembershipStatus.Accepted);
+    });
+  });
+
   describe(`MembershipStore.findActorsWithOrgAccess contract (${name})`, () => {
     test("should count any org row, direct or through a group, whatever its status", async () => {
       // Setup

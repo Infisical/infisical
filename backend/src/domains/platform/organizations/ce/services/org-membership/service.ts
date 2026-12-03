@@ -1,7 +1,7 @@
 import { AccessScope, OrganizationActionScope, OrgMembershipStatus } from "@app/db/schemas";
 import { Actor, TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
-import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransaction } from "@app/domains/lib/transactions";
+import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
   Membership,
   TemporaryAccess,
@@ -15,7 +15,7 @@ import {
   TRoleInput,
   TRoleService
 } from "@app/domains/platform/access-control/ce/module";
-import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { OrgRoles } from "../../models/org-roles";
@@ -27,6 +27,7 @@ import {
   OrgPermissionSubOrgActions
 } from "../../models/permissions/org-permission-set";
 import { TActorContextService } from "../actor-context/service";
+import { TOrganizationsStores } from "../dependencies";
 import { TOrgPermissionService, TOrgRolePermission } from "../org-permission/service";
 
 export type TOrgGroupMember = { id: string; name: string };
@@ -84,6 +85,20 @@ export type TOrgMemberAddition = {
   inviteEmail?: string;
 };
 
+export type TAddUserMemberInput = {
+  orgId: string;
+  userId: string;
+  status: OrgMembershipStatus;
+  inviteEmail?: string;
+  // Refuses a membership the user already holds that is inactive.
+  refuseInactive?: boolean;
+  // Checks a new membership against the plan's seats, naming the provisioning method in the refusal. The count is read
+  // before the transaction and not locked, so two sign-ins at the cap can both get in, as SSO provisioning always has.
+  seatCheckVia?: string;
+  // Replaces the user's org attributes, whether or not the membership is new.
+  attributes?: { key: string; value: string }[];
+};
+
 export type TAuthorizeIdentityUpdateInput = {
   actor: TActorContext;
   identityId: string;
@@ -115,6 +130,9 @@ export type TOrgMembershipService = {
   authorizeIdentityUpdate(input: TAuthorizeIdentityUpdateInput): Promise<TOrgMemberChange>;
   // Returns the identity's membership id.
   authorizeIdentityRemoval(input: TAuthorizeIdentityRemovalInput): Promise<{ membershipId: string }>;
+  // Adds the user to the org with the org's default role unless it is already a member, in its own transaction, for
+  // sign-ins that provision their account. Returns whether it added one.
+  addUserMember(input: TAddUserMemberInput): Promise<{ added: boolean }>;
   within(tx: TTransaction): TOrgMembershipTransaction;
 };
 
@@ -162,8 +180,52 @@ export class OrgMembershipService implements TOrgMembershipService {
     private readonly licenseService: TLicenseService,
     private readonly membershipService: TMembershipService,
     private readonly groupService: TGroupService,
-    private readonly roleService: TRoleService
+    private readonly roleService: TRoleService,
+    private readonly transactionRunner: TTransactionRunner<TOrganizationsStores>
   ) {}
+
+  async addUserMember({
+    orgId,
+    userId,
+    status,
+    inviteEmail,
+    refuseInactive,
+    seatCheckVia,
+    attributes
+  }: TAddUserMemberInput): Promise<{ added: boolean }> {
+    const plan = seatCheckVia ? await this.licenseService.getPlan(orgId) : null;
+    const seatUsage = plan?.isLimited(PlanLimit.Identities) ? await this.licenseService.getSeatUsage(orgId) : null;
+    const user = Actor.user(userId);
+    const scope = { scope: AccessScope.Organization as const, orgId };
+    return this.transactionRunner.run(async ({ stores, tx }) => {
+      const memberships = this.membershipService.within(tx);
+      const existing = await memberships.findMember(scope, user);
+      if (existing && refuseInactive && !existing.isActive) {
+        throw new PermissionDeniedError({ message: "User organization membership is inactive" });
+      }
+      if (!existing) {
+        const defaultRole = await stores.organizationStore.findDefaultMembershipRole(orgId);
+        if (!defaultRole) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
+        if (plan && seatUsage) seatUsage.assertAvailable(plan, seatCheckVia);
+        // The default role is stored as a custom role's id, so it needs no slug lookup or plan check: the org's
+        // settings accepted it when it was set.
+        const customRoleIds = OrgRoles.isBuiltInRole(defaultRole)
+          ? new Map<string, string>()
+          : new Map([[defaultRole, defaultRole]]);
+        await memberships.addMembers({
+          scope,
+          actors: [user],
+          roles: [{ role: defaultRole, isTemporary: false }],
+          customRoleIds,
+          status,
+          inviteEmails: inviteEmail ? new Map([[userId, inviteEmail]]) : undefined,
+          ifAlreadyMember: "skip"
+        });
+      }
+      if (attributes) await memberships.replaceAttributes({ orgId, actor: user, attributes });
+      return { added: !existing };
+    });
+  }
 
   async addGroup({ actor, groupId, roles }: TAddOrgGroupInput): Promise<{ group: TOrgGroupMember }> {
     const groupRef = Actor.group(groupId);

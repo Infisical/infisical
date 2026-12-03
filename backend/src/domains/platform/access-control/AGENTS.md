@@ -104,6 +104,9 @@ permission from what Access Control returns.
   projects the user is a direct member of. `membershipService.listUserOrgMemberships` lists a user's direct org
   memberships (User Accounts' account recovery reads it). `groupService.findUserGroupsInOrg` lists the groups a user is in that hold a
   membership in the org.
+- **Sign-in columns** on the user's own org membership: `membershipService.recordUserLogin` (last login method and
+  time) and `acceptUserInvitation` (invited to accepted, or any status to accepted when not `onlyIfInvited`). Both are
+  single statements that do nothing without a membership; User Accounts' sign-in calls them, never the table.
 - **Deferred legacy writers.** These still write membership rows through DALs and take the frozen locks themselves,
   until their own domain moves:
   - User Accounts and federation: SCIM (`ee/services/scim`, except its org exit, which uses `deleteOrgMembershipsFn`),

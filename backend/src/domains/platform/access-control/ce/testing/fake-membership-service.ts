@@ -56,5 +56,11 @@ export class FakeMembershipService implements TMembershipService {
   setProjectFavorites = (input: { orgId: string; userId: string; projectIds: string[] }) =>
     this.access.membershipService.setProjectFavorites(input);
 
+  recordUserLogin = (input: { userId: string; orgId: string; authMethod: string }) =>
+    this.access.membershipService.recordUserLogin(input);
+
+  acceptUserInvitation = (input: { userId: string; orgId: string; onlyIfInvited: boolean }) =>
+    this.access.membershipService.acceptUserInvitation(input);
+
   within = (tx: TTransaction) => this.access.membershipService.within(tx);
 }

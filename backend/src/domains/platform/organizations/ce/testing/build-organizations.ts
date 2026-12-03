@@ -46,6 +46,16 @@ export const buildOrganizations = ({
   const orgPermissionService = new OrgPermissionService(actorGrantsService, roleService, new ActorContextMemo());
   const ssoSessionService = new SsoSessionService(orgPermissionService);
   const actorContextService = new ActorContextService(organizationStore, ssoSessionService, new ActorOrgCache(0));
+  const organizationLocks = new InMemoryOrganizationLocks();
+  const notModeled = async () => {
+    throw new Error("Billable actor counts are not modeled in memory");
+  };
+  const transactionRunner = new InMemoryTransactionRunner<TOrganizationsStores>(organizationStore, (locks) => ({
+    organizationStore,
+    billableActorStore: { countBillableOrgActors: notModeled, getBillableIdentityOwnershipBreakdown: notModeled },
+    organizationLocks,
+    locks
+  }));
   const orgMembershipService =
     membershipService && groupService
       ? new OrgMembershipService(
@@ -54,23 +64,15 @@ export const buildOrganizations = ({
           licenseService,
           membershipService,
           groupService,
-          roleService
+          roleService,
+          transactionRunner
         )
       : undefined;
-  const organizationLocks = new InMemoryOrganizationLocks();
-  const notModeled = async () => {
-    throw new Error("Billable actor counts are not modeled in memory");
-  };
   const organizationsService = membershipService
     ? new OrganizationsService(
         organizationStore,
         { countBillableOrgActors: notModeled, getBillableIdentityOwnershipBreakdown: notModeled },
-        new InMemoryTransactionRunner<TOrganizationsStores>(organizationStore, (locks) => ({
-          organizationStore,
-          billableActorStore: { countBillableOrgActors: notModeled, getBillableIdentityOwnershipBreakdown: notModeled },
-          organizationLocks,
-          locks
-        })),
+        transactionRunner,
         membershipService,
         eventEmitterService,
         orgPermissionService,

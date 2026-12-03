@@ -419,6 +419,44 @@ export class InMemoryMembershipStore implements TMembershipStore {
     if (row) this.grantStore.rows.memberships.set(row.id, { ...row, projectFavorites: membership.projectFavorites });
   }
 
+  async recordUserLogin({
+    userId,
+    orgId,
+    authMethod,
+    at
+  }: {
+    userId: string;
+    orgId: string;
+    authMethod: string;
+    at: Date;
+  }): Promise<void> {
+    this.ownOrgRows(userId, orgId).forEach((row) =>
+      this.grantStore.rows.memberships.set(row.id, { ...row, lastLoginAuthMethod: authMethod, lastLoginTime: at })
+    );
+  }
+
+  async acceptUserInvitation({
+    userId,
+    orgId,
+    onlyIfInvited
+  }: {
+    userId: string;
+    orgId: string;
+    onlyIfInvited: boolean;
+  }): Promise<void> {
+    this.ownOrgRows(userId, orgId)
+      .filter((row) => !onlyIfInvited || row.status === OrgMembershipStatus.Invited)
+      .forEach((row) =>
+        this.grantStore.rows.memberships.set(row.id, { ...row, status: OrgMembershipStatus.Accepted })
+      );
+  }
+
+  private ownOrgRows(userId: string, orgId: string) {
+    return [...this.grantStore.rows.memberships.values()].filter(
+      (row) => row.scope === AccessScope.Organization && row.scopeOrgId === orgId && row.actorUserId === userId
+    );
+  }
+
   async findGroupMembership(scope: TGroupMembershipScope, groupId: string): Promise<TGroupMembershipView | null> {
     const row = [...this.grantStore.rows.memberships.values()].find(
       (membership) => inGroupScope(membership, scope) && membership.actorGroupId === groupId
