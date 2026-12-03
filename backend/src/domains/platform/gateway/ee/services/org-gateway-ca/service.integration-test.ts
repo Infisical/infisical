@@ -8,8 +8,9 @@ import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-
 import { GATEWAY_LOCK_IDS, PostgresGatewayLocks } from "../../data-access/gateway-locks";
 import { GatewayPoolStore } from "../../data-access/gateway-pool-store";
 import { GatewayStore } from "../../data-access/gateway-store";
+import { InstanceRelayCaStore } from "../../data-access/instance-relay-ca-store";
 import { OrgGatewayCaStore } from "../../data-access/org-gateway-ca-store";
-import { RelayCaStore } from "../../data-access/relay-ca-store";
+import { OrgRelayCaStore } from "../../data-access/org-relay-ca-store";
 import { RelayStore } from "../../data-access/relay-store";
 import { TGatewayStores } from "../dependencies";
 import { OrgGatewayCaService } from "./service";
@@ -39,7 +40,8 @@ describe("OrgGatewayCaService.getOrgCas", () => {
         orgGatewayCaStore: new OrgGatewayCaStore(connection),
         gatewayPoolStore: new GatewayPoolStore(connection),
         relayStore: new RelayStore(connection),
-        relayCaStore: new RelayCaStore(connection),
+        instanceRelayCaStore: new InstanceRelayCaStore(connection),
+        orgRelayCaStore: new OrgRelayCaStore(connection),
         gatewayLocks: new PostgresGatewayLocks(trx)
       };
     });

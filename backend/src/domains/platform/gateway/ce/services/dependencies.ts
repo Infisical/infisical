@@ -1,15 +1,6 @@
 import { TGatewayPools, TGatewaysV2, TRelays } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { TKubernetesProxyResolver } from "@app/domains/platform/resource-auth/ce/module";
-import type {
-  TGatewayConnectedAppConnection,
-  TGatewayConnectedDynamicSecret,
-  TGatewayConnectedKubernetesAuth,
-  TGatewayConnectedPamAccount,
-  TGatewayConnectedPamAccountTemplate,
-  TGatewayConnectedPkiDiscoveryConfig
-} from "@app/ee/services/gateway-v2/gateway-v2-types";
-import type { PamAccountType } from "@app/ee/services/pam/pam-enums";
 import { GatewayTransport } from "@app/lib/gateway-v2/gateway-v2-constants";
 import type { TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 
@@ -53,7 +44,8 @@ export type TGetPlatformConnectionDetailsInput = {
 export type TGetPamConnectionDetailsInput = {
   gatewayId: string;
   sessionId: string;
-  accountType: PamAccountType;
+  // A PamAccountType value: the PAM enum lives in EE.
+  accountType: string;
   duration?: number;
   host: string;
   port?: number;
@@ -133,6 +125,50 @@ export type TGatewayAttachService = {
   }): Promise<void>;
   // Resolves the gateway or pool in orgId into an executor for RA's Kubernetes preflight and login.
   buildKubernetesProxyResolver(): TKubernetesProxyResolver;
+};
+
+// The "connected resources" item shapes, as the legacy gateway responses return them.
+export type TGatewayConnectedAppConnection = {
+  id: string;
+  name: string;
+  app: string;
+  projectId?: string | null;
+  projectName?: string;
+};
+
+export type TGatewayConnectedDynamicSecret = {
+  id: string;
+  name: string;
+  folderId: string;
+  projectId?: string;
+  projectName?: string;
+  environmentSlug?: string;
+};
+
+export type TGatewayConnectedKubernetesAuth = {
+  id: string;
+  identityId: string;
+  identityName: string;
+};
+
+export type TGatewayConnectedPkiDiscoveryConfig = {
+  id: string;
+  name: string;
+  projectId: string;
+  projectName?: string;
+};
+
+export type TGatewayConnectedPamAccount = {
+  id: string;
+  name: string;
+  accountType: string;
+  folderName: string | null;
+};
+
+export type TGatewayConnectedPamAccountTemplate = {
+  id: string;
+  name: string;
+  type: string;
 };
 
 // A consumer that stores gatewayId / gatewayPoolId registers one of these so delete guards and the "connected

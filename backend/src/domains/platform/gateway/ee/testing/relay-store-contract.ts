@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 
-import { Relay, RELAY_HEARTBEAT_STALE_AFTER_MS } from "../models/relay";
+import { Relay } from "../models/relay";
 import { TRelayStore } from "../services/dependencies";
 import { InMemoryRelayStore } from "./in-memory-relay-store";
 
@@ -19,7 +19,7 @@ export const inMemoryRelayStoreFixture = async (): Promise<TRelayStoreFixture> =
   newIdentity: async () => randomUUID()
 });
 
-const HOUR = RELAY_HEARTBEAT_STALE_AFTER_MS;
+const HOUR = Relay.HEARTBEAT_STALE_AFTER_MS;
 const ago = (ms: number) => new Date(Date.now() - ms);
 const uniqueName = () => `relay-${randomUUID().slice(0, 8)}`;
 const idsOf = (relays: Relay[]) => relays.map((relay) => relay.id).sort();

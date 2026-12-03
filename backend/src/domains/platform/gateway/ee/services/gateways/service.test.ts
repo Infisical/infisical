@@ -23,8 +23,7 @@ import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce
 import {
   KubernetesTokenReviewMode,
   ResourceAuthMethodType,
-  ResourceType,
-  TKubernetesProxyResolver
+  ResourceType
 } from "@app/domains/platform/resource-auth/ce/module";
 import { FakeResourceAuthMethodService } from "@app/domains/platform/resource-auth/ce/testing/fake-resource-auth-method-service";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -36,15 +35,11 @@ import { FakeGatewayAttachService } from "../../../ce/testing/fake-gateway-attac
 import { FakeGatewayConnectionService } from "../../../ce/testing/fake-gateway-connection-service";
 import { Gateway } from "../../models/gateway";
 import { Relay } from "../../models/relay";
+import { FakeHostValidationClient } from "../../testing/fake-host-validation-client";
+import { FakeKubernetesGatewayReview } from "../../testing/fake-kubernetes-gateway-review";
 import { FakeRelayCredentialIssuer } from "../../testing/fake-relay-credential-issuer";
 import { buildInMemoryGatewayStores } from "../../testing/in-memory-gateway-stores";
-import {
-  TGatewayLoadTracker,
-  TGatewayProbeClient,
-  TGatewayUsageReader,
-  THostValidationClient,
-  TKubernetesGatewayReview
-} from "../dependencies";
+import { TGatewayLoadTracker, TGatewayProbeClient, TGatewayUsageReader } from "../dependencies";
 import { OrgGatewayCaService } from "../org-gateway-ca/service";
 import { GatewayService } from "./service";
 
@@ -63,6 +58,7 @@ const stubUsageReader = () => {
   const countCalls: string[][] = [];
   const reader: TGatewayUsageReader = {
     listForGateway: async (gatewayId) => resources.get(gatewayId) ?? emptyResources(),
+    listKindForGateway: async (kind, gatewayId) => (resources.get(gatewayId) ?? emptyResources())[kind],
     countForGateways: async (gatewayIds) => {
       countCalls.push(gatewayIds);
       return new Map(gatewayIds.map((id) => [id, counts.get(id) ?? 0]));
@@ -78,15 +74,8 @@ const stubUsageReader = () => {
 };
 
 const stubKubernetesReview = () => {
-  const dependents = new Map<string, string[]>();
-  const resolver: TKubernetesProxyResolver = async () => {
-    throw new Error("not dialled in unit tests");
-  };
-  const review: Pick<TKubernetesGatewayReview, "buildProxyResolver" | "listReviewDependentNames"> = {
-    buildProxyResolver: () => resolver,
-    listReviewDependentNames: async (gatewayId) => dependents.get(gatewayId) ?? []
-  };
-  return { review, dependents };
+  const review = new FakeKubernetesGatewayReview();
+  return { review, dependents: review.dependents };
 };
 
 // Replies per transport: a details object with a direct address was asked for the direct transport.
@@ -102,13 +91,8 @@ const stubProbeClient = () => {
 };
 
 const stubHostValidation = () => {
-  const checked: string[] = [];
-  const client: THostValidationClient = {
-    assertDirectAddressDialable: async (directAddress) => {
-      checked.push(directAddress);
-    }
-  };
-  return { client, checked };
+  const client = new FakeHostValidationClient();
+  return { client, checked: client.checkedDirectAddresses };
 };
 
 const recordingLoadTracker = () => {

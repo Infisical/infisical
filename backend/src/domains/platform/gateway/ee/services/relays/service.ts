@@ -1,4 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import {
   AuthenticationRefusedError,
   EntityNotFoundError,
@@ -22,9 +23,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 
 import { TRelayRecord } from "../../../ce/services/dependencies";
 import { Relay } from "../../models/relay";
-import { TGatewayStore, TGatewayStores, TRelayStore } from "../dependencies";
-import { assertRelayHostValid } from "../helpers/relay-host";
-import { TRelayProbeClient } from "../helpers/relay-probe-types";
+import { TGatewayStore, TGatewayStores, THostValidationClient, TRelayProbeClient, TRelayStore } from "../dependencies";
 import { TRelayCaService, TRelayServerCredentials } from "../relay-ca/service";
 
 // The heartbeat presents a throwaway client certificate: these stand in for a connecting gateway and, for an instance
@@ -77,7 +76,8 @@ export class RelayService implements TRelayService {
     private readonly relayCaService: TRelayCaService,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly resourceAuthMethodService: TResourceAuthMethodService,
-    private readonly relayProbeClient: TRelayProbeClient
+    private readonly relayProbeClient: TRelayProbeClient,
+    private readonly hostValidationClient: THostValidationClient
   ) {}
 
   async registerRelay({
@@ -92,7 +92,7 @@ export class RelayService implements TRelayService {
     const identityId = actor?.principal.id;
     const orgId = actor?.org.id;
 
-    await assertRelayHostValid(host);
+    await this.hostValidationClient.assertRelayHostValid(host);
 
     let relay: Relay;
     if (actor && identityId && orgId) {
@@ -143,7 +143,7 @@ export class RelayService implements TRelayService {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionRelayActions.CreateRelays, subject: OrgPermissionSubjects.Relay });
 
-    await assertRelayHostValid(host);
+    await this.hostValidationClient.assertRelayHostValid(host);
 
     const relay = Relay.create({ name, host, orgId: actor.org.id });
     const resource = { type: ResourceType.Relay, id: relay.id };
@@ -152,10 +152,12 @@ export class RelayService implements TRelayService {
       await this.resourceAuthMethodService.within(tx).bind({ resource, authMethod });
     });
 
+    // The bind just committed, so a lagging replica could still miss it.
     const view = await this.resourceAuthMethodService.getView({
       resource,
       orgId: actor.org.id,
-      legacyIdentityId: null
+      legacyIdentityId: null,
+      readFrom: ReadFrom.Primary
     });
     // The legacy router answered this with a 401; kept.
     if (!view) {
@@ -186,7 +188,7 @@ export class RelayService implements TRelayService {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionRelayActions.EditRelays, subject: OrgPermissionSubjects.Relay });
 
-    await assertRelayHostValid(host);
+    await this.hostValidationClient.assertRelayHostValid(host);
 
     const updated = await this.relayStore.updateHost(relayId, host);
     if (!updated) {

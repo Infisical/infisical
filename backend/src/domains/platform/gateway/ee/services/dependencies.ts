@@ -6,17 +6,20 @@ import type {
 import type { TGatewayLoadTracker as TLibGatewayLoadTracker } from "@app/lib/gateway-v2/gateway-load-tracker";
 import type { TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 
+import { GatewayUsageKind } from "../../ce/models/gateway-usage";
 import {
   TGatewayConnectedResources,
   TGatewayPoolConnectedResources,
   TGatewayRecord,
+  TGatewayUsageItems,
   TGatewayWithOrgName
 } from "../../ce/services/dependencies";
 import { Gateway } from "../models/gateway";
 import { GatewayPool } from "../models/gateway-pool";
+import { InstanceRelayCa } from "../models/instance-relay-ca";
 import { OrgGatewayCa } from "../models/org-gateway-ca";
+import { OrgRelayCa } from "../models/org-relay-ca";
 import { Relay } from "../models/relay";
-import { InstanceRelayCa, OrgRelayCa } from "../models/relay-ca";
 
 // Agent-written transport columns. The write is conditional on the token version the agent presented, so a token
 // revoked meanwhile writes nothing.
@@ -150,11 +153,15 @@ export type TRelayStore = {
   delete(id: string): Promise<Relay | null>;
 };
 
-export type TRelayCaStore = {
-  findInstance(options?: TReadOptions): Promise<InstanceRelayCa | null>;
-  insertInstance(ca: InstanceRelayCa): Promise<void>;
+// One row for the whole instance, under InstanceRelayCa.ID.
+export type TInstanceRelayCaStore = {
+  find(options?: TReadOptions): Promise<InstanceRelayCa | null>;
+  insert(ca: InstanceRelayCa): Promise<void>;
+};
+
+export type TOrgRelayCaStore = {
   findByOrg(orgId: string, options?: TReadOptions): Promise<OrgRelayCa | null>;
-  insertOrg(ca: OrgRelayCa): Promise<void>;
+  insert(ca: OrgRelayCa): Promise<void>;
 };
 
 export type TGatewayStores = {
@@ -162,7 +169,8 @@ export type TGatewayStores = {
   orgGatewayCaStore: TOrgGatewayCaStore;
   gatewayPoolStore: TGatewayPoolStore;
   relayStore: TRelayStore;
-  relayCaStore: TRelayCaStore;
+  instanceRelayCaStore: TInstanceRelayCaStore;
+  orgRelayCaStore: TOrgRelayCaStore;
   gatewayLocks: TGatewayLocks;
 };
 
@@ -216,6 +224,8 @@ export type TRelayCredentialIssuer = {
 // registered providers; counts are one batched call per provider.
 export type TGatewayUsageReader = {
   listForGateway(gatewayId: string): Promise<TGatewayConnectedResources>;
+  // One provider only, for a guard that needs a single kind.
+  listKindForGateway<K extends GatewayUsageKind>(kind: K, gatewayId: string): Promise<TGatewayUsageItems[K][]>;
   countForGateways(gatewayIds: string[]): Promise<Map<string, number>>;
   listForPool(poolId: string): Promise<TGatewayPoolConnectedResources>;
   countForPools(poolIds: string[]): Promise<Map<string, number>>;
@@ -260,4 +270,20 @@ export type TKubernetesTunnelClient = {
 // legacy messages.
 export type THostValidationClient = {
   assertDirectAddressDialable(directAddress: string): Promise<void>;
+  // A relay host Infisical must not dial (DNS lookup). RuleViolationError with the legacy message; a DNS failure the
+  // check does not catch keeps its own error.
+  assertRelayHostValid(host: string): Promise<void>;
+};
+
+export type TRelayProbeInput = {
+  relayHost: string;
+  clientCertificate: string;
+  clientPrivateKey: string;
+  serverCertificateChain: string;
+  timeoutMs: number;
+};
+
+// Opens an mTLS connection to a relay with short-lived client credentials. Throws when the relay is not reachable.
+export type TRelayProbeClient = {
+  probe(input: TRelayProbeInput): Promise<void>;
 };

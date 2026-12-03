@@ -2,6 +2,7 @@ import { GatewayUsageKind, POOL_USAGE_KINDS, TPoolUsageKind } from "../../../ce/
 import {
   TGatewayConnectedResources,
   TGatewayPoolConnectedResources,
+  TGatewayUsageItems,
   TGatewayUsageProvider,
   TGatewayUsageRegistry
 } from "../../../ce/services/dependencies";
@@ -75,6 +76,11 @@ export class GatewayUsageRegistry implements TGatewayUsageRegistry, TGatewayUsag
       )
     );
     return Object.fromEntries(entries) as TGatewayConnectedResources;
+  }
+
+  async listKindForGateway<K extends GatewayUsageKind>(kind: K, gatewayId: string): Promise<TGatewayUsageItems[K][]> {
+    const provider = this.providers.get(kind) as TGatewayUsageProvider<K> | undefined;
+    return (await provider?.findByGateway(gatewayId)) ?? [];
   }
 
   async countForGateways(gatewayIds: string[]): Promise<Map<string, number>> {

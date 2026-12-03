@@ -3,9 +3,16 @@ import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { KmsDataKey, TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 
-import { InstanceRelayCa, OrgRelayCa } from "../../models/relay-ca";
-import { TGatewayStores, TRelayCaStore, TRelayCredentialIssuer, TRelayStore } from "../dependencies";
-import { assertRelayHostValid } from "../helpers/relay-host";
+import { InstanceRelayCa } from "../../models/instance-relay-ca";
+import { OrgRelayCa } from "../../models/org-relay-ca";
+import {
+  TGatewayStores,
+  THostValidationClient,
+  TInstanceRelayCaStore,
+  TOrgRelayCaStore,
+  TRelayCredentialIssuer,
+  TRelayStore
+} from "../dependencies";
 import {
   decryptInstanceRelayCaSet,
   decryptOrgRelayCaSet,
@@ -34,9 +41,11 @@ export class RelayCaService implements TRelayCaService {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TGatewayStores>,
     private readonly relayStore: TRelayStore,
-    private readonly relayCaStore: TRelayCaStore,
+    private readonly instanceRelayCaStore: TInstanceRelayCaStore,
+    private readonly orgRelayCaStore: TOrgRelayCaStore,
     private readonly kmsRootKeyService: TKmsRootKeyService,
-    private readonly kmsDataKeyService: TKmsDataKeyService
+    private readonly kmsDataKeyService: TKmsDataKeyService,
+    private readonly hostValidationClient: THostValidationClient
   ) {}
 
   async issueRelayServerCredentials({
@@ -106,7 +115,7 @@ export class RelayCaService implements TRelayCaService {
       throw new EntityNotFoundError({ message: "Relay not found" });
     }
 
-    await assertRelayHostValid(relay.host);
+    await this.hostValidationClient.assertRelayHostValid(relay.host);
 
     const cas = relay.isInstanceRelay() ? await this.getInstanceCaSet() : await this.getOrgCaSet(orgId);
     const credentials = await issueRelayClientCredentials({ gatewayId, gatewayName, orgId, orgName, cas, duration });
@@ -115,7 +124,7 @@ export class RelayCaService implements TRelayCaService {
 
   private async getInstanceCaSet(): Promise<TInstanceRelayCaSet> {
     const decrypt = this.kmsRootKeyService.decryptWithRootKey();
-    const existing = await this.relayCaStore.findInstance();
+    const existing = await this.instanceRelayCaStore.find();
     if (existing) return decryptInstanceRelayCaSet(existing, decrypt);
 
     const candidate = InstanceRelayCa.create(
@@ -123,9 +132,9 @@ export class RelayCaService implements TRelayCaService {
     );
     const stored = await this.transactionRunner.run(async ({ stores }) => {
       await stores.gatewayLocks.instanceRelayCaInit();
-      const locked = await stores.relayCaStore.findInstance();
+      const locked = await stores.instanceRelayCaStore.find();
       if (locked) return locked;
-      await stores.relayCaStore.insertInstance(candidate);
+      await stores.instanceRelayCaStore.insert(candidate);
       return candidate;
     });
     return decryptInstanceRelayCaSet(stored, decrypt);
@@ -139,10 +148,10 @@ export class RelayCaService implements TRelayCaService {
     const decryptOrg = (cipherTextBlob: Buffer) => decryptor({ cipherTextBlob });
     const encryptOrg = (plainText: Buffer) => encryptor({ plainText }).cipherTextBlob;
 
-    const existing = await this.relayCaStore.findByOrg(orgId, { readFrom: ReadFrom.Primary });
+    const existing = await this.orgRelayCaStore.findByOrg(orgId, { readFrom: ReadFrom.Primary });
     if (existing) return decryptOrgRelayCaSet(existing, decryptOrg);
 
-    const stored = await this.createOrgCa(orgId, encryptOrg, await this.relayCaStore.findInstance(), 1);
+    const stored = await this.createOrgCa(orgId, encryptOrg, await this.instanceRelayCaStore.find(), 1);
     return decryptOrgRelayCaSet(stored, decryptOrg);
   }
 
@@ -164,17 +173,17 @@ export class RelayCaService implements TRelayCaService {
 
     const outcome = await this.transactionRunner.run(async ({ stores }) => {
       await stores.gatewayLocks.instanceRelayCaInit();
-      const lockedInstance = await stores.relayCaStore.findInstance();
+      const lockedInstance = await stores.instanceRelayCaStore.find();
       if (!lockedInstance) {
-        await stores.relayCaStore.insertInstance(instance);
+        await stores.instanceRelayCaStore.insert(instance);
       } else if (!lockedInstance.encryptedOrgRelayPkiCaCertificate.equals(instance.encryptedOrgRelayPkiCaCertificate)) {
         return { signedByStaleInstance: lockedInstance };
       }
 
       await stores.gatewayLocks.orgRelayCaInit(orgId);
-      const lockedOrg = await stores.relayCaStore.findByOrg(orgId);
+      const lockedOrg = await stores.orgRelayCaStore.findByOrg(orgId);
       if (lockedOrg) return { stored: lockedOrg };
-      await stores.relayCaStore.insertOrg(candidate);
+      await stores.orgRelayCaStore.insert(candidate);
       return { stored: candidate };
     });
 

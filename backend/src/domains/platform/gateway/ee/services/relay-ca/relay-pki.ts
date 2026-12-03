@@ -12,7 +12,8 @@ import { crypto } from "@app/lib/crypto";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
 
-import { TInstanceRelayCaKeys, TOrgRelayCaKeys } from "../../models/relay-ca";
+import { TInstanceRelayCaKeys } from "../../models/instance-relay-ca";
+import { TOrgRelayCaKeys } from "../../models/org-relay-ca";
 import { constructPemChain } from "../helpers/pem-chain";
 
 // Frozen: relays read the connecting gateway's name from this extension.

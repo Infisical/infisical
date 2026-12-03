@@ -37,8 +37,8 @@ export class GatewayHealthService implements TGatewayHealthService {
     private readonly eventEmitterService: TEventEmitterService,
     private readonly membershipService: Pick<TMembershipService, "listUserRoleAssignmentsInOrgs">,
     private readonly userService: Pick<TUserService, "listUsersByIds">,
-    private readonly inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">,
-    private readonly serverAdminService: Pick<TServerAdminService, "listServerAdminEmails">,
+    private readonly inAppNotificationService: TInAppNotificationService,
+    private readonly serverAdminService: TServerAdminService,
     private readonly mailer: TDomainMailer
   ) {}
 

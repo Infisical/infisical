@@ -1,20 +1,14 @@
-/* eslint-disable max-classes-per-file */
-
-import { randomUUID } from "node:crypto";
-
-import { TInstanceRelayConfig, TOrgRelayConfig } from "@app/db/schemas";
+import { TInstanceRelayConfig } from "@app/db/schemas";
 
 export type TInstanceRelayCaRecord = TInstanceRelayConfig;
-export type TOrgRelayCaRecord = TOrgRelayConfig;
 
 export type TInstanceRelayCaKeys = Omit<TInstanceRelayCaRecord, "id" | "createdAt" | "updatedAt">;
-export type TOrgRelayCaKeys = Omit<TOrgRelayCaRecord, "id" | "orgId" | "createdAt" | "updatedAt">;
-
-// Frozen: the instance holds one row under this id, and pods of the previous release read it by this id.
-export const INSTANCE_RELAY_CA_ID = "00000000-0000-0000-0000-000000000000";
 
 // The instance's relay PKI and SSH CAs, encrypted with the root KMS key. Org relay CAs chain to its org relay CA.
 export class InstanceRelayCa {
+  // Frozen: the instance holds one row under this id, and pods of the previous release read it by this id.
+  static readonly ID = "00000000-0000-0000-0000-000000000000";
+
   private constructor(
     private readonly idValue: string,
     private readonly encryptedRootRelayPkiCaPrivateKeyValue: Buffer,
@@ -40,7 +34,7 @@ export class InstanceRelayCa {
   ) {}
 
   static create(keys: TInstanceRelayCaKeys, now: Date = new Date()): InstanceRelayCa {
-    return InstanceRelayCa.restore({ ...keys, id: INSTANCE_RELAY_CA_ID, createdAt: now, updatedAt: now });
+    return InstanceRelayCa.restore({ ...keys, id: InstanceRelayCa.ID, createdAt: now, updatedAt: now });
   }
 
   static restore(record: TInstanceRelayCaRecord): InstanceRelayCa {
@@ -174,124 +168,6 @@ export class InstanceRelayCa {
       encryptedInstanceRelaySshClientCaPublicKey: this.encryptedInstanceRelaySshClientCaPublicKeyValue,
       encryptedInstanceRelaySshServerCaPrivateKey: this.encryptedInstanceRelaySshServerCaPrivateKeyValue,
       encryptedInstanceRelaySshServerCaPublicKey: this.encryptedInstanceRelaySshServerCaPublicKeyValue,
-      createdAt: this.createdAtValue,
-      updatedAt: this.updatedAtValue
-    };
-  }
-}
-
-// One org's relay client and server CAs (PKI and SSH), encrypted with the org's KMS data key.
-export class OrgRelayCa {
-  private constructor(
-    private readonly idValue: string,
-    private readonly orgIdValue: string,
-    private readonly encryptedRelayPkiClientCaPrivateKeyValue: Buffer,
-    private readonly encryptedRelayPkiClientCaCertificateValue: Buffer,
-    private readonly encryptedRelayPkiClientCaCertificateChainValue: Buffer,
-    private readonly encryptedRelayPkiServerCaPrivateKeyValue: Buffer,
-    private readonly encryptedRelayPkiServerCaCertificateValue: Buffer,
-    private readonly encryptedRelayPkiServerCaCertificateChainValue: Buffer,
-    private readonly encryptedRelaySshClientCaPrivateKeyValue: Buffer,
-    private readonly encryptedRelaySshClientCaPublicKeyValue: Buffer,
-    private readonly encryptedRelaySshServerCaPrivateKeyValue: Buffer,
-    private readonly encryptedRelaySshServerCaPublicKeyValue: Buffer,
-    private readonly createdAtValue: Date,
-    private readonly updatedAtValue: Date
-  ) {}
-
-  static create({ orgId, ...keys }: TOrgRelayCaKeys & { orgId: string }, now: Date = new Date()): OrgRelayCa {
-    return OrgRelayCa.restore({ ...keys, id: randomUUID(), orgId, createdAt: now, updatedAt: now });
-  }
-
-  static restore(record: TOrgRelayCaRecord): OrgRelayCa {
-    return new OrgRelayCa(
-      record.id,
-      record.orgId,
-      record.encryptedRelayPkiClientCaPrivateKey,
-      record.encryptedRelayPkiClientCaCertificate,
-      record.encryptedRelayPkiClientCaCertificateChain,
-      record.encryptedRelayPkiServerCaPrivateKey,
-      record.encryptedRelayPkiServerCaCertificate,
-      record.encryptedRelayPkiServerCaCertificateChain,
-      record.encryptedRelaySshClientCaPrivateKey,
-      record.encryptedRelaySshClientCaPublicKey,
-      record.encryptedRelaySshServerCaPrivateKey,
-      record.encryptedRelaySshServerCaPublicKey,
-      record.createdAt,
-      record.updatedAt
-    );
-  }
-
-  get id(): string {
-    return this.idValue;
-  }
-
-  get orgId(): string {
-    return this.orgIdValue;
-  }
-
-  get encryptedRelayPkiClientCaPrivateKey(): Buffer {
-    return this.encryptedRelayPkiClientCaPrivateKeyValue;
-  }
-
-  get encryptedRelayPkiClientCaCertificate(): Buffer {
-    return this.encryptedRelayPkiClientCaCertificateValue;
-  }
-
-  get encryptedRelayPkiClientCaCertificateChain(): Buffer {
-    return this.encryptedRelayPkiClientCaCertificateChainValue;
-  }
-
-  get encryptedRelayPkiServerCaPrivateKey(): Buffer {
-    return this.encryptedRelayPkiServerCaPrivateKeyValue;
-  }
-
-  get encryptedRelayPkiServerCaCertificate(): Buffer {
-    return this.encryptedRelayPkiServerCaCertificateValue;
-  }
-
-  get encryptedRelayPkiServerCaCertificateChain(): Buffer {
-    return this.encryptedRelayPkiServerCaCertificateChainValue;
-  }
-
-  get encryptedRelaySshClientCaPrivateKey(): Buffer {
-    return this.encryptedRelaySshClientCaPrivateKeyValue;
-  }
-
-  get encryptedRelaySshClientCaPublicKey(): Buffer {
-    return this.encryptedRelaySshClientCaPublicKeyValue;
-  }
-
-  get encryptedRelaySshServerCaPrivateKey(): Buffer {
-    return this.encryptedRelaySshServerCaPrivateKeyValue;
-  }
-
-  get encryptedRelaySshServerCaPublicKey(): Buffer {
-    return this.encryptedRelaySshServerCaPublicKeyValue;
-  }
-
-  get createdAt(): Date {
-    return this.createdAtValue;
-  }
-
-  get updatedAt(): Date {
-    return this.updatedAtValue;
-  }
-
-  toJSON(): TOrgRelayCaRecord {
-    return {
-      id: this.idValue,
-      orgId: this.orgIdValue,
-      encryptedRelayPkiClientCaPrivateKey: this.encryptedRelayPkiClientCaPrivateKeyValue,
-      encryptedRelayPkiClientCaCertificate: this.encryptedRelayPkiClientCaCertificateValue,
-      encryptedRelayPkiClientCaCertificateChain: this.encryptedRelayPkiClientCaCertificateChainValue,
-      encryptedRelayPkiServerCaPrivateKey: this.encryptedRelayPkiServerCaPrivateKeyValue,
-      encryptedRelayPkiServerCaCertificate: this.encryptedRelayPkiServerCaCertificateValue,
-      encryptedRelayPkiServerCaCertificateChain: this.encryptedRelayPkiServerCaCertificateChainValue,
-      encryptedRelaySshClientCaPrivateKey: this.encryptedRelaySshClientCaPrivateKeyValue,
-      encryptedRelaySshClientCaPublicKey: this.encryptedRelaySshClientCaPublicKeyValue,
-      encryptedRelaySshServerCaPrivateKey: this.encryptedRelaySshServerCaPrivateKeyValue,
-      encryptedRelaySshServerCaPublicKey: this.encryptedRelaySshServerCaPublicKeyValue,
       createdAt: this.createdAtValue,
       updatedAt: this.updatedAtValue
     };

@@ -8,7 +8,7 @@ import { TGatewayHealthService } from "./service";
 export const registerHealthAlertCron = (
   cron: TDomainCron,
   isSecondaryInstance: boolean,
-  gatewayHealthService: Pick<TGatewayHealthService, "runHealthChecks">
+  gatewayHealthService: TGatewayHealthService
 ): void => {
   cron.register({
     name: CronJobName.HealthAlert,
