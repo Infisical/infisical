@@ -16,10 +16,7 @@ import {
   TSettableAuthMethod
 } from "../../ce/models/auth-method";
 import { ResourceType, TResourceRef } from "../../ce/models/resource-ref";
-import { AwsAuthConfig } from "../models/aws-auth-config";
-import { GcpAuthConfig } from "../models/gcp-auth-config";
-import { KubernetesAuthConfig } from "../models/kubernetes-auth-config";
-import { ResourceAuthBinding, TAuthConfig } from "../models/resource-auth-binding";
+import { ResourceAuthBinding, TAuthConfigRecord } from "../models/resource-auth-binding";
 import { TResourceAuthBindingStore } from "../services/dependencies";
 
 // Each resource type has its own nullable FK column on resource_auth_methods.
@@ -43,23 +40,23 @@ type TConfigRows = {
   kubernetes: Map<string, TResourceKubernetesAuths>;
 };
 
-const configFrom = (method: string, authMethodId: string, rows: TConfigRows): TAuthConfig | null => {
+const configFrom = (method: string, authMethodId: string, rows: TConfigRows): TAuthConfigRecord | null => {
   if (method === ResourceAuthMethodType.Aws) {
     const row = rows.aws.get(authMethodId);
     return row
-      ? AwsAuthConfig.restore({
+      ? {
           id: row.id,
           allowedPrincipalArns: row.allowedPrincipalArns,
           allowedAccountIds: row.allowedAccountIds,
           createdAt: row.createdAt,
           updatedAt: row.updatedAt
-        })
+        }
       : null;
   }
   if (method === ResourceAuthMethodType.Gcp) {
     const row = rows.gcp.get(authMethodId);
     return row
-      ? GcpAuthConfig.restore({
+      ? {
           id: row.id,
           type: row.type as GcpAuthType,
           allowedServiceAccounts: row.allowedServiceAccounts,
@@ -67,13 +64,13 @@ const configFrom = (method: string, authMethodId: string, rows: TConfigRows): TA
           allowedZones: row.allowedZones,
           createdAt: row.createdAt,
           updatedAt: row.updatedAt
-        })
+        }
       : null;
   }
   if (method === ResourceAuthMethodType.Kubernetes) {
     const row = rows.kubernetes.get(authMethodId);
     return row
-      ? KubernetesAuthConfig.restore({
+      ? {
           id: row.id,
           kubernetesHost: row.kubernetesHost ?? null,
           tokenReviewMode: row.tokenReviewMode as KubernetesTokenReviewMode,
@@ -87,18 +84,18 @@ const configFrom = (method: string, authMethodId: string, rows: TConfigRows): TA
           encryptedKubernetesTokenReviewerJwt: row.encryptedKubernetesTokenReviewerJwt ?? null,
           createdAt: row.createdAt,
           updatedAt: row.updatedAt
-        })
+        }
       : null;
   }
   return null;
 };
 
 // The config tables are unique on authMethodId, so a save over the same method overwrites its row in place.
-const upsertConfig = async (trx: ReturnType<TStoreConnection["writer"]>, binding: ResourceAuthBinding) => {
+const upsertConfig = async (db: ReturnType<TStoreConnection["writer"]>, binding: ResourceAuthBinding) => {
   const authMethodId = binding.id;
   const { awsConfig, gcpConfig, kubernetesConfig } = binding;
   if (awsConfig) {
-    await trx(TableName.ResourceAwsAuth)
+    await db(TableName.ResourceAwsAuth)
       .insert({
         authMethodId,
         allowedPrincipalArns: awsConfig.allowedPrincipalArns,
@@ -107,7 +104,7 @@ const upsertConfig = async (trx: ReturnType<TStoreConnection["writer"]>, binding
       .onConflict("authMethodId")
       .merge();
   } else if (gcpConfig) {
-    await trx(TableName.ResourceGcpAuth)
+    await db(TableName.ResourceGcpAuth)
       .insert({
         authMethodId,
         type: gcpConfig.type,
@@ -118,7 +115,7 @@ const upsertConfig = async (trx: ReturnType<TStoreConnection["writer"]>, binding
       .onConflict("authMethodId")
       .merge();
   } else if (kubernetesConfig) {
-    await trx(TableName.ResourceKubernetesAuth)
+    await db(TableName.ResourceKubernetesAuth)
       .insert({
         authMethodId,
         kubernetesHost: kubernetesConfig.kubernetesHost,
@@ -171,16 +168,15 @@ export class ResourceAuthBindingStore implements TResourceAuthBindingStore {
 
   async insert(binding: ResourceAuthBinding): Promise<void> {
     try {
-      await this.connection.writer().transaction(async (trx) => {
-        await trx<TResourceAuthMethods>(TableName.ResourceAuthMethod).insert({
-          id: binding.id,
-          [RESOURCE_COLUMN[binding.resource.type]]: binding.resource.id,
-          method: binding.method,
-          createdAt: binding.createdAt,
-          updatedAt: binding.updatedAt
-        });
-        await upsertConfig(trx, binding);
+      const db = this.connection.writer();
+      await db<TResourceAuthMethods>(TableName.ResourceAuthMethod).insert({
+        id: binding.id,
+        [RESOURCE_COLUMN[binding.resource.type]]: binding.resource.id,
+        method: binding.method,
+        createdAt: binding.createdAt,
+        updatedAt: binding.updatedAt
       });
+      await upsertConfig(db, binding);
     } catch (error) {
       throw new DatabaseError({ error, name: "InsertResourceAuthBinding" });
     }
@@ -188,23 +184,23 @@ export class ResourceAuthBindingStore implements TResourceAuthBindingStore {
 
   async save(binding: ResourceAuthBinding): Promise<void> {
     try {
-      await this.connection.writer().transaction(async (trx) => {
-        await trx<TResourceAuthMethods>(TableName.ResourceAuthMethod)
-          .where({ id: binding.id })
-          .update({ method: binding.method, updatedAt: binding.updatedAt });
+      const db = this.connection.writer();
+      await db<TResourceAuthMethods>(TableName.ResourceAuthMethod)
+        .where({ id: binding.id })
+        .update({ method: binding.method, updatedAt: binding.updatedAt });
 
-        const stale = [
-          [ResourceAuthMethodType.Aws, TableName.ResourceAwsAuth],
-          [ResourceAuthMethodType.Gcp, TableName.ResourceGcpAuth],
-          [ResourceAuthMethodType.Kubernetes, TableName.ResourceKubernetesAuth]
-        ] as const;
-        await Promise.all(
-          stale
-            .filter(([method]) => method !== binding.method)
-            .map(([, table]) => trx(table).where({ authMethodId: binding.id }).delete())
-        );
-        await upsertConfig(trx, binding);
-      });
+      const configTables = [
+        [ResourceAuthMethodType.Aws, TableName.ResourceAwsAuth],
+        [ResourceAuthMethodType.Gcp, TableName.ResourceGcpAuth],
+        [ResourceAuthMethodType.Kubernetes, TableName.ResourceKubernetesAuth]
+      ] as const;
+      for (const [method, table] of configTables) {
+        if (method !== binding.method) {
+          // eslint-disable-next-line no-await-in-loop
+          await db(table).where({ authMethodId: binding.id }).delete();
+        }
+      }
+      await upsertConfig(db, binding);
     } catch (error) {
       throw new DatabaseError({ error, name: "SaveResourceAuthBinding" });
     }
@@ -214,6 +210,8 @@ export class ResourceAuthBindingStore implements TResourceAuthBindingStore {
     through: { gatewayId: string } | { gatewayPoolId: string },
     options?: TReadOptions
   ): Promise<ResourceAuthBinding[]> {
+    const throughId = "gatewayId" in through ? through.gatewayId : through.gatewayPoolId;
+    if (!isUuidV4(throughId)) return [];
     try {
       const filter =
         "gatewayId" in through ? { gatewayV2Id: through.gatewayId } : { gatewayPoolId: through.gatewayPoolId };

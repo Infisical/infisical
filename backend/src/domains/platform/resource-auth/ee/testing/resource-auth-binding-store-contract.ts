@@ -285,5 +285,18 @@ export const describeResourceAuthBindingStoreContract = (
       expect(throughPool.map((binding) => binding.id)).toEqual([viaPool.id]);
       expect(throughNothing).toEqual([]);
     });
+
+    test("should list no Kubernetes reviewers for a gateway or pool id that isn't a UUID", async () => {
+      // Setup
+      const { resourceAuthBindingStore } = await setup();
+
+      // Action
+      const throughGateway = await resourceAuthBindingStore.listKubernetesReviewers({ gatewayId: "not-a-uuid" });
+      const throughPool = await resourceAuthBindingStore.listKubernetesReviewers({ gatewayPoolId: "not-a-uuid" });
+
+      // Assert
+      expect(throughGateway).toEqual([]);
+      expect(throughPool).toEqual([]);
+    });
   });
 };

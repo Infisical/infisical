@@ -267,6 +267,59 @@ describe("KubernetesClient.validateReachable", () => {
     expect(err.name).toBe("KubernetesTokenReviewerUnauthorized");
   });
 
+  test("should refuse as unauthenticated when a direct review answers 403 by throwing", async () => {
+    // Setup
+    const { executor } = scriptedExecutor([
+      { status: 200 },
+      () => {
+        throw axiosResponseError(403);
+      }
+    ]);
+
+    // Action
+    const err = await refusalOf(
+      new KubernetesClient().validateReachable({
+        executor,
+        target: HOST,
+        tokenReviewerJwt: REVIEWER_JWT,
+        isGatewayReviewer: false
+      })
+    );
+
+    // Assert
+    expect(err).toBeInstanceOf(AuthenticationRefusedError);
+    expect(err.name).toBe("KubernetesTokenReviewerForbidden");
+    expect(err.message).toBe(
+      "Token reviewer JWT does not have permission to perform TokenReviews. Ensure the service account has the 'system:auth-delegator' ClusterRole binding."
+    );
+  });
+
+  test("should explain a gateway reviewer whose review answers 403 by throwing", async () => {
+    // Setup
+    const { executor } = scriptedExecutor([
+      { status: 200 },
+      () => {
+        throw axiosResponseError(403);
+      }
+    ]);
+
+    // Action
+    const err = await refusalOf(
+      new KubernetesClient().validateReachable({
+        executor,
+        target: HOST,
+        tokenReviewerJwt: REVIEWER_JWT,
+        isGatewayReviewer: true
+      })
+    );
+
+    // Assert
+    expect(err).toBeInstanceOf(RuleViolationError);
+    expect(err.message).toBe(
+      "The selected gateway could not review the token with its own service account. Gateway as Reviewer requires that gateway to run as a pod inside the cluster with the system:auth-delegator ClusterRole. Use the token reviewer JWT mode for a gateway outside the cluster."
+    );
+  });
+
   test("should explain a gateway reviewer that cannot complete the request", async () => {
     // Setup
     const { executor } = scriptedExecutor([
@@ -313,6 +366,11 @@ describe("KubernetesClient.validateReachable", () => {
       403,
       false,
       "The token reviewer JWT cannot perform TokenReviews. Ensure its service account has the 'system:auth-delegator' ClusterRole binding."
+    ],
+    [
+      403,
+      true,
+      "The gateway's own service account cannot perform TokenReviews. Ensure its service account has the 'system:auth-delegator' ClusterRole binding."
     ]
   ])("should refuse a review probe answered %i (gateway reviewer: %s)", async (status, isGatewayReviewer, message) => {
     // Setup
@@ -438,6 +496,25 @@ describe("KubernetesClient.reviewServiceAccountToken", () => {
     expect(err).toBeInstanceOf(AuthenticationRefusedError);
     expect(err.message).toBe(
       "Token reviewer JWT does not have permission to perform TokenReviews. Ensure the service account has the 'system:auth-delegator' ClusterRole binding."
+    );
+    expect(err.details).toEqual({ reasonCode: "token_review_forbidden", ...errorContext });
+  });
+
+  test("should refuse as token_review_forbidden when the API server answers 401", async () => {
+    // Setup
+    const { executor } = scriptedExecutor([
+      () => {
+        throw axiosResponseError(401);
+      }
+    ]);
+
+    // Action
+    const err = await refusalOf(new KubernetesClient().reviewServiceAccountToken(reviewInput(executor)));
+
+    // Assert
+    expect(err).toBeInstanceOf(AuthenticationRefusedError);
+    expect(err.message).toBe(
+      "Token reviewer JWT is invalid or expired. Please verify the token reviewer JWT is correct and has not expired."
     );
     expect(err.details).toEqual({ reasonCode: "token_review_forbidden", ...errorContext });
   });
