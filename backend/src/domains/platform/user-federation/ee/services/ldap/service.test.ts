@@ -341,6 +341,24 @@ describe("LdapService.updateConfig", () => {
     expect((await federation.ldapService.getConfig(actor)).bindPass).toBe(input.bindPass);
   });
 
+  test("binds before it saves the change", async () => {
+    // Setup
+    const federation = setup();
+    await seedConfig(federation);
+    const storedAtBind: string[] = [];
+    federation.ldapClient.testConnection = async () => {
+      storedAtBind.push((await federation.ldapService.getConfig(actor)).searchFilter);
+      return true;
+    };
+
+    // Action
+    await federation.ldapService.updateConfig({ actor, searchFilter: "(cn=*)" });
+
+    // Assert
+    expect(storedAtBind).toEqual([""]);
+    expect((await federation.ldapService.getConfig(actor)).searchFilter).toBe("(cn=*)");
+  });
+
   test("refuses an org whose plan has no LDAP", async () => {
     // Setup
     const federation = setup({ plan: { ldap: false } });
