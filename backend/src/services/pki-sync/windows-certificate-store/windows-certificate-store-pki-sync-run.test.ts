@@ -3,7 +3,6 @@ import nodeCrypto from "node:crypto";
 import * as x509 from "@peculiar/x509";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { executeWinRMGatewayOperation } from "@app/services/app-connection/winrm";
 
 import { PkiSyncStatus } from "../pki-sync-enums";
@@ -72,7 +71,7 @@ const harness = ({
   removeStatus,
   renewed = [],
   removeResult = {},
-  serverHost = "web-01"
+  installResult = {}
 }: {
   bindings: (typeof shop)[];
   rows: TRow[];
@@ -80,11 +79,11 @@ const harness = ({
   removeStatus?: string;
   renewed?: string[];
   removeResult?: Record<string, unknown>;
-  serverHost?: string;
+  installResult?: Record<string, unknown>;
 }) => {
   const syncRow: Record<string, unknown> = {
     id: "sync",
-    destinationState: { server: "web-01@gw", ...record },
+    destinationState: record,
     removeStatus
   };
   const scripts: TScriptInput[] = [];
@@ -95,7 +94,15 @@ const harness = ({
     const input = JSON.parse((literal?.[1] ?? "{}").split("''").join("'")) as TScriptInput;
     scripts.push(input);
     const result = input.pfx
-      ? { createdBindings: [], deleted: [], stillBound: [], undeletable: [], released: [] }
+      ? {
+          createdBindings: [],
+          unboundBindings: [],
+          deleted: [],
+          stillBound: [],
+          undeletable: [],
+          released: [],
+          ...installResult
+        }
       : {
           deleted: [],
           stillBound: [],
@@ -140,13 +147,12 @@ const harness = ({
 
   const pkiSync = {
     id: "sync",
-    connection: { app: AppConnection.WinRM, credentials: { host: serverHost }, gatewayId: "gw" },
     destinationConfig: { store: "My" },
     syncOptions: { iisBindings: bindings, canRemoveCertificates: false }
   } as unknown as TPkiSyncWithCredentials;
 
   const savedRecord = () =>
-    syncRow.destinationState as { server?: string; installed: { thumbprint: string }[]; bindings: unknown[] };
+    syncRow.destinationState as { installed: { thumbprint: string }[]; bindings: { created?: boolean }[] };
   return { factory, pkiSync, scripts, certificateSyncDAL, certificateDAL, pkiSyncDAL, savedRecord };
 };
 
@@ -157,11 +163,6 @@ const asMap = (entries: Record<string, { issued: TIssued; certificateId: string 
       { cert: issued.cert, privateKey: issued.privateKey, certificateId, commonName: name }
     ])
   ) as unknown as TCertificateMap;
-
-const removeMessages = (run: ReturnType<typeof harness>) =>
-  run.pkiSyncDAL.updateById.mock.calls
-    .map(([, patch]) => (patch as { lastRemoveMessage?: string | null }).lastRemoveMessage)
-    .filter((message): message is string => typeof message === "string");
 
 describe("Windows Certificate Store sync run", () => {
   let oldCert: TIssued;
@@ -295,39 +296,31 @@ describe("Windows Certificate Store sync run", () => {
     );
   });
 
-  test("a sync pointed at another server ignores the old server's record and says a removal's leftovers stay on the old server", async () => {
+  test("a recorded thumbprint that a renewal replaces is followed wherever the sync now delivers", async () => {
     const rows = [{ id: "row-1", certificateId: "c2", externalIdentifier: oldCert.thumbprint }];
     const record = {
-      installed: [{ thumbprint: oldCert.thumbprint, store: "My", certificateId: "c1", removalRequested: true }],
+      installed: [{ thumbprint: oldCert.thumbprint, store: "My", certificateId: "c1" }],
       bindings: [{ ...shop, created: false }]
     };
-    const run = harness({ bindings: [shop], rows, record, serverHost: "web-02", removeStatus: PkiSyncStatus.Failed });
+    const run = harness({ bindings: [shop], rows, record, renewed: ["c1"], removeResult: { deleted: [0] } });
 
     await run.factory.syncCertificates(run.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c2" } }));
 
-    expect(run.scripts.filter((script) => !script.pfx)).toEqual([]);
-    expect(run.scripts.find((script) => script.pfx)?.managed).toEqual([]);
-    expect(run.scripts.find((script) => script.pfx)?.replaces).toEqual([]);
-    expect(run.savedRecord().server).toBe("web-02@gw");
+    expect(run.scripts.find((script) => script.pfx)?.managed).toEqual([oldCert.thumbprint]);
+    expect(run.scripts.find((script) => script.pfx)?.replaces).toEqual([oldCert.thumbprint]);
     expect(run.savedRecord().installed.map((entry) => entry.thumbprint)).toEqual([newCert.thumbprint]);
-    expect(run.pkiSyncDAL.updateById).not.toHaveBeenCalledWith(
-      "sync",
-      expect.objectContaining({ removeStatus: PkiSyncStatus.Succeeded })
-    );
-    expect(removeMessages(run)).toEqual([expect.stringContaining("delivers to a different server")]);
   });
 
-  test("a move to another server leaves a removal failure that marked nothing for deletion", async () => {
-    const run = harness({
-      bindings: [shop],
-      rows: [{ id: "row-1", certificateId: "c2" }],
-      record: { installed: [{ thumbprint: oldCert.thumbprint, store: "My", certificateId: "c1" }], bindings: [] },
-      serverHost: "web-02",
-      removeStatus: PkiSyncStatus.Failed
-    });
+  test("a binding found in IIS with no certificate is never recorded as created by the sync", async () => {
+    const rows = [{ id: "row-1", certificateId: "c2" }];
+    const record = { installed: [], bindings: [{ ...shop, created: true }] };
 
-    await run.factory.syncCertificates(run.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c2" } }));
+    const found = harness({ bindings: [shop], rows, record, installResult: { unboundBindings: [0] } });
+    await found.factory.syncCertificates(found.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c2" } }));
+    expect(found.savedRecord().bindings.map((binding) => binding.created)).toEqual([false]);
 
-    expect(removeMessages(run)).toEqual([]);
+    const serving = harness({ bindings: [shop], rows, record });
+    await serving.factory.syncCertificates(serving.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c2" } }));
+    expect(serving.savedRecord().bindings.map((binding) => binding.created)).toEqual([true]);
   });
 });

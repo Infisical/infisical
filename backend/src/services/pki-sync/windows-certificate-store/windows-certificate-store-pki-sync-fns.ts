@@ -7,7 +7,6 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { WinRmRpcEndpoint, WinRmRunCommandResult } from "@app/lib/gateway-v2/winrm-rpc";
 import { logger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { executeWinRMGatewayOperation } from "@app/services/app-connection/winrm";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -126,28 +125,13 @@ const uniqueInstalled = (entries: TStoreInstalledCertificate[]) => {
   return [...byKey.values()];
 };
 
-// Identifies the server a sync delivers to: the host its WinRM connection names, or the sync's own target host on an
-// LDAP connection, which reaches many machines, together with the Gateway that reaches it. The Gateway is part of it
-// because a name such as localhost is a different machine behind each Gateway.
-export const getStoreServerKey = (pkiSync: {
-  connection: { app: string; credentials?: unknown; gatewayId?: string | null; gatewayPoolId?: string | null };
-  destinationConfig?: unknown;
-}) => {
-  const { connection } = pkiSync;
-  const source = connection.app === AppConnection.LDAP ? pkiSync.destinationConfig : connection.credentials;
-  const host = ((source as { host?: string } | null | undefined)?.host ?? "").trim().toLowerCase();
-  return `${host}@${connection.gatewayId ?? connection.gatewayPoolId ?? ""}`;
-};
-
-// The record is the only account of what the sync put on its server, and it names that server. Once the sync points
-// at another host or goes through another Gateway (a different connection, an edit to the connection, or a new target
-// host), the record is ignored, so the new server is never treated as holding the old server's copies and bindings.
-// A different connection to the same host through the same Gateway keeps it. That also covers a run that was still
-// writing the old server's record when the change was saved. It is never rebuilt from the certificate rows, whose
-// externalIdentifier outlives the change.
-export const readDestinationState = (raw: unknown, server: string): TWindowsCertificateStoreDestinationState => {
+// The record of what the sync installed is not tied to a server. A thumbprint identifies one certificate wherever it
+// is, so on a server the sync was just pointed at, a recorded thumbprint either is absent, and nothing happens, or
+// is a certificate this sync held. That keeps the record valid when the same server gets a new address or Gateway,
+// which nothing here could tell apart from a new server. It is never rebuilt from the certificate rows.
+export const readDestinationState = (raw: unknown): TWindowsCertificateStoreDestinationState => {
   const parsed = WindowsCertificateStoreDestinationStateSchema.safeParse(raw ?? {});
-  return parsed.success && parsed.data.server === server ? parsed.data : { server, installed: [], bindings: [] };
+  return parsed.success ? parsed.data : { installed: [], bindings: [] };
 };
 
 // The thumbprints a certificate takes over from: earlier copies of it the sync installed, and the certificate it
@@ -229,12 +213,14 @@ export const recordConfiguredBindings = ({
   recorded,
   configured,
   applied,
-  createdIndexes
+  createdIndexes,
+  unboundIndexes
 }: {
   recorded: TStoreManagedBinding[];
   configured: TWindowsIisBinding[];
   applied: boolean;
   createdIndexes: Set<number>;
+  unboundIndexes: Set<number>;
 }): TStoreManagedBinding[] =>
   configured.flatMap((binding, index) => {
     const previous = recorded.find((entry) => iisBindingKey(entry) === iisBindingKey(binding));
@@ -246,7 +232,9 @@ export const recordConfiguredBindings = ({
         port: binding.port,
         hostname: binding.hostname ?? "",
         sni: binding.sni,
-        created: Boolean(previous?.created) || createdIndexes.has(index)
+        // A binding the run found in IIS with no certificate on it is not one this sync is serving on, whatever the
+        // record says: it may be another server's. It is never deleted on release.
+        created: createdIndexes.has(index) || (Boolean(previous?.created) && !unboundIndexes.has(index))
       }
     ];
   });
@@ -428,30 +416,12 @@ export const windowsCertificateStorePkiSyncFactory = ({
       pkiSyncDAL.findById(pkiSync.id, pkiSyncDAL.primaryNode()),
       certificateSyncDAL.findByPkiSyncId(pkiSync.id, certificateSyncDAL.primaryNode())
     ]);
-    const server = getStoreServerKey(pkiSync);
-    const state = readDestinationState(syncRow?.destinationState, server);
-    const recorded = WindowsCertificateStoreDestinationStateSchema.safeParse(syncRow?.destinationState ?? {});
-    const isRecordForAnotherServer =
-      Boolean(syncRow?.destinationState) && !(recorded.success && recorded.data.server === server);
-    return {
-      state,
-      // Copies a removal left on the server the sync has since moved away from. Nothing tracks them any more.
-      abandonedRemovals:
-        isRecordForAnotherServer && recorded.success && recorded.data.installed.some((entry) => entry.removalRequested),
-      // A row's externalIdentifier is a thumbprint on the server the record describes, so it says nothing about
-      // another one.
-      records: isRecordForAnotherServer ? records.map((record) => ({ ...record, externalIdentifier: null })) : records,
-      syncRow
-    };
+    return { state: readDestinationState(syncRow?.destinationState), records, syncRow };
   };
 
   const saveDestinationState = (pkiSync: TPkiSyncWithCredentials, state: TWindowsCertificateStoreDestinationState) =>
     pkiSyncDAL.updateById(pkiSync.id, {
-      destinationState: JSON.stringify({
-        server: getStoreServerKey(pkiSync),
-        installed: uniqueInstalled(state.installed),
-        bindings: state.bindings
-      })
+      destinationState: JSON.stringify({ installed: uniqueInstalled(state.installed), bindings: state.bindings })
     });
 
   const managedThumbprints = (installed: TStoreInstalledCertificate[]) => [
@@ -503,12 +473,13 @@ export const windowsCertificateStorePkiSyncFactory = ({
     const mapCertificateIds = new Set(
       entries.map(([, data]) => data.certificateId).filter((id): id is string => typeof id === "string")
     );
-    const { state, records, syncRow, abandonedRemovals } = await loadDestinationState(pkiSync);
+    const { state, records, syncRow } = await loadDestinationState(pkiSync);
     const managed = managedThumbprints(state.installed);
     const current: TStoreInstalledCertificate[] = [];
     // Copies a failed install may have imported before it failed. Recorded so a later cleanup can find them.
     const attempted: TStoreInstalledCertificate[] = [];
     const createdBindingIndexes = new Set<number>();
+    const unboundBindingIndexes = new Set<number>();
 
     for (const [name, data] of entries) {
       if (!data.cert) {
@@ -571,6 +542,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
           pfxPassword
         );
         result.createdBindings.forEach((index) => createdBindingIndexes.add(index));
+        result.unboundBindings.forEach((index) => unboundBindingIndexes.add(index));
         current.push({ thumbprint, store, certificateId });
 
         if (certificateId) {
@@ -601,7 +573,8 @@ export const windowsCertificateStorePkiSyncFactory = ({
       recorded: state.bindings,
       configured: bindings,
       applied: uploaded > 0,
-      createdIndexes: createdBindingIndexes
+      createdIndexes: createdBindingIndexes,
+      unboundIndexes: unboundBindingIndexes
     });
     const { release, held } = planBindingRelease(state.bindings, bindings);
     let nextInstalled = [...current, ...attempted, ...state.installed];
@@ -698,15 +671,9 @@ export const windowsCertificateStorePkiSyncFactory = ({
     await saveDestinationState(pkiSync, { installed: nextInstalled, bindings: nextBindings });
 
     // A removal that left copies for this sync to delete reported a failure. Once they are gone, that failure no
-    // longer holds. Copies left on a server the sync has moved away from are never deleted, so that failure stays and
-    // says so.
+    // longer holds.
     const hadRequestedRemovals = state.installed.some((entry) => entry.removalRequested);
-    if (abandonedRemovals && syncRow?.removeStatus === PkiSyncStatus.Failed) {
-      await pkiSyncDAL.updateById(pkiSync.id, {
-        lastRemoveMessage:
-          "This sync now delivers to a different server. Certificates a removal left on the previous server are still there; delete them on that server."
-      });
-    } else if (
+    if (
       hadRequestedRemovals &&
       !uniqueInstalled(nextInstalled).some((entry) => entry.removalRequested) &&
       syncRow?.removeStatus === PkiSyncStatus.Failed

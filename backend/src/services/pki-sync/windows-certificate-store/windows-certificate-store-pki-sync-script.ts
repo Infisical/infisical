@@ -31,12 +31,14 @@ export type TStoreRemoveInput = {
   managed: string[];
 };
 
-// Each list holds indexes into an input list: bindings (createdBindings), retire (deleted, stillBound, undeletable)
+// Each list holds indexes into an input list: bindings (createdBindings, unboundBindings), retire (deleted, stillBound, undeletable)
 // and release (released).
 export type TStoreSyncResult = {
   thumbprint?: string;
   imported?: boolean;
   createdBindings: number[];
+  // Bindings that already existed in IIS with no certificate on them.
+  unboundBindings: number[];
   deleted: number[];
   stillBound: number[];
   undeletable: { index: number; reason: string }[];
@@ -46,7 +48,7 @@ export type TStoreSyncResult = {
 const PRELUDE = String.raw`
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$Result = @{ thumbprint = $In.thumbprint; imported = $false; createdBindings = @(); followed = @(); deleted = @(); stillBound = @(); undeletable = @(); released = @() }
+$Result = @{ thumbprint = $In.thumbprint; imported = $false; createdBindings = @(); unboundBindings = @(); followed = @(); deleted = @(); stillBound = @(); undeletable = @(); released = @() }
 $IisAppId = '${IIS_APP_ID}'
 
 function Invoke-Netsh([string[]]$NetshArgs) {
@@ -245,6 +247,7 @@ try {
     }
     $sslKey = Get-SslKey $b
     $previous = Get-SslEntry $sslKey
+    if (-not $created -and -not $previous) { $Result.unboundBindings += $i }
     [void]$swapped.Add(@{ Binding = $b; Key = $sslKey; Previous = $previous; Created = $created })
     if ($previous -and $previous.Thumb -eq $Thumb -and $previous.Store -eq $StoreName) { continue }
     $verb = 'add'
@@ -372,6 +375,7 @@ export const parseStoreSyncResult = (stdout: string): TStoreSyncResult | undefin
       thumbprint: typeof parsed.thumbprint === "string" ? parsed.thumbprint : undefined,
       imported: Boolean(parsed.imported),
       createdBindings: asIndexes(parsed.createdBindings),
+      unboundBindings: asIndexes(parsed.unboundBindings),
       deleted: asIndexes(parsed.deleted),
       stillBound: asIndexes(parsed.stillBound),
       undeletable: (Array.isArray(parsed.undeletable) ? parsed.undeletable : [parsed.undeletable])

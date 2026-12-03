@@ -1,5 +1,3 @@
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-
 import { PkiSync } from "../pki-sync-enums";
 import {
   assertPkiSyncCanHoldCertificateCount,
@@ -15,7 +13,6 @@ import {
 import {
   planBindingRelease,
   planInstalledCleanup,
-  getStoreServerKey,
   readDestinationState,
   replacedThumbprints,
   recordConfiguredBindings
@@ -195,6 +192,7 @@ describe("Windows Certificate Store scripts", () => {
       thumbprint: "AA",
       imported: true,
       createdBindings: [0],
+      unboundBindings: [],
       deleted: [1, 2],
       stillBound: [],
       undeletable: [],
@@ -239,46 +237,9 @@ describe("Windows Certificate Store destination record", () => {
     });
 
   test("reads only the record, so a certificate row never brings back what the record dropped", () => {
-    expect(readDestinationState(null, "web-01@gw")).toEqual({ server: "web-01@gw", installed: [], bindings: [] });
-    const record = {
-      server: "web-01@gw",
-      installed: [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }],
-      bindings: []
-    };
-    expect(readDestinationState(record, "web-01@gw")).toEqual(record);
-  });
-
-  test("ignores a record that describes another server", () => {
-    const record = {
-      server: "web-01@gw",
-      installed: [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }],
-      bindings: []
-    };
-    expect(readDestinationState(record, "web-02@gw")).toEqual({ server: "web-02@gw", installed: [], bindings: [] });
-    expect(readDestinationState({ installed: record.installed, bindings: [] }, "web-01@gw").installed).toEqual([]);
-  });
-
-  test("the server is the WinRM connection's host, or the sync's target host on an LDAP connection, plus its Gateway", () => {
-    expect(
-      getStoreServerKey({
-        connection: { app: AppConnection.WinRM, credentials: { host: " Web-01.corp " }, gatewayId: "gw-1" }
-      })
-    ).toBe("web-01.corp@gw-1");
-    expect(
-      getStoreServerKey({
-        connection: { app: AppConnection.LDAP, credentials: { host: "dc-01" }, gatewayPoolId: "pool-1" },
-        destinationConfig: { host: "WEB-02" }
-      })
-    ).toBe("web-02@pool-1");
-    expect(
-      getStoreServerKey({
-        connection: { app: AppConnection.WinRM, credentials: { host: "localhost" }, gatewayId: "gw-2" }
-      })
-    ).not.toBe(
-      getStoreServerKey({
-        connection: { app: AppConnection.WinRM, credentials: { host: "localhost" }, gatewayId: "gw-1" }
-      })
-    );
+    expect(readDestinationState(null)).toEqual({ installed: [], bindings: [] });
+    const record = { installed: [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }], bindings: [] };
+    expect(readDestinationState(record)).toEqual(record);
   });
 
   test("deletes the copy left in the old store after a store change", () => {
@@ -370,10 +331,24 @@ describe("Windows Certificate Store destination record", () => {
       { siteName: "Default Web Site", ipAddress: "*", port: 8443, hostname: "", sni: false }
     ];
     const recorded = [{ ...configured[0], created: true }];
-    expect(recordConfiguredBindings({ recorded, configured, applied: false, createdIndexes: new Set() })).toEqual(
-      recorded
-    );
-    expect(recordConfiguredBindings({ recorded, configured, applied: true, createdIndexes: new Set([1]) })).toEqual([
+    expect(
+      recordConfiguredBindings({
+        recorded,
+        configured,
+        applied: false,
+        createdIndexes: new Set(),
+        unboundIndexes: new Set()
+      })
+    ).toEqual(recorded);
+    expect(
+      recordConfiguredBindings({
+        recorded,
+        configured,
+        applied: true,
+        createdIndexes: new Set([1]),
+        unboundIndexes: new Set()
+      })
+    ).toEqual([
       { ...configured[0], created: true },
       { ...configured[1], created: true }
     ]);
