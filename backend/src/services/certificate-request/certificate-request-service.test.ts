@@ -3,22 +3,27 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
-import { createMongoAbility, ForbiddenError } from "@casl/ability";
+import { createMongoAbility } from "@casl/ability";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ActionProjectType } from "@app/db/schemas";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { ProjectType } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
 import {
   ProjectPermissionCertificateActions,
   ProjectPermissionCertificateProfileActions,
   ProjectPermissionSet,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
-import { NotFoundError } from "@app/lib/errors";
-import { ActorType, AuthMethod } from "@app/services/auth/auth-type";
+} from "@app/domains/platform/projects/ce/module";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
-import { CertificateIssuanceOperation } from "@app/services/certificate-common/certificate-constants";
+import {
+  CaOperationFailureStage,
+  CertificateIssuanceOperation
+} from "@app/services/certificate-common/certificate-constants";
 import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TCertificateServiceFactory } from "@app/services/certificate/certificate-service";
@@ -36,17 +41,24 @@ describe("CertificateRequestService", () => {
 
   const mockCertificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
-    "create" | "findById" | "findByIdWithCertificate" | "transitionFromPending" | "attachCertificate"
+    | "create"
+    | "findById"
+    | "findByIdWithCertificate"
+    | "transitionFromPending"
+    | "attachCertificate"
+    | "attachCertificateIfUnlinked"
   > = {
     create: vi.fn() as any,
     findById: vi.fn() as any,
     findByIdWithCertificate: vi.fn() as any,
     transitionFromPending: vi.fn() as any,
-    attachCertificate: vi.fn() as any
+    attachCertificate: vi.fn() as any,
+    attachCertificateIfUnlinked: vi.fn() as any
   };
 
-  const mockCertificateDAL: Pick<TCertificateDALFactory, "findById"> = {
-    findById: vi.fn() as any
+  const mockCertificateDAL: Pick<TCertificateDALFactory, "findById" | "primaryNode"> = {
+    findById: vi.fn() as any,
+    primaryNode: vi.fn().mockReturnValue("primary") as any
   };
 
   const mockCertificateService: Pick<TCertificateServiceFactory, "getCertBody" | "getCertPrivateKey"> = {
@@ -54,10 +66,16 @@ describe("CertificateRequestService", () => {
     getCertPrivateKey: vi.fn() as any
   };
 
-  const mockPermissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getResourcePermission"> = {
-    getProjectPermission: vi.fn() as any,
-    getResourcePermission: vi.fn() as any
-  };
+  const mockProjectPermissionService = { getProjectPermission: vi.fn() };
+  const mockCertManagerDomain = { getApplicationPermission: vi.fn() };
+
+  const ACTOR = {
+    principal: { type: ActorType.USER, id: "550e8400-e29b-41d4-a716-446655440001", authMethod: AuthMethod.EMAIL },
+    org: { id: "550e8400-e29b-41d4-a716-446655440002" }
+  } as unknown as TActorContext;
+
+  const asPermission = ({ permission }: { permission: { rules: unknown[] } }) =>
+    Permission.fromRules({ rules: permission.rules as never });
 
   const mockQueueService = {
     stopJobById: vi.fn(),
@@ -67,18 +85,27 @@ describe("CertificateRequestService", () => {
   const mockIdentityDAL = { findById: vi.fn() };
   const mockCertificateProfileDAL = { findById: vi.fn() };
   const mockCertificateAuthorityDAL = { findById: vi.fn(), findByIdWithAssociatedCa: vi.fn() };
-  const mockAuditLogService = { createCollapsedAuditLog: vi.fn() };
+  const mockAuditLogService = { createCollapsedAuditLog: vi.fn(), createAuditLog: vi.fn() };
   const mockDigicertFns = { cancelPendingRequest: vi.fn() };
+  const mockPkiApplicationDAL = { findById: vi.fn() };
+  const mockApprovalRequestDAL = { findById: vi.fn() };
+  const mockApprovalPolicyDAL = { findById: vi.fn(), primaryNode: vi.fn().mockReturnValue("primary") };
+  const mockApprovalPolicyService = { notifyApprovedActionFailed: vi.fn() };
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPkiApplicationDAL.findById.mockResolvedValue(undefined);
     mockQueueService.cancelActiveJob.mockReturnValue(true);
+    (mockCertificateDAL.primaryNode as any).mockReturnValue("primary");
+    mockApprovalPolicyDAL.primaryNode.mockReturnValue("primary");
+    mockPkiApplicationDAL.findById.mockResolvedValue(undefined);
     service = certificateRequestServiceFactory({
       certificateRequestDAL: mockCertificateRequestDAL as TCertificateRequestDALFactory,
       certificateDAL: mockCertificateDAL,
-      pkiApplicationDAL: { findById: vi.fn().mockResolvedValue(undefined) } as never,
+      pkiApplicationDAL: mockPkiApplicationDAL as never,
       certificateService: mockCertificateService,
-      permissionService: mockPermissionService,
+      projectPermissionService: mockProjectPermissionService as never,
+      applicationPermissionService: mockCertManagerDomain as never,
       resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]), insertMany: vi.fn() },
       queueService: mockQueueService as any,
       userDAL: mockUserDAL as any,
@@ -86,7 +113,10 @@ describe("CertificateRequestService", () => {
       certificateProfileDAL: mockCertificateProfileDAL as any,
       certificateAuthorityDAL: mockCertificateAuthorityDAL as any,
       auditLogService: mockAuditLogService,
-      digicertFns: mockDigicertFns
+      digicertFns: mockDigicertFns,
+      approvalRequestDAL: mockApprovalRequestDAL as never,
+      approvalPolicyDAL: mockApprovalPolicyDAL as never,
+      approvalPolicyService: mockApprovalPolicyService
     });
   });
 
@@ -96,10 +126,7 @@ describe("CertificateRequestService", () => {
 
   describe("createCertificateRequest", () => {
     const mockCreateData = {
-      actor: ActorType.USER,
-      actorId: "550e8400-e29b-41d4-a716-446655440001",
-      actorAuthMethod: AuthMethod.EMAIL,
-      actorOrgId: "550e8400-e29b-41d4-a716-446655440002",
+      actor: ACTOR,
       projectId: "550e8400-e29b-41d4-a716-446655440003",
       profileId: "550e8400-e29b-41d4-a716-446655440004",
       commonName: "test.example.com",
@@ -123,18 +150,15 @@ describe("CertificateRequestService", () => {
         commonName: "test.example.com"
       };
 
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(mockPermission);
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(asPermission(mockPermission));
       (mockCertificateRequestDAL.create as any).mockResolvedValue(mockCreatedRequest);
 
       const result = await service.createCertificateRequest(mockCreateData);
 
-      expect(mockPermissionService.getProjectPermission).toHaveBeenCalledWith({
-        actor: ActorType.USER,
-        actorId: "550e8400-e29b-41d4-a716-446655440001",
+      expect(mockProjectPermissionService.getProjectPermission).toHaveBeenCalledWith({
+        actor: ACTOR,
         projectId: "550e8400-e29b-41d4-a716-446655440003",
-        actorAuthMethod: AuthMethod.EMAIL,
-        actorOrgId: "550e8400-e29b-41d4-a716-446655440002",
-        actionProjectType: ActionProjectType.CertificateManager
+        type: ProjectType.CertificateManager
       });
       expect(mockCertificateRequestDAL.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -150,23 +174,30 @@ describe("CertificateRequestService", () => {
       expect(result).toEqual(mockCreatedRequest);
     });
 
-    it("should throw ForbiddenError when user lacks permission", async () => {
-      const mockPermission = {
-        permission: ForbiddenError.from(createMongoAbility([]))
-      };
+    it("should throw PermissionDeniedError when user lacks permission", async () => {
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(Permission.none());
 
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(mockPermission);
+      await expect(service.createCertificateRequest(mockCreateData)).rejects.toThrow(PermissionDeniedError);
+    });
 
-      await expect(service.createCertificateRequest(mockCreateData)).rejects.toThrow();
+    it("leaves enrollment and internal callers to the service that authorized them", async () => {
+      (mockCertificateRequestDAL.create as any).mockResolvedValue({ id: "550e8400-e29b-41d4-a716-446655440005" });
+      const { actor: _actor, ...requestData } = mockCreateData;
+
+      await service.createCertificateRequest({
+        ...requestData,
+        enrollment: { type: ActorType.SCEP_ACCOUNT, id: requestData.profileId, orgId: "org-1" }
+      });
+      await service.createCertificateRequest({ ...requestData, internal: true });
+
+      expect(mockProjectPermissionService.getProjectPermission).not.toHaveBeenCalled();
+      expect(mockCertificateRequestDAL.create).toHaveBeenCalledTimes(2);
     });
   });
 
   describe("getCertificateRequest", () => {
     const mockGetData = {
-      actor: ActorType.USER,
-      actorId: "550e8400-e29b-41d4-a716-446655440001",
-      actorAuthMethod: AuthMethod.EMAIL,
-      actorOrgId: "550e8400-e29b-41d4-a716-446655440002",
+      actor: ACTOR,
       projectId: "550e8400-e29b-41d4-a716-446655440003",
       certificateRequestId: "550e8400-e29b-41d4-a716-446655440005"
     };
@@ -186,18 +217,15 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.PENDING
       };
 
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(mockPermission);
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(asPermission(mockPermission));
       (mockCertificateRequestDAL.findById as any).mockResolvedValue(mockRequest);
 
       const result = await service.getCertificateRequest(mockGetData);
 
-      expect(mockPermissionService.getProjectPermission).toHaveBeenCalledWith({
-        actor: ActorType.USER,
-        actorId: "550e8400-e29b-41d4-a716-446655440001",
+      expect(mockProjectPermissionService.getProjectPermission).toHaveBeenCalledWith({
+        actor: ACTOR,
         projectId: "550e8400-e29b-41d4-a716-446655440003",
-        actorAuthMethod: AuthMethod.EMAIL,
-        actorOrgId: "550e8400-e29b-41d4-a716-446655440002",
-        actionProjectType: ActionProjectType.CertificateManager
+        type: ProjectType.CertificateManager
       });
       expect(mockCertificateRequestDAL.findById).toHaveBeenCalledWith("550e8400-e29b-41d4-a716-446655440005");
       expect(result).toEqual(mockRequest);
@@ -213,7 +241,7 @@ describe("CertificateRequestService", () => {
         ])
       };
 
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(mockPermission);
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(asPermission(mockPermission));
       (mockCertificateRequestDAL.findById as any).mockResolvedValue(null);
 
       await expect(service.getCertificateRequest(mockGetData)).rejects.toThrow(NotFoundError);
@@ -234,7 +262,7 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.PENDING
       };
 
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(mockPermission);
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(asPermission(mockPermission));
       (mockCertificateRequestDAL.findById as any).mockResolvedValue(mockRequest);
 
       await expect(service.getCertificateRequest(mockGetData)).rejects.toThrow(NotFoundError);
@@ -243,10 +271,7 @@ describe("CertificateRequestService", () => {
 
   describe("getCertificateFromRequest", () => {
     const mockGetData = {
-      actor: ActorType.USER,
-      actorId: "550e8400-e29b-41d4-a716-446655440001",
-      actorAuthMethod: AuthMethod.EMAIL,
-      actorOrgId: "550e8400-e29b-41d4-a716-446655440002",
+      actor: ACTOR,
       projectId: "550e8400-e29b-41d4-a716-446655440003",
       certificateRequestId: "550e8400-e29b-41d4-a716-446655440005"
     };
@@ -275,17 +300,19 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.ISSUED,
         certificate: mockCertificate,
         errorMessage: null,
+        profileName: null,
         createdAt: new Date(),
         updatedAt: new Date()
       };
       const mockCertBody = {
-        certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----"
+        certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----",
+        certificateChain: "-----BEGIN CERTIFICATE-----\nMOCK_CA_PEM\n-----END CERTIFICATE-----"
       };
       const mockPrivateKey = {
         certPrivateKey: "-----BEGIN PRIVATE KEY-----\nMOCK_KEY_PEM\n-----END PRIVATE KEY-----"
       };
 
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(mockPermission);
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(asPermission(mockPermission));
       (mockCertificateRequestDAL.findByIdWithCertificate as any).mockResolvedValue(mockRequestWithCert);
       (mockCertificateService.getCertBody as any).mockResolvedValue(mockCertBody);
       (mockCertificateService.getCertPrivateKey as any).mockResolvedValue(mockPrivateKey);
@@ -297,22 +324,17 @@ describe("CertificateRequestService", () => {
       );
       expect(mockCertificateService.getCertBody).toHaveBeenCalledWith({
         id: "550e8400-e29b-41d4-a716-446655440006",
-        actor: ActorType.USER,
-        actorId: "550e8400-e29b-41d4-a716-446655440001",
-        actorAuthMethod: AuthMethod.EMAIL,
-        actorOrgId: "550e8400-e29b-41d4-a716-446655440002"
+        actor: ACTOR
       });
       expect(mockCertificateService.getCertPrivateKey).toHaveBeenCalledWith({
         id: "550e8400-e29b-41d4-a716-446655440006",
-        actor: ActorType.USER,
-        actorId: "550e8400-e29b-41d4-a716-446655440001",
-        actorAuthMethod: AuthMethod.EMAIL,
-        actorOrgId: "550e8400-e29b-41d4-a716-446655440002"
+        actor: ACTOR
       });
       expect(certificateRequest).toEqual({
         status: CertificateRequestStatus.ISSUED,
         certificateId: "550e8400-e29b-41d4-a716-446655440006",
         certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----",
+        certificateChain: "-----BEGIN CERTIFICATE-----\nMOCK_CA_PEM\n-----END CERTIFICATE-----",
         privateKey: "-----BEGIN PRIVATE KEY-----\nMOCK_KEY_PEM\n-----END PRIVATE KEY-----",
         serialNumber: "123456",
         errorMessage: null,
@@ -327,6 +349,9 @@ describe("CertificateRequestService", () => {
         basicConstraints: undefined,
         customExtensions: null,
         metadata: [],
+        applicationId: null,
+        applicationName: null,
+        profileName: null,
         createdAt: mockRequestWithCert.createdAt,
         updatedAt: mockRequestWithCert.updatedAt
       });
@@ -352,11 +377,12 @@ describe("CertificateRequestService", () => {
           deletedAt: new Date("2026-10-20T14:38:27.000Z")
         },
         errorMessage: null,
+        profileName: null,
         createdAt: new Date(),
         updatedAt: new Date()
       };
 
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(mockPermission);
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(asPermission(mockPermission));
       (mockCertificateRequestDAL.findByIdWithCertificate as any).mockResolvedValue(mockRequestWithDeletedCert);
 
       const { certificateRequest } = await service.getCertificateFromRequest(mockGetData);
@@ -385,13 +411,19 @@ describe("CertificateRequestService", () => {
         projectId: "550e8400-e29b-41d4-a716-446655440003",
         status: CertificateRequestStatus.PENDING,
         certificate: null,
+        applicationId: "550e8400-e29b-41d4-a716-446655440300",
         errorMessage: null,
+        profileName: "web-servers",
         createdAt: new Date(),
         updatedAt: new Date()
       };
 
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(mockPermission);
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(asPermission(mockPermission));
       (mockCertificateRequestDAL.findByIdWithCertificate as any).mockResolvedValue(mockRequestWithoutCert);
+      mockPkiApplicationDAL.findById.mockResolvedValue({
+        id: mockRequestWithoutCert.applicationId,
+        name: "payments-api"
+      });
 
       const { certificateRequest, projectId } = await service.getCertificateFromRequest(mockGetData);
 
@@ -399,6 +431,7 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.PENDING,
         certificateId: null,
         certificate: null,
+        certificateChain: null,
         privateKey: null,
         serialNumber: null,
         certificateDeletedAt: null,
@@ -414,6 +447,9 @@ describe("CertificateRequestService", () => {
         basicConstraints: undefined,
         customExtensions: null,
         metadata: [],
+        applicationId: mockRequestWithoutCert.applicationId,
+        applicationName: "payments-api",
+        profileName: "web-servers",
         createdAt: mockRequestWithoutCert.createdAt,
         updatedAt: mockRequestWithoutCert.updatedAt
       });
@@ -440,6 +476,7 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.ISSUED,
         certificate: mockCertificate,
         errorMessage: null,
+        profileName: null,
         createdAt: new Date(),
         updatedAt: new Date()
       };
@@ -447,7 +484,7 @@ describe("CertificateRequestService", () => {
         certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----"
       };
 
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(mockPermission);
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(asPermission(mockPermission));
       (mockCertificateRequestDAL.findByIdWithCertificate as any).mockResolvedValue(mockRequestWithCert);
       (mockCertificateService.getCertBody as any).mockResolvedValue(mockCertBody);
 
@@ -458,16 +495,14 @@ describe("CertificateRequestService", () => {
       );
       expect(mockCertificateService.getCertBody).toHaveBeenCalledWith({
         id: "550e8400-e29b-41d4-a716-446655440008",
-        actor: ActorType.USER,
-        actorId: "550e8400-e29b-41d4-a716-446655440001",
-        actorAuthMethod: AuthMethod.EMAIL,
-        actorOrgId: "550e8400-e29b-41d4-a716-446655440002"
+        actor: ACTOR
       });
       expect(mockCertificateService.getCertPrivateKey).not.toHaveBeenCalled();
       expect(certificateRequest).toEqual({
         status: CertificateRequestStatus.ISSUED,
         certificateId: "550e8400-e29b-41d4-a716-446655440008",
         certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----",
+        certificateChain: null,
         privateKey: null,
         serialNumber: "123456",
         errorMessage: null,
@@ -482,6 +517,9 @@ describe("CertificateRequestService", () => {
         basicConstraints: undefined,
         customExtensions: null,
         metadata: [],
+        applicationId: null,
+        applicationName: null,
+        profileName: null,
         createdAt: mockRequestWithCert.createdAt,
         updatedAt: mockRequestWithCert.updatedAt
       });
@@ -512,6 +550,7 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.ISSUED,
         certificate: mockCertificate,
         errorMessage: null,
+        profileName: null,
         createdAt: new Date(),
         updatedAt: new Date()
       };
@@ -519,7 +558,7 @@ describe("CertificateRequestService", () => {
         certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----"
       };
 
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(mockPermission);
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(asPermission(mockPermission));
       (mockCertificateRequestDAL.findByIdWithCertificate as any).mockResolvedValue(mockRequestWithCert);
       (mockCertificateService.getCertBody as any).mockResolvedValue(mockCertBody);
       (mockCertificateService.getCertPrivateKey as any).mockRejectedValue(new Error("Private key not found"));
@@ -531,22 +570,17 @@ describe("CertificateRequestService", () => {
       );
       expect(mockCertificateService.getCertBody).toHaveBeenCalledWith({
         id: "550e8400-e29b-41d4-a716-446655440009",
-        actor: ActorType.USER,
-        actorId: "550e8400-e29b-41d4-a716-446655440001",
-        actorAuthMethod: AuthMethod.EMAIL,
-        actorOrgId: "550e8400-e29b-41d4-a716-446655440002"
+        actor: ACTOR
       });
       expect(mockCertificateService.getCertPrivateKey).toHaveBeenCalledWith({
         id: "550e8400-e29b-41d4-a716-446655440009",
-        actor: ActorType.USER,
-        actorId: "550e8400-e29b-41d4-a716-446655440001",
-        actorAuthMethod: AuthMethod.EMAIL,
-        actorOrgId: "550e8400-e29b-41d4-a716-446655440002"
+        actor: ACTOR
       });
       expect(certificateRequest).toEqual({
         status: CertificateRequestStatus.ISSUED,
         certificateId: "550e8400-e29b-41d4-a716-446655440009",
         certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----",
+        certificateChain: null,
         privateKey: null,
         serialNumber: "123456",
         errorMessage: null,
@@ -561,6 +595,9 @@ describe("CertificateRequestService", () => {
         basicConstraints: undefined,
         customExtensions: null,
         metadata: [],
+        applicationId: null,
+        applicationName: null,
+        profileName: null,
         createdAt: mockRequestWithCert.createdAt,
         updatedAt: mockRequestWithCert.updatedAt
       });
@@ -582,11 +619,12 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.FAILED,
         certificate: null,
         errorMessage: "Certificate issuance failed",
+        profileName: null,
         createdAt: new Date(),
         updatedAt: new Date()
       };
 
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(mockPermission);
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(asPermission(mockPermission));
       (mockCertificateRequestDAL.findByIdWithCertificate as any).mockResolvedValue(mockFailedRequest);
 
       const { certificateRequest, projectId } = await service.getCertificateFromRequest(mockGetData);
@@ -594,6 +632,7 @@ describe("CertificateRequestService", () => {
       expect(certificateRequest).toEqual({
         status: CertificateRequestStatus.FAILED,
         certificate: null,
+        certificateChain: null,
         certificateId: null,
         privateKey: null,
         serialNumber: null,
@@ -610,6 +649,9 @@ describe("CertificateRequestService", () => {
         basicConstraints: undefined,
         customExtensions: null,
         metadata: [],
+        applicationId: null,
+        applicationName: null,
+        profileName: null,
         createdAt: mockFailedRequest.createdAt,
         updatedAt: mockFailedRequest.updatedAt
       });
@@ -626,7 +668,7 @@ describe("CertificateRequestService", () => {
         ])
       };
 
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(mockPermission);
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(asPermission(mockPermission));
       (mockCertificateRequestDAL.findByIdWithCertificate as any).mockResolvedValue(null);
 
       await expect(service.getCertificateFromRequest(mockGetData)).rejects.toThrow(NotFoundError);
@@ -800,6 +842,247 @@ describe("CertificateRequestService", () => {
         })
       );
     });
+
+    describe("for a request that was approved", () => {
+      const approvalRequest = {
+        id: "approval-1",
+        policyId: "policy-1",
+        status: "approved",
+        requesterName: "Dana Approver",
+        requesterEmail: "dana@example.com",
+        requestData: { requestData: { certificateRequestId: "req-1", renewal: { certificateId: "cert-0" } } }
+      };
+      const failedRequest = {
+        id: "550e8400-e29b-41d4-a716-446655440017",
+        projectId: "project-1",
+        status: CertificateRequestStatus.FAILED,
+        errorMessage: "DigiCert order expired",
+        caId: "ca-1",
+        commonName: "app.example.com",
+        approvalRequestId: "approval-1"
+      };
+
+      beforeEach(() => {
+        (mockCertificateRequestDAL.findById as any).mockResolvedValue({ ...failedRequest, status: "pending" });
+        (mockCertificateRequestDAL.transitionFromPending as any).mockResolvedValue(failedRequest);
+        mockCertificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+          id: "ca-1",
+          name: "digicert-ca",
+          externalCa: { type: CaType.DIGICERT }
+        });
+        mockApprovalRequestDAL.findById.mockResolvedValue(approvalRequest);
+        mockApprovalPolicyDAL.findById.mockResolvedValue({ id: "policy-1", name: "prod renewals" });
+      });
+
+      it("names the approval request's policy and requester in the failure event", async () => {
+        await service.updateCertificateRequestStatus({
+          certificateRequestId: failedRequest.id,
+          status: CertificateRequestStatus.FAILED,
+          errorMessage: failedRequest.errorMessage,
+          operation: CertificateIssuanceOperation.RENEW
+        });
+
+        expect(mockAuditLogService.createCollapsedAuditLog).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: expect.objectContaining({
+              metadata: expect.objectContaining({
+                approvalRequestId: "approval-1",
+                approvalPolicyName: "prod renewals",
+                requesterName: "Dana Approver",
+                requesterEmail: "dana@example.com"
+              })
+            })
+          })
+        );
+      });
+
+      it("tells the requester and approvers when a background job fails an approved renewal", async () => {
+        await service.updateCertificateRequestStatus({
+          certificateRequestId: failedRequest.id,
+          status: CertificateRequestStatus.FAILED,
+          errorMessage: failedRequest.errorMessage,
+          operation: CertificateIssuanceOperation.RENEW
+        });
+
+        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          approvalRequest,
+          "Renewing the certificate at CA 'digicert-ca' (DigiCert CertCentral) failed: DigiCert order expired."
+        );
+      });
+
+      it("tells the requester and approvers while a replica still shows the approval request pending", async () => {
+        mockApprovalRequestDAL.findById.mockImplementation(async (_id: string, tx?: unknown) =>
+          tx === "primary" ? approvalRequest : { ...approvalRequest, status: "pending" }
+        );
+
+        await service.updateCertificateRequestStatus({
+          certificateRequestId: failedRequest.id,
+          status: CertificateRequestStatus.FAILED,
+          errorMessage: failedRequest.errorMessage,
+          operation: CertificateIssuanceOperation.RENEW
+        });
+
+        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          approvalRequest,
+          "Renewing the certificate at CA 'digicert-ca' (DigiCert CertCentral) failed: DigiCert order expired."
+        );
+      });
+
+      it("uses the CA's own message instead of the job's prefixed reason", async () => {
+        const caMessage = "A certificate template is required to issue through Active Directory Certificate Service";
+        mockCertificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+          id: "ca-1",
+          name: "e2e-adcs-ca",
+          externalCa: { type: CaType.ADCS }
+        });
+        (mockCertificateRequestDAL.transitionFromPending as any).mockResolvedValue({
+          ...failedRequest,
+          errorMessage: `Certificate issuance failed: ${caMessage}`
+        });
+
+        await service.updateCertificateRequestStatus({
+          certificateRequestId: failedRequest.id,
+          status: CertificateRequestStatus.FAILED,
+          errorMessage: `Certificate issuance failed: ${caMessage}`,
+          error: new BadRequestError({ message: caMessage })
+        });
+
+        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          approvalRequest,
+          `Renewing the certificate at CA 'e2e-adcs-ca' (Microsoft ADCS) failed: ${caMessage}.`
+        );
+      });
+
+      it("still notifies, without the policy name, when the policy can't be read", async () => {
+        mockApprovalPolicyDAL.findById.mockRejectedValue(new Error("connection reset"));
+
+        await service.updateCertificateRequestStatus({
+          certificateRequestId: failedRequest.id,
+          status: CertificateRequestStatus.FAILED,
+          errorMessage: failedRequest.errorMessage
+        });
+
+        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalled();
+        expect(mockAuditLogService.createCollapsedAuditLog).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: expect.objectContaining({
+              metadata: expect.objectContaining({ approvalRequestId: "approval-1", requesterName: "Dana Approver" })
+            })
+          })
+        );
+      });
+
+      it("keeps the approval request ID in the failure event when the approval request can't be read", async () => {
+        mockApprovalRequestDAL.findById.mockRejectedValue(new Error("connection reset"));
+
+        await service.updateCertificateRequestStatus({
+          certificateRequestId: failedRequest.id,
+          status: CertificateRequestStatus.FAILED,
+          errorMessage: failedRequest.errorMessage
+        });
+
+        expect(mockAuditLogService.createCollapsedAuditLog).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: expect.objectContaining({ metadata: expect.objectContaining({ approvalRequestId: "approval-1" }) })
+          })
+        );
+      });
+
+      it("words the notice for an approved issuance", async () => {
+        mockApprovalRequestDAL.findById.mockResolvedValue({
+          ...approvalRequest,
+          requestData: { requestData: { certificateRequestId: "req-1" } }
+        });
+
+        await service.updateCertificateRequestStatus({
+          certificateRequestId: failedRequest.id,
+          status: CertificateRequestStatus.FAILED,
+          errorMessage: failedRequest.errorMessage
+        });
+
+        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          expect.objectContaining({ id: "approval-1" }),
+          "Issuing the certificate at CA 'digicert-ca' (DigiCert CertCentral) failed: DigiCert order expired."
+        );
+      });
+
+      it("sends no notice when the request had already left pending", async () => {
+        (mockCertificateRequestDAL.transitionFromPending as any).mockResolvedValue(null);
+
+        await service.updateCertificateRequestStatus({
+          certificateRequestId: failedRequest.id,
+          status: CertificateRequestStatus.FAILED,
+          errorMessage: failedRequest.errorMessage
+        });
+
+        expect(mockApprovalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+      });
+
+      it("sends no notice while the approval request isn't approved", async () => {
+        mockApprovalRequestDAL.findById.mockResolvedValue({ ...approvalRequest, status: "pending" });
+
+        await service.updateCertificateRequestStatus({
+          certificateRequestId: failedRequest.id,
+          status: CertificateRequestStatus.FAILED,
+          errorMessage: failedRequest.errorMessage
+        });
+
+        expect(mockApprovalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+      });
+
+      it("says the failure was unexpected when the job stored no reason and no CA is known", async () => {
+        (mockCertificateRequestDAL.transitionFromPending as any).mockResolvedValue({
+          ...failedRequest,
+          caId: null,
+          errorMessage: null
+        });
+
+        await service.updateCertificateRequestStatus({
+          certificateRequestId: failedRequest.id,
+          status: CertificateRequestStatus.FAILED
+        });
+
+        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          approvalRequest,
+          "An unexpected error stopped the certificate from being renewed."
+        );
+      });
+
+      it("says the CA issued the certificate when linking it to the request failed", async () => {
+        await service.updateCertificateRequestStatus({
+          certificateRequestId: failedRequest.id,
+          status: CertificateRequestStatus.FAILED,
+          error: new Error("Failed to execute db ops"),
+          failureStage: CaOperationFailureStage.AttachingIssuedCertificate,
+          errorMessage: "Failed to attach certificate: Failed to execute db ops"
+        });
+
+        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          approvalRequest,
+          "CA 'digicert-ca' (DigiCert CertCentral) issued the certificate, but Infisical couldn't link it to this request. Find it in the certificate inventory before you renew or request it again."
+        );
+      });
+    });
+
+    it("sends no notice for a request nobody approved", async () => {
+      const failedRequest = {
+        id: "550e8400-e29b-41d4-a716-446655440018",
+        projectId: "project-1",
+        status: CertificateRequestStatus.FAILED,
+        errorMessage: "DigiCert order expired"
+      };
+      (mockCertificateRequestDAL.findById as any).mockResolvedValue({ ...failedRequest, status: "pending" });
+      (mockCertificateRequestDAL.transitionFromPending as any).mockResolvedValue(failedRequest);
+
+      await service.updateCertificateRequestStatus({
+        certificateRequestId: failedRequest.id,
+        status: CertificateRequestStatus.FAILED,
+        errorMessage: failedRequest.errorMessage
+      });
+
+      expect(mockApprovalRequestDAL.findById).not.toHaveBeenCalled();
+      expect(mockApprovalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+    });
   });
 
   describe("attachCertificateToRequest", () => {
@@ -819,7 +1102,7 @@ describe("CertificateRequestService", () => {
 
       (mockCertificateRequestDAL.findById as any).mockResolvedValue(mockRequest);
       (mockCertificateDAL.findById as any).mockResolvedValue(mockCertificate);
-      (mockCertificateRequestDAL.attachCertificate as any).mockResolvedValue(mockUpdatedRequest);
+      (mockCertificateRequestDAL.attachCertificateIfUnlinked as any).mockResolvedValue(mockUpdatedRequest);
 
       const result = await service.attachCertificateToRequest({
         certificateRequestId: "550e8400-e29b-41d4-a716-446655440014",
@@ -828,7 +1111,7 @@ describe("CertificateRequestService", () => {
 
       expect(mockCertificateRequestDAL.findById).toHaveBeenCalledWith("550e8400-e29b-41d4-a716-446655440014");
       expect(mockCertificateDAL.findById).toHaveBeenCalledWith("550e8400-e29b-41d4-a716-446655440015");
-      expect(mockCertificateRequestDAL.attachCertificate).toHaveBeenCalledWith(
+      expect(mockCertificateRequestDAL.attachCertificateIfUnlinked).toHaveBeenCalledWith(
         "550e8400-e29b-41d4-a716-446655440014",
         "550e8400-e29b-41d4-a716-446655440015"
       );
@@ -862,6 +1145,169 @@ describe("CertificateRequestService", () => {
         })
       ).rejects.toThrow(NotFoundError);
     });
+
+    describe("for an approved renewal an external CA finished", () => {
+      const pendingRequest = {
+        id: "req-2",
+        projectId: "project-1",
+        status: CertificateRequestStatus.PENDING,
+        profileId: "profile-1",
+        applicationId: "app-1",
+        commonName: "app.example.com",
+        approvalRequestId: "approval-2"
+      };
+      const approvalRequest = {
+        id: "approval-2",
+        policyId: "policy-1",
+        requesterName: "Dana Approver",
+        requesterEmail: "dana@example.com",
+        requestData: {
+          requestData: {
+            certificateRequestId: "req-2",
+            renewal: { certificateId: "cert-old", renewalKeySource: "new" }
+          }
+        }
+      };
+
+      beforeEach(() => {
+        (mockCertificateRequestDAL.findById as any).mockResolvedValue(pendingRequest);
+        (mockCertificateDAL.findById as any).mockResolvedValue({
+          id: "cert-new",
+          serialNumber: "0a1b",
+          renewedFromCertificateId: "cert-old"
+        });
+        (mockCertificateRequestDAL.attachCertificateIfUnlinked as any).mockResolvedValue({
+          ...pendingRequest,
+          status: CertificateRequestStatus.ISSUED,
+          certificateId: "cert-new"
+        });
+        mockApprovalRequestDAL.findById.mockResolvedValue(approvalRequest);
+        mockApprovalPolicyDAL.findById.mockResolvedValue({ id: "policy-1", name: "prod renewals" });
+        mockCertificateProfileDAL.findById.mockResolvedValue({ id: "profile-1", slug: "public-web" });
+      });
+
+      it("records the certificate the CA issued, naming the approval request", async () => {
+        await service.attachCertificateToRequest({ certificateRequestId: "req-2", certificateId: "cert-new" });
+
+        expect(mockAuditLogService.createAuditLog).toHaveBeenCalledWith({
+          projectId: "project-1",
+          actor: { type: ActorType.PLATFORM, metadata: {} },
+          event: {
+            type: EventType.RENEW_CERTIFICATE,
+            metadata: expect.objectContaining({
+              originalCertificateId: "cert-old",
+              newCertificateId: "cert-new",
+              serialNumber: "0a1b",
+              certificateRequestId: "req-2",
+              profileName: "public-web",
+              changedAttributes: [],
+              status: CertificateRequestStatus.ISSUED,
+              approvalRequestId: "approval-2",
+              approvalPolicyName: "prod renewals",
+              requesterName: "Dana Approver",
+              requesterEmail: "dana@example.com"
+            })
+          }
+        });
+      });
+
+      it("names the issued certificate when the replica the event reads hasn't caught up", async () => {
+        const issued = { id: "cert-new", serialNumber: "0a1b", renewedFromCertificateId: "cert-old" };
+        // replicaNode() picks a replica per query, so the existence check can find the row on one replica and the
+        // event's read miss it on another.
+        (mockCertificateDAL.findById as any)
+          .mockImplementation(async (_id: string, tx?: unknown) => (tx === "primary" ? issued : undefined))
+          .mockImplementationOnce(async () => issued);
+
+        await service.attachCertificateToRequest({ certificateRequestId: "req-2", certificateId: "cert-new" });
+
+        expect(mockAuditLogService.createAuditLog).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: expect.objectContaining({
+              metadata: expect.objectContaining({ serialNumber: "0a1b", newCertificateId: "cert-new" })
+            })
+          })
+        );
+      });
+
+      it("names the certificate the CA renewed when another renewal replaced the requested one meanwhile", async () => {
+        (mockCertificateDAL.findById as any).mockResolvedValue({
+          id: "cert-new",
+          serialNumber: "0a1b",
+          renewedFromCertificateId: "cert-mid"
+        });
+
+        await service.attachCertificateToRequest({ certificateRequestId: "req-2", certificateId: "cert-new" });
+
+        expect(mockAuditLogService.createAuditLog).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: expect.objectContaining({
+              metadata: expect.objectContaining({ originalCertificateId: "cert-mid" })
+            })
+          })
+        );
+      });
+
+      it("keeps the event when looking up a label fails", async () => {
+        mockCertificateProfileDAL.findById.mockRejectedValue(new Error("connection reset"));
+
+        await service.attachCertificateToRequest({ certificateRequestId: "req-2", certificateId: "cert-new" });
+
+        expect(mockAuditLogService.createAuditLog).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: expect.objectContaining({
+              metadata: expect.objectContaining({ newCertificateId: "cert-new", profileName: "" })
+            })
+          })
+        );
+      });
+
+      it("records nothing again when a retry attaches the same certificate", async () => {
+        (mockCertificateRequestDAL.attachCertificateIfUnlinked as any).mockResolvedValue(null);
+        (mockCertificateRequestDAL.findById as any).mockResolvedValue({
+          ...pendingRequest,
+          status: CertificateRequestStatus.ISSUED,
+          certificateId: "cert-new"
+        });
+
+        const attached = await service.attachCertificateToRequest({
+          certificateRequestId: "req-2",
+          certificateId: "cert-new"
+        });
+
+        expect(attached).toEqual(expect.objectContaining({ certificateId: "cert-new" }));
+        expect(mockAuditLogService.createAuditLog).not.toHaveBeenCalled();
+      });
+
+      it("keeps an issued request on its certificate when a concurrent run attaches another", async () => {
+        (mockCertificateRequestDAL.attachCertificateIfUnlinked as any).mockResolvedValue(null);
+        (mockCertificateRequestDAL.findById as any).mockResolvedValue({
+          ...pendingRequest,
+          status: CertificateRequestStatus.ISSUED,
+          certificateId: "cert-new"
+        });
+
+        const attached = await service.attachCertificateToRequest({
+          certificateRequestId: "req-2",
+          certificateId: "cert-other"
+        });
+
+        expect(attached).toBeNull();
+        expect(mockCertificateRequestDAL.attachCertificate).not.toHaveBeenCalled();
+        expect(mockAuditLogService.createAuditLog).not.toHaveBeenCalled();
+      });
+
+      it("records nothing for an approved issuance", async () => {
+        mockApprovalRequestDAL.findById.mockResolvedValue({
+          ...approvalRequest,
+          requestData: { requestData: { certificateRequestId: "req-2" } }
+        });
+
+        await service.attachCertificateToRequest({ certificateRequestId: "req-2", certificateId: "cert-new" });
+
+        expect(mockAuditLogService.createAuditLog).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe("cancelCertificateRequest", () => {
@@ -870,10 +1316,7 @@ describe("CertificateRequestService", () => {
     const applicationId = "550e8400-e29b-41d4-a716-446655440200";
 
     const cancelInput = {
-      actor: ActorType.USER,
-      actorId: "550e8400-e29b-41d4-a716-446655440001",
-      actorAuthMethod: AuthMethod.EMAIL,
-      actorOrgId: "550e8400-e29b-41d4-a716-446655440002",
+      actor: ACTOR,
       certificateRequestId: requestId
     };
 
@@ -913,7 +1356,9 @@ describe("CertificateRequestService", () => {
       };
 
       (mockCertificateRequestDAL.findById as any).mockResolvedValue(pendingRow);
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(projectPermissionWithEdit);
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(
+        asPermission(projectPermissionWithEdit)
+      );
       (mockCertificateRequestDAL.transitionFromPending as any).mockResolvedValue(updatedRow);
       (mockUserDAL.findById as any).mockResolvedValue({
         firstName: "Carlos",
@@ -962,7 +1407,9 @@ describe("CertificateRequestService", () => {
 
       const cancelValidationRow = async (externalCaType: CaType) => {
         (mockCertificateRequestDAL.findById as any).mockResolvedValue(validationRow);
-        (mockPermissionService.getProjectPermission as any).mockResolvedValue(projectPermissionWithEdit);
+        (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(
+          asPermission(projectPermissionWithEdit)
+        );
         (mockCertificateRequestDAL.transitionFromPending as any).mockResolvedValue({
           ...validationRow,
           status: CertificateRequestStatus.FAILED
@@ -1015,7 +1462,9 @@ describe("CertificateRequestService", () => {
       };
 
       (mockCertificateRequestDAL.findById as any).mockResolvedValueOnce(pendingRow).mockResolvedValueOnce(refreshedRow);
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(projectPermissionWithEdit);
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(
+        asPermission(projectPermissionWithEdit)
+      );
       (mockCertificateRequestDAL.transitionFromPending as any).mockResolvedValue(null);
       (mockUserDAL.findById as any).mockResolvedValue({ username: "carlos" });
 
@@ -1047,7 +1496,9 @@ describe("CertificateRequestService", () => {
       };
 
       (mockCertificateRequestDAL.findById as any).mockResolvedValue(terminalRow);
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(projectPermissionWithEdit);
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(
+        asPermission(projectPermissionWithEdit)
+      );
 
       const result = await service.cancelCertificateRequest(cancelInput);
 
@@ -1069,7 +1520,7 @@ describe("CertificateRequestService", () => {
       (mockCertificateRequestDAL.findById as any).mockResolvedValue(null);
 
       await expect(service.cancelCertificateRequest(cancelInput)).rejects.toThrow(NotFoundError);
-      expect(mockPermissionService.getProjectPermission).not.toHaveBeenCalled();
+      expect(mockProjectPermissionService.getProjectPermission).not.toHaveBeenCalled();
     });
 
     it("falls back to App-scoped Edit when the project role lacks cert Edit", async () => {
@@ -1085,22 +1536,24 @@ describe("CertificateRequestService", () => {
       const updatedRow = { ...pendingRow, status: CertificateRequestStatus.FAILED, pendingMessage: null };
 
       (mockCertificateRequestDAL.findById as any).mockResolvedValue(pendingRow);
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(projectPermissionWithoutEdit);
-      (mockPermissionService.getResourcePermission as any).mockResolvedValue({
-        permission: { can: vi.fn().mockReturnValue(true) }
-      });
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(
+        asPermission(projectPermissionWithoutEdit)
+      );
+      (mockCertManagerDomain.getApplicationPermission as any).mockResolvedValue(
+        Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] })
+      );
       (mockCertificateRequestDAL.transitionFromPending as any).mockResolvedValue(updatedRow);
       (mockUserDAL.findById as any).mockResolvedValue({ username: "carlos" });
 
       const result = await service.cancelCertificateRequest(cancelInput);
 
-      expect(mockPermissionService.getResourcePermission).toHaveBeenCalledWith(
-        expect.objectContaining({ resourceId: applicationId })
+      expect(mockCertManagerDomain.getApplicationPermission).toHaveBeenCalledWith(
+        expect.objectContaining({ applicationId })
       );
       expect(result.cancelled).toBe(true);
     });
 
-    it("throws ForbiddenError when neither project nor App permission allow Edit", async () => {
+    it("throws PermissionDeniedError when neither project nor App permission allow Edit", async () => {
       const pendingRow = {
         id: requestId,
         status: CertificateRequestStatus.PENDING,
@@ -1112,12 +1565,12 @@ describe("CertificateRequestService", () => {
       };
 
       (mockCertificateRequestDAL.findById as any).mockResolvedValue(pendingRow);
-      (mockPermissionService.getProjectPermission as any).mockResolvedValue(projectPermissionWithoutEdit);
-      (mockPermissionService.getResourcePermission as any).mockResolvedValue({
-        permission: { can: vi.fn().mockReturnValue(false) }
-      });
+      (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(
+        asPermission(projectPermissionWithoutEdit)
+      );
+      (mockCertManagerDomain.getApplicationPermission as any).mockResolvedValue(Permission.fromRules({ rules: [] }));
 
-      await expect(service.cancelCertificateRequest(cancelInput)).rejects.toThrow(ForbiddenError);
+      await expect(service.cancelCertificateRequest(cancelInput)).rejects.toThrow(PermissionDeniedError);
       expect(mockCertificateRequestDAL.transitionFromPending).not.toHaveBeenCalled();
     });
   });

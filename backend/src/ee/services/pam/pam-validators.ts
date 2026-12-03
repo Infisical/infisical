@@ -1,39 +1,42 @@
-import { ForbiddenError, subject } from "@casl/ability";
-
-import { OrganizationActionScope } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/gateway-pool-policy-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import {
   OrgPermissionAppConnectionActions,
   OrgPermissionGatewayActions,
-  OrgPermissionSubjects
-} from "@app/ee/services/permission/org-permission";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+  OrgPermissionSubjects,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
+import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/gateway-pool-policy-fns";
+import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
+import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
+import { TPamAccountSettingsOverrides } from "../pam-account-template/pam-account-template-schemas";
 import {
-  PamAccountSettingsOverridesSchema,
-  PamTemplateSettingsSchema,
-  TPamAccountSettingsOverrides
-} from "../pam-account-template/pam-account-template-schemas";
-import {
+  describeRecordingConnectionApps,
+  isExternalRecordingBackend,
+  PAM_RECORDING_BACKEND_DETAILS,
+  PAM_RECORDING_CONNECTION_APP_NAMES,
   PAM_RECORDING_CONNECTION_APPS,
-  resolveS3RecordingAccess
-} from "../pam-session-recording/aws-s3/aws-s3-provider-factory";
-import { PamRecordingStorageBackend } from "../pam-session-recording/pam-recording-enums";
+  TPamExternalRecordingBackend
+} from "../pam-session-recording/pam-recording-backends";
+import {
+  buildExternalRecordingConfig,
+  getOverrideRecordingLocation,
+  getRecordingLocation,
+  getTemplateRecordingBackend,
+  TPamRecordingLocation
+} from "../pam-session-recording/pam-recording-config-fns";
 import { PAM_RECORDING_STORAGE_FACTORY_MAP } from "../pam-session-recording/pam-recording-storage-factory";
 import { normalizeKeyPrefix, TPamRecordingResolvedConfig } from "../pam-session-recording/pam-recording-storage-types";
-import { TActorContext } from "./pam-permission";
 
 export type TPamValidatorDeps = {
-  permissionService: Pick<TPermissionServiceFactory, "getOrgPermission" | "getProjectPermission">;
+  orgPermissionService: TOrgPermissionService;
   gatewayV2DAL: Pick<TGatewayV2DALFactory, "findOne">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveAttachableGatewayFromPool">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findOne" | "findById">;
@@ -44,11 +47,11 @@ export type TPamValidatorDeps = {
 
 export const validateGatewayAttachment = async (
   {
-    permissionService,
+    orgPermissionService,
     gatewayV2DAL,
     gatewayPoolService,
     orgDAL
-  }: Pick<TPamValidatorDeps, "permissionService" | "gatewayV2DAL" | "gatewayPoolService" | "orgDAL">,
+  }: Pick<TPamValidatorDeps, "orgPermissionService" | "gatewayV2DAL" | "gatewayPoolService" | "orgDAL">,
   gwId: string | null | undefined,
   poolId: string | null | undefined,
   ctx: TActorContext,
@@ -56,27 +59,20 @@ export const validateGatewayAttachment = async (
   { previousGatewayId, inheritedFrom }: { previousGatewayId?: string | null; inheritedFrom?: string } = {}
 ) => {
   if (gwId) {
-    const gw = await gatewayV2DAL.findOne({ id: gwId, orgId: ctx.actorOrgId });
+    const gw = await gatewayV2DAL.findOne({ id: gwId, orgId: ctx.org.id });
     if (!gw) {
       throw new NotFoundError({ message: "Gateway not found in your organization" });
     }
 
-    const { permission: orgPermission } = await permissionService.getOrgPermission({
-      scope: OrganizationActionScope.Any,
-      actor: ctx.actor,
-      actorId: ctx.actorId,
-      orgId: ctx.actorOrgId,
-      actorAuthMethod: ctx.actorAuthMethod,
-      actorOrgId: ctx.actorOrgId
+    const orgPermission = await orgPermissionService.getOrgPermission({ actor: ctx });
+    orgPermission.assert({
+      action: OrgPermissionGatewayActions.AttachGateways,
+      subject: OrgPermissionSubjects.Gateway
     });
-    ForbiddenError.from(orgPermission).throwUnlessCan(
-      OrgPermissionGatewayActions.AttachGateways,
-      OrgPermissionSubjects.Gateway
-    );
 
     await assertIndividualGatewayAllowed({
       orgDAL,
-      orgId: ctx.actorOrgId,
+      orgId: ctx.org.id,
       gatewayId: gwId,
       previousGatewayId,
       inheritedFrom
@@ -85,14 +81,14 @@ export const validateGatewayAttachment = async (
   if (poolId) {
     await gatewayPoolService.resolveAttachableGatewayFromPool({
       poolId,
-      orgId: ctx.actorOrgId,
-      actor: { type: ctx.actor, id: ctx.actorId, authMethod: ctx.actorAuthMethod, orgId: ctx.actorOrgId }
+      orgId: ctx.org.id,
+      actor: ctx
     });
   }
 };
 
 const enforceAppConnectionConnect = async (
-  { permissionService, appConnectionDAL }: Pick<TPamValidatorDeps, "permissionService" | "appConnectionDAL">,
+  { orgPermissionService, appConnectionDAL }: Pick<TPamValidatorDeps, "orgPermissionService" | "appConnectionDAL">,
   connectionId: string,
   ctx: TActorContext
 ) => {
@@ -103,11 +99,11 @@ const enforceAppConnectionConnect = async (
 
   if (!PAM_RECORDING_CONNECTION_APPS.includes(conn.app as AppConnection)) {
     throw new BadRequestError({
-      message: "Recording connection must be an AWS or S3-Compatible Storage connection"
+      message: `Recording connection must be an ${PAM_RECORDING_CONNECTION_APP_NAMES} connection`
     });
   }
 
-  if (conn.orgId !== ctx.actorOrgId) {
+  if (conn.orgId !== ctx.org.id) {
     throw new NotFoundError({ message: "Recording connection not found" });
   }
 
@@ -117,24 +113,18 @@ const enforceAppConnectionConnect = async (
     throw new BadRequestError({ message: "Recording connection must be an organization-level connection" });
   }
 
-  const { permission: orgPermission } = await permissionService.getOrgPermission({
-    actorId: ctx.actorId,
-    actor: ctx.actor,
-    orgId: conn.orgId,
-    actorOrgId: ctx.actorOrgId,
-    actorAuthMethod: ctx.actorAuthMethod,
-    scope: OrganizationActionScope.Any
+  const orgPermission = await orgPermissionService.getOrgPermission({ actor: ctx, orgId: conn.orgId });
+  orgPermission.assert({
+    action: OrgPermissionAppConnectionActions.Connect,
+    subject: OrgPermissionSubjects.AppConnections,
+    fields: { connectionId }
   });
-  ForbiddenError.from(orgPermission).throwUnlessCan(
-    OrgPermissionAppConnectionActions.Connect,
-    subject(OrgPermissionSubjects.AppConnections, { connectionId })
-  );
 
   return conn;
 };
 
 export const validateRecordingConnection = async (
-  deps: Pick<TPamValidatorDeps, "permissionService" | "appConnectionDAL">,
+  deps: Pick<TPamValidatorDeps, "orgPermissionService" | "appConnectionDAL">,
   connectionId: string | null | undefined,
   ctx: TActorContext
 ) => {
@@ -143,63 +133,76 @@ export const validateRecordingConnection = async (
   }
 };
 
-export const validateRecordingS3Config = async (
+export const validateRecordingStorageConfig = async (
   deps: Pick<
     TPamValidatorDeps,
-    "permissionService" | "appConnectionDAL" | "kmsDataKeyService" | "instanceConfigService"
+    "orgPermissionService" | "appConnectionDAL" | "kmsDataKeyService" | "instanceConfigService"
   >,
   connectionId: string,
-  s3Config: { bucket: string; region?: string; keyPrefix?: string },
+  location: TPamRecordingLocation,
   ctx: TActorContext
 ): Promise<TPamRecordingResolvedConfig> => {
   const raw = await enforceAppConnectionConnect(deps, connectionId, ctx);
+  const { name, connectionApps } = PAM_RECORDING_BACKEND_DETAILS[location.backend];
+  if (!connectionApps.includes(raw.app as AppConnection)) {
+    throw new BadRequestError({
+      message: `${name} recordings need ${describeRecordingConnectionApps(location.backend)}`
+    });
+  }
 
   const appConnection = await decryptAppConnection(raw, deps.kmsDataKeyService);
-
-  const resolvedConfig: TPamRecordingResolvedConfig = {
-    backend: PamRecordingStorageBackend.AwsS3,
-    bucket: s3Config.bucket,
-    keyPrefix: s3Config.keyPrefix ?? null,
-    ...(await resolveS3RecordingAccess(appConnection, s3Config.region, deps.instanceConfigService))
-  };
-
-  const provider = PAM_RECORDING_STORAGE_FACTORY_MAP[PamRecordingStorageBackend.AwsS3]();
-  await provider.validateConfig({ config: resolvedConfig });
+  const resolvedConfig = await buildExternalRecordingConfig(location, appConnection, deps.instanceConfigService);
+  await PAM_RECORDING_STORAGE_FACTORY_MAP[location.backend]().validateConfig({ config: resolvedConfig });
 
   return resolvedConfig;
 };
 
-export const getInheritedRecordingS3Config = (settingsOverrides: unknown, templateSettings: unknown) =>
-  PamAccountSettingsOverridesSchema.safeParse(settingsOverrides).data?.recordingS3Config ??
-  PamTemplateSettingsSchema.safeParse(templateSettings).data?.recordingS3Config;
-
-export const resolveOverridesS3Config = async (
+export const resolveOverridesRecordingConfig = async (
   deps: Pick<
     TPamValidatorDeps,
-    "permissionService" | "appConnectionDAL" | "kmsDataKeyService" | "instanceConfigService"
+    "orgPermissionService" | "appConnectionDAL" | "kmsDataKeyService" | "instanceConfigService"
   >,
+  templateSettings: unknown,
   settingsOverrides: TPamAccountSettingsOverrides | null | undefined,
   effectiveConnectionId: string | null | undefined,
   ctx: TActorContext,
-  // an account that overrides only the connection still records to the bucket it inherits
-  inheritedS3Config?: TPamAccountSettingsOverrides["recordingS3Config"]
+  // an account that overrides only the connection still records to the location it inherits
+  { inheritLocation }: { inheritLocation: boolean }
 ): Promise<TPamRecordingResolvedConfig | null> => {
-  const s3Config = settingsOverrides?.recordingS3Config ?? inheritedS3Config;
-  if (!s3Config) return null;
-
-  if (!effectiveConnectionId) {
+  const backend = getTemplateRecordingBackend(templateSettings);
+  const overriddenBackends = (Object.keys(PAM_RECORDING_BACKEND_DETAILS) as TPamExternalRecordingBackend[]).filter(
+    (candidate) => settingsOverrides?.[PAM_RECORDING_BACKEND_DETAILS[candidate].settingsKey]
+  );
+  const mismatched = isExternalRecordingBackend(backend)
+    ? overriddenBackends.find((candidate) => candidate !== backend)
+    : undefined;
+  if (isExternalRecordingBackend(backend) && mismatched) {
     throw new BadRequestError({
-      message: "S3 recording config requires an AWS or S3-Compatible Storage connection on the account or template"
+      message: `This account's template stores recordings in ${PAM_RECORDING_BACKEND_DETAILS[backend].name}, so the account can override its ${PAM_RECORDING_BACKEND_DETAILS[backend].locationName}, not an ${PAM_RECORDING_BACKEND_DETAILS[mismatched].name} ${PAM_RECORDING_BACKEND_DETAILS[mismatched].locationName}`
     });
   }
 
-  return validateRecordingS3Config(deps, effectiveConnectionId, s3Config, ctx);
+  // A database-backed template still gets its override checked, so it works once the template moves to that store
+  const locationBackend = isExternalRecordingBackend(backend) ? backend : overriddenBackends[0];
+  if (!locationBackend) return null;
+  const location = inheritLocation
+    ? getRecordingLocation(locationBackend, settingsOverrides, templateSettings)
+    : getOverrideRecordingLocation(locationBackend, settingsOverrides);
+  if (!location) return null;
+
+  if (!effectiveConnectionId) {
+    throw new BadRequestError({
+      message: `${PAM_RECORDING_BACKEND_DETAILS[location.backend].name} recording config requires ${describeRecordingConnectionApps(location.backend)} on the account or template`
+    });
+  }
+
+  return validateRecordingStorageConfig(deps, effectiveConnectionId, location, ctx);
 };
 
 export const mintCorsProbeUrl = async (resolvedConfig: TPamRecordingResolvedConfig): Promise<string | null> => {
   try {
     const probeKey = `${normalizeKeyPrefix(resolvedConfig.keyPrefix)}.cors-probe`;
-    const provider = PAM_RECORDING_STORAGE_FACTORY_MAP[PamRecordingStorageBackend.AwsS3]();
+    const provider = PAM_RECORDING_STORAGE_FACTORY_MAP[resolvedConfig.backend]();
     const { url } = await provider.mintPresignedGet({ config: resolvedConfig, objectKey: probeKey });
     return url;
   } catch {

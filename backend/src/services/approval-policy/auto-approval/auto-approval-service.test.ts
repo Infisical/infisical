@@ -1,6 +1,10 @@
+import {
+  actorContext,
+  actorOrg,
+  userPrincipal
+} from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { TAiJudgeResult } from "@app/services/ai/ai-types";
 import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
-import { ActorType } from "@app/services/auth/auth-type";
 
 import { autoApprovalServiceFactory } from "./auto-approval-service";
 import {
@@ -20,6 +24,20 @@ vi.mock("./auto-approval-providers", () => ({
   AUTO_APPROVAL_APPS: [],
   getAutoApprovalProvider: () => ({
     subjects: {
+      ticket: {
+        label: "Ticket",
+        input: { label: "Ticket", placeholder: "T-1", parse: (value: string) => value },
+        resolve: async () => ({}),
+        constraints: {
+          status: { label: "has status", value: AutoApprovalConstraintValue.Many, test: () => ({ pass: true }) },
+          "set-by": {
+            label: "had its status set by",
+            value: AutoApprovalConstraintValue.Many,
+            requires: [{ constraint: "status", name: "status", reason: "passes for any status" }],
+            test: () => ({ pass: true })
+          }
+        }
+      },
       [AUTO_APPROVAL_REQUESTER_SUBJECT]: {
         label: "Requester",
         resolve: async () => ({ status: "Approved" }),
@@ -254,7 +272,7 @@ describe("autoApprovalService requester checks", () => {
     const validate = (conditions: { constraint: string; values: string[] }[]) =>
       service.validateConfig({
         projectId: "project-1",
-        actor: { id: "admin-1", type: ActorType.USER, orgId: "org-1" } as never,
+        actor: actorContext({ principal: userPrincipal({ id: "admin-1" }), org: actorOrg({ id: "org-1" }) }),
         config: {
           inputs: [],
           rules: [
@@ -344,5 +362,50 @@ describe("autoApprovalService requester checks", () => {
     await expect(validate([{ constraint: "on-call", values: [user(alice)] }])).rejects.toThrow(
       "which is not a check on the requester's Infisical user or groups"
     );
+  });
+});
+
+describe("autoApprovalService checks that need another check", () => {
+  const service = autoApprovalServiceFactory({
+    approvalPolicyAutoApprovalDAL: {} as never,
+    appConnectionDAL: {} as never,
+    appConnectionService: {
+      validateAppConnectionUsageById: async () => ({ app: "jira", name: "Jira" })
+    } as never,
+    aiService: { getOrgAiModel: vi.fn(), runJudge: vi.fn() } as never,
+    kmsDataKeyService: {} as never,
+    gatewayV2Service: {} as never,
+    gatewayPoolService: {} as never,
+    membershipDAL: {} as never,
+    userDAL: {} as never,
+    groupDAL: {} as never,
+    userGroupMembershipDAL: {} as never
+  });
+
+  const validate = (constraints: string[]) =>
+    service.validateConfig({
+      projectId: "project-1",
+      actor: actorContext({ principal: userPrincipal({ id: "admin-1" }), org: actorOrg({ id: "org-1" }) }),
+      config: {
+        inputs: [{ connectionId: "connection-1", subject: "ticket" }],
+        rules: [
+          {
+            name: "Lead sign-off",
+            conditions: constraints.map((constraint) => ({
+              connectionId: "connection-1",
+              subject: "ticket",
+              constraint,
+              values: ["x"]
+            }))
+          }
+        ]
+      }
+    });
+
+  test("refuses a rule missing the check another check requires, and saves it once the check is there", async () => {
+    await expect(validate(["set-by"])).rejects.toThrow(
+      "Rule 'Lead sign-off': 'Ticket had its status set by' also needs 'Ticket has status' in the same rule. Without it, the check passes for any status."
+    );
+    await expect(validate(["set-by", "status"])).resolves.toMatchObject({ rules: [{ name: "Lead sign-off" }] });
   });
 });

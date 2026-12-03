@@ -61,7 +61,7 @@ export const AgentVaultSetupQuestions = () => {
       id: "platform",
       label: "A service that starts agents for tasks",
       example: "Your own code, such as a Slack bot or a backend service, that starts a new agent for each task.",
-      runs: ["modal", "daytona", "e2b", "kubernetes", "container", "cursor", "server"],
+      runs: ["modal", "daytona", "e2b", "kubernetes", "nitro", "container", "cursor", "server"],
     },
     {
       id: "scheduled",
@@ -81,6 +81,7 @@ export const AgentVaultSetupQuestions = () => {
     { id: "server", label: "A server or VM", example: "Such as a dev box, a cloud VM, or a home server." },
     { id: "container", label: "A container", example: "Such as a Docker container or a dev container." },
     { id: "kubernetes", label: "Kubernetes", example: "A pod in your own cluster." },
+    { id: "nitro", label: "AWS Nitro Sandboxes", example: "Each task runs in its own Nitro Sandbox on Amazon EKS." },
     { id: "modal", label: "Modal", example: "Each task runs in its own Modal sandbox." },
     { id: "daytona", label: "Daytona", example: "Each task runs in its own Daytona sandbox." },
     { id: "e2b", label: "E2B", example: "Each task runs in its own E2B sandbox." },
@@ -96,6 +97,7 @@ export const AgentVaultSetupQuestions = () => {
     daytona: [{ light: "agent-vault-agents/daytona.svg", invertDark: true }],
     e2b: [{ light: "agent-vault-agents/e2b.svg" }],
     kubernetes: [{ light: "stack/kubernetes.png" }],
+    nitro: [{ light: "agent-vault-agents/aws.png" }],
     container: [{ light: "agent-vault-agents/docker.svg" }],
     ci: [{ light: "agent-vault-templates/GitHub.on-light.png", dark: "agent-vault-templates/GitHub.png" }],
     cursor: [{ light: "agent-vault-agents/cursor.svg" }],
@@ -302,12 +304,13 @@ export const AgentVaultSetupDiagram = ({ inline, reveal }) => {
   const RULES = {
     personal: { model: "user", runs: ["container", "server"] },
     scheduled: { model: "job", runs: ["container", "ci", "server"] },
-    platform: { model: "orchestrator", runs: ["modal", "daytona", "e2b", "kubernetes", "container", "cursor", "server"] },
+    platform: { model: "orchestrator", runs: ["modal", "daytona", "e2b", "kubernetes", "nitro", "container", "cursor", "server"] },
   };
   const HOSTS = {
     server: "Server or VM",
     container: "Container",
     kubernetes: "Kubernetes pod",
+    nitro: "Nitro Sandbox",
     modal: "Modal sandbox",
     daytona: "Daytona sandbox",
     e2b: "E2B sandbox",
@@ -784,12 +787,13 @@ export const AgentVaultSetupSummary = () => {
   const RUNS = {
     personal: ["container", "server"],
     scheduled: ["container", "ci", "server"],
-    platform: ["modal", "daytona", "e2b", "kubernetes", "container", "cursor", "server"],
+    platform: ["modal", "daytona", "e2b", "kubernetes", "nitro", "container", "cursor", "server"],
   };
   const PLACES = {
     server: "on a server or VM",
     container: "in a container",
     kubernetes: "on Kubernetes",
+    nitro: "in AWS Nitro Sandboxes",
     modal: "in Modal sandboxes",
     daytona: "in Daytona sandboxes",
     e2b: "in E2B sandboxes",
@@ -867,7 +871,7 @@ export const AgentVaultSetupBranch = ({ building, runs, agent, model, children }
   const RULES = {
     personal: { model: "user", runs: ["container", "server"] },
     scheduled: { model: "job", runs: ["container", "ci", "server"] },
-    platform: { model: "orchestrator", runs: ["modal", "daytona", "e2b", "kubernetes", "container", "cursor", "server"] },
+    platform: { model: "orchestrator", runs: ["modal", "daytona", "e2b", "kubernetes", "nitro", "container", "cursor", "server"] },
   };
   const ALL_AGENTS = ["claude-code", "codex", "opencode", "hermes", "openclaw", "custom"];
 

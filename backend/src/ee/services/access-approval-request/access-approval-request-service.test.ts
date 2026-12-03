@@ -1,17 +1,18 @@
-import { createMongoAbility, ForbiddenError } from "@casl/ability";
 import { describe, expect, test, vi } from "vitest";
 
 import { ProjectMembershipRole } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { Plan } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
 import {
   ProjectPermissionActions,
   ProjectPermissionApprovalRequestActions,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
-import { ForbiddenRequestError } from "@app/lib/errors";
+} from "@app/domains/platform/projects/ce/module";
+import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
-import { ActorType, AuthMethod } from "@app/services/auth/auth-type";
 import { DelegatedApprovalRequestStatus } from "@app/services/delegated-approval/delegated-approval-enums";
 
 import { externallyReviewedAccessRequestMessage } from "./access-approval-request-constants";
@@ -21,6 +22,12 @@ import { ApprovalStatus } from "./access-approval-request-types";
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({ SITE_URL: "https://example.com" })
 }));
+
+const actorOf = (id: string) =>
+  ({
+    principal: { type: ActorType.USER, id, authMethod: AuthMethod.EMAIL },
+    org: { id: "org-1" }
+  }) as unknown as TActorContext;
 
 const pendingRequest = {
   id: "req-1",
@@ -51,12 +58,12 @@ const delegatedRequest = {
   status: DelegatedApprovalRequestStatus.WaitingApproval
 };
 
-const canEditPolicies = createMongoAbility([
-  { action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.SecretApproval }
-]);
-const cannotEditPolicies = createMongoAbility([
-  { action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.SecretApproval }
-]);
+const canEditPolicies = Permission.fromRules({
+  rules: [{ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.SecretApproval }]
+});
+const cannotEditPolicies = Permission.fromRules({
+  rules: [{ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.SecretApproval }]
+});
 
 const delegatedPolicy = {
   id: "policy-1",
@@ -78,13 +85,19 @@ const createService = ({
     return current;
   });
   const findSecretAccessPolicies = vi.fn().mockResolvedValue(policy ? [policy] : []);
-  const getProjectPermission =
+  const grants = {
+    active: () =>
+      memberships
+        .flatMap((membership) => membership.roles)
+        .map((role) => ({ isBuiltIn: (slug: string) => role.role === slug }))
+  };
+  const getSecretsPermission =
     projectAccess === "member"
-      ? vi.fn().mockResolvedValue({ permission, memberships })
+      ? vi.fn().mockResolvedValue({ permission: Object.assign(permission, { grants }) })
       : vi
           .fn()
           .mockRejectedValue(
-            new ForbiddenRequestError({ message: "You are not a member of this project with ID project-1" })
+            new PermissionDeniedError({ message: "You are not a member of this project with ID project-1" })
           );
 
   const service = secretAccessApprovalRequestServiceFactory({
@@ -92,7 +105,7 @@ const createService = ({
       findSecretAccessRequestById: vi.fn().mockImplementation(async () => current)
     },
     secretAccessApprovalPolicyDAL: { findSecretAccessPolicies },
-    permissionService: { getProjectPermission },
+    secretsPermissionService: { getSecretsPermission },
     delegatedApprovalService: { getRequestByRequestId: vi.fn().mockResolvedValue(delegated) },
     approvalRequestDAL: {
       transaction: vi.fn().mockImplementation(async (cb: (tx: string) => unknown) => cb("tx")),
@@ -107,10 +120,7 @@ const createService = ({
 const cancelAs = (service: ReturnType<typeof createService>["service"], actorId: string) =>
   service.cancelAccessRequest({
     requestId: "req-1",
-    actor: ActorType.USER,
-    actorId,
-    actorOrgId: "org-1",
-    actorAuthMethod: AuthMethod.EMAIL
+    actor: actorOf(actorId)
   });
 
 describe("secretAccessApprovalRequestService.cancelAccessRequest", () => {
@@ -135,7 +145,7 @@ describe("secretAccessApprovalRequestService.cancelAccessRequest", () => {
   test("refuses someone else's request when the actor cannot edit approval policies", async () => {
     const { service, updateById } = createService();
 
-    await expect(cancelAs(service, "bystander")).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(cancelAs(service, "bystander")).rejects.toBeInstanceOf(PermissionDeniedError);
     expect(updateById).not.toHaveBeenCalled();
   });
 
@@ -163,10 +173,7 @@ describe("secretAccessApprovalRequestService.reviewAccessRequest", () => {
     service.reviewAccessRequest({
       requestId: "req-1",
       status,
-      actor: ActorType.USER,
-      actorId: "reviewer",
-      actorOrgId: "org-1",
-      actorAuthMethod: AuthMethod.EMAIL
+      actor: actorOf("reviewer")
     });
 
   test("refuses to approve a request reviewed in an external approval system", async () => {
@@ -229,12 +236,13 @@ const snapshotPolicy = {
     constraints: {
       allowedSelfApprovals: true,
       requestExpirationTime: "1h",
-      maxTimePeriod: null
+      maxTimePeriod: null,
+      requireJustification: false
     }
   }
 };
 
-const createRequestService = ({ lockedUpdatedAt = snapshotPolicy.updatedAt } = {}) => {
+const createRequestService = ({ lockedUpdatedAt = snapshotPolicy.updatedAt, requireJustification = false } = {}) => {
   const findByIdForShare = vi.fn().mockResolvedValue({ id: "policy-1", updatedAt: lockedUpdatedAt });
   const create = vi.fn().mockResolvedValue({ id: "req-1" });
   const createRequest = vi.fn().mockResolvedValue({ id: "delegated-1" });
@@ -255,7 +263,13 @@ const createRequestService = ({ lockedUpdatedAt = snapshotPolicy.updatedAt } = {
       createRequest
     },
     secretAccessApprovalGlobalResource: {
-      matchPolicy: vi.fn().mockResolvedValue(snapshotPolicy),
+      matchPolicy: vi.fn().mockResolvedValue({
+        ...snapshotPolicy,
+        constraints: {
+          ...snapshotPolicy.constraints,
+          constraints: { ...snapshotPolicy.constraints.constraints, requireJustification }
+        }
+      }),
       validateConstraints: vi.fn().mockReturnValue({ valid: true }),
       canAccess: vi.fn().mockResolvedValue(null)
     },
@@ -277,7 +291,7 @@ const createRequestService = ({ lockedUpdatedAt = snapshotPolicy.updatedAt } = {
       checkProjectUpgradeStatus: vi.fn().mockResolvedValue(undefined)
     },
     projectEnvDAL: { findOne: vi.fn().mockResolvedValue({ id: "env-1", slug: "dev", name: "Development" }) },
-    permissionService: { getProjectPermission: vi.fn().mockResolvedValue({ permission: canEditPolicies }) },
+    secretsPermissionService: { getSecretsPermission: vi.fn().mockResolvedValue({ permission: canEditPolicies }) },
     queueService: { queue: vi.fn().mockResolvedValue(undefined) },
     licenseService: { getPlan: vi.fn().mockResolvedValue(Plan.restore({ ...testFeatures(), secretApproval: true })) }
   } as never);
@@ -291,10 +305,7 @@ const submitAccessRequest = (
 ) =>
   service.createAccessApprovalRequest({
     projectSlug: "project",
-    actor: ActorType.USER,
-    actorId: "requester",
-    actorOrgId: "org-1",
-    actorAuthMethod: AuthMethod.EMAIL,
+    actor: actorOf("requester"),
     permissions: REQUEST_PERMISSIONS,
     isTemporary: false,
     ...overrides
@@ -337,18 +348,51 @@ describe("secretAccessApprovalRequestService.createAccessApprovalRequest", () =>
     expect(create).not.toHaveBeenCalled();
     expect(createRequest).not.toHaveBeenCalled();
   });
+
+  test.each([
+    ["no note", {}],
+    ["an empty note", { note: "" }],
+    ["a whitespace-only note", { note: "   " }]
+  ])("refuses a request with %s when the policy requires a justification", async (_, overrides) => {
+    const { service, findByIdForShare, create } = createRequestService({ requireJustification: true });
+
+    await expect(submitAccessRequest(service, overrides)).rejects.toThrow(
+      "Policy 'Prod access' requires a note explaining why you need access. Add a note and submit the request again."
+    );
+    expect(findByIdForShare).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  test("creates a request with a note when the policy requires a justification", async () => {
+    const { service, create } = createRequestService({ requireJustification: true });
+
+    await submitAccessRequest(service, { note: "Investigating the billing outage" });
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ justification: "Investigating the billing outage" }),
+      "tx"
+    );
+  });
+
+  test("creates a request without a note when the policy does not require a justification", async () => {
+    const { service, create } = createRequestService();
+
+    await submitAccessRequest(service);
+
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ justification: null }), "tx");
+  });
 });
 
 describe("secretAccessApprovalRequestService.listApprovalRequests", () => {
-  const canReadAllRequests = createMongoAbility([
-    { action: ProjectPermissionApprovalRequestActions.Read, subject: ProjectPermissionSub.ApprovalRequests }
-  ]);
+  const canReadAllRequests = Permission.fromRules({
+    rules: [{ action: ProjectPermissionApprovalRequestActions.Read, subject: ProjectPermissionSub.ApprovalRequests }]
+  });
 
   const createListService = (permission = cannotEditPolicies) => {
     const findSecretAccessRequests = vi.fn().mockResolvedValue([]);
     const service = secretAccessApprovalRequestServiceFactory({
       projectDAL: { findProjectBySlug: vi.fn().mockResolvedValue({ id: "project-1" }) },
-      permissionService: { getProjectPermission: vi.fn().mockResolvedValue({ permission }) },
+      secretsPermissionService: { getSecretsPermission: vi.fn().mockResolvedValue({ permission }) },
       secretAccessApprovalRequestDAL: { findSecretAccessRequests }
     } as never);
     return { service, findSecretAccessRequests };
@@ -361,10 +405,7 @@ describe("secretAccessApprovalRequestService.listApprovalRequests", () => {
     service.listApprovalRequests({
       projectSlug: "project",
       ...filters,
-      actor: ActorType.USER,
-      actorId: "requester",
-      actorOrgId: "org-1",
-      actorAuthMethod: AuthMethod.EMAIL
+      actor: actorOf("requester")
     });
 
   test("filters by requester and environment in the query for a reader of all requests", async () => {

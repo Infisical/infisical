@@ -14,6 +14,7 @@ import {
   Button,
   DiscardChangesAlertDialog,
   Field,
+  FieldContent,
   FieldDescription,
   FieldError,
   FieldLabel,
@@ -27,7 +28,8 @@ import {
   SheetDescription,
   SheetFooter,
   SheetHeader,
-  SheetTitle
+  SheetTitle,
+  Toggle
 } from "@app/components/v3";
 import { useProject, useSubscription } from "@app/context";
 import {
@@ -68,6 +70,7 @@ import { AdcsFields } from "./ExternalCaFields/AdcsFields";
 import { AwsAcmPublicCaFields } from "./ExternalCaFields/AwsAcmPublicCaFields";
 import { AwsPcaFields } from "./ExternalCaFields/AwsPcaFields";
 import { AzureAdCsFields } from "./ExternalCaFields/AzureAdCsFields";
+import { DigiCertDnsZonesSection } from "./ExternalCaFields/DigiCertDnsZonesSection";
 import { DigiCertFields } from "./ExternalCaFields/DigiCertFields";
 import { ExternalCaHeader } from "./ExternalCaFields/ExternalCaHeader";
 import { GoDaddyFields } from "./ExternalCaFields/GoDaddyFields";
@@ -75,6 +78,17 @@ import { FormData, schema } from "./ExternalCaFields/schema";
 import { VenafiTppFields } from "./ExternalCaFields/VenafiTppFields";
 
 const UNCHANGED_CREDENTIAL_SENTINEL = "__INFISICAL_UNCHANGED__";
+
+type TDnsZoneLink = { provider: AcmeDnsProvider; appConnectionId: string; hostedZoneId: string };
+
+const areSameDnsZones = (savedZones: TDnsZoneLink[], submittedZones: TDnsZoneLink[]) =>
+  savedZones.length === submittedZones.length &&
+  savedZones.every(
+    (zone, index) =>
+      zone.provider === submittedZones[index].provider &&
+      zone.appConnectionId === submittedZones[index].appConnectionId &&
+      zone.hostedZoneId === submittedZones[index].hostedZoneId
+  );
 
 type ExternalCaConfigurationPayload =
   | {
@@ -101,6 +115,7 @@ type ExternalCaConfigurationPayload =
         jobTitle?: string;
         telephone?: string;
       };
+      dnsZones?: { provider: AcmeDnsProvider; appConnectionId: string; hostedZoneId: string }[];
     }
   | { appConnectionId: string; dnsAppConnectionId: string; hostedZoneId: string; region: string }
   | { appConnectionId: string; policyDN: string }
@@ -252,7 +267,8 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
     reset,
     formState: { isSubmitting, isDirty },
     watch,
-    setValue
+    setValue,
+    clearErrors
   } = useForm<FormData>({
     resolver: zodResolver(schema)
   });
@@ -340,7 +356,8 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
             organizationId: 0,
             productNameId: "",
             purpose: DigiCertCaPurpose.Ssl,
-            verifiedContact: undefined
+            verifiedContact: undefined,
+            dnsZones: []
           }
         };
       case CaType.AWS_ACM_PUBLIC_CA:
@@ -402,7 +419,7 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
       });
       return;
     }
-    reset(getInitialValuesForType(type));
+    reset({ ...getInitialValuesForType(type), hasDeleteProtection: false });
     setSelectedType(type);
   };
 
@@ -456,6 +473,11 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
 
   const { data: availableUltraDNSConnections, isPending: isUltraDNSPending } =
     useListAvailableAppConnections(AppConnection.UltraDNS, currentProject.id, {
+      enabled: caType === CaType.ACME
+    });
+
+  const { data: availableRfc2136Connections, isPending: isRfc2136Pending } =
+    useListAvailableAppConnections(AppConnection.Rfc2136, currentProject.id, {
       enabled: caType === CaType.ACME
     });
 
@@ -518,7 +540,8 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
       ...(availableAzureDNSConnections || []),
       ...(availablePowerDnsConnections || []),
       ...(availableGcpConnections || []),
-      ...(availableUltraDNSConnections || [])
+      ...(availableUltraDNSConnections || []),
+      ...(availableRfc2136Connections || [])
     ];
   }, [
     caType,
@@ -529,6 +552,7 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
     availablePowerDnsConnections,
     availableGcpConnections,
     availableUltraDNSConnections,
+    availableRfc2136Connections,
     availableAzureConnections,
     availableAdcsConnections,
     availableAwsConnections,
@@ -553,6 +577,8 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
         return availableGcpConnections || [];
       case AcmeDnsProvider.UltraDNS:
         return availableUltraDNSConnections || [];
+      case AcmeDnsProvider.Rfc2136:
+        return availableRfc2136Connections || [];
       default:
         return [];
     }
@@ -564,7 +590,8 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
     availableAzureDNSConnections,
     availablePowerDnsConnections,
     availableGcpConnections,
-    availableUltraDNSConnections
+    availableUltraDNSConnections,
+    availableRfc2136Connections
   ]);
 
   const isPending =
@@ -574,7 +601,8 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
       isAzureDNSPending ||
       isPowerDnsPending ||
       isGcpPending ||
-      isUltraDNSPending) &&
+      isUltraDNSPending ||
+      isRfc2136Pending) &&
       caType === CaType.ACME) ||
     (isAzurePending && caType === CaType.AZURE_AD_CS) ||
     (isAdcsPending && caType === CaType.ADCS) ||
@@ -742,7 +770,12 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
             organizationId: ca.configuration.organizationId,
             productNameId: ca.configuration.productNameId,
             purpose: ca.configuration.purpose ?? DigiCertCaPurpose.Ssl,
-            verifiedContact: ca.configuration.verifiedContact
+            verifiedContact: ca.configuration.verifiedContact,
+            dnsZones: (ca.configuration.dnsZones ?? []).map((zone) => ({
+              provider: zone.provider,
+              appConnection: { id: zone.appConnectionId, name: "" },
+              hostedZoneId: zone.hostedZoneId
+            }))
           }
         });
       } else if (ca.type === CaType.AWS_ACM_PUBLIC_CA && availableConnections?.length) {
@@ -872,6 +905,7 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
     type,
     name,
     status,
+    hasDeleteProtection,
     configuration: formConfiguration
   }: FormData) => {
     if (!currentProject?.slug) return;
@@ -905,6 +939,12 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
       };
     } else if (type === CaType.DIGICERT && "digicertConnection" in formConfiguration) {
       const purposeForPayload = formConfiguration.purpose ?? DigiCertCaPurpose.Ssl;
+      const submittedDnsZones = (formConfiguration.dnsZones ?? []).map((zone) => ({
+        provider: zone.provider,
+        appConnectionId: zone.appConnection.id,
+        hostedZoneId: zone.hostedZoneId
+      }));
+      const savedDnsZones = ca?.type === CaType.DIGICERT ? ca.configuration.dnsZones : undefined;
       configPayload = {
         appConnectionId: formConfiguration.digicertConnection.id,
         organizationId: formConfiguration.organizationId,
@@ -914,6 +954,10 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
         formConfiguration.csRequiresContact &&
         formConfiguration.verifiedContact
           ? { verifiedContact: formConfiguration.verifiedContact }
+          : {}),
+        ...(purposeForPayload === DigiCertCaPurpose.Ssl &&
+        !(savedDnsZones && areSameDnsZones(savedDnsZones, submittedDnsZones))
+          ? { dnsZones: submittedDnsZones }
           : {})
       };
     } else if (type === CaType.AWS_ACM_PUBLIC_CA && "awsConnection" in formConfiguration) {
@@ -951,6 +995,7 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
         name,
         type,
         status,
+        hasDeleteProtection: hasDeleteProtection ?? false,
         configuration: configPayload
       } as TCreateCertificateAuthorityDTO);
     }
@@ -1109,6 +1154,30 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
                     </Field>
                   )}
                 />
+                {!ca && (
+                  <Controller
+                    control={control}
+                    name="hasDeleteProtection"
+                    render={({ field: { value, onChange } }) => (
+                      <Field orientation="horizontal" className="mb-4">
+                        <FieldContent>
+                          <FieldLabel htmlFor="external-ca-delete-protection">
+                            Delete Protection
+                          </FieldLabel>
+                          <FieldDescription>
+                            Prevents this certificate authority from being deleted until turned off.
+                          </FieldDescription>
+                        </FieldContent>
+                        <Toggle
+                          id="external-ca-delete-protection"
+                          variant="project"
+                          checked={value ?? false}
+                          onCheckedChange={onChange}
+                        />
+                      </Field>
+                    )}
+                  />
+                )}
                 {caType === CaType.ACME && (
                   <AcmeFields
                     control={control}
@@ -1121,11 +1190,13 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
                     zones={zones}
                     isZonesPending={isZonesPending}
                     setValue={setValue}
-                    onDnsSelectionChange={() =>
+                    onDnsSelectionChange={() => {
                       setValue("configuration.dnsProviderConfig.hostedZoneId", "", {
                         shouldDirty: true
-                      })
-                    }
+                      });
+                      // a "required" error from the previous provider is wrong for one whose zone is optional
+                      clearErrors("configuration.dnsProviderConfig.hostedZoneId");
+                    }}
                   />
                 )}
                 {caType === CaType.AZURE_AD_CS && (
@@ -1164,6 +1235,11 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
                     csRequiresContact={csRequiresContact}
                   />
                 )}
+                {caType === CaType.DIGICERT &&
+                  digicertPurpose === DigiCertCaPurpose.Ssl &&
+                  Boolean(digicertProductNameId) && (
+                    <DigiCertDnsZonesSection control={control} setValue={setValue} />
+                  )}
                 {caType === CaType.AWS_ACM_PUBLIC_CA && (
                   <AwsAcmPublicCaFields
                     control={control}

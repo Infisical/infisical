@@ -3,9 +3,9 @@ import * as x509 from "@peculiar/x509";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { AuditLogInfo, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
 import { BadRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
-import { ActorType } from "@app/services/auth/auth-type";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import {
@@ -252,10 +252,7 @@ export const certificateEstV3ServiceFactory = ({
     });
 
     const result = await certificateV3Service.signCertificateFromProfile({
-      actor: ActorType.EST_ACCOUNT,
-      actorId: profileId,
-      actorAuthMethod: null,
-      actorOrgId: project.orgId,
+      enrollment: { type: ActorType.EST_ACCOUNT, id: profileId, orgId: project.orgId },
       profileId,
       csr,
       validity: { ttl },
@@ -383,6 +380,14 @@ export const certificateEstV3ServiceFactory = ({
       });
     }
 
+    // A client certificate from another profile or Application on the same CA, or one Infisical doesn't hold, still
+    // re-enrolls, but as a new certificate: there's no certificate of this Application's for it to renew.
+    const isSameEnrollment =
+      storedCert?.profileId === profileId && (storedCert.applicationId ?? null) === (applicationId ?? null);
+    const failureOperation = isSameEnrollment
+      ? { operation: CertificateIssuanceOperation.RENEW, originalCertificateId: storedCert.id }
+      : { operation: CertificateIssuanceOperation.SIGN };
+
     const $rejectReenrollCsr = async (message: string) => {
       const error = new BadRequestError({ message });
       await $recordEstFailure({
@@ -391,8 +396,7 @@ export const certificateEstV3ServiceFactory = ({
         csr,
         applicationId,
         auditLogInfo,
-        operation: CertificateIssuanceOperation.RENEW,
-        originalCertificateId: storedCert?.id
+        ...failureOperation
       });
       return error;
     };
@@ -430,24 +434,22 @@ export const certificateEstV3ServiceFactory = ({
         csr,
         applicationId,
         auditLogInfo,
-        operation: CertificateIssuanceOperation.RENEW,
-        originalCertificateId: storedCert?.id
+        ...failureOperation
       });
       throw error;
     });
 
     const result = await certificateV3Service.signCertificateFromProfile({
-      actor: ActorType.EST_ACCOUNT,
-      actorId: profileId,
-      actorAuthMethod: null,
-      actorOrgId: project.orgId,
+      enrollment: { type: ActorType.EST_ACCOUNT, id: profileId, orgId: project.orgId },
       profileId,
       csr,
       validity: { ttl },
       enrollmentType: EnrollmentType.EST,
       applicationId,
-      issuanceOperation: CertificateIssuanceOperation.RENEW,
-      originalCertificateId: storedCert?.id,
+      ...(isSameEnrollment && {
+        issuanceOperation: CertificateIssuanceOperation.RENEW,
+        originalCertificateId: storedCert.id
+      }),
       renewalCommonNameSanTypes: isCsrSanMatch ? [] : getSubjectAltNameTypes(certSanExtension),
       auditLogInfo: auditLogInfo && {
         ...auditLogInfo,

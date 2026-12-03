@@ -2,6 +2,7 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import { crypto } from "@app/lib/crypto/cryptography";
+import { relabelEncryptionKeyEnv } from "@app/lib/crypto/encryption-key-format";
 import { initializePqcSupport } from "@app/lib/crypto/pqc";
 import { RunMode } from "@app/lib/types";
 import {
@@ -58,6 +59,20 @@ export const runModesSchema = zpStr(z.string().optional())
       .array()
       .nonempty("INFISICAL_RUN_MODES must name at least one run mode")
   );
+
+// The address MCP clients connect to, when a proxy serves the MCP server somewhere other than SITE_URL/api/mcp and
+// forwards it there. Tokens are bound to it byte for byte (RFC 8707), which rules out a fragment or query.
+export const mcpServerUrlSchema = zpStr(
+  z
+    .string()
+    .refine((val) => {
+      if (!URL.canParse(val)) return false;
+      const { protocol, search, hash } = new URL(val);
+      return (protocol === "https:" || protocol === "http:") && !search && !hash;
+    }, "MCP_SERVER_URL must be an absolute http or https URL without a query or fragment, such as https://mcp.example.com/mcp")
+    .transform(removeTrailingSlash)
+    .optional()
+);
 
 /**
  * Everything a secret scan spends outside the clone and the scan itself: measuring the clone
@@ -308,6 +323,64 @@ const envSchema = z
       z.string().describe("PostgreSQL role to grant read access to the sanitized schema").optional()
     ),
     MAX_LEASE_LIMIT: z.coerce.number().default(10000),
+    SECRET_READ_CONCURRENCY_LIMIT_MODE: z
+      .enum(["off", "observe", "enforce"])
+      .default("off")
+      .describe(
+        "How the limit on the secrets that API requests to list secrets hold in memory at once per instance is applied: off, observe (count them and report the requests that would be refused) or enforce (refuse a request when the instance has no room for it)"
+      ),
+    SECRET_READ_HEAP_BASELINE_BYTES: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .default(536_870_912)
+      .describe("Memory an idle, warmed-up instance uses, in bytes. Requests to list secrets can't use it"),
+    SECRET_READ_HEAP_RESERVE_BYTES: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .default(536_870_912)
+      .describe(
+        "Memory, in bytes, kept free for other requests and garbage collection while requests to list secrets are at their limit"
+      ),
+    SECRET_READ_PEAK_BYTES_PER_SECRET: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(16_384)
+      .describe(
+        "Peak memory one secret takes during a request to list secrets, including decryption and the response, in bytes"
+      ),
+    SECRET_READ_DEFAULT_SECRET_WEIGHT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(100)
+      .describe(
+        "Secrets a request to list secrets is assumed to return when this instance hasn't seen that request before"
+      ),
+    SECRET_READ_ORG_BUDGET_MODE: z
+      .enum(["off", "observe", "enforce"])
+      .default("off")
+      .describe(
+        "How the per-organization secret read budget is applied: off, observe (count and report what would be refused) or enforce (refuse reads once the budget is spent)"
+      ),
+    SECRET_READ_ORG_BUDGET: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(1000)
+      .describe(
+        "Credits an organization may spend on reading secrets per minute. A read costs one credit per SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT secrets it returns, rounded up; a read of a single secret that has to search the folder's imports costs one credit per SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT imported secrets it loads"
+      ),
+    SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(100)
+      .describe(
+        "Secrets one credit of the per-organization secret read budget covers; a read costs its secret count divided by this, rounded up"
+      ),
     DB_ROOT_CERT: zpStr(z.string().describe("Postgres database base64-encoded CA cert").optional()),
     DB_HOST: zpStr(z.string().describe("Postgres database host").optional()),
     DB_PORT: zpStr(z.string().describe("Postgres database port").optional()).default("5432"),
@@ -360,6 +433,8 @@ const envSchema = z
     OPENAPI_FULL_SPEC: zodStrBool.default("false").optional(),
     ALLOW_CRON_JOB_TRIGGER: zodStrBool.default("false"),
     ACME_DEVELOPMENT_MODE: zodStrBool.default("false").optional(),
+    // Azurite-style endpoint for local and e2e testing; the account name is appended as a path segment
+    AZURE_BLOB_STORAGE_DEVELOPMENT_ENDPOINT_URL: zpStr(z.string().url().optional()),
     ACME_SKIP_UPSTREAM_VALIDATION: zodStrBool.default("false").optional(),
     ACME_DEVELOPMENT_HTTP01_CHALLENGE_HOST_OVERRIDES: zpStr(
       z
@@ -407,6 +482,7 @@ const envSchema = z
 
     // Ensure that the SITE_URL never ends with a trailing slash
     SITE_URL: zpStr(z.string().transform((val) => (val ? removeTrailingSlash(val) : val))).optional(),
+    MCP_SERVER_URL: mcpServerUrlSchema,
     // Telemetry
     TELEMETRY_ENABLED: zodStrBool.default("true"),
     POSTHOG_HOST: zpStr(z.string().optional().default("https://app.posthog.com")),
@@ -557,8 +633,10 @@ const envSchema = z
     IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_HEADER_KEY: zpStr(z.string().optional()).default(
       "x-identity-tls-cert-auth-client-cert"
     ),
+    IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY: zpStr(z.string().optional()),
     WORKFLOW_SLACK_CLIENT_ID: zpStr(z.string().optional()),
     WORKFLOW_SLACK_CLIENT_SECRET: zpStr(z.string().optional()),
+    WORKFLOW_SLACK_SIGNING_SECRET: zpStr(z.string().optional()),
     ENABLE_MSSQL_SECRET_ROTATION_ENCRYPT: zodStrBool.default("true"),
 
     // Special Detection Feature
@@ -724,6 +802,10 @@ const envSchema = z
     isDailyResourceCleanUpDevelopmentMode:
       data.NODE_ENV === "development" && data.DAILY_RESOURCE_CLEAN_UP_DEVELOPMENT_MODE,
     isAcmeDevelopmentMode: data.NODE_ENV === "development" && data.ACME_DEVELOPMENT_MODE,
+    azureBlobStorageDevelopmentEndpointUrl:
+      data.NODE_ENV !== "production" && data.AZURE_BLOB_STORAGE_DEVELOPMENT_ENDPOINT_URL
+        ? removeTrailingSlash(data.AZURE_BLOB_STORAGE_DEVELOPMENT_ENDPOINT_URL)
+        : undefined,
     isProductionMode: data.NODE_ENV === "production" || IS_PACKAGED,
     isApiRunModeEnabled: data.INFISICAL_RUN_MODES.includes(RunMode.Api),
     isGeneralWorkerRunModeEnabled: data.INFISICAL_RUN_MODES.includes(RunMode.GeneralWorkers),
@@ -784,7 +866,7 @@ export const initEnvConfig = async (
   }
 
   const config = Object.freeze(parsedEnv.data);
-  envCfg = config;
+  envCfg = Object.freeze(relabelEncryptionKeyEnv(parsedEnv.data, { fipsEnabled: false }));
 
   if (!originalEnvConfig) {
     originalEnvConfig = config;
@@ -796,14 +878,7 @@ export const initEnvConfig = async (
     await initializePqcSupport();
 
     if (fipsEnabled) {
-      const newEnvCfg = {
-        ...parsedEnv.data,
-        ROOT_ENCRYPTION_KEY: envCfg.ENCRYPTION_KEY
-      };
-
-      delete newEnvCfg.ENCRYPTION_KEY;
-
-      envCfg = Object.freeze(newEnvCfg);
+      envCfg = Object.freeze(relabelEncryptionKeyEnv(parsedEnv.data, { fipsEnabled }));
     }
   }
 

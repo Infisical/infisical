@@ -91,14 +91,17 @@ export enum AppConnection {
   DenoDeploy = "deno-deploy",
   Stripe = "stripe",
   Keeper = "keeper",
-  HpeIloRedFish = "hpe-ilo",
+  Redfish = "redfish",
   ServiceNow = "servicenow",
   S3Compatible = "s3-compatible",
+  AzureBlobStorage = "azure-blob-storage",
   Jira = "jira",
   ClickHouse = "clickhouse",
   IncidentIo = "incident-io",
+  Linear = "linear",
   Jenkins = "jenkins",
-  Coolify = "coolify"
+  Coolify = "coolify",
+  Rfc2136 = "rfc2136"
 }
 
 export enum AWSRegion {

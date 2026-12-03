@@ -14,6 +14,13 @@ import { AppConnection } from "@app/services/app-connection/app-connection-enums
 import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CERTIFICATE_AUTHORITIES_TYPE_MAP } from "@app/services/certificate-authority/certificate-authority-maps";
+import {
+  KEY_USAGE_OPTIONS,
+  POLICY_KEY_ALGORITHM_DOCUMENTED_VALUES,
+  POLICY_SIGNATURE_ALGORITHM_DOCUMENTED_VALUES,
+  SAN_TYPE_OPTIONS,
+  SUBJECT_ATTRIBUTE_TYPE_OPTIONS
+} from "@app/services/certificate-common/certificate-constants";
 import { RequestReference } from "@app/services/certificate-policy/certificate-policy-fns";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import { SECRET_SYNC_CONNECTION_MAP, SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps";
@@ -94,6 +101,8 @@ export enum ApiDocsTags {
   OidcSso = "OIDC SSO",
   SamlSso = "SAML SSO",
   LdapSso = "LDAP SSO",
+  EmailDomains = "Email Domains",
+  SsoSettings = "SSO Settings",
   Scim = "SCIM",
   Events = "Event Subscriptions",
   GatewaysV3 = "Gateways",
@@ -918,7 +927,33 @@ export const USERS = {
   }
 };
 
+export const MCP_CONNECTIONS = {
+  LIST: {
+    offset: "The number of connections to skip, for paging through the list.",
+    limit: "The number of connections to return.",
+    search: "Only return connections whose member name, email or username, client name or client ID contains this text."
+  },
+  REVOKE: {
+    connectionId: "The ID of the connection to revoke, from the list of MCP connections."
+  },
+  CONNECTION: {
+    id: "The ID of the connection.",
+    clientId: "The client ID of the MCP client, such as the URL of its metadata document.",
+    clientName: "The name the MCP client gave itself when the member authorized it.",
+    scopes: "The scopes the member granted, which set its access level.",
+    createdAt: "When the member authorized the client.",
+    lastUsedAt: "When the client last called a tool or refreshed its token, accurate to about 5 minutes.",
+    isOrgMember:
+      "Whether the member who authorized the client still belongs to the organization. A removed member's client stops working, but works again if they're added back, until the connection is revoked.",
+    user: "The member who authorized the client."
+  }
+};
+
 export const ORGANIZATIONS = {
+  UPDATE: {
+    mcpEnabled:
+      "Whether members can connect MCP clients to the organization. Turning it off refuses new connections and every tool call, and keeps existing connections for when it's turned back on. Only a parent organization has this setting."
+  },
   LIST_USER_MEMBERSHIPS: {
     organizationId: "The ID of the organization to get memberships from."
   },
@@ -1304,8 +1339,7 @@ export const PROJECTS = {
     notBeforeFrom: "Filter certificates issued on or after this date.",
     notBeforeTo: "Filter certificates issued on or before this date.",
     sortBy: "Column to sort by (e.g. 'notAfter', 'notBefore', 'commonName').",
-    sortOrder: "Sort direction: 'asc' or 'desc'.",
-    applicationIds: "Filter to certificates issued through any of the supplied Applications."
+    sortOrder: "Sort direction: 'asc' or 'desc'."
   },
   LIST_PKI_SUBSCRIBERS: {
     projectId: "The ID of the project to list PKI subscribers for."
@@ -1553,7 +1587,7 @@ export const RAW_SECRETS = {
     environment: "The slug of the environment to list secrets from.",
     secretPath: "The secret path to list secrets from.",
     viewSecretValue: "Whether or not to retrieve the secret value.",
-    includeImports: "Weather to include imported secrets or not.",
+    includeImports: "Whether or not to include imported secrets.",
     tagSlugs: "The comma separated tag slugs to filter secrets.",
     metadataFilter:
       "Unencrypted secret metadata key-value pairs used to filter secrets. Only metadata with unencrypted values is supported. When querying for multiple metadata pairs, the query is treated as an AND operation. Secret metadata format is key=value1,value=value2|key=value3,value=value4.",
@@ -1584,11 +1618,11 @@ export const RAW_SECRETS = {
     version: "The version of the secret to get.",
     type: "The type of the secret to get.",
     viewSecretValue: "Whether or not to retrieve the secret value.",
-    includeImports: "Weather to include imported secrets or not."
+    includeImports: "Whether or not to include imported secrets."
   },
   UPDATE: {
     secretName: "The name of the secret to update.",
-    secretComment: "Update comment to the secret.",
+    secretComment: "The new comment for the secret.",
     environment: "The slug of the environment where the secret is located.",
     mode: "Defines how the system should handle missing secrets during an update.",
     secretPath: "The default path for secrets to update or upsert, if not provided in the secret details.",
@@ -2526,6 +2560,53 @@ export const CERTIFICATE_AUTHORITIES = {
 };
 
 export const CERTIFICATES = {
+  CREATE: {
+    description:
+      "Issue a certificate through a certificate profile. Send attributes to have Infisical generate the key pair, or a csr to have the profile's certificate authority sign your own key. The request must satisfy the profile's certificate policy, or it is refused with a 400 that lists every violation. When an approval policy requires approval for the request, the response has status pending_approval and no certificate. An external certificate authority can also answer with status pending and no certificate while it issues. In both cases, fetch the certificate request by the returned certificateRequestId to get the certificate once it is issued, or the reason it failed; that needs permission to read certificates. Some inputs depend on the profile's certificate authority: an AWS Certificate Manager profile can't sign a csr, and only an internal certificate authority or a self-signed profile applies domainComponents.",
+    profileId:
+      "The ID of the certificate profile to issue through. The profile decides the certificate authority, the certificate policy and the defaults applied to missing attributes.",
+    applicationId:
+      "The ID of the application to issue through, when the profile is attached to applications. Required for a profile that is only attached to applications.",
+    csr: "A PEM-encoded PKCS#10 certificate signing request. Its subject, key and extensions are used, so attributes may only set ttl, notBefore, notAfter and basicConstraints alongside it, and can't carry customExtensions. An external certificate authority takes basic constraints from the csr, or from the profile's defaults when the csr has none, and ignores attributes.basicConstraints. A csr whose key usage includes keyCertSign is treated as a request for a CA certificate, even without basic constraints. Of the external certificate authorities, only AWS Private CA can issue a CA certificate.",
+    attributes: "The certificate fields to request. Anything omitted falls back to the profile's defaults.",
+    removeRootsFromChain:
+      "Whether to leave the root certificate out of the returned certificate chain. Defaults to false.",
+    metadata: "Key-value pairs to attach to the issued certificate.",
+    metadataKey: "The metadata key, 1 to 255 characters.",
+    metadataValue: "The metadata value, up to 1020 characters. Defaults to an empty string."
+  },
+  ATTRIBUTES: {
+    commonName: "The subject common name (CN), up to 255 characters, such as app.example.com.",
+    organization: "The subject organization (O), up to 255 characters.",
+    organizationalUnit: "The subject organizational unit (OU), up to 255 characters.",
+    country: "The subject country (C), up to 255 characters, usually a two-letter ISO 3166 code such as US.",
+    state: "The subject state or province (ST), up to 255 characters.",
+    locality: "The subject locality (L), up to 255 characters.",
+    domainComponents:
+      "The subject domain components (DC), most specific first, such as ['app', 'example', 'com']. Up to 50 components and 255 characters in total, none containing a comma. Only an internal certificate authority or a self-signed profile applies them.",
+    keyUsages: "Key usages for the certificate, one of the listed values each. Up to 20.",
+    extendedKeyUsages: "Extended key usages for the certificate, one of the listed values each. Up to 20.",
+    altNames: `Subject alternative names, up to 100. Each has a type (${SAN_TYPE_OPTIONS.join(", ")}) and a value of that type, such as { type: 'dns_name', value: 'app.example.com' }.`,
+    altNameType: "The SAN type.",
+    altNameValue:
+      "The SAN value, up to 255 characters, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.",
+    signatureAlgorithm: "The signature algorithm, one of the listed values, such as RSA-SHA256 or ECDSA-SHA384.",
+    keyAlgorithm: "The key algorithm, one of the listed values, such as RSA_2048 or EC_prime256v1.",
+    ttl: "How long the certificate is valid, as a number followed by h (hours), d (days) or y (years), such as 24h, 90d or 1y. Must end within 100 years and fit the policy's maximum validity.",
+    notBefore:
+      "When the certificate becomes valid, as an ISO 8601 date and time such as 2026-01-01T00:00:00Z. Can't be combined with ttl.",
+    notAfter:
+      "When the certificate expires, as an ISO 8601 date and time such as 2027-01-01T00:00:00Z. Must be after notBefore. Can't be combined with ttl.",
+    basicConstraints:
+      "Basic constraints. Set isCA to true to issue a CA certificate, which the policy must allow, and pathLength (0 to 255) to limit how many CAs may follow it.",
+    isCA: "Whether the certificate is a CA certificate.",
+    pathLength: "The maximum number of CA certificates that may follow this one in a chain, from 0 to 255.",
+    customExtensions:
+      "Custom X.509 extensions, one per OID. Each has a dotted-decimal oid such as 1.3.6.1.4.1.311.20.2, an optional value and an optional critical flag.",
+    customExtensionOid: "The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.",
+    customExtensionValue: "The extension's value, as text.",
+    customExtensionCritical: "Whether to mark the extension critical."
+  },
   GET: {
     id: "The ID of the certificate to get.",
     serialNumber: "The serial number of the certificate to get.",
@@ -2547,12 +2628,22 @@ export const CERTIFICATES = {
     deletedByActorId: "The ID of the user or machine identity that deleted this certificate.",
     deletedByActorName: "The name of the user or machine identity that deleted this certificate, if it still exists."
   },
+  GET_REQUEST: {
+    applicationId:
+      "The ID of the application the certificate was requested in. Null when the request was made outside an application, or the application has since been deleted.",
+    applicationName:
+      "The name of the application the certificate was requested in. Null when the request was made outside an application, or the application has since been deleted.",
+    profileName:
+      "The name of the certificate profile the request was made with. Null when the request used no profile, or the profile has since been deleted."
+  },
   SEARCH: {
+    applicationIds:
+      "Limit the search to certificates in these applications (up to 100). Get an application's ID from Get application by name, or find it with List applications. If the caller can read certificates in every listed application, those application roles authorize the search and no product-level conditions apply. Otherwise the search needs product-level permission to read certificates, and that permission's conditions limit the results. Leave it out to search without an application filter, which always needs product-level permission to read certificates.",
     search: "Search by common name, SAN, serial number, or certificate ID.",
     createdAtFrom: "Filter certificates created on or after this date.",
     createdAtTo: "Filter certificates created on or before this date.",
     status:
-      "List of statuses to filter by, for example ['active', 'expired']. Allowed values: active, renewed, expired, revoked, deleted. Returns exactly the certificates whose status in the response is one of these values. If you leave it out, every certificate except deleted ones is returned.",
+      "List of statuses to filter by, for example ['active', 'expired']. Allowed values: active, renewed, expired, revoked, deleted. Returns exactly the certificates whose status in the response is one of these values. If you leave it out, deleted certificates are left out of the results.",
     keyAlgorithm: "List of key algorithms to filter by, for example ['RSA_2048', 'EC_prime256v1'].",
     source:
       "List of certificate sources to filter by, for example ['issued']. Allowed values: issued, discovered, imported.",
@@ -2585,10 +2676,13 @@ export const CERTIFICATES = {
       "Fields the issuing authority set differently from the request, each with the requested and issued values. A renewal asks for the requested value again unless it is changed."
   },
   REVOKE: {
+    description:
+      "Revoke a certificate through the certificate authority that issued it. When a revocation approval policy covers the certificate's profile, an approval request is created instead and the response has status pending_approval.",
     id: "The ID or SHA-1/SHA-256 thumbprint of the certificate to revoke. Thumbprint colons and casing are ignored.",
     serialNumber:
       "The serial number of the certificate to revoke. The revoked certificate will be added to the certificate revocation list (CRL) of the CA.",
-    revocationReason: "The reason for revoking the certificate.",
+    revocationReason:
+      "The reason for revoking the certificate, one of the listed CRL reason codes, such as KEY_COMPROMISE or SUPERSEDED.",
     revokedAt: "The date and time when the certificate was revoked.",
     serialNumberRes: "The serial number of the certificate.",
     status:
@@ -2598,7 +2692,13 @@ export const CERTIFICATES = {
   },
   DELETE: {
     id: "The ID of the certificate to delete.",
-    serialNumber: "The serial number of the certificate to delete."
+    serialNumber: "The serial number of the certificate to delete.",
+    serialNumberRes: "The serial number of the certificate.",
+    message:
+      "A readable explanation that the certificate's Application requires approval to delete it, so it isn't deleted yet.",
+    status:
+      "pending_approval when a deletion approval policy covers the certificate's profile. An approval request was created, and the certificate isn't deleted until the request is approved. A certificate that was deleted right away returns HTTP 200 with the deleted certificate instead.",
+    approvalRequestId: "The ID of the approval request created for the deletion."
   },
   GET_CERT: {
     id: "The ID of the certificate to get the certificate body and certificate chain for.",
@@ -2647,6 +2747,39 @@ const sanRuleValues = (rule: string, reference: string) =>
   `SAN values ${rule}, with * as a wildcard. ${RequestReference.CommonName} as the whole value ${reference}. DNS names and email addresses ignore case, and in a URI with "://" only the scheme and authority ignore case. ${RequestReference.CommonName} matches an IP address by value. Any other value containing "{{" is refused.`;
 
 export const CERTIFICATE_POLICIES = {
+  CREATE_DESCRIPTION:
+    "Create a certificate policy. A policy sets the rules every certificate issued through a profile that uses it must meet. Omit a rule to leave that part unconstrained, except basicConstraints: a policy without it denies CA certificates.",
+  UPDATE_DESCRIPTION:
+    "Update a certificate policy. Send only the fields to change; a rule you send replaces the existing one, and null removes it. The change applies to certificates issued or renewed afterwards.",
+  id: "The ID of the certificate policy.",
+  name: "The name of the certificate policy. A slug of 1 to 255 lowercase letters, numbers and hyphens. If another policy in the organization already has the name, a random suffix is added rather than refusing the request, so use the name and ID in the response.",
+  updateName:
+    "The new name of the certificate policy, 1 to 255 characters. It is converted to a slug, cut to 255 characters if converting made it longer, and if another policy in the organization already has it, a random suffix is added rather than refusing the request, so use the name in the response.",
+  description: "A description of the certificate policy, up to 255 characters.",
+  subject: `Rules for subject attributes, one per attribute type. Each rule has a type (${SUBJECT_ATTRIBUTE_TYPE_OPTIONS.join(", ")}) and at least one of allowed, required or denied. A request attribute with no rule is refused. Omit to allow any subject; send an empty array to allow no subject attributes.`,
+  subjectType: "The subject attribute the rule applies to.",
+  subjectAllowed: "Values this attribute may take, with * as a wildcard, such as *.example.com.",
+  subjectRequired:
+    "Values the request must supply for this attribute, with * as a wildcard. Setting any makes the attribute mandatory.",
+  subjectDenied: "Values this attribute must not take, with * as a wildcard. A denied match wins over an allowed one.",
+  sans: "Rules for subject alternative names, one per SAN type. A SAN of a type with no rule is refused. Omit to allow any SAN; send an empty array to allow none.",
+  sanType: "The SAN type the rule applies to.",
+  keyUsages: `Key usage rules: allowed, required and denied lists of key usages (${KEY_USAGE_OPTIONS.join(", ")}). A usage can't be both denied and allowed or required. Omit to allow any key usage.`,
+  extendedKeyUsages:
+    "Extended key usage rules: allowed, required and denied lists of extended key usages, one of the listed values each. A usage can't be both denied and allowed or required. Omit to allow any extended key usage.",
+  usageAllowed: "Usages a request may include. A request usage not listed here or in required is refused.",
+  usageRequired: "Usages every request must include.",
+  usageDenied: "Usages a request must not include.",
+  algorithms: "The signature and key algorithms certificates may use. Omit to allow any algorithm.",
+  signatureAlgorithms: `Allowed signature algorithms, at least one: ${POLICY_SIGNATURE_ALGORITHM_DOCUMENTED_VALUES.join(", ")}.`,
+  keyAlgorithms: `Allowed key algorithms, at least one: ${POLICY_KEY_ALGORITHM_DOCUMENTED_VALUES.join(", ")}.`,
+  validity: "Validity limits for certificates issued under the policy.",
+  validityMax:
+    "The longest validity a certificate may request, as a number followed by h (hours), d (days), m (months, 30 days each) or y (years), such as 24h, 90d or 1y. Omit for no limit.",
+  basicConstraints:
+    "Whether certificates under the policy may be CA certificates, and how long a CA chain may follow them.",
+  isCA: "Whether CA certificates are allowed, required or denied. Defaults to denied.",
+  maxPathLength: "The longest path length a CA certificate may request: -1 for unlimited, or 0 or more.",
   SAN_RULE: {
     allowed: `${sanRuleValues("this type may take", "allows a SAN equal to the request's common name")} The requester sets the common name, so this allows any value the policy's common name rule allows, unless a denied value matches it.`,
     required: `${sanRuleValues("the request must include", "requires a SAN of this type equal to the request's common name")} If it lists ${RequestReference.CommonName}, a request without a common name is refused.`,
@@ -2655,6 +2788,9 @@ export const CERTIFICATE_POLICIES = {
   CUSTOM_EXTENSION_RULES:
     "Rules for custom X.509 extensions, one per OID. Omit the field to leave custom extensions unconstrained; send an empty array to forbid them entirely.",
   CUSTOM_EXTENSION_RULE: {
+    oid: "The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.",
+    label: "A display name for the extension, 1 to 64 characters.",
+    critical: "Whether the extension must be issued as critical. Omit to let the request or the profile decide.",
     allowed:
       "Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.",
     required:
@@ -2670,6 +2806,34 @@ export const CERTIFICATE_POLICIES = {
 };
 
 export const CERTIFICATE_PROFILES = {
+  CREATE_DESCRIPTION:
+    "Create a certificate profile. A profile ties a certificate authority to a certificate policy and supplies the defaults applied to certificates requested through it.",
+  UPDATE_DESCRIPTION:
+    "Update a certificate profile. Send only the fields to change. The certificate authority and certificate policy can't be changed here.",
+  id: "The ID of the certificate profile.",
+  caId: "The ID of the certificate authority that signs certificates issued through the profile. Required when issuerType is ca, and not allowed when it is self-signed.",
+  certificatePolicyId: "The ID of the certificate policy that every certificate issued through the profile must meet.",
+  slug: "The name of the profile, unique in the organization: 1 to 255 lowercase letters, numbers and hyphens.",
+  description: "A description of the profile, up to 255 characters.",
+  issuerType:
+    "Who signs certificates issued through the profile: ca for the certificate authority in caId, or self-signed for certificates signed by their own key. Defaults to ca.",
+  updateIssuerType:
+    "Who signs certificates issued through the profile. Omit it to keep the current value. It must match the profile: ca when the profile has a certificate authority, self-signed when it has none.",
+  externalConfigs:
+    "Settings for an external certificate authority. For Microsoft AD CS and Azure AD CS, set template to the name of the Microsoft certificate template to issue from. Omit for other certificate authorities.",
+  defaults:
+    "Values applied to a certificate request that leaves them out. They must satisfy the profile's certificate policy.",
+  defaultTtlDays: "The default validity in days, as a positive whole number.",
+  defaultBasicConstraints:
+    "Default basic constraints. Set isCA to true to issue CA certificates by default, and pathLength (0 or more) to limit how many CAs may follow.",
+  defaultCustomExtensions:
+    "Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.",
+  customExtensionLabel: "A display name for the extension, 1 to 64 characters.",
+  defaultKeyUsages: "Default key usages, one of the listed values each.",
+  defaultExtendedKeyUsages: "Default extended key usages, one of the listed values each.",
+  defaultPathLength: "The maximum number of CA certificates that may follow this one in a chain, 0 or more.",
+  defaultAltNameValue:
+    "The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.",
   DEFAULT_SUBJECT_ALT_NAMES: `Default subject alternative names. Fixed values are added only when the request has no CSR and lists no SANs. An entry whose value is ${RequestReference.CommonName} adds the request's common name as a SAN of the entry's type when the request, or its CSR, lists no SANs. Nothing is added for it when there is no common name, when the common name is not valid for that SAN type, or when the certificate authority signs the CSR as sent (Microsoft AD CS, Venafi TPP). Through ACME, only the common name in the client's CSR is used, and only as a DNS name or IP address. Any other value containing "{{" is refused.`
 };
 
@@ -2716,7 +2880,8 @@ export const CA_CRLS = {
 export const ALERTING = {
   CREATE: {
     name: "The name of the alert.",
-    description: "The description of the alert.",
+    description:
+      "The description of the alert. Certificate Manager alerts include it in every notification; other alert types store it without sending it. Notifications send it without leading or trailing whitespace, and a blank description isn't sent.",
     resourceType: "The type of resource the alert watches, for example `cert-manager.application`.",
     resourceId:
       "The ID of the resource the alert watches. Set to null to watch every resource of this type, where the resource type supports it.",
@@ -2733,7 +2898,9 @@ export const ALERTING = {
     resourceId: "The ID of the resource the alert watches.",
     projectId: "The ID of the project the alert belongs to.",
     alertId: "The ID of the saved alert the channel belongs to.",
-    channelId: "The ID of the saved channel to test."
+    channelId: "The ID of the saved channel to test.",
+    description:
+      "The description to show in the test notification. Only Certificate Manager alerts show it; for other resource types the test leaves it out. If omitted, the test uses the saved alert's description when `alertId` is set, and sends none otherwise. Set to an empty or blank string to send the test without a description."
   },
   LIST: {
     resourceType: "The type of resource to list alerts for.",
@@ -2750,7 +2917,8 @@ export const ALERTING = {
   UPDATE: {
     alertId: "The ID of the alert to update.",
     name: "The new name of the alert.",
-    description: "The new description of the alert. Set to null to remove it.",
+    description:
+      "The new description of the alert. Certificate Manager alerts include it in every notification; other alert types store it without sending it. Notifications send it without leading or trailing whitespace, and a blank description isn't sent. Set to null to remove it.",
     condition: "The new settings of the alert's event. The accepted fields depend on the alert's `eventType`.",
     enabled: "Whether the alert is enabled.",
     channels: "The alert's channels. Replaces the current channels, so channels left out are deleted."
@@ -2932,6 +3100,22 @@ export const PKI_COLLECTIONS = {
     collectionItemId: "The ID of the PKI collection item to delete.",
     type: "The type of the deleted PKI collection item.",
     itemId: "The resource ID of the deleted PKI collection item."
+  }
+};
+
+export const PKI_APPLICATIONS = {
+  LIST: {
+    search: "Filter applications whose name or description contains this text.",
+    orderBy: "The column to order applications by.",
+    orderDirection: "The direction to order applications in."
+  }
+};
+
+export const PKI_SIGNERS = {
+  LIST: {
+    search: "Filter signers whose name or certificate common name contains this text.",
+    orderBy: "The column to order signers by. Signers with no value for the column are listed last.",
+    orderDirection: "The direction to order signers in."
   }
 };
 
@@ -3150,19 +3334,38 @@ export const ProjectTemplates = {
   }
 };
 
+const describeCaOfType = (type: CaType) =>
+  type === CaType.INTERNAL
+    ? "an internal certificate authority"
+    : `a certificate authority of type ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]}`;
+
 export const CertificateAuthorities = {
+  ID: "The ID of the certificate authority.",
+  CREATE_DESCRIPTION: (type: CaType) =>
+    `Create ${describeCaOfType(type)}. Certificate profiles use it to sign the certificates issued through them.`,
+  UPDATE_DESCRIPTION: (type: CaType) => `Update ${describeCaOfType(type)}. Send only the fields to change.`,
+  CONFIGURATION: (type: CaType) => `Settings for ${describeCaOfType(type)}.`,
+  UPDATE_INTERNAL_CONFIGURATION:
+    "Settings to change on the internal certificate authority. Only the CRL and OCSP settings can be changed.",
+  UPDATE_CONFIGURATION: (type: CaType) =>
+    `Settings to change on ${describeCaOfType(type)}. Send the full configuration object.`,
   CREATE: (type: CaType) => ({
-    name: `The name of the ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]} Certificate Authority to create. Must be slug-friendly.`,
-    projectId: `The ID of the project to create the Certificate Authority in.`,
-    enableDirectIssuance: `Whether or not to enable direct issuance of certificates for the ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]} Certificate Authority.`,
-    status: `The status of the ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]} Certificate Authority.`
+    name: `The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.`,
+    projectId: `The ID of the project to create the certificate authority in.`,
+    enableDirectIssuance: `Whether or not to enable direct issuance of certificates for the certificate authority.`,
+    status:
+      type === CaType.INTERNAL
+        ? "Ignored for internal CAs, and the create response echoes the value sent; read the CA to see its stored status. A root CA created with configuration.notAfter starts active. A root CA created without it starts as pending-certificate until its CA certificate is generated, and an intermediate CA until its signed CA certificate is installed. Disable it with an update."
+        : `The status of the certificate authority: active to issue certificates, or disabled.`,
+    hasDeleteProtection: "Prevents deletion of the certificate authority when enabled. Defaults to false."
   }),
   UPDATE: (type: CaType) => ({
-    caId: `The ID of the ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]} Certificate Authority to update.`,
-    projectId: `The ID of the project to update the Certificate Authority in.`,
-    name: `The updated name of the ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]} Certificate Authority. Must be slug-friendly.`,
-    enableDirectIssuance: `Whether or not to enable direct issuance of certificates for the ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]} Certificate Authority.`,
-    status: `The updated status of the ${CERTIFICATE_AUTHORITIES_TYPE_MAP[type]} Certificate Authority.`
+    caId: `The ID of the certificate authority to update. It must be ${describeCaOfType(type)}.`,
+    projectId: `The ID of the project to update the certificate authority in.`,
+    name: `The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.`,
+    enableDirectIssuance: `Whether or not to enable direct issuance of certificates for the certificate authority.`,
+    status: `The updated status of the certificate authority: active to issue certificates, or disabled to stop issuing.`,
+    hasDeleteProtection: "Enable or disable delete protection for the certificate authority."
   }),
   UPDATE_INTERNAL_RESPONSE: {
     crlWarning: "Set when the CRL validity was changed but the CRL could not be regenerated. Contains the reason."
@@ -3172,11 +3375,20 @@ export const CertificateAuthorities = {
       dnsAppConnectionId: `The ID of the App Connection to use for creating and managing DNS TXT records required for ACME domain validation. This connection must have permissions to create and delete TXT records in your DNS provider (e.g., Route53) for the ACME challenge process.`,
       directoryUrl: `The directory URL for the ACME Certificate Authority.`,
       accountEmail: `The email address for the ACME Certificate Authority.`,
+      dnsProviderConfig:
+        "The DNS provider and zone where Infisical publishes the TXT records that answer the ACME DNS challenges.",
       provider: `The DNS provider for the ACME Certificate Authority.`,
-      hostedZoneId: `The hosted zone ID for the ACME Certificate Authority. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}.`,
+      hostedZoneId: `The hosted zone ID for the ACME Certificate Authority. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name (e.g. example.com), or pass an empty string to detect the zone from the DNS server.`,
       eabKid: `The External Account Binding (EAB) Key ID for the ACME Certificate Authority. Required if the ACME provider uses EAB.`,
       eabHmacKey: `The External Account Binding (EAB) HMAC key for the ACME Certificate Authority. Required if the ACME provider uses EAB.`,
       dnsResolver: `An optional custom DNS resolver IP address to use for verifying DNS propagation during ACME challenges. Must be a valid IP address (e.g. 8.8.8.8). When not set, the system default DNS resolver is used.`
+    },
+    DIGICERT: {
+      dnsZones: `The DNS zones (up to 20) whose domains are validated with DigiCert before each order, renewal and reissue. A domain DigiCert has no active validation for, for the CA's organization, is validated at the apex of the most specific linked zone that contains it: the domain is set to the persistent DNS TXT method and a persistent DNS TXT record is written at _validation-persist.<zone>, which is never removed. If validation can't finish, the order is still placed and waits for validation in CertCentral. Domains in no linked zone are not touched. Rejected unless the CA issues TLS certificates (an SSL product, not code signing, document signing, secure email or verified mark). On update, leaving it out keeps the linked zones unless the purpose changes to code signing, and an empty list unlinks them all.`,
+      dnsZoneProvider: `The DNS provider that hosts the zone.`,
+      dnsZoneAppConnectionId: `The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.`,
+      dnsZoneHostedZoneId: `The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).`,
+      dnsZoneName: `The domain name of the zone, read from the DNS provider when the zone is linked.`
     },
     AWS_PCA: {
       appConnectionId: `The ID of the AWS App Connection to use for authenticating with AWS Private Certificate Authority (PCA). This connection must have permissions to issue, get, and revoke certificates from the specified PCA.`,
@@ -3190,20 +3402,26 @@ export const CertificateAuthorities = {
       region: `The AWS region to use for the ACM API calls.`
     },
     INTERNAL: {
-      type: "The type of CA to create.",
+      type: "The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.",
       friendlyName: "A friendly name for the CA.",
       organization: "The organization (O) for the CA.",
       ou: "The organization unit (OU) for the CA.",
-      country: "The country name (C) for the CA.",
-      province: "The state of province name for the CA.",
+      country: "The country (C) for the CA, as a two-letter ISO 3166 code such as US.",
+      province: "The state or province name (ST) for the CA.",
       locality: "The locality name for the CA.",
       commonName: "The common name (CN) for the CA.",
       notBefore: "The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.",
-      notAfter: "The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.",
+      notAfter:
+        "The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.",
       maxPathLength:
         "The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.",
       keyAlgorithm:
-        "The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.",
+        "The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.",
+      dn: "The CA's distinguished name, built from its subject fields. Not user-supplied.",
+      parentCaId:
+        "The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.",
+      serialNumber: "The serial number of the CA's active certificate. Not user-supplied.",
+      activeCaCertId: "The ID of the CA's active certificate. Not user-supplied.",
       keySource:
         "Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.",
       hsmConnectorId:
@@ -3275,6 +3493,15 @@ export const AppConnections = {
   ROTATE_CREDENTIALS: (app: AppConnection) => ({
     connectionId: `The ID of the ${APP_CONNECTION_NAME_MAP[app]} Connection to rotate credentials for.`
   }),
+  GITLAB: {
+    LIST_GROUP_SERVICE_ACCOUNTS: {
+      connectionId: "The ID of the GitLab Connection to list service accounts with.",
+      groupId: "The numeric ID of the GitLab group whose service accounts to list.",
+      id: "The GitLab user ID of the service account.",
+      username: "The GitLab username of the service account.",
+      name: "The display name of the service account."
+    }
+  },
   KEEPER: {
     LIST_SHARED_FOLDERS: {
       connectionId: "The ID of the Keeper Connection to list shared folders from.",
@@ -3526,17 +3753,21 @@ export const AppConnections = {
       blockedUsers:
         "A comma-separated list of usernames that are blocked from being used in operations like secret rotation (e.g., 'root,admin,ubuntu')."
     },
-    HPE_ILO: {
-      hostname: "The hostname or IP address of the HPE iLO management interface (e.g., 'ilo.example.com').",
-      port: "The HTTPS port of the HPE iLO Redfish API (default: 443).",
-      username: "The iLO local account username used to authenticate with the Redfish API.",
-      password: "The password for the iLO local account.",
+    REDFISH: {
+      hostname: "The hostname or IP address of the server's Redfish service (e.g., 'bmc.example.com').",
+      port: "The HTTPS port of the Redfish service (default: 443).",
+      username: "The username of the local account used to authenticate with the Redfish service.",
+      password: "The password of the local account.",
       sslRejectUnauthorized:
-        "Whether or not to reject untrusted SSL certificates (true/false). Set to false for iLO interfaces using self-signed certificates.",
-      sslCertificate: "The CA certificate (PEM format) used to verify the iLO interface's TLS certificate."
+        "Whether or not to reject untrusted SSL certificates (true/false). Set to false for Redfish services using self-signed certificates.",
+      sslCertificate: "The CA certificate (PEM format) used to verify the Redfish service's TLS certificate."
     },
     INCIDENT_IO: {
       apiKey: "The incident.io API key used to read on-call schedules. It needs the View on-call resources permission."
+    },
+    LINEAR: {
+      apiKey:
+        "The Linear personal API key used to read issues. Read access is enough, and limiting the key to specific teams limits which issues Infisical can read."
     },
     JIRA: {
       instanceUrl:
@@ -3622,6 +3853,13 @@ export const AppConnections = {
       apiUrl: "The Spacelift API URL to connect with (e.g., 'https://mycorp.app.spacelift.io').",
       apiKeyId: "The API Key ID used to authenticate with Spacelift.",
       apiKeySecret: "The API Key Secret used to authenticate with Spacelift."
+    },
+    AZURE_BLOB_STORAGE: {
+      accountName: "The name of the Azure storage account, such as 'mystorageaccount'.",
+      tenantId: "The ID of the Microsoft Entra tenant the app registration belongs to.",
+      clientId: "The client ID of the Microsoft Entra app registration.",
+      clientSecret: "The client secret of the Microsoft Entra app registration.",
+      accountKey: "An access key of the storage account."
     },
     S3_COMPATIBLE: {
       endpoint:
@@ -4265,6 +4503,22 @@ export const SecretRotations = {
       permissions:
         "The permissions granted to the generated Stripe API key. Stripe has no wildcard permission, so this is the full list of what the key may do."
     },
+    GITLAB_SERVICE_ACCOUNT_TOKEN: {
+      groupId: "The ID of the GitLab group that owns the service account.",
+      serviceAccountId: "The user ID of the GitLab service account to create tokens for.",
+      name: "The name for the generated GitLab token. Infisical appends a timestamp so each rotated token is distinct.",
+      description: "An optional description for the generated GitLab token.",
+      scopes: "The scopes to grant the generated GitLab token, for example 'api', 'read_api', or 'read_repository'."
+    },
+    GITLAB_GROUP_ACCESS_TOKEN: {
+      groupId: "The ID of the GitLab group to create group access tokens for.",
+      name: "The name for the generated group access token. Infisical appends a timestamp so each rotated token is distinct.",
+      description: "An optional description for the generated group access token.",
+      scopes:
+        "The scopes to grant the generated group access token, for example 'api', 'read_api', or 'read_repository'. The 'read_user' scope is not available to group access tokens.",
+      accessLevel:
+        "The role of the generated group access token in the group: 10 (Guest), 15 (Planner), 20 (Reporter), 25 (Security Manager), 30 (Developer), or 40 (Maintainer). The Owner role isn't allowed. Defaults to 40."
+    },
     GCP_SERVICE_ACCOUNT_KEY: {
       serviceAccountEmail:
         "The email of the GCP service account whose keys will be rotated, e.g. my-app@my-project.iam.gserviceaccount.com. The connection's service account needs the Service Account Key Admin role (roles/iam.serviceAccountKeyAdmin) on it."
@@ -4378,6 +4632,29 @@ export const SecretRotations = {
     CLICKHOUSE_CREDENTIALS: {
       username: "The name of the secret that the active username will be mapped to.",
       password: "The name of the secret that the generated password will be mapped to."
+    },
+    GITLAB_SERVICE_ACCOUNT_TOKEN: {
+      tokenId: "The name of the secret that the rotated GitLab token ID will be mapped to.",
+      token: "The name of the secret that the rotated GitLab token value will be mapped to."
+    },
+    GITLAB_GROUP_ACCESS_TOKEN: {
+      tokenId: "The name of the secret that the rotated group access token ID will be mapped to.",
+      token: "The name of the secret that the rotated group access token value will be mapped to."
+    }
+  },
+  GENERATED_CREDENTIALS: {
+    GITLAB_TOKEN: {
+      tokenId: "The GitLab ID of the generated token.",
+      token: "The value of the generated token.",
+      settings:
+        "The settings the token was created with. Infisical rotates the token in place while these match the rotation's parameters, and replaces it with a new token when they don't. Absent for tokens created before Infisical recorded them.",
+      name: "The token name, without the timestamp Infisical appends.",
+      description: "The token description, if one was set.",
+      scopes: "The scopes granted to the token, sorted alphabetically.",
+      accessLevel:
+        "The token's role in the group, for group access tokens: 10 (Guest), 15 (Planner), 20 (Reporter), 25 (Security Manager), 30 (Developer), or 40 (Maintainer). Absent for service account tokens.",
+      instanceUrl:
+        "The GitLab instance the token was issued on. Infisical only sends the token to this instance, and refuses to revoke or rotate it while the connection points to another one. Absent for tokens created before Infisical recorded it."
     }
   }
 };
@@ -4455,7 +4732,8 @@ export const SecretScanningDataSources = {
   }),
   REMOVE_RESOURCE: (type: SecretScanningDataSource) => ({
     dataSourceId: `The ID of the ${SECRET_SCANNING_DATA_SOURCE_NAME_MAP[type]} Data Source to remove the resource from.`,
-    resourceId: "The ID of the resource to remove. Its scans and findings are deleted with it."
+    resourceId:
+      "The ID of the resource to remove. Its scans, and the places its findings were found, are deleted with it. A finding found only there is deleted too."
   }),
   CONFIG: {
     GITLAB: {
@@ -4476,18 +4754,25 @@ export const SecretScanningFindings = {
   LIST: {
     projectId: `The ID of the project to list Secret Scanning Findings from. Defaults to the organization's active Secret Scanning project.`,
     status: "Only return findings with this status.",
-    dataSourceId: "Only return findings detected in this Data Source.",
-    resourceId: "Only return findings detected in this resource, such as a repository or project.",
+    dataSourceId: "Only return findings found in this Data Source, in any of its resources.",
+    resourceId:
+      "Only return findings found in this resource, such as a repository or project. A finding is also found in any other resource with the same secret.",
     scanId: "Only return findings this scan found in a new location.",
-    orderBy: "The field to sort findings by. Sorting by `author` is deprecated and uses the first location's author.",
+    orderBy:
+      "The field to sort findings by. Sorting by `author` and by `resourceName` is deprecated: a finding can span several resources, so they sort by one of its locations.",
     orderDirection: "The direction to sort findings in.",
     offset: "The number of findings to skip, for pagination.",
     limit: "The maximum number of findings to return, from 1 to 100."
   },
   DEPRECATED_FIRST_LOCATION:
     "Deprecated: describes only the first place the secret was found. Use the finding's locations instead.",
+  DEPRECATED_NAMED_RESOURCE:
+    "Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.",
+  RESOURCES:
+    "Every resource the secret was found in, with how many places in each. The resource a list was filtered by comes first.",
   LIST_LOCATIONS: {
     findingId: "The ID of the Secret Scanning Finding to list the locations of.",
+    resourceId: "Only return the places the secret was found in this resource.",
     offset: "The number of locations to skip, for pagination.",
     limit: "The maximum number of locations to return, from 1 to 100."
   },
@@ -4527,11 +4812,7 @@ export const SecretScanningProjects = {
 };
 
 export const OidcSSo = {
-  GET_CONFIG: {
-    organizationId: "The ID of the organization to get the OIDC config for."
-  },
   UPDATE_CONFIG: {
-    organizationId: "The ID of the organization to update the OIDC config for.",
     allowedEmailDomains:
       "A list of allowed email domains that users can use to authenticate with. This field is comma separated. Supports wildcards (e.g. *.example.com). Example: 'example.com, *.acme.com'",
     discoveryURL: "The URL of the OIDC discovery endpoint.",
@@ -4553,7 +4834,6 @@ export const OidcSSo = {
     mfaAmrValues: "Additional MFA claim values, besides 'mfa', that prove the identity provider completed MFA."
   },
   CREATE_CONFIG: {
-    organizationId: "The ID of the organization to create the OIDC config for.",
     allowedEmailDomains:
       "A list of allowed email domains that users can use to authenticate with. This field is comma separated. Supports wildcards (e.g. *.example.com).",
     discoveryURL: "The URL of the OIDC discovery endpoint.",
@@ -4576,12 +4856,39 @@ export const OidcSSo = {
   }
 };
 
+export const ORG_SSO_SETTINGS = {
+  orgId: "The ID of the organization the settings belong to.",
+  authEnforced:
+    "Whether members must sign in through the organization's SAML or OIDC provider. Can only be turned on after someone has signed in through the active SAML or OIDC configuration.",
+  googleSsoAuthEnforced:
+    "Whether members must sign in with Google. Cannot be on at the same time as authEnforced, or while a SAML, OIDC or LDAP configuration is active.",
+  bypassOrgAuthEnabled:
+    "Whether organization admins can still sign in with a password at /login/admin while SSO is enforced.",
+  ssoMfaTrust:
+    "Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced."
+};
+
+export const EMAIL_DOMAINS = {
+  CREATE: {
+    domain:
+      "The email domain to claim for the organization (e.g. company.com). The response includes the DNS TXT record to publish before verifying it."
+  },
+  VERIFY: {
+    emailDomainId:
+      "The ID of the email domain to verify. Infisical looks up the DNS record described in verificationRecord (type, name and value)."
+  },
+  DELETE: {
+    emailDomainId: "The ID of the email domain to delete."
+  }
+};
+
 export const SamlSso = {
-  GET_CONFIG: {
-    organizationId: "The ID of the organization to get the SAML config for."
+  CONFIG: {
+    acsUrl:
+      "The Assertion Consumer Service (ACS) URL to enter in the identity provider. The provider sends SAML responses to this URL.",
+    spEntityId: "The service provider entity ID (audience) to enter in the identity provider."
   },
   UPDATE_CONFIG: {
-    organizationId: "The ID of the organization to update the SAML config for.",
     authProvider: "Authentication provider to use for SAML authentication.",
     isActive: "Whether to enable or disable this SAML configuration.",
     entryPoint:
@@ -4598,7 +4905,6 @@ export const SamlSso = {
       "Additional values of the MFA attribute, besides 'mfa' and 'http://schemas.microsoft.com/claims/multipleauthn', that prove the identity provider completed MFA, such as 'swk' for an Okta login whose second factor was a passkey."
   },
   CREATE_CONFIG: {
-    organizationId: "The ID of the organization to create the SAML config for.",
     authProvider: "Authentication provider to use for SAML authentication.",
     isActive: "Whether to enable or disable this SAML configuration.",
     entryPoint:
@@ -4623,11 +4929,7 @@ export const SamlSso = {
 };
 
 export const LdapSso = {
-  GET_CONFIG: {
-    organizationId: "The ID of the organization to get the LDAP config for."
-  },
   CREATE_CONFIG: {
-    organizationId: "The ID of the organization to create the LDAP config for.",
     isActive: "Whether to enable or disable this LDAP configuration.",
     url: "The LDAP server to connect to such as `ldap://ldap.your-org.com`, `ldaps://ldap.myorg.com:636` (for connection over SSL/TLS), etc.",
     bindDN:
@@ -4648,7 +4950,6 @@ export const LdapSso = {
       "PEM-encoded private key matching the client certificate, used during the TLS handshake for mutual TLS (mTLS). Must be provided together with clientCertificate."
   },
   UPDATE_CONFIG: {
-    organizationId: "The ID of the organization to update the LDAP config for.",
     isActive: "Whether to enable or disable this LDAP configuration.",
     url: "The LDAP server to connect to such as `ldap://ldap.your-org.com`, `ldaps://ldap.myorg.com:636` (for connection over SSL/TLS), etc.",
     bindDN:
@@ -4667,6 +4968,14 @@ export const LdapSso = {
       "PEM-encoded client certificate presented during the TLS handshake for mutual TLS (mTLS). Must be provided together with clientKeyCertificate.",
     clientKeyCertificate:
       "PEM-encoded private key matching the client certificate, used during the TLS handshake for mutual TLS (mTLS). Must be provided together with clientCertificate."
+  },
+  GROUP_MAP: {
+    configId: "The ID of the LDAP config the group mapping belongs to.",
+    groupMapId: "The ID of the LDAP group mapping.",
+    ldapGroupCN: "The common name (CN) of the LDAP group to map, such as `engineering`.",
+    groupSlug: "The slug of the Infisical group that members of the LDAP group are added to.",
+    ldapConfigId: "The ID of the LDAP config the group mapping belongs to.",
+    group: "The Infisical group the LDAP group is mapped to."
   }
 };
 
@@ -4898,18 +5207,21 @@ export const ENCRYPTION_KEY_ROTATION = {
     active: {
       label:
         "Non-reversible label of the key this instance is running with. Record it next to the archived key so a backup can be matched later.",
+      name: "Optional human-readable name assigned to the active key.",
       activatedAt: "When this key took effect, which is the first time an instance started with it."
     },
     staged: {
       description:
         "A generated key that has not been applied yet. Null until you generate one. Nothing changes until an instance starts with it.",
       label: "Label of the staged key, so you can confirm the value you are about to deploy is the one you copied.",
+      name: "Optional human-readable name assigned to the staged key.",
       createdAt: "When this key was generated."
     },
     expiring: {
       description:
         "The key this instance used before the current one. Null if none is still accepted. It still starts an instance so a fleet can finish rolling over, and is removed automatically once the retention window passes.",
       label: "Label of the previous key. Pass it when you remove that key.",
+      name: "Optional human-readable name assigned to the previous key.",
       supersededAt: "When the current key took effect.",
       expiresAt:
         "When this key becomes eligible for automatic removal. An instance starting on it restarts this clock, since that is evidence one still needs it. The weekly cleanup removes the key on its first run after this time, so the key may outlive it by a few days.",
@@ -4923,6 +5235,7 @@ export const ENCRYPTION_KEY_ROTATION = {
     offset: "How many rotations to skip before the first returned.",
     limit: "How many rotations to return.",
     label: "A non-reversible label derived from the key. Match it to the label you stored with an archived key.",
+    name: "Optional human-readable name assigned to this key.",
     activatedAt: "When this key took effect.",
     supersededAt: "When the next key took effect. Null on the key currently in use.",
     retiredAt: "When this key stopped being accepted and was removed. Null while it still starts an instance.",
@@ -4933,11 +5246,18 @@ export const ENCRYPTION_KEY_ROTATION = {
       "Generate a new value for ENCRYPTION_KEY. The key is returned once and never stored, and nothing changes until an instance starts with it.",
     replaceStaged:
       "Replace an already-generated key that has not been applied yet. The replaced key stops working immediately.",
+    name: "Optional human-readable name to help identify this key in rotation history.",
     label:
       "A non-reversible label derived from the new key. Record it alongside the key so a backup can be matched to it later.",
-    key: "The new value for ENCRYPTION_KEY. Shown only in this response and never recoverable. Store it before closing.",
+    key: "The new value for ENCRYPTION_KEY, a base64-encoded 256-bit key. Shown only in this response and never recoverable. Store it before closing.",
     removesExpiringKey:
       "Present when the previous rotation's key has not been removed yet. Applying this key removes it immediately, so any instance still running it will fail to restart."
+  },
+  UPDATE: {
+    description:
+      "Set or clear the human-readable name for a root encryption key. Works for staged, active, expiring, and removed keys.",
+    label: "Label of the encryption key to rename.",
+    name: "Human-readable name for the key, or null to clear it."
   },
   DELETE_STAGED: {
     description:
@@ -5889,6 +6209,16 @@ export const APPROVAL_POLICY_AUTO_APPROVAL = {
     "A JSON array of the values already picked in this condition, which the options always include so each keeps its label.",
   optionsSiblings:
     "A JSON object of the values already picked in the rule's other conditions, keyed by constraint, which narrows the values listed (e.g. statuses for the picked projects)."
+};
+
+const CERT_REQUEST_POLICY_OPERATION_VALUES =
+  "Which certificate requests the policy holds for approval. 'issuance' holds new certificates, and renewals that change the certificate, come with a CSR, or renew an imported or discovered certificate. 'renewal' holds every renewal, including automatic renewals, EST re-enrollments with a certificate from the same Application and profile, SCEP renewal requests that a device signs with its existing certificate, and Microsoft Autoenrollment renewals. When both kinds of policy cover a profile, its renewals go to the 'renewal' policy. If the 'renewal' policy lets machine identities bypass approval, a machine identity's renewal that the 'issuance' policy would hold goes to the 'issuance' policy instead.";
+
+export const APPROVAL_POLICY_CERT_REQUEST = {
+  operation: `${CERT_REQUEST_POLICY_OPERATION_VALUES} Omitted, the policy is an 'issuance' policy.`,
+  updateOperation: `${CERT_REQUEST_POLICY_OPERATION_VALUES} It's set when the policy is created and can't be changed. Omitted, the policy keeps its current value. Sending the current value changes nothing, and sending the other value is refused.`,
+  matchOperation:
+    "The kind of request to match. 'issuance' matches only 'issuance' policies. 'renewal' matches the 'renewal' policy that covers the profile, or the 'issuance' policy when no 'renewal' policy does. Omitted, the request is matched as 'issuance'."
 };
 
 export const SECRET_CHANGE_POLICIES = {

@@ -58,6 +58,7 @@ import {
   ApprovalRequestStatus,
   ApprovalRequestStepStatus,
   CertRequestRequestData,
+  getRenewedCertificateName,
   TApprovalRequest
 } from "@app/hooks/api/approvalRequests";
 
@@ -134,7 +135,10 @@ export const RequestsTab = () => {
           request.requesterEmail?.toLowerCase().includes(search.toLowerCase()) ||
           request.justification?.toLowerCase().includes(search.toLowerCase()) ||
           requestData.profileName?.toLowerCase().includes(search.toLowerCase()) ||
-          requestData.certificateRequest?.commonName?.toLowerCase().includes(search.toLowerCase())
+          requestData.certificateRequest?.commonName
+            ?.toLowerCase()
+            .includes(search.toLowerCase()) ||
+          getRenewedCertificateName(requestData)?.toLowerCase().includes(search.toLowerCase())
         );
       });
     }

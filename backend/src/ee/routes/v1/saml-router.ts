@@ -14,11 +14,23 @@ import { AuthenticateOptions } from "@node-saml/passport-saml/lib/types";
 import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { extractSamlAuthnContextClassRefs } from "@app/ee/services/saml-config/saml-assertion-fns";
-import { SamlProviders, TGetSamlCfgDTO } from "@app/ee/services/saml-config/saml-config-types";
+import {
+  buildSamlAcsUrl,
+  getSamlSpEntityId,
+  sanitizeSamlConfigAuditFields
+} from "@app/ee/services/saml-config/saml-config-fns";
+import {
+  SAML_CONFIG_AUDIT_FIELDS,
+  SamlProviders,
+  TGetSamlCfgDTO
+} from "@app/ee/services/saml-config/saml-config-types";
 import { ApiDocsTags, SamlSso } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
+import { pick } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
 import {
@@ -32,7 +44,7 @@ import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedSamlConfigSchema } from "@app/server/routes/sanitizedSchema/directory-config";
-import { AuthMode, ProviderAuthResult, TProviderAuthCallback } from "@app/services/auth/auth-type";
+import { ProviderAuthResult, TProviderAuthCallback } from "@app/services/auth/auth-type";
 import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -92,11 +104,11 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
               throw new BadRequestError({ message: "Failed to authenticate with SAML SSO" });
 
             const samlConfig: TSAMLConfig = {
-              callbackUrl: `${appCfg.SITE_URL}/api/v1/sso/saml2/${ssoConfig.id}`,
+              callbackUrl: buildSamlAcsUrl(ssoConfig.id),
               entryPoint: ssoConfig.entryPoint,
               issuer: ssoConfig.issuer,
               idpCert: ssoConfig.cert,
-              audience: appCfg.SITE_URL || ""
+              audience: getSamlSpEntityId()
             };
             if (ssoConfig.authProvider === SamlProviders.JUMPCLOUD_SAML) {
               samlConfig.wantAuthnResponseSigned = false;
@@ -418,6 +430,14 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
       throw new BadRequestError({ message: "Unexpected auth result" });
     }
   });
+};
+
+export const registerSamlConfigRouter = async (
+  server: FastifyZodProvider,
+  { isLegacyPath = false }: { isLegacyPath?: boolean } = {}
+) => {
+  const describeRoute = (description: string) =>
+    isLegacyPath ? `Deprecated: use /api/v1/sso/saml/config instead. ${description}` : description;
 
   server.route({
     method: "GET",
@@ -429,16 +449,13 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
     schema: {
       hide: false,
       tags: [ApiDocsTags.SamlSso],
-      operationId: "getSamlConfig",
-      description: "Get SAML config",
+      ...(isLegacyPath ? {} : { operationId: "getSamlConfig" }),
+      description: describeRoute("Get SAML config"),
       security: [
         {
           bearerAuth: []
         }
       ],
-      querystring: z.object({
-        organizationId: z.string().trim().describe(SamlSso.GET_CONFIG.organizationId)
-      }),
       response: {
         200: z.object({
           id: z.string(),
@@ -453,17 +470,15 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
           enableGroupSync: z.boolean().optional(),
           mfaSignalAttribute: z.string().nullable().optional(),
           mfaAuthnContexts: z.string().array().nullable().optional(),
-          mfaAttributeValues: z.string().array().nullable().optional()
+          mfaAttributeValues: z.string().array().nullable().optional(),
+          acsUrl: z.string().describe(SamlSso.CONFIG.acsUrl),
+          spEntityId: z.string().describe(SamlSso.CONFIG.spEntityId)
         })
       }
     },
     handler: async (req) => {
       const saml = await server.services.saml.getSaml({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
-        orgId: req.query.organizationId,
+        actor: req.actor,
         type: "org"
       });
       return saml;
@@ -480,15 +495,14 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
     schema: {
       hide: false,
       tags: [ApiDocsTags.SamlSso],
-      operationId: "createSamlConfig",
-      description: "Create SAML config",
+      ...(isLegacyPath ? {} : { operationId: "createSamlConfig" }),
+      description: describeRoute("Create SAML config"),
       security: [
         {
           bearerAuth: []
         }
       ],
       body: z.object({
-        organizationId: z.string().trim().describe(SamlSso.CREATE_CONFIG.organizationId),
         authProvider: z.nativeEnum(SamlProviders).describe(SamlSso.CREATE_CONFIG.authProvider),
         isActive: z.boolean().describe(SamlSso.CREATE_CONFIG.isActive),
         entryPoint: z.string().trim().describe(SamlSso.CREATE_CONFIG.entryPoint),
@@ -515,7 +529,7 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
         mfaAuthnContexts,
         mfaAttributeValues
       } = req.body;
-      const { permission } = req;
+      const { actor } = req;
 
       const samlCfg = await server.services.saml.createSamlCfg({
         isActive,
@@ -527,22 +541,31 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
         mfaSignalAttribute,
         mfaAuthnContexts,
         mfaAttributeValues,
-        actor: permission.type,
-        actorId: permission.id,
-        actorAuthMethod: permission.authMethod,
-        actorOrgId: permission.orgId,
-        orgId: req.body.organizationId
+        actor
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: actor.orgId,
+        event: {
+          type: EventType.CREATE_SAML_CONFIG,
+          metadata: {
+            samlConfigId: samlCfg.id,
+            organizationName: samlCfg.organizationName,
+            ...sanitizeSamlConfigAuditFields(pick(req.body, [...SAML_CONFIG_AUDIT_FIELDS]))
+          }
+        }
       });
 
       void server.services.telemetry
         .sendPostHogEvents({
           event: PostHogEventTypes.SSOConfigured,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             provider: authProvider,
             action: "create",
-            orgId: req.permission.orgId
+            orgId: req.actor.orgId
           }
         })
         .catch((err) => logger.error(err, "Failed to send SSOConfigured telemetry event"));
@@ -561,8 +584,8 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
     schema: {
       hide: false,
       tags: [ApiDocsTags.SamlSso],
-      operationId: "updateSamlConfig",
-      description: "Update SAML config",
+      ...(isLegacyPath ? {} : { operationId: "updateSamlConfig" }),
+      description: describeRoute("Update SAML config"),
       security: [
         {
           bearerAuth: []
@@ -580,8 +603,7 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
           mfaAuthnContexts: SamlMfaValuesSchema.describe(SamlSso.UPDATE_CONFIG.mfaAuthnContexts),
           mfaAttributeValues: SamlMfaValuesSchema.describe(SamlSso.UPDATE_CONFIG.mfaAttributeValues)
         })
-        .partial()
-        .merge(z.object({ organizationId: z.string().trim().describe(SamlSso.UPDATE_CONFIG.organizationId) })),
+        .partial(),
       response: {
         200: SanitizedSamlConfigSchema
       }
@@ -598,7 +620,7 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
         mfaAuthnContexts,
         mfaAttributeValues
       } = req.body;
-      const { permission } = req;
+      const { actor } = req;
 
       const samlCfg = await server.services.saml.updateSamlCfg({
         isActive,
@@ -610,22 +632,33 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
         mfaSignalAttribute,
         mfaAuthnContexts,
         mfaAttributeValues,
-        actor: permission.type,
-        actorId: permission.id,
-        actorAuthMethod: permission.authMethod,
-        actorOrgId: permission.orgId,
-        orgId: req.body.organizationId
+        actor
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: actor.orgId,
+        event: {
+          type: EventType.UPDATE_SAML_CONFIG,
+          metadata: {
+            samlConfigId: samlCfg.id,
+            organizationName: samlCfg.organizationName,
+            ...sanitizeSamlConfigAuditFields(pick(req.body, [...SAML_CONFIG_AUDIT_FIELDS])),
+            certUpdated: cert !== undefined,
+            ssoEnforcementDisabled: samlCfg.ssoEnforcementDisabled
+          }
+        }
       });
 
       void server.services.telemetry
         .sendPostHogEvents({
           event: PostHogEventTypes.SSOConfigured,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             provider: authProvider ?? "saml",
             action: "update",
-            orgId: req.permission.orgId
+            orgId: req.actor.orgId
           }
         })
         .catch((err) => logger.error(err, "Failed to send SSOConfigured telemetry event"));
@@ -633,4 +666,48 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
       return samlCfg;
     }
   });
+
+  if (!isLegacyPath) {
+    server.route({
+      method: "DELETE",
+      url: "/config",
+      config: {
+        rateLimit: writeLimit
+      },
+      onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+      schema: {
+        hide: false,
+        tags: [ApiDocsTags.SamlSso],
+        operationId: "deleteSamlConfig",
+        description: "Delete SAML config",
+        security: [
+          {
+            bearerAuth: []
+          }
+        ],
+        response: {
+          200: SanitizedSamlConfigSchema
+        }
+      },
+      handler: async (req) => {
+        const samlCfg = await server.services.saml.deleteSamlCfg({
+          actor: req.actor
+        });
+
+        await server.services.auditLog.createAuditLog({
+          ...req.auditLogInfo,
+          orgId: req.actor.orgId,
+          event: {
+            type: EventType.DELETE_SAML_CONFIG,
+            metadata: {
+              samlConfigId: samlCfg.id,
+              organizationName: samlCfg.organizationName
+            }
+          }
+        });
+
+        return samlCfg;
+      }
+    });
+  }
 };

@@ -1,6 +1,8 @@
 import fs from "fs";
 import knex, { Knex } from "knex";
+import net from "net";
 import oracledb from "oracledb";
+import { connectInSequence } from "tedious/lib/connector.js";
 
 import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
@@ -16,6 +18,7 @@ import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { getTlsServerNameOptions } from "@app/lib/tls";
+import { lookupFromCheckedAddresses } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { TAppConnectionRaw, TSqlConnection } from "@app/services/app-connection/app-connection-types";
 import { TSqlConnectionConfig } from "@app/services/app-connection/shared/sql/sql-connection-types";
@@ -94,6 +97,54 @@ export const getConnectionConfig = ({
   }
 };
 
+// MySQL and MSSQL keep the configured host, which they use for the TLS server name, the certificate check and the
+// login, and open the socket to the checked addresses
+const withCheckedAddresses = (
+  app: TSqlConnection["app"],
+  host: string,
+  port: number,
+  checkedAddresses: string[],
+  connectionConfig: ReturnType<typeof getConnectionConfig>
+) => {
+  if (!checkedAddresses.every((address) => net.isIP(address))) return connectionConfig;
+  const lookup = lookupFromCheckedAddresses(checkedAddresses);
+
+  switch (app) {
+    case AppConnection.MySql:
+      // Same socket setup as mysql2 uses by default when it opens the connection itself
+      return {
+        ...connectionConfig,
+        stream: () => net.connect({ host, port, lookup }).setNoDelay(true).setKeepAlive(true)
+      };
+    case AppConnection.MsSql:
+      return {
+        ...connectionConfig,
+        options: {
+          ...("options" in connectionConfig ? connectionConfig.options : {}),
+          connector: async (...[options, defaultLookup, signal]: Parameters<typeof connectInSequence>) => {
+            if (options.host === host) return connectInSequence(options, lookup as typeof defaultLookup, signal);
+
+            // A redirect host goes through the same host check, and the connection uses its checked addresses. The
+            // check stops waiting when tedious aborts the attempt, as tedious does for its own address request.
+            signal.throwIfAborted();
+            const redirectAddresses = await Promise.race([
+              verifyHostInputValidity({ host: options.host, isDynamicSecret: false }),
+              new Promise<never>((_, reject) => {
+                signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+              })
+            ]);
+            const redirectLookup = redirectAddresses.every((address) => net.isIP(address))
+              ? (lookupFromCheckedAddresses(redirectAddresses) as typeof defaultLookup)
+              : defaultLookup;
+            return connectInSequence(options, redirectLookup, signal);
+          }
+        }
+      };
+    default:
+      return connectionConfig;
+  }
+};
+
 // if TNS_ADMIN is set and the directory exists, we assume it's a wallet connection for OracleDB
 const isOracleWalletConnection = (app: AppConnection): boolean => {
   const { TNS_ADMIN } = getConfig();
@@ -134,20 +185,24 @@ export const getSqlConnectionClient = async (appConnection: Pick<TSqlConnection,
     return getOracleWalletKnexClient({ username, password, database });
   }
 
-  const [host] = await verifyHostInputValidity({ host: baseHost, isDynamicSecret: false });
+  const checkedAddresses = await verifyHostInputValidity({ host: baseHost, isDynamicSecret: false });
+  const [host] = checkedAddresses;
+
+  // Built apart from the knex call because knex's connection types do not list mysql2's stream or tedious's connector
+  const connection = {
+    database,
+    port,
+    host: app === AppConnection.Postgres ? host : baseHost,
+    user: username,
+    password,
+    connectionTimeoutMillis: EXTERNAL_REQUEST_TIMEOUT,
+    ...withCheckedAddresses(app, baseHost, port, checkedAddresses, getConnectionConfig(appConnection))
+  };
 
   const client = knex({
     client: SQL_CONNECTION_CLIENT_MAP[app],
     version: SQL_CONNECTION_CLIENT_VERSION[app],
-    connection: {
-      database,
-      port,
-      host: app === AppConnection.Postgres ? host : baseHost,
-      user: username,
-      password,
-      connectionTimeoutMillis: EXTERNAL_REQUEST_TIMEOUT,
-      ...getConnectionConfig(appConnection)
-    }
+    connection
   });
 
   return client;

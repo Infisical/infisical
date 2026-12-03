@@ -1,0 +1,77 @@
+version: v0.167.18
+releasedAt: 2026-12-01T00:34:27-03:00
+sourceTag: v0.167.18
+previousTag: v0.167.17
+impactLevel: medium
+summary: Encryption key rotation now generates a 256-bit ENCRYPTION_KEY that
+  older versions cannot read, Snowflake dynamic secrets reject PUT and GET
+  statements, and a startup migration adds an organization MCP column.
+requiresDbMigration: true
+breakingChanges:
+  - title: Encryption key rollback
+    description: Outside FIPS mode, encryption key rotation now generates a
+      base64 256-bit ENCRYPTION_KEY instead of a 32-character key, and older
+      versions cannot start with it. FIPS deployments already rotated to
+      256-bit keys and are unaffected. The risk starts with the first rotation
+      after upgrading.
+    action: If you may roll back to an older version, do not rotate ENCRYPTION_KEY
+      after upgrading until you no longer need that option. After a rotation
+      you can roll back only to a version whose Server Console Encryption page
+      has a Generate New Key button, by setting ENCRYPTION_KEY back to the
+      previous 32-character key while it is still kept. It stops being kept
+      when you remove it, when you rotate again, or at the weekly cleanup after
+      KMS_ROOT_KEY_RETENTION_DAYS (7 by default). Otherwise, rolling back needs
+      a database backup taken before the rotation, restored with the key that
+      was active when the backup was taken.
+    confidence: high
+    evidence:
+      - type: file
+        ref: docs/self-hosting/guides/rotating-the-encryption-key.mdx
+        path: docs/self-hosting/guides/rotating-the-encryption-key.mdx
+        description: Rollback section covers older-version limits
+      - type: pr
+        ref: "#10071"
+        url: https://github.com/Infisical/infisical/pull/10071
+        description: PR says older versions cannot read rotated key
+  - title: Snowflake dynamic secrets reject PUT and GET
+    description: Snowflake dynamic secret creation, renewal and revocation
+      statements that start with PUT or GET (after any leading comments) are
+      now refused. A dynamic secret with such a statement fails every lease
+      create, renew and revoke, including revoking leases issued before the
+      upgrade.
+    action: Before upgrading, check your Snowflake dynamic secret statements and
+      move any PUT or GET file transfer out of them, running it outside
+      Infisical.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10035"
+        url: https://github.com/Infisical/infisical/pull/10035
+        description: Reject PUT and GET in Snowflake statements
+      - type: file
+        ref: backend/src/ee/services/dynamic-secret/providers/snowflake.ts
+        path: backend/src/ee/services/dynamic-secret/providers/snowflake.ts
+        description: validateProviderInputs rejects PUT and GET statements
+dbSchemaChanges:
+  - title: Organization MCP setting
+    description: Organizations gain a non-null mcpEnabled column with a default of
+      true. Existing rows are backfilled by the database default when the column
+      is added.
+    action: No manual action required; Infisical runs this migration during startup.
+    confidence: high
+    evidence:
+      - type: file
+        ref: backend/src/db/migrations/20261127120000_org-mcp-enabled.ts
+        path: backend/src/db/migrations/20261127120000_org-mcp-enabled.ts
+        description: Adds mcpEnabled boolean default true
+configChanges: []
+deploymentNotes: []
+knownIssues: []
+generatedBy:
+  generator: "@infisical/upgrade-impact"
+  generatorVersion: "1"
+  model: gpt-5.4
+  generatedAt: 2026-12-01T04:20:38.639Z
+  sourceRange:
+    from: v0.167.17
+    to: v0.167.18

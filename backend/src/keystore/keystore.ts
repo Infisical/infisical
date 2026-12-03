@@ -43,6 +43,8 @@ export const PgSqlLock = {
   ScimGroupUpdate: (groupId: string) => pgAdvisoryLockHashText(`scim-group-update:${groupId}`),
   SecretScanningFindingLocations: (resourceId: string) =>
     pgAdvisoryLockHashText(`secret-scanning-finding-locations:${resourceId}`),
+  SecretScanningFindingValues: (projectId: string) =>
+    pgAdvisoryLockHashText(`secret-scanning-finding-values:${projectId}`),
   OrgAccessReconcile: (actorId: string) => pgAdvisoryLockHashText(`org-access-reconcile:${actorId}`),
   OrgAccessReconcileScope: (rootOrgId: string) => pgAdvisoryLockHashText(`org-access-reconcile-scope:${rootOrgId}`),
   LastAdminGuard: (scope: "org" | "project", scopeId: string) =>
@@ -83,6 +85,10 @@ export const KeyStorePrefixes = {
     `app-connection-command-mutex-${connectionId}${targetHost ? `-${targetHost.toLowerCase()}` : ""}` as const,
   AcmeDnsRecordLock: (connectionId: string, zoneId: string, recordName: string) =>
     `acme-dns-record-mutex-${connectionId}-${zoneId.toLowerCase()}-${recordName.toLowerCase()}` as const,
+  DigiCertDomainValidationLock: (organizationId: number, domain: string) =>
+    `digicert-domain-validation-mutex-${organizationId}-${domain.toLowerCase()}` as const,
+  DigiCertPersistentTxtRecordLock: (provider: string, zoneId: string) =>
+    `digicert-persistent-txt-record-mutex-${provider}-${zoneId.toLowerCase()}` as const,
   LdapHostLogin: (fingerprint: string) => `ldap-host-login-${fingerprint}` as const,
   LdapDirectoryMachines: (connectionId: string, search: string, limit: number) =>
     `ldap-directory-machines-${connectionId}-${limit}-${search}` as const,
@@ -130,11 +136,6 @@ export const KeyStorePrefixes = {
 
   AlertChannelTestCooldown: (orgId: string, actorId: string, channelType: string) =>
     `alert-channel-test-cooldown:${orgId}:${actorId}:${channelType}` as const,
-
-  ProjectPermissionMarker: (projectId: string, actorType: string, actorId: string, actionProjectType: string) =>
-    `project-permission-marker:${projectId}:${actorType}:${actorId}:${actionProjectType}` as const,
-  ProjectPermissionData: (projectId: string, actorType: string, actorId: string, actionProjectType: string) =>
-    `project-permission-data:${projectId}:${actorType}:${actorId}:${actionProjectType}` as const,
 
   // Postgres key_value_store key (pgIncrementBy/pgGetIntItem), not a Redis key
   ProjectFolderPermissionVersion: (projectId: string) => `project-folder-permission-version:${projectId}` as const,
@@ -206,6 +207,7 @@ export const KeyStorePrefixes = {
   }) =>
     `${SECRET_MANAGER_CACHE_PREFIX}:${arg.projectId}:secrets_v2-dal:v${arg.version}:get-secrets-service-layer-zstd:${arg.actorId}-${arg.permissionFingerprint}-${arg.permissionHash}-${arg.requestParamsHash}` as const,
   SecretEtag: (projectId: string, dayStamp: string) => `secret-etag:${projectId}:${dayStamp}` as const,
+  SecretsOrgBudget: (rootOrgId: string) => `secrets-org-budget:${rootOrgId}` as const,
 
   PamAwsIamAccessKeyId: (sessionId: string) => `pam-aws-iam-access-key-id:${sessionId}` as const,
   PamDefaultProject: (orgId: string) => `pam-default-project:${orgId}` as const,
@@ -233,6 +235,8 @@ export const KeyStorePrefixes = {
   CertPqcTrend: (projectId: string, range: string) => `cert-pqc-trend:${projectId}:${range}` as const,
   SigningActivityTrend: (projectId: string, range: string, signerId?: string) =>
     `signing-activity-trend:${projectId}:${range}:${signerId ?? "all"}` as const,
+  SigningActivityBySigner: (projectId: string, range: string, orderBy: string, orderDirection: string) =>
+    `signing-activity-by-signer:${projectId}:${range}:${orderBy}:${orderDirection}` as const,
   RefreshTokenGrace: (sessionId: string, refreshVersion: number) =>
     `refresh-token-grace:${sessionId}:${refreshVersion}` as const,
   EmailSignupOtpHash: (hash: string) => `email-signup-otp:${hash}:hash` as const,
@@ -307,8 +311,6 @@ export const KeyStoreTtls = {
   IdentityRevocationVerdictJitterInSeconds: 120, // +/- 2 minutes
   IdentityRevocationVersionInSeconds: 604800, // 7 days
   IdentityTrustedIpsInSeconds: 300, // 5 minutes
-  ProjectPermissionMarkerTtlSeconds: 10, // 10 seconds - short-lived marker for fingerprint validation
-  ProjectPermissionDataTtlSeconds: 600, // 10 minutes - longer-lived data payload
   ProjectFolderAccessMarkerTtlSeconds: 20,
   ProjectFolderAccessDataTtlSeconds: 600, // 10 minutes
   ProjectFolderAccessRosterVersionTtlSeconds: 600, // 10 minutes, must outlive the marker
@@ -418,6 +420,7 @@ export type TKeyStoreFactory = {
     limit: number,
     expiryInSeconds: number
   ) => Promise<number>;
+  incrementByWithFixedExpiry: (key: string, value: number, expiryInSeconds: number) => Promise<number>;
   decrementByOrDelete: (key: string) => Promise<number>;
   decrementIfExists: (key: string) => Promise<number | null>;
   claimLeastLoaded: (keys: string[], baseOccupancies: number[], expiryInSeconds: number) => Promise<number>;
@@ -489,7 +492,7 @@ interface TKeyStoreFactoryDTO extends TRedisConfigKeys {
 export const keyStoreFactory = (
   redisConfigKeys: TKeyStoreFactoryDTO,
   keyValueStoreDAL: TKeyValueStoreDALFactory
-): TKeyStoreFactory => {
+): TKeyStoreFactory & { close: () => Promise<void> } => {
   const primaryRedis = buildRedisFromConfig(redisConfigKeys, "keystore");
 
   const redisReadReplicas = redisConfigKeys.REDIS_READ_REPLICAS?.map((el) => {
@@ -622,6 +625,14 @@ export const keyStoreFactory = (
     return total
   `;
 
+  const INCREMENT_BY_WITH_FIXED_EXPIRY_SCRIPT = `
+    local total = redis.call("INCRBY", KEYS[1], ARGV[1])
+    if redis.call("TTL", KEYS[1]) == -1 then
+      redis.call("EXPIRE", KEYS[1], ARGV[2])
+    end
+    return total
+  `;
+
   // Atomic release: DECR but never below 0, and never leave a no-TTL key behind. If
   // the counter is missing or already ≤ 1, DEL so the next admit creates a fresh
   // key with a fresh TTL. Does NOT touch EXPIRE — the slot is being released.
@@ -671,6 +682,11 @@ export const keyStoreFactory = (
       limit,
       expiryInSeconds
     );
+    return Number(result);
+  };
+
+  const incrementByWithFixedExpiry = async (key: string, value: number, expiryInSeconds: number): Promise<number> => {
+    const result = await primaryRedis.eval(INCREMENT_BY_WITH_FIXED_EXPIRY_SCRIPT, 1, key, value, expiryInSeconds);
     return Number(result);
   };
 
@@ -992,6 +1008,11 @@ export const keyStoreFactory = (
   };
 
   return {
+    // For a caller that builds its own key store and must release it, such as a test. The server's lives as long as
+    // the process.
+    async close() {
+      await Promise.all([primaryRedis, ...(redisReadReplicas ?? [])].map((client) => client.quit()));
+    },
     setItem,
     getItem,
     getItemBuffer,
@@ -1005,6 +1026,7 @@ export const keyStoreFactory = (
     incrementBy,
     incrementByAndRefreshExpiryIfUnderLimit,
     incrementByIfUnderLimitWithFixedExpiry,
+    incrementByWithFixedExpiry,
     decrementByOrDelete,
     decrementIfExists,
     deleteItemIfValue,

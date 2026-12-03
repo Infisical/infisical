@@ -102,6 +102,14 @@ export const externalInboundCallbackLimit: RateLimitOptions = {
   keyGenerator: (req) => req.realIp
 };
 
+// Slack sends every workspace's button clicks from the same addresses, so this is far above what one workspace needs.
+export const slackInteractionLimit: RateLimitOptions = {
+  timeWindow: 60 * 1000,
+  hook: "preValidation",
+  max: 1200,
+  keyGenerator: (req) => req.realIp
+};
+
 // Cloud providers fetch the OIDC issuer's discovery document and JWKS from egress addresses shared by all of
 // their tenants, so readLimit would let one org's token exchanges throttle another's. Responses are small and
 // cacheable; this only has to stop one address flooding us.
@@ -205,6 +213,18 @@ export const secretsLimit: RateLimitOptions = {
   hook: "preValidation",
   max: (req) => req.rateLimits.secretsLimit,
   keyGenerator: (req) => req.realIp
+};
+
+// The secrets budget, counted per caller: claude.ai and ChatGPT call the MCP endpoint from a few shared addresses, so
+// counting per IP would put all of their users in one bucket.
+export const mcpLimit: RateLimitOptions = {
+  timeWindow: 60 * 1000,
+  hook: "preValidation",
+  max: (req) => req.rateLimits.secretsLimit,
+  keyGenerator: (req) => {
+    const actorId = (req as { permission?: { id?: string } }).permission?.id;
+    return actorId ? `mcp:${actorId}` : req.realIp;
+  }
 };
 
 export const authRateLimit: RateLimitOptions = {

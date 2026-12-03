@@ -12,7 +12,7 @@ import (
 
 func caStatus(t *testing.T, client *api.ClientWithResponses, ca pki.CA) string {
 	t.Helper()
-	res, err := client.GetInternalCertificateAuthorityV1WithResponse(t.Context(), ca.ID.String())
+	res, err := client.GetInternalCertificateAuthorityV1WithResponse(t.Context(), ca.ID)
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON200, "reading the CA returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return string(res.JSON200.Status)

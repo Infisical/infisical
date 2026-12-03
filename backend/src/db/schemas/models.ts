@@ -54,6 +54,8 @@ export enum TableName {
   AlertChannelMembership = "alert_channel_memberships",
   AlertHistory = "alert_history",
   AlertHistoryTarget = "alert_history_target",
+  AlertSlackMessage = "alert_slack_messages",
+  ApprovalRequestSlackMessage = "approval_request_slack_messages",
   EventOutbox = "event_outbox",
   Groups = "groups",
   GroupProjectMembership = "group_project_memberships",
@@ -366,6 +368,7 @@ export enum TableName {
 
   // OAuth 2.0 authorization server (Infisical as an OAuth provider)
   OauthClient = "oauth_clients",
+  OauthAuthorization = "oauth_authorizations",
 
   // Honey Tokens
   HoneyTokenConfig = "honey_token_configs",
@@ -518,17 +521,6 @@ const ADMIN_MEMBER_ONLY_PRODUCT_LABELS: Partial<Record<ProjectType, string>> = {
 
 export const getAdminMemberOnlyProductLabel = (projectType?: string | null) =>
   projectType ? ADMIN_MEMBER_ONLY_PRODUCT_LABELS[projectType as ProjectType] : undefined;
-
-export enum ActionProjectType {
-  SecretManager = ProjectType.SecretManager,
-  CertificateManager = ProjectType.CertificateManager,
-  KMS = ProjectType.KMS,
-  SecretScanning = ProjectType.SecretScanning,
-  PAM = ProjectType.PAM,
-  AgentVault = ProjectType.AgentVault,
-  // project operations that happen on all types
-  Any = "any"
-}
 
 export enum OrganizationActionScope {
   ChildOrganization = "child-organization-only",

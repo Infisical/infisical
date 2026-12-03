@@ -79,7 +79,8 @@ const createHarness = ({
 
   const service = auditLogServiceFactory({
     auditLogDAL: {} as never,
-    permissionService: {} as never,
+    orgPermissionService: {} as never,
+    projectPermissionService: {} as never,
     auditLogQueue: auditLogQueue as never,
     auditLogSettingsService: auditLogSettingsService as never,
     licenseService,
@@ -88,7 +89,7 @@ const createHarness = ({
     keyStore: keyStore as never,
     smtpService: {} as never,
     userDAL: {} as never,
-    notificationService: {} as never
+    inAppNotificationService: {} as never
   });
 
   const flush = startHandlers.get(QueueName.AuditLogCollapsedFlush);

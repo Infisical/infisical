@@ -104,7 +104,7 @@ Run `make lint-docs-branch` after any change under `docs/`. It runs [Vale](https
 
 ### Auth & Permissions
 
-Auth modes (JWT, IDENTITY_ACCESS_TOKEN, SCIM_TOKEN) are extracted in `backend/src/server/plugins/auth/`. Authorization uses CASL (`@casl/ability`) with project-level and org-level permission checks — see `backend/AGENTS.md` for backend details and `frontend/AGENTS.md` for frontend permission hooks/HOCs. Note: `API_KEY` and `SERVICE_TOKEN` auth modes are deprecated — do not use them in new code.
+Auth modes (JWT, IDENTITY_ACCESS_TOKEN, SCIM_TOKEN, OAUTH) are extracted in `backend/src/server/plugins/auth/`, which also builds `req.actor`: the actor context (`TActorContext`: the principal and the org) that services take as `actor`, and checks the org's SSO policy on the session once per request. Authorization is owned by the scope owner, never by a shared service: `orgPermissionService` (Organizations), `projectPermissionService` (Projects) for checks every project type shares, and each product's own service for its checks (`secretsPermissionService`, `pamPermissionService`, `accessBundlePermissionService`, `applicationPermissionService`, `signerPermissionService`, `kmsPermissionService`). They return permission objects (`permission.assert({ action, subject, fields })`) built from what Access Control says the actor holds; see `backend/src/domains/platform/access-control/AGENTS.md` before changing how one is built, and `backend/AGENTS.md` for the details. Frontend permission hooks/HOCs are in `frontend/AGENTS.md`. Note: `API_KEY` and `SERVICE_TOKEN` auth modes are deprecated; do not use them in new code.
 
 ### Org-Scoped Products
 
@@ -126,6 +126,17 @@ previous release. The env values an instance admin can override (`EnvOverrides.K
 in `lib/config/env.ts` and never go back into `envSchema`: read them from `getOverridableEnv()` per use, never at boot,
 and destructure only the keys you need, because that object holds plaintext secrets. See `backend/src/domains/platform/instance-config-core/AGENTS.md`.
 
+### Cloud Blocklist
+
+Infisical Cloud refuses blocked orgs and users with a 403 `OrganizationBlocked` or `AccountBlocked` whose message
+the frontend shows (`frontend/src/helpers/blocklist.ts`). The list lives on the License Server; every pod holds it in memory
+through `backend/src/domains/platform/blocklist/` (refreshed every 5 minutes, last list kept on failure; a pod whose boot load failed retries every 30 seconds
+until one succeeds and enforces nothing until then). The only check is
+`blocklistService.findBlock` in `server/plugins/auth/inject-actor-context.ts`, so a route that skips the auth plugin
+(`/api/v3/auth/*`, token refresh, identity login) is not covered: a blocked user can still sign in, but every call after
+that is refused. Match blocks there, not in services. A route a member of a blocked org needs to leave it (load the
+account, list orgs, switch, log out) sets `skipOrgBlocklistCheck`, which skips only the org match.
+
 ### Service Factory + Manual DI (Backend)
 
 No IoC container. Every service is a factory function with explicit dependencies, wired in `backend/src/server/routes/index.ts`; see `backend/AGENTS.md`.
@@ -141,7 +152,7 @@ All user-facing "notify me when X happens" features share one module: `backend/s
 All "someone has to approve this before it happens" features share one module:
 `backend/src/services/approval-policy/`, which owns policies, requests, steps, grants, break-glass, and
 the generic `/v1/<policy-type>/approval-policies` endpoints. Current types: PAM access, certificate
-requests, certificate revocation, code signing.
+requests, certificate revocation, certificate deletion, code signing.
 
 A policy type plugs in through **one** extension point, a `TApprovalResource` (see its doc comment),
 constructed with its own dependencies and registered in the `approvalResources` map in
@@ -156,17 +167,24 @@ for product vocabulary only: resolving the resource a request names, notificatio
 Any rule about what is *allowed* belongs in the resource, or the product's own API and the shared API
 stop agreeing.
 
+Approver Slack DMs live in `services/approval-policy/slack-direct-message/`. A type opts in by returning `slackDirectMessage` from `buildNotification` for a new request and implementing `allowsSlackDecisions`, which every button click re-checks. The close rewrite takes its wording from the type's alert provider `messageResolver` and skips types without one. A new type needs that resolver too, or its DMs keep showing the request as pending. Clicks act as the approver the DM was sent to, so `approvalSlackInteractionService` refuses anyone without an accepted, active org membership, the same bar as signing in; keep that check when adding another way to decide from outside a session.
+
+Every path in `approval-policy-service.ts` that commits a pending request as cancelled or expired calls `$emitClosures` in the same transaction, or the request's Slack message keeps showing it as pending. Code outside the service closes requests through its methods (`cancelRequest`, `reapScope`, `reapSubject`, `expireOverdueRequests`), never by updating `approval_requests` directly.
+
 A new approval type's `postApprovalRoutine` must never throw, because it runs after the approval has committed. Throwing
 can't undo the approval, would fail the approver's request for an approval that went through, and never reaches the
-requester. `approveRequest` runs it once, for the approval that completes the request. When the approved
-action fails there, record the failure in the audit log and call
-`approvalPolicyService.notifyApprovedActionFailed`, which tells the requester and the request's approvers why
-(`ApprovalNotificationEvent.ApprovedActionFailed`); the resource's `buildNotification` supplies the wording, and its
-`filterActiveApprovers` drops approvers who have since lost access to the scope, since the request's approver list
-outlives their removal. Certificate
-revocation (`certificateService.revokeApprovedCertificate`) is the reference. Certificate issuance
-(`cert-request-policy-factory.ts`) doesn't follow this pattern: its status updates, failure recording and telemetry
-run outside any guard, so it can still throw, and a failed issuance is audited but nobody is notified. Don't copy it.
+requester. `approveRequest` runs it for the approval that completes the request, and `createRequest` runs it for a
+request an auto-approval rule approves, where a throw fails the requester's call instead. When the approved action fails
+there, record the failure in the audit log and call `approvalPolicyService.notifyApprovedActionFailed`, which tells the
+requester and the approvers why (`ApprovalNotificationEvent.ApprovedActionFailed`), leaving out any approver the
+resource's `filterActiveApprovers` drops; the resource's `buildNotification` supplies the wording. Certificate
+revocation (`certificateService.revokeApprovedCertificate`) is the reference. Certificate issuance and renewal
+(`cert-request-policy-factory.ts`) notify through it when the approved action fails, and their
+`filterActiveApprovers` keeps approvers still in the request's Application in any role (or, for a policy without one,
+users still in Certificate Management and every approver group, whose membership is never checked there), but approve
+and reject don't recheck that yet. Read
+`backend/src/services/certificate-request/AGENTS.md` before changing how an issuance or renewal failure is recorded or
+reported.
 
 Auto-approval rules (`approval-policy/auto-approval/`) live on the policy and are evaluated once in
 `createRequest`, outside any transaction, failing closed. Another service becomes checkable by adding a
@@ -278,7 +296,7 @@ the provider reads that field alone and ignores `state`.
 One model per organization (an Anthropic connection plus a model ID on `organizations`, set under Organization
 Settings > General) serves every AI feature, through `backend/src/services/ai/`. An app connection becomes usable
 as AI context by adding read-only tools to `APP_CONNECTION_AI_TOOLS` (`services/app-connection/app-connection-ai-tools.ts`);
-Jira is the first. Requester text and tool results are untrusted: they stay out of the system prompt, and the
+Jira and Linear have them. Requester text and tool results are untrusted: they stay out of the system prompt, and the
 model is asked to answer through `submit_decision` (`tool_choice` stays `auto`, since thinking models reject a
 forced tool), and a reply without it does not approve.
 

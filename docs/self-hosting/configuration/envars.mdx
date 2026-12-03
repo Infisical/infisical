@@ -12,12 +12,15 @@ However, you can configure additional settings to activate more features as need
 Used to configure platform-specific security and operational settings.
 
 <ParamField query="ENCRYPTION_KEY" type="string" default="none" required>
-  Must be a random 16-byte hex string. Can be generated with `openssl rand -hex
-  16`.
+  For a new deployment, generate a random 256-bit key with
+  `openssl rand -base64 32`. This format requires Infisical v0.167.18 or later.
+
+  Existing deployments keep their current key. To change it, follow
+  [Rotating the encryption key](/self-hosting/guides/rotating-the-encryption-key).
+  Replacing the value any other way stops Infisical from starting.
 
   <Warning>
-    For FIPS-enabled deployments, `ENCRYPTION_KEY` must be a 256-bit
-    base64-encoded key instead. Generate it with `openssl rand -base64 32`.
+    FIPS-enabled deployments have always required a 256-bit base64-encoded key.
   </Warning>
 </ParamField>
 
@@ -37,6 +40,12 @@ Used to configure platform-specific security and operational settings.
 <ParamField query="SITE_URL" type="string" default="none" required>
   Must be an absolute URL including the protocol (e.g.
   https://app.infisical.com).
+</ParamField>
+
+<ParamField query="MCP_SERVER_URL" type="string" default="SITE_URL followed by /api/mcp" optional>
+  The URL that MCP clients use to connect to the [Infisical MCP server](/documentation/platform/mcp-server). Set it if a proxy serves the MCP server at a URL other than your `SITE_URL` followed by `/api/mcp`, such as `https://mcp.example.com/mcp`. The proxy has to forward requests for that URL to `/api/mcp` on Infisical.
+
+  If you change the URL, connected MCP clients stop working until users add the server again with the new URL.
 </ParamField>
 
 <ParamField query="INSTANCE_SETUP_TOKEN" type="string" optional>
@@ -219,6 +228,7 @@ Example values:
     If your deployment sits behind a reverse proxy (e.g. NGINX, AWS ALB, Cloudflare), you should set this to the CIDR range of your proxy to prevent clients from spoofing their source IP. Leaving this unset is only safe when Infisical isn't reachable directly from the internet.
   </Warning>
 </ParamField>
+
 
 ## CORS
 
@@ -1206,8 +1216,18 @@ If the export type is set to `otlp`, you will have to configure a value for `OTE
   type="string"
   default="x-identity-tls-cert-auth-client-cert"
 >
-  The TLS header used to propagate the client certificate from the load balancer
-  to the server.
+  The header that your load balancer or proxy uses to forward the client
+  certificate to Infisical.
+</ParamField>
+
+<ParamField
+  query="IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY"
+  type="string"
+>
+  The header that carries the client certificate's intermediate certificates, if
+  your proxy forwards them in a separate header in [RFC 9440](https://www.rfc-editor.org/rfc/rfc9440)
+  format. Set it when client certificates are issued by an intermediate CA and your proxy sends the
+  leaf and its intermediates in separate headers; otherwise the certificate chain can't be validated.
 </ParamField>
 
 ## Environment variable overrides

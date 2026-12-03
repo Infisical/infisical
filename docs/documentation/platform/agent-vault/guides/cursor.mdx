@@ -233,7 +233,14 @@ spec:
 - **Egress:** the proxy can only reach public addresses on ports 443 and 80, so add an egress rule for anything else, such as a self-hosted Infisical instance on a private address or a service at `api.example.com:8443`
 - **DNS:** the policy allows DNS lookups through `kube-dns` and NodeLocal DNSCache (`node-local-dns`), which GKE runs, so change the rule if your cluster's DNS runs elsewhere
 
-Store the proxy token from [Step 1](#create-a-proxy) in a Secret named `agent-vault-proxy` in the `agent-vault` namespace, under the key `INFISICAL_AGENT_VAULT_PROXY_TOKEN`. The proxy's pods start once the Secret exists.
+Store the proxy token from [Step 1](#create-a-proxy) in a Secret named `agent-vault-proxy` in the `agent-vault` namespace, replacing `<proxy-token>`:
+
+```bash
+kubectl -n agent-vault create secret generic agent-vault-proxy \
+  --from-literal=INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token>
+```
+
+The proxy's pods start once the Secret exists.
 
 On the **Proxies** page in Agent Vault, the proxy's status changes to **Healthy** once it connects.
 

@@ -2,6 +2,7 @@ import z from "zod";
 
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { PamNotificationEvent } from "@app/ee/services/pam/pam-enums";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
@@ -9,7 +10,7 @@ import {
   AutoApprovalConfigResponseSchema,
   AutoApprovalConfigSchema
 } from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
-import { AuthMode } from "@app/services/auth/auth-type";
+import { SlackDirectMessageReadiness } from "@app/services/slack/slack-scopes";
 
 const ApproverSchema = z.object({
   type: z.nativeEnum(ApproverType),
@@ -42,6 +43,19 @@ const NotificationConfigResponseSchema = z.object({
   events: z.nativeEnum(PamNotificationEvent).array()
 });
 
+const SlackApproversSchema = z.object({
+  workflowIntegrationId: z
+    .string()
+    .uuid()
+    .nullable()
+    .describe("The Slack integration that DMs approvers about new requests. Null turns Slack DMs off."),
+  allowDecisions: z
+    .boolean()
+    .describe("Whether approvers can approve or deny from the DM. Off, the DM only links to the request in Infisical.")
+});
+
+const SLACK_MATCH_APPROVER_SEPARATOR = ":";
+
 export const registerPamApprovalConfigurationRouter = async (server: FastifyZodProvider) => {
   server.route({
     method: "GET",
@@ -65,7 +79,10 @@ export const registerPamApprovalConfigurationRouter = async (server: FastifyZodP
             .boolean()
             .describe(
               "Whether approvers are emailed when access is requested. In-app notifications, alerts, and break-glass and auto-approval emails are unaffected."
-            )
+            ),
+          slackApprovers: SlackApproversSchema.extend({
+            integrationSlug: z.string().nullable().describe("The Slack integration's slug, for display.")
+          })
         })
       }
     },
@@ -74,10 +91,7 @@ export const registerPamApprovalConfigurationRouter = async (server: FastifyZodP
       const result = await server.services.pamAccessRequest.getApprovalConfiguration({
         folderId: req.params.folderId,
         projectId: req.internalPamProjectId,
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod
+        actor: req.actor
       });
       return result;
     }
@@ -107,7 +121,10 @@ export const registerPamApprovalConfigurationRouter = async (server: FastifyZodP
           .optional()
           .describe(
             "Whether approvers are emailed when access is requested. In-app notifications, alerts, and break-glass and auto-approval emails are unaffected. Omitted leaves the stored value unchanged."
-          )
+          ),
+        slackApprovers: SlackApproversSchema.optional().describe(
+          "Slack DMs to approvers about new requests. Omitted leaves the stored settings unchanged."
+        )
       }),
       response: {
         200: z.object({
@@ -125,15 +142,13 @@ export const registerPamApprovalConfigurationRouter = async (server: FastifyZodP
         breakGlassUsers: req.body.breakGlassUsers,
         autoApproval: req.body.autoApproval,
         emailApproversOnRequest: req.body.emailApproversOnRequest,
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod
+        slackApprovers: req.body.slackApprovers,
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId: req.internalPamProjectId,
         event: {
           type: EventType.PAM_APPROVAL_CONFIG_UPDATE,
@@ -144,12 +159,79 @@ export const registerPamApprovalConfigurationRouter = async (server: FastifyZodP
             notificationConfigCount: result.notificationConfigCount,
             breakGlassUserCount: result.breakGlassUserCount,
             autoApprovalRuleCount: result.autoApprovalRuleCount,
-            emailApproversOnRequest: result.emailApproversOnRequest
+            emailApproversOnRequest: result.emailApproversOnRequest,
+            slackApproversWorkflowIntegrationId: result.slackApprovers?.workflowIntegrationId,
+            slackApproversIntegrationSlug: result.slackApprovers ? result.slackApproversIntegrationSlug : undefined,
+            slackApproversAllowDecisions: result.slackApprovers?.allowDecisions
           }
         }
       });
 
       return { policyId: result.policyId };
     }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/:folderId/approval-configuration/slack-matches",
+    config: { rateLimit: readLimit },
+    schema: {
+      operationId: "getPamFolderSlackApproverMatches",
+      description: "Look up which of a folder's approvers have a Slack account in a Slack integration's workspace",
+      params: z.object({
+        folderId: z.string().uuid().describe("The PAM folder whose approvers are looked up.")
+      }),
+      querystring: z.object({
+        workflowIntegrationId: z.string().uuid().describe("The Slack integration whose workspace is searched."),
+        approvers: z
+          .string()
+          .max(4096)
+          .transform((value, ctx) => {
+            const approvers = value
+              .split(",")
+              .filter(Boolean)
+              .map((entry) => {
+                const [type, id] = entry.split(SLACK_MATCH_APPROVER_SEPARATOR);
+                return ApproverSchema.safeParse({ type, id });
+              });
+            if (approvers.length > 50 || approvers.some((approver) => !approver.success)) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Pass up to 50 approvers as a comma-separated list of type:id, such as user:<id>,group:<id>"
+              });
+              return z.NEVER;
+            }
+            return approvers.map((approver) => approver.data!);
+          })
+          .describe("The approvers to look up, as a comma-separated list of type:id.")
+      }),
+      response: {
+        200: z.object({
+          readiness: z
+            .nativeEnum(SlackDirectMessageReadiness)
+            .describe(
+              "ready: the integration can DM approvers. needs-reconnect: reconnect it to grant the DM permissions. instance-not-configured: an instance admin has to set up the Slack app for DMs first."
+            ),
+          approvers: z.array(
+            ApproverSchema.extend({
+              matched: z.number().describe("Users behind this approver who have a Slack account with the same email."),
+              total: z.number().describe("Users behind this approver: 1 for a user, the member count for a group."),
+              checked: z
+                .boolean()
+                .describe("False when Slack was not asked about every user, so matched is a lower bound.")
+            })
+          )
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    handler: async (req) =>
+      server.services.pamAccessRequest.getSlackApproverMatches({
+        folderId: req.params.folderId,
+        projectId: req.internalPamProjectId,
+        workflowIntegrationId: req.query.workflowIntegrationId,
+        approvers: req.query.approvers,
+        actor: req.actor
+      })
   });
 };

@@ -1,8 +1,9 @@
+import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import { TProjectPermission } from "@app/lib/types";
+import { TActorInput } from "@app/lib/types";
 import { TQueueServiceFactory } from "@app/queue";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
@@ -17,7 +18,6 @@ import { TSecretAccessApprovalGlobalResource } from "@app/services/approval-poli
 import { TDelegatedApprovalServiceFactory } from "@app/services/delegated-approval/delegated-approval-service";
 import { TMicrosoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
 import { TProjectMicrosoftTeamsConfigDALFactory } from "@app/services/microsoft-teams/project-microsoft-teams-config-dal";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TProjectSlackConfigDALFactory } from "@app/services/slack/project-slack-config-dal";
@@ -41,14 +41,14 @@ export type TVerifyPermission = {
 export type TGetAccessRequestCountDTO = {
   projectSlug: string;
   policyId?: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TReviewAccessRequestDTO = {
   requestId: string;
   status: ApprovalStatus;
   envName?: string;
   bypassReason?: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TCreateAccessApprovalRequestDTO = {
   projectSlug: string;
@@ -56,25 +56,25 @@ export type TCreateAccessApprovalRequestDTO = {
   isTemporary: boolean;
   temporaryRange?: string;
   note?: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TRevokeAccessRequestDTO = {
   requestId: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TRetryDelegatedApprovalDispatchDTO = {
   requestId: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TCancelAccessRequestDTO = {
   requestId: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TListApprovalRequestsDTO = {
   projectSlug: string;
   authorUserId?: string;
   envSlug?: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TNotifyDelegatedDecisionDTO = {
   requestId: string;
@@ -84,7 +84,7 @@ export type TSecretAccessApprovalRequestServiceFactoryDep = {
   licenseService: TLicenseService;
   projectDAL: Pick<TProjectDALFactory, "findById" | "findProjectBySlug" | "checkProjectUpgradeStatus">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "find" | "findOne">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
+  secretsPermissionService: TSecretsPermissionService;
   userDAL: Pick<TUserDALFactory, "find" | "findById">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find" | "findGroupMembershipsByUserIdInOrg">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "create" | "transaction" | "findByIdForUpdate" | "updateById">;
@@ -112,7 +112,7 @@ export type TSecretAccessApprovalRequestServiceFactoryDep = {
     "getPolicyByPolicyId" | "createRequest" | "getRequestByRequestId" | "getRequestsByRequestIds" | "retryDispatch"
   >;
   smtpService: Pick<TSmtpService, "sendMail">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   kmsDataKeyService: TKmsDataKeyService;
   projectSlackConfigDAL: Pick<TProjectSlackConfigDALFactory, "getIntegrationDetailsByProject">;
   microsoftTeamsService: Pick<TMicrosoftTeamsServiceFactory, "sendNotification">;

@@ -1,21 +1,24 @@
 import { AbilityBuilder, createMongoAbility, MongoAbility } from "@casl/ability";
-import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
+import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
   ProjectPermissionActions,
   ProjectPermissionSecretActions,
   ProjectPermissionSet,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+} from "@app/domains/platform/projects/ce/module";
+import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
 import { conditionsMatcher, PermissionConditionOperators } from "@app/lib/casl";
 import { crypto } from "@app/lib/crypto";
 
 import { serviceTokenServiceFactory } from "./service-token-service";
 
+const mockConfig = vi.hoisted(() => ({ SALT_ROUNDS: 1, isCloud: false }));
+
 vi.mock("@app/lib/config/env", () => ({
-  getConfig: () => ({
-    SALT_ROUNDS: 1
-  })
+  getConfig: () => mockConfig
 }));
 
 vi.mock("@app/lib/logger", () => ({
@@ -57,12 +60,10 @@ const canWithConditions = (
 };
 
 const createService = (permission: MongoAbility<ProjectPermissionSet>) => {
-  const permissionService = {
-    getProjectPermission: vi.fn().mockResolvedValue({
-      permission,
-      memberships: [],
-      hasRole: () => false,
-      hasProjectEnforcement: () => undefined
+  const secretsPermissionService = {
+    getSecretsPermission: vi.fn().mockResolvedValue({
+      permission: Permission.fromRules<ProjectPermissionSet>({ rules: permission.rules }),
+      folderGrants: FolderGrants.none()
     })
   };
 
@@ -82,7 +83,8 @@ const createService = (permission: MongoAbility<ProjectPermissionSet>) => {
     deleteById: vi.fn(),
     find: vi.fn(),
     findExpiringTokens: vi.fn(),
-    update: vi.fn()
+    update: vi.fn(),
+    transaction: vi.fn(<T>(cb: (tx: unknown) => Promise<T>) => cb({}))
   };
 
   const orgDAL = { findById: vi.fn() };
@@ -94,15 +96,16 @@ const createService = (permission: MongoAbility<ProjectPermissionSet>) => {
   const service = serviceTokenServiceFactory({
     serviceTokenDAL: serviceTokenDAL as never,
     userDAL: userDAL as never,
-    permissionService: permissionService as never,
+    secretsPermissionService: secretsPermissionService as never,
     projectEnvDAL: projectEnvDAL as never,
     projectDAL: projectDAL as never,
     accessTokenQueue: accessTokenQueue as never,
     smtpService: smtpService as never,
-    orgDAL: orgDAL as never
+    orgDAL: orgDAL as never,
+    licenseService: new FakeLicenseService().setPlan(ACTOR_ORG_ID, { secretsServiceTokensPerProjectLimit: 1000 })
   });
 
-  return { service, serviceTokenDAL, permissionService };
+  return { service, serviceTokenDAL, secretsPermissionService };
 };
 
 const callCreate = ({
@@ -115,10 +118,7 @@ const callCreate = ({
   permissions: ("read" | "write")[];
 }) =>
   service.createServiceToken({
-    actor: "user" as never,
-    actorId: ACTOR_ID,
-    actorOrgId: ACTOR_ORG_ID,
-    actorAuthMethod: undefined as never,
+    actor: { principal: { type: "user", id: ACTOR_ID }, org: { id: ACTOR_ORG_ID } } as never,
     projectId: PROJECT_ID,
     name: "test-token",
     scopes,
@@ -480,6 +480,42 @@ describe("createServiceToken authorization", () => {
         })
       ).resolves.toBeDefined();
       expect(serviceTokenDAL.create).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("Infisical Cloud cap", () => {
+    afterEach(() => {
+      mockConfig.isCloud = false;
+    });
+
+    const adminPermission = () =>
+      buildAbility((b) => {
+        grantServiceTokenCreate(b);
+        b.can(ProjectPermissionSecretActions.ReadValue, ProjectPermissionSub.Secrets);
+        b.can(ProjectPermissionSecretActions.DescribeSecret, ProjectPermissionSub.Secrets);
+        b.can(ProjectPermissionSecretActions.Create, ProjectPermissionSub.Secrets);
+        b.can(ProjectPermissionActions.Read, ProjectPermissionSub.SecretImports);
+      });
+
+    test("refuses a new token once the project is at the cap", async () => {
+      mockConfig.isCloud = true;
+      const { service, serviceTokenDAL } = createService(adminPermission());
+      serviceTokenDAL.find.mockResolvedValue([{ count: "1000" }]);
+
+      await expect(
+        callCreate({ service, scopes: [{ environment: ENV_SLUG, secretPath: "/" }], permissions: ["read"] })
+      ).rejects.toThrow("Project already has the maximum of 1000 service tokens");
+      expect(serviceTokenDAL.find).toHaveBeenCalledWith({ projectId: PROJECT_ID }, { countDistinct: "id", tx: {} });
+      expect(serviceTokenDAL.create).not.toHaveBeenCalled();
+    });
+
+    test("does not count tokens on a self-hosted instance", async () => {
+      const { service, serviceTokenDAL } = createService(adminPermission());
+
+      await expect(
+        callCreate({ service, scopes: [{ environment: ENV_SLUG, secretPath: "/" }], permissions: ["read"] })
+      ).resolves.toBeDefined();
+      expect(serviceTokenDAL.find).not.toHaveBeenCalled();
     });
   });
 });

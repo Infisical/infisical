@@ -30,14 +30,7 @@ describe("KmsRootKeyService on Postgres", () => {
     const env = rootKeyTestEnv(overrides);
     const rootKeyWrappings = rootKeyWrappingsFor(env, { isFipsEnabled: () => isFips });
     const rootKey = await loadRootKeyWith({ ...access, env, rootKeyWrappings });
-    const service = new KmsRootKeyService(
-      access.transactionRunner,
-      access.stores,
-      rootKey,
-      env,
-      () => isFips,
-      rootKeyWrappings
-    );
+    const service = new KmsRootKeyService(access.transactionRunner, access.stores, rootKey, env, rootKeyWrappings);
     return { service, rootKey };
   };
 
@@ -71,15 +64,18 @@ describe("KmsRootKeyService on Postgres", () => {
     await emptyRootKeyTables();
     const current = await boot();
     const blob = current.service.encryptWithRootKey()(Buffer.from("survives rotation"));
-    const { key, label } = await current.service.createRotation({});
+    const { key, label } = await current.service.createRotation({ name: "Q4 2026 Key" });
 
     // Action
     const rotated = await boot({ ENCRYPTION_KEY: key });
 
     // Assert
     expect(rotated.service.decryptWithRootKey()(blob).toString()).toBe("survives rotation");
-    expect((await rotated.service.getRootKey()).active.label).toBe(label);
-    expect((await rotated.service.listRotations({ offset: 0, limit: 5 })).rotations[0].label).toBe(label);
+    expect((await rotated.service.getRootKey()).active).toMatchObject({ label, name: "Q4 2026 Key" });
+    expect((await rotated.service.listRotations({ offset: 0, limit: 5 })).rotations[0]).toMatchObject({
+      label,
+      name: "Q4 2026 Key"
+    });
   });
 
   test("should still boot a straggler on the retained key after a promotion", async () => {
@@ -142,5 +138,29 @@ describe("KmsRootKeyService on Postgres", () => {
     expect(rotated.service.decryptWithRootKey()(blob).toString()).toBe("survives fips rotation");
     expect(straggler.service.decryptWithRootKey()(blob).toString()).toBe("survives fips rotation");
     expect((await rotated.service.getRootKey()).active.label).toBe(label);
+  });
+
+  test("should update a key name across root config and history on Postgres", async () => {
+    // Setup
+    await emptyRootKeyTables();
+    const initial = await boot();
+    const initialLabel = (await initial.service.getRootKey()).active.label as string;
+    const { key, label } = await initial.service.createRotation({});
+    await initial.service.updateKeyName({ label, name: "Staged Name" });
+
+    // Action
+    const rotated = await boot({ ENCRYPTION_KEY: key });
+    await rotated.service.updateKeyName({ label: initialLabel, name: "Previous Key" });
+    await rotated.service.updateKeyName({ label, name: "Active Production Key" });
+
+    // Assert
+    const status = await rotated.service.getRootKey();
+    const { rotations } = await rotated.service.listRotations({ offset: 0, limit: 5 });
+    expect(status.active).toMatchObject({ label, name: "Active Production Key" });
+    expect(status.expiring).toMatchObject({ label: initialLabel, name: "Previous Key" });
+    expect(rotations.map((entry) => [entry.label, entry.name])).toEqual([
+      [label, "Active Production Key"],
+      [initialLabel, "Previous Key"]
+    ]);
   });
 });
