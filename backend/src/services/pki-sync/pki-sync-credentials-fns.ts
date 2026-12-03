@@ -28,7 +28,7 @@ export const encryptPkiSyncCredentials = async ({
   return cipherTextBlob;
 };
 
-const decryptPkiSyncCredentials = async ({
+export const decryptPkiSyncCredentials = async ({
   orgId,
   projectId,
   encryptedCredentials,

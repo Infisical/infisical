@@ -35,7 +35,7 @@ import { TSyncMetadata } from "../certificate-sync/certificate-sync-schemas";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { getCertificateDisplayName } from "../certificate/certificate-fns";
 import { CertStatus } from "../certificate/certificate-types";
-import { encryptPkiSyncCredentials } from "./pki-sync-credentials-fns";
+import { decryptPkiSyncCredentials, encryptPkiSyncCredentials } from "./pki-sync-credentials-fns";
 import { TPkiSyncDALFactory } from "./pki-sync-dal";
 import { HEALTH_CHECK_COMMAND_OPTION_KEY, PkiSync, PkiSyncStatus } from "./pki-sync-enums";
 import {
@@ -46,7 +46,8 @@ import {
   isKeystoreExportFormat,
   isNonAsciiPkcs12Password,
   JKS_FIPS_UNSUPPORTED_MESSAGE,
-  KEYSTORE_PASSWORD_REQUIRED_MESSAGE
+  KEYSTORE_PASSWORD_REQUIRED_MESSAGE,
+  PkiSyncExportFormat
 } from "./pki-sync-export-fns";
 import { hasAnyPkiSyncFilter, PKI_SYNC_FILTER_KINDS, PKI_SYNC_PREVIEW_PAGE_SIZE } from "./pki-sync-filter-fns";
 import {
@@ -1015,7 +1016,23 @@ export const pkiSyncServiceFactory = ({
       throw new BadRequestError({ message: EXPORT_PASSWORD_BLANK_MESSAGE });
     }
 
-    if (isNonAsciiPkcs12Password(effectiveSyncOptions?.exportFormat, credentials?.exportPassword)) {
+    // A switch to PKCS#12 that keeps the stored password checks that one, since JKS accepts non-ASCII passwords
+    const isSwitchingToPkcs12 =
+      effectiveSyncOptions?.exportFormat === PkiSyncExportFormat.Pkcs12 &&
+      storedSyncOptions?.exportFormat !== PkiSyncExportFormat.Pkcs12;
+    const exportPasswordToCheck =
+      credentials?.exportPassword ??
+      (isSwitchingToPkcs12 && pkiSync.encryptedCredentials
+        ? (
+            await decryptPkiSyncCredentials({
+              orgId: actor.org.id,
+              projectId: pkiSync.projectId,
+              encryptedCredentials: pkiSync.encryptedCredentials,
+              kmsDataKeyService
+            })
+          ).exportPassword
+        : undefined);
+    if (isNonAsciiPkcs12Password(effectiveSyncOptions?.exportFormat, exportPasswordToCheck)) {
       throw new BadRequestError({ message: PKCS12_ASCII_REQUIREMENT.validationMessage });
     }
 
