@@ -956,6 +956,10 @@ Note that `logger.ts` also has a `redactedKeys` list applied to structured-objec
 
 Do not hand such a URL to a vendor SDK that makes its own requests; it follows redirects and resolves the host again, so call the API through `safeRequest`. To prove a client is pinned, use `src/lib/validator/dns-rebinding.test-utils.ts`, whose DNS answers differently at validation and at connect.
 
+### SSH clients (ssh2)
+
+**Every ssh2 `Client` sets `algorithms.kex` from `getSshKexAlgorithms()` (`services/app-connection/ssh/ssh-kex-fns.ts`).** ssh2 offers curve25519 whenever `node:crypto` has `diffieHellman`, without checking X25519 is usable, so its defaults negotiate a non-approved exchange in FIPS mode and fail every handshake under the OpenSSL 3.5 FIPS module. Open connections through `getSshConnectionClient` or `withSshConnection` where you can, which already do this.
+
 ### Certificate soft delete
 
 **Before changing certificate deletion, the expiry cleanup job, renewal or certificate syncs, read

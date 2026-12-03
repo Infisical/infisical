@@ -17,6 +17,14 @@ vi.mock("@app/lib/validator", () => ({
   blockLocalAndPrivateIpAddresses: vi.fn()
 }));
 
+vi.mock("@app/lib/crypto/cryptography", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/crypto/cryptography")>();
+  return {
+    ...actual,
+    crypto: Object.assign(Object.create(actual.crypto) as object, { isFipsModeEnabled: () => false })
+  };
+});
+
 describe("ssh host key verification", () => {
   const { privateKey } = crypto.generateKeyPairSync("rsa", {
     modulusLength: 2048,

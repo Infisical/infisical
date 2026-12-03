@@ -1,6 +1,7 @@
 import { Client, type ClientChannel, type ConnectConfig } from "ssh2";
 
 import { logger } from "@app/lib/logger";
+import { getSshKexAlgorithms } from "@app/services/app-connection/ssh/ssh-kex-fns";
 
 import { parseClientMessage, resolveEndReason } from "../pam-web-access-fns";
 import {
@@ -22,12 +23,14 @@ export const handleSSHSession = async (
   const client = new Client();
   let stream: ClientChannel | null = null;
 
+  const kex = getSshKexAlgorithms();
   const connectConfig: ConnectConfig = {
     host: "localhost",
     port: relayPort,
     username: credentials.username,
     readyTimeout: 30_000,
-    authHandler: ["none"]
+    authHandler: ["none"],
+    ...(kex ? { algorithms: { kex } } : {})
   };
 
   return new Promise((resolve, reject) => {

@@ -19,6 +19,7 @@ import {
   presentedKeyMatchesKnownHosts,
   SSH_SERVER_HOST_KEY_ALGORITHMS
 } from "./ssh-host-key-fns";
+import { fipsSshKexMismatchMessage, getSshKexAlgorithms, isNoMatchingKexError } from "./ssh-kex-fns";
 
 const SSH_TIMEOUT = 50_000;
 const SSH_RETRY_DELAY = 5_000;
@@ -56,6 +57,7 @@ const attemptSshConnection = (
 
     let hostKeyRejected = false;
     let presentedKeyType: string | undefined;
+    const kex = getSshKexAlgorithms();
 
     const connectConfig: ConnectConfig = {
       host: targetHost,
@@ -77,7 +79,8 @@ const attemptSshConnection = (
       algorithms: {
         serverHostKey: expectedHostKeys
           ? negotiableAlgorithmsForKnownHosts(expectedHostKeys)
-          : [...SSH_SERVER_HOST_KEY_ALGORITHMS]
+          : [...SSH_SERVER_HOST_KEY_ALGORITHMS],
+        ...(kex ? { kex } : {})
       }
     };
 
@@ -92,6 +95,10 @@ const attemptSshConnection = (
         return;
       }
       if (err instanceof Error) {
+        if (kex && isNoMatchingKexError(err)) {
+          reject(new Error(fipsSshKexMismatchMessage(credentials.credentials.host)));
+          return;
+        }
         if (
           err.message.includes("authentication") ||
           err.message.includes("All configured authentication methods failed") ||
