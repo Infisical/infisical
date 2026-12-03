@@ -88666,6 +88666,7 @@ type GetAdminConfigResponse struct {
 			IsSecretScanningDisabled               *bool               `json:"isSecretScanningDisabled,omitempty"`
 			KubernetesAutoFetchServiceAccountToken *bool               `json:"kubernetesAutoFetchServiceAccountToken,omitempty"`
 			LatestAvailableVersion                 *string             `json:"latestAvailableVersion,omitempty"`
+			MaxSecretsPerBatchRequest              *int                `json:"maxSecretsPerBatchRequest,omitempty"`
 			OnboardingCompleted                    *bool               `json:"onboardingCompleted,omitempty"`
 			PageFrameContent                       *string             `json:"pageFrameContent,omitempty"`
 			ParamsFolderSecretDetectionEnabled     *bool               `json:"paramsFolderSecretDetectionEnabled,omitempty"`
@@ -88733,6 +88734,7 @@ type UpdateAdminConfigResponse struct {
 			IsSecretScanningDisabled               *bool               `json:"isSecretScanningDisabled,omitempty"`
 			KubernetesAutoFetchServiceAccountToken *bool               `json:"kubernetesAutoFetchServiceAccountToken,omitempty"`
 			LatestAvailableVersion                 *string             `json:"latestAvailableVersion,omitempty"`
+			MaxSecretsPerBatchRequest              *int                `json:"maxSecretsPerBatchRequest,omitempty"`
 			OnboardingCompleted                    *bool               `json:"onboardingCompleted,omitempty"`
 			PageFrameContent                       *string             `json:"pageFrameContent,omitempty"`
 			ParamsFolderSecretDetectionEnabled     *bool               `json:"paramsFolderSecretDetectionEnabled,omitempty"`

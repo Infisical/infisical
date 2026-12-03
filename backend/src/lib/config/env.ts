@@ -381,6 +381,14 @@ const envSchema = z
       .describe(
         "Secrets one credit of the per-organization secret read budget covers; a read costs its secret count divided by this, rounded up"
       ),
+    MAX_SECRETS_PER_BATCH_REQUEST: zpStr(
+      z.coerce
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe("Most secrets one batch create or update request may include. Unset, they have no limit")
+    ),
     DB_ROOT_CERT: zpStr(z.string().describe("Postgres database base64-encoded CA cert").optional()),
     DB_HOST: zpStr(z.string().describe("Postgres database host").optional()),
     DB_PORT: zpStr(z.string().describe("Postgres database port").optional()).default("5432"),

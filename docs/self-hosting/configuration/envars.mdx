@@ -230,6 +230,10 @@ Example values:
 </ParamField>
 
 
+<ParamField query="MAX_SECRETS_PER_BATCH_REQUEST" type="int" optional>
+  Maximum number of secrets in one batch create or batch update request. Infisical rejects a batch create or update that includes more secrets than this. Split the secrets into multiple requests. When unset, batch creates and updates have no limit. Batch deletes aren't limited.
+</ParamField>
+
 ## CORS
 
 Cross-Origin Resource Sharing (CORS) is a security feature that allows web applications running on one domain to access resources from another domain.
