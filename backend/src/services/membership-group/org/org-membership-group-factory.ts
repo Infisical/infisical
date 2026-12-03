@@ -10,7 +10,6 @@ import {
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { BadRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { resolveMembershipRoleSlugs, toBoundsTargets } from "@app/services/membership/membership-fns";
-import { isCustomOrgRole } from "@app/services/org/org-role-fns";
 
 import { TMembershipGroupDALFactory } from "../membership-group-dal";
 import { TMembershipGroupScopeFactory } from "../membership-group-types";
@@ -28,21 +27,12 @@ export const newOrgMembershipGroupFactory = ({
   groupDAL,
   membershipGroupDAL
 }: TOrgMembershipGroupScopeFactoryDep): TMembershipGroupScopeFactory => {
-  const getScopeField: TMembershipGroupScopeFactory["getScopeField"] = (dto) => {
-    if (dto.scope === AccessScope.Organization) {
-      return { key: "orgId" as const, value: dto.orgId };
-    }
-    throw new InternalServerError({ message: "Invalid scope provided for the org factory" });
-  };
-
   const getScopeDatabaseFields: TMembershipGroupScopeFactory["getScopeDatabaseFields"] = (dto) => {
     if (dto.scope === AccessScope.Organization) {
       return { scopeOrgId: dto.orgId };
     }
     throw new InternalServerError({ message: "Invalid scope provided for the org factory" });
   };
-
-  const isCustomRole: TMembershipGroupScopeFactory["isCustomRole"] = (role: string) => isCustomOrgRole(role);
 
   const $assertCanLinkRootGroup = async (actor: TActorContext) => {
     const rootOrgActor = await actorContextService.forPrincipal({
@@ -116,8 +106,6 @@ export const newOrgMembershipGroupFactory = ({
     onDeleteMembershipGroupGuard,
     onListMembershipGroupGuard,
     onGetMembershipGroupByGroupIdGuard,
-    getScopeField,
-    getScopeDatabaseFields,
-    isCustomRole
+    getScopeDatabaseFields
   };
 };

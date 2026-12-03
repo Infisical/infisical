@@ -11,13 +11,7 @@ export class LicenseDependents {
 
   register({ orgDirectory, usageCounters }: TLicenseDependents): void {
     if (this.registered) throw new Error("License's dependents were already registered");
-    const products = Object.entries(usageCounters).map(([key, counter]) => {
-      if (counter.meter.key !== key) {
-        throw new Error(`The usage counter registered as '${key}' counts '${counter.meter.key}'`);
-      }
-      return counter;
-    });
-    const counters = CounterRegistry.complete([...seatUsageCounters(orgDirectory), ...products]);
+    const counters = new CounterRegistry([...seatUsageCounters(orgDirectory), ...Object.values(usageCounters)]);
     this.registered = { orgDirectory, counters };
   }
 

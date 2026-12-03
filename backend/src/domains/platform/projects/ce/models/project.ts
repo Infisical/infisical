@@ -291,14 +291,6 @@ export class Project {
     this.slugValue = releasedSlug();
   }
 
-  restoreDeletion(now: Date = new Date()): void {
-    this.assertRestorable(now);
-    this.deleteAfterValue = null;
-    this.softDeletedAtValue = null;
-    this.deletedByActorTypeValue = null;
-    this.deletedByActorIdValue = null;
-  }
-
   toJSON(): TProjectRecord {
     return {
       id: this.idValue,

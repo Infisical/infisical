@@ -5,12 +5,6 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 export interface TMembershipIdentityScopeFactory {
   onListMembershipIdentityGuard: (arg: TListMembershipIdentityDTO) => Promise<(arg: { identityId: string }) => boolean>;
   onGetMembershipIdentityByIdentityIdGuard: (arg: TGetMembershipIdentityByIdentityIdDTO) => Promise<void>;
-  getScopeField: (scope: AccessScopeData) => { key: "orgId" | "projectId"; value: string };
-  getScopeDatabaseFields: (scope: AccessScopeData) => {
-    scopeOrgId: string;
-    scopeProjectId?: string | null;
-  };
-  isCustomRole: (role: string) => boolean;
 }
 
 export type TCreateMembershipIdentityDTO = {

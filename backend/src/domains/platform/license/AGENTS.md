@@ -88,8 +88,8 @@ Rules:
   `TUsageCounter<K>` per product count meter (`TProductUsageCounters`, keyed by the meter, each counter typed with its
   own meter). License counts the seat meters itself (`seatUsageCounters` in `services/helpers/usage-counters.ts`,
   with `SeatUsage`'s rule), so the billed seat count and `getSeatUsage` come from one place. A missing meter, a
-  missing directory, a duplicate, or a counter under another meter's key does not compile; `register` rechecks all of
-  it (`CounterRegistry.complete`), a second call throws, and `start()` refuses to run before it. Name every meter in
+  missing directory, a duplicate, or a counter under another meter's key does not compile, so `register` rechecks none of
+  it; a second call throws, and `start()` refuses to run before it. Name every meter in
   `domains.ts` rather than spreading a product's counters, which would let a duplicate through. The services read the
   dependents only when a request or job runs (`LicenseDependents`); nothing reads them while domains are being built
   (the instance license, the FIPS check and the HSM entitlement don't). License keeps the

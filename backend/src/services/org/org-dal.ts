@@ -14,7 +14,6 @@ import {
   TMembershipsInsert,
   TMembershipsUpdate,
   TOrganizations,
-  TOrganizationsInsert,
   TUserEncryptionKeys
 } from "@app/db/schemas";
 import { PgSqlLock } from "@app/keystore/keystore";
@@ -672,30 +671,6 @@ export const orgDALFactory = (db: TDbClient) => {
     }
   };
 
-  const create = async (dto: TOrganizationsInsert, tx?: Knex) => {
-    try {
-      // An org created by this code has carried the org-scoped secret value digest on every secret
-      // it will ever write, so it is complete by construction and needs no backfill. The column
-      // defaults to false so that an org created by an older replica mid-deploy, whose writes carry
-      // no digest, is not wrongly marked complete.
-      const [organization] = await (tx || db)(TableName.Organization)
-        .insert({ orgWideSecretValueTrackingEnabled: true, ...dto })
-        .returning("*");
-      return organization;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Create organization" });
-    }
-  };
-
-  const deleteById = async (orgId: string, tx?: Knex) => {
-    try {
-      const [org] = await (tx || db)(TableName.Organization).where({ id: orgId }).delete().returning("*");
-      return org;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Update organization" });
-    }
-  };
-
   const updateById = async (orgId: string, data: Partial<TOrganizations>, tx?: Knex) => {
     try {
       const [org] = await (tx || db)(TableName.Organization)
@@ -1319,9 +1294,7 @@ export const orgDALFactory = (db: TDbClient) => {
     findOrganizationsByFilter,
     findOrgMembersByUsername,
     findOrgMembersByRole,
-    create,
     updateById,
-    deleteById,
     findMembership,
     findEffectiveOrgMembership,
     findEffectiveOrgMemberships,

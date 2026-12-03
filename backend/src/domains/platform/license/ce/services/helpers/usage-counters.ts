@@ -2,32 +2,12 @@ import { Meter } from "../../models/meter";
 import { SeatUsage } from "../../models/seat-usage";
 import { TLicenseOrgDirectory, TUsageCounter, TUsageCounterRegistry } from "../dependencies";
 
-// The types already refuse a missing, duplicate or misplaced counter. These checks catch one forced through a cast.
+// TProductUsageCounters is what refuses a missing, duplicate or misplaced counter: nothing is rechecked here.
 export class CounterRegistry implements TUsageCounterRegistry {
-  private constructor(private readonly byKey: ReadonlyMap<string, TUsageCounter>) {}
+  private readonly byKey: ReadonlyMap<string, TUsageCounter>;
 
-  static complete(counters: TUsageCounter[]): CounterRegistry {
-    const byKey = new Map<string, TUsageCounter>();
-    counters.forEach((counter) => {
-      const meter = Meter.fromKey(counter.meter.key);
-      if (!meter || meter !== counter.meter) {
-        throw new Error(`The usage counter for '${counter.meter.key}' doesn't count a catalog meter`);
-      }
-      if ((meter.source as string) !== "count") {
-        throw new Error(`'${meter.key}' is recorded as events, so it can't have a usage counter`);
-      }
-      // Billing explains every billed count, so a counter without a breakdown would bill something it can't show.
-      if (typeof counter.breakdown !== "function") {
-        throw new Error(`The usage counter for '${meter.key}' has no breakdown`);
-      }
-      if (byKey.has(meter.key)) throw new Error(`Two usage counters were registered for '${meter.key}'`);
-      byKey.set(meter.key, counter);
-    });
-    const missing = Meter.all()
-      .filter((meter) => meter.source === "count" && !byKey.has(meter.key))
-      .map((meter) => meter.key);
-    if (missing.length) throw new Error(`No usage counter was registered for: ${missing.join(", ")}`);
-    return new CounterRegistry(byKey);
+  constructor(counters: TUsageCounter[]) {
+    this.byKey = new Map(counters.map((counter) => [counter.meter.key, counter]));
   }
 
   get(meter: Meter) {
