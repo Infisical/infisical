@@ -347,7 +347,7 @@ export type TSecretChangeRequestServiceFactoryDep = {
     TSecretV2BridgeDALFactory,
     | "insertMany"
     | "upsertSecretReferences"
-    | "sumSharedSecretBytesInFolder"
+    | "sumSecretBytesInFolder"
     | "findBySecretKeys"
     | "bulkUpdate"
     | "deleteMany"

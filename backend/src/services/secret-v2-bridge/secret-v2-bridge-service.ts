@@ -761,7 +761,7 @@ export const secretV2BridgeServiceFactory = ({
     const referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
     const updatedSecret = await secretDAL.transaction(async (tx) => {
       const finishFolderSizeCheck = isSharedRename
-        ? await startDeferredFolderSizeCheck(() => secretDAL.sumSharedSecretBytesInFolder(folderId, tx), {
+        ? await startDeferredFolderSizeCheck(() => secretDAL.sumSecretBytesInFolder(folderId, tx), {
             environment,
             secretPath: folder.path
           })
@@ -834,8 +834,7 @@ export const secretV2BridgeServiceFactory = ({
         await assertRewrittenSecretsWithinSizeLimits({
           rewrites: referenceRewrites.values(),
           deferredFolderId: folderId,
-          sumSharedSecretBytesInFolder: (rewrittenFolderId) =>
-            secretDAL.sumSharedSecretBytesInFolder(rewrittenFolderId, tx)
+          sumSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
         });
       }
       if (finishFolderSizeCheck) await finishFolderSizeCheck();
@@ -2760,7 +2759,7 @@ export const secretV2BridgeServiceFactory = ({
         // ran, unless the caller already checks it for its whole operation.
         const finishRenameFolderSizeCheck =
           !deferFolderSizeCheck && secretKeyUpdates.length
-            ? await startDeferredFolderSizeCheck(() => secretDAL.sumSharedSecretBytesInFolder(folderId, tx), {
+            ? await startDeferredFolderSizeCheck(() => secretDAL.sumSecretBytesInFolder(folderId, tx), {
                 environment,
                 secretPath
               })
@@ -2815,8 +2814,7 @@ export const secretV2BridgeServiceFactory = ({
           await assertRewrittenSecretsWithinSizeLimits({
             rewrites: referenceRewrites.values(),
             deferredFolderId: folderId,
-            sumSharedSecretBytesInFolder: (rewrittenFolderId) =>
-              secretDAL.sumSharedSecretBytesInFolder(rewrittenFolderId, tx)
+            sumSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
           });
         }
         if (finishRenameFolderSizeCheck) await finishRenameFolderSizeCheck();

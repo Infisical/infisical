@@ -220,7 +220,7 @@ export type TFnSecretBulkInsert = {
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany">;
   secretDAL: Pick<
     TSecretV2BridgeDALFactory,
-    "insertMany" | "upsertSecretReferences" | "find" | "sumSharedSecretBytesInFolder"
+    "insertMany" | "upsertSecretReferences" | "find" | "sumSecretBytesInFolder"
   >;
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "insertMany">;
   secretTagDAL: Pick<TSecretTagDALFactory, "saveTagsToSecretV2" | "find">;
@@ -260,7 +260,7 @@ export type TFnSecretBulkUpdate = {
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete">;
   secretDAL: Pick<
     TSecretV2BridgeDALFactory,
-    "bulkUpdate" | "upsertSecretReferences" | "find" | "sumSharedSecretBytesInFolder"
+    "bulkUpdate" | "upsertSecretReferences" | "find" | "sumSecretBytesInFolder"
   > &
     Partial<Pick<TSecretV2BridgeDALFactory, "bulkUpdateById">>;
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "insertMany">;
@@ -337,7 +337,7 @@ export type TFnSecretMove = {
     | "bulkUpdate"
     | "bulkUpdateById"
     | "upsertSecretReferences"
-    | "sumSharedSecretBytesInFolder"
+    | "sumSecretBytesInFolder"
     | "updateById"
     | "findReferencedSecretReferencesBySecretKey"
     | "updateSecretReferenceEnvAndPath"

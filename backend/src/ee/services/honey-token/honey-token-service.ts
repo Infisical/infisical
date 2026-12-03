@@ -107,7 +107,7 @@ export type THoneyTokenServiceFactoryDep = {
     TSecretV2BridgeDALFactory,
     | "insertMany"
     | "upsertSecretReferences"
-    | "sumSharedSecretBytesInFolder"
+    | "sumSecretBytesInFolder"
     | "find"
     | "deleteMany"
     | "invalidateSecretCacheByProjectId"

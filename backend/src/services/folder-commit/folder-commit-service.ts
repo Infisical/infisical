@@ -1064,9 +1064,7 @@ export const folderCommitServiceFactory = ({
     // Fetch all latest versions in one call
     const latestVersionsMap = await secretVersionV2BridgeDAL.findLatestVersionMany(folderId, secretIds, tx);
 
-    const folderBytesBefore = secretChanges.length
-      ? await secretV2BridgeDAL.sumSharedSecretBytesInFolder(folderId, tx)
-      : 0;
+    const folderBytesBefore = secretChanges.length ? await secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx) : 0;
 
     for (const change of secretChanges) {
       const storedVersion = secretVersions[change.id];
@@ -1298,7 +1296,7 @@ export const folderCommitServiceFactory = ({
 
     // A rollback can bring back secrets deleted since, so it is held to the folder size cap like any other write.
     if (secretChanges.length) {
-      const folderBytesAfter = await secretV2BridgeDAL.sumSharedSecretBytesInFolder(folderId, tx);
+      const folderBytesAfter = await secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx);
       if (folderBytesAfter > folderBytesBefore) {
         const [location] = await folderDAL.findSecretPathByFolderIds(folder.projectId, [folderId], tx);
         assertFolderSizeWithinLimit({

@@ -121,7 +121,7 @@ type TSecretSyncQueueFactoryDep = {
     | "find"
     | "insertMany"
     | "upsertSecretReferences"
-    | "sumSharedSecretBytesInFolder"
+    | "sumSecretBytesInFolder"
     | "findBySecretKeys"
     | "bulkUpdate"
     | "deleteMany"

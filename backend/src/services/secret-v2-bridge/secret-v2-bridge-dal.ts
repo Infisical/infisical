@@ -572,15 +572,16 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
 
   // get unique secret count by folder IDs
   // Reads the primary without a transaction, since it guards a write and a lagging replica would undercount.
-  const sumSharedSecretBytesInFolder = async (folderId: string, tx?: Knex) => {
+  const sumSecretBytesInFolder = async (folderId: string, tx?: Knex) => {
     try {
       const conn = tx || db;
       const fieldBytes = (column: string) =>
         `GREATEST(COALESCE(octet_length(${column}), 0) - ${SECRET_CIPHERTEXT_OVERHEAD_BYTES}, 0)`;
-      // Metadata is returned with every secret and stored per secret, so it counts toward the folder like the value.
+      // Personal overrides count too: each one only needs a tiny shared secret to hang off, so leaving them out would let
+      // a folder hold any amount of data. Metadata is stored and returned per secret, so it counts like the value.
       const [secretsRow, metadataRow] = (await Promise.all([
         conn(TableName.SecretV2)
-          .where({ folderId, type: SecretType.Shared })
+          .where({ folderId })
           .first(
             db.raw(
               `COALESCE(SUM(octet_length("key") + ${fieldBytes(`"encryptedValue"`)} + ${fieldBytes(`"encryptedComment"`)}), 0)::bigint AS "total"`
@@ -589,7 +590,6 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
         conn(TableName.ResourceMetadata)
           .join(TableName.SecretV2, `${TableName.SecretV2}.id`, `${TableName.ResourceMetadata}.secretId`)
           .where(`${TableName.SecretV2}.folderId`, folderId)
-          .where(`${TableName.SecretV2}.type`, SecretType.Shared)
           .first(
             db.raw(
               `COALESCE(SUM(octet_length("${TableName.ResourceMetadata}"."key") + COALESCE(octet_length("${TableName.ResourceMetadata}"."value"), 0) + ${fieldBytes(`"${TableName.ResourceMetadata}"."encryptedValue"`)}), 0)::bigint AS "total"`
@@ -1971,7 +1971,7 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
     findSecretsInFolderAfter,
     batchSetBlindIndexes,
     countByFolderIds,
-    sumSharedSecretBytesInFolder,
+    sumSecretBytesInFolder,
     findStaleByProject,
     countStaleByProject,
     countByProject,

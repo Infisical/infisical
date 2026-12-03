@@ -56,7 +56,7 @@ const build = ({ existingSecretKeys = [] as string[] }) => {
       findBySecretKeys: vi.fn().mockResolvedValue(existingSecretKeys.map((key) => ({ key }))),
       insertMany: vi.fn(async (rows: { key: string }[]) => rows.map((row) => ({ ...row, id: nextId() }))),
       upsertSecretReferences: vi.fn(),
-      sumSharedSecretBytesInFolder: vi.fn().mockResolvedValue(0),
+      sumSecretBytesInFolder: vi.fn().mockResolvedValue(0),
       find: vi.fn().mockResolvedValue([])
     },
     folderDAL: {

@@ -51,7 +51,7 @@ type TSecretApprovalRequestMergeFnsFactoryDep = {
     TSecretV2BridgeDALFactory,
     | "insertMany"
     | "upsertSecretReferences"
-    | "sumSharedSecretBytesInFolder"
+    | "sumSecretBytesInFolder"
     | "findBySecretKeys"
     | "bulkUpdate"
     | "deleteMany"
@@ -388,7 +388,7 @@ export const secretApprovalRequestMergeFnsFactory = ({
 
     const referenceRewrites = new Map<string, TRewrittenSecret>();
     const finishFolderSizeCheck = await startDeferredFolderSizeCheck(
-      () => secretV2BridgeDAL.sumSharedSecretBytesInFolder(folderId, tx),
+      () => secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx),
       { environment, secretPath }
     );
 
@@ -583,8 +583,7 @@ export const secretApprovalRequestMergeFnsFactory = ({
     await assertRewrittenSecretsWithinSizeLimits({
       rewrites: referenceRewrites.values(),
       deferredFolderId: folderId,
-      sumSharedSecretBytesInFolder: (rewrittenFolderId) =>
-        secretV2BridgeDAL.sumSharedSecretBytesInFolder(rewrittenFolderId, tx)
+      sumSecretBytesInFolder: (rewrittenFolderId) => secretV2BridgeDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
     });
 
     const deleted = deletes.length

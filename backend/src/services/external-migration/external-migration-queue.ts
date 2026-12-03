@@ -51,7 +51,7 @@ export type TExternalMigrationQueueFactoryDep = {
 
   secretDAL: Pick<
     TSecretV2BridgeDALFactory,
-    "insertMany" | "upsertSecretReferences" | "sumSharedSecretBytesInFolder" | "findBySecretKeys" | "find"
+    "insertMany" | "upsertSecretReferences" | "sumSecretBytesInFolder" | "findBySecretKeys" | "find"
   >;
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "insertMany" | "create">;
   secretTagDAL: Pick<TSecretTagDALFactory, "saveTagsToSecretV2" | "create" | "find">;

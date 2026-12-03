@@ -41,7 +41,6 @@ import {
   assertFolderSizeWithinLimit,
   assertRewrittenSecretsWithinSizeLimits,
   assertSecretValuesWithinSizeLimit,
-  isSharedSecretType,
   recordRewrittenSecret,
   secretFolderBytes,
   startDeferredFolderSizeCheck,
@@ -120,12 +119,10 @@ export const fnSecretBulkInsert = async ({
 
   assertSecretValuesWithinSizeLimit(sanitizedInputSecrets, { providerGenerated: providerGeneratedValues });
   if (!providerGeneratedValues) {
-    const addingBytes = inputSecrets
-      .filter(({ type }) => isSharedSecretType(type))
-      .reduce((total, secret) => total + secretFolderBytes(secret), 0);
+    const addingBytes = inputSecrets.reduce((total, secret) => total + secretFolderBytes(secret), 0);
     if (addingBytes > 0 && !deferFolderSizeCheck) {
       assertFolderSizeWithinLimit({
-        used: await secretDAL.sumSharedSecretBytesInFolder(folderId, tx),
+        used: await secretDAL.sumSecretBytesInFolder(folderId, tx),
         adding: addingBytes,
         scope: eventScope
       });
@@ -324,7 +321,7 @@ export const fnSecretBulkUpdate = async ({
         data.key !== undefined ||
         data.secretMetadata !== undefined
     );
-  const folderBytesBefore = changesFolderSize ? await secretDAL.sumSharedSecretBytesInFolder(folderId, tx) : 0;
+  const folderBytesBefore = changesFolderSize ? await secretDAL.sumSecretBytesInFolder(folderId, tx) : 0;
 
   // const allHaveIds = sanitizedInputSecrets.every((s): s is typeof s & { filter: { id: string } } => !!s.filter.id);
   const newSecrets = await secretDAL.bulkUpdate(sanitizedInputSecrets, tx);
@@ -444,7 +441,7 @@ export const fnSecretBulkUpdate = async ({
 
   // After the metadata is replaced too, since it counts toward the folder.
   if (changesFolderSize) {
-    const folderBytesAfter = await secretDAL.sumSharedSecretBytesInFolder(folderId, tx);
+    const folderBytesAfter = await secretDAL.sumSecretBytesInFolder(folderId, tx);
     assertFolderSizeWithinLimit({
       used: folderBytesBefore,
       adding: folderBytesAfter - folderBytesBefore,
@@ -902,7 +899,7 @@ type TFnUpdateSecretLinkedReferences = {
     | "upsertSecretReferences"
     | "findReferencedSecretReferencesBySecretKey"
     | "updateSecretReferenceSecretKey"
-    | "sumSharedSecretBytesInFolder"
+    | "sumSecretBytesInFolder"
   >;
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "insertMany">;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
@@ -1034,7 +1031,6 @@ export const fnUpdateSecretLinkedReferences = async ({
       recordRewrittenSecret(rewrites, secretToUpdate.id, {
         folderId: secretToUpdate.folderId,
         key: secretToUpdate.key,
-        type: secretToUpdate.type,
         bytesBefore: Buffer.byteLength(originalValue),
         bytesAfter: newValueBuffer.length
       });
@@ -1052,7 +1048,7 @@ export const fnUpdateSecretLinkedReferences = async ({
   if (!collectRewrites) {
     await assertRewrittenSecretsWithinSizeLimits({
       rewrites: rewrites.values(),
-      sumSharedSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSharedSecretBytesInFolder(rewrittenFolderId, tx)
+      sumSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
     });
   }
 
@@ -1162,7 +1158,7 @@ type TFnUpdateMovedSecretReferences = {
     | "upsertSecretReferences"
     | "findReferencedSecretReferencesBySecretKey"
     | "updateSecretReferenceEnvAndPath"
-    | "sumSharedSecretBytesInFolder"
+    | "sumSecretBytesInFolder"
   >;
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "insertMany">;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
@@ -1267,7 +1263,6 @@ export const fnUpdateMovedSecretReferences = async ({
       recordRewrittenSecret(rewrites, secretToUpdate.id, {
         folderId: secretToUpdate.folderId,
         key: secretToUpdate.key,
-        type: secretToUpdate.type,
         bytesBefore: Buffer.byteLength(originalValue),
         bytesAfter: newValueBuffer.length
       });
@@ -1343,7 +1338,6 @@ export const fnUpdateMovedSecretReferences = async ({
           recordRewrittenSecret(rewrites, secretToUpdate.id, {
             folderId: secretToUpdate.folderId,
             key: secretToUpdate.key,
-            type: secretToUpdate.type,
             bytesBefore: Buffer.byteLength(originalValue),
             bytesAfter: newValueBuffer.length
           });
@@ -1405,7 +1399,6 @@ export const fnUpdateMovedSecretReferences = async ({
           recordRewrittenSecret(rewrites, secretToUpdate.id, {
             folderId: secretToUpdate.folderId,
             key: secretToUpdate.key,
-            type: secretToUpdate.type,
             bytesBefore: Buffer.byteLength(originalValue),
             bytesAfter: newValueBuffer.length
           });
@@ -1494,7 +1487,6 @@ export const fnUpdateMovedSecretReferences = async ({
       recordRewrittenSecret(rewrites, destinationMovedSecret.id, {
         folderId: destinationMovedSecret.folderId,
         key: destinationMovedSecret.key,
-        type: destinationMovedSecret.type,
         bytesBefore: Buffer.byteLength(movedSecretValue),
         bytesAfter: newValueBuffer.length
       });
@@ -1518,7 +1510,7 @@ export const fnUpdateMovedSecretReferences = async ({
   if (!collectRewrites) {
     await assertRewrittenSecretsWithinSizeLimits({
       rewrites: rewrites.values(),
-      sumSharedSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSharedSecretBytesInFolder(rewrittenFolderId, tx)
+      sumSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
     });
   }
 
@@ -2228,7 +2220,7 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
   // The move takes its secrets out of the source folder before it rewrites the references left there, so the source is
   // checked by its size after both, and a move out of a folder already over the cap is not refused for shrinking it.
   const finishSourceFolderSizeCheck = await startDeferredFolderSizeCheck(
-    () => secretDAL.sumSharedSecretBytesInFolder(sourceFolder.id, tx),
+    () => secretDAL.sumSecretBytesInFolder(sourceFolder.id, tx),
     { environment: sourceEnvironment, secretPath: sourceFolder.path }
   );
   const referenceRewrites = new Map<string, TRewrittenSecret>();
@@ -2330,7 +2322,7 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
   await assertRewrittenSecretsWithinSizeLimits({
     rewrites: referenceRewrites.values(),
     deferredFolderId: sourceFolder.id,
-    sumSharedSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSharedSecretBytesInFolder(rewrittenFolderId, tx)
+    sumSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
   });
   await finishSourceFolderSizeCheck();
 

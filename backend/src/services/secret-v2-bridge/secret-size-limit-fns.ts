@@ -1,4 +1,3 @@
-import { SecretType } from "@app/db/schemas";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 
@@ -19,7 +18,7 @@ type TSizedSecret = {
   secretMetadata?: { key: string; value?: string | null; encryptedValue?: Buffer | null }[];
 };
 
-// What a secret adds to its folder's size: the same fields sumSharedSecretBytesInFolder adds up in SQL.
+// What a secret adds to its folder's size: the same fields sumSecretBytesInFolder adds up in SQL.
 export const secretFolderBytes = ({ key, encryptedValue, encryptedComment, secretMetadata }: TSizedSecret) =>
   Buffer.byteLength(key, "utf8") +
   encryptedSecretFieldBytes(encryptedValue) +
@@ -38,8 +37,6 @@ export const secretFolderBytes = ({ key, encryptedValue, encryptedComment, secre
 export const secretReadPayloadBytes = (serialized: Buffer, referencedIds: string[]) =>
   serialized.byteLength -
   (referencedIds.length ? Buffer.byteLength(`,"referencedSecretIds":${JSON.stringify(referencedIds)}`) : 0);
-
-export const isSharedSecretType = (type?: string | null) => !type || type === SecretType.Shared;
 
 export const formatByteSize = (bytes: number) => {
   const units = ["bytes", "KB", "MB", "GB"];
@@ -117,7 +114,6 @@ export const assertFolderSizeWithinLimit = ({
 export type TRewrittenSecret = {
   folderId: string;
   key: string;
-  type: string;
   bytesBefore: number;
   bytesAfter: number;
 };
@@ -137,13 +133,13 @@ export const recordRewrittenSecret = (
 // rewritten secrets can sit where the actor has no access, so the refusal names neither them nor their folders.
 export const assertRewrittenSecretsWithinSizeLimits = async ({
   rewrites,
-  sumSharedSecretBytesInFolder,
+  sumSecretBytesInFolder,
   deferredFolderId
 }: {
   rewrites: Iterable<TRewrittenSecret>;
   // The folder whose size the caller checks itself once its other writes ran (startDeferredFolderSizeCheck).
   deferredFolderId?: string;
-  sumSharedSecretBytesInFolder: (folderId: string) => Promise<number>;
+  sumSecretBytesInFolder: (folderId: string) => Promise<number>;
 }) => {
   const { SECRET_VALUE_MAX_BYTES: valueMax, SECRET_FOLDER_MAX_BYTES: folderMax } = getConfig();
   const growthByFolder = new Map<string, number>();
@@ -154,7 +150,7 @@ export const assertRewrittenSecretsWithinSizeLimits = async ({
         message: `This change rewrites the references to this secret in other secrets, which would bring one of their values over the ${formatByteSize(valueMax)} limit for one secret value. Use a shorter name or path, or reference this secret from fewer places.`
       });
     }
-    if (rewrite.folderId !== deferredFolderId && isSharedSecretType(rewrite.type)) {
+    if (rewrite.folderId !== deferredFolderId) {
       growthByFolder.set(
         rewrite.folderId,
         (growthByFolder.get(rewrite.folderId) ?? 0) + rewrite.bytesAfter - rewrite.bytesBefore
@@ -164,7 +160,7 @@ export const assertRewrittenSecretsWithinSizeLimits = async ({
   for (const [folderId, growth] of growthByFolder) {
     if (growth > 0) {
       // eslint-disable-next-line no-await-in-loop
-      const after = await sumSharedSecretBytesInFolder(folderId);
+      const after = await sumSecretBytesInFolder(folderId);
       if (after > folderMax) {
         throw new BadRequestError({
           name: "ResourceLimitExceeded",

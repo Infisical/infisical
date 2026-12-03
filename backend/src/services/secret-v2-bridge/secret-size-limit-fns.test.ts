@@ -128,11 +128,11 @@ describe("assertFolderSizeWithinLimit", () => {
 });
 
 const writeDeps = (usedBytes: number[]) => {
-  const sumSharedSecretBytesInFolder = vi.fn();
-  usedBytes.forEach((bytes) => sumSharedSecretBytesInFolder.mockResolvedValueOnce(bytes));
+  const sumSecretBytesInFolder = vi.fn();
+  usedBytes.forEach((bytes) => sumSecretBytesInFolder.mockResolvedValueOnce(bytes));
   return {
     secretDAL: {
-      sumSharedSecretBytesInFolder,
+      sumSecretBytesInFolder,
       insertMany: vi.fn(async (rows: { key: string }[]) => rows.map((row, i) => ({ ...row, id: `secret-${i}` }))),
       bulkUpdate: vi.fn(async (rows: { filter: { id: string } }[]) =>
         rows.map(({ filter }) => ({ id: filter.id, key: "KEY", type: SecretType.Shared }))
@@ -177,7 +177,7 @@ describe("fnSecretBulkInsert size limits", () => {
     await expect(fnSecretBulkInsert({ ...deps, inputSecrets: [insertInput("A", 50)] } as never)).rejects.toThrow(
       "over the 1000 bytes limit for one folder"
     );
-    expect(deps.secretDAL.sumSharedSecretBytesInFolder).toHaveBeenCalledWith("folder-1", deps.tx);
+    expect(deps.secretDAL.sumSecretBytesInFolder).toHaveBeenCalledWith("folder-1", deps.tx);
     expect(deps.secretDAL.insertMany).not.toHaveBeenCalled();
   });
 
@@ -187,14 +187,15 @@ describe("fnSecretBulkInsert size limits", () => {
     expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(1);
   });
 
-  test("does not count personal overrides toward the folder, so it skips the folder query", async () => {
-    const deps = writeDeps([]);
-    await fnSecretBulkInsert({
-      ...deps,
-      inputSecrets: [{ ...insertInput("A", 90, SecretType.Personal), userId: "user-1" }]
-    } as never);
-    expect(deps.secretDAL.sumSharedSecretBytesInFolder).not.toHaveBeenCalled();
-    expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(1);
+  test("counts personal overrides toward the folder like shared secrets", async () => {
+    const deps = writeDeps([950]);
+    await expect(
+      fnSecretBulkInsert({
+        ...deps,
+        inputSecrets: [{ ...insertInput("A", 90, SecretType.Personal), userId: "user-1" }]
+      } as never)
+    ).rejects.toThrow("over the 1000 bytes limit for one folder");
+    expect(deps.secretDAL.insertMany).not.toHaveBeenCalled();
   });
 });
 
@@ -240,7 +241,7 @@ describe("fnSecretBulkUpdate size limits", () => {
   test("skips the folder queries when the update changes no name, value or comment", async () => {
     const deps = writeDeps([]);
     await fnSecretBulkUpdate({ ...deps, inputSecrets: [updateInput({ skipMultilineEncoding: true })] } as never);
-    expect(deps.secretDAL.sumSharedSecretBytesInFolder).not.toHaveBeenCalled();
+    expect(deps.secretDAL.sumSecretBytesInFolder).not.toHaveBeenCalled();
   });
 });
 
@@ -252,7 +253,7 @@ describe("providerGeneratedValues (values a provider generated after changing th
       inputSecrets: [insertInput("ROTATED", 101)],
       providerGeneratedValues: true
     } as never);
-    expect(deps.secretDAL.sumSharedSecretBytesInFolder).not.toHaveBeenCalled();
+    expect(deps.secretDAL.sumSecretBytesInFolder).not.toHaveBeenCalled();
     expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(1);
   });
 
@@ -263,7 +264,7 @@ describe("providerGeneratedValues (values a provider generated after changing th
       inputSecrets: [updateInput({ encryptedValue: encryptedOfSize(101), references: [], blindIndexes: null })],
       providerGeneratedValues: true
     } as never);
-    expect(deps.secretDAL.sumSharedSecretBytesInFolder).not.toHaveBeenCalled();
+    expect(deps.secretDAL.sumSecretBytesInFolder).not.toHaveBeenCalled();
     expect(deps.secretVersionDAL.insertMany).toHaveBeenCalledTimes(1);
   });
 });
@@ -335,7 +336,7 @@ describe("deferFolderSizeCheck (multi-step operations check the folder once at t
   test("an insert still checks the value but skips the folder query", async () => {
     const deps = writeDeps([]);
     await fnSecretBulkInsert({ ...deps, inputSecrets: [insertInput("A", 50)], deferFolderSizeCheck: true } as never);
-    expect(deps.secretDAL.sumSharedSecretBytesInFolder).not.toHaveBeenCalled();
+    expect(deps.secretDAL.sumSecretBytesInFolder).not.toHaveBeenCalled();
     await expect(
       fnSecretBulkInsert({ ...deps, inputSecrets: [insertInput("BIG", 101)], deferFolderSizeCheck: true } as never)
     ).rejects.toThrow("secret 'BIG'");
@@ -348,7 +349,7 @@ describe("deferFolderSizeCheck (multi-step operations check the folder once at t
       inputSecrets: [updateInput({ encryptedValue: encryptedOfSize(60), references: [], blindIndexes: null })],
       deferFolderSizeCheck: true
     } as never);
-    expect(deps.secretDAL.sumSharedSecretBytesInFolder).not.toHaveBeenCalled();
+    expect(deps.secretDAL.sumSecretBytesInFolder).not.toHaveBeenCalled();
   });
 
   test("the final check allows a replacement that ends smaller even if it passed over the cap halfway", async () => {
@@ -368,7 +369,6 @@ describe("assertRewrittenSecretsWithinSizeLimits (references rewritten after a r
   const rewrite = (over: Partial<TRewrittenSecret>): TRewrittenSecret => ({
     folderId: "f1",
     key: "REF",
-    type: SecretType.Shared,
     bytesBefore: 50,
     bytesAfter: 60,
     ...over
@@ -378,7 +378,7 @@ describe("assertRewrittenSecretsWithinSizeLimits (references rewritten after a r
     await expect(
       assertRewrittenSecretsWithinSizeLimits({
         rewrites: [rewrite({ bytesAfter: 101 })],
-        sumSharedSecretBytesInFolder: async () => 0
+        sumSecretBytesInFolder: async () => 0
       })
     ).rejects.toThrow("one of their values over the 100 bytes limit for one secret value");
   });
@@ -387,7 +387,7 @@ describe("assertRewrittenSecretsWithinSizeLimits (references rewritten after a r
     await expect(
       assertRewrittenSecretsWithinSizeLimits({
         rewrites: [rewrite({ bytesBefore: 300, bytesAfter: 200 })],
-        sumSharedSecretBytesInFolder: async () => 0
+        sumSecretBytesInFolder: async () => 0
       })
     ).resolves.toBeUndefined();
   });
@@ -396,19 +396,22 @@ describe("assertRewrittenSecretsWithinSizeLimits (references rewritten after a r
     await expect(
       assertRewrittenSecretsWithinSizeLimits({
         rewrites: [rewrite({}), rewrite({ key: "REF2" })],
-        sumSharedSecretBytesInFolder: async () => 1005
+        sumSecretBytesInFolder: async () => 1005
       })
     ).rejects.toThrow("bring a folder over the 1000 bytes limit for one folder");
   });
 
-  test("skips the folder whose check the caller defers, and personal overrides", async () => {
+  test("skips only the folder whose check the caller defers", async () => {
     const sum = vi.fn(async () => 5000);
-    await assertRewrittenSecretsWithinSizeLimits({
-      rewrites: [rewrite({}), rewrite({ folderId: "f2", type: SecretType.Personal })],
-      sumSharedSecretBytesInFolder: sum,
-      deferredFolderId: "f1"
-    });
-    expect(sum).not.toHaveBeenCalled();
+    await expect(
+      assertRewrittenSecretsWithinSizeLimits({
+        rewrites: [rewrite({}), rewrite({ folderId: "f2" })],
+        sumSecretBytesInFolder: sum,
+        deferredFolderId: "f1"
+      })
+    ).rejects.toThrow("bring a folder over the 1000 bytes limit for one folder");
+    expect(sum).toHaveBeenCalledTimes(1);
+    expect(sum).toHaveBeenCalledWith("f2");
   });
 
   test("keeps the size from before the first rewrite when a secret is rewritten twice", () => {

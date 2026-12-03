@@ -495,7 +495,7 @@ export type TCreateManySecretsRawFnFactory = {
     TSecretV2BridgeDALFactory,
     | "insertMany"
     | "upsertSecretReferences"
-    | "sumSharedSecretBytesInFolder"
+    | "sumSecretBytesInFolder"
     | "findBySecretKeys"
     | "bulkUpdate"
     | "deleteMany"
@@ -540,7 +540,7 @@ export type TUpdateManySecretsRawFnFactory = {
     TSecretV2BridgeDALFactory,
     | "insertMany"
     | "upsertSecretReferences"
-    | "sumSharedSecretBytesInFolder"
+    | "sumSecretBytesInFolder"
     | "findBySecretKeys"
     | "bulkUpdate"
     | "deleteMany"

@@ -56,7 +56,7 @@ type TPitServiceFactoryDep = {
   secretChangePolicyService: Pick<TSecretChangePolicyServiceFactory, "getSecretApprovalPolicy">;
   projectDAL: Pick<TProjectDALFactory, "checkProjectUpgradeStatus" | "findProjectBySlug" | "findById">;
   secretV2BridgeService: TSecretV2BridgeServiceFactory;
-  secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "sumSharedSecretBytesInFolder">;
+  secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "sumSecretBytesInFolder">;
   folderCommitDAL: Pick<TFolderCommitDALFactory, "transaction">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;
 };
@@ -834,7 +834,7 @@ export const pitServiceFactory = ({
       } = { created: [], updated: [], deleted: [] };
 
       const finishFolderSizeCheck = await startDeferredFolderSizeCheck(
-        () => secretV2BridgeDAL.sumSharedSecretBytesInFolder(targetFolder.id, trx),
+        () => secretV2BridgeDAL.sumSecretBytesInFolder(targetFolder.id, trx),
         { environment, secretPath }
       );
 
