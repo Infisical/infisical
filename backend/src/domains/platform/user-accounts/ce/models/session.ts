@@ -37,6 +37,10 @@ export class Session {
     return this.record.refreshVersion;
   }
 
+  get lastUsed(): Date {
+    return this.record.lastUsed;
+  }
+
   acceptsAccessVersion(accessVersion: number): boolean {
     return accessVersion === this.record.accessVersion;
   }

@@ -38,6 +38,7 @@ import {
   TMfaStores,
   TOneTimeTokenStores,
   TSecretsActivationStores,
+  TSessionStores,
   TSignupStores,
   TSsoDirectory,
   TUserActionStores,
@@ -232,6 +233,7 @@ export const buildUserAccounts = ({
   );
   const sessionService = new SessionService(
     sessionStore,
+    new InMemoryTransactionRunner<TSessionStores>(sessionStore, (locks) => ({ sessionStore, locks })),
     userStore,
     new RefreshGraceCache(keyStore),
     membershipService,

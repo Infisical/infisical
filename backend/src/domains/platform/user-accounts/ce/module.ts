@@ -55,6 +55,7 @@ import {
   TMfaStores,
   TOneTimeTokenStores,
   TSecretsActivationStores,
+  TSessionStores,
   TSignupStores,
   TSsoDirectory,
   TSsoEnforcedDomains,
@@ -169,6 +170,7 @@ export type {
   TDelegatedTokenSigning,
   TRefreshRotation,
   TSessionService,
+  TSessionTransaction,
   TVerifiedRefreshToken
 } from "./services/sessions/service";
 export { AuditedSignInRefusal } from "./services/sign-in/service";
@@ -348,6 +350,10 @@ export class UserAccountsModule {
     );
     this.sessionService = new SessionService(
       new SessionStore(connection),
+      new TransactionRunner<TSessionStores>(db, (trx, locks) => ({
+        sessionStore: new SessionStore(singleStoreConnection(trx)),
+        locks
+      })),
       userStore,
       new RefreshGraceCache(keyStore),
       membershipService,

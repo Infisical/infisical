@@ -24,7 +24,7 @@ const callTool = async ({
   run: () => Promise<unknown>;
   getOrgPermission?: () => Promise<unknown>;
   assertOrgMcpAccess?: () => Promise<void>;
-  markSessionUsed?: (sessionId: string, lastUsed: Date) => Promise<unknown>;
+  markSessionUsed?: (sessionId: string, lastUsed: Date) => Promise<void>;
 }) => {
   const recordPermissionDenied = vi.fn().mockResolvedValue(undefined);
   let handler: ((args: Record<string, unknown>) => Promise<TToolResult>) | undefined;
@@ -36,8 +36,7 @@ const callTool = async ({
   const server = {
     services: {
       auditLog: { recordPermissionDenied },
-      orgPermissionService: { getOrgPermission },
-      authToken: { markSessionUsed }
+      orgPermissionService: { getOrgPermission }
     }
   };
   const req = {
@@ -48,7 +47,8 @@ const callTool = async ({
   };
 
   const { registerTool } = createMcpToolContext(server as never, req as never, mcpServer as never, [], {
-    assertOrgMcpAccess
+    oauthAuthorizationService: { assertOrgMcpAccess },
+    sessionService: { markSessionUsed }
   });
   registerTool("create-project", { description: "", inputSchema: z.object({}), annotations: {} }, run);
 

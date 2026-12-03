@@ -1,10 +1,9 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { FastifyRequest } from "fastify";
 
-import type { TOauthAuthorizationService } from "@app/domains/platform/oauth-server/ce/module";
 import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
-import { createMcpToolContext, TMcpToolContext } from "./mcp-tool-fns";
+import { createMcpToolContext, TMcpToolContext, TMcpToolServices } from "./mcp-tool-fns";
 import { registerSecretManagerTools } from "./tools/secret-manager";
 
 // Each product registers its tools in its own file under tools/. They are registered only when the connection was
@@ -31,7 +30,7 @@ export const createMcpServer = (
   server: FastifyZodProvider,
   req: FastifyRequest,
   scopes: string[],
-  mcpAccess: Pick<TOauthAuthorizationService, "assertOrgMcpAccess">
+  services: TMcpToolServices
 ) => {
   const products = PRODUCT_TOOLS.filter((product) => product.scopes.some((scope) => scopes.includes(scope)));
 
@@ -47,7 +46,7 @@ export const createMcpServer = (
     }
   );
 
-  const ctx = createMcpToolContext(server, req, mcpServer, scopes, mcpAccess);
+  const ctx = createMcpToolContext(server, req, mcpServer, scopes, services);
   products.forEach((product) => product.register(ctx));
 
   return mcpServer;

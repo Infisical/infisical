@@ -1,5 +1,5 @@
 import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
-import { ActorContextMemo } from "@app/domains/lib/actor-context";
+import { Actor, ActorContextMemo } from "@app/domains/lib/actor-context";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
@@ -15,6 +15,7 @@ import { OauthAuthorizationService, TOauthAuthorizationServiceConfig } from "../
 import { OauthClientService } from "../services/oauth-clients/service";
 import { FakeClientMetadataDocumentClient } from "./fake-client-metadata-document-client";
 import { FakeSubjectTokenVerifier } from "./fake-subject-token-verifier";
+import { InMemoryOauthAuthorizationStore } from "./in-memory-oauth-authorization-store";
 import { InMemoryOauthClientStore } from "./in-memory-oauth-client-store";
 
 export const TEST_OAUTH_SERVER_CONFIG: TOauthAuthorizationServiceConfig = {
@@ -40,6 +41,48 @@ export const buildOauthServer = ({
     keyStore
   });
   const oauthClientStore = new InMemoryOauthClientStore();
+  const oauthAuthorizationStore = new InMemoryOauthAuthorizationStore({
+    findSession: async (sessionId) => {
+      const row = accounts.sessionStore.findRow(sessionId);
+      return row ? { ...row, userAgent: row.userAgent ?? null } : null;
+    },
+    findUser: async (userId) => {
+      const user = (await accounts.userStore.findById(userId))?.toJSON();
+      return user
+        ? {
+            id: user.id,
+            email: user.email ?? null,
+            username: user.username,
+            firstName: user.firstName ?? null,
+            lastName: user.lastName ?? null
+          }
+        : null;
+    },
+    orgExists: async (orgId) => Boolean(await organizationStore.findById(orgId)),
+    isOrgMember: async (orgId, userId) =>
+      Boolean(
+        (await accessControl.membershipService.findEffectiveOrgMembership({ actor: Actor.user(userId), orgId }))
+          ?.isActive
+      )
+  });
+  accounts.sessionStore.linkMcpSessions((sessionId) => oauthAuthorizationStore.hasSession(sessionId));
+  // Consent creates a session and records it in one transaction, so a rollback restores both.
+  const transactionRunner = new InMemoryTransactionRunner<TOauthServerStores>(
+    {
+      snapshot: () => [
+        oauthClientStore.snapshot(),
+        oauthAuthorizationStore.snapshot(),
+        accounts.sessionStore.snapshot()
+      ],
+      restore: (snapshot) => {
+        const [clients, authorizations, sessions] = snapshot as unknown[];
+        oauthClientStore.restore(clients);
+        oauthAuthorizationStore.restore(authorizations);
+        accounts.sessionStore.restore(sessions);
+      }
+    },
+    (locks) => ({ oauthClientStore, oauthAuthorizationStore, locks })
+  );
   const authorizationCodeCache = new AuthorizationCodeCache(keyStore);
   const clientMetadataDocumentClient = new FakeClientMetadataDocumentClient();
   const subjectTokenVerifier = new FakeSubjectTokenVerifier();
@@ -47,7 +90,7 @@ export const buildOauthServer = ({
 
   const oauthClientService = new OauthClientService(
     oauthClientStore,
-    new InMemoryTransactionRunner<TOauthServerStores>(oauthClientStore, (locks) => ({ oauthClientStore, locks })),
+    transactionRunner,
     orgPermissionService,
     organizationsService,
     subjectTokenVerifier,
@@ -56,6 +99,8 @@ export const buildOauthServer = ({
   );
   const oauthAuthorizationService = new OauthAuthorizationService(
     oauthClientStore,
+    oauthAuthorizationStore,
+    transactionRunner,
     authorizationCodeCache,
     clientMetadataDocumentClient,
     organizationsService,
@@ -114,6 +159,7 @@ export const buildOauthServer = ({
     orgPermissionService,
     actorContextService,
     oauthClientStore,
+    oauthAuthorizationStore,
     authorizationCodeCache,
     clientMetadataDocumentClient,
     subjectTokenVerifier,

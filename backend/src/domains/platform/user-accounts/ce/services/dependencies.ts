@@ -246,7 +246,8 @@ export type TSessionDevice = { userId: string; ip: string; userAgent: string };
 
 export type TSessionStore = {
   findById(key: TSessionKey, options?: TReadOptions): Promise<Session | null>;
-  findByDevice(device: TSessionDevice, options?: TReadOptions): Promise<Session | null>;
+  // `skipMcpSessions` passes over sessions the OAuth Server recorded as an MCP connection in `oauth_authorizations`.
+  findByDevice(query: TSessionDevice & { skipMcpSessions?: boolean }, options?: TReadOptions): Promise<Session | null>;
   // Most recently used first.
   listByUser(userId: string, options?: TReadOptions): Promise<Session[]>;
   insert(device: TSessionDevice): Promise<Session>;
@@ -261,6 +262,13 @@ export type TSessionStore = {
   // One session when id is given, else all of the user's.
   delete(input: { userId: string; id?: string }): Promise<Session[]>;
   deleteByUserAgent(userAgent: string): Promise<Session[]>;
+  // Sets lastUsed to now, only if it is still before `staleBefore`.
+  markUsed(id: string, staleBefore: Date): Promise<void>;
+};
+
+export type TSessionStores = {
+  sessionStore: TSessionStore;
+  locks: TStoreLocks;
 };
 
 // Keeps the access version a rotated-away refresh version was issued under, for a short grace window, so tabs racing

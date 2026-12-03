@@ -1,13 +1,17 @@
 import { OrganizationActionScope, OrgMembershipStatus } from "@app/db/schemas";
 import { Actor, ActorContextMemo, TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import {
   AuthenticationRefusedError,
   EntityNotFoundError,
   ExternalSystemError,
   PermissionDeniedError
 } from "@app/domains/lib/errors";
+import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
+  OrgPermissionActions,
+  OrgPermissionSubjects,
   TActorContextService,
   TOrganizationSettings,
   TOrganizationsService,
@@ -28,6 +32,7 @@ import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 import { AuthorizationClient } from "../../models/authorization-client";
 import { AuthorizationCode } from "../../models/authorization-code";
+import { OauthAuthorization, OauthAuthorizationResource } from "../../models/oauth-authorization";
 import { OauthClient } from "../../models/oauth-client";
 import { OauthGrantRefusalCode, OauthGrantRefusedError } from "../../models/oauth-grant-refused-error";
 import { OauthIssuanceFailedError } from "../../models/oauth-issuance-failed-error";
@@ -38,7 +43,10 @@ import { TokenLifetimes } from "../../models/token-lifetimes";
 import {
   TAuthorizationCodeCache,
   TClientMetadataDocumentClient,
+  TOauthAuthorizationRow,
+  TOauthAuthorizationStore,
   TOauthClientStore,
+  TOauthServerStores,
   TSubjectTokenVerifier
 } from "../dependencies";
 import { assertOauthOrg } from "../helpers/oauth-org";
@@ -117,6 +125,26 @@ export type TExchangedToken = { accessToken: string; expiresIn: number; audit: T
 
 export type TOauthServerUrls = { issuer: string; mcpResource: string; mcpResourceMetadata: string };
 
+// A member's MCP client, as the org's connections list shows it. Its id is its session's.
+export type TMcpConnection = {
+  id: string;
+  // Null for a session no OAuth client label names.
+  clientId: string | null;
+  clientName: string;
+  scopes: string[];
+  createdAt: Date;
+  lastUsedAt: Date;
+  isOrgMember: boolean;
+  user: { id: string; email: string | null; username: string; firstName: string | null; lastName: string | null };
+};
+
+export type TListMcpConnectionsInput = {
+  actor: TActorContext;
+  offset: number;
+  limit: number;
+  search?: string;
+};
+
 export type TOauthAuthorizationService = {
   // What the consent page shows. Refuses the request the consent would refuse, so the user is not asked to approve it.
   getAuthorizeInfo(input: TAuthorizationRequest): Promise<TAuthorizeInfo>;
@@ -135,6 +163,12 @@ export type TOauthAuthorizationService = {
   assertOrgMcpAccess(actor: TActorContext): Promise<void>;
   // Throws when SITE_URL is not set.
   getServerUrls(): TOauthServerUrls;
+  // The MCP clients the org's members authorized, most recently used first. Needs permission to edit org settings,
+  // since it shows every member's clients and access levels.
+  listMcpConnections(input: TListMcpConnectionsInput): Promise<{ connections: TMcpConnection[]; totalCount: number }>;
+  // Deletes the connection's session, so the client's next tool call and refresh fail. Needs permission to edit org
+  // settings.
+  revokeMcpConnection(input: { actor: TActorContext; connectionId: string }): Promise<TMcpConnection>;
 };
 
 const mcpTurnedOffFor = (orgName: string) =>
@@ -144,12 +178,35 @@ const mcpTurnedOffFor = (orgName: string) =>
 // token never carries.
 type TDelegatedRefreshPayload = TVerifiedRefreshToken["decodedToken"] & { aud?: string };
 
+// The session was revoked or signed out while the grant was being issued. Refused rather than failed, so the client
+// signs in again instead of retrying a server error.
+const sessionEnded = () =>
+  new AuthenticationRefusedError({ name: "InvalidToken", message: "This session is no longer valid. Sign in again." });
+
+const toMcpConnection = ({
+  sessionUserAgent,
+  scopes,
+  userId,
+  email,
+  username,
+  firstName,
+  lastName,
+  ...connection
+}: TOauthAuthorizationRow): TMcpConnection => ({
+  ...connection,
+  clientId: AuthorizationClient.clientIdFromSessionUserAgent(sessionUserAgent),
+  scopes: scopes ?? [],
+  user: { id: userId, email, username, firstName, lastName }
+});
+
 // The authorization code, refresh and token exchange grants, and the consent that starts the first.
 export class OauthAuthorizationService implements TOauthAuthorizationService {
   private readonly urls: OauthServerUrls;
 
   constructor(
     private readonly oauthClientStore: TOauthClientStore,
+    private readonly oauthAuthorizationStore: TOauthAuthorizationStore,
+    private readonly transactionRunner: TTransactionRunner<TOauthServerStores>,
     private readonly authorizationCodeCache: TAuthorizationCodeCache,
     private readonly clientMetadataDocumentClient: TClientMetadataDocumentClient,
     private readonly organizationsService: Pick<TOrganizationsService, "findOrganizationSettings">,
@@ -158,17 +215,7 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
     private readonly membershipService: Pick<TMembershipService, "findEffectiveOrgMembership">,
     private readonly userService: Pick<TUserService, "findUser">,
     private readonly federatedAccountService: Pick<TFederatedAccountService, "findAlias">,
-    private readonly sessionService: Pick<
-      TSessionService,
-      | "findOrCreateSession"
-      | "createSession"
-      | "findSession"
-      | "verifyRefreshToken"
-      | "assertRefreshTokenAccess"
-      | "rotateRefreshToken"
-      | "revokeSessionsByUserAgent"
-      | "issueDelegatedTokens"
-    >,
+    private readonly sessionService: TSessionService,
     private readonly subjectTokenVerifier: Pick<TSubjectTokenVerifier, "verifySubjectToken">,
     private readonly mcpAccessMemo: ActorContextMemo<TOrganizationSettings | null>,
     private readonly config: TOauthAuthorizationServiceConfig
@@ -230,13 +277,27 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
     // the MFA the org requires of this user, or the org must trust the MFA its IdP performed.
     OauthAuthorizationService.assertConsentMfa(org, user, input);
 
-    // Each consent to a public client gets its own session. Sessions are otherwise shared per user, IP and client, so a
-    // second connection (another org, another config) would rotate the first one's refresh token, and its next refresh
-    // would look like token reuse and end both.
+    // Each MCP consent gets its own session. Sessions are otherwise shared per user, IP and client, so a second
+    // connection (another org, another config) would rotate the first one's refresh token, and its next refresh would
+    // look like token reuse and end both. It also gives each MCP connection its own row on the org's connections list,
+    // with its own access level. The row is written in the session's transaction because the shared lookup skips MCP
+    // sessions by that row, so a REST consent made before this code is exchanged can't land on the session either.
     const device = { userId: input.userId, ip: input.ip, userAgent: client.sessionUserAgent };
-    const session = client.orgId
-      ? await this.sessionService.findOrCreateSession(device)
-      : await this.sessionService.createSession(device);
+    const session = resource
+      ? await this.transactionRunner.run(async ({ stores, tx }) => {
+          const created = await this.sessionService.within(tx).createSession(device);
+          await stores.oauthAuthorizationStore.insert(
+            OauthAuthorization.create({
+              sessionId: created.id,
+              orgId,
+              clientName: client.name,
+              scopes: scopeRequest.scopes,
+              resource: OauthAuthorizationResource.Mcp
+            })
+          );
+          return created;
+        })
+      : await this.sessionService.findOrCreateSession(device, { skipMcpSessions: true });
 
     const code = AuthorizationCode.issue({
       clientId: client.clientId,
@@ -289,7 +350,12 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
     // A code outlives the consent that issued it, so one issued just before MCP access was turned off is refused here.
     if (code.resource) await this.assertCodeOrgAllowsMcp(code.orgId);
 
-    const session = await this.sessionService.findSession({ id: code.tokenVersionId, userId: code.userId });
+    // Consent may have created this session moments ago, on the primary, and the code is already spent, so a replica that
+    // hasn't caught up would end the sign-in.
+    const session = await this.sessionService.findSession(
+      { id: code.tokenVersionId, userId: code.userId },
+      { readFrom: ReadFrom.Primary }
+    );
     if (!session) throw new AuthenticationRefusedError({ message: "User session not found" });
 
     const lifetimes = await this.resolveLifetimes(client, code.orgId);
@@ -341,6 +407,23 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
 
     // Carry the originally-granted scopes forward; a refresh must never broaden delegation.
     const scopes = decodedToken.scopes ?? [];
+
+    // Consent records new MCP connections. One made before oauth_authorizations existed gets its row here, from its
+    // token's claims; a public client's name is only known at consent, so it is named after its host. An org's own
+    // application may have shared that older session with a REST grant, which revoking the connection ends too. That is
+    // still better than MCP access an admin can't see or revoke.
+    if (resource) {
+      const isRecorded = await this.oauthAuthorizationStore.insertIfMissing(
+        OauthAuthorization.create({
+          sessionId: session.id,
+          orgId: organizationId,
+          clientName: client instanceof PublicOauthClient ? client.host : client.name,
+          scopes,
+          resource: OauthAuthorizationResource.Mcp
+        })
+      );
+      if (!isRecorded) throw sessionEnded();
+    }
 
     // A grace hit returns no refresh_token, so the client keeps the one it holds (RFC 6749 section 6). Echoing the
     // presented token back would let a late grace response overwrite the newer token a concurrent request was just
@@ -418,11 +501,10 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
       });
     }
 
-    const session = await this.sessionService.findOrCreateSession({
-      userId: user.id,
-      ip,
-      userAgent: client.sessionUserAgent
-    });
+    const session = await this.sessionService.findOrCreateSession(
+      { userId: user.id, ip, userAgent: client.sessionUserAgent },
+      { skipMcpSessions: true }
+    );
 
     // The client was read off a replica; a rotation or a withdrawn grant committed meanwhile must still stop this token.
     const current = await this.oauthClientStore.findForUpdate(client.id);
@@ -483,6 +565,55 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
       mcpResource: this.urls.mcpResource,
       mcpResourceMetadata: this.urls.mcpResourceMetadata
     };
+  }
+
+  async listMcpConnections({
+    actor,
+    offset,
+    limit,
+    search
+  }: TListMcpConnectionsInput): Promise<{ connections: TMcpConnection[]; totalCount: number }> {
+    await this.assertMcpConnectionPermission(actor);
+
+    // From the primary: an admin reloads this list right after revoking a connection, and a replica that hasn't caught
+    // up would show the revoked one again.
+    const { authorizations, totalCount } = await this.oauthAuthorizationStore.findByOrg(
+      { orgId: actor.org.id, resource: OauthAuthorizationResource.Mcp, search, offset, limit },
+      { readFrom: ReadFrom.Primary }
+    );
+
+    return { connections: authorizations.map(toMcpConnection), totalCount };
+  }
+
+  async revokeMcpConnection({
+    actor,
+    connectionId
+  }: {
+    actor: TActorContext;
+    connectionId: string;
+  }): Promise<TMcpConnection> {
+    await this.assertMcpConnectionPermission(actor);
+
+    // From the primary, so a connection made a moment ago can be revoked.
+    const connection = await this.oauthAuthorizationStore.findOneInOrg(
+      { orgId: actor.org.id, sessionId: connectionId, resource: OauthAuthorizationResource.Mcp },
+      { readFrom: ReadFrom.Primary }
+    );
+    // Deleting the session revokes the connection, and its row goes with it. Missing and revoked a moment ago look the
+    // same, so a repeated revoke is a 404 rather than a second audit entry.
+    if (!connection || !(await this.sessionService.revokeSession({ id: connection.id, userId: connection.userId }))) {
+      throw new EntityNotFoundError({ message: `MCP connection with ID '${connectionId}' not found` });
+    }
+
+    return toMcpConnection(connection);
+  }
+
+  private async assertMcpConnectionPermission(actor: TActorContext): Promise<void> {
+    const permission = await this.orgPermissionService.getOrgPermission({
+      actor,
+      scope: OrganizationActionScope.ParentOrganization
+    });
+    permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.Settings });
   }
 
   private async describeAuthorizationRequest({ clientId, redirectUri, scope, resource }: TAuthorizationRequest) {

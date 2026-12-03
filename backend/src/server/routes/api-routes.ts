@@ -112,7 +112,8 @@ export const registerApiRoutes = async (
     });
     await server.register(registerMcpRouter, {
       prefix: MCP_ENDPOINT_PATH,
-      oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService
+      oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService,
+      sessionService: domains.userAccounts.sessionService
     });
     await server.register(registerPkiScepRouter, { prefix: "/scep" });
     await server.register(registerMicrosoftAutoenrollmentRouter);

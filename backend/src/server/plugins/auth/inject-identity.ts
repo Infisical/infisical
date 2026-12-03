@@ -387,7 +387,7 @@ export const injectIdentity = fp(
             });
           }
 
-          const { user, tokenVersionId, orgId, orgName, rootOrgId, parentOrgId, org } =
+          const { user, tokenVersionId, sessionLastUsed, orgId, orgName, rootOrgId, parentOrgId, org } =
             await authenticateUserToken(token);
           requestContext.set(RequestContextKey.OrgId, orgId);
           requestContext.set(RequestContextKey.OrgName, orgName);

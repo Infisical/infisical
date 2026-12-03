@@ -1,5 +1,5 @@
 import type { TDomains } from "@app/domains/domains";
-import { registerOauthRouter } from "@app/domains/platform/oauth-server/ce/module";
+import { registerMcpConnectionRouter, registerOauthRouter } from "@app/domains/platform/oauth-server/ce/module";
 import {
   registerOrganizationRouter,
   registerOrgGroupMembershipRouter
@@ -181,6 +181,10 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(
     async (orgRouter) => {
       await orgRouter.register(registerOrgRouter);
+      await orgRouter.register(registerMcpConnectionRouter, {
+        oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService,
+        auditLogRecorderService: domains.auditLog.auditLogRecorderService
+      });
       await orgRouter.register(registerOrganizationRouter, {
         organizationsService: domains.organizations.organizationsService,
         incidentContactsService: domains.organizations.incidentContactsService

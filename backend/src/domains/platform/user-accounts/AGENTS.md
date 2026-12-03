@@ -51,7 +51,14 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   guarded by `RefreshGraceCache`: a pending entry before the swap, settled to the grace period after it, so a request
   that loses the race is a grace hit and a token with no entry is reuse (`TokenReuse`, the session is revoked). Grace
   entries are read from the key store primary. Sessions never join a caller's transaction: a caller revokes or
-  creates them after its own commit. `issueDelegatedTokens` is the only signer of an OAuth application's tokens: the
+  creates them after its own commit. The one exception is `within(tx)` (`TSessionTransaction`, only `createSession`),
+  which the OAuth Server uses to create an MCP connection's session in the transaction that records its
+  `oauth_authorizations` row; it takes no lock and makes no network call. `findOrCreateSession` with
+  `skipMcpSessions` (the OAuth Server's REST consent and token exchange) skips sessions that have such a row, a
+  declared read of the OAuth Server's `oauth_authorizations` in `SessionStore.findByDevice`.
+  `authenticateAccessToken` returns `sessionLastUsed` from the row it already read, and `markSessionUsed` (each MCP
+  tool call) writes `lastUsed` only when it is more than `SESSION_LAST_USED_RESOLUTION_MS` (5 minutes) old, as a
+  conditional update, so most calls cost no query. `revokeSession` returns whether a row was deleted. `issueDelegatedTokens` is the only signer of an OAuth application's tokens: the
   OAuth Server passes the claims (`TDelegatedTokenClaims`: `scopes` or `delegation: "full"`, never both) and the
   lifetimes, on a session it found or created, and reads users and aliases through `userService.findUser` and
   `federatedAccountService.findAlias`.

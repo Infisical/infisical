@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { z } from "zod";
 
 import type { TOauthAuthorizationService } from "@app/domains/platform/oauth-server/ce/module";
+import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { MCP_ENDPOINT_PATH } from "@app/lib/auth/oauth";
 import { OauthScope } from "@app/lib/auth/oauth-scopes";
@@ -15,6 +16,7 @@ import { createMcpServer } from "./mcp-server";
 
 export type TMcpRouterDeps = {
   oauthAuthorizationService: Pick<TOauthAuthorizationService, "getServerUrls" | "assertOrgMcpAccess">;
+  sessionService: Pick<TSessionService, "markSessionUsed">;
 };
 
 const $toWebRequest = (req: FastifyRequest, url: string) => {
@@ -32,7 +34,7 @@ const $toWebRequest = (req: FastifyRequest, url: string) => {
 // for it there by putting the well-known path in front of the endpoint's path, without waiting for a 401 to point to it.
 export const registerMcpResourceMetadataRouter = async (
   server: FastifyZodProvider,
-  { oauthAuthorizationService }: TMcpRouterDeps
+  { oauthAuthorizationService }: Pick<TMcpRouterDeps, "oauthAuthorizationService">
 ) => {
   server.route({
     method: "GET",
@@ -66,7 +68,10 @@ export const registerMcpResourceMetadataRouter = async (
 
 // The MCP endpoint (Streamable HTTP), shaped by the MCP spec rather than REST: every message is a JSON-RPC POST to one
 // URL and the SDK validates it. Each request is served by a fresh server, so any instance can answer any request.
-export const registerMcpRouter = async (server: FastifyZodProvider, { oauthAuthorizationService }: TMcpRouterDeps) => {
+export const registerMcpRouter = async (
+  server: FastifyZodProvider,
+  { oauthAuthorizationService, sessionService }: TMcpRouterDeps
+) => {
   server.route({
     // GET and DELETE are the old protocol's session operations; the SDK answers them with 405.
     method: ["GET", "POST", "DELETE"],
@@ -116,9 +121,12 @@ export const registerMcpRouter = async (server: FastifyZodProvider, { oauthAutho
 
       // The response is read whole before it is sent, which only works because nothing stays open: every reply ends with
       // its result, and the one long-lived stream, a subscriptions/listen request, is refused straight away.
-      const mcpHandler = createMcpHandler(() => createMcpServer(server, req, scopes, oauthAuthorizationService), {
-        maxSubscriptions: 0
-      });
+      const mcpHandler = createMcpHandler(
+        () => createMcpServer(server, req, scopes, { oauthAuthorizationService, sessionService }),
+        {
+          maxSubscriptions: 0
+        }
+      );
       try {
         const response = await mcpHandler.fetch($toWebRequest(req, mcpResource), { parsedBody: req.body });
         response.headers.forEach((value, name) => {

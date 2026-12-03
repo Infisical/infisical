@@ -14,10 +14,12 @@ import { TFederatedAccountService, TSessionService, TUserService } from "@app/do
 
 import { ClientMetadataDocumentClient } from "./clients/client-metadata-document/client";
 import { AuthorizationCodeCache } from "./data-access/authorization-code-cache";
+import { OauthAuthorizationStore } from "./data-access/oauth-authorization-store";
 import { OauthClientStore } from "./data-access/oauth-client-store";
 import {
   TAuthorizationCodeCache,
   TClientMetadataDocumentClient,
+  TOauthAuthorizationStore,
   TOauthClientStore,
   TOauthServerStores,
   TSubjectTokenVerifier
@@ -28,6 +30,8 @@ import { OauthClientService, TOauthClientService } from "./services/oauth-client
 export { AuthorizationClient } from "./models/authorization-client";
 export { AuthorizationCode } from "./models/authorization-code";
 export type { TAuthorizationCodeIssue, TAuthorizationCodeRecord } from "./models/authorization-code";
+export { OauthAuthorization, OauthAuthorizationResource } from "./models/oauth-authorization";
+export type { TOauthAuthorizationRecord } from "./models/oauth-authorization";
 export { OauthClient } from "./models/oauth-client";
 export type {
   TOauthClientChange,
@@ -41,12 +45,15 @@ export { OauthScopeRequest } from "./models/oauth-scope-request";
 export { PublicOauthClient } from "./models/public-oauth-client";
 export type { TPublicOauthClientRecord } from "./models/public-oauth-client";
 export { RedirectUri } from "./models/redirect-uri";
+export { registerMcpConnectionRouter } from "./router/mcp-connection-router";
 export { registerOauthRouter, registerOauthServerMetadataRouter } from "./router/oauth-router";
 export { OauthTokenError, OauthTokenErrorCode, toErrorDescription } from "./router/oauth-token-error";
-export type { TOauthRouterDeps, TOauthServerMetadataRouterDeps } from "./router/types";
+export type { TMcpConnectionRouterDeps, TOauthRouterDeps, TOauthServerMetadataRouterDeps } from "./router/types";
 export type {
   TAuthorizationCodeCache,
   TClientMetadataDocumentClient,
+  TOauthAuthorizationRow,
+  TOauthAuthorizationStore,
   TOauthClientStore,
   TSubjectTokenVerifier
 } from "./services/dependencies";
@@ -55,6 +62,8 @@ export type {
   TConsent,
   TExchangedToken,
   TIssuedTokens,
+  TListMcpConnectionsInput,
+  TMcpConnection,
   TOauthAuthorizationService,
   TOauthServerUrls
 } from "./services/oauth-authorization/service";
@@ -90,10 +99,12 @@ export class OauthServerModule {
 
   constructor(deps: TOauthServerDeps) {
     const oauthClientStore: TOauthClientStore = new OauthClientStore(poolStoreConnection(deps.db));
+    const oauthAuthorizationStore: TOauthAuthorizationStore = new OauthAuthorizationStore(poolStoreConnection(deps.db));
     const authorizationCodeCache: TAuthorizationCodeCache = new AuthorizationCodeCache(deps.keyStore);
     const clientMetadataDocumentClient: TClientMetadataDocumentClient = new ClientMetadataDocumentClient();
     const transactionRunner = new TransactionRunner<TOauthServerStores>(deps.db, (trx, locks) => ({
       oauthClientStore: new OauthClientStore(singleStoreConnection(trx)),
+      oauthAuthorizationStore: new OauthAuthorizationStore(singleStoreConnection(trx)),
       locks
     }));
 
@@ -108,6 +119,8 @@ export class OauthServerModule {
     );
     this.oauthAuthorizationService = new OauthAuthorizationService(
       oauthClientStore,
+      oauthAuthorizationStore,
+      transactionRunner,
       authorizationCodeCache,
       clientMetadataDocumentClient,
       deps.organizationsService,
