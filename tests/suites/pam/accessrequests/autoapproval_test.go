@@ -6,6 +6,7 @@ import (
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture"
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
@@ -243,7 +244,7 @@ func TestPamAccess_CheckPolicyMatch(t *testing.T) {
 		project, err := p.API.GetPamProjectWithResponse(t.Context())
 		require.NoError(t, err)
 		require.NotNilf(t, project.JSON200, "reading the PAM project returned %d: %s", project.StatusCode(), apierr.Body(project.Body))
-		res, err := p.API.CheckPamAccessPolicyMatchWithBodyWithResponse(t.Context(), "application/json", jsonBody(t, map[string]any{
+		res, err := p.API.CheckPamAccessPolicyMatchWithBodyWithResponse(t.Context(), "application/json", pam.JSONBody(t, map[string]any{
 			"projectId": project.JSON200.ProjectId, "inputs": map[string]any{"folderId": g.folder.ID, "accountId": g.account.ID},
 		}))
 		require.NoError(t, err)

@@ -35,7 +35,7 @@ func TestPamSession_CrossTenant(t *testing.T) {
 		// Setup
 		tn, other := h.NewTenant(t), h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 		sessionID := startSession(t, tn.Admin.API, acct)
 
 		// Action
@@ -53,11 +53,11 @@ func TestPamSession_CrossTenant(t *testing.T) {
 		// Setup
 		tn, other := h.NewTenant(t), h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 		sessionID := startSession(t, tn.Admin.API, acct)
 		rec := fetchCredentials(t, gw, sessionID)
 		uploaded := recordChunk(t, gw.API, sessionID, newChunk(t, 0), withUploadToken(rec.UploadToken))
-		requireStatus(t, http.StatusOK, uploaded.StatusCode(), uploaded.Body)
+		pam.RequireStatus(t, http.StatusOK, uploaded)
 
 		// Action
 		res, err := other.Admin.API.PamSessionPlaybackWithResponse(t.Context(), sessionID)
@@ -74,12 +74,12 @@ func TestPamSession_CrossTenant(t *testing.T) {
 		// Setup
 		tn, other := h.NewTenant(t), h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 		sessionID := startSession(t, tn.Admin.API, acct)
 		rec := fetchCredentials(t, gw, sessionID)
 		ch := newChunk(t, 0)
 		uploaded := recordChunk(t, gw.API, sessionID, ch, withUploadToken(rec.UploadToken))
-		requireStatus(t, http.StatusOK, uploaded.StatusCode(), uploaded.Body)
+		pam.RequireStatus(t, http.StatusOK, uploaded)
 
 		// Action
 		res, err := other.Admin.API.PamSessionChunkCiphertextWithResponse(t.Context(), sessionID, 0)
@@ -97,7 +97,7 @@ func TestPamSession_CrossTenant(t *testing.T) {
 		// Setup
 		tn, other := h.NewTenant(t), h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 
 		// Action
 		res, err := other.Admin.API.TerminatePamSessionWithResponse(t.Context(), sessionID)
@@ -113,8 +113,8 @@ func TestPamSession_CrossTenant(t *testing.T) {
 
 		// Setup
 		tn, other := h.NewTenant(t), h.NewTenant(t)
-		mine := startSession(t, tn.Admin.API, newAccount(t, tn, pam.NewConnectedGateway(t, tn).Gateway))
-		theirs := startSession(t, other.Admin.API, newAccount(t, other, pam.NewConnectedGateway(t, other).Gateway))
+		mine := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, pam.NewConnectedGateway(t, tn).Gateway))
+		theirs := startSession(t, other.Admin.API, pam.NewPostgresAccount(t, other, pam.NewConnectedGateway(t, other).Gateway))
 
 		// Action
 		seenByMe, seenByThem := listSessionIDs(t, tn.Admin.API, nil), listSessionIDs(t, other.Admin.API, nil)

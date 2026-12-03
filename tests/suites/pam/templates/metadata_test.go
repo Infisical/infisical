@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/stretchr/testify/require"
 )
@@ -13,7 +14,7 @@ func pamProjectID(t *testing.T, p *harness.Principal) string {
 	t.Helper()
 	res, err := p.API.GetPamProjectWithResponse(t.Context())
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	return res.JSON200.ProjectId
 }
 
@@ -55,7 +56,7 @@ func TestPamAccountTypes_List(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		policies := map[string][]string{}
 		for _, at := range res.JSON200.AccountTypes {
 			for _, p := range at.ApplicablePolicies {
@@ -85,7 +86,7 @@ func TestPamResourceRoles_List(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		slugs := []string{}
 		for _, r := range res.JSON200.Roles {
 			require.True(t, r.IsDefault)

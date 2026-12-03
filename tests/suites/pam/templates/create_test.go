@@ -36,7 +36,7 @@ func TestPamTemplate_Create(t *testing.T) {
 		})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		got := getTemplate(t, tn.Admin, res.JSON200.Template.Id)
 		require.Equal(t, "postgres", got.Type)
 		require.Equal(t, "db admins", *got.Description)
@@ -58,7 +58,7 @@ func TestPamTemplate_Create(t *testing.T) {
 		res := createTemplate(t, tn.Admin, map[string]any{"name": templateName(), "type": "postgres"})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		got := getTemplate(t, tn.Admin, res.JSON200.Template.Id)
 		require.Equal(t, map[string]any{
 			"output-masking": map[string]any{"presets": []any{"account-credentials"}, "patterns": ""},
@@ -77,7 +77,7 @@ func TestPamTemplate_Create(t *testing.T) {
 		res := createTemplate(t, tn.Admin, map[string]any{"name": templateName(), "type": "postgres", "gatewayPoolId": poolID})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		got := getTemplate(t, tn.Admin, res.JSON200.Template.Id)
 		require.Equal(t, poolID, *got.GatewayPoolID)
 		require.Nil(t, got.GatewayID)
@@ -90,13 +90,13 @@ func TestPamTemplate_Create(t *testing.T) {
 		tn := h.NewTenant(t)
 		name := templateName()
 		first := createTemplate(t, tn.Admin, map[string]any{"name": name, "type": "postgres", "description": "first"})
-		requireStatus(t, http.StatusOK, first)
+		pam.RequireStatus(t, http.StatusOK, first)
 
 		// Action
 		res := createTemplate(t, tn.Admin, map[string]any{"name": name, "type": "ssh", "description": "second"})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, fmt.Sprintf("An account template named %q already exists in this project", name), apierr.Message(res.Body))
 		require.Equal(t, []string{name}, templateNames(t, tn.Admin, nil))
 		require.Equal(t, "first", *getTemplate(t, tn.Admin, first.JSON200.Template.Id).Description)
@@ -108,13 +108,13 @@ func TestPamTemplate_Create(t *testing.T) {
 		// Setup
 		tn, other := h.NewTenant(t), h.NewTenant(t)
 		name := templateName()
-		requireStatus(t, http.StatusOK, createTemplate(t, other.Admin, map[string]any{"name": name, "type": "postgres"}))
+		pam.RequireStatus(t, http.StatusOK, createTemplate(t, other.Admin, map[string]any{"name": name, "type": "postgres"}))
 
 		// Action
 		res := createTemplate(t, tn.Admin, map[string]any{"name": name, "type": "postgres"})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, []string{name}, templateNames(t, tn.Admin, nil))
 	})
 
@@ -185,7 +185,7 @@ func TestPamTemplate_Create(t *testing.T) {
 			res := createTemplate(t, tn.Admin, body)
 
 			// Assert
-			requireStatus(t, tc.status, res)
+			pam.RequireStatus(t, tc.status, res)
 			require.Truef(t, strings.HasPrefix(apierr.Message(res.Body), tc.message), "message: %s", apierr.Message(res.Body))
 			require.Empty(t, templateNames(t, tn.Admin, nil))
 		})
@@ -202,7 +202,7 @@ func TestPamTemplate_Create(t *testing.T) {
 		res := createTemplate(t, tn.Admin, map[string]any{"name": templateName(), "type": "postgres", "gatewayId": foreign.ID})
 
 		// Assert
-		requireStatus(t, http.StatusNotFound, res)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, "Gateway not found in your organization", apierr.Message(res.Body))
 		require.Empty(t, templateNames(t, tn.Admin, nil))
 	})
@@ -218,7 +218,7 @@ func TestPamTemplate_Create(t *testing.T) {
 		res := createTemplate(t, tn.Admin, map[string]any{"name": templateName(), "type": "postgres", "gatewayPoolId": foreign})
 
 		// Assert
-		requireStatus(t, http.StatusNotFound, res)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, fmt.Sprintf("Gateway pool with ID %s not found", foreign), apierr.Message(res.Body))
 		require.Empty(t, templateNames(t, tn.Admin, nil))
 	})
@@ -235,7 +235,7 @@ func TestPamTemplate_Create(t *testing.T) {
 		}})
 
 		// Assert
-		requireStatus(t, http.StatusUnprocessableEntity, res)
+		pam.RequireStatus(t, http.StatusUnprocessableEntity, res)
 		require.Empty(t, templateNames(t, tn.Admin, nil))
 	})
 
@@ -249,7 +249,7 @@ func TestPamTemplate_Create(t *testing.T) {
 		res := createTemplate(t, tn.Admin, map[string]any{"name": "Prod DB", "type": "postgres"})
 
 		// Assert
-		requireStatus(t, http.StatusUnprocessableEntity, res)
+		pam.RequireStatus(t, http.StatusUnprocessableEntity, res)
 		require.Empty(t, templateNames(t, tn.Admin, nil))
 	})
 }
@@ -269,7 +269,7 @@ func TestPamTemplate_List(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		types := map[string]string{}
 		for _, tmpl := range res.JSON200.Templates {
 			require.Zero(t, tmpl.AccountCount)
@@ -287,8 +287,8 @@ func TestPamTemplate_List(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		pg, ssh := templateName(), templateName()
-		requireStatus(t, http.StatusOK, createTemplate(t, tn.Admin, map[string]any{"name": pg, "type": "postgres"}))
-		requireStatus(t, http.StatusOK, createTemplate(t, tn.Admin, map[string]any{"name": ssh, "type": "ssh"}))
+		pam.RequireStatus(t, http.StatusOK, createTemplate(t, tn.Admin, map[string]any{"name": pg, "type": "postgres"}))
+		pam.RequireStatus(t, http.StatusOK, createTemplate(t, tn.Admin, map[string]any{"name": ssh, "type": "ssh"}))
 		kind := api.ListPamAccountTemplatesParamsTypeSsh
 
 		// Action
@@ -303,8 +303,8 @@ func TestPamTemplate_List(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		requireStatus(t, http.StatusOK, createTemplate(t, tn.Admin, map[string]any{"name": "billing-db", "type": "postgres"}))
-		requireStatus(t, http.StatusOK, createTemplate(t, tn.Admin, map[string]any{"name": "auth-db", "type": "postgres"}))
+		pam.RequireStatus(t, http.StatusOK, createTemplate(t, tn.Admin, map[string]any{"name": "billing-db", "type": "postgres"}))
+		pam.RequireStatus(t, http.StatusOK, createTemplate(t, tn.Admin, map[string]any{"name": "auth-db", "type": "postgres"}))
 		search := "BILL"
 
 		// Action
@@ -319,7 +319,7 @@ func TestPamTemplate_List(t *testing.T) {
 
 		// Setup
 		tn, other := h.NewTenant(t), h.NewTenant(t)
-		requireStatus(t, http.StatusOK, createTemplate(t, other.Admin, map[string]any{"name": templateName(), "type": "postgres"}))
+		pam.RequireStatus(t, http.StatusOK, createTemplate(t, other.Admin, map[string]any{"name": templateName(), "type": "postgres"}))
 
 		// Action
 		got := templateNames(t, tn.Admin, nil)
@@ -345,7 +345,7 @@ func TestPamTemplate_Get(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusNotFound, res)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, fmt.Sprintf("Account template with ID '%s' not found", theirs.ID), apierr.Message(res.Body))
 	})
 }

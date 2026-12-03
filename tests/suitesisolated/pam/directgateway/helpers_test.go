@@ -1,11 +1,7 @@
 package directgateway_test
 
 import (
-	"bytes"
 	"context"
-	"crypto/x509"
-	"encoding/json"
-	"encoding/pem"
 	"net/http"
 	"testing"
 
@@ -54,7 +50,7 @@ func (e *env) account(t *testing.T) pam.Account {
 func (e *env) createAccount(t *testing.T, name, username, password string) *api.CreatePostgresPamAccountResponse {
 	t.Helper()
 	res, err := e.tn.Admin.API.CreatePostgresPamAccountWithBodyWithResponse(t.Context(), "application/json",
-		jsonBody(t, pam.AccountBody(e.target, e.folder, e.tmpl, name, username, password)))
+		pam.JSONBody(t, pam.AccountBody(e.target, e.folder, e.tmpl, name, username, password)))
 	require.NoError(t, err)
 	return res
 }
@@ -79,32 +75,11 @@ func (e *env) access(t *testing.T, userAgent string, acct pam.Account) *api.PamA
 		return nil
 	})
 	c := e.tn.Client(t, e.tn.Admin.Token, asCLI)
-	res, err := c.PamAccountAccessWithBodyWithResponse(t.Context(), "application/json", jsonBody(t, map[string]any{"path": acct.Path()}))
+	res, err := c.PamAccountAccessWithBodyWithResponse(t.Context(), "application/json", pam.JSONBody(t, map[string]any{"path": acct.Path()}))
 	require.NoError(t, err)
 	return res
 }
 
 func accountName() string {
 	return "account-" + id.Short()
-}
-
-func jsonBody(t *testing.T, v any) *bytes.Reader {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	require.NoError(t, err)
-	return bytes.NewReader(raw)
-}
-
-func requireStatus(t *testing.T, want int, res api.Responder) {
-	t.Helper()
-	require.Equalf(t, want, res.Base().StatusCode(), "body: %s", apierr.Body(res.Base().Body))
-}
-
-func requirePEMCertificate(t *testing.T, text *string) {
-	t.Helper()
-	require.NotNil(t, text)
-	block, _ := pem.Decode([]byte(*text))
-	require.NotNilf(t, block, "not PEM: %q", *text)
-	_, err := x509.ParseCertificate(block.Bytes)
-	require.NoError(t, err)
 }

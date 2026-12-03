@@ -45,13 +45,14 @@ var operations = []operation{
 		do: func(t *testing.T, _ *harness.Tenant, _ estate, p *harness.Principal) (int, []byte, string) {
 			name := "t-" + id.Short()
 			res, err := p.API.CreatePamAccountTemplateWithBodyWithResponse(t.Context(), "application/json",
-				jsonBody(t, map[string]any{"name": name, "type": "postgres", "policies": map[string]any{}}))
+				pam.JSONBody(t, map[string]any{"name": name, "type": "postgres", "policies": map[string]any{}}))
 			require.NoError(t, err)
 			return res.StatusCode(), res.Body, name
 		},
 		exists: func(t *testing.T, tn *harness.Tenant, name string) bool {
 			res, err := tn.Admin.API.ListPamAccountTemplatesWithResponse(t.Context(), nil)
-			requireStatus(t, http.StatusOK, res, err, "listing templates")
+			require.NoErrorf(t, err, "listing templates")
+			pam.RequireStatus(t, http.StatusOK, res)
 			for _, tmpl := range res.JSON200.Templates {
 				if tmpl.Name == name {
 					return true
@@ -66,7 +67,7 @@ var operations = []operation{
 			name := "a-" + id.Short()
 			user, password := est.target.NewRole(t)
 			res, err := p.API.CreatePostgresPamAccountWithBodyWithResponse(t.Context(), "application/json",
-				jsonBody(t, pam.AccountBody(est.target, est.folder, est.tmpl, name, user, password)))
+				pam.JSONBody(t, pam.AccountBody(est.target, est.folder, est.tmpl, name, user, password)))
 			require.NoError(t, err)
 			return res.StatusCode(), res.Body, name
 		},
@@ -91,17 +92,26 @@ var operations = []operation{
 		claim: opLaunch,
 		do: func(t *testing.T, _ *harness.Tenant, est estate, p *harness.Principal) (int, []byte, string) {
 			o := launch(t, p, est.account)
+			if o.status != http.StatusOK {
+				return o.status, o.body, ""
+			}
 			var started struct {
 				SessionID string `json:"sessionId"`
 			}
-			_ = json.Unmarshal(o.body, &started)
+			require.NoError(t, json.Unmarshal(o.body, &started))
+			require.NotEmptyf(t, started.SessionID, "the launch named no session: %s", apierr.Body(o.body))
 			return o.status, o.body, started.SessionID
 		},
+		// A refused launch names no session, so it must leave none at all.
 		exists: func(t *testing.T, tn *harness.Tenant, sessionID string) bool {
 			res, err := tn.Admin.API.ListPamSessionsWithResponse(t.Context(), &api.ListPamSessionsParams{})
-			requireStatus(t, http.StatusOK, res, err, "listing sessions")
+			require.NoErrorf(t, err, "listing sessions")
+			pam.RequireStatus(t, http.StatusOK, res)
+			if sessionID == "" {
+				return len(res.JSON200.Sessions) > 0
+			}
 			for _, s := range res.JSON200.Sessions {
-				if sessionID == "" || s.Id.String() == sessionID {
+				if s.Id.String() == sessionID {
 					return true
 				}
 			}
@@ -119,7 +129,8 @@ var operations = []operation{
 		},
 		exists: func(t *testing.T, tn *harness.Tenant, identityID string) bool {
 			res, err := tn.Admin.API.ListPamProductIdentityMembersWithResponse(t.Context())
-			requireStatus(t, http.StatusOK, res, err, "listing identity members")
+			require.NoErrorf(t, err, "listing identity members")
+			pam.RequireStatus(t, http.StatusOK, res)
 			for _, m := range res.JSON200.Members {
 				if m.IdentityId != nil && m.IdentityId.String() == identityID {
 					return true
@@ -134,7 +145,8 @@ func folderExists(t *testing.T, tn *harness.Tenant, name string) bool {
 	t.Helper()
 	all := api.ListPamFoldersParamsIncludeNonMemberFoldersTrue
 	res, err := tn.Admin.API.ListPamFoldersWithResponse(t.Context(), &api.ListPamFoldersParams{IncludeNonMemberFolders: &all})
-	requireStatus(t, http.StatusOK, res, err, "listing folders")
+	require.NoErrorf(t, err, "listing folders")
+	pam.RequireStatus(t, http.StatusOK, res)
 	for _, f := range res.JSON200.Folders {
 		if f.Name == name {
 			return true
@@ -146,7 +158,8 @@ func folderExists(t *testing.T, tn *harness.Tenant, name string) bool {
 func accountExists(t *testing.T, tn *harness.Tenant, name string) bool {
 	t.Helper()
 	res, err := tn.Admin.API.ListPamAccountsWithResponse(t.Context(), nil)
-	requireStatus(t, http.StatusOK, res, err, "listing accounts")
+	require.NoErrorf(t, err, "listing accounts")
+	pam.RequireStatus(t, http.StatusOK, res)
 	for _, a := range res.JSON200.Accounts {
 		if a.Name == name {
 			return true

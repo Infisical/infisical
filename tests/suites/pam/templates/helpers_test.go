@@ -1,30 +1,17 @@
 package templates_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"testing"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
-	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
-
-func jsonBody(t *testing.T, v any) *bytes.Reader {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	require.NoError(t, err)
-	return bytes.NewReader(raw)
-}
-
-func requireStatus(t *testing.T, want int, res api.Responder) {
-	t.Helper()
-	require.Equalf(t, want, res.Base().StatusCode(), "body: %s", apierr.Body(res.Base().Body))
-}
 
 func templateName() string { return "tmpl-" + id.Short() + id.Short() }
 
@@ -42,14 +29,14 @@ type templateView struct {
 
 func createTemplate(t *testing.T, p *harness.Principal, body map[string]any) *api.CreatePamAccountTemplateResponse {
 	t.Helper()
-	res, err := p.API.CreatePamAccountTemplateWithBodyWithResponse(t.Context(), "application/json", jsonBody(t, body))
+	res, err := p.API.CreatePamAccountTemplateWithBodyWithResponse(t.Context(), "application/json", pam.JSONBody(t, body))
 	require.NoError(t, err)
 	return res
 }
 
 func updateTemplate(t *testing.T, p *harness.Principal, templateID uuid.UUID, body map[string]any) *api.UpdatePamAccountTemplateResponse {
 	t.Helper()
-	res, err := p.API.UpdatePamAccountTemplateWithBodyWithResponse(t.Context(), templateID, "application/json", jsonBody(t, body))
+	res, err := p.API.UpdatePamAccountTemplateWithBodyWithResponse(t.Context(), templateID, "application/json", pam.JSONBody(t, body))
 	require.NoError(t, err)
 	return res
 }
@@ -58,7 +45,7 @@ func getTemplate(t *testing.T, p *harness.Principal, templateID uuid.UUID) templ
 	t.Helper()
 	res, err := p.API.GetPamAccountTemplateByIdWithResponse(t.Context(), templateID)
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	var v struct {
 		Template templateView `json:"template"`
 	}
@@ -71,7 +58,7 @@ func templateNames(t *testing.T, p *harness.Principal, params *api.ListPamAccoun
 	t.Helper()
 	res, err := p.API.ListPamAccountTemplatesWithResponse(t.Context(), params)
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	names := []string{}
 	for _, tmpl := range res.JSON200.Templates {
 		if tmpl.Name != tmpl.Type {
@@ -87,7 +74,7 @@ func pamMember(t *testing.T, tn *harness.Tenant, role api.AddPamProductIdentityM
 	res, err := tn.Admin.API.AddPamProductIdentityMemberWithResponse(t.Context(), p.ID,
 		api.AddPamProductIdentityMemberJSONRequestBody{Role: role})
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	return p
 }
 
@@ -96,7 +83,7 @@ func newPool(t *testing.T, tn *harness.Tenant) uuid.UUID {
 	res, err := tn.Admin.API.CreateGatewayPoolWithResponse(t.Context(),
 		api.CreateGatewayPoolJSONRequestBody{Name: "pool-" + id.Short() + id.Short()})
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	return res.JSON200.Id
 }
 
@@ -111,7 +98,7 @@ func accountTemplate(t *testing.T, tn *harness.Tenant, accountID uuid.UUID) acco
 	t.Helper()
 	res, err := tn.Admin.API.GetPamAccountWithResponse(t.Context(), accountID)
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	var v struct {
 		Account accountTemplateView `json:"account"`
 	}

@@ -90,7 +90,7 @@ func NewTemplate(tt *testing.T, tn *harness.Tenant, gw Gateway, opts ...Option) 
 	if o.settings != nil {
 		body["settings"] = o.settings
 	}
-	res, err := o.as.API.CreatePamAccountTemplateWithBodyWithResponse(tt.Context(), "application/json", jsonBody(tt, body))
+	res, err := o.as.API.CreatePamAccountTemplateWithBodyWithResponse(tt.Context(), "application/json", JSONBody(tt, body))
 	require.NoError(tt, err)
 	require.NotNilf(tt, res.JSON200, "creating a template returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return Template{ID: res.JSON200.Template.Id, Name: name}
@@ -116,7 +116,7 @@ func NewAccount(tt *testing.T, tn *harness.Tenant, target *fixture.PostgresTarge
 	username, password := target.NewRole(tt)
 	name := "account-" + id.Short()
 	res, err := o.as.API.CreatePostgresPamAccountWithBodyWithResponse(tt.Context(), "application/json",
-		jsonBody(tt, AccountBody(target, folder, tmpl, name, username, password)))
+		JSONBody(tt, AccountBody(target, folder, tmpl, name, username, password)))
 	require.NoError(tt, err)
 	require.Equalf(tt, http.StatusOK, res.StatusCode(), "creating an account: %s", apierr.Body(res.Body))
 	return Account{ID: res.JSON200.Account.Id, Name: name, Folder: folder, Username: username, Password: password}

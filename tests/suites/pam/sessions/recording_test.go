@@ -29,8 +29,8 @@ func TestPamSessionRecording_StorageBackends(t *testing.T) {
 		require.NoError(t, err)
 
 		// Assert
-		requireStatus(t, http.StatusOK, asUser.StatusCode(), asUser.Body)
-		requireStatus(t, http.StatusOK, asGateway.StatusCode(), asGateway.Body)
+		pam.RequireStatus(t, http.StatusOK, asUser)
+		pam.RequireStatus(t, http.StatusOK, asGateway)
 		require.ElementsMatch(t, []string{"postgres", "aws-s3", "azure-blob"}, asUser.JSON200.Backends)
 		require.Equal(t, asUser.JSON200.Backends, asGateway.JSON200.Backends)
 	})
@@ -46,21 +46,21 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 		sessionID := startSession(t, tn.Admin.API, acct)
 		rec := fetchCredentials(t, gw, sessionID)
 		ch := newChunk(t, 0)
-		auditor := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAuditor)
+		auditor := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAuditor)
 
 		// Action
 		res := recordChunk(t, gw.API, sessionID, ch, withUploadToken(rec.UploadToken))
 
 		// Assert
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, "postgres", res.JSON200.StorageBackend)
 		playback, err := auditor.API.PamSessionPlaybackWithResponse(t.Context(), sessionID)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, playback.StatusCode(), playback.Body)
+		pam.RequireStatus(t, http.StatusOK, playback)
 		require.Equal(t, rec.SessionKey, playback.JSON200.SessionKey)
 		require.False(t, playback.JSON200.SessionComplete)
 		require.Len(t, playback.JSON200.Chunks, 1)
@@ -68,7 +68,7 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 		require.Equal(t, ch.IV, playback.JSON200.Chunks[0].Iv)
 		ciphertext, err := auditor.API.PamSessionChunkCiphertextWithResponse(t.Context(), sessionID, 0)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, ciphertext.StatusCode(), ciphertext.Body)
+		pam.RequireStatus(t, http.StatusOK, ciphertext)
 		require.Equal(t, ch.Ciphertext, ciphertext.Body)
 	})
 
@@ -78,7 +78,7 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 		fetchCredentials(t, gw, sessionID)
 		terminate(t, tn.Admin.API, sessionID)
 
@@ -87,7 +87,7 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.True(t, res.JSON200.SessionComplete)
 	})
 
@@ -97,14 +97,14 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 		fetchCredentials(t, gw, sessionID)
 
 		// Action
 		res := recordChunk(t, gw.API, sessionID, newChunk(t, 0))
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "Missing x-gateway-upload-token header: required for chunk upload", apierr.Message(res.Body))
 		require.Zero(t, playbackChunkCount(t, tn, sessionID))
 	})
@@ -115,7 +115,7 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 		sessionID, otherID := startSession(t, tn.Admin.API, acct), startSession(t, tn.Admin.API, acct)
 		fetchCredentials(t, gw, sessionID)
 		other := fetchCredentials(t, gw, otherID)
@@ -124,7 +124,7 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 		res := recordChunk(t, gw.API, sessionID, newChunk(t, 0), withUploadToken(other.UploadToken))
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "Invalid upload token", apierr.Message(res.Body))
 		require.Zero(t, playbackChunkCount(t, tn, sessionID))
 	})
@@ -135,14 +135,14 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw, intruder := pam.NewConnectedGateway(t, tn), pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 		rec := fetchCredentials(t, gw, sessionID)
 
 		// Action
 		res := recordChunk(t, intruder.API, sessionID, newChunk(t, 0), withUploadToken(rec.UploadToken))
 
 		// Assert
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Equal(t, "Gateway not authorized for this session", apierr.Message(res.Body))
 		require.Zero(t, playbackChunkCount(t, tn, sessionID))
 	})
@@ -153,14 +153,14 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 		rec := fetchCredentials(t, gw, sessionID)
 
 		// Action
 		res := recordChunk(t, tn.Admin.API, sessionID, newChunk(t, 0), withUploadToken(rec.UploadToken))
 
 		// Assert
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Zero(t, playbackChunkCount(t, tn, sessionID))
 	})
 
@@ -170,7 +170,7 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 		rec := fetchCredentials(t, gw, sessionID)
 
 		// Action
@@ -179,7 +179,7 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "Account is not configured for object-storage recordings. Gateway should POST ciphertext to /chunks instead.",
 			apierr.Message(res.Body))
 	})
@@ -190,7 +190,7 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw, intruder := pam.NewConnectedGateway(t, tn), pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 		rec := fetchCredentials(t, gw, sessionID)
 
 		// Action
@@ -199,7 +199,7 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Equal(t, "Gateway not authorized for this session", apierr.Message(res.Body))
 	})
 
@@ -209,12 +209,12 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 		sessionID := startSession(t, tn.Admin.API, acct)
 		rec := fetchCredentials(t, gw, sessionID)
 		uploaded := recordChunk(t, gw.API, sessionID, newChunk(t, 0), withUploadToken(rec.UploadToken))
-		requireStatus(t, http.StatusOK, uploaded.StatusCode(), uploaded.Body)
-		connector := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
+		pam.RequireStatus(t, http.StatusOK, uploaded)
+		connector := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
 
 		// Action
 		playback, err := connector.API.PamSessionPlaybackWithResponse(t.Context(), sessionID)
@@ -223,8 +223,8 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 		require.NoError(t, err)
 
 		// Assert
-		requireStatus(t, http.StatusForbidden, playback.StatusCode(), playback.Body)
-		requireStatus(t, http.StatusForbidden, ciphertext.StatusCode(), ciphertext.Body)
+		pam.RequireStatus(t, http.StatusForbidden, playback)
+		pam.RequireStatus(t, http.StatusForbidden, ciphertext)
 	})
 
 	t.Run("should answer 404 for a chunk index the gateway never uploaded", func(t *testing.T) {
@@ -233,7 +233,7 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 		fetchCredentials(t, gw, sessionID)
 
 		// Action
@@ -241,7 +241,7 @@ func TestPamSessionRecording_Chunks(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, "Chunk 7 not found", apierr.Message(res.Body))
 	})
 }

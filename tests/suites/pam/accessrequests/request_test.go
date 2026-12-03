@@ -182,7 +182,7 @@ func TestPamAccessRequest_CreateThroughGenericRoute(t *testing.T) {
 		g := newGated(t, tn)
 
 		// Action
-		res, err := g.requester.API.CreatePamAccessApprovalRequestWithBodyWithResponse(t.Context(), "application/json", jsonBody(t, genericBody(g)))
+		res, err := g.requester.API.CreatePamAccessApprovalRequestWithBodyWithResponse(t.Context(), "application/json", pam.JSONBody(t, genericBody(g)))
 
 		// Assert
 		require.NoError(t, err)
@@ -200,7 +200,7 @@ func TestPamAccessRequest_CreateThroughGenericRoute(t *testing.T) {
 		g.request(t, g.requester, "1h")
 
 		// Action
-		res, err := g.requester.API.CreatePamAccessApprovalRequestWithBodyWithResponse(t.Context(), "application/json", jsonBody(t, genericBody(g)))
+		res, err := g.requester.API.CreatePamAccessApprovalRequestWithBodyWithResponse(t.Context(), "application/json", pam.JSONBody(t, genericBody(g)))
 
 		// Assert
 		require.NoError(t, err)
@@ -271,7 +271,7 @@ func TestPamAccessRequest_Duration(t *testing.T) {
 		g := newGated(t, tn, withPolicies(map[string]any{"max-access-duration": 7200}))
 		requestID := g.request(t, g.requester, "2h")
 		lowered, err := tn.Admin.API.UpdatePamAccountTemplateWithBodyWithResponse(t.Context(), g.template.ID, "application/json",
-			jsonBody(t, map[string]any{"policies": map[string]any{"requires-approval": true, "max-access-duration": 3600}}))
+			pam.JSONBody(t, map[string]any{"policies": map[string]any{"requires-approval": true, "max-access-duration": 3600}}))
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, lowered.StatusCode(), "lowering the max: %s", apierr.Body(lowered.Body))
 		before := time.Now()

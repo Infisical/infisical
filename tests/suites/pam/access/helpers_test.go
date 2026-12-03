@@ -1,8 +1,6 @@
 package access_test
 
 import (
-	"bytes"
-	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -45,23 +43,10 @@ func newEstate(t *testing.T, tn *harness.Tenant, launchable bool) estate {
 	return estate{target: target, gateway: gw, folder: folder, tmpl: tmpl, account: pam.NewAccount(t, tn, target, folder, tmpl)}
 }
 
-func jsonBody(t *testing.T, v any) *bytes.Reader {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	require.NoError(t, err)
-	return bytes.NewReader(raw)
-}
-
-func requireStatus(t *testing.T, want int, res api.Responder, err error, what string) {
-	t.Helper()
-	require.NoErrorf(t, err, "%s", what)
-	b := res.Base()
-	require.Equalf(t, want, b.StatusCode(), "%s: %s", what, apierr.Body(b.Body))
-}
-
 func requireAPIError(t *testing.T, res api.Responder, err error, status int, name, message string) {
 	t.Helper()
-	requireStatus(t, status, res, err, "the refused call")
+	require.NoErrorf(t, err, "the refused call")
+	pam.RequireStatus(t, status, res)
 	body := apierr.Public(t, res.Base().Body)
 	require.Equal(t, name, body["error"])
 	require.Equal(t, message, body["message"])
@@ -72,21 +57,24 @@ func addProductUser(t *testing.T, tn *harness.Tenant, u *harness.Principal, role
 	res, err := tn.Admin.API.AddPamProductUserMembersWithResponse(t.Context(), api.AddPamProductUserMembersJSONRequestBody{
 		Role: role, UserIds: &[]openapi_types.UUID{u.ID},
 	})
-	requireStatus(t, http.StatusOK, res, err, "adding a user to PAM")
+	require.NoErrorf(t, err, "adding a user to PAM")
+	pam.RequireStatus(t, http.StatusOK, res)
 }
 
 func addProductIdentity(t *testing.T, tn *harness.Tenant, id *harness.Principal, role api.AddPamProductIdentityMemberJSONBodyRole) {
 	t.Helper()
 	res, err := tn.Admin.API.AddPamProductIdentityMemberWithResponse(t.Context(), id.ID,
 		api.AddPamProductIdentityMemberJSONRequestBody{Role: role})
-	requireStatus(t, http.StatusOK, res, err, "adding an identity to PAM")
+	require.NoErrorf(t, err, "adding an identity to PAM")
+	pam.RequireStatus(t, http.StatusOK, res)
 }
 
 func addProductGroup(t *testing.T, tn *harness.Tenant, g *fixture.Group, role api.AddPamProductGroupMemberJSONBodyRole) {
 	t.Helper()
 	res, err := tn.Admin.API.AddPamProductGroupMemberWithResponse(t.Context(), g.ID,
 		api.AddPamProductGroupMemberJSONRequestBody{Role: role})
-	requireStatus(t, http.StatusOK, res, err, "adding a group to PAM")
+	require.NoErrorf(t, err, "adding a group to PAM")
+	pam.RequireStatus(t, http.StatusOK, res)
 }
 
 func addFolderPrincipal(t *testing.T, tn *harness.Tenant, folder pam.Folder, p *harness.Principal, role string) {
@@ -95,19 +83,22 @@ func addFolderPrincipal(t *testing.T, tn *harness.Tenant, folder pam.Folder, p *
 	if p.Kind == harness.User {
 		res, err := tn.Admin.API.AddPamFolderUserMemberWithResponse(ctx, folder.ID, p.ID,
 			api.AddPamFolderUserMemberJSONRequestBody{Role: api.AddPamFolderUserMemberJSONBodyRole(role)})
-		requireStatus(t, http.StatusOK, res, err, "adding a user to a folder")
+		require.NoErrorf(t, err, "adding a user to a folder")
+		pam.RequireStatus(t, http.StatusOK, res)
 		return
 	}
 	res, err := tn.Admin.API.AddPamFolderIdentityMemberWithResponse(ctx, folder.ID, p.ID,
 		api.AddPamFolderIdentityMemberJSONRequestBody{Role: api.AddPamFolderIdentityMemberJSONBodyRole(role)})
-	requireStatus(t, http.StatusOK, res, err, "adding an identity to a folder")
+	require.NoErrorf(t, err, "adding an identity to a folder")
+	pam.RequireStatus(t, http.StatusOK, res)
 }
 
 func addFolderGroup(t *testing.T, tn *harness.Tenant, folder pam.Folder, g *fixture.Group, role api.AddPamFolderGroupMemberJSONBodyRole) {
 	t.Helper()
 	res, err := tn.Admin.API.AddPamFolderGroupMemberWithResponse(t.Context(), folder.ID, g.ID,
 		api.AddPamFolderGroupMemberJSONRequestBody{Role: role})
-	requireStatus(t, http.StatusOK, res, err, "adding a group to a folder")
+	require.NoErrorf(t, err, "adding a group to a folder")
+	pam.RequireStatus(t, http.StatusOK, res)
 }
 
 func addAccountPrincipal(t *testing.T, tn *harness.Tenant, acct pam.Account, p *harness.Principal, role string) {
@@ -116,12 +107,14 @@ func addAccountPrincipal(t *testing.T, tn *harness.Tenant, acct pam.Account, p *
 	if p.Kind == harness.User {
 		res, err := tn.Admin.API.AddPamAccountUserMemberWithResponse(ctx, acct.ID, p.ID,
 			api.AddPamAccountUserMemberJSONRequestBody{Role: api.AddPamAccountUserMemberJSONBodyRole(role)})
-		requireStatus(t, http.StatusOK, res, err, "adding a user to an account")
+		require.NoErrorf(t, err, "adding a user to an account")
+		pam.RequireStatus(t, http.StatusOK, res)
 		return
 	}
 	res, err := tn.Admin.API.AddPamAccountIdentityMemberWithResponse(ctx, acct.ID, p.ID,
 		api.AddPamAccountIdentityMemberJSONRequestBody{Role: api.AddPamAccountIdentityMemberJSONBodyRole(role)})
-	requireStatus(t, http.StatusOK, res, err, "adding an identity to an account")
+	require.NoErrorf(t, err, "adding an identity to an account")
+	pam.RequireStatus(t, http.StatusOK, res)
 }
 
 func groupWithUser(t *testing.T, tn *harness.Tenant) (*fixture.Group, *harness.Principal) {
@@ -139,7 +132,8 @@ type capabilities struct {
 func capabilitiesOf(t *testing.T, p *harness.Principal) capabilities {
 	t.Helper()
 	res, err := p.API.GetPamAccessCapabilitiesWithResponse(t.Context())
-	requireStatus(t, http.StatusOK, res, err, "reading capabilities")
+	require.NoErrorf(t, err, "reading capabilities")
+	pam.RequireStatus(t, http.StatusOK, res)
 	c := res.JSON200
 	return capabilities{c.IsProductAdmin, c.IsResourceAdmin, c.CanViewSessions, c.CanViewAuditLogs}
 }
@@ -148,21 +142,24 @@ func productRole(t *testing.T, tn *harness.Tenant, memberID uuid.UUID) string {
 	t.Helper()
 	ctx := t.Context()
 	users, err := tn.Admin.API.ListPamProductMembersWithResponse(ctx)
-	requireStatus(t, http.StatusOK, users, err, "listing user members")
+	require.NoErrorf(t, err, "listing user members")
+	pam.RequireStatus(t, http.StatusOK, users)
 	for _, m := range users.JSON200.Members {
 		if m.UserId != nil && *m.UserId == memberID {
 			return m.Role
 		}
 	}
 	groups, err := tn.Admin.API.ListPamProductGroupMembersWithResponse(ctx)
-	requireStatus(t, http.StatusOK, groups, err, "listing group members")
+	require.NoErrorf(t, err, "listing group members")
+	pam.RequireStatus(t, http.StatusOK, groups)
 	for _, m := range groups.JSON200.Members {
 		if m.GroupId != nil && *m.GroupId == memberID {
 			return m.Role
 		}
 	}
 	ids, err := tn.Admin.API.ListPamProductIdentityMembersWithResponse(ctx)
-	requireStatus(t, http.StatusOK, ids, err, "listing identity members")
+	require.NoErrorf(t, err, "listing identity members")
+	pam.RequireStatus(t, http.StatusOK, ids)
 	for _, m := range ids.JSON200.Members {
 		if m.IdentityId != nil && *m.IdentityId == memberID {
 			return m.Role

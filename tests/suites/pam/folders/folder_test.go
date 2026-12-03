@@ -32,11 +32,11 @@ func TestPamFolder_Create(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		folder := pam.Folder{ID: res.JSON200.Folder.Id, Name: name}
 		got, err := creator.API.GetPamFolderByIdWithResponse(t.Context(), folder.ID)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, got)
+		pam.RequireStatus(t, http.StatusOK, got)
 		require.Equal(t, name, got.JSON200.Folder.Name)
 		require.Equal(t, "databases for payments", *got.JSON200.Folder.Description)
 		require.Equal(t, map[uuid.UUID]string{creator.ID: roleAdmin}, userRoles(t, creator, folder))
@@ -54,7 +54,7 @@ func TestPamFolder_Create(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusBadRequest, fmt.Sprintf("A folder named %q already exists", folder.Name), res)
+		pam.RequireRefused(t, http.StatusBadRequest, fmt.Sprintf("A folder named %q already exists", folder.Name), res)
 		require.Equal(t, map[uuid.UUID]string{folder.ID: folder.Name},
 			folderNames(t, tn.Admin, &api.ListPamFoldersParams{Search: new(folder.Name)}))
 	})
@@ -72,7 +72,7 @@ func TestPamFolder_Create(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.NotEqual(t, taken.ID, res.JSON200.Folder.Id)
 		require.Equal(t, taken.Name, folderName(t, other.Admin, taken))
 	})
@@ -88,7 +88,7 @@ func TestPamFolder_Create(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusUnprocessableEntity, res)
+		pam.RequireStatus(t, http.StatusUnprocessableEntity, res)
 		require.Empty(t, folderNames(t, tn.Admin, nil))
 	})
 
@@ -104,7 +104,7 @@ func TestPamFolder_Create(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusForbidden, "Only PAM product admins can perform this action", res)
+		pam.RequireRefused(t, http.StatusForbidden, "Only PAM product admins can perform this action", res)
 		require.Empty(t, folderNames(t, tn.Admin, nil))
 	})
 }
@@ -128,7 +128,7 @@ func TestPamFolder_Get(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, folder.Name, res.JSON200.Folder.Name)
 		require.InDelta(t, 1, res.JSON200.Folder.AccountCount, 0)
 	})
@@ -146,7 +146,7 @@ func TestPamFolder_Get(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 	})
 
 	t.Run("should refuse a product admin who holds no role on the folder", func(t *testing.T) {
@@ -162,7 +162,7 @@ func TestPamFolder_Get(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 	})
 
 	t.Run("should not reveal another organization's folder", func(t *testing.T) {
@@ -178,7 +178,7 @@ func TestPamFolder_Get(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Equal(t, folder.Name, folderName(t, other.Admin, folder))
 	})
 }
@@ -237,7 +237,7 @@ func TestPamFolder_List(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		access := map[uuid.UUID]string{}
 		for _, f := range res.JSON200.Folders {
 			require.NotNil(t, f.CallerAccess, "folder %s", f.Name)
@@ -284,10 +284,10 @@ func TestPamFolder_Update(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		got, err := tn.Admin.API.GetPamFolderByIdWithResponse(t.Context(), folder.ID)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, got)
+		pam.RequireStatus(t, http.StatusOK, got)
 		require.Equal(t, name, got.JSON200.Folder.Name)
 		require.Equal(t, "moved to the new cluster", *got.JSON200.Folder.Description)
 	})
@@ -305,7 +305,7 @@ func TestPamFolder_Update(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusBadRequest, fmt.Sprintf("A folder named %q already exists", taken.Name), res)
+		pam.RequireRefused(t, http.StatusBadRequest, fmt.Sprintf("A folder named %q already exists", taken.Name), res)
 		require.Equal(t, map[uuid.UUID]string{folder.ID: folder.Name, taken.ID: taken.Name},
 			folderNames(t, tn.Admin, nil))
 	})
@@ -324,7 +324,7 @@ func TestPamFolder_Update(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Equal(t, folder.Name, folderName(t, tn.Admin, folder))
 	})
 }
@@ -346,7 +346,7 @@ func TestPamFolder_Delete(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, folder.ID, res.JSON200.Folder.Id)
 		require.Equal(t, map[uuid.UUID]string{kept.ID: kept.Name}, folderNames(t, tn.Admin, nil))
 	})
@@ -365,7 +365,7 @@ func TestPamFolder_Delete(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusBadRequest,
+		pam.RequireRefused(t, http.StatusBadRequest,
 			fmt.Sprintf("Cannot delete folder %q because it contains 1 account(s)", folder.Name), res)
 		require.Equal(t, folder.Name, folderName(t, tn.Admin, folder))
 	})
@@ -384,7 +384,7 @@ func TestPamFolder_Delete(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Equal(t, folder.Name, folderName(t, tn.Admin, folder))
 	})
 
@@ -401,7 +401,7 @@ func TestPamFolder_Delete(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Equal(t, folder.Name, folderName(t, other.Admin, folder))
 	})
 }

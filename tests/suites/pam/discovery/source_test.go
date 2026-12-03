@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
@@ -300,7 +301,7 @@ func TestPamDiscovery_UpdateSource(t *testing.T) {
 
 		// Action
 		res, err := e.tn.Admin.API.UpdatePostgresPamDiscoverySourceWithBodyWithResponse(t.Context(), src.ID, "application/json",
-			jsonBody(t, map[string]any{"name": name, "schedule": "weekly"}))
+			pam.JSONBody(t, map[string]any{"name": name, "schedule": "weekly"}))
 
 		// Assert
 		require.NoError(t, err)
@@ -322,7 +323,7 @@ func TestPamDiscovery_UpdateSource(t *testing.T) {
 
 		// Action
 		res, err := e.tn.Admin.API.UpdatePostgresPamDiscoverySourceWithBodyWithResponse(t.Context(), second.ID, "application/json",
-			jsonBody(t, map[string]any{"name": first.Name}))
+			pam.JSONBody(t, map[string]any{"name": first.Name}))
 
 		// Assert
 		require.NoError(t, err)
@@ -341,7 +342,7 @@ func TestPamDiscovery_UpdateSource(t *testing.T) {
 
 		// Action
 		res, err := other.Admin.API.UpdatePostgresPamDiscoverySourceWithBodyWithResponse(t.Context(), src.ID, "application/json",
-			jsonBody(t, map[string]any{"name": "taken-" + id.Short()}))
+			pam.JSONBody(t, map[string]any{"name": "taken-" + id.Short()}))
 
 		// Assert
 		require.NoError(t, err)
@@ -360,7 +361,7 @@ func TestPamDiscovery_UpdateSource(t *testing.T) {
 
 		// Action
 		res, err := member.API.UpdatePostgresPamDiscoverySourceWithBodyWithResponse(t.Context(), src.ID, "application/json",
-			jsonBody(t, map[string]any{"name": "taken-" + id.Short()}))
+			pam.JSONBody(t, map[string]any{"name": "taken-" + id.Short()}))
 
 		// Assert
 		require.NoError(t, err)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture"
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/wait"
 	"github.com/google/uuid"
@@ -32,7 +33,7 @@ func TestPamAccountMembers_Users(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, []member{userMember(u, "operator")}, userMembers(t, e.tn.Admin, acct.ID))
 		require.Equal(t, acct.Password, revealedPassword(t, u, acct.ID))
 	})
@@ -52,7 +53,7 @@ func TestPamAccountMembers_Users(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		list, err := e.tn.Admin.API.ListPamAccountMembersWithResponse(t.Context(), acct.ID)
 		require.NoError(t, err)
 		require.Len(t, list.JSON200.Members, 1)
@@ -70,7 +71,7 @@ func TestPamAccountMembers_Users(t *testing.T) {
 		res, err := e.tn.Admin.API.AddPamAccountUserMemberWithResponse(t.Context(), acct.ID, u.ID,
 			api.AddPamAccountUserMemberJSONRequestBody{Role: api.AddPamAccountUserMemberJSONBodyRoleOperator, Expiry: new("1s")})
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		wait.Until(t, "the expired member to be refused the account", func() bool {
 			got, err := u.API.GetPamAccountWithResponse(t.Context(), acct.ID)
 			return err == nil && got.StatusCode() == http.StatusForbidden
@@ -82,7 +83,7 @@ func TestPamAccountMembers_Users(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, again)
+		pam.RequireStatus(t, http.StatusOK, again)
 		require.Equal(t, []member{userMember(u, "operator")}, userMembers(t, e.tn.Admin, acct.ID))
 		require.Equal(t, acct.Password, revealedPassword(t, u, acct.ID))
 	})
@@ -101,9 +102,9 @@ func TestPamAccountMembers_Users(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, []member{userMember(u, "connector")}, userMembers(t, e.tn.Admin, acct.ID))
-		requireStatus(t, http.StatusForbidden, revealCredentials(t, u, acct.ID))
+		pam.RequireStatus(t, http.StatusForbidden, revealCredentials(t, u, acct.ID))
 	})
 
 	t.Run("should take away access when a member is removed", func(t *testing.T) {
@@ -119,11 +120,11 @@ func TestPamAccountMembers_Users(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Empty(t, userMembers(t, e.tn.Admin, acct.ID))
 		got, err := u.API.GetPamAccountWithResponse(t.Context(), acct.ID)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, got)
+		pam.RequireStatus(t, http.StatusForbidden, got)
 	})
 
 	t.Run("should refuse and add nothing when the user is not a pam member", func(t *testing.T) {
@@ -140,7 +141,7 @@ func TestPamAccountMembers_Users(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusBadRequest, "Must be a PAM product member first", res)
+		pam.RequireRefused(t, http.StatusBadRequest, "Must be a PAM product member first", res)
 		require.Empty(t, userMembers(t, e.tn.Admin, acct.ID))
 	})
 
@@ -158,7 +159,7 @@ func TestPamAccountMembers_Users(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusBadRequest, "User is already a member of this account", res)
+		pam.RequireRefused(t, http.StatusBadRequest, "User is already a member of this account", res)
 		require.Equal(t, []member{userMember(u, "connector")}, userMembers(t, e.tn.Admin, acct.ID))
 	})
 
@@ -177,7 +178,7 @@ func TestPamAccountMembers_Users(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusBadRequest, "Invalid expiry duration 'soon'", res)
+		pam.RequireRefused(t, http.StatusBadRequest, "Invalid expiry duration 'soon'", res)
 		require.Empty(t, userMembers(t, e.tn.Admin, acct.ID))
 	})
 
@@ -195,7 +196,7 @@ func TestPamAccountMembers_Users(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusForbidden, "You cannot modify your own membership", res)
+		pam.RequireRefused(t, http.StatusForbidden, "You cannot modify your own membership", res)
 		require.Equal(t, []member{userMember(admin, "admin")}, userMembers(t, e.tn.Admin, acct.ID))
 	})
 
@@ -214,7 +215,7 @@ func TestPamAccountMembers_Users(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusForbidden, "You are not allowed to manage-members on pam-resource", res)
+		pam.RequireRefused(t, http.StatusForbidden, "You are not allowed to manage-members on pam-resource", res)
 		require.Equal(t, []member{userMember(connector, "connector")}, userMembers(t, e.tn.Admin, acct.ID))
 	})
 
@@ -231,7 +232,7 @@ func TestPamAccountMembers_Users(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusForbidden, "You are not allowed to manage-members on pam-resource", res)
+		pam.RequireRefused(t, http.StatusForbidden, "You are not allowed to manage-members on pam-resource", res)
 	})
 
 	t.Run("should answer not found and add nothing for an account in another organization", func(t *testing.T) {
@@ -249,7 +250,7 @@ func TestPamAccountMembers_Users(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
+		pam.RequireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
 		require.Empty(t, userMembers(t, e.tn.Admin, acct.ID))
 	})
 }
@@ -274,7 +275,7 @@ func TestPamAccountMembers_Groups(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, []member{{GroupID: &g.ID, Role: "connector"}}, groupMembers(t, e.tn.Admin, acct.ID))
 		got := accessible(t, u, nil)
 		require.Len(t, got.JSON200.Accounts, 1)
@@ -295,7 +296,7 @@ func TestPamAccountMembers_Groups(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, []member{{GroupID: &g.ID, Role: "auditor"}}, groupMembers(t, e.tn.Admin, acct.ID))
 	})
 
@@ -312,7 +313,7 @@ func TestPamAccountMembers_Groups(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Empty(t, groupMembers(t, e.tn.Admin, acct.ID))
 	})
 
@@ -330,7 +331,7 @@ func TestPamAccountMembers_Groups(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusNotFound, "Group is not a member of this account", res)
+		pam.RequireRefused(t, http.StatusNotFound, "Group is not a member of this account", res)
 		require.Equal(t, []member{{GroupID: &onAccount.ID, Role: "connector"}}, groupMembers(t, e.tn.Admin, acct.ID))
 	})
 
@@ -348,7 +349,7 @@ func TestPamAccountMembers_Groups(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusBadRequest, "Must be a PAM product member first", res)
+		pam.RequireRefused(t, http.StatusBadRequest, "Must be a PAM product member first", res)
 		require.Empty(t, groupMembers(t, e.tn.Admin, acct.ID))
 	})
 
@@ -376,7 +377,7 @@ func pamGroupOn(t *testing.T, e *pamEnv, accountID uuid.UUID) *fixture.Group {
 	res, err := e.tn.Admin.API.AddPamAccountGroupMemberWithResponse(t.Context(), accountID, g.ID,
 		api.AddPamAccountGroupMemberJSONRequestBody{Role: api.AddPamAccountGroupMemberJSONBodyRoleConnector})
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	return g
 }
 
@@ -398,7 +399,7 @@ func TestPamAccountMembers_Identities(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, []member{{IdentityID: &mi.ID, Role: "connector"}}, identityMembers(t, e.tn.Admin, acct.ID))
 		require.Equal(t, acct.Name, getAccount(t, mi, acct.ID).Name)
 	})
@@ -417,7 +418,7 @@ func TestPamAccountMembers_Identities(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, []member{{IdentityID: &mi.ID, Role: "operator"}}, identityMembers(t, e.tn.Admin, acct.ID))
 		require.Equal(t, acct.Password, revealedPassword(t, mi, acct.ID))
 	})
@@ -435,11 +436,11 @@ func TestPamAccountMembers_Identities(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Empty(t, identityMembers(t, e.tn.Admin, acct.ID))
 		got, err := mi.API.GetPamAccountWithResponse(t.Context(), acct.ID)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, got)
+		pam.RequireStatus(t, http.StatusForbidden, got)
 	})
 
 	t.Run("should refuse and add nothing when the identity is not a pam member", func(t *testing.T) {
@@ -456,7 +457,7 @@ func TestPamAccountMembers_Identities(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusBadRequest, "Must be a PAM product member first", res)
+		pam.RequireRefused(t, http.StatusBadRequest, "Must be a PAM product member first", res)
 		require.Empty(t, identityMembers(t, e.tn.Admin, acct.ID))
 	})
 
@@ -471,7 +472,7 @@ func TestPamAccountMembers_Identities(t *testing.T) {
 		res, err := e.tn.Admin.API.AddPamAccountIdentityMemberWithResponse(t.Context(), acct.ID, mi.ID,
 			api.AddPamAccountIdentityMemberJSONRequestBody{Role: api.AddPamAccountIdentityMemberJSONBodyRoleAdmin})
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 
 		// Action
 		upd, err := mi.API.UpdatePamAccountIdentityMemberRoleWithResponse(t.Context(), acct.ID, mi.ID,
@@ -479,7 +480,7 @@ func TestPamAccountMembers_Identities(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusForbidden, "You cannot modify your own membership", upd)
+		pam.RequireRefused(t, http.StatusForbidden, "You cannot modify your own membership", upd)
 		require.Equal(t, []member{{IdentityID: &mi.ID, Role: "admin"}}, identityMembers(t, e.tn.Admin, acct.ID))
 	})
 }
@@ -491,6 +492,6 @@ func pamIdentityOn(t *testing.T, e *pamEnv, accountID uuid.UUID) *harness.Princi
 	res, err := e.tn.Admin.API.AddPamAccountIdentityMemberWithResponse(t.Context(), accountID, mi.ID,
 		api.AddPamAccountIdentityMemberJSONRequestBody{Role: api.AddPamAccountIdentityMemberJSONBodyRoleConnector})
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	return mi
 }

@@ -1,7 +1,6 @@
 package accounttypes_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -223,7 +222,7 @@ func newEnv(t *testing.T, h *harness.Stack, kind pam.Kind) *env {
 func (e *env) create(t *testing.T, user, password string) api.Responder {
 	t.Helper()
 	body := e.target.AccountBody(e.folder, e.tmpl, "account-"+id.Short(), user, password)
-	res, err := e.routes.create(t.Context(), e.tn.Admin.API, jsonBody(t, body))
+	res, err := e.routes.create(t.Context(), e.tn.Admin.API, pam.JSONBody(t, body))
 	require.NoError(t, err)
 	return res
 }
@@ -231,7 +230,7 @@ func (e *env) create(t *testing.T, user, password string) api.Responder {
 func (e *env) mustCreate(t *testing.T, user, password string) uuid.UUID {
 	t.Helper()
 	res := e.create(t, user, password)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	var body struct {
 		Account struct {
 			ID uuid.UUID `json:"id"`
@@ -257,7 +256,7 @@ func (e *env) checkHealth(t *testing.T, accountID uuid.UUID) *api.CheckPamAccoun
 	t.Helper()
 	res, err := e.tn.Admin.API.CheckPamAccountCredentialHealthWithResponse(t.Context(), accountID)
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	return res
 }
 
@@ -265,7 +264,7 @@ func (e *env) password(t *testing.T, accountID uuid.UUID) string {
 	t.Helper()
 	res, err := e.tn.Admin.API.GetPamAccountCredentialsWithResponse(t.Context(), accountID, api.GetPamAccountCredentialsJSONRequestBody{})
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	var body struct {
 		Credentials struct {
 			Password string `json:"password"`
@@ -276,15 +275,3 @@ func (e *env) password(t *testing.T, accountID uuid.UUID) string {
 }
 
 func newPassword() string { return "pw_" + id.Nonce() }
-
-func jsonBody(t *testing.T, v any) *bytes.Reader {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	require.NoError(t, err)
-	return bytes.NewReader(raw)
-}
-
-func requireStatus(t *testing.T, want int, res api.Responder) {
-	t.Helper()
-	require.Equalf(t, want, res.Base().StatusCode(), "body: %s", apierr.Body(res.Base().Body))
-}

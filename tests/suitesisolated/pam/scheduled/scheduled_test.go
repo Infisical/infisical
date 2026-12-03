@@ -1,7 +1,6 @@
 package scheduled_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -30,13 +29,6 @@ func runJob(t *testing.T, h *harness.Stack, job api.TriggerAdminCronJobParamsJob
 	require.Equalf(t, http.StatusOK, res.StatusCode(), "running %s returned %s", job, apierr.Body(res.Body))
 }
 
-func jsonBody(t *testing.T, v any) *bytes.Reader {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	require.NoError(t, err)
-	return bytes.NewReader(raw)
-}
-
 // env is a Postgres account reachable through a real gateway, the credential discovery scans with.
 type env struct {
 	tn     *harness.Tenant
@@ -56,7 +48,7 @@ func newEnv(t *testing.T, h *harness.Stack, templateOpts ...pam.Option) env {
 
 func (e env) newSource(t *testing.T, schedule string) uuid.UUID {
 	t.Helper()
-	res, err := e.tn.Admin.API.CreatePostgresPamDiscoverySourceWithBodyWithResponse(t.Context(), "application/json", jsonBody(t, map[string]any{
+	res, err := e.tn.Admin.API.CreatePostgresPamDiscoverySourceWithBodyWithResponse(t.Context(), "application/json", pam.JSONBody(t, map[string]any{
 		"name": "src-" + id.Short(), "credentialAccountId": e.cred.ID, "gatewayId": e.gw.ID, "schedule": schedule,
 		"configuration": map[string]any{"hosts": []string{e.target.Host}, "credentialAccountIds": []uuid.UUID{e.cred.ID}},
 	}))

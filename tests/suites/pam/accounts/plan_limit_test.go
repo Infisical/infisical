@@ -35,7 +35,7 @@ func TestPamAccount_PlanLimit(t *testing.T) {
 		res := createAccount(t, e.tn.Admin, e.body(accountName(), username, password))
 
 		// Assert
-		requireRefused(t, http.StatusBadRequest, accountLimitReached, res)
+		pam.RequireRefused(t, http.StatusBadRequest, accountLimitReached, res)
 		require.Equal(t, []string{first.Name}, accountNames(t, e.tn.Admin, e.folder))
 	})
 
@@ -52,7 +52,7 @@ func TestPamAccount_PlanLimit(t *testing.T) {
 		res := createAccount(t, e.tn.Admin, pam.AccountBody(e.target, otherFolder, e.tmpl, accountName(), username, password))
 
 		// Assert
-		requireRefused(t, http.StatusBadRequest, accountLimitReached, res)
+		pam.RequireRefused(t, http.StatusBadRequest, accountLimitReached, res)
 		require.Empty(t, accountNames(t, e.tn.Admin, otherFolder))
 	})
 
@@ -72,7 +72,7 @@ func TestPamAccount_PlanLimit(t *testing.T) {
 		res := createAccount(t, e.tn.Admin, e.body(name, username, password))
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, []string{name}, accountNames(t, e.tn.Admin, e.folder))
 	})
 }

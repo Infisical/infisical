@@ -1,7 +1,6 @@
 package discovery_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -70,7 +69,7 @@ type source struct {
 
 func createSourceRes(t *testing.T, as *harness.Principal, body map[string]any) *api.CreatePostgresPamDiscoverySourceResponse {
 	t.Helper()
-	res, err := as.API.CreatePostgresPamDiscoverySourceWithBodyWithResponse(t.Context(), "application/json", jsonBody(t, body))
+	res, err := as.API.CreatePostgresPamDiscoverySourceWithBodyWithResponse(t.Context(), "application/json", pam.JSONBody(t, body))
 	require.NoError(t, err)
 	return res
 }
@@ -81,13 +80,6 @@ func (e env) newSource(t *testing.T) source {
 	res := createSourceRes(t, e.tn.Admin, e.sourceBody(name))
 	require.NotNilf(t, res.JSON200, "creating a discovery source returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return source{ID: res.JSON200.Source.Id, Name: name}
-}
-
-func jsonBody(t *testing.T, v any) *bytes.Reader {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	require.NoError(t, err)
-	return bytes.NewReader(raw)
 }
 
 type machineError struct {
@@ -202,7 +194,7 @@ type importResult struct {
 
 func importAs(t *testing.T, as *harness.Principal, sourceID uuid.UUID, body map[string]any) (*api.ImportPamDiscoveredAccountsResponse, []importResult) {
 	t.Helper()
-	res, err := as.API.ImportPamDiscoveredAccountsWithBodyWithResponse(t.Context(), sourceID, "application/json", jsonBody(t, body))
+	res, err := as.API.ImportPamDiscoveredAccountsWithBodyWithResponse(t.Context(), sourceID, "application/json", pam.JSONBody(t, body))
 	require.NoError(t, err)
 	var out struct {
 		Results []importResult `json:"results"`

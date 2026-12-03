@@ -22,10 +22,10 @@ func TestPamSession_List(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct, elsewhere := newAccount(t, tn, gw.Gateway), newAccount(t, tn, gw.Gateway)
+		acct, elsewhere := pam.NewPostgresAccount(t, tn, gw.Gateway), pam.NewPostgresAccount(t, tn, gw.Gateway)
 		sessionID := startSession(t, tn.Admin.API, acct)
-		auditor := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAuditor)
-		stranger := pamUser(t, tn, elsewhere.Folder, api.AddPamFolderUserMemberJSONBodyRoleAuditor)
+		auditor := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAuditor)
+		stranger := pam.NewFolderUser(t, tn, elsewhere.Folder, api.AddPamFolderUserMemberJSONBodyRoleAuditor)
 
 		// Action
 		seen, hidden := listSessionIDs(t, auditor.API, nil), listSessionIDs(t, stranger.API, nil)
@@ -40,12 +40,12 @@ func TestPamSession_List(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		acct := newAccount(t, tn, pam.NewConnectedGateway(t, tn).Gateway)
+		acct := pam.NewPostgresAccount(t, tn, pam.NewConnectedGateway(t, tn).Gateway)
 		started := []uuid.UUID{startSession(t, tn.Admin.API, acct), startSession(t, tn.Admin.API, acct), startSession(t, tn.Admin.API, acct)}
 		page := func(offset float32) ([]uuid.UUID, float32) {
 			res, err := tn.Admin.API.ListPamSessionsWithResponse(t.Context(), &api.ListPamSessionsParams{Offset: &offset, Limit: new(float32(2))})
 			require.NoError(t, err)
-			requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+			pam.RequireStatus(t, http.StatusOK, res)
 			ids := []uuid.UUID{}
 			for _, s := range res.JSON200.Sessions {
 				ids = append(ids, s.Id)
@@ -71,7 +71,7 @@ func TestPamSession_List(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 		live, ended := startSession(t, tn.Admin.API, acct), startSession(t, tn.Admin.API, acct)
 		terminate(t, tn.Admin.API, ended)
 		status := api.ListPamSessionsParamsStatusTerminated
@@ -90,7 +90,7 @@ func TestPamSession_List(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct, other := newAccount(t, tn, gw.Gateway), newAccount(t, tn, gw.Gateway)
+		acct, other := pam.NewPostgresAccount(t, tn, gw.Gateway), pam.NewPostgresAccount(t, tn, gw.Gateway)
 		wanted := startSession(t, tn.Admin.API, acct)
 		startSession(t, tn.Admin.API, other)
 
@@ -112,12 +112,12 @@ func TestPamSession_Get(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 		sessionID := startSession(t, tn.Admin.API, acct)
-		auditor := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAuditor)
+		auditor := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAuditor)
 
 		// Action
-		s := getSession(t, auditor.API, sessionID)
+		s := pam.GetSession(t, auditor.API, sessionID)
 
 		// Assert
 		require.Equal(t, sessionID, s.ID)
@@ -138,7 +138,7 @@ func TestPamSession_Get(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, "Session not found", apierr.Message(res.Body))
 	})
 
@@ -148,8 +148,8 @@ func TestPamSession_Get(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
-		connector := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
+		connector := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
 		sessionID := startSession(t, connector.API, acct)
 
 		// Action
@@ -157,7 +157,7 @@ func TestPamSession_Get(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 	})
 }
 
@@ -165,7 +165,7 @@ func terminate(t *testing.T, c *api.ClientWithResponses, sessionID uuid.UUID) {
 	t.Helper()
 	res, err := c.TerminatePamSessionWithResponse(t.Context(), sessionID)
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+	pam.RequireStatus(t, http.StatusOK, res)
 }
 
 func TestPamSession_Terminate(t *testing.T) {
@@ -178,16 +178,16 @@ func TestPamSession_Terminate(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 
 		// Action
 		res, err := tn.Admin.API.TerminatePamSessionWithResponse(t.Context(), sessionID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, "terminated", res.JSON200.Session.Status)
-		s := getSession(t, tn.Admin.API, sessionID)
+		s := pam.GetSession(t, tn.Admin.API, sessionID)
 		require.Equal(t, "terminated", s.Status)
 		require.NotNil(t, s.EndedAt)
 	})
@@ -198,16 +198,16 @@ func TestPamSession_Terminate(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 		sessionID := startSession(t, tn.Admin.API, acct)
-		folderAdmin := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAdmin)
+		folderAdmin := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAdmin)
 
 		// Action
 		res, err := folderAdmin.API.TerminatePamSessionWithResponse(t.Context(), sessionID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, "terminated", sessionStatus(t, tn, sessionID))
 	})
 
@@ -217,16 +217,16 @@ func TestPamSession_Terminate(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 		sessionID := startSession(t, tn.Admin.API, acct)
-		auditor := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAuditor)
+		auditor := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAuditor)
 
 		// Action
 		res, err := auditor.API.TerminatePamSessionWithResponse(t.Context(), sessionID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Equal(t, "active", sessionStatus(t, tn, sessionID))
 	})
 
@@ -236,8 +236,8 @@ func TestPamSession_Terminate(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
-		connector := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
+		connector := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
 		sessionID := startSession(t, connector.API, acct)
 
 		// Action
@@ -245,7 +245,7 @@ func TestPamSession_Terminate(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Equal(t, "active", sessionStatus(t, tn, sessionID))
 	})
 
@@ -255,18 +255,18 @@ func TestPamSession_Terminate(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 		terminate(t, tn.Admin.API, sessionID)
-		endedAt := getSession(t, tn.Admin.API, sessionID).EndedAt
+		endedAt := pam.GetSession(t, tn.Admin.API, sessionID).EndedAt
 
 		// Action
 		res, err := tn.Admin.API.TerminatePamSessionWithResponse(t.Context(), sessionID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "Session is not active", apierr.Message(res.Body))
-		require.Equal(t, endedAt, getSession(t, tn.Admin.API, sessionID).EndedAt)
+		require.Equal(t, endedAt, pam.GetSession(t, tn.Admin.API, sessionID).EndedAt)
 	})
 
 	t.Run("should answer 404 for a session that does not exist", func(t *testing.T) {
@@ -280,7 +280,7 @@ func TestPamSession_Terminate(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, "Session not found", apierr.Message(res.Body))
 	})
 }
@@ -295,14 +295,14 @@ func TestPamSession_End(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 
 		// Action
 		res, err := tn.Admin.API.EndPamSessionWithResponse(t.Context(), sessionID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "Session '"+sessionID.String()+"' runs through a gateway, so it ends when you close it in the CLI",
 			apierr.Message(res.Body))
 		require.Equal(t, "active", sessionStatus(t, tn, sessionID))
@@ -314,16 +314,16 @@ func TestPamSession_End(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 		sessionID := startSession(t, tn.Admin.API, acct)
-		folderAdmin := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAdmin)
+		folderAdmin := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAdmin)
 
 		// Action
 		res, err := folderAdmin.API.EndPamSessionWithResponse(t.Context(), sessionID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, "Session '"+sessionID.String()+"' not found", apierr.Message(res.Body))
 		require.Equal(t, "active", sessionStatus(t, tn, sessionID))
 	})
@@ -334,15 +334,15 @@ func TestPamSession_End(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 
 		// Action
 		res, err := gw.API.EndPamSessionWithResponse(t.Context(), sessionID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
-		s := getSession(t, tn.Admin.API, sessionID)
+		pam.RequireStatus(t, http.StatusOK, res)
+		s := pam.GetSession(t, tn.Admin.API, sessionID)
 		require.Equal(t, "ended", s.Status)
 		require.NotNil(t, s.EndedAt)
 	})
@@ -353,17 +353,17 @@ func TestPamSession_End(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 		terminate(t, tn.Admin.API, sessionID)
-		endedAt := getSession(t, tn.Admin.API, sessionID).EndedAt
+		endedAt := pam.GetSession(t, tn.Admin.API, sessionID).EndedAt
 
 		// Action
 		res, err := gw.API.EndPamSessionWithResponse(t.Context(), sessionID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
-		s := getSession(t, tn.Admin.API, sessionID)
+		pam.RequireStatus(t, http.StatusOK, res)
+		s := pam.GetSession(t, tn.Admin.API, sessionID)
 		require.Equal(t, "terminated", s.Status)
 		require.Equal(t, endedAt, s.EndedAt)
 	})
@@ -374,14 +374,14 @@ func TestPamSession_End(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw, other := pam.NewConnectedGateway(t, tn), pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 
 		// Action
 		res, err := other.API.EndPamSessionWithResponse(t.Context(), sessionID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, "Session not found", apierr.Message(res.Body))
 		require.Equal(t, "active", sessionStatus(t, tn, sessionID))
 	})

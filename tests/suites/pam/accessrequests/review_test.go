@@ -142,7 +142,7 @@ func TestPamAccessRequest_Review(t *testing.T) {
 		g := newGated(t, tn)
 		requestID := g.request(t, g.requester, "1h")
 		moved, err := tn.Admin.API.UpdatePostgresPamAccountWithBodyWithResponse(t.Context(), g.account.ID, "application/json",
-			jsonBody(t, map[string]any{"folderId": pam.NewFolder(t, tn).ID}))
+			pam.JSONBody(t, map[string]any{"folderId": pam.NewFolder(t, tn).ID}))
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, moved.StatusCode(), "moving the account: %s", apierr.Body(moved.Body))
 

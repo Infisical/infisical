@@ -93,11 +93,11 @@ type discoveryEnv struct {
 
 func (d discoveryEnv) create(t *testing.T, credentialAccountID uuid.UUID, configuration map[string]any) uuid.UUID {
 	t.Helper()
-	res, err := d.routes.create(t.Context(), d.tn.Admin.API, jsonBody(t, map[string]any{
+	res, err := d.routes.create(t.Context(), d.tn.Admin.API, pam.JSONBody(t, map[string]any{
 		"name": "src-" + id.Short(), "credentialAccountId": credentialAccountID, "gatewayId": d.gw.ID, "configuration": configuration,
 	}))
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	var body struct {
 		Source struct {
 			ID uuid.UUID `json:"id"`
@@ -117,7 +117,7 @@ func (d discoveryEnv) runs(t *testing.T, sourceID uuid.UUID) []discoveryRun {
 	t.Helper()
 	res, err := d.tn.Admin.API.ListPamDiscoveryRunsWithResponse(t.Context(), sourceID, nil)
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	var body struct {
 		Runs []discoveryRun `json:"runs"`
 	}
@@ -131,7 +131,7 @@ func (d discoveryEnv) scan(t *testing.T, sourceID uuid.UUID) discoveryRun {
 	before := len(d.runs(t, sourceID))
 	res, err := d.routes.scan(t.Context(), d.tn.Admin.API, sourceID)
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	var last discoveryRun
 	wait.Until(t, "the scan run to finish", func() bool {
 		runs := d.runs(t, sourceID)
@@ -150,7 +150,7 @@ func (d discoveryEnv) staged(t *testing.T, sourceID uuid.UUID) map[string]string
 	res, err := d.tn.Admin.API.ListPamDiscoveredAccountsWithResponse(t.Context(), sourceID,
 		&api.ListPamDiscoveredAccountsParams{Limit: new(float32(100))})
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	var body struct {
 		DiscoveredAccounts []struct {
 			Fingerprint string `json:"fingerprint"`
@@ -178,19 +178,19 @@ func requireCompleted(t *testing.T, r discoveryRun) {
 func requireSourceLifecycle(t *testing.T, d discoveryEnv, sourceID uuid.UUID) {
 	t.Helper()
 	renamed := "renamed-" + id.Short()
-	updated, err := d.routes.update(t.Context(), d.tn.Admin.API, sourceID, jsonBody(t, map[string]any{"name": renamed}))
+	updated, err := d.routes.update(t.Context(), d.tn.Admin.API, sourceID, pam.JSONBody(t, map[string]any{"name": renamed}))
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, updated)
+	pam.RequireStatus(t, http.StatusOK, updated)
 	got, err := d.routes.get(t.Context(), d.tn.Admin.API, sourceID)
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, got)
+	pam.RequireStatus(t, http.StatusOK, got)
 	require.Contains(t, string(got.Base().Body), renamed)
 	deleted, err := d.routes.del(t.Context(), d.tn.Admin.API, sourceID)
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, deleted)
+	pam.RequireStatus(t, http.StatusOK, deleted)
 	gone, err := d.routes.get(t.Context(), d.tn.Admin.API, sourceID)
 	require.NoError(t, err)
-	requireStatus(t, http.StatusNotFound, gone)
+	pam.RequireStatus(t, http.StatusNotFound, gone)
 }
 
 func TestPamDiscovery_Unix(t *testing.T) {

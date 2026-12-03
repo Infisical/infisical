@@ -27,7 +27,7 @@ func TestPamAccount_Update(t *testing.T) {
 		res := updateAccount(t, e.tn.Admin, acct.ID, map[string]any{"credentials": passwordCredentials(acct.Username, "wrong")})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Contains(t, apierr.Message(res.Body), fmt.Sprintf("password authentication failed for user %q", acct.Username))
 		require.Equal(t, acct.Password, revealedPassword(t, e.tn.Admin, acct.ID))
 	})
@@ -43,7 +43,7 @@ func TestPamAccount_Update(t *testing.T) {
 		res := updateAccount(t, e.tn.Admin, acct.ID, map[string]any{"description": "primary reporting role"})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, "primary reporting role", *getAccount(t, e.tn.Admin, acct.ID).Description)
 	})
 
@@ -58,7 +58,7 @@ func TestPamAccount_Update(t *testing.T) {
 		res := updateAccount(t, e.tn.Admin, acct.ID, map[string]any{"credentials": passwordCredentials(acct.Username, "never-checked")})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, "never-checked", revealedPassword(t, e.tn.Admin, acct.ID))
 	})
 
@@ -73,7 +73,7 @@ func TestPamAccount_Update(t *testing.T) {
 		res := updateAccount(t, e.tn.Admin, second.ID, map[string]any{"name": first.Name})
 
 		// Assert
-		requireRefused(t, http.StatusBadRequest, fmt.Sprintf("An account named %q already exists in this folder", first.Name), res)
+		pam.RequireRefused(t, http.StatusBadRequest, fmt.Sprintf("An account named %q already exists in this folder", first.Name), res)
 		require.Equal(t, second.Name, getAccount(t, e.tn.Admin, second.ID).Name)
 	})
 
@@ -89,7 +89,7 @@ func TestPamAccount_Update(t *testing.T) {
 		res := updateAccount(t, e.tn.Admin, acct.ID, map[string]any{"folderId": foreign.ID})
 
 		// Assert
-		requireRefused(t, http.StatusNotFound, fmt.Sprintf("Folder with ID '%s' not found", foreign.ID), res)
+		pam.RequireRefused(t, http.StatusNotFound, fmt.Sprintf("Folder with ID '%s' not found", foreign.ID), res)
 		require.Equal(t, e.folder.ID, getAccount(t, e.tn.Admin, acct.ID).FolderID)
 	})
 
@@ -105,7 +105,7 @@ func TestPamAccount_Update(t *testing.T) {
 		res := updateAccount(t, e.tn.Admin, acct.ID, map[string]any{"templateId": mysql.ID})
 
 		// Assert
-		requireRefused(t, http.StatusBadRequest, fmt.Sprintf("Template '%s' is for type 'mysql', not 'postgres'", mysql.ID), res)
+		pam.RequireRefused(t, http.StatusBadRequest, fmt.Sprintf("Template '%s' is for type 'mysql', not 'postgres'", mysql.ID), res)
 		require.Equal(t, e.tmpl.ID, getAccount(t, e.tn.Admin, acct.ID).TemplateID)
 	})
 
@@ -121,7 +121,7 @@ func TestPamAccount_Update(t *testing.T) {
 		res := updateAccount(t, other.Admin, acct.ID, map[string]any{"description": "taken over"})
 
 		// Assert
-		requireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
+		pam.RequireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
 		require.Nil(t, getAccount(t, e.tn.Admin, acct.ID).Description)
 	})
 
@@ -137,7 +137,7 @@ func TestPamAccount_Update(t *testing.T) {
 		res := updateAccount(t, connector, acct.ID, map[string]any{"description": "changed"})
 
 		// Assert
-		requireRefused(t, http.StatusForbidden, "You are not allowed to edit-accounts on pam-resource", res)
+		pam.RequireRefused(t, http.StatusForbidden, "You are not allowed to edit-accounts on pam-resource", res)
 		require.Nil(t, getAccount(t, e.tn.Admin, acct.ID).Description)
 	})
 
@@ -153,7 +153,7 @@ func TestPamAccount_Update(t *testing.T) {
 		res := updateAccount(t, m, acct.ID, map[string]any{"description": "changed"})
 
 		// Assert
-		requireRefused(t, http.StatusForbidden, "You are not a member of this pam-account.", res)
+		pam.RequireRefused(t, http.StatusForbidden, "You are not a member of this pam-account.", res)
 		require.Nil(t, getAccount(t, e.tn.Admin, acct.ID).Description)
 	})
 }

@@ -245,7 +245,7 @@ func TestPamFolderAlert_Manage(t *testing.T) {
 
 		// Action
 		res, err := g.requester.API.CreateAlertWithBodyWithResponse(t.Context(), "application/json",
-			jsonBody(t, folderAlertBody(g.folder, accessRequestedEvent, fixture.WebhookChannel(sink.URL))))
+			pam.JSONBody(t, folderAlertBody(g.folder, accessRequestedEvent, fixture.WebhookChannel(sink.URL))))
 
 		// Assert
 		require.NoError(t, err)

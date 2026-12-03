@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/stretchr/testify/require"
 )
@@ -24,7 +25,7 @@ func TestPamAccount_RecordingOverride(t *testing.T) {
 		res := createAccount(t, e.tn.Admin, body)
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Contains(t, apierr.Message(res.Base().Body), "recording config requires")
 		require.Empty(t, accountNames(t, e.tn.Admin, e.folder))
 	})

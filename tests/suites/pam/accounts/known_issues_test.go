@@ -35,7 +35,7 @@ func TestPamAccount_KnownIssues(t *testing.T) {
 		// Assert
 		require.Equal(t, create.JSON200, again.JSON200, "each call wrote a new CA key")
 		for _, res := range []api.Responder{create, again, key, script} {
-			requireStatus(t, http.StatusBadRequest, res)
+			pam.RequireStatus(t, http.StatusBadRequest, res)
 		}
 	})
 
@@ -49,7 +49,7 @@ func TestPamAccount_KnownIssues(t *testing.T) {
 		res := createAccount(t, e.tn.Admin, withConnection(e.body(accountName(), "r", "p"), "port", 70000))
 
 		// Assert
-		requireStatus(t, http.StatusUnprocessableEntity, res)
+		pam.RequireStatus(t, http.StatusUnprocessableEntity, res)
 		require.Contains(t, string(res.Body), `"path":["connectionDetails","port"]`)
 		require.Empty(t, accountNames(t, e.tn.Admin, e.folder))
 	})
@@ -66,7 +66,7 @@ func TestPamAccount_KnownIssues(t *testing.T) {
 		res := createAccount(t, e.tn.Admin, pam.AccountBody(e.target, foreign, e.tmpl, accountName(), "r", "p"))
 
 		// Assert
-		requireRefused(t, http.StatusNotFound, fmt.Sprintf("Folder with ID '%s' not found", foreign.ID), res)
+		pam.RequireRefused(t, http.StatusNotFound, fmt.Sprintf("Folder with ID '%s' not found", foreign.ID), res)
 		require.Empty(t, accountNames(t, other.Admin, foreign))
 	})
 }

@@ -18,7 +18,7 @@ func TestPamAccess_Plan(t *testing.T) {
 
 	withoutPAM := license.Enterprise().Without(license.PAM)
 
-	t.Run("should refuse a folder admin creating an account when the plan does not include it", func(t *testing.T) {
+	t.Run("should refuse the organization admin creating an account when the plan does not include it", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -30,7 +30,7 @@ func TestPamAccess_Plan(t *testing.T) {
 
 		// Action
 		res, err := tn.Admin.API.CreatePostgresPamAccountWithBodyWithResponse(t.Context(), "application/json",
-			jsonBody(t, pam.AccountBody(est.target, est.folder, est.tmpl, name, user, password)))
+			pam.JSONBody(t, pam.AccountBody(est.target, est.folder, est.tmpl, name, user, password)))
 
 		// Assert
 		requireAPIError(t, res, err, http.StatusBadRequest, "BadRequest", "PAM is not available on your current plan. Please upgrade to continue.")
@@ -43,7 +43,8 @@ func TestPamAccess_Plan(t *testing.T) {
 	}{
 		{"read an existing account", func(t *testing.T, p *harness.Principal, est estate) {
 			res, err := p.API.GetPamAccountWithResponse(t.Context(), est.account.ID)
-			requireStatus(t, http.StatusOK, res, err, "reading the account")
+			require.NoErrorf(t, err, "reading the account")
+			pam.RequireStatus(t, http.StatusOK, res)
 			var got struct {
 				Account struct {
 					Name string `json:"name"`
@@ -54,7 +55,8 @@ func TestPamAccess_Plan(t *testing.T) {
 		}},
 		{"list existing accounts", func(t *testing.T, p *harness.Principal, est estate) {
 			res, err := p.API.ListPamAccountsWithResponse(t.Context(), nil)
-			requireStatus(t, http.StatusOK, res, err, "listing accounts")
+			require.NoErrorf(t, err, "listing accounts")
+			pam.RequireStatus(t, http.StatusOK, res)
 			require.Len(t, res.JSON200.Accounts, 1)
 		}},
 		{"reveal an existing account's credentials", func(t *testing.T, p *harness.Principal, est estate) {
@@ -62,7 +64,8 @@ func TestPamAccess_Plan(t *testing.T) {
 		}},
 		{"list the product's members", func(t *testing.T, p *harness.Principal, _ estate) {
 			res, err := p.API.ListPamProductIdentityMembersWithResponse(t.Context())
-			requireStatus(t, http.StatusOK, res, err, "listing identity members")
+			require.NoErrorf(t, err, "listing identity members")
+			pam.RequireStatus(t, http.StatusOK, res)
 			require.Len(t, res.JSON200.Members, 1)
 		}},
 	}

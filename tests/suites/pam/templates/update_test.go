@@ -29,7 +29,7 @@ func TestPamTemplate_Update(t *testing.T) {
 		res := updateTemplate(t, tn.Admin, tmpl.ID, map[string]any{"name": renamed, "description": "updated"})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		got := getTemplate(t, tn.Admin, tmpl.ID)
 		require.Equal(t, renamed, got.Name)
 		require.Equal(t, "updated", *got.Description)
@@ -48,7 +48,7 @@ func TestPamTemplate_Update(t *testing.T) {
 		res := updateTemplate(t, tn.Admin, tmpl.ID, map[string]any{"policies": map[string]any{"require-mfa": true}})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, map[string]any{"require-mfa": true}, getTemplate(t, tn.Admin, tmpl.ID).Policies)
 	})
 
@@ -63,7 +63,7 @@ func TestPamTemplate_Update(t *testing.T) {
 		res := updateTemplate(t, tn.Admin, tmpl.ID, map[string]any{"type": "ssh", "description": "still postgres"})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		got := getTemplate(t, tn.Admin, tmpl.ID)
 		require.Equal(t, "postgres", got.Type)
 		require.Equal(t, "still postgres", *got.Description)
@@ -80,7 +80,7 @@ func TestPamTemplate_Update(t *testing.T) {
 		res := updateTemplate(t, tn.Admin, tmpl.ID, map[string]any{"policies": map[string]any{"command-blocking": "^DROP"}})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Contains(t, apierr.Message(res.Body), "Policy 'command-blocking' does not apply to account type 'postgres'")
 		require.Equal(t, map[string]any{"require-reason": true}, getTemplate(t, tn.Admin, tmpl.ID).Policies)
 	})
@@ -96,7 +96,7 @@ func TestPamTemplate_Update(t *testing.T) {
 		res := updateTemplate(t, tn.Admin, tmpl.ID, map[string]any{"gatewayId": nil})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Nil(t, getTemplate(t, tn.Admin, tmpl.ID).GatewayID)
 	})
 
@@ -113,7 +113,7 @@ func TestPamTemplate_Update(t *testing.T) {
 		res := updateTemplate(t, tn.Admin, tmpl.ID, map[string]any{"gatewayId": foreign.ID})
 
 		// Assert
-		requireStatus(t, http.StatusNotFound, res)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, "Gateway not found in your organization", apierr.Message(res.Body))
 		require.Equal(t, gw.ID, *getTemplate(t, tn.Admin, tmpl.ID).GatewayID)
 	})
@@ -130,7 +130,7 @@ func TestPamTemplate_Update(t *testing.T) {
 		res := updateTemplate(t, tn.Admin, tmpl.ID, map[string]any{"gatewayPoolId": foreign})
 
 		// Assert
-		requireStatus(t, http.StatusNotFound, res)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, fmt.Sprintf("Gateway pool with ID %s not found", foreign), apierr.Message(res.Body))
 		require.Nil(t, getTemplate(t, tn.Admin, tmpl.ID).GatewayPoolID)
 	})
@@ -147,7 +147,7 @@ func TestPamTemplate_Update(t *testing.T) {
 		res := updateTemplate(t, tn.Admin, tmpl.ID, map[string]any{"name": taken.Name})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, fmt.Sprintf("An account template named %q already exists in this project", taken.Name), apierr.Message(res.Body))
 		require.Equal(t, tmpl.Name, getTemplate(t, tn.Admin, tmpl.ID).Name)
 		require.Equal(t, taken.Name, getTemplate(t, tn.Admin, taken.ID).Name)
@@ -164,7 +164,7 @@ func TestPamTemplate_Update(t *testing.T) {
 		res := updateTemplate(t, tn.Admin, theirs.ID, map[string]any{"description": "hijacked"})
 
 		// Assert
-		requireStatus(t, http.StatusNotFound, res)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, fmt.Sprintf("Account template with ID '%s' not found", theirs.ID), apierr.Message(res.Body))
 		require.Nil(t, getTemplate(t, other.Admin, theirs.ID).Description)
 	})
@@ -186,10 +186,10 @@ func TestPamTemplate_Delete(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		got, err := tn.Admin.API.GetPamAccountTemplateByIdWithResponse(t.Context(), tmpl.ID)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusNotFound, got)
+		pam.RequireStatus(t, http.StatusNotFound, got)
 		require.Empty(t, templateNames(t, tn.Admin, nil))
 	})
 
@@ -206,7 +206,7 @@ func TestPamTemplate_Delete(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusBadRequest, res)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, fmt.Sprintf("Cannot delete template %q because 1 account(s) still reference it", tmpl.Name), apierr.Message(res.Body))
 		require.Equal(t, 1, getTemplate(t, tn.Admin, tmpl.ID).AccountCount)
 	})
@@ -220,14 +220,14 @@ func TestPamTemplate_Delete(t *testing.T) {
 		acct := pam.NewAccount(t, tn, fixture.OpenPostgresTarget(t, tn), pam.NewFolder(t, tn), tmpl)
 		gone, err := tn.Admin.API.DeletePostgresPamAccountWithResponse(t.Context(), acct.ID)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, gone)
+		pam.RequireStatus(t, http.StatusOK, gone)
 
 		// Action
 		res, err := tn.Admin.API.DeletePamAccountTemplateWithResponse(t.Context(), tmpl.ID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Empty(t, templateNames(t, tn.Admin, nil))
 	})
 
@@ -243,7 +243,7 @@ func TestPamTemplate_Delete(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusNotFound, res)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, fmt.Sprintf("Account template with ID '%s' not found", theirs.ID), apierr.Message(res.Body))
 		require.Equal(t, []string{theirs.Name}, templateNames(t, other.Admin, nil))
 	})

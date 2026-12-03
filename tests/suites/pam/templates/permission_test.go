@@ -28,7 +28,7 @@ func TestPamTemplate_Permissions(t *testing.T) {
 		res := createTemplate(t, member, map[string]any{"name": templateName(), "type": "postgres"})
 
 		// Assert
-		requireStatus(t, http.StatusForbidden, res)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Equal(t, notProductAdmin, apierr.Message(res.Body))
 		require.Empty(t, templateNames(t, tn.Admin, nil))
 	})
@@ -45,7 +45,7 @@ func TestPamTemplate_Permissions(t *testing.T) {
 		res := updateTemplate(t, member, tmpl.ID, map[string]any{"policies": map[string]any{"require-mfa": false}})
 
 		// Assert
-		requireStatus(t, http.StatusForbidden, res)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Equal(t, notProductAdmin, apierr.Message(res.Body))
 		require.NotContains(t, getTemplate(t, tn.Admin, tmpl.ID).Policies, "require-mfa")
 	})
@@ -63,7 +63,7 @@ func TestPamTemplate_Permissions(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Equal(t, notProductAdmin, apierr.Message(res.Body))
 		require.Equal(t, []string{tmpl.Name}, templateNames(t, tn.Admin, nil))
 	})
@@ -95,7 +95,7 @@ func TestPamTemplate_Permissions(t *testing.T) {
 		res := createTemplate(t, admin, map[string]any{"name": templateName(), "type": "postgres"})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, []string{res.JSON200.Template.Name}, templateNames(t, tn.Admin, nil))
 	})
 
@@ -112,6 +112,6 @@ func TestPamTemplate_Permissions(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 	})
 }

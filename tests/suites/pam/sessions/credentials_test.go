@@ -22,7 +22,7 @@ func TestPamSessionCredentials_Gateway(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 		sessionID := startSession(t, tn.Admin.API, acct)
 
 		// Action
@@ -30,7 +30,7 @@ func TestPamSessionCredentials_Gateway(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, acct.Username, res.JSON200.Credentials["username"])
 		require.Equal(t, acct.Password, res.JSON200.Credentials["password"])
 		rec := res.JSON200.Recording
@@ -49,7 +49,7 @@ func TestPamSessionCredentials_Gateway(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 		first := fetchCredentials(t, gw, sessionID)
 
 		// Action
@@ -57,7 +57,7 @@ func TestPamSessionCredentials_Gateway(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, first.SessionKey, res.JSON200.Recording.SessionKey)
 		require.Empty(t, res.JSON200.Recording.UploadToken)
 	})
@@ -68,14 +68,14 @@ func TestPamSessionCredentials_Gateway(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 
 		// Action
 		res, err := tn.Admin.API.GetPamSessionCredentialsWithResponse(t.Context(), sessionID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		requireNoRecording(t, tn, sessionID)
 	})
 
@@ -85,14 +85,14 @@ func TestPamSessionCredentials_Gateway(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw, other := pam.NewConnectedGateway(t, tn), pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 
 		// Action
 		res, err := other.API.GetPamSessionCredentialsWithResponse(t.Context(), sessionID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, "Session not found", apierr.Message(res.Body))
 		requireNoRecording(t, tn, sessionID)
 	})
@@ -103,14 +103,14 @@ func TestPamSessionCredentials_Gateway(t *testing.T) {
 		// Setup
 		tn, other := h.NewTenant(t), h.NewTenant(t)
 		gw, theirs := pam.NewConnectedGateway(t, tn), pam.NewConnectedGateway(t, other)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 
 		// Action
 		res, err := theirs.API.GetPamSessionCredentialsWithResponse(t.Context(), sessionID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		requireNoRecording(t, tn, sessionID)
 	})
 
@@ -120,7 +120,7 @@ func TestPamSessionCredentials_Gateway(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 		terminate(t, tn.Admin.API, sessionID)
 
 		// Action
@@ -128,7 +128,7 @@ func TestPamSessionCredentials_Gateway(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "Session is not active", apierr.Message(res.Body))
 		requireNoRecording(t, tn, sessionID)
 	})
@@ -139,6 +139,6 @@ func requireNoRecording(t *testing.T, tn *harness.Tenant, sessionID uuid.UUID) {
 	t.Helper()
 	res, err := tn.Admin.API.PamSessionPlaybackWithResponse(t.Context(), sessionID)
 	require.NoError(t, err)
-	requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+	pam.RequireStatus(t, http.StatusNotFound, res)
 	require.Equal(t, "No recording available for session "+sessionID.String(), apierr.Message(res.Body))
 }

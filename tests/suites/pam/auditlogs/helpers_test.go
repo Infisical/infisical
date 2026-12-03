@@ -1,7 +1,6 @@
 package auditlogs_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -10,15 +9,9 @@ import (
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
-	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
-
-func requireStatus(t *testing.T, want, got int, body []byte) {
-	t.Helper()
-	require.Equalf(t, want, got, "body: %s", apierr.Body(body))
-}
 
 // event waits for the single event of the type whose metadata holds value under key.
 func event(t *testing.T, tn *harness.Tenant, eventType, key, value string) fixture.AuditEvent {
@@ -48,7 +41,7 @@ func reveal(t *testing.T, p *harness.Principal, acct pam.Account) {
 	t.Helper()
 	res, err := p.API.GetPamAccountCredentialsWithResponse(t.Context(), acct.ID, api.GetPamAccountCredentialsJSONRequestBody{})
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+	pam.RequireStatus(t, http.StatusOK, res)
 }
 
 func mustUUID(t *testing.T, s string) uuid.UUID {
@@ -56,11 +49,4 @@ func mustUUID(t *testing.T, s string) uuid.UUID {
 	v, err := uuid.Parse(s)
 	require.NoError(t, err)
 	return v
-}
-
-func jsonBody(t *testing.T, v any) *bytes.Reader {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	require.NoError(t, err)
-	return bytes.NewReader(raw)
 }

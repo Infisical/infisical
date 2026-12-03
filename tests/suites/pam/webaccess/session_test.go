@@ -22,8 +22,8 @@ func TestPamWebAccess_Session(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewGateway(t, tn)
-		acct := newAccount(t, tn, gw, withoutOutputMasking)
-		connector := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
+		acct := pam.NewPostgresAccount(t, tn, gw, withoutOutputMasking)
+		connector := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
 		conn := openSession(t, tn, connector, acct, api.PamSessionWebAccessTicketJSONRequestBody{})
 
 		// Action
@@ -46,7 +46,7 @@ func TestPamWebAccess_Session(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewGateway(t, tn)
-		acct := newAccount(t, tn, gw, withoutOutputMasking)
+		acct := pam.NewPostgresAccount(t, tn, gw, withoutOutputMasking)
 		conn := openSession(t, tn, tn.Admin, acct, api.PamSessionWebAccessTicketJSONRequestBody{})
 		s := onlySession(t, tn, "active")
 
@@ -55,12 +55,12 @@ func TestPamWebAccess_Session(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusOK, res)
 		// The service notices a termination on its 30 second keepalive tick.
 		end := readUntil(t, conn, "session_end", 45*time.Second)
 		require.Equal(t, terminatedReason, end.Reason)
 		closeFrame(t, conn, 10*time.Second)
-		require.Equal(t, "terminated", getSession(t, tn.Admin.API, s.ID).Status)
+		require.Equal(t, "terminated", pam.GetSession(t, tn.Admin.API, s.ID).Status)
 	})
 }
 
@@ -74,7 +74,7 @@ func TestPamWebAccess_Ticket(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 		used := ticket(t, tn.Admin.API, acct)
 		first := dial(t, tn, acct.ID, used)
 		readUntil(t, first, "session_end", 30*time.Second)
@@ -96,7 +96,7 @@ func TestPamWebAccess_Ticket(t *testing.T) {
 		},
 		"names another user than the one it was issued to": func(t *testing.T, tn *harness.Tenant, acct pam.Account) string {
 			_, code, _ := strings.Cut(ticket(t, tn.Admin.API, acct), ":")
-			return pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector).ID.String() + ":" + code
+			return pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector).ID.String() + ":" + code
 		},
 		"was issued for another account": func(t *testing.T, tn *harness.Tenant, acct pam.Account) string {
 			return ticket(t, tn.Admin.API, newOfflineAccount(t, tn))

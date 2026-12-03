@@ -47,7 +47,7 @@ func newServiceEnv(t *testing.T, tn *harness.Tenant, gw pam.Gateway, accountType
 
 func (e *cloudEnv) create(t *testing.T, connection, credentials map[string]any) (uuid.UUID, int, []byte) {
 	t.Helper()
-	res, err := e.routes.create(t.Context(), e.tn.Admin.API, jsonBody(t, map[string]any{
+	res, err := e.routes.create(t.Context(), e.tn.Admin.API, pam.JSONBody(t, map[string]any{
 		"name": "account-" + id.Short(), "folderId": e.folder.ID, "templateId": e.tmpl.ID,
 		"connectionDetails": connection, "credentials": credentials,
 	}))
@@ -76,7 +76,7 @@ func (e *cloudEnv) connectionDetails(t *testing.T, accountID uuid.UUID) string {
 	t.Helper()
 	res, err := e.tn.Admin.API.GetPamAccountWithResponse(t.Context(), accountID)
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	var body struct {
 		Account struct {
 			ConnectionDetails json.RawMessage `json:"connectionDetails"`
@@ -140,16 +140,16 @@ func TestPamAccountTypes_AwsIam(t *testing.T) {
 
 		// Action
 		updated, err := e.routes.update(t.Context(), e.tn.Admin.API, accountID,
-			jsonBody(t, map[string]any{"connectionDetails": map[string]any{"roleArn": other}}))
+			pam.JSONBody(t, map[string]any{"connectionDetails": map[string]any{"roleArn": other}}))
 		require.NoError(t, err)
 		afterUpdate := e.connectionDetails(t, accountID)
 		deleted, err := e.routes.del(t.Context(), e.tn.Admin.API, accountID)
 		require.NoError(t, err)
 
 		// Assert
-		requireStatus(t, http.StatusOK, updated)
+		pam.RequireStatus(t, http.StatusOK, updated)
 		require.Contains(t, afterUpdate, other)
-		requireStatus(t, http.StatusOK, deleted)
+		pam.RequireStatus(t, http.StatusOK, deleted)
 		require.Empty(t, e.accountIDs(t))
 	})
 }
@@ -200,16 +200,16 @@ func TestPamAccountTypes_AzureCli(t *testing.T) {
 
 		// Action
 		updated, err := e.routes.update(t.Context(), e.tn.Admin.API, accountID,
-			jsonBody(t, map[string]any{"credentials": map[string]any{"clientId": clientID, "clientSecret": second}}))
+			pam.JSONBody(t, map[string]any{"credentials": map[string]any{"clientId": clientID, "clientSecret": second}}))
 		require.NoError(t, err)
 		healthAfterUpdate := e.healthStatus(t, accountID)
 		deleted, err := e.routes.del(t.Context(), e.tn.Admin.API, accountID)
 		require.NoError(t, err)
 
 		// Assert
-		requireStatus(t, http.StatusOK, updated)
+		pam.RequireStatus(t, http.StatusOK, updated)
 		require.Equal(t, "healthy", healthAfterUpdate)
-		requireStatus(t, http.StatusOK, deleted)
+		pam.RequireStatus(t, http.StatusOK, deleted)
 		require.Empty(t, e.accountIDs(t))
 	})
 }
@@ -267,16 +267,16 @@ func TestPamAccountTypes_GcpServiceAccount(t *testing.T) {
 
 		// Action
 		updated, err := e.routes.update(t.Context(), e.tn.Admin.API, accountID,
-			jsonBody(t, map[string]any{"connectionDetails": map[string]any{"serviceAccountEmail": other}}))
+			pam.JSONBody(t, map[string]any{"connectionDetails": map[string]any{"serviceAccountEmail": other}}))
 		require.NoError(t, err)
 		afterUpdate := e.connectionDetails(t, accountID)
 		deleted, err := e.routes.del(t.Context(), e.tn.Admin.API, accountID)
 		require.NoError(t, err)
 
 		// Assert
-		requireStatus(t, http.StatusOK, updated)
+		pam.RequireStatus(t, http.StatusOK, updated)
 		require.Contains(t, afterUpdate, other)
-		requireStatus(t, http.StatusOK, deleted)
+		pam.RequireStatus(t, http.StatusOK, deleted)
 		require.Empty(t, e.accountIDs(t))
 	})
 }

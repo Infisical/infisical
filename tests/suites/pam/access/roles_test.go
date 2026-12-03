@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Infisical/infisical/tests/fixture"
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/stretchr/testify/require"
 )
@@ -23,10 +24,11 @@ func TestPamProductMembers_RefusedRoles(t *testing.T) {
 
 			// Action
 			res, err := tn.Admin.API.AddPamProductIdentityMemberWithBodyWithResponse(t.Context(), i.ID, "application/json",
-				jsonBody(t, map[string]any{"role": role}))
+				pam.JSONBody(t, map[string]any{"role": role}))
 
 			// Assert
-			requireStatus(t, http.StatusUnprocessableEntity, res, err, "adding with role "+role)
+			require.NoErrorf(t, err, "%s", "adding with role "+role)
+			pam.RequireStatus(t, http.StatusUnprocessableEntity, res)
 			require.Contains(t, string(res.Body), "Expected 'admin' | 'member', received '"+role+"'")
 			require.Empty(t, productRole(t, tn, i.ID))
 		})
@@ -41,10 +43,11 @@ func TestPamProductMembers_RefusedRoles(t *testing.T) {
 
 		// Action
 		res, err := tn.Admin.API.AddPamProductUserMembersWithBodyWithResponse(t.Context(), "application/json",
-			jsonBody(t, map[string]any{"role": "custom", "userIds": []string{u.ID.String()}}))
+			pam.JSONBody(t, map[string]any{"role": "custom", "userIds": []string{u.ID.String()}}))
 
 		// Assert
-		requireStatus(t, http.StatusUnprocessableEntity, res, err, "adding with role custom")
+		require.NoErrorf(t, err, "adding with role custom")
+		pam.RequireStatus(t, http.StatusUnprocessableEntity, res)
 		require.Empty(t, productRole(t, tn, u.ID))
 	})
 
@@ -58,10 +61,11 @@ func TestPamProductMembers_RefusedRoles(t *testing.T) {
 
 		// Action
 		res, err := tn.Admin.API.UpdatePamProductGroupMemberRoleWithBodyWithResponse(t.Context(), g.ID, "application/json",
-			jsonBody(t, map[string]any{"role": "custom"}))
+			pam.JSONBody(t, map[string]any{"role": "custom"}))
 
 		// Assert
-		requireStatus(t, http.StatusUnprocessableEntity, res, err, "updating to role custom")
+		require.NoErrorf(t, err, "updating to role custom")
+		pam.RequireStatus(t, http.StatusUnprocessableEntity, res)
 		require.Equal(t, "member", productRole(t, tn, g.ID))
 	})
 
@@ -76,10 +80,11 @@ func TestPamProductMembers_RefusedRoles(t *testing.T) {
 
 		// Action
 		res, err := tn.Admin.API.AddPamFolderIdentityMemberWithBodyWithResponse(t.Context(), est.folder.ID, i.ID, "application/json",
-			jsonBody(t, map[string]any{"role": "member"}))
+			pam.JSONBody(t, map[string]any{"role": "member"}))
 
 		// Assert
-		requireStatus(t, http.StatusUnprocessableEntity, res, err, "adding a folder member with role member")
+		require.NoErrorf(t, err, "adding a folder member with role member")
+		pam.RequireStatus(t, http.StatusUnprocessableEntity, res)
 		require.Equal(t, http.StatusForbidden, reveal(t, i, est.account).status)
 	})
 }
@@ -168,7 +173,8 @@ func TestPamAccessCapabilities_Report(t *testing.T) {
 			res, err := p.API.GetPamAccessCapabilitiesWithResponse(t.Context())
 
 			// Assert
-			requireStatus(t, http.StatusForbidden, res, err, "reading capabilities")
+			require.NoErrorf(t, err, "reading capabilities")
+			pam.RequireStatus(t, http.StatusForbidden, res)
 			require.Equal(t, membershipMissing, res.JSON403.Error)
 			require.Contains(t, res.JSON403.Message, "Please assign this "+kind+" to the project")
 		})

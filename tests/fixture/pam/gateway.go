@@ -2,7 +2,6 @@
 package pam
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/harness"
+	"github.com/Infisical/infisical/tests/harness/infisical"
 	"github.com/Infisical/infisical/tests/infra"
 	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
@@ -64,7 +64,7 @@ func NewConnectedGateway(tt *testing.T, tn *harness.Tenant) ConnectedGateway {
 
 	// Its answer only reports that nothing answers the probe; the capabilities are stored first.
 	_, err = agent.GatewayHeartbeatWithBodyWithResponse(tt.Context(), "application/json",
-		jsonBody(tt, map[string]any{"capabilities": map[string]any{"outputMasking": true}}))
+		JSONBody(tt, map[string]any{"capabilities": map[string]any{"outputMasking": true}}))
 	require.NoError(tt, err)
 
 	return ConnectedGateway{Gateway: Gateway{ID: gwID, Name: gwName}, RelayHost: relayHost, API: agent}
@@ -72,8 +72,10 @@ func NewConnectedGateway(tt *testing.T, tn *harness.Tenant) ConnectedGateway {
 
 func EnrollGateway(tt *testing.T, tn *harness.Tenant, gatewayID uuid.UUID) *api.ClientWithResponses {
 	tt.Helper()
-	login, err := tn.Anonymous(tt).LoginGatewayWithBodyWithResponse(tt.Context(), "application/json",
-		jsonBody(tt, map[string]any{"method": "token", "token": mintGatewayToken(tt, tn, gatewayID)}))
+	// Gateway login is rate limited per source address, so each enrollment comes from its own.
+	from := infisical.ForwardedFor(fmt.Sprintf("10.%d.%d.%d", 1+rand.IntN(254), rand.IntN(256), 1+rand.IntN(254)))
+	login, err := tn.Anonymous(tt, from).LoginGatewayWithBodyWithResponse(tt.Context(), "application/json",
+		JSONBody(tt, map[string]any{"method": "token", "token": mintGatewayToken(tt, tn, gatewayID)}))
 	require.NoError(tt, err)
 	require.NotNilf(tt, login.JSON200, "logging in as the gateway returned %d: %s", login.StatusCode(), apierr.Body(login.Body))
 	return tn.Client(tt, login.JSON200.AccessToken)
@@ -246,19 +248,12 @@ func agentIP() string {
 	return fmt.Sprintf("10.201.%d.%d", 128+rand.IntN(127), 1+rand.IntN(254))
 }
 
-func jsonBody(tt *testing.T, v any) *bytes.Reader {
-	tt.Helper()
-	raw, err := json.Marshal(v)
-	require.NoError(tt, err)
-	return bytes.NewReader(raw)
-}
-
 var tokenAuth = map[string]any{"method": "token"}
 
 func createRelay(tt *testing.T, tn *harness.Tenant, name, host string) uuid.UUID {
 	tt.Helper()
 	res, err := tn.Admin.API.CreateRelayWithBodyWithResponse(tt.Context(), "application/json",
-		jsonBody(tt, map[string]any{"name": name, "host": host, "authMethod": tokenAuth}))
+		JSONBody(tt, map[string]any{"name": name, "host": host, "authMethod": tokenAuth}))
 	require.NoError(tt, err)
 	require.Equalf(tt, http.StatusOK, res.StatusCode(), "creating a relay: %s", apierr.Body(res.Body))
 	return decodeID(tt, res.Body)
@@ -267,7 +262,7 @@ func createRelay(tt *testing.T, tn *harness.Tenant, name, host string) uuid.UUID
 func createGateway(tt *testing.T, tn *harness.Tenant, name string) uuid.UUID {
 	tt.Helper()
 	res, err := tn.Admin.API.CreateGatewayWithBodyWithResponse(tt.Context(), "application/json",
-		jsonBody(tt, map[string]any{"name": name, "authMethod": tokenAuth}))
+		JSONBody(tt, map[string]any{"name": name, "authMethod": tokenAuth}))
 	require.NoError(tt, err)
 	require.Equalf(tt, http.StatusOK, res.StatusCode(), "creating a gateway: %s", apierr.Body(res.Body))
 	return decodeID(tt, res.Body)

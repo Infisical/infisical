@@ -20,13 +20,13 @@ func TestPamSession_KnownIssues(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, newRelaylessGateway(t, tn))
+		acct := pam.NewPostgresAccount(t, tn, newRelaylessGateway(t, tn))
 
 		// Action
 		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path()})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Empty(t, listSessionIDs(t, tn.Admin.API, nil))
 	})
 
@@ -36,13 +36,13 @@ func TestPamSession_KnownIssues(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := newRelaylessGateway(t, tn)
-		acct := newAccount(t, tn, gw)
+		acct := pam.NewPostgresAccount(t, tn, gw)
 
 		// Action
 		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path()})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Contains(t, apierr.Message(res.Body), gw.Name)
 	})
 
@@ -52,14 +52,14 @@ func TestPamSession_KnownIssues(t *testing.T) {
 		// Setup
 		tn, other := h.NewTenant(t), h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 
 		// Action
 		res, err := other.Admin.API.GetPamSessionWithResponse(t.Context(), sessionID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 	})
 
 	t.Run("should answer 404 when another organization's admin terminates a session", func(t *testing.T) {
@@ -68,14 +68,14 @@ func TestPamSession_KnownIssues(t *testing.T) {
 		// Setup
 		tn, other := h.NewTenant(t), h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 
 		// Action
 		res, err := other.Admin.API.TerminatePamSessionWithResponse(t.Context(), sessionID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, "active", sessionStatus(t, tn, sessionID))
 	})
 
@@ -85,17 +85,17 @@ func TestPamSession_KnownIssues(t *testing.T) {
 		// Setup
 		tn, other := h.NewTenant(t), h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 		rec := fetchCredentials(t, gw, sessionID)
 		uploaded := recordChunk(t, gw.API, sessionID, newChunk(t, 0), withUploadToken(rec.UploadToken))
-		requireStatus(t, http.StatusOK, uploaded.StatusCode(), uploaded.Body)
+		pam.RequireStatus(t, http.StatusOK, uploaded)
 
 		// Action
 		res, err := other.Admin.API.PamSessionChunkCiphertextWithResponse(t.Context(), sessionID, 0)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 	})
 
 	t.Run("should answer 404 when another organization's admin reads a session's recording", func(t *testing.T) {
@@ -104,7 +104,7 @@ func TestPamSession_KnownIssues(t *testing.T) {
 		// Setup
 		tn, other := h.NewTenant(t), h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		sessionID := startSession(t, tn.Admin.API, newAccount(t, tn, gw.Gateway))
+		sessionID := startSession(t, tn.Admin.API, pam.NewPostgresAccount(t, tn, gw.Gateway))
 		fetchCredentials(t, gw, sessionID)
 
 		// Action
@@ -112,6 +112,6 @@ func TestPamSession_KnownIssues(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 	})
 }

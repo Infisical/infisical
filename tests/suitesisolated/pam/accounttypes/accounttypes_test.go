@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/stretchr/testify/require"
@@ -39,14 +40,14 @@ func TestPamAccountTypes_Create(t *testing.T) {
 
 				// Assert
 				if kind.VerifiesOnCreate {
-					requireStatus(t, http.StatusBadRequest, res)
+					pam.RequireStatus(t, http.StatusBadRequest, res)
 					msg := apierr.Message(res.Base().Body)
 					require.True(t, strings.HasPrefix(msg, "Connection test failed: "), msg)
 					require.Contains(t, msg, kind.Refusal)
 					require.Empty(t, e.accountIDs(t))
 					return
 				}
-				requireStatus(t, http.StatusOK, res)
+				pam.RequireStatus(t, http.StatusOK, res)
 				health := e.checkHealth(t, e.accountIDs(t)[0]).JSON200
 				require.Equal(t, "invalid-credentials", health.HeartbeatStatus)
 				require.Contains(t, *health.Message, kind.Refusal)
@@ -70,11 +71,11 @@ func TestPamAccountTypes_Update(t *testing.T) {
 
 				// Action
 				res, err := e.routes.update(t.Context(), e.tn.Admin.API, accountID,
-					jsonBody(t, map[string]any{"credentials": e.target.Credentials(user, changed)}))
+					pam.JSONBody(t, map[string]any{"credentials": e.target.Credentials(user, changed)}))
 
 				// Assert
 				require.NoError(t, err)
-				requireStatus(t, http.StatusOK, res)
+				pam.RequireStatus(t, http.StatusOK, res)
 				require.Equal(t, changed, e.password(t, accountID))
 				require.Equal(t, "healthy", e.checkHealth(t, accountID).JSON200.HeartbeatStatus)
 			})
@@ -98,7 +99,7 @@ func TestPamAccountTypes_Delete(t *testing.T) {
 
 				// Assert
 				require.NoError(t, err)
-				requireStatus(t, http.StatusOK, res)
+				pam.RequireStatus(t, http.StatusOK, res)
 				require.Empty(t, e.accountIDs(t))
 			})
 		})
@@ -122,14 +123,14 @@ func TestPamAccountTypes_Rotate(t *testing.T) {
 				set, err := e.tn.Admin.API.SetPamAccountRotationAccountWithResponse(t.Context(), accountID,
 					api.SetPamAccountRotationAccountJSONRequestBody{RotationAccountId: &adminID})
 				require.NoError(t, err)
-				requireStatus(t, http.StatusOK, set)
+				pam.RequireStatus(t, http.StatusOK, set)
 
 				// Action
 				res, err := e.tn.Admin.API.RotatePamAccountCredentialsWithResponse(t.Context(), accountID)
 
 				// Assert
 				require.NoError(t, err)
-				requireStatus(t, http.StatusOK, res)
+				pam.RequireStatus(t, http.StatusOK, res)
 				require.Equal(t, "success", res.JSON200.RotationStatus)
 				rotated := e.password(t, accountID)
 				require.NotEqual(t, password, rotated)

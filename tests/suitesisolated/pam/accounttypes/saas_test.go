@@ -27,13 +27,13 @@ func newGatewayEnv(t *testing.T, h *harness.Stack, accountType string) *cloudEnv
 func requireUpdatedAndDeleted(t *testing.T, e *cloudEnv, update map[string]any) {
 	t.Helper()
 	accountID := e.accountIDs(t)[0]
-	updated, err := e.routes.update(t.Context(), e.tn.Admin.API, accountID, jsonBody(t, update))
+	updated, err := e.routes.update(t.Context(), e.tn.Admin.API, accountID, pam.JSONBody(t, update))
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, updated)
+	pam.RequireStatus(t, http.StatusOK, updated)
 	require.Equal(t, "healthy", e.healthStatus(t, accountID))
 	deleted, err := e.routes.del(t.Context(), e.tn.Admin.API, accountID)
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, deleted)
+	pam.RequireStatus(t, http.StatusOK, deleted)
 	require.Empty(t, e.accountIDs(t))
 }
 
@@ -239,14 +239,14 @@ func TestPamAccountTypes_Windows(t *testing.T) {
 
 		// Action
 		updated, err := e.routes.update(t.Context(), e.tn.Admin.API, accountID,
-			jsonBody(t, map[string]any{"credentials": map[string]any{"username": "Administrator", "password": newPassword()}}))
+			pam.JSONBody(t, map[string]any{"credentials": map[string]any{"username": "Administrator", "password": newPassword()}}))
 		require.NoError(t, err)
 		deleted, err := e.routes.del(t.Context(), e.tn.Admin.API, accountID)
 		require.NoError(t, err)
 
 		// Assert
-		requireStatus(t, http.StatusOK, updated)
-		requireStatus(t, http.StatusOK, deleted)
+		pam.RequireStatus(t, http.StatusOK, updated)
+		pam.RequireStatus(t, http.StatusOK, deleted)
 		require.Empty(t, e.accountIDs(t))
 	})
 }

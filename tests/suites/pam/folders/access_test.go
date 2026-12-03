@@ -32,7 +32,7 @@ func TestPamFolder_MemberAccess(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		var ids []uuid.UUID
 		for _, a := range res.JSON200.Accounts {
 			ids = append(ids, a.Id)
@@ -55,7 +55,7 @@ func TestPamFolder_MemberAccess(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Empty(t, res.JSON200.Accounts)
 	})
 
@@ -72,7 +72,7 @@ func TestPamFolder_MemberAccess(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 	})
 
 	t.Run("should refuse an organization member outside the PAM product", func(t *testing.T) {
@@ -88,7 +88,7 @@ func TestPamFolder_MemberAccess(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 	})
 }
 
@@ -110,7 +110,7 @@ func TestPamFolder_Permissions(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.NotEmpty(t, res.JSON200.Data.Permissions)
 		roles := map[string]string{}
 		for _, m := range res.JSON200.Data.Memberships {
@@ -135,7 +135,7 @@ func TestPamFolder_Permissions(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.NotEmpty(t, res.JSON200.Data.Permissions)
 		require.Empty(t, res.JSON200.Data.Memberships)
 	})
@@ -153,7 +153,7 @@ func TestPamFolder_Permissions(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 	})
 
 	t.Run("should not find another organization's folder", func(t *testing.T) {
@@ -169,7 +169,7 @@ func TestPamFolder_Permissions(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusNotFound, "Folder with ID '"+folder.ID.String()+"' not found", res)
+		pam.RequireRefused(t, http.StatusNotFound, "Folder with ID '"+folder.ID.String()+"' not found", res)
 	})
 }
 
@@ -190,7 +190,7 @@ func TestPamFolder_GrantAdminAccess(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, roleAdmin, res.JSON200.Role)
 		require.Equal(t, map[uuid.UUID]string{owner.ID: roleAdmin, tn.Admin.ID: roleAdmin}, userRoles(t, owner, folder))
 		require.Equal(t, folder.Name, folderName(t, tn.Admin, folder))
@@ -210,7 +210,7 @@ func TestPamFolder_GrantAdminAccess(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, map[uuid.UUID]string{owner.ID: roleAdmin, tn.Admin.ID: roleAdmin}, userRoles(t, owner, folder))
 	})
 
@@ -226,7 +226,7 @@ func TestPamFolder_GrantAdminAccess(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusConflict, `You're already an admin of folder "`+folder.Name+`"`, res)
+		pam.RequireRefused(t, http.StatusConflict, `You're already an admin of folder "`+folder.Name+`"`, res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin}, userRoles(t, tn.Admin, folder))
 	})
 
@@ -243,7 +243,7 @@ func TestPamFolder_GrantAdminAccess(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusForbidden, "Only organization admins can join a PAM folder as admin", res)
+		pam.RequireRefused(t, http.StatusForbidden, "Only organization admins can join a PAM folder as admin", res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin}, userRoles(t, tn.Admin, folder))
 	})
 
@@ -260,7 +260,7 @@ func TestPamFolder_GrantAdminAccess(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusNotFound, "Folder with ID '"+folder.ID.String()+"' not found", res)
+		pam.RequireRefused(t, http.StatusNotFound, "Folder with ID '"+folder.ID.String()+"' not found", res)
 		require.Equal(t, map[uuid.UUID]string{other.Admin.ID: roleAdmin}, userRoles(t, other.Admin, folder))
 	})
 }

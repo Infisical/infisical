@@ -23,13 +23,13 @@ func TestPamWebAccessTicket_Issue(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		acct := newOfflineAccount(t, tn)
-		connector := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
+		connector := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
 
 		// Action
 		res := requestTicket(t, connector.API, acct, api.PamSessionWebAccessTicketJSONRequestBody{})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusOK, res)
 		userID, code, found := strings.Cut(res.JSON200.Ticket, ":")
 		require.True(t, found, res.JSON200.Ticket)
 		require.Equal(t, connector.ID.String(), userID)
@@ -52,17 +52,17 @@ func TestPamWebAccessTicket_Refusals(t *testing.T) {
 		member, err := tn.Admin.API.AddPamProductIdentityMemberWithResponse(t.Context(), mi.ID,
 			api.AddPamProductIdentityMemberJSONRequestBody{Role: "member"})
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, member.StatusCode(), member.Body)
+		pam.RequireStatus(t, http.StatusOK, member)
 		connector, err := tn.Admin.API.AddPamFolderIdentityMemberWithResponse(t.Context(), acct.Folder.ID, mi.ID,
 			api.AddPamFolderIdentityMemberJSONRequestBody{Role: "connector"})
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, connector.StatusCode(), connector.Body)
+		pam.RequireStatus(t, http.StatusOK, connector)
 
 		// Action
 		res := requestTicket(t, mi.API, acct, api.PamSessionWebAccessTicketJSONRequestBody{})
 
 		// Assert
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Equal(t, "You are not allowed to access this resource", apierr.Message(res.Body))
 		require.Empty(t, listSessionIDs(t, tn.Admin.API))
 	})
@@ -73,13 +73,13 @@ func TestPamWebAccessTicket_Refusals(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		acct := newOfflineAccount(t, tn)
-		auditor := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAuditor)
+		auditor := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAuditor)
 
 		// Action
 		res := requestTicket(t, auditor.API, acct, api.PamSessionWebAccessTicketJSONRequestBody{})
 
 		// Assert
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Empty(t, listSessionIDs(t, tn.Admin.API))
 	})
 
@@ -89,13 +89,13 @@ func TestPamWebAccessTicket_Refusals(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		acct := newOfflineAccount(t, tn)
-		outsider := pamUser(t, tn, acct.Folder, "")
+		outsider := pam.NewFolderUser(t, tn, acct.Folder, "")
 
 		// Action
 		res := requestTicket(t, outsider.API, acct, api.PamSessionWebAccessTicketJSONRequestBody{})
 
 		// Assert
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Empty(t, listSessionIDs(t, tn.Admin.API))
 	})
 
@@ -110,7 +110,7 @@ func TestPamWebAccessTicket_Refusals(t *testing.T) {
 		res := requestTicket(t, other.Admin.API, acct, api.PamSessionWebAccessTicketJSONRequestBody{})
 
 		// Assert
-		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, "Account with ID '"+acct.ID.String()+"' not found", apierr.Message(res.Body))
 		require.Empty(t, listSessionIDs(t, tn.Admin.API))
 		require.Empty(t, listSessionIDs(t, other.Admin.API))
@@ -128,7 +128,7 @@ func TestPamWebAccessTicket_Refusals(t *testing.T) {
 		res := requestTicket(t, tn.Admin.API, acct, api.PamSessionWebAccessTicketJSONRequestBody{Reason: &blank})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "A reason is required to access this account", apierr.Message(res.Body))
 		require.Empty(t, listSessionIDs(t, tn.Admin.API))
 	})
@@ -144,7 +144,7 @@ func TestPamWebAccessTicket_Refusals(t *testing.T) {
 		res := requestTicket(t, tn.Admin.API, acct, api.PamSessionWebAccessTicketJSONRequestBody{})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		body := apierr.Public(t, res.Body)
 		require.Equal(t, "SESSION_MFA_REQUIRED", body["error"])
 		require.Equal(t, "MFA verification required to access this account", body["message"])
@@ -163,7 +163,7 @@ func TestPamWebAccessTicket_Refusals(t *testing.T) {
 		res := requestTicket(t, tn.Admin.API, acct, api.PamSessionWebAccessTicketJSONRequestBody{MfaSessionId: &mfaSessionID})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "MFA session not found or expired", apierr.Message(res.Body))
 		require.Empty(t, listSessionIDs(t, tn.Admin.API))
 	})

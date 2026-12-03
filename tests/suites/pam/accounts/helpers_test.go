@@ -1,7 +1,6 @@
 package accounts_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -17,24 +16,6 @@ import (
 )
 
 const jsonType = "application/json"
-
-func jsonBody(t *testing.T, v any) *bytes.Reader {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	require.NoError(t, err)
-	return bytes.NewReader(raw)
-}
-
-func requireStatus(t *testing.T, want int, res api.Responder) {
-	t.Helper()
-	require.Equalf(t, want, res.Base().StatusCode(), "body: %s", apierr.Body(res.Base().Body))
-}
-
-func requireRefused(t *testing.T, status int, message string, res api.Responder) {
-	t.Helper()
-	requireStatus(t, status, res)
-	require.Equal(t, message, apierr.Message(res.Base().Body))
-}
 
 type pamEnv struct {
 	tn     *harness.Tenant
@@ -80,14 +61,14 @@ func accountName() string { return "account-" + id.Short() }
 
 func createAccount(t *testing.T, p *harness.Principal, body map[string]any) *api.CreatePostgresPamAccountResponse {
 	t.Helper()
-	res, err := p.API.CreatePostgresPamAccountWithBodyWithResponse(t.Context(), jsonType, jsonBody(t, body))
+	res, err := p.API.CreatePostgresPamAccountWithBodyWithResponse(t.Context(), jsonType, pam.JSONBody(t, body))
 	require.NoError(t, err)
 	return res
 }
 
 func updateAccount(t *testing.T, p *harness.Principal, accountID uuid.UUID, body map[string]any) *api.UpdatePostgresPamAccountResponse {
 	t.Helper()
-	res, err := p.API.UpdatePostgresPamAccountWithBodyWithResponse(t.Context(), accountID, jsonType, jsonBody(t, body))
+	res, err := p.API.UpdatePostgresPamAccountWithBodyWithResponse(t.Context(), accountID, jsonType, pam.JSONBody(t, body))
 	require.NoError(t, err)
 	return res
 }
@@ -129,7 +110,7 @@ func getAccount(t *testing.T, p *harness.Principal, accountID uuid.UUID) account
 	t.Helper()
 	res, err := p.API.GetPamAccountWithResponse(t.Context(), accountID)
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	var v struct {
 		Account accountView `json:"account"`
 	}
@@ -148,7 +129,7 @@ func revealCredentials(t *testing.T, p *harness.Principal, accountID uuid.UUID) 
 func revealedPassword(t *testing.T, p *harness.Principal, accountID uuid.UUID) string {
 	t.Helper()
 	res := revealCredentials(t, p, accountID)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 	var v struct {
 		AccountType string `json:"accountType"`
 		Credentials struct {
@@ -168,7 +149,7 @@ func addProductUser(t *testing.T, tn *harness.Tenant, u *harness.Principal) {
 		Role:    api.AddPamProductUserMembersJSONBodyRoleMember,
 	})
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 }
 
 func addProductIdentity(t *testing.T, tn *harness.Tenant, mi *harness.Principal) {
@@ -177,7 +158,7 @@ func addProductIdentity(t *testing.T, tn *harness.Tenant, mi *harness.Principal)
 		Role: api.AddPamProductIdentityMemberJSONBodyRoleMember,
 	})
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 }
 
 func addProductGroup(t *testing.T, tn *harness.Tenant, g *fixture.Group) {
@@ -186,7 +167,7 @@ func addProductGroup(t *testing.T, tn *harness.Tenant, g *fixture.Group) {
 		Role: api.AddPamProductGroupMemberJSONBodyRoleMember,
 	})
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 }
 
 func pamMember(t *testing.T, tn *harness.Tenant) *harness.Principal {
@@ -200,7 +181,7 @@ func addAccountUser(t *testing.T, tn *harness.Tenant, accountID uuid.UUID, u *ha
 	t.Helper()
 	res, err := tn.Admin.API.AddPamAccountUserMemberWithResponse(t.Context(), accountID, u.ID, api.AddPamAccountUserMemberJSONRequestBody{Role: role})
 	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res)
+	pam.RequireStatus(t, http.StatusOK, res)
 }
 
 func accountMember(t *testing.T, tn *harness.Tenant, accountID uuid.UUID, role api.AddPamAccountUserMemberJSONBodyRole) *harness.Principal {

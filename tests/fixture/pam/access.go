@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// NewFolderUser adds a user to PAM and, unless role is empty, to the folder with that role.
 func NewFolderUser(tt *testing.T, tn *harness.Tenant, folder Folder, role api.AddPamFolderUserMemberJSONBodyRole) *harness.Principal {
 	tt.Helper()
 	u := tn.NewUser(tt, harness.WithName("u"+id.Short()))
@@ -21,6 +22,9 @@ func NewFolderUser(tt *testing.T, tn *harness.Tenant, folder Folder, role api.Ad
 	})
 	require.NoError(tt, err)
 	require.Equalf(tt, http.StatusOK, product.StatusCode(), "adding a PAM product member: %s", apierr.Body(product.Body))
+	if role == "" {
+		return u
+	}
 	res, err := tn.Admin.API.AddPamFolderUserMemberWithResponse(tt.Context(), folder.ID, u.ID,
 		api.AddPamFolderUserMemberJSONRequestBody{Role: role})
 	require.NoError(tt, err)
@@ -35,7 +39,7 @@ func SetApprovers(tt *testing.T, tn *harness.Tenant, folder Folder, approvers []
 	if len(breakGlass) > 0 {
 		body["breakGlassUsers"] = userRefs(breakGlass)
 	}
-	res, err := tn.Admin.API.UpdatePamFolderApprovalConfigurationWithBodyWithResponse(tt.Context(), folder.ID, "application/json", jsonBody(tt, body))
+	res, err := tn.Admin.API.UpdatePamFolderApprovalConfigurationWithBodyWithResponse(tt.Context(), folder.ID, "application/json", JSONBody(tt, body))
 	require.NoError(tt, err)
 	require.Equalf(tt, http.StatusOK, res.StatusCode(), "configuring approvals: %s", apierr.Body(res.Body))
 }
@@ -52,7 +56,7 @@ func userRefs(users []*harness.Principal) []map[string]any {
 func RequestAccess(tt *testing.T, p *harness.Principal, acct Account, reason string) uuid.UUID {
 	tt.Helper()
 	res, err := p.API.CreatePamAccessRequestWithBodyWithResponse(tt.Context(), "application/json",
-		jsonBody(tt, map[string]any{"accountId": acct.ID, "duration": "1h", "reason": reason}))
+		JSONBody(tt, map[string]any{"accountId": acct.ID, "duration": "1h", "reason": reason}))
 	require.NoError(tt, err)
 	require.NotNilf(tt, res.JSON200, "requesting access returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return res.JSON200.Request.Id

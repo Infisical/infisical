@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/stretchr/testify/require"
 )
 
@@ -29,7 +30,7 @@ func TestPamAccount_SshCa(t *testing.T) {
 
 		// Assert
 		for _, res := range []api.Responder{create, key, script} {
-			requireRefused(t, http.StatusForbidden, "You are not allowed to edit-accounts on pam-resource", res)
+			pam.RequireRefused(t, http.StatusForbidden, "You are not allowed to edit-accounts on pam-resource", res)
 		}
 	})
 }

@@ -29,7 +29,7 @@ func TestPamAccount_Create(t *testing.T) {
 		res := createAccount(t, e.tn.Admin, e.body(name, username, password))
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, name, res.JSON200.Account.Name)
 		require.Equal(t, "postgres", res.JSON200.Account.AccountType)
 		require.Equal(t, password, revealedPassword(t, e.tn.Admin, res.JSON200.Account.Id))
@@ -46,7 +46,7 @@ func TestPamAccount_Create(t *testing.T) {
 		res := createAccount(t, e.tn.Admin, e.body(accountName(), username, password+"-wrong"))
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		msg := apierr.Message(res.Body)
 		require.True(t, strings.HasPrefix(msg, "Connection test failed: "), msg)
 		require.Contains(t, msg, fmt.Sprintf("password authentication failed for user %q", username))
@@ -65,7 +65,7 @@ func TestPamAccount_Create(t *testing.T) {
 		res := createAccount(t, e.tn.Admin, e.body(name, username, "not-the-password"))
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, []string{name}, accountNames(t, e.tn.Admin, e.folder))
 	})
 
@@ -80,7 +80,7 @@ func TestPamAccount_Create(t *testing.T) {
 		res := createAccount(t, e.tn.Admin, e.body(original.Name, "other_role", "other"))
 
 		// Assert
-		requireRefused(t, http.StatusBadRequest, fmt.Sprintf("An account named %q already exists in this folder", original.Name), res)
+		pam.RequireRefused(t, http.StatusBadRequest, fmt.Sprintf("An account named %q already exists in this folder", original.Name), res)
 		require.Equal(t, []string{original.Name}, accountNames(t, e.tn.Admin, e.folder))
 		require.Equal(t, original.Username, getAccount(t, e.tn.Admin, original.ID).Credentials["username"])
 	})
@@ -97,7 +97,7 @@ func TestPamAccount_Create(t *testing.T) {
 		res := createAccount(t, e.tn.Admin, pam.AccountBody(e.target, other, e.tmpl, original.Name, "r", "p"))
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, []string{original.Name}, accountNames(t, e.tn.Admin, other))
 	})
 
@@ -112,7 +112,7 @@ func TestPamAccount_Create(t *testing.T) {
 		res := createAccount(t, e.tn.Admin, pam.AccountBody(e.target, e.folder, mysql, accountName(), "r", "p"))
 
 		// Assert
-		requireRefused(t, http.StatusBadRequest, "Template type 'mysql' does not match account type 'postgres'", res)
+		pam.RequireRefused(t, http.StatusBadRequest, "Template type 'mysql' does not match account type 'postgres'", res)
 		require.Empty(t, accountNames(t, e.tn.Admin, e.folder))
 	})
 
@@ -128,7 +128,7 @@ func TestPamAccount_Create(t *testing.T) {
 		res := createAccount(t, e.tn.Admin, pam.AccountBody(e.target, e.folder, foreign, accountName(), "r", "p"))
 
 		// Assert
-		requireRefused(t, http.StatusNotFound, fmt.Sprintf("Template with ID '%s' not found", foreign.ID), res)
+		pam.RequireRefused(t, http.StatusNotFound, fmt.Sprintf("Template with ID '%s' not found", foreign.ID), res)
 		require.Empty(t, accountNames(t, e.tn.Admin, e.folder))
 	})
 
@@ -145,7 +145,7 @@ func TestPamAccount_Create(t *testing.T) {
 		res := createAccount(t, e.tn.Admin, body)
 
 		// Assert
-		requireRefused(t, http.StatusNotFound, "Gateway not found in your organization", res)
+		pam.RequireRefused(t, http.StatusNotFound, "Gateway not found in your organization", res)
 		require.Empty(t, accountNames(t, e.tn.Admin, e.folder))
 	})
 
@@ -172,7 +172,7 @@ func TestPamAccount_Create(t *testing.T) {
 				res := createAccount(t, e.tn.Admin, withConnection(e.body(accountName(), "r", "p"), c.field, c.value))
 
 				// Assert
-				requireStatus(t, http.StatusUnprocessableEntity, res)
+				pam.RequireStatus(t, http.StatusUnprocessableEntity, res)
 				require.Contains(t, string(res.Body), fmt.Sprintf(`"path":["connectionDetails",%q]`, c.field))
 				require.Empty(t, accountNames(t, e.tn.Admin, e.folder))
 			})
@@ -189,7 +189,7 @@ func TestPamAccount_Create(t *testing.T) {
 		res := createAccount(t, e.tn.Admin, e.body("Not A Slug", "r", "p"))
 
 		// Assert
-		requireStatus(t, http.StatusUnprocessableEntity, res)
+		pam.RequireStatus(t, http.StatusUnprocessableEntity, res)
 		require.Contains(t, string(res.Body), `"path":["name"]`)
 		require.Empty(t, accountNames(t, e.tn.Admin, e.folder))
 	})
@@ -205,7 +205,7 @@ func TestPamAccount_Create(t *testing.T) {
 		res := createAccount(t, m, e.body(accountName(), "r", "p"))
 
 		// Assert
-		requireRefused(t, http.StatusForbidden, "You are not a member of this pam-folder.", res)
+		pam.RequireRefused(t, http.StatusForbidden, "You are not a member of this pam-folder.", res)
 		require.Empty(t, accountNames(t, e.tn.Admin, e.folder))
 	})
 }
@@ -214,7 +214,7 @@ func mysqlTemplate(t *testing.T, e *pamEnv) pam.Template {
 	t.Helper()
 	name := "template-" + id.Short()
 	res, err := e.tn.Admin.API.CreatePamAccountTemplateWithBodyWithResponse(t.Context(), jsonType,
-		jsonBody(t, map[string]any{"name": name, "type": "mysql", "gatewayId": e.gw.ID}))
+		pam.JSONBody(t, map[string]any{"name": name, "type": "mysql", "gatewayId": e.gw.ID}))
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON200, "creating a mysql template returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return pam.Template{ID: res.JSON200.Template.Id, Name: name}

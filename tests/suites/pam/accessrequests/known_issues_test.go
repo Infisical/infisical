@@ -3,6 +3,7 @@ package accessrequests_test
 import (
 	"testing"
 
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
@@ -26,7 +27,7 @@ func TestPamAccessRequest_KnownIssues(t *testing.T) {
 		require.NotNilf(t, project.JSON200, "reading the PAM project returned %d: %s", project.StatusCode(), apierr.Body(project.Body))
 
 		// Action
-		res, err := g.requester.API.CheckPamAccessPolicyMatchWithBodyWithResponse(t.Context(), "application/json", jsonBody(t, map[string]any{
+		res, err := g.requester.API.CheckPamAccessPolicyMatchWithBodyWithResponse(t.Context(), "application/json", pam.JSONBody(t, map[string]any{
 			"projectId": project.JSON200.ProjectId, "inputs": map[string]any{"accountId": g.account.ID},
 		}))
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture"
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/stretchr/testify/require"
@@ -29,7 +30,8 @@ func TestPamProductMembers_Users(t *testing.T) {
 		})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "adding the user")
+		require.NoErrorf(t, err, "adding the user")
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Len(t, res.JSON200.Memberships, 1)
 		require.Equal(t, "member", productRole(t, tn, u.ID))
 	})
@@ -47,7 +49,8 @@ func TestPamProductMembers_Users(t *testing.T) {
 		})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "adding the user by email")
+		require.NoErrorf(t, err, "adding the user by email")
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, "admin", productRole(t, tn, u.ID))
 	})
 
@@ -65,7 +68,8 @@ func TestPamProductMembers_Users(t *testing.T) {
 		})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "adding the user again")
+		require.NoErrorf(t, err, "adding the user again")
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, []string{u.ID.String()}, res.JSON200.Skipped)
 		require.Equal(t, "admin", productRole(t, tn, u.ID))
 	})
@@ -104,7 +108,8 @@ func TestPamProductMembers_Users(t *testing.T) {
 			api.UpdatePamProductUserMemberRoleJSONRequestBody{Role: "admin"})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "updating the role")
+		require.NoErrorf(t, err, "updating the role")
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, "admin", productRole(t, tn, u.ID))
 		require.True(t, capabilitiesOf(t, u).ProductAdmin)
 	})
@@ -137,7 +142,8 @@ func TestPamProductMembers_Users(t *testing.T) {
 		res, err := tn.Admin.API.RemovePamProductUserMemberWithResponse(t.Context(), u.ID)
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "removing the user")
+		require.NoErrorf(t, err, "removing the user")
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Empty(t, productRole(t, tn, u.ID))
 	})
 
@@ -201,7 +207,8 @@ func TestPamProductMembers_Users(t *testing.T) {
 		res, err := member.API.ListPamProductMembersWithResponse(t.Context())
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "listing users as a member")
+		require.NoErrorf(t, err, "listing users as a member")
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Len(t, res.JSON200.Members, 1)
 		require.Equal(t, tn.Admin.ID, *res.JSON200.Members[0].UserId)
 	})
@@ -223,7 +230,8 @@ func TestPamProductMembers_Groups(t *testing.T) {
 			api.AddPamProductGroupMemberJSONRequestBody{Role: "admin"})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "adding the group")
+		require.NoErrorf(t, err, "adding the group")
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, "admin", productRole(t, tn, g.ID))
 	})
 
@@ -257,7 +265,8 @@ func TestPamProductMembers_Groups(t *testing.T) {
 			api.UpdatePamProductGroupMemberRoleJSONRequestBody{Role: "admin"})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "promoting the group")
+		require.NoErrorf(t, err, "promoting the group")
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, "admin", productRole(t, tn, g.ID))
 		require.True(t, capabilitiesOf(t, u).ProductAdmin)
 	})
@@ -274,7 +283,8 @@ func TestPamProductMembers_Groups(t *testing.T) {
 		res, err := tn.Admin.API.RemovePamProductGroupMemberWithResponse(t.Context(), g.ID)
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "removing the group")
+		require.NoErrorf(t, err, "removing the group")
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Empty(t, productRole(t, tn, g.ID))
 	})
 
@@ -327,9 +337,11 @@ func TestPamProductMembers_Identities(t *testing.T) {
 			api.AddPamProductIdentityMemberJSONRequestBody{Role: "member"})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "adding the identity")
+		require.NoErrorf(t, err, "adding the identity")
+		pam.RequireStatus(t, http.StatusOK, res)
 		list, err := tn.Admin.API.ListPamProductIdentityMembersWithResponse(t.Context())
-		requireStatus(t, http.StatusOK, list, err, "listing identities")
+		require.NoErrorf(t, err, "listing identities")
+		pam.RequireStatus(t, http.StatusOK, list)
 		require.Len(t, list.JSON200.Members, 1)
 		require.Equal(t, i.Name, list.JSON200.Members[0].Name)
 		require.Equal(t, "member", list.JSON200.Members[0].Role)
@@ -367,7 +379,8 @@ func TestPamProductMembers_Identities(t *testing.T) {
 		})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "adding a user as an admin identity")
+		require.NoErrorf(t, err, "adding a user as an admin identity")
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, "member", productRole(t, tn, u.ID))
 	})
 
@@ -419,9 +432,11 @@ func TestPamProductMembers_Identities(t *testing.T) {
 		res, err := tn.Admin.API.RemovePamProductIdentityMemberWithResponse(t.Context(), i.ID)
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "removing the identity")
+		require.NoErrorf(t, err, "removing the identity")
+		pam.RequireStatus(t, http.StatusOK, res)
 		folder, err := tn.Admin.API.ListPamFolderIdentityMembersWithResponse(t.Context(), est.folder.ID)
-		requireStatus(t, http.StatusOK, folder, err, "listing the folder's identities")
+		require.NoErrorf(t, err, "listing the folder's identities")
+		pam.RequireStatus(t, http.StatusOK, folder)
 		require.Empty(t, folder.JSON200.Members)
 	})
 

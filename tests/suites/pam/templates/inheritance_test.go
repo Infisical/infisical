@@ -45,7 +45,7 @@ func TestPamTemplate_Inheritance(t *testing.T) {
 		res := updateTemplate(t, tn.Admin, tmpl.ID, map[string]any{"policies": map[string]any{"require-reason": true, "max-session-duration": 900}})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, map[string]any{"require-reason": true, "max-session-duration": float64(900)},
 			accountTemplate(t, tn, acct.ID).TemplatePolicies)
 	})
@@ -64,7 +64,7 @@ func TestPamTemplate_Inheritance(t *testing.T) {
 		}})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		got := accountTemplate(t, tn, acct.ID).TemplateSettings
 		require.Equal(t, false, got["recordingEnabled"])
 		require.Equal(t, "secret-[0-9]+", got["sessionLogMaskingPatterns"])
@@ -86,7 +86,7 @@ func TestPamTemplate_Inheritance(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		counts := map[string]float32{}
 		for _, tmpl := range res.JSON200.Templates {
 			counts[tmpl.Name] = tmpl.AccountCount

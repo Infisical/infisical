@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
@@ -80,7 +81,7 @@ func TestPamAccessApprovalPolicy_Lifecycle(t *testing.T) {
 
 		// Action
 		res, err := tn.Admin.API.UpdatePamAccessApprovalPolicyWithBodyWithResponse(t.Context(), policyID, "application/json",
-			jsonBody(t, map[string]any{"steps": []map[string]any{{"requiredApprovals": 1, "approvers": userRefs(replacement.ID)}}}))
+			pam.JSONBody(t, map[string]any{"steps": []map[string]any{{"requiredApprovals": 1, "approvers": userRefs(replacement.ID)}}}))
 
 		// Assert
 		require.NoError(t, err)

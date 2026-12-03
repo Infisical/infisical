@@ -46,11 +46,11 @@ func TestPamAuditLog_CredentialsView(t *testing.T) {
 		member, err := tn.Admin.API.AddPamProductIdentityMemberWithResponse(t.Context(), mi.ID,
 			api.AddPamProductIdentityMemberJSONRequestBody{Role: "member"})
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, member.StatusCode(), member.Body)
+		pam.RequireStatus(t, http.StatusOK, member)
 		operator, err := tn.Admin.API.AddPamFolderIdentityMemberWithResponse(t.Context(), acct.Folder.ID, mi.ID,
 			api.AddPamFolderIdentityMemberJSONRequestBody{Role: "operator"})
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, operator.StatusCode(), operator.Body)
+		pam.RequireStatus(t, http.StatusOK, operator)
 
 		// Action
 		reveal(t, mi, acct)
@@ -83,7 +83,7 @@ func TestPamAuditLog_Session(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusOK, res)
 		e := event(t, tn, "pam-account-access", "accountId", acct.ID.String())
 		require.Equal(t, "user", e.ActorType)
 		require.Equal(t, connector.ID.String(), e.Actor["userId"])
@@ -101,7 +101,7 @@ func TestPamAuditLog_Session(t *testing.T) {
 		acct := newAccount(t, tn, gw.Gateway)
 		launched, err := tn.Admin.API.PamAccountAccessWithResponse(t.Context(), api.PamAccountAccessJSONRequestBody{Path: acct.Path()})
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, launched.StatusCode(), launched.Body)
+		pam.RequireStatus(t, http.StatusOK, launched)
 		folderAdmin := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAdmin)
 
 		// Action
@@ -109,7 +109,7 @@ func TestPamAuditLog_Session(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusOK, res)
 		e := event(t, tn, "pam-session-terminate", "sessionId", launched.JSON200.SessionId)
 		require.Equal(t, "user", e.ActorType)
 		require.Equal(t, folderAdmin.ID.String(), e.Actor["userId"])
@@ -165,7 +165,7 @@ func TestPamAuditLog_AccessRequest(t *testing.T) {
 
 		// Action
 		res, err := requester.API.CreatePamAccessRequestWithBodyWithResponse(t.Context(), "application/json",
-			jsonBody(t, map[string]any{"accountId": acct.ID, "duration": "1h", "reason": reason, "breakGlass": true}))
+			pam.JSONBody(t, map[string]any{"accountId": acct.ID, "duration": "1h", "reason": reason, "breakGlass": true}))
 
 		// Assert
 		require.NoError(t, err)
@@ -193,14 +193,14 @@ func TestPamAuditLog_Rotation(t *testing.T) {
 		set, err := tn.Admin.API.SetPamAccountRotationAccountWithResponse(t.Context(), acct.ID,
 			api.SetPamAccountRotationAccountJSONRequestBody{RotationAccountId: &acct.ID})
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, set.StatusCode(), set.Body)
+		pam.RequireStatus(t, http.StatusOK, set)
 
 		// Action
 		res, err := tn.Admin.API.RotatePamAccountCredentialsWithResponse(t.Context(), acct.ID)
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		e := event(t, tn, "pam-account-rotate-credentials", "accountId", acct.ID.String())
 		require.Equal(t, "user", e.ActorType)
 		require.Equal(t, tn.Admin.ID.String(), e.Actor["userId"])
@@ -226,7 +226,7 @@ func TestPamAuditLog_Membership(t *testing.T) {
 			Role: api.AddPamProductUserMembersJSONBodyRoleMember, UserIds: &[]uuid.UUID{u.ID},
 		})
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, product.StatusCode(), product.Body)
+		pam.RequireStatus(t, http.StatusOK, product)
 
 		// Action
 		res, err := tn.Admin.API.AddPamFolderUserMemberWithResponse(t.Context(), folder.ID, u.ID,
@@ -234,7 +234,7 @@ func TestPamAuditLog_Membership(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusOK, res)
 		e := event(t, tn, "pam-folder-member-add", "userId", u.ID.String())
 		require.Equal(t, "user", e.ActorType)
 		require.Equal(t, tn.Admin.ID.String(), e.Actor["userId"])

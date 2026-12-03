@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/Infisical/infisical/tests/internal/spec"
@@ -26,11 +27,12 @@ func TestPamAccess_ProductRoleChange(t *testing.T) {
 		i := tn.NewMachineIdentity(t)
 		addProductIdentity(t, tn, i, "admin")
 		first, err := i.API.CreatePamFolderWithResponse(t.Context(), api.CreatePamFolderJSONRequestBody{Name: "f-" + id.Short()})
-		requireStatus(t, http.StatusOK, first, err, "creating a folder as admin")
+		require.NoErrorf(t, err, "creating a folder as admin")
+		pam.RequireStatus(t, http.StatusOK, first)
 		demoted, err := tn.Admin.API.UpdatePamProductIdentityMemberRoleWithResponse(t.Context(), i.ID,
 			api.UpdatePamProductIdentityMemberRoleJSONRequestBody{Role: "member"})
-		requireStatus(t, http.StatusOK, demoted, err, "demoting the identity")
-
+		require.NoErrorf(t, err, "demoting the identity")
+		pam.RequireStatus(t, http.StatusOK, demoted)
 		// Action + Assert
 		var res *api.CreatePamFolderResponse
 		var name string
@@ -52,10 +54,11 @@ func TestPamAccess_ProductRoleChange(t *testing.T) {
 		i := tn.NewMachineIdentity(t)
 		addProductIdentity(t, tn, i, "member")
 		before, err := i.API.ListPamProductMembersWithResponse(t.Context())
-		requireStatus(t, http.StatusOK, before, err, "listing members as a member")
+		require.NoErrorf(t, err, "listing members as a member")
+		pam.RequireStatus(t, http.StatusOK, before)
 		removed, err := tn.Admin.API.RemovePamProductIdentityMemberWithResponse(t.Context(), i.ID)
-		requireStatus(t, http.StatusOK, removed, err, "removing the identity")
-
+		require.NoErrorf(t, err, "removing the identity")
+		pam.RequireStatus(t, http.StatusOK, removed)
 		// Action + Assert
 		var res *api.ListPamProductMembersResponse
 		wait.Until(t, "the removal reaching the identity", func() bool {

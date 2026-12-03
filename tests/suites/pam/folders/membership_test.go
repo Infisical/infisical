@@ -32,7 +32,7 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin, member.ID: roleOperator}, userRoles(t, tn.Admin, folder))
 		require.Equal(t, folder.Name, folderName(t, member, folder))
 	})
@@ -52,10 +52,10 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		list, err := tn.Admin.API.ListPamFolderMembersWithResponse(t.Context(), folder.ID)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, list)
+		pam.RequireStatus(t, http.StatusOK, list)
 		var expiresAt *time.Time
 		for _, m := range list.JSON200.Members {
 			if *m.UserId == member.ID {
@@ -76,7 +76,7 @@ func TestPamFolderMembership_User(t *testing.T) {
 		res, err := tn.Admin.API.AddPamFolderUserMemberWithResponse(t.Context(), folder.ID, member.ID,
 			api.AddPamFolderUserMemberJSONRequestBody{Role: api.AddPamFolderUserMemberJSONBodyRoleConnector, Expiry: new("1s")})
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		wait.Until(t, "the expired member to be refused the folder", func() bool {
 			got, err := member.API.GetPamFolderByIdWithResponse(t.Context(), folder.ID)
 			return err == nil && got.StatusCode() == http.StatusForbidden
@@ -88,7 +88,7 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, again)
+		pam.RequireStatus(t, http.StatusOK, again)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin, member.ID: roleOperator}, userRoles(t, tn.Admin, folder))
 		require.Equal(t, folder.Name, folderName(t, member, folder))
 	})
@@ -107,7 +107,7 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusBadRequest, "Invalid expiry duration 'soon'", res)
+		pam.RequireRefused(t, http.StatusBadRequest, "Invalid expiry duration 'soon'", res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin}, userRoles(t, tn.Admin, folder))
 	})
 
@@ -121,11 +121,11 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Action
 		res, err := tn.Admin.API.AddPamFolderUserMemberWithBodyWithResponse(t.Context(), folder.ID, member.ID,
-			"application/json", jsonBody(t, map[string]any{"role": "owner"}))
+			"application/json", pam.JSONBody(t, map[string]any{"role": "owner"}))
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusUnprocessableEntity, res)
+		pam.RequireStatus(t, http.StatusUnprocessableEntity, res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin}, userRoles(t, tn.Admin, folder))
 	})
 
@@ -143,7 +143,7 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusBadRequest, "Must be a PAM product member first", res)
+		pam.RequireRefused(t, http.StatusBadRequest, "Must be a PAM product member first", res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin}, userRoles(t, tn.Admin, folder))
 	})
 
@@ -161,7 +161,7 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusBadRequest, "User must be an active member of this organization", res)
+		pam.RequireRefused(t, http.StatusBadRequest, "User must be an active member of this organization", res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin}, userRoles(t, tn.Admin, folder))
 	})
 
@@ -180,7 +180,7 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusBadRequest, "User is already a member of this folder", res)
+		pam.RequireRefused(t, http.StatusBadRequest, "User is already a member of this folder", res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin, member.ID: roleAuditor}, userRoles(t, tn.Admin, folder))
 	})
 
@@ -200,7 +200,7 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusForbidden, "You are not allowed to manage-members on pam-resource", res)
+		pam.RequireRefused(t, http.StatusForbidden, "You are not allowed to manage-members on pam-resource", res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin, connector.ID: roleConnector}, userRoles(t, tn.Admin, folder))
 	})
 
@@ -219,7 +219,7 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin, member.ID: roleAuditor}, userRoles(t, tn.Admin, folder))
 	})
 
@@ -238,7 +238,7 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin, member.ID: roleAdmin}, userRoles(t, member, folder))
 	})
 
@@ -255,7 +255,7 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusForbidden, "You cannot modify your own membership", res)
+		pam.RequireRefused(t, http.StatusForbidden, "You cannot modify your own membership", res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin}, userRoles(t, tn.Admin, folder))
 	})
 
@@ -273,7 +273,7 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusNotFound, "User is not a member of this folder", res)
+		pam.RequireRefused(t, http.StatusNotFound, "User is not a member of this folder", res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin}, userRoles(t, tn.Admin, folder))
 	})
 
@@ -291,11 +291,11 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin}, userRoles(t, tn.Admin, folder))
 		got, err := member.API.GetPamFolderByIdWithResponse(t.Context(), folder.ID)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, got)
+		pam.RequireStatus(t, http.StatusForbidden, got)
 	})
 
 	t.Run("should refuse a member removing themselves and keep them", func(t *testing.T) {
@@ -310,7 +310,7 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusForbidden, "You cannot modify your own membership", res)
+		pam.RequireRefused(t, http.StatusForbidden, "You cannot modify your own membership", res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin}, userRoles(t, tn.Admin, folder))
 	})
 
@@ -327,7 +327,7 @@ func TestPamFolderMembership_User(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusNotFound, "User is not a member of this folder", res)
+		pam.RequireRefused(t, http.StatusNotFound, "User is not a member of this folder", res)
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin}, userRoles(t, tn.Admin, folder))
 	})
 }
@@ -353,7 +353,7 @@ func TestPamFolderMembership_Group(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, map[uuid.UUID]string{group.ID: roleConnector}, groupRoles(t, tn.Admin, folder))
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin}, userRoles(t, tn.Admin, folder))
 		require.Equal(t, folder.Name, folderName(t, user, folder))
@@ -373,7 +373,7 @@ func TestPamFolderMembership_Group(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusBadRequest, "Must be a PAM product member first", res)
+		pam.RequireRefused(t, http.StatusBadRequest, "Must be a PAM product member first", res)
 		require.Empty(t, groupRoles(t, tn.Admin, folder))
 	})
 
@@ -392,7 +392,7 @@ func TestPamFolderMembership_Group(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusBadRequest, "Group does not belong to this organization", res)
+		pam.RequireRefused(t, http.StatusBadRequest, "Group does not belong to this organization", res)
 		require.Empty(t, groupRoles(t, tn.Admin, folder))
 	})
 
@@ -412,7 +412,7 @@ func TestPamFolderMembership_Group(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, map[uuid.UUID]string{group.ID: roleAuditor}, groupRoles(t, tn.Admin, folder))
 	})
 
@@ -433,11 +433,11 @@ func TestPamFolderMembership_Group(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Empty(t, groupRoles(t, tn.Admin, folder))
 		got, err := user.API.GetPamFolderByIdWithResponse(t.Context(), folder.ID)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, got)
+		pam.RequireStatus(t, http.StatusForbidden, got)
 	})
 }
 
@@ -459,7 +459,7 @@ func TestPamFolderMembership_Identity(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, map[uuid.UUID]string{identity.ID: roleConnector}, identityRoles(t, tn.Admin, folder))
 		require.Equal(t, map[uuid.UUID]string{tn.Admin.ID: roleAdmin}, userRoles(t, tn.Admin, folder))
 		require.Equal(t, folder.Name, folderName(t, identity, folder))
@@ -479,7 +479,7 @@ func TestPamFolderMembership_Identity(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusBadRequest, "Must be a PAM product member first", res)
+		pam.RequireRefused(t, http.StatusBadRequest, "Must be a PAM product member first", res)
 		require.Empty(t, identityRoles(t, tn.Admin, folder))
 	})
 
@@ -498,7 +498,7 @@ func TestPamFolderMembership_Identity(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, map[uuid.UUID]string{identity.ID: roleAuditor}, identityRoles(t, tn.Admin, folder))
 	})
 
@@ -516,11 +516,11 @@ func TestPamFolderMembership_Identity(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Empty(t, identityRoles(t, tn.Admin, folder))
 		got, err := identity.API.GetPamFolderByIdWithResponse(t.Context(), folder.ID)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, got)
+		pam.RequireStatus(t, http.StatusForbidden, got)
 	})
 
 	t.Run("should make an identity that is a product admin the admin of a folder it creates", func(t *testing.T) {

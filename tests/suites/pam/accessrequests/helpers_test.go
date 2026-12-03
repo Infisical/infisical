@@ -1,7 +1,6 @@
 package accessrequests_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -109,13 +108,6 @@ func addFolderMember(t *testing.T, tn *harness.Tenant, folder pam.Folder, userID
 	require.Equalf(t, http.StatusOK, res.StatusCode(), "adding a folder member: %s", apierr.Body(res.Body))
 }
 
-func jsonBody(t *testing.T, v any) *bytes.Reader {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	require.NoError(t, err)
-	return bytes.NewReader(raw)
-}
-
 func userRefs(ids ...uuid.UUID) []map[string]any {
 	refs := make([]map[string]any, 0, len(ids))
 	for _, id := range ids {
@@ -126,7 +118,7 @@ func userRefs(ids ...uuid.UUID) []map[string]any {
 
 func configure(t *testing.T, p *harness.Principal, folder pam.Folder, body map[string]any) *api.UpdatePamFolderApprovalConfigurationResponse {
 	t.Helper()
-	res, err := p.API.UpdatePamFolderApprovalConfigurationWithBodyWithResponse(t.Context(), folder.ID, "application/json", jsonBody(t, body))
+	res, err := p.API.UpdatePamFolderApprovalConfigurationWithBodyWithResponse(t.Context(), folder.ID, "application/json", pam.JSONBody(t, body))
 	require.NoError(t, err)
 	return res
 }
@@ -147,7 +139,7 @@ func approvalConfiguration(t *testing.T, tn *harness.Tenant, folder pam.Folder) 
 
 func createRequest(t *testing.T, p *harness.Principal, body map[string]any) *api.CreatePamAccessRequestResponse {
 	t.Helper()
-	res, err := p.API.CreatePamAccessRequestWithBodyWithResponse(t.Context(), "application/json", jsonBody(t, body))
+	res, err := p.API.CreatePamAccessRequestWithBodyWithResponse(t.Context(), "application/json", pam.JSONBody(t, body))
 	require.NoError(t, err)
 	return res
 }
@@ -251,7 +243,7 @@ func policyBody(folder pam.Folder, name, maxDuration string, steps ...[]uuid.UUI
 
 func createPolicy(t *testing.T, p *harness.Principal, body map[string]any) *api.CreatePamAccessApprovalPolicyResponse {
 	t.Helper()
-	res, err := p.API.CreatePamAccessApprovalPolicyWithBodyWithResponse(t.Context(), "application/json", jsonBody(t, body))
+	res, err := p.API.CreatePamAccessApprovalPolicyWithBodyWithResponse(t.Context(), "application/json", pam.JSONBody(t, body))
 	require.NoError(t, err)
 	return res
 }

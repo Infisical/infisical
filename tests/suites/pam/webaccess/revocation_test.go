@@ -38,11 +38,11 @@ func TestPamWebAccess_RevokedBeforeConnect(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		acct := newOfflineAccount(t, tn)
-		connector := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
+		connector := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
 		issued := ticket(t, connector.API, acct)
 		removed, err := tn.Admin.API.RemovePamFolderUserMemberWithResponse(t.Context(), acct.Folder.ID, connector.ID)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, removed.StatusCode(), removed.Body)
+		pam.RequireStatus(t, http.StatusOK, removed)
 
 		// Action
 		conn := dial(t, tn, acct.ID, issued)
@@ -57,7 +57,7 @@ func TestPamWebAccess_RevokedBeforeConnect(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		acct := newOfflineAccount(t, tn, pam.WithPolicies(map[string]any{"requires-approval": true}))
-		connector := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
+		connector := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
 		approver := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAdmin)
 		pam.SetApprovers(t, tn, acct.Folder, []*harness.Principal{approver})
 		requestID := pam.RequestAccess(t, connector, acct, "investigating an incident")
@@ -66,7 +66,7 @@ func TestPamWebAccess_RevokedBeforeConnect(t *testing.T) {
 		issued := ticket(t, connector.API, acct)
 		revoked, err := tn.Admin.API.RevokePamAccessApprovalGrantWithResponse(t.Context(), grantID, api.RevokePamAccessApprovalGrantJSONRequestBody{})
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, revoked.StatusCode(), revoked.Body)
+		pam.RequireStatus(t, http.StatusOK, revoked)
 
 		// Action
 		conn := dial(t, tn, acct.ID, issued)
@@ -81,12 +81,12 @@ func TestPamWebAccess_RevokedBeforeConnect(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		acct := newOfflineAccount(t, tn)
-		connector := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
+		connector := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
 		issued := ticket(t, connector.API, acct)
 		m := fixture.MembershipOf(t, tn, connector.Email)
 		removed, err := tn.Admin.API.DeleteOrgMembershipWithResponse(t.Context(), tn.OrgID.String(), m.ID.String())
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, removed.StatusCode(), removed.Body)
+		pam.RequireStatus(t, http.StatusOK, removed)
 
 		// Action
 		conn := dial(t, tn, acct.ID, issued)

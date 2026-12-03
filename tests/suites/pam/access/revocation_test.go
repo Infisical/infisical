@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
+	"github.com/stretchr/testify/require"
 )
 
 func TestPamAccess_Revocation(t *testing.T) {
@@ -26,7 +28,8 @@ func TestPamAccess_Revocation(t *testing.T) {
 		res, err := tn.Admin.API.RemovePamProductIdentityMemberWithResponse(t.Context(), i.ID)
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "removing the identity")
+		require.NoErrorf(t, err, "removing the identity")
+		pam.RequireStatus(t, http.StatusOK, res)
 		requireNotAccountMember(t, reveal(t, i, est.account))
 	})
 
@@ -45,7 +48,8 @@ func TestPamAccess_Revocation(t *testing.T) {
 		res, err := tn.Admin.API.RemovePamAccountIdentityMemberWithResponse(t.Context(), est.account.ID, i.ID)
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "removing the account role")
+		require.NoErrorf(t, err, "removing the account role")
+		pam.RequireStatus(t, http.StatusOK, res)
 		requireNotAccountMember(t, reveal(t, i, est.account))
 	})
 
@@ -64,7 +68,8 @@ func TestPamAccess_Revocation(t *testing.T) {
 		res, err := tn.Admin.API.RemovePamFolderUserMemberWithResponse(t.Context(), est.folder.ID, u.ID)
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "removing the folder role")
+		require.NoErrorf(t, err, "removing the folder role")
+		pam.RequireStatus(t, http.StatusOK, res)
 		requireNotAccountMember(t, launch(t, u, est.account))
 	})
 
@@ -101,7 +106,8 @@ func TestPamAccess_Revocation(t *testing.T) {
 		res, err := tn.Admin.API.RemovePamProductGroupMemberWithResponse(t.Context(), g.ID)
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "removing the group")
+		require.NoErrorf(t, err, "removing the group")
+		pam.RequireStatus(t, http.StatusOK, res)
 		requireNotAccountMember(t, reveal(t, u, est.account))
 	})
 
@@ -120,7 +126,8 @@ func TestPamAccess_Revocation(t *testing.T) {
 		res, err := tn.Admin.API.RemovePamProductGroupMemberWithResponse(t.Context(), g.ID)
 
 		// Assert
-		requireStatus(t, http.StatusOK, res, err, "removing the group")
+		require.NoErrorf(t, err, "removing the group")
+		pam.RequireStatus(t, http.StatusOK, res)
 		requireAllowed(t, reveal(t, u, est.account))
 	})
 }

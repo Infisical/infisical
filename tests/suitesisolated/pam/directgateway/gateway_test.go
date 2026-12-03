@@ -25,7 +25,7 @@ func TestPamDirectGateway_Connect(t *testing.T) {
 		// Assert
 		res, err := tn.Admin.API.GetGatewayWithResponse(t.Context(), gw.ID)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, gw.Address, *res.JSON200.DirectAddress)
 		require.NotNil(t, res.JSON200.DirectHeartbeat)
 		require.Nil(t, res.JSON200.RelayId)
@@ -47,7 +47,7 @@ func TestPamDirectGateway_Account(t *testing.T) {
 		res := e.createAccount(t, name, username, password)
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, []string{name}, e.accountNames(t))
 	})
 
@@ -61,7 +61,7 @@ func TestPamDirectGateway_Account(t *testing.T) {
 		res := e.createAccount(t, accountName(), username, password+"-wrong")
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		msg := apierr.Message(res.Body)
 		require.True(t, strings.HasPrefix(msg, "Connection test failed: "), msg)
 		require.Contains(t, msg, fmt.Sprintf("password authentication failed for user %q", username))
@@ -82,12 +82,12 @@ func TestPamDirectGateway_Access(t *testing.T) {
 		res := e.access(t, directCLI, acct)
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		body := res.JSON200
 		require.Equal(t, e.gw.Address, *body.DirectAddress)
 		require.Equal(t, e.gw.ID.String(), *body.GatewayId)
-		requirePEMCertificate(t, body.GatewayClientCertificate)
-		requirePEMCertificate(t, body.GatewayServerCertificateChain)
+		pam.RequirePEMCertificate(t, body.GatewayClientCertificate)
+		pam.RequirePEMCertificate(t, body.GatewayServerCertificateChain)
 		require.Nil(t, body.RelayHost)
 		require.Nil(t, body.RelayClientCertificate)
 	})
@@ -102,7 +102,7 @@ func TestPamDirectGateway_Access(t *testing.T) {
 		res := e.access(t, olderCLI, acct)
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "This gateway only supports direct connections. Upgrade the Infisical CLI to connect to it.", apierr.Message(res.Body))
 	})
 }
@@ -120,11 +120,11 @@ func TestPamDualGateway_Access(t *testing.T) {
 		res := e.access(t, directCLI, acct)
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		body := res.JSON200
 		require.Equal(t, e.gw.Address, *body.DirectAddress)
 		require.NotEmpty(t, *body.RelayHost)
-		requirePEMCertificate(t, body.RelayClientCertificate)
+		pam.RequirePEMCertificate(t, body.RelayClientCertificate)
 	})
 
 	t.Run("should hand a CLI too old to dial directly the relay only", func(t *testing.T) {
@@ -137,10 +137,10 @@ func TestPamDualGateway_Access(t *testing.T) {
 		res := e.access(t, olderCLI, acct)
 
 		// Assert
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		body := res.JSON200
 		require.Nil(t, body.DirectAddress)
 		require.NotEmpty(t, *body.RelayHost)
-		requirePEMCertificate(t, body.RelayClientCertificate)
+		pam.RequirePEMCertificate(t, body.RelayClientCertificate)
 	})
 }

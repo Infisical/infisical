@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/stretchr/testify/require"
 )
@@ -55,7 +56,7 @@ func TestPamAccount_Credentials(t *testing.T) {
 		res, err := e.tn.Admin.API.AddPamAccountIdentityMemberWithResponse(t.Context(), acct.ID, mi.ID,
 			api.AddPamAccountIdentityMemberJSONRequestBody{Role: api.AddPamAccountIdentityMemberJSONBodyRoleOperator})
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 
 		// Action
 		password := revealedPassword(t, mi, acct.ID)
@@ -80,7 +81,7 @@ func TestPamAccount_Credentials(t *testing.T) {
 			res := revealCredentials(t, u, acct.ID)
 
 			// Assert
-			requireRefused(t, http.StatusForbidden, "You are not allowed to view-credentials on pam-resource", res)
+			pam.RequireRefused(t, http.StatusForbidden, "You are not allowed to view-credentials on pam-resource", res)
 			require.NotContains(t, string(res.Body), acct.Password)
 		})
 	}
@@ -97,7 +98,7 @@ func TestPamAccount_Credentials(t *testing.T) {
 		res := revealCredentials(t, m, acct.ID)
 
 		// Assert
-		requireRefused(t, http.StatusForbidden, "You are not a member of this pam-account.", res)
+		pam.RequireRefused(t, http.StatusForbidden, "You are not a member of this pam-account.", res)
 		require.NotContains(t, string(res.Body), acct.Password)
 	})
 
@@ -113,6 +114,6 @@ func TestPamAccount_Credentials(t *testing.T) {
 		res := revealCredentials(t, other.Admin, acct.ID)
 
 		// Assert
-		requireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
+		pam.RequireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
 	})
 }

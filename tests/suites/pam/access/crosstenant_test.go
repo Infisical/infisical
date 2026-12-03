@@ -137,7 +137,8 @@ func TestPamAccess_CrossTenant(t *testing.T) {
 func folderUserIDs(t *testing.T, tn *harness.Tenant, folder pam.Folder) []uuid.UUID {
 	t.Helper()
 	res, err := tn.Admin.API.ListPamFolderMembersWithResponse(t.Context(), folder.ID)
-	requireStatus(t, http.StatusOK, res, err, "listing the folder's members")
+	require.NoErrorf(t, err, "listing the folder's members")
+	pam.RequireStatus(t, http.StatusOK, res)
 	ids := []uuid.UUID{}
 	for _, m := range res.JSON200.Members {
 		if m.UserId != nil {

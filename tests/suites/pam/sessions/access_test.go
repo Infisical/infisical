@@ -1,8 +1,6 @@
 package sessions_test
 
 import (
-	"crypto/x509"
-	"encoding/pem"
 	"net/http"
 	"testing"
 	"time"
@@ -16,15 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func requirePEMCertificate(t *testing.T, text *string) {
-	t.Helper()
-	require.NotNil(t, text)
-	block, _ := pem.Decode([]byte(*text))
-	require.NotNilf(t, block, "not PEM: %q", *text)
-	_, err := x509.ParseCertificate(block.Bytes)
-	require.NoError(t, err)
-}
-
 func TestPamAccountAccess_Session(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
@@ -35,24 +24,24 @@ func TestPamAccountAccess_Session(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 
 		// Action
 		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path()})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusOK, res)
 		body := res.JSON200
 		require.Equal(t, gw.RelayHost, *body.RelayHost)
 		require.Equal(t, gw.ID.String(), *body.GatewayId)
 		require.Equal(t, acct.Username, (*body.Metadata)["username"])
-		requirePEMCertificate(t, body.RelayClientCertificate)
-		requirePEMCertificate(t, body.RelayServerCertificateChain)
-		requirePEMCertificate(t, body.GatewayClientCertificate)
-		requirePEMCertificate(t, body.GatewayServerCertificateChain)
+		pam.RequirePEMCertificate(t, body.RelayClientCertificate)
+		pam.RequirePEMCertificate(t, body.RelayServerCertificateChain)
+		pam.RequirePEMCertificate(t, body.GatewayClientCertificate)
+		pam.RequirePEMCertificate(t, body.GatewayServerCertificateChain)
 		require.NotEmpty(t, *body.RelayClientPrivateKey)
 		require.NotEmpty(t, *body.GatewayClientPrivateKey)
-		s := getSession(t, tn.Admin.API, uuid.MustParse(body.SessionId))
+		s := pam.GetSession(t, tn.Admin.API, uuid.MustParse(body.SessionId))
 		require.Equal(t, "active", s.Status)
 		require.Equal(t, acct.ID, *s.AccountID)
 		require.Equal(t, gw.ID, *s.GatewayID)
@@ -66,13 +55,13 @@ func TestPamAccountAccess_Session(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewGateway(t, tn)
-		acct := newAccount(t, tn, gw, withoutOutputMasking)
+		acct := pam.NewPostgresAccount(t, tn, gw, withoutOutputMasking)
 
 		// Action
 		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path()})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, gw.ID.String(), *res.JSON200.GatewayId)
 		require.Equal(t, "active", sessionStatus(t, tn, uuid.MustParse(res.JSON200.SessionId)))
 	})
@@ -83,14 +72,14 @@ func TestPamAccountAccess_Session(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway, pam.WithPolicies(map[string]any{"max-session-duration": 600}))
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway, pam.WithPolicies(map[string]any{"max-session-duration": 600}))
 
 		// Action
 		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path(), "duration": "5h"})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
-		s := getSession(t, tn.Admin.API, uuid.MustParse(res.JSON200.SessionId))
+		pam.RequireStatus(t, http.StatusOK, res)
+		s := pam.GetSession(t, tn.Admin.API, uuid.MustParse(res.JSON200.SessionId))
 		require.WithinDuration(t, time.Now().Add(10*time.Minute), s.ExpiresAt, time.Minute)
 	})
 
@@ -100,14 +89,14 @@ func TestPamAccountAccess_Session(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 
 		// Action
 		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path(), "duration": "2m"})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
-		s := getSession(t, tn.Admin.API, uuid.MustParse(res.JSON200.SessionId))
+		pam.RequireStatus(t, http.StatusOK, res)
+		s := pam.GetSession(t, tn.Admin.API, uuid.MustParse(res.JSON200.SessionId))
 		require.WithinDuration(t, time.Now().Add(2*time.Minute), s.ExpiresAt, 30*time.Second)
 	})
 
@@ -117,13 +106,13 @@ func TestPamAccountAccess_Session(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 
 		// Action
 		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path(), "duration": "soon"})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "Invalid duration format", apierr.Message(res.Body))
 		require.Empty(t, listSessionIDs(t, tn.Admin.API, nil))
 	})
@@ -134,14 +123,14 @@ func TestPamAccountAccess_Session(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway, pam.WithPolicies(map[string]any{"require-reason": true}))
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway, pam.WithPolicies(map[string]any{"require-reason": true}))
 
 		// Action
 		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path(), "reason": "  INC-42 failover  "})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
-		require.Equal(t, "INC-42 failover", *getSession(t, tn.Admin.API, uuid.MustParse(res.JSON200.SessionId)).Reason)
+		pam.RequireStatus(t, http.StatusOK, res)
+		require.Equal(t, "INC-42 failover", *pam.GetSession(t, tn.Admin.API, uuid.MustParse(res.JSON200.SessionId)).Reason)
 	})
 }
 
@@ -155,13 +144,13 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway, pam.WithPolicies(map[string]any{"require-reason": true}))
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway, pam.WithPolicies(map[string]any{"require-reason": true}))
 
 		// Action
 		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path(), "reason": "   "})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "A reason is required to access this account", apierr.Message(res.Body))
 		require.Empty(t, listSessionIDs(t, tn.Admin.API, nil))
 	})
@@ -172,13 +161,13 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway, pam.WithPolicies(map[string]any{"require-mfa": true}))
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway, pam.WithPolicies(map[string]any{"require-mfa": true}))
 
 		// Action
 		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path()})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "MFA verification required to access this account", apierr.Message(res.Body))
 		require.Empty(t, listSessionIDs(t, tn.Admin.API, nil))
 	})
@@ -189,13 +178,13 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway, pam.WithPolicies(map[string]any{"require-mfa": true}))
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway, pam.WithPolicies(map[string]any{"require-mfa": true}))
 
 		// Action
 		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path(), "mfaSessionId": uuid.NewString()})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "MFA session not found or expired", apierr.Message(res.Body))
 		require.Empty(t, listSessionIDs(t, tn.Admin.API, nil))
 	})
@@ -206,22 +195,22 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway, pam.WithPolicies(map[string]any{"require-mfa": true}))
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway, pam.WithPolicies(map[string]any{"require-mfa": true}))
 		mi := tn.NewMachineIdentity(t)
 		member, err := tn.Admin.API.AddPamProductIdentityMemberWithResponse(t.Context(), mi.ID,
 			api.AddPamProductIdentityMemberJSONRequestBody{Role: "member"})
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, member.StatusCode(), member.Body)
+		pam.RequireStatus(t, http.StatusOK, member)
 		connector, err := tn.Admin.API.AddPamFolderIdentityMemberWithResponse(t.Context(), acct.Folder.ID, mi.ID,
 			api.AddPamFolderIdentityMemberJSONRequestBody{Role: "connector"})
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, connector.StatusCode(), connector.Body)
+		pam.RequireStatus(t, http.StatusOK, connector)
 
 		// Action
 		res := access(t, mi.API, map[string]any{"path": acct.Path()})
 
 		// Assert
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Contains(t, apierr.Message(res.Body), "requires MFA verification, which machine identities cannot perform")
 		require.Empty(t, listSessionIDs(t, tn.Admin.API, nil))
 	})
@@ -237,7 +226,7 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 		res := access(t, tn.Admin.API, map[string]any{"path": missing + "/account"})
 
 		// Assert
-		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, "Folder '"+missing+"' not found", apierr.Message(res.Body))
 	})
 
@@ -252,7 +241,7 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 		res := access(t, tn.Admin.API, map[string]any{"path": folder.Name + "/nobody"})
 
 		// Assert
-		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, "Account 'nobody' not found in folder '"+folder.Name+"'", apierr.Message(res.Body))
 	})
 
@@ -266,7 +255,7 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 		res := access(t, tn.Admin.API, map[string]any{"path": "no-separator"})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "Path must be in the format 'folderName/accountName'", apierr.Message(res.Body))
 	})
 
@@ -276,13 +265,13 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 		// Setup
 		tn, other := h.NewTenant(t), h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
 
 		// Action
 		res := access(t, other.Admin.API, map[string]any{"path": acct.Path()})
 
 		// Assert
-		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusNotFound, res)
 		require.Equal(t, "Folder '"+acct.Folder.Name+"' not found", apierr.Message(res.Body))
 		require.Empty(t, listSessionIDs(t, tn.Admin.API, nil))
 	})
@@ -293,14 +282,14 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
-		outsider := pamUser(t, tn, acct.Folder, "")
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
+		outsider := pam.NewFolderUser(t, tn, acct.Folder, "")
 
 		// Action
 		res := access(t, outsider.API, map[string]any{"path": acct.Path()})
 
 		// Assert
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Empty(t, listSessionIDs(t, tn.Admin.API, nil))
 	})
 
@@ -310,14 +299,14 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
-		auditor := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAuditor)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
+		auditor := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleAuditor)
 
 		// Action
 		res := access(t, auditor.API, map[string]any{"path": acct.Path()})
 
 		// Assert
-		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Empty(t, listSessionIDs(t, tn.Admin.API, nil))
 	})
 
@@ -327,15 +316,15 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewConnectedGateway(t, tn)
-		acct := newAccount(t, tn, gw.Gateway)
-		connector := pamUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
+		connector := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
 
 		// Action
 		res := access(t, connector.API, map[string]any{"path": acct.Path()})
 
 		// Assert
-		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
-		s := getSession(t, tn.Admin.API, uuid.MustParse(res.JSON200.SessionId))
+		pam.RequireStatus(t, http.StatusOK, res)
+		s := pam.GetSession(t, tn.Admin.API, uuid.MustParse(res.JSON200.SessionId))
 		require.Equal(t, connector.ID, *s.UserID)
 		require.Equal(t, connector.Email, s.ActorEmail)
 	})
@@ -346,13 +335,13 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		gw := pam.NewOfflineGateway(t, tn)
-		acct := newAccount(t, tn, gw)
+		acct := pam.NewPostgresAccount(t, tn, gw)
 
 		// Action
 		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path()})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "Gateway '"+gw.Name+"' must be updated to the latest version before it can enforce this account's output masking",
 			apierr.Message(res.Body))
 		require.Empty(t, listSessionIDs(t, tn.Admin.API, nil))
@@ -365,13 +354,13 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 		tn := h.NewTenant(t)
 		pam.NewConnectedGateway(t, tn)
 		gw := pam.NewOfflineGateway(t, tn)
-		acct := newAccount(t, tn, gw, withoutOutputMasking)
+		acct := pam.NewPostgresAccount(t, tn, gw, withoutOutputMasking)
 
 		// Action
 		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path()})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "Gateway has no configured connection transport", apierr.Message(res.Body))
 	})
 
@@ -382,13 +371,13 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 		tn := h.NewTenant(t)
 		pam.NewConnectedGateway(t, tn)
 		gw := newRelaylessGateway(t, tn)
-		acct := newAccount(t, tn, gw)
+		acct := pam.NewPostgresAccount(t, tn, gw)
 
 		// Action
 		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path()})
 
 		// Assert
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "Gateway has no configured connection transport", apierr.Message(res.Body))
 	})
 }
@@ -401,7 +390,7 @@ func newRelaylessGateway(t *testing.T, tn *harness.Tenant) pam.Gateway {
 	gw := pam.NewOfflineGateway(t, tn)
 	agent := pam.EnrollGateway(t, tn, gw.ID)
 	_, err := agent.GatewayHeartbeatWithBodyWithResponse(t.Context(), "application/json",
-		jsonBody(t, map[string]any{"capabilities": map[string]any{"outputMasking": true}}))
+		pam.JSONBody(t, map[string]any{"capabilities": map[string]any{"outputMasking": true}}))
 	require.NoError(t, err)
 	return gw
 }

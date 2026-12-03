@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/stretchr/testify/require"
 )
@@ -26,7 +27,7 @@ func TestPamAccount_Delete(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, acct.ID, res.JSON200.Account.Id)
 		require.Empty(t, accountNames(t, e.tn.Admin, e.folder))
 	})
@@ -39,14 +40,14 @@ func TestPamAccount_Delete(t *testing.T) {
 		acct := e.account(t)
 		first, err := e.tn.Admin.API.DeletePostgresPamAccountWithResponse(t.Context(), acct.ID)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, first)
+		pam.RequireStatus(t, http.StatusOK, first)
 
 		// Action
 		res, err := e.tn.Admin.API.DeletePostgresPamAccountWithResponse(t.Context(), acct.ID)
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
+		pam.RequireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
 	})
 
 	t.Run("should refuse and keep the account when it is in another organization", func(t *testing.T) {
@@ -62,7 +63,7 @@ func TestPamAccount_Delete(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
+		pam.RequireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
 		require.Equal(t, []string{acct.Name}, accountNames(t, e.tn.Admin, e.folder))
 	})
 
@@ -79,7 +80,7 @@ func TestPamAccount_Delete(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusForbidden, "You are not allowed to delete-accounts on pam-resource", res)
+		pam.RequireRefused(t, http.StatusForbidden, "You are not allowed to delete-accounts on pam-resource", res)
 		require.Equal(t, []string{acct.Name}, accountNames(t, e.tn.Admin, e.folder))
 	})
 
@@ -96,7 +97,7 @@ func TestPamAccount_Delete(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Empty(t, accountNames(t, e.tn.Admin, e.folder))
 	})
 }

@@ -63,7 +63,7 @@ func TestPamAccount_Get(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusForbidden, "You are not a member of this pam-account.", res)
+		pam.RequireRefused(t, http.StatusForbidden, "You are not a member of this pam-account.", res)
 	})
 
 	t.Run("should answer not found for an account in another organization", func(t *testing.T) {
@@ -79,7 +79,7 @@ func TestPamAccount_Get(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
+		pam.RequireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
 	})
 }
 
@@ -223,7 +223,7 @@ func TestPamAccount_List(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusForbidden, res)
+		pam.RequireStatus(t, http.StatusForbidden, res)
 		require.Contains(t, apierr.Message(res.Body), "You are not a member of this project")
 	})
 }
@@ -231,7 +231,7 @@ func TestPamAccount_List(t *testing.T) {
 func createNamed(t *testing.T, e *pamEnv, name string) string {
 	t.Helper()
 	username, password := e.target.NewRole(t)
-	requireStatus(t, http.StatusOK, createAccount(t, e.tn.Admin, e.body(name, username, password)))
+	pam.RequireStatus(t, http.StatusOK, createAccount(t, e.tn.Admin, e.body(name, username, password)))
 	return name
 }
 
@@ -336,7 +336,7 @@ func TestPamAccount_ListAccessible(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusUnprocessableEntity, res)
+		pam.RequireStatus(t, http.StatusUnprocessableEntity, res)
 		require.Contains(t, string(res.Body), `"path":["limit"]`)
 	})
 
@@ -373,7 +373,7 @@ func TestPamAccount_Permissions(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Contains(t, fmt.Sprint(res.JSON200.Data.Permissions), "view-credentials")
 		require.NotEmpty(t, res.JSON200.Data.Memberships)
 	})
@@ -391,7 +391,7 @@ func TestPamAccount_Permissions(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Equal(t, "[[read-folder,read-accounts,launch-sessions pam-resource]]", fmt.Sprint(res.JSON200.Data.Permissions))
 		require.Empty(t, res.JSON200.Data.Memberships)
 	})
@@ -409,7 +409,7 @@ func TestPamAccount_Permissions(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusForbidden, "You are not allowed to read-accounts on pam-resource", res)
+		pam.RequireRefused(t, http.StatusForbidden, "You are not allowed to read-accounts on pam-resource", res)
 	})
 
 	t.Run("should answer not found for an account in another organization", func(t *testing.T) {
@@ -425,7 +425,7 @@ func TestPamAccount_Permissions(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
+		pam.RequireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
 	})
 }
 
@@ -445,7 +445,7 @@ func TestPamAccount_Dependencies(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, res)
+		pam.RequireStatus(t, http.StatusOK, res)
 		require.Empty(t, res.JSON200.Dependencies)
 	})
 
@@ -462,7 +462,7 @@ func TestPamAccount_Dependencies(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusForbidden, "You are not a member of this pam-account.", res)
+		pam.RequireRefused(t, http.StatusForbidden, "You are not a member of this pam-account.", res)
 	})
 
 	t.Run("should answer not found for an account in another organization", func(t *testing.T) {
@@ -478,6 +478,6 @@ func TestPamAccount_Dependencies(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
+		pam.RequireRefused(t, http.StatusNotFound, fmt.Sprintf("Account with ID '%s' not found", acct.ID), res)
 	})
 }
