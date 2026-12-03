@@ -1,4 +1,4 @@
-import { createHash, createHmac, createPrivateKey, generateKeyPairSync, webcrypto } from "node:crypto";
+import { createHash, createPrivateKey, generateKeyPairSync, webcrypto } from "node:crypto";
 
 import * as x509 from "@peculiar/x509";
 import * as asn1js from "asn1js";
@@ -767,57 +767,28 @@ describe("generatePkcs12FromCertificate", () => {
     await expect(readWithPkijs(pfx, "Wrong-Password-1")).rejects.toThrow();
   });
 
-  test("encrypts the private key with a non-ASCII password the way other PKCS#12 readers derive it", async () => {
+  test.each([
+    ["accented letters and a euro sign", "P\u00e4ssw\u00f6rd-\u20ac-1234"],
+    ["an emoji", "Passw0rd-\u{1F600}-1234"],
+    ["a tab", "Passw0rd-\t-1234"]
+  ])("refuses a password with %s, since only ASCII opens in every reader", async (_description, password) => {
     const ca = await makeCa("rsa");
     const leaf = await issueRsaLeaf(ca);
-    const password = "P\u00e4ssw\u00f6rd-\u20ac-1234";
 
-    const pfx = await generatePkcs12FromCertificate({
-      certificate: leaf.pem,
-      certificateChain: "",
-      privateKey: leaf.privateKey,
-      password,
-      alias: "leaf"
-    });
-
-    const { pfx: parsed, privateKeyDer } = await readWithPkijs(pfx, password);
-    expect(privateKeyDer).toEqual(leaf.pkcs8);
-
-    // Recomputes the MAC per RFC 7292 Appendix B.2, independently of pkijs. The openssl pkcs12 CLI can't check this: when
-    // the MAC fails, it retries with the legacy byte-wise password encoding and accepts a MAC built from it.
-    const macData = parsed.macData as pkijs.MacData;
-    expect(macData.mac.digestAlgorithm.algorithmId).toBe("1.3.14.3.2.26");
-    const hashLength = 20;
-    const blockLength = 64;
-    const deriveMacKey = (passwordBytes: Buffer) => {
-      const fill = (bytes: Buffer) =>
-        Buffer.from(
-          Array.from({ length: blockLength * Math.ceil(bytes.length / blockLength) }, (_, i) => bytes[i % bytes.length])
-        );
-      let digest = Buffer.concat([
-        Buffer.alloc(blockLength, 3),
-        fill(Buffer.from(macData.macSalt.getValue())),
-        fill(passwordBytes)
-      ]);
-      for (let i = 0; i < (macData.iterations ?? 1); i += 1) digest = createHash("sha1").update(digest).digest();
-      return digest;
-    };
-    const macWith = (passwordBytes: Buffer) => {
-      const key = deriveMacKey(passwordBytes);
-      expect(key.length).toBe(hashLength);
-      return createHmac("sha1", key)
-        .update(Buffer.from((parsed.authSafe.content as asn1js.OctetString).getValue()))
-        .digest();
-    };
-    const bmpPassword = Buffer.concat([Buffer.from(password, "utf16le").swap16(), Buffer.alloc(2)]);
-    const byteWisePassword = Buffer.concat([
-      Buffer.from(Array.from(Buffer.from(password, "utf8")).flatMap((byte) => [0, byte])),
-      Buffer.alloc(2)
-    ]);
-    const storedMac = Buffer.from(macData.mac.digest.getValue());
-
-    expect(macWith(bmpPassword)).toEqual(storedMac);
-    expect(macWith(byteWisePassword)).not.toEqual(storedMac);
+    await expect(
+      generatePkcs12FromCertificate({
+        certificate: leaf.pem,
+        certificateChain: "",
+        privateKey: leaf.privateKey,
+        password,
+        alias: "leaf"
+      })
+    ).rejects.toThrow(
+      new BadRequestError({
+        message:
+          "PKCS#12 (.p12/.pfx) keystores need an ASCII-only password: use only letters, numbers and symbols from a standard keyboard."
+      })
+    );
   });
 
   test("can be read by node-forge, which Infisical's own .p12 import uses", async () => {

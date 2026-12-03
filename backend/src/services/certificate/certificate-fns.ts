@@ -234,6 +234,7 @@ const PKCS12_ITERATION_COUNT = 2048;
 // NIST SP 800-132's minimum. With a 64-byte salt (the length pkijs always uses), the key Windows Server 2025 imported
 // couldn't be opened from Windows PowerShell 5.1: GetRSAPrivateKey failed with "Invalid provider type specified" and
 // Remove-Item -DeleteKey with "Keyset does not exist". With 8, 16 or 32 bytes it imports into CryptoAPI and both work.
+const PKCS12_ASCII_PASSWORD_REGEX = /^[\x20-\x7E]+$/;
 const PKCS12_KEY_SALT_BYTES = 16;
 
 export const generatePkcs12FromCertificate = async ({
@@ -252,6 +253,14 @@ export const generatePkcs12FromCertificate = async ({
   try {
     if (!password || password.trim() === "") {
       throw new BadRequestError({ message: "Password is required for PKCS12 keystore generation" });
+    }
+    // Java refuses other characters, and readers turn them into different keys (Infisical's .p12 import, which uses
+    // node-forge, doesn't match OpenSSL or Windows), so only an ASCII password opens everywhere
+    if (!PKCS12_ASCII_PASSWORD_REGEX.test(password)) {
+      throw new BadRequestError({
+        message:
+          "PKCS#12 (.p12/.pfx) keystores need an ASCII-only password: use only letters, numbers and symbols from a standard keyboard."
+      });
     }
 
     let keyObject: KeyObject | undefined;
