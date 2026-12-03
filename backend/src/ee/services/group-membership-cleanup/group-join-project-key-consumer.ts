@@ -52,7 +52,9 @@ export const groupJoinProjectKeyShareConsumerFactory = ({
   projectKeyDAL,
   projectBotDAL
 }: TGroupJoinProjectKeyShareConsumerDep): TEventConsumer<TData> => {
-  // A project with no ghost user, owner key or bot is already unusable for E2EE, so retrying would never succeed.
+  // A project with no ghost user, owner key or bot is already unusable for E2EE, so retrying would never succeed. Legacy
+  // refused the add for it; the add has committed by now, so the event is failed instead, which records why. Returns
+  // that reason, or null once the key is shared.
   const $shareProjectKey = async (
     {
       projectId,
@@ -60,7 +62,7 @@ export const groupJoinProjectKeyShareConsumerFactory = ({
       users
     }: { projectId: string; groupId: string; users: { id: string; publicKey?: string | null }[] },
     tx: Knex
-  ) => {
+  ): Promise<string | null> => {
     // SSO-only users never get a key pair, and nothing shares the key later, so they are skipped rather than failing
     // the whole share.
     const recipients = users.filter((user) => {
@@ -70,7 +72,7 @@ export const groupJoinProjectKeyShareConsumerFactory = ({
       );
       return false;
     });
-    if (!recipients.length) return;
+    if (!recipients.length) return null;
 
     const ghostUser = await projectDAL.findProjectGhostUser(projectId, tx);
     const ghostUserLatestKey = ghostUser ? await projectKeyDAL.findLatestProjectKey(ghostUser.id, projectId, tx) : null;
@@ -79,7 +81,7 @@ export const groupJoinProjectKeyShareConsumerFactory = ({
       logger.error(
         `group-join-project-key-share: project has no owner key or bot; skipping the key share [projectId=${projectId}] [groupId=${groupId}] [ghostUser=${Boolean(ghostUser)}] [ownerKey=${Boolean(ghostUserLatestKey?.sender.publicKey)}] [bot=${Boolean(bot)}]`
       );
-      return;
+      return `project ${projectId} has no owner key or bot`;
     }
 
     recordLegacyRootKeyUsageMetric({ operation: "decrypt", surface: "project_bot" });
@@ -111,23 +113,27 @@ export const groupJoinProjectKeyShareConsumerFactory = ({
       }),
       tx
     );
+    return null;
   };
 
   const $shareForUsers = async ({ orgId, groupId, userIds }: { orgId: string; groupId: string; userIds: string[] }) =>
     withOrgAccessLocks({ orgDAL, membershipService }, { orgId, actorIds: userIds }, async (tx) => {
       const missing = await groupMembershipCleanupDAL.findGroupProjectsMissingKeys({ orgId, userIds }, tx);
-      if (!missing.length) return;
+      if (!missing.length) return [];
 
       const users = await userDAL.findUserEncKeyByUserIdsBatch(
         { userIds: [...new Set(missing.map((row) => row.userId))] },
         tx
       );
       const userById = new Map(users.map((user) => [user.id, user]));
+      const refusals: string[] = [];
       for (const [projectId, rows] of Object.entries(groupBy(missing, (row) => row.projectId))) {
         const projectUsers = rows.flatMap((row) => userById.get(row.userId) ?? []);
         // eslint-disable-next-line no-await-in-loop
-        await $shareProjectKey({ projectId, groupId, users: projectUsers }, tx);
+        const refusal = await $shareProjectKey({ projectId, groupId, users: projectUsers }, tx);
+        if (refusal) refusals.push(refusal);
       }
+      return refusals;
     });
 
   const handleEvent = async (event: TEvent): Promise<TEventConsumerResult> => {
@@ -136,10 +142,13 @@ export const groupJoinProjectKeyShareConsumerFactory = ({
     const { orgId, groupId, members } = parsed.data;
 
     const userIds = members.filter((member) => member.actorType === ActorType.USER).map((member) => member.actorId);
+    const refusals = new Set<string>();
     for (const batch of chunkArray(userIds, ACTORS_PER_CLEANUP_TX)) {
       // eslint-disable-next-line no-await-in-loop
-      await $shareForUsers({ orgId, groupId, userIds: batch });
+      const batchRefusals = await $shareForUsers({ orgId, groupId, userIds: batch });
+      batchRefusals?.forEach((refusal) => refusals.add(refusal));
     }
+    if (refusals.size) return { id: event.id, status: EventResultStatus.Failed, error: [...refusals].join("; ") };
     return { id: event.id, status: EventResultStatus.Delivered };
   };
 

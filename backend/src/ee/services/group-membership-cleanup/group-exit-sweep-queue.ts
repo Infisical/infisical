@@ -21,8 +21,10 @@ type TGroupExitSweepQueueDep = {
 export type TGroupExitSweepQueueFactory = ReturnType<typeof groupExitSweepQueueFactory>;
 
 // Backstop for the group exit consumers, for an event the outbox gave up on: finds actors holding privileges, live PAM
-// sessions, Agent Vault values or alert recipient slots in an org's projects they no longer reach, with the consumers'
-// own predicates, and emits an org membership removal for each so the consumers run again.
+// sessions, Agent Vault values or alert recipient slots in an org's projects they reach in no way at all, and emits an
+// org membership removal for each so the consumers run again. Narrower than the PAM and Agent Vault consumers, which
+// also act on a member who still reaches the project but lost launch rights or a bundle with the group; those rows
+// would need the permission engine per row. Legacy project keys are not swept: without a membership they grant nothing.
 export const groupExitSweepQueueFactory = ({
   cronJob,
   groupMembershipCleanupDAL,
@@ -64,7 +66,7 @@ export const groupExitSweepQueueFactory = ({
     const appCfg = getConfig();
     cronJob.register({
       name: CronJobName.GroupExitCleanupSweep,
-      pattern: "30 4 * * *",
+      pattern: "15 5 * * *",
       runHashTtlS: 24 * 60 * 60,
       enabled: !appCfg.isSecondaryInstance,
       handler: async () => {

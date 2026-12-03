@@ -50,6 +50,7 @@ export const emitGroupRemoved = (
   tx?: Knex
 ) => eventEmitter.emit(buildGroupRemovedEvents(input), tx);
 
+// The group exit sweeper also emits this for an actor who may still be in the org, so consumers re-check access.
 export const emitOrgMembershipRemoved = (
   eventEmitter: TEventEmitter,
   input: { orgId: string; actors: TOrgMembershipActor[] },

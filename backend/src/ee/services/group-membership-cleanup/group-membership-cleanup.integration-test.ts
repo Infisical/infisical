@@ -480,7 +480,7 @@ describe("Group join project key share consumer on Postgres", () => {
     );
   });
 
-  test("should deliver without a key when the project has no bot", async () => {
+  test("should fail the event without a key when the project has no owner key or bot, as legacy refused the add", async () => {
     // Setup
     const { groupMemberService, drain } = buildCleanup(h);
     const { org, groupRef } = await arrangeOrg(h, { version: ProjectVersion.V2 });
@@ -497,7 +497,7 @@ describe("Group join project key share consumer on Postgres", () => {
     // Assert
     expect(await keyProjectIds(h, withKeys.user.id)).toEqual([]);
     expect(await outboxRows(h, GROUP_JOIN_PROJECT_KEY_SHARE_CONSUMER, org.id)).toEqual([
-      { status: "delivered", attempts: 0 }
+      { status: "failed", attempts: 1 }
     ]);
   });
 });

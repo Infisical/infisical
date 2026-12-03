@@ -853,12 +853,17 @@ Rules for code outside the consumer:
 - **What a group exit takes away runs after commit**, in `ee/services/group-membership-cleanup/`: one consumer
   each for privileges (folder grants included, across the org), legacy project keys, Agent Vault personal values,
   alert recipients and PAM sessions, plus `group-join-project-key-share` for the add (skips, with a warn line,
-  a user without a public key). A removed member keeps those until the consumers run (seconds, up to the relay
+  a user without a public key, and fails the event for a project with no owner key or bot, which legacy refused
+  the add for). A removed member keeps those until the consumers run (seconds, up to the relay
   interval), and one added back before then keeps them. Each consumer re-checks reach from the member's side
-  under `orgDAL.lockActorsForOrgAccess`, so a replay or either order of add and removal is safe. A new cleanup is
+  under the org-access locks (`membershipService.within(tx).lockOrgAccess`), so a replay or either order of add and removal is safe. A new cleanup is
   another consumer there, never a step back in the removal transaction.
 - The daily `group-exit-cleanup-sweep` cron is the backstop for an event the outbox gave up on: it re-emits an
-  org membership removal for each actor with leftovers in projects they no longer reach.
+  org membership removal for each actor holding privileges, live PAM sessions, Agent Vault values or alert recipient
+  slots in projects they reach in no way at all. It does not see a member who still reaches the project but lost a
+  permission with the group (PAM launch rights, an Agent Vault bundle), nor legacy project keys, which grant nothing
+  without a membership and are what a re-add would share again. So the org removal event can be one the sweeper made
+  up for a member who is still in the org: its consumers must re-check access rather than trust it.
 - Tests drain the consumers (`settleGroupMembershipConsumers` in `e2e-test/testUtils/groups.ts`, or
   `eventDeliveryService.drain` in integration tests); never sleep.
 - Group deletion (`groupService.deleteGroup`) and org exit still tear down synchronously.
