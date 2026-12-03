@@ -55,28 +55,26 @@ export const calculateRenewalThreshold = (
 
 /**
  * Tells a caller whose request carried notBefore or notAfter how to retry on the profile's external CA, naming only
- * that CA's own limit; `lead` is the sentence's opening, such as "Remove them".
+ * that CA's own limit.
  */
 export const describeExternalCaValidityRetry = ({
   caType,
-  profileDefaultTtlDays,
-  lead
+  profileDefaultTtlDays
 }: {
   caType: CaType;
   profileDefaultTtlDays?: number;
-  lead: string;
 }): string => {
   const useDefault = ", or leave ttl out to use the profile's default TTL";
   if (caType === CaType.AWS_ACM_PUBLIC_CA) {
     const days = AWS_ACM_CERTIFICATE_VALIDITY_DAYS;
-    return `${lead} and pass ttl "${days}d"${profileDefaultTtlDays === days ? useDefault : ""}. AWS Certificate Manager issues every certificate for ${days} days.`;
+    return `Remove them and pass ttl "${days}d"${profileDefaultTtlDays === days ? useDefault : ""}. AWS Certificate Manager issues every certificate for ${days} days.`;
   }
   if (caType === CaType.ADCS) {
     return profileDefaultTtlDays
-      ? `${lead}. Microsoft ADCS takes the validity from its certificate template.`
-      : `${lead} and pass ttl. Microsoft ADCS takes the validity from its certificate template, so it doesn't apply the ttl.`;
+      ? `Remove them. Microsoft ADCS takes the validity from its certificate template.`
+      : `Remove them and pass ttl. Microsoft ADCS takes the validity from its certificate template, so it doesn't apply the ttl.`;
   }
-  return `${lead} and pass ttl${profileDefaultTtlDays ? useDefault : ""}.`;
+  return `Remove them and pass ttl${profileDefaultTtlDays ? useDefault : ""}.`;
 };
 
 /**

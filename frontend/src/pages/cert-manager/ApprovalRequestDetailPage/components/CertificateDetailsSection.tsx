@@ -8,7 +8,6 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { Link } from "@tanstack/react-router";
-import { format } from "date-fns";
 import { ExternalLinkIcon } from "lucide-react";
 
 import {
@@ -18,10 +17,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  Skeleton,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger
+  Skeleton
 } from "@app/components/v3";
 import { useOrganization } from "@app/context";
 import {
@@ -40,6 +36,7 @@ import {
 import { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import { useGetCertificateRequest } from "@app/hooks/api/certificates/queries";
 import { CustomExtensionList } from "@app/pages/cert-manager/components/CustomExtensionList";
+import { UtcDateWithLocalTooltip } from "@app/pages/cert-manager/components/UtcDateWithLocalTooltip";
 import {
   CertSubjectAlternativeNameType,
   formatSANType
@@ -79,17 +76,6 @@ const formatValidity = (ttl: string): string => {
 
   return `${value} ${unitMap[unit] || unit}`;
 };
-
-const ValidityDate = ({ date }: { date: string }) => (
-  <Tooltip>
-    <TooltipTrigger asChild>
-      <button type="button" className="cursor-default">
-        {new Date(date).toUTCString().replace("GMT", "UTC")}
-      </button>
-    </TooltipTrigger>
-    <TooltipContent side="right">{`${format(new Date(date), "EEE, dd MMM yyyy HH:mm:ss")} (Local)`}</TooltipContent>
-  </Tooltip>
-);
 
 export const CertificateDetailsSection = ({ request }: Props) => {
   const { currentOrg } = useOrganization();
@@ -200,7 +186,7 @@ export const CertificateDetailsSection = ({ request }: Props) => {
               <div>
                 <p className="text-xs text-muted">Valid From</p>
                 <p className="mt-0.5 text-sm text-foreground">
-                  {notBefore ? <ValidityDate date={notBefore} /> : "When approved"}
+                  {notBefore ? <UtcDateWithLocalTooltip date={notBefore} /> : "When approved"}
                 </p>
               </div>
             )}
@@ -211,7 +197,7 @@ export const CertificateDetailsSection = ({ request }: Props) => {
                   className={`mt-0.5 text-sm ${hasNotAfterPassed ? "text-danger" : "text-foreground"}`}
                 >
                   {notAfter ? (
-                    <ValidityDate date={notAfter} />
+                    <UtcDateWithLocalTooltip date={notAfter} />
                   ) : (
                     ttl && `${formatValidity(ttl)} after approval`
                   )}

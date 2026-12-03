@@ -1,7 +1,6 @@
 /* eslint-disable no-nested-ternary */
 import type { ReactNode } from "react";
 import { Link, useParams } from "@tanstack/react-router";
-import { format } from "date-fns";
 import { ExternalLinkIcon } from "lucide-react";
 
 import { getCertificateDisplayName } from "@app/components/utilities/certificateDisplayUtils";
@@ -16,14 +15,15 @@ import {
   Detail,
   DetailGroup,
   DetailLabel,
-  DetailValue,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger
+  DetailValue
 } from "@app/components/v3";
 import { CertSource, CertStatus, useGetCertificateById } from "@app/hooks/api";
 import { CaType } from "@app/hooks/api/ca/enums";
 import { TCertificateExternalMetadata } from "@app/hooks/api/certificates/types";
+import {
+  formatDateUTC,
+  UtcDateWithLocalTooltip
+} from "@app/pages/cert-manager/components/UtcDateWithLocalTooltip";
 
 import {
   getCertificateDeletedBySummary,
@@ -36,15 +36,6 @@ import { CertificateMetadataSection } from "./CertificateMetadataSection";
 type Props = {
   certificateId: string;
   pendingRevocationBadge?: ReactNode;
-};
-
-const formatDateUTC = (dateString: string) => {
-  const date = new Date(dateString);
-  return date.toUTCString().replace("GMT", "UTC");
-};
-
-const formatDateLocal = (dateString: string) => {
-  return format(new Date(dateString), "EEE, dd MMM yyyy HH:mm:ss");
 };
 
 const getProviderReference = (metadata?: TCertificateExternalMetadata | null) => {
@@ -184,14 +175,7 @@ export const CertificateOverviewSection = ({ certificateId, pendingRevocationBad
               <DetailLabel>Not Before</DetailLabel>
               <DetailValue>
                 {certificate.notBefore ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button type="button" className="cursor-default">
-                        {formatDateUTC(certificate.notBefore)}
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="right">{`${formatDateLocal(certificate.notBefore)} (Local)`}</TooltipContent>
-                  </Tooltip>
+                  <UtcDateWithLocalTooltip date={certificate.notBefore} />
                 ) : (
                   <span className="text-muted">—</span>
                 )}
@@ -201,14 +185,7 @@ export const CertificateOverviewSection = ({ certificateId, pendingRevocationBad
               <DetailLabel>Not After</DetailLabel>
               <DetailValue>
                 {certificate.notAfter ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button type="button" className="cursor-default">
-                        {formatDateUTC(certificate.notAfter)}
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="right">{`${formatDateLocal(certificate.notAfter)} (Local)`}</TooltipContent>
-                  </Tooltip>
+                  <UtcDateWithLocalTooltip date={certificate.notAfter} />
                 ) : (
                   <span className="text-muted">—</span>
                 )}

@@ -192,7 +192,7 @@ describe("resolveEffectiveTtl", () => {
 
 describe("describeExternalCaValidityRetry", () => {
   const retry = (caType: CaType, profileDefaultTtlDays?: number) =>
-    describeExternalCaValidityRetry({ caType, profileDefaultTtlDays, lead: "Remove them" });
+    describeExternalCaValidityRetry({ caType, profileDefaultTtlDays });
 
   it.each([
     [CaType.DIGICERT, undefined, "Remove them and pass ttl."],

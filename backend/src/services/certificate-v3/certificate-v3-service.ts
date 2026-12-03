@@ -1976,8 +1976,7 @@ export const certificateV3ServiceFactory = ({
         message: `This profile's certificate authority sets the validity dates itself, so it doesn't accept notBefore or notAfter. ${describeExternalCaValidityRetry(
           {
             caType: preflightCa.externalCa.type as CaType,
-            profileDefaultTtlDays: profile.defaults?.ttlDays,
-            lead: "Remove them"
+            profileDefaultTtlDays: profile.defaults?.ttlDays
           }
         )}`
       });
