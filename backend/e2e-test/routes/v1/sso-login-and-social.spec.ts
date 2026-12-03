@@ -32,7 +32,7 @@ const oidcLogin = (opts: { externalId: string; email: string }) =>
   });
 
 const socialLogin = (opts: { email: string; providerUserId: string; authMethod?: AuthMethod }) =>
-  services().login.oauth2Login({
+  services().socialSignIn.signIn({
     email: opts.email,
     firstName: "Social",
     lastName: "User",

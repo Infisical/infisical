@@ -13,7 +13,11 @@ import { z } from "zod";
 
 import { LdapGroupMapsSchema } from "@app/db/schemas";
 import { isValidLdapFilter, sanitizeLdapConfigAuditFields } from "@app/domains/domains";
-import { recordSignInAudits, signInAuditsOf } from "@app/domains/platform/user-accounts/ce/module";
+import {
+  recordSignInAudits,
+  resolveAssertedProfileName,
+  signInAuditsOf
+} from "@app/domains/platform/user-accounts/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { LDAP_CONFIG_AUDIT_FIELDS, TLDAPConfig } from "@app/ee/services/ldap-config/ldap-config-types";
 import { ApiDocsTags, LdapSso } from "@app/lib/api-docs";
@@ -28,7 +32,6 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedLdapConfigSchema } from "@app/server/routes/sanitizedSchema/directory-config";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
-import { resolveAssertedProfileName } from "@app/services/user-alias/user-alias-fns";
 
 export const registerLdapRouter = async (
   server: FastifyZodProvider,

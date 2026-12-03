@@ -16,6 +16,7 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import {
+  resolveAssertedProfileName,
   signInAuditsOf,
   TFederatedAccountService,
   TSignInAudit,
@@ -71,7 +72,6 @@ import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
-import { resolveAssertedProfileName } from "@app/services/user-alias/user-alias-fns";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TEmailDomainDALFactory } from "../email-domain/email-domain-dal";

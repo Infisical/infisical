@@ -1224,6 +1224,7 @@ export const registerRoutes = async (
 
   const orgInviteQuota = orgInviteQuotaFactory({ keyStore, licenseService, orgMembershipDAL });
   const membershipUserService = membershipUserServiceFactory({
+    federatedAccountService: domains.userAccounts.federatedAccountService,
     membershipService: domains.accessControl.membershipService,
     projectMembershipService: domains.projectManagement.projectMembershipService,
     orgPermissionService,
@@ -1683,13 +1684,13 @@ export const registerRoutes = async (
   });
 
   const projectMembershipService = projectMembershipServiceFactory({
+    federatedAccountService: domains.userAccounts.federatedAccountService,
     projectMembershipService: domains.projectManagement.projectMembershipService,
     projectPermissionService,
     secretsPermissionService,
     projectMembershipDAL,
     projectDAL,
     userDAL,
-    userAliasDAL,
     orgDAL,
     userGroupMembershipDAL,
     smtpService,
@@ -2007,6 +2008,7 @@ export const registerRoutes = async (
   });
 
   const agentVaultMembershipService = agentVaultMembershipServiceFactory({
+    federatedAccountService: domains.userAccounts.federatedAccountService,
     projectPermissionService,
     agentVaultMemberDAL,
     membershipDAL,
@@ -2015,7 +2017,6 @@ export const registerRoutes = async (
     groupDAL,
     projectAccessRequestDAL,
     userDAL,
-    userAliasDAL,
     orgDAL,
     agentVaultPersonalValueDAL,
     userGroupMembershipDAL,
@@ -2213,6 +2214,7 @@ export const registerRoutes = async (
   // Wired after pamSessionDAL/gatewayV2Service: narrowing a member's access has to close the PAM
   // sessions that access was holding open.
   const pamMembershipService = pamMembershipServiceFactory({
+    federatedAccountService: domains.userAccounts.federatedAccountService,
     projectPermissionService,
     pamPermissionService,
     membershipDAL,
@@ -2223,7 +2225,6 @@ export const registerRoutes = async (
     pamAccountDAL,
     pamSessionDAL,
     userDAL,
-    userAliasDAL,
     orgDAL,
     groupDAL,
     userGroupMembershipDAL,

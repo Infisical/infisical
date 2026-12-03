@@ -31,7 +31,7 @@ const oauthLogin = (opts: {
   authMethod?: AuthMethod;
   providerUserId?: string;
 }) =>
-  getServices().login.oauth2Login({
+  getServices().socialSignIn.signIn({
     email: opts.email,
     firstName: "OAuth",
     lastName: "Test",

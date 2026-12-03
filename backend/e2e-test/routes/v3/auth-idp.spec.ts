@@ -692,7 +692,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const providerUserId = `github-${crypto.randomUUID()}`;
       const email = `githubuser-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result = await getServices().login.oauth2Login({
+      const result = await getServices().socialSignIn.signIn({
         email,
         firstName: "GitHub",
         lastName: "User",
@@ -710,7 +710,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const providerUserId = `github-reuse-${crypto.randomUUID()}`;
       const email = `githubreuse-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result1 = await getServices().login.oauth2Login({
+      const result1 = await getServices().socialSignIn.signIn({
         email,
         firstName: "GitHub",
         lastName: "Reuse",
@@ -721,7 +721,7 @@ describe("Auth IdP Service-Level Tests", () => {
       });
       createdUserIds.push(result1.user.id);
 
-      const result2 = await getServices().login.oauth2Login({
+      const result2 = await getServices().socialSignIn.signIn({
         email,
         firstName: "GitHub",
         lastName: "Reuse",
@@ -735,7 +735,7 @@ describe("Auth IdP Service-Level Tests", () => {
     });
   });
 
-  // syncSsoUserProfile is unit-tested in isolation; these cover the wiring, that each provider's
+  // The profile sync is unit-tested in isolation; these cover the wiring, that each provider's
   // login actually calls it, after the alias has been promoted to verified, with the assertion's
   // values rather than the stored ones.
   describe("SSO profile sync", () => {
@@ -790,7 +790,7 @@ describe("Auth IdP Service-Level Tests", () => {
 
     describe.each(idpLogins)("$name Login", ({ slug, login }) => {
       // Enforcement is on for the first login of both tests so the alias is created verified,
-      // which is what syncSsoUserProfile requires before it will trust the assertion.
+      // which is what the profile sync requires before it will trust the assertion.
       const seedVerifiedAlias = async (externalId: string, email: string) => {
         await setAuthEnforced(true);
         await login({ externalId, email, firstName: "Original", lastName: "Name" });

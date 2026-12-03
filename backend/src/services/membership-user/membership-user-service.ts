@@ -15,7 +15,7 @@ import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/insta
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
-import { TOneTimeTokenService } from "@app/domains/platform/user-accounts/ce/module";
+import { TFederatedAccountService, TOneTimeTokenService } from "@app/domains/platform/user-accounts/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
@@ -47,7 +47,6 @@ import { TProjectDALFactory } from "../project/project-dal";
 import { TRoleDALFactory } from "../role/role-dal";
 import { TSmtpService } from "../smtp/smtp-service";
 import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
-import { resolveUsersBySsoExternalId } from "../user-alias/user-alias-fns";
 import { TUserDALFactory } from "../user/user-dal";
 import { TMembershipUserDALFactory } from "./membership-user-dal";
 import {
@@ -61,6 +60,7 @@ import { newOrgMembershipUserFactory } from "./org/org-membership-user-factory";
 import { newProjectMembershipUserFactory } from "./project/project-membership-user-factory";
 
 type TMembershipUserServiceFactoryDep = {
+  federatedAccountService: Pick<TFederatedAccountService, "queryOrgMemberAccounts">;
   instanceConfigService: TInstanceConfigService;
   membershipUserDAL: TMembershipUserDALFactory;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany" | "delete">;
@@ -107,6 +107,7 @@ type TMembershipUserServiceFactoryDep = {
 export type TMembershipUserServiceFactory = ReturnType<typeof membershipUserServiceFactory>;
 
 export const membershipUserServiceFactory = ({
+  federatedAccountService,
   instanceConfigService,
   membershipUserDAL,
   roleDAL,
@@ -172,12 +173,10 @@ export const membershipUserServiceFactory = ({
     // externalId needn't look like an email and "Invalid emails" would be a misleading failure.
     let aliasResolvedIdentifiers: string[] = [];
     if (unmatched.length) {
-      const { resolved, ambiguousIdentifiers } = await resolveUsersBySsoExternalId({
+      const { resolved, ambiguousIdentifiers } = await federatedAccountService.queryOrgMemberAccounts({
         identifiers: unmatched,
         orgId,
-        rootOrgId,
-        userAliasDAL,
-        userDAL
+        rootOrgId
       });
 
       if (ambiguousIdentifiers.length) {
