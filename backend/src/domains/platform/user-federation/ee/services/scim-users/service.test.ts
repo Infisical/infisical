@@ -18,7 +18,7 @@ vi.mock("@app/lib/logger", () => ({
 
 const SCIM_OFF_ORG_ID = "7d3e1f20-5b4a-4c6d-9e8f-0a1b2c3d4e5f";
 
-const scimRefusal = (kind: new (...args: never[]) => Error, message: string, scimType?: string) =>
+const scimRefusal = (kind: new (...args: never[]) => Error, message: string, scimType?: string): unknown =>
   expect.objectContaining({
     constructor: kind,
     message,
@@ -70,7 +70,8 @@ describe("ScimUserService.listUsers", () => {
 
     // Assert
     expect(page).toMatchObject({ totalResults: 3, itemsPerPage: 1, startIndex: 2 });
-    expect(page.Resources).toMatchObject([{ id: second.id, userName: expect.stringMatching(/@example\.com$/) }]);
+    expect(page.Resources).toMatchObject([{ id: second.id }]);
+    expect(page.Resources[0].userName).toMatch(/@example\.com$/);
   });
 
   test("should show a member without a name with empty name parts", async () => {

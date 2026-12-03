@@ -69,7 +69,8 @@ describe("SCIM router errors", () => {
   test("should answer a marked refusal in the SCIM error body with its status", async () => {
     // Setup
     app = await buildServer({
-      getGroup: async () => Promise.reject(new EntityNotFoundError({ message: "Group Not Found", details: scimDetails() }))
+      getGroup: async () =>
+        Promise.reject(new EntityNotFoundError({ message: "Group Not Found", details: scimDetails() }))
     });
 
     // Action
@@ -132,14 +133,9 @@ describe("SCIM router errors", () => {
     // Assert
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ status: 409, detail: "Group with name 'Eng' already exists" });
-    expect(recordScimOperationMetric).toHaveBeenCalledWith(
-      expect.objectContaining({
-        operation: ScimOperation.CreateGroup,
-        outcome: "failure",
-        orgId: ORG_ID,
-        error: expect.any(ScimRequestError)
-      })
-    );
+    const [[metric]] = vi.mocked(recordScimOperationMetric).mock.calls;
+    expect(metric).toMatchObject({ operation: ScimOperation.CreateGroup, outcome: "failure", orgId: ORG_ID });
+    expect(metric.error).toBeInstanceOf(ScimRequestError);
   });
 
   test("should keep the house body for a request without a SCIM token", async () => {

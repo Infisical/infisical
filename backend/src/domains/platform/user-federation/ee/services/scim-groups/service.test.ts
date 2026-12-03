@@ -17,7 +17,7 @@ vi.mock("@app/lib/logger", () => ({
 
 const OTHER_ORG_ID = "0e9d8c7b-6a5f-4e3d-8c2b-1a0f9e8d7c6b";
 
-const scimRefusal = (kind: new (...args: never[]) => Error, message: string, scimType?: string) =>
+const scimRefusal = (kind: new (...args: never[]) => Error, message: string, scimType?: string): unknown =>
   expect.objectContaining({
     constructor: kind,
     message,

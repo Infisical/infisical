@@ -293,7 +293,7 @@ export const registerScimRouter = async (
     },
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req) => {
-      const orgId = req.actor.orgId;
+      const { orgId } = req.actor;
       const { user, signUp } = await withScimMetric(ScimOperation.CreateUser, orgId, () =>
         scimUserService.createUser({
           orgId,
@@ -341,7 +341,7 @@ export const registerScimRouter = async (
     },
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req) => {
-      const orgId = req.actor.orgId;
+      const { orgId } = req.actor;
       return withScimMetric(ScimOperation.CreateGroup, orgId, () =>
         scimGroupService.createGroup({ orgId, displayName: req.body.displayName, members: req.body.members })
       );
@@ -434,7 +434,7 @@ export const registerScimRouter = async (
     },
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req) => {
-      const orgId = req.actor.orgId;
+      const { orgId } = req.actor;
       return withScimMetric(ScimOperation.ReplaceGroup, orgId, () =>
         scimGroupService.replaceGroup({
           orgId,
@@ -465,7 +465,7 @@ export const registerScimRouter = async (
     },
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req) => {
-      const orgId = req.actor.orgId;
+      const { orgId } = req.actor;
       return withScimMetric(ScimOperation.UpdateGroup, orgId, () =>
         scimGroupService.patchGroup({ orgId, groupId: req.params.groupId, operations: req.body.Operations })
       );
