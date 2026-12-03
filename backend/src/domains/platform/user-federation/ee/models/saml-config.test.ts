@@ -1,8 +1,8 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
 
 import { samlSettings } from "../testing/saml-config-store-contract";
 import { SamlConfig } from "./saml-config";
+import { SamlProviders } from "./sso-config-fields";
 
 const usedConfig = (overrides = {}) => {
   const config = SamlConfig.create({ orgId: "org-1", ...samlSettings(overrides) }, { hasCertificate: true });

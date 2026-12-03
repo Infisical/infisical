@@ -8,8 +8,11 @@ import { seedData1 } from "@app/db/seed-data";
 import type { TDomains } from "@app/domains/domains";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
-import { OIDCConfigurationType, OIDCJWTSignatureAlgorithm } from "@app/ee/services/oidc/oidc-config-types";
-import { SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
+import {
+  OIDCConfigurationType,
+  OIDCJWTSignatureAlgorithm,
+  SamlProviders
+} from "@app/domains/platform/user-federation/ee/models/sso-config-fields";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
 import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";

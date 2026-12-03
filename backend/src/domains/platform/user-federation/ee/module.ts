@@ -3,7 +3,12 @@ import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/dat
 import { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TDomainMailer } from "@app/domains/lib/mail";
 import { TransactionRunner } from "@app/domains/lib/transactions";
-import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
+import {
+  TGroupManagementService,
+  TGroupMemberService,
+  TGroupService,
+  TMembershipService
+} from "@app/domains/platform/access-control/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
@@ -28,7 +33,6 @@ import { ScimEventStore } from "./data-access/scim-event-store";
 import { PostgresScimGroupLocks } from "./data-access/scim-group-locks";
 import { ScimTokenStore } from "./data-access/scim-token-store";
 import type {
-  TGithubClient,
   TLdapClient,
   TSmtpHealth,
   TUserFederationEeStores,
@@ -55,8 +59,11 @@ export * from "./models/saml-assertion";
 export * from "./models/saml-config";
 export * from "./models/scim-event";
 export * from "./models/scim-token";
+export * from "./models/sso-config-fields";
 export * from "./models/sso-method-selection";
 export { registerGithubOrgSyncConfigRouter } from "./router/github-org-sync-config-router";
+export { githubOrgSyncSignInHook } from "./router/github-org-sync-sign-in-hook";
+export type { TGithubOrgSyncSignInHookDeps } from "./router/github-org-sync-sign-in-hook";
 export { registerLdapConfigRouter } from "./router/ldap-config-router";
 export { registerLdapSignInRouter } from "./router/ldap-sign-in-router";
 export { registerOidcConfigRouter } from "./router/oidc-config-router";
@@ -141,10 +148,12 @@ export type TUserFederationEeDeps = {
   mailer: Pick<TDomainMailer, "sendMail">;
   groupManagementService: Pick<TGroupManagementService, "listOrgGroups" | "createGroup">;
   groupService: Pick<TGroupService, "findUserGroupsInOrg">;
+  groupMemberService: Pick<TGroupMemberService, "findMembers">;
+  membershipService: Pick<TMembershipService, "listMembers">;
   instanceConfigService: Pick<TInstanceConfigService, "getLoginPolicy">;
   federatedAccountService: Pick<
     TFederatedAccountService,
-    "findExternalAccount" | "resolveExternalAccount" | "signInWithExternalAccount"
+    "findExternalAccount" | "resolveExternalAccount" | "signInWithExternalAccount" | "listLinkedAccounts"
   >;
   userGroupMemberships: TUserGroupMemberships;
 };
@@ -168,10 +177,8 @@ export class UserFederationEeModule {
 
   readonly ssoMethodService: TSsoMethodService;
 
-  // Built here for the legacy machine-identity LDAP login and GitHub org sync, which take them until they move.
+  // Built here for the legacy machine-identity LDAP login, which takes it until it moves.
   readonly ldapClient: TLdapClient;
-
-  readonly githubClient: TGithubClient;
 
   constructor({
     db,
@@ -188,6 +195,8 @@ export class UserFederationEeModule {
     mailer,
     groupManagementService,
     groupService,
+    groupMemberService,
+    membershipService,
     instanceConfigService,
     federatedAccountService,
     userGroupMemberships
@@ -212,7 +221,6 @@ export class UserFederationEeModule {
     });
     this.ldapClient = new LdapClient(envConfig);
     const oidcClient = new OidcClient(envConfig);
-    this.githubClient = new GithubClient();
     this.ssoMethodService = new SsoMethodService(samlConfigStore, oidcConfigStore, ldapConfigStore);
 
     const guards = new SsoConfigGuards(
@@ -317,7 +325,14 @@ export class UserFederationEeModule {
       orgPermissionService,
       licenseService,
       kmsDataKeyService,
-      this.githubClient
+      new GithubClient(),
+      transactionRunner,
+      groupManagementService,
+      groupService,
+      groupMemberService,
+      membershipService,
+      federatedAccountService,
+      userGroupMemberships
     );
   }
 }

@@ -2,11 +2,11 @@ import { decodeProtectedHeader, errors as joseErrors, importSPKI, JWTPayload, jw
 import { JwksClient } from "jwks-rsa";
 
 import { AuthenticationRefusedError, ExternalSystemError } from "@app/domains/lib/errors";
-import { OIDCConfigurationType, OIDCJWTSignatureAlgorithm } from "@app/ee/services/oidc/oidc-config-types";
 import { logger } from "@app/lib/logger";
 import { buildOidcDiscoveryDocumentUrl } from "@app/lib/oauth";
 import { buildSsrfSafeJwksFetcher, safeRequest } from "@app/lib/validator/safe-request";
 
+import { OIDCConfigurationType, OIDCJWTSignatureAlgorithm } from "../../models/sso-config-fields";
 import { TSubjectTokenClient, TSubjectTokenIssuer } from "../../services/dependencies";
 import { TtlCache } from "./ttl-cache";
 

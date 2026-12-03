@@ -140,6 +140,7 @@ export const registerUserFederationRouters = async (server: FastifyZodProvider, 
   await server.register(registerGithubOrgSyncConfigRouter, {
     prefix: "/github-org-sync-config",
     githubOrgSyncService,
+    auditLogRecorderService,
     telemetry
   });
 };

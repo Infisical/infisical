@@ -18,11 +18,11 @@ import {
   UserAliasType,
   withSignInAudits
 } from "@app/domains/platform/user-accounts/ce/module";
-import { OIDCConfigurationType } from "@app/ee/services/oidc/oidc-config-types";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import type { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
+import { OIDCConfigurationType } from "../../models/sso-config-fields";
 import {
   TOidcClient,
   TOidcConfigStore,

@@ -1,4 +1,4 @@
-import { TDomains } from "@app/domains/domains";
+import { githubOrgSyncSignInHook, TDomains } from "@app/domains/domains";
 import {
   registerSignInRouter,
   registerSignupRouter as registerDomainSignupRouter
@@ -110,10 +110,13 @@ export const registerV3Routes = async (server: FastifyZodProvider, { domains }: 
         });
       }
     },
-    githubOrgSync: {
-      syncUserGroups: (req, input) =>
-        server.services.githubOrgSync.syncUserGroups({ ...input, auditLogInfo: req.auditLogInfo })
-    },
+    githubOrgSync: githubOrgSyncSignInHook({
+      githubOrgSyncService: domains.userFederationEe.githubOrgSyncService,
+      auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+      actorContextService: {
+        forPrincipal: (input) => server.services.actorContextService.forPrincipal(input)
+      }
+    }),
     secureCookies: getConfig().HTTPS_ENABLED
   });
   await server.register(registerDeprecatedSecretRouter, { prefix: "/secrets" });

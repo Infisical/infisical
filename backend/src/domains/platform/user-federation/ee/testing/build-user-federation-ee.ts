@@ -3,7 +3,7 @@ import { createMongoAbility, MongoAbility } from "@casl/ability";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
-import { ActorPermission } from "@app/domains/platform/access-control/ce/module";
+import { ActorPermission, TGroupManagementService } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { orgAdminPermissions } from "@app/domains/platform/organizations/ce/module";
@@ -57,6 +57,16 @@ class FakeUrlPolicy implements Pick<TOidcClient, "assertUrlAllowed"> {
     }
   };
 }
+
+const notFaked = () => {
+  throw new Error("Not faked by buildUserFederationEe");
+};
+
+// A collaborator, or the part of one, no service under test reaches: a method nobody assigned fails the test.
+const unused = <T>(): T =>
+  new Proxy({} as Record<string | symbol, unknown>, {
+    get: (target, property) => (property in target || property === "then" ? target[property] : notFaked)
+  }) as T;
 
 // The EE services over in-memory stores and the CE services they write the org's sign-in settings through. Every
 // org gets SSO settings, a verified email domain and an admin's permissions unless a test changes them.
@@ -241,12 +251,20 @@ export const buildUserFederationEe = () => {
       authSecret: AUTH_SECRET,
       siteUrl: SITE_URL
     }),
+    // The team sync's collaborators are faked in its own test (team-sync.test.ts); these cover the config CRUD.
     githubOrgSyncService: new GithubOrgSyncService(
       githubOrgSyncConfigStore,
       orgPermissionService,
       licenseService,
       kmsCore.kmsDataKeyService,
-      github
+      Object.assign(unused<TGithubClient>(), github),
+      transactionRunner,
+      Object.assign(unused<Pick<TGroupManagementService, "createGroup">>(), groupManagementService),
+      unused(),
+      unused(),
+      unused(),
+      unused(),
+      unused()
     )
   };
 };

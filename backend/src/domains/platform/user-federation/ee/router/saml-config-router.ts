@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
-import { SAML_CONFIG_AUDIT_FIELDS, SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
 import { ApiDocsTags, SamlSso } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { pick } from "@app/lib/fn";
@@ -10,6 +9,7 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedSamlConfigSchema } from "@app/server/routes/sanitizedSchema/directory-config";
 
+import { SAML_CONFIG_AUDIT_FIELDS, SamlProviders } from "../models/sso-config-fields";
 import { sanitizeSamlConfigAuditFields } from "../services/helpers/saml-config-audit";
 import { TSamlConfigRouterDeps } from "./types";
 

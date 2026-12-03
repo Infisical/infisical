@@ -4,10 +4,10 @@ How an org's members sign in through, and are provisioned by, an outside identit
 GitHub org sync, the external group to org role mappings, social login and the org's SSO settings. It sits above User
 Accounts; lint bans importing it from any domain (see "Wiring" in `../../AGENTS.md`).
 
-It holds the settings, the configuration and the sign-in: the services and routers below. The provisioning half (the
-SCIM protocol, GitHub team sync) is still in the legacy services in `ee/services/{scim,github-org-sync}` and moves here
-next, with its callers. So does the GitHub team sync the v3 login router runs after a sign-in
-(`server.services.githubOrgSync.syncUserGroups`).
+It holds the settings, the configuration, the sign-in and the GitHub team sync: the services and routers below. The
+SCIM protocol is still in the legacy `ee/services/scim` and moves here next, with its callers. Nothing is left in the
+legacy `ee/services/{saml-config,oidc,ldap-config,github-org-sync,sso-config}` folders; the SSO configs' enums and
+audit fields are `ee/models/sso-config-fields.ts`, which has no imports because a migration and the SAML seed read it.
 
 - **Services, each with its router in `{ce,ee}/router/`, mounted by `server/routes/v1/user-federation-routers.ts` with
   the legacy URLs, operationIds and audit events.** Routers record the audit log (Audit Log's recorder) and telemetry
@@ -19,7 +19,9 @@ next, with its callers. So does the GitHub team sync the v3 login router runs af
   - ee: `SamlService` (`/sso/saml/config`, deprecated `/sso/config`), `OidcService` (`/sso/oidc/config`),
     `LdapService` (`/sso/ldap/config` and deprecated `/ldap/config`, group maps, connection test), `ScimService`
     (`/scim/scim-tokens`, `/scim/scim-events`, and `notifyExpiringTokens` for the daily resource notification cron),
-    `GithubOrgSyncService` (`/github-org-sync-config`; `/sync-all-teams` stays legacy).
+    `GithubOrgSyncService` (`/github-org-sync-config`, `/sync-all-teams`, and `syncUserGroups` for the
+    select-organization route, through `githubOrgSyncSignInHook`, which `server/routes/v3/index.ts` hands User
+    Accounts' sign-in router).
   - ee sign-in, each beside its config service and sharing its prefix: `SamlSignInService` (`/sso/saml2/...`,
     `/sso/redirect/saml2/...`), `OidcSignInService` (`/sso/oidc/login`, `/callback`, `/login/error`,
     `/manage-group-memberships`), `LdapSignInService` (`/sso/ldap/login` and deprecated `/ldap/login`).
@@ -28,6 +30,11 @@ next, with its callers. So does the GitHub team sync the v3 login router runs af
   - The checks the config services share (org lookup with the Google SSO flag, a verified email domain, one active
     method) are `SsoConfigGuards`. The Google SSO flag and the active methods are read from the primary because they
     guard a write; the org row itself (only its existence and name) comes from Organizations' replica read.
+  - GitHub team sync changes members only through User Accounts EE's `userGroupMemberships.within(tx)`
+    (`addUsers` / `removeUsers`, non-strict), one transaction per change set, and creates groups through Access
+    Control's `createGroup` (each in its own transaction). The reads the changes come from (the user's groups, the
+    org's groups, members, verified GitHub links) read the primary. The changes that committed before a failure ride
+    on the error (`githubOrgSyncChangesOf`), so the router and the sign-in hook audit them before answering.
   - Never call LDAP, an identity provider or GitHub inside a transaction: `LdapService.updateConfig` binds before it
     saves, the GitHub and OIDC checks run before any write, and the LDAP group search runs before the sign-in.
 - **Sign-in services** take the IdP's assertion from their router (which owns passport, its keys, session prefixes,
@@ -89,7 +96,8 @@ next, with its callers. So does the GitHub team sync the v3 login router runs af
 - **Declared readers elsewhere:** Organizations' `ExternalGroupRoleMappingStore` reads the mappings (to refuse
   deleting a mapped role), and its org reads take `saml_configs`/`oidc_configs` for `orgAuthMethod`.
 - **Deferred legacy writers, until provisioning moves:** `scim-service` (`scim_events` from every SCIM request, the
-  group rename on mappings) and, for the `organizations` columns, `org-service` (`updateOrg` writes `scimEnabled` after
+  group rename on mappings through `services/external-group-org-role-mapping/external-group-org-role-mapping-dal.ts`,
+  which stays until SCIM moves) and, for the `organizations` columns, `org-service` (`updateOrg` writes `scimEnabled` after
   `authorizeScimToggle`).
 - **Database node:** the services read the replica for a plain get or list, as legacy did, and the primary for a read an
   update or delete writes from, the guards, the SCIM events list and the SCIM expiry listing (marked tokens must leave
@@ -105,8 +113,8 @@ next, with its callers. So does the GitHub team sync the v3 login router runs af
   (`*.integration-test.ts`). Service tests build everything over in-memory stores and fakes with
   `buildUserFederation` (ce) and `buildUserFederationEe` (ee), which set the org up with SSO settings, a verified
   email domain and admin permissions.
-- **Clients (`ee/clients/`), built by `UserFederationEeModule` for its services; `ldapClient` and `githubClient` are
-  also handed to the legacy machine-identity LDAP login and GitHub org sync from `server/routes/index.ts`.** Each takes only what it reads from the env config (`isCloud`,
+- **Clients (`ee/clients/`), built by `UserFederationEeModule` for its services; `ldapClient` is also handed to the
+  legacy machine-identity LDAP login from `server/routes/index.ts`.** Each takes only what it reads from the env config (`isCloud`,
   `isDevelopmentMode`, `ALLOW_INTERNAL_IP_CONNECTIONS`), read per call, because `@app/lib/validator` reads the same
   values itself.
   - `LdapClient` and `OidcClient` have `assertUrlAllowed`, the save-time check of a URL an admin enters, refused with a

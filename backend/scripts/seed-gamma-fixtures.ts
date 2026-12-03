@@ -33,7 +33,7 @@ import promptSync from "prompt-sync";
 import { startStandaloneKmsCore } from "@app/domains/domains";
 import { InstanceConfigCoreModule } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
-import { SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
+import { SamlProviders } from "@app/domains/platform/user-federation/ee/models/sso-config-fields";
 import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { getConfig, initEnvConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";

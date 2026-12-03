@@ -1,14 +1,11 @@
-import { describe, expect, test, vi } from "vitest";
-
-import { AuditLogInfo, EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
-import { ActorType } from "@app/lib/auth/actor-types";
+import { RuleViolationError } from "@app/domains/lib/errors";
 
 import {
   assertGithubGroupMembersLinked,
   buildGithubMemberMatcher,
-  createGithubOrgSyncAuditLogs,
+  describeUnmatchedGithubMembers,
   mapGithubTeamsByName
-} from "./github-org-sync-service";
+} from "./github-team-sync";
 
 describe("mapGithubTeamsByName", () => {
   test("uses lowercase names as Infisical group keys", () => {
@@ -21,82 +18,7 @@ describe("mapGithubTeamsByName", () => {
     expect(() => mapGithubTeamsByName([{ name: "Platform" }, { name: "platform" }])).toThrow(
       /both map to the Infisical group 'platform'.*No group changes were applied/
     );
-  });
-});
-
-describe("createGithubOrgSyncAuditLogs", () => {
-  test("records the actor, affected membership, GitHub organization, and sync trigger", async () => {
-    const createAuditLog = vi.fn(async () => undefined);
-    const auditLogInfo: AuditLogInfo = {
-      actor: {
-        type: ActorType.USER,
-        metadata: {
-          userId: "admin-id",
-          username: "admin@example.com",
-          email: "admin@example.com"
-        }
-      },
-      ipAddress: "127.0.0.1",
-      userAgent: "vitest",
-      userAgentType: UserAgentType.OTHER
-    };
-
-    await createGithubOrgSyncAuditLogs({
-      auditLogService: { createAuditLog },
-      auditLogInfo,
-      orgId: "org-id",
-      githubOrgName: "acme",
-      syncTrigger: "manual",
-      changes: [
-        {
-          action: "add",
-          groupId: "group-a",
-          groupName: "platform",
-          userId: "user-a",
-          username: "user-a@example.com"
-        },
-        {
-          action: "remove",
-          groupId: "group-b",
-          groupName: "security",
-          userId: "user-b",
-          username: "user-b@example.com"
-        }
-      ]
-    });
-
-    expect(createAuditLog).toHaveBeenNthCalledWith(1, {
-      ...auditLogInfo,
-      orgId: "org-id",
-      event: {
-        type: EventType.ADD_USER_TO_GROUP,
-        metadata: {
-          groupId: "group-a",
-          groupName: "platform",
-          userId: "user-a",
-          username: "user-a@example.com",
-          source: "github-org-sync",
-          githubOrgName: "acme",
-          syncTrigger: "manual"
-        }
-      }
-    });
-    expect(createAuditLog).toHaveBeenNthCalledWith(2, {
-      ...auditLogInfo,
-      orgId: "org-id",
-      event: {
-        type: EventType.REMOVE_USER_FROM_GROUP,
-        metadata: {
-          groupId: "group-b",
-          groupName: "security",
-          userId: "user-b",
-          username: "user-b@example.com",
-          source: "github-org-sync",
-          githubOrgName: "acme",
-          syncTrigger: "manual"
-        }
-      }
-    });
+    expect(() => mapGithubTeamsByName([{ name: "Platform" }, { name: "platform" }])).toThrow(RuleViolationError);
   });
 });
 
@@ -164,5 +86,15 @@ describe("assertGithubGroupMembersLinked", () => {
         noChangesApplied: true
       })
     ).toThrow(/bob@example\.com.*No changes were applied/);
+  });
+});
+
+describe("describeUnmatchedGithubMembers", () => {
+  test("names the first ten logins in order and counts the rest", () => {
+    const logins = new Set(Array.from({ length: 12 }, (_, index) => `login-${String(index).padStart(2, "0")}`));
+
+    expect(describeUnmatchedGithubMembers(logins)).toBe(
+      `Skipped 12 GitHub team members without a verified Infisical GitHub link (${[...logins].slice(0, 10).join(", ")} and 2 more). Ask them to sign in with GitHub, then run the sync again.`
+    );
   });
 });

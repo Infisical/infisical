@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import { StateConflictError } from "@app/domains/lib/errors";
-import { SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
 
 import { SamlConfig, TSamlConfigSettings } from "../models/saml-config";
+import { SamlProviders } from "../models/sso-config-fields";
 import { TSamlConfigStore } from "../services/dependencies";
 import { InMemorySamlConfigStore } from "./in-memory-saml-config-store";
 

@@ -6,7 +6,9 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { githubOrgSyncChangesOf } from "../services/github-org-sync/sync-changes";
 import { GithubOrgNameCreateSchema, GithubOrgNamePatchSchema } from "./github-org-sync-schema";
+import { recordGithubOrgSyncAudits } from "./helpers/github-org-sync-audits";
 import { TGithubOrgSyncConfigRouterDeps } from "./types";
 
 const SanitizedGithubOrgSyncSchema = GithubOrgSyncConfigsSchema.pick({
@@ -18,10 +20,10 @@ const SanitizedGithubOrgSyncSchema = GithubOrgSyncConfigsSchema.pick({
   githubOrgName: true
 });
 
-// Mounted at /api/v1/github-org-sync-config beside the legacy router, which keeps the team sync route.
+// Mounted at /api/v1/github-org-sync-config.
 export const registerGithubOrgSyncConfigRouter = async (
   server: FastifyZodProvider,
-  { githubOrgSyncService, telemetry }: TGithubOrgSyncConfigRouterDeps
+  { githubOrgSyncService, auditLogRecorderService, telemetry }: TGithubOrgSyncConfigRouterDeps
 ) => {
   server.route({
     url: "/",
@@ -153,6 +155,61 @@ export const registerGithubOrgSyncConfigRouter = async (
       const githubOrgSyncConfig = await githubOrgSyncService.getConfig(req.actor);
 
       return { githubOrgSyncConfig };
+    }
+  });
+
+  server.route({
+    url: "/sync-all-teams",
+    method: "POST",
+    config: {
+      rateLimit: writeLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT]),
+    schema: {
+      operationId: "syncAllGithubOrgTeams",
+      response: {
+        200: z.object({
+          totalUsers: z.number(),
+          errors: z.array(z.string()),
+          createdTeams: z.array(z.string()),
+          updatedTeams: z.array(z.string()),
+          removedMemberships: z.number(),
+          syncDuration: z.number()
+        })
+      }
+    },
+    handler: async (req) => {
+      let result;
+      try {
+        result = await githubOrgSyncService.syncAllTeams(req.actor);
+      } catch (error) {
+        await recordGithubOrgSyncAudits(auditLogRecorderService, req.actor, {
+          report: githubOrgSyncChangesOf(error),
+          syncTrigger: "manual"
+        });
+        throw error;
+      }
+      await recordGithubOrgSyncAudits(auditLogRecorderService, req.actor, { report: result, syncTrigger: "manual" });
+
+      telemetry.record(req, {
+        event: PostHogEventTypes.GitHubOrgSyncExecuted,
+        organizationId: req.actor.orgId,
+        properties: {
+          totalUsers: result.totalUsers,
+          createdTeams: result.createdTeams.length,
+          updatedTeams: result.updatedTeams.length,
+          syncDuration: result.syncDuration
+        }
+      });
+
+      return {
+        totalUsers: result.totalUsers,
+        errors: result.errors,
+        createdTeams: result.createdTeams,
+        updatedTeams: result.updatedTeams,
+        removedMemberships: result.removedMemberships,
+        syncDuration: result.syncDuration
+      };
     }
   });
 };

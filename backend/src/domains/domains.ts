@@ -193,8 +193,12 @@ export type { TUserGroupMembershipService } from "./platform/user-accounts/ee/mo
 
 // User Federation's pure helper for the machine-identity LDAP code, which never imports ee/.
 export { isValidLdapFilter } from "./platform/user-federation/ee/module";
+// User Federation's SSO config enums and audit fields, for the SAML seed and the audit log catalog test.
+export { SamlProviders } from "./platform/user-federation/ee/module";
+export type { TLdapConfigAuditFields, TSamlConfigAuditFields } from "./platform/user-federation/ee/module";
 // User Federation's EE routers, for the same reason as Organizations'.
 export {
+  githubOrgSyncSignInHook,
   registerGithubOrgSyncConfigRouter,
   registerLdapConfigRouter,
   registerLdapSignInRouter,
@@ -205,9 +209,6 @@ export {
   registerScimTokenRouter
 } from "./platform/user-federation/ee/module";
 export type {
-  TGithubClient,
-  TGithubTeam,
-  TGithubTeamMember,
   TLdapClient,
   TLdapGroup,
   TLdapLoginConfig,
@@ -426,6 +427,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     mailer: deps.mailer,
     groupManagementService: accessControlEe.groupManagementService,
     groupService: accessControl.groupService,
+    groupMemberService: accessControl.groupMemberService,
+    membershipService: accessControl.membershipService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
     federatedAccountService: userAccounts.federatedAccountService,
     userGroupMemberships: userAccountsEe.userGroupMembershipService

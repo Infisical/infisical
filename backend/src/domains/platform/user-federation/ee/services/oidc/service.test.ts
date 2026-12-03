@@ -12,11 +12,11 @@ import {
 } from "@app/domains/lib/errors";
 import { OrgPermissionSsoActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import { SsoEmailDomainError } from "@app/ee/services/email-domain/email-domain-types";
-import { SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
 import { SsoProvider } from "@app/lib/types";
 
 import { OidcConfig } from "../../models/oidc-config";
 import { SamlConfig } from "../../models/saml-config";
+import { SamlProviders } from "../../models/sso-config-fields";
 import { buildUserFederationEe } from "../../testing/build-user-federation-ee";
 import { oidcSettings } from "../../testing/oidc-config-store-contract";
 import { SsoConfigChange } from "../dependencies";

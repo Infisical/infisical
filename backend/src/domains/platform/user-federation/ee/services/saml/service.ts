@@ -10,11 +10,11 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import { SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
 import { SsoProvider } from "@app/lib/types";
 
 import { TOrgSsoSettingsService } from "../../../ce/services/org-sso-settings/service";
 import { SamlConfig } from "../../models/saml-config";
+import { SamlProviders } from "../../models/sso-config-fields";
 import { SsoConfigChange, TSamlConfigStore, TSsoConfigMetrics, TUserFederationEeStores } from "../dependencies";
 import { SsoConfigGuards } from "../helpers/sso-config-guards";
 

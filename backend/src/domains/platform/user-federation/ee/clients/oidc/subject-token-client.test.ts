@@ -5,9 +5,9 @@ import jwt from "jsonwebtoken";
 
 import { TOidcConfigs } from "@app/db/schemas";
 import { AuthenticationRefusedError, ExternalSystemError } from "@app/domains/lib/errors";
-import { OIDCConfigurationType, OIDCJWTSignatureAlgorithm } from "@app/ee/services/oidc/oidc-config-types";
 import { crypto } from "@app/lib/crypto";
 
+import { OIDCConfigurationType, OIDCJWTSignatureAlgorithm } from "../../models/sso-config-fields";
 import { SubjectTokenClient } from "./subject-token-client";
 
 const { publicKey, privateKey } = nodeCrypto.generateKeyPairSync("rsa", { modulusLength: 2048 });

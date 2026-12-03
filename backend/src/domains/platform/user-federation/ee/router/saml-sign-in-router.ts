@@ -15,7 +15,6 @@ import { z } from "zod";
 import { RuleViolationError } from "@app/domains/lib/errors";
 // All the any rules are disabled because passport typesense with fastify is really poor
 import { recordSignInAudits, signInAuditsOf } from "@app/domains/platform/user-accounts/ce/module";
-import { SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
 import { SamlSso } from "@app/lib/api-docs";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
@@ -31,6 +30,7 @@ import { ProviderAuthResult } from "@app/services/auth/auth-type";
 import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
 import { SamlAssertion } from "../models/saml-assertion";
+import { SamlProviders } from "../models/sso-config-fields";
 import { TSamlConfigLookup, TSamlSignIn } from "../services/saml-sign-in/service";
 import { TSamlSignInRouterDeps } from "./types";
 

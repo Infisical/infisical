@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 
 import { TSamlConfigs } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
 import { asDate } from "@app/lib/fn/dates";
 import { isPatchValueChanged } from "@app/lib/fn/undefined";
+
+import { SamlProviders } from "./sso-config-fields";
 
 export type TSamlConfigRecord = TSamlConfigs;
 

@@ -3,7 +3,6 @@ import { z } from "zod";
 import { LdapGroupMapsSchema } from "@app/db/schemas";
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
-import { LDAP_CONFIG_AUDIT_FIELDS } from "@app/ee/services/ldap-config/ldap-config-types";
 import { ApiDocsTags, LdapSso } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { pick } from "@app/lib/fn";
@@ -11,6 +10,7 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedLdapConfigSchema } from "@app/server/routes/sanitizedSchema/directory-config";
 
+import { LDAP_CONFIG_AUDIT_FIELDS } from "../models/sso-config-fields";
 import { sanitizeLdapConfigAuditFields } from "../services/helpers/ldap-config-audit";
 import { TLdapConfigRouterDeps } from "./types";
 

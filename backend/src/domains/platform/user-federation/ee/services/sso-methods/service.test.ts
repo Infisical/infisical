@@ -1,9 +1,9 @@
-import { SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
 import { SsoProvider } from "@app/lib/types";
 
 import { LdapConfig } from "../../models/ldap-config";
 import { OidcConfig } from "../../models/oidc-config";
 import { SamlConfig } from "../../models/saml-config";
+import { SamlProviders } from "../../models/sso-config-fields";
 import { InMemoryLdapConfigStore } from "../../testing/in-memory-ldap-config-store";
 import { InMemoryOidcConfigStore } from "../../testing/in-memory-oidc-config-store";
 import { InMemorySamlConfigStore } from "../../testing/in-memory-saml-config-store";

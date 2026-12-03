@@ -89,8 +89,6 @@ import { gatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway
 import { gatewayV2DalFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { gatewayV2ServiceFactory, TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { orgGatewayConfigV2DalFactory } from "@app/ee/services/gateway-v2/org-gateway-config-v2-dal";
-import { githubOrgSyncDALFactory } from "@app/ee/services/github-org-sync/github-org-sync-dal";
-import { githubOrgSyncServiceFactory } from "@app/ee/services/github-org-sync/github-org-sync-service";
 import {
   groupExitAgentVaultCleanupConsumerFactory,
   groupExitAlertRecipientCleanupConsumerFactory,
@@ -787,7 +785,6 @@ export const registerRoutes = async (
   const kmipOrgServerCertificateDAL = kmipOrgServerCertificateDALFactory(db);
 
   const secretReminderRecipientsDAL = secretReminderRecipientsDALFactory(db);
-  const githubOrgSyncDAL = githubOrgSyncDALFactory(db);
   const gitHubAppDAL = gitHubAppDALFactory(db);
   const honeyTokenConfigDAL = honeyTokenConfigDALFactory(db);
   const honeyTokenDAL = honeyTokenDALFactory(db);
@@ -1364,23 +1361,6 @@ export const registerRoutes = async (
     eventEmitter,
     pamAccountDAL,
     agentVaultPersonalValueDAL
-  });
-
-  const githubOrgSyncConfigService = githubOrgSyncServiceFactory({
-    githubClient: domains.userFederationEe.githubClient,
-    orgPermissionService,
-    licenseService,
-    usageMeteringService,
-    githubOrgSyncDAL,
-    kmsDataKeyService,
-    groupDAL,
-    userGroupMembershipDAL,
-    orgMembershipDAL,
-    userAliasDAL,
-    membershipRoleDAL,
-    membershipGroupDAL,
-    auditLogService,
-    userGroupMembershipService: domains.userAccountsEe.userGroupMembershipService
   });
 
   // gitHubAppService is created after gatewayPoolService (below) due to dependency on gateway services
@@ -5014,7 +4994,6 @@ export const registerRoutes = async (
     insights: insightsService,
     secretReadActivity: secretReadActivityService,
     auditReport: auditReportService,
-    githubOrgSync: githubOrgSyncConfigService,
     gitHubApp: gitHubAppService,
     honeyTokenConfig: honeyTokenConfigService,
     honeyToken: honeyTokenService,

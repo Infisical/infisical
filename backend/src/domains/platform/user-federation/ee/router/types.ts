@@ -31,7 +31,7 @@ export type TLdapConfigRouterDeps = TUserFederationEeRouterDeps & {
 
 export type TScimTokenRouterDeps = { scimService: TScimService };
 
-export type TGithubOrgSyncConfigRouterDeps = Pick<TUserFederationEeRouterDeps, "telemetry"> & {
+export type TGithubOrgSyncConfigRouterDeps = TUserFederationEeRouterDeps & {
   githubOrgSyncService: TGithubOrgSyncService;
 };
 

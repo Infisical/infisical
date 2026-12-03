@@ -3,17 +3,17 @@ import { z } from "zod";
 import { OidcConfigsSchema } from "@app/db/schemas";
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
-import {
-  OIDC_CONFIG_AUDIT_FIELDS,
-  OIDCConfigurationType,
-  OIDCJWTSignatureAlgorithm
-} from "@app/ee/services/oidc/oidc-config-types";
 import { ApiDocsTags, OidcSSo } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { pick } from "@app/lib/fn";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import {
+  OIDC_CONFIG_AUDIT_FIELDS,
+  OIDCConfigurationType,
+  OIDCJWTSignatureAlgorithm
+} from "../models/sso-config-fields";
 import { sanitizeOidcConfigAuditUrls } from "../services/helpers/oidc-config-audit";
 import { TOidcConfigRouterDeps } from "./types";
 

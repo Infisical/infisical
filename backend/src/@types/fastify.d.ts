@@ -51,7 +51,6 @@ import { TEventBusService as TInternalEventBusService } from "@app/ee/services/e
 import { TExternalKmsServiceFactory } from "@app/ee/services/external-kms/external-kms-service";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TGithubOrgSyncServiceFactory } from "@app/ee/services/github-org-sync/github-org-sync-service";
 import { TGroupServiceFactory } from "@app/ee/services/group/group-service";
 import { THoneyTokenConfigServiceFactory } from "@app/ee/services/honey-token-config/honey-token-config-service";
 import { THoneyTokenServiceFactory } from "@app/ee/services/honey-token/honey-token-service";
@@ -476,7 +475,6 @@ declare module "fastify" {
     gatewayV2: TGatewayV2ServiceFactory;
     gatewayPool: TGatewayPoolServiceFactory;
     resourceAuthMethod: TResourceAuthMethodServiceFactory;
-    githubOrgSync: TGithubOrgSyncServiceFactory;
     gitHubApp: TGitHubAppServiceFactory;
     honeyTokenConfig: THoneyTokenConfigServiceFactory;
     honeyToken: THoneyTokenServiceFactory;
