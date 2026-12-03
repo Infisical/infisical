@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ProjectType, SecretType, TSecretApprovalRequests } from "@app/db/schemas";
 import { EventType, SecretApprovalEvent, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { STALE_SECRET_THRESHOLD_DAYS } from "@app/ee/services/insights/insights-fns";
+import { KeyStoreTtls } from "@app/keystore/keystore";
 import { ENVIRONMENTS, FOLDERS, PROJECTS, RAW_SECRETS, SECRET_IMPORTS } from "@app/lib/api-docs";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
 import { ForbiddenRequestError } from "@app/lib/errors";
@@ -1022,7 +1023,7 @@ export const registerSecretManagerTools = ({
   registerTool(
     "list-stale-secrets",
     {
-      description: `List the secrets in a project that haven't changed in ${STALE_SECRET_THRESHOLD_DAYS} days, oldest first, so they can be rotated or removed. Needs a plan that includes Secret Access Insights.`,
+      description: `List the secrets in a project that haven't changed in ${STALE_SECRET_THRESHOLD_DAYS} days, oldest first, so they can be rotated or removed. The list can be up to ${KeyStoreTtls.InsightsCacheInSeconds / 60} minutes old, so a secret changed in that time may still appear with its old change date; that doesn't mean the change failed. Needs a plan that includes Secret Access Insights.`,
       inputSchema: z.object({
         projectId: ProjectIdSchema,
         offset: z.number().int().min(0).max(10_000).default(0).describe("How many stale secrets to skip."),
