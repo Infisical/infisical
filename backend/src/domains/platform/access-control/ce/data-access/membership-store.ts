@@ -19,6 +19,7 @@ import { TRoleAssignmentRecord } from "../models/role-assignment";
 import {
   GroupMembershipOrderBy,
   TAdminCountScope,
+  TEffectiveOrgMembership,
   TGroup,
   TGroupMembershipFilter,
   TGroupMembershipRoleView,
@@ -499,6 +500,42 @@ export class MembershipStore implements TMembershipStore {
       return { projectIds: [], totalCount: toCount(counted?.count) };
     } catch (error) {
       throw new DatabaseError({ error, name: "Page reachable projects" });
+    }
+  }
+
+  async findEffectiveOrgMembership(
+    { actor, orgId, anyStatus = false }: { actor: TPrincipalActor; orgId: string; anyStatus?: boolean },
+    options?: TReadOptions
+  ): Promise<TEffectiveOrgMembership | null> {
+    try {
+      const knex = this.connection.reader(options);
+      const { actorColumn, groupTable, groupActorColumn } = actorColumns(actor);
+      const query = knex(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .where(`${TableName.Membership}.scopeOrgId`, orgId)
+        .where((qb) => {
+          void qb
+            .where(`${TableName.Membership}.${actorColumn}`, actor.id)
+            .orWhereIn(
+              `${TableName.Membership}.actorGroupId`,
+              knex(groupTable).where(`${groupTable}.${groupActorColumn}`, actor.id).select(`${groupTable}.groupId`)
+            );
+        });
+      if (!anyStatus) {
+        void query.where((qb) => {
+          void qb
+            .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
+            .orWhereNull(`${TableName.Membership}.status`);
+        });
+      }
+      // The actor's own row decides, even when inactive; a group's row only stands in when there is none.
+      const row = (await query
+        .orderByRaw(`(?? = ?) desc nulls last`, [`${TableName.Membership}.${actorColumn}`, actor.id])
+        .select(`${TableName.Membership}.id`, `${TableName.Membership}.isActive`)
+        .first()) as TEffectiveOrgMembership | undefined;
+      return row ? { id: row.id, isActive: row.isActive } : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find effective org membership" });
     }
   }
 

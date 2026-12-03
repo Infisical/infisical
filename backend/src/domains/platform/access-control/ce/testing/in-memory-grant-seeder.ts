@@ -39,6 +39,7 @@ export class InMemoryGrantSeeder implements TGrantSeeder {
     resourceId,
     actor,
     isActive = true,
+    status,
     roles = [{ role: "member" }]
   }: Parameters<TGrantSeeder["membership"]>[0]) {
     const now = new Date();
@@ -53,6 +54,7 @@ export class InMemoryGrantSeeder implements TGrantSeeder {
       actorIdentityId: "identityId" in actor ? actor.identityId : null,
       actorGroupId: "groupId" in actor ? actor.groupId : null,
       isActive,
+      ...(status ? { status } : {}),
       createdAt: now,
       updatedAt: now
     };

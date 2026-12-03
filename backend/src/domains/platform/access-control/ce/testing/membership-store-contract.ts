@@ -691,6 +691,73 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
+  describe(`MembershipStore.findEffectiveOrgMembership contract (${name})`, () => {
+    test("should prefer the actor's own row, even inactive, over a group's", async () => {
+      // Setup
+      const { seed, membershipStore, newOrg, newUser } = await arrange();
+      const user = await newUser();
+      const orgId = await newOrg();
+      const own = await seed.membership({
+        scope: AccessScope.Organization,
+        orgId,
+        actor: { userId: user },
+        isActive: false
+      });
+      const group = await seed.group({ orgId });
+      await seed.groupMember({ groupId: group.id, userId: user });
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id } });
+
+      // Action
+      const found = await membershipStore.findEffectiveOrgMembership({ actor: Actor.user(user), orgId });
+
+      // Assert
+      expect(found).toEqual({ id: own.id, isActive: false });
+    });
+
+    test("should fall back to a group's row, and find nothing for a stranger", async () => {
+      // Setup
+      const { seed, membershipStore, newOrg, newUser } = await arrange();
+      const [user, stranger] = await Promise.all([newUser(), newUser()]);
+      const orgId = await newOrg();
+      const group = await seed.group({ orgId });
+      await seed.groupMember({ groupId: group.id, userId: user });
+      const viaGroup = await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id } });
+
+      // Action
+      const found = await membershipStore.findEffectiveOrgMembership({ actor: Actor.user(user), orgId });
+      const none = await membershipStore.findEffectiveOrgMembership({ actor: Actor.user(stranger), orgId });
+
+      // Assert
+      expect(found).toEqual({ id: viaGroup.id, isActive: true });
+      expect(none).toBeNull();
+    });
+
+    test("should skip an invited row unless any status is asked for", async () => {
+      // Setup
+      const { seed, membershipStore, newOrg, newUser } = await arrange();
+      const user = await newUser();
+      const orgId = await newOrg();
+      const invited = await seed.membership({
+        scope: AccessScope.Organization,
+        orgId,
+        actor: { userId: user },
+        status: OrgMembershipStatus.Invited
+      });
+
+      // Action
+      const accepted = await membershipStore.findEffectiveOrgMembership({ actor: Actor.user(user), orgId });
+      const any = await membershipStore.findEffectiveOrgMembership({
+        actor: Actor.user(user),
+        orgId,
+        anyStatus: true
+      });
+
+      // Assert
+      expect(accepted).toBeNull();
+      expect(any).toEqual({ id: invited.id, isActive: true });
+    });
+  });
+
   describe(`MembershipStore group memberships contract (${name})`, () => {
     test("should find a group's membership with the group's name and its roles", async () => {
       // Setup

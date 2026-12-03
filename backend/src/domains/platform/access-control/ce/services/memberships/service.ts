@@ -8,6 +8,7 @@ import { Membership, TCustomRoleIds, TMembershipScope } from "../../models/membe
 import { TRoleInput } from "../../models/role-assignment";
 import {
   TAccessControlStores,
+  TEffectiveOrgMembership,
   TGrantStore,
   TMembershipStore,
   TReachableProjectsPage,
@@ -68,6 +69,13 @@ export type TMembershipService = {
   ): Promise<Membership[]>;
   // Every project the actor is a member of, directly or through a group. Read from the replica.
   pageReachableProjects(input: TReachableProjectsPage): Promise<{ projectIds: string[]; totalCount: number }>;
+  // The actor's own org membership or, without one, a group's. Accepted or unset unless anyStatus. For the session
+  // check on every request, so it reads one row and no roles.
+  findEffectiveOrgMembership(input: {
+    actor: TPrincipalActor;
+    orgId: string;
+    anyStatus?: boolean;
+  }): Promise<TEffectiveOrgMembership | null>;
   // Of these orgs, those where the actor's effective org membership is accepted and active.
   findOrgsWithActiveMembership(input: { actor: TPrincipalActor; orgIds: string[] }): Promise<Set<string>>;
   // The projects the user pinned in the org. A user who reaches the org only through a group has none. Refuses a user
@@ -95,6 +103,14 @@ export class MembershipService implements TMembershipService {
 
   pageReachableProjects(input: TReachableProjectsPage): Promise<{ projectIds: string[]; totalCount: number }> {
     return this.membershipStore.pageReachableProjects(input);
+  }
+
+  findEffectiveOrgMembership(input: {
+    actor: TPrincipalActor;
+    orgId: string;
+    anyStatus?: boolean;
+  }): Promise<TEffectiveOrgMembership | null> {
+    return this.membershipStore.findEffectiveOrgMembership(input);
   }
 
   async findOrgsWithActiveMembership(input: { actor: TPrincipalActor; orgIds: string[] }): Promise<Set<string>> {

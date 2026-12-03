@@ -178,6 +178,10 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     ).length;
   }
 
+  async findUserTokenExpiration(orgId: string): Promise<string | null> {
+    return this.orgs.get(orgId)?.row.userTokenExpiration || null;
+  }
+
   // Users aren't modeled here, so no member counts as a ghost.
   async findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null> {
     const org = this.orgs.get(orgId);

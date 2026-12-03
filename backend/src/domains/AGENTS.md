@@ -46,7 +46,7 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 
 | Folder | Exports | Test doubles |
 | --- | --- | --- |
-| `lib/errors/` | `RuleViolationError`, `EntityNotFoundError`, `StateConflictError`, `PermissionDeniedError`, `ExternalSystemError`, `AuthenticationRefusedError` | |
+| `lib/errors/` | `RuleViolationError`, `EntityNotFoundError`, `StateConflictError`, `PermissionDeniedError`, `ExternalSystemError`, `DependencyTimeoutError`, `AuthenticationRefusedError` | |
 | `lib/transactions/` | `TransactionRunner`, `TTransaction`, `TTransactionRunner`, `TStoreLocks`, `sealKnexTransaction`, `unsealTransaction` | `InMemoryTransactionRunner` |
 | `lib/key-store/` | `TDomainKeyStore` | `InMemoryKeyStore` |
 | `lib/jobs/` | `TDomainQueue`, `TDomainCron` | `FakeQueue` |
@@ -372,6 +372,7 @@ maps them at the HTTP boundary.
 | `StateConflictError` | The request is valid, but the current state prevents it: the name is taken, it is in use, or it changed since it was read | 409 |
 | `PermissionDeniedError` | The actor may not do this: a refused permission check (`permission.assert`, carrying a `denial` the 403 body and the permission-denied audit log report), a refused privilege change (`permission.assertBounds`, named `PermissionBoundaryError` and answered as that HTTP class), or a refusal with no check behind it (not a member, another org's project), which carries only its message | 403 |
 | `ExternalSystemError` | Something the domain depends on failed (the License Server, a cloud API); nothing the caller sent is wrong | 500 |
+| `DependencyTimeoutError` | An `ExternalSystemError` for a dependency that didn't answer in time (a lock wait, a statement or pool timeout); retrying may work | 504 |
 | `AuthenticationRefusedError` | The caller's credentials were refused: a missing, expired or revoked token, a locked account, an unknown OAuth client. Not for a known caller who lacks a permission (that is `PermissionDeniedError`) | 401 |
 
 Who throws:
@@ -381,6 +382,11 @@ Who throws:
 - A store never throws for a missing row: `find*` returns `null`, and the service turns it into
   `EntityNotFoundError` with the id in the message.
 - A client maps a failed call into an outcome or an `ExternalSystemError`; services never match on status codes.
+- A store that bounds its own wait (`lock_timeout`, `statement_timeout`, the pool's acquire timeout) throws
+  `DependencyTimeoutError` with a message the user can act on.
+- The service that checks a credential (User Accounts' session and one-time token services) throws
+  `AuthenticationRefusedError`. Keep a legacy `name` (`InvalidToken`, `TokenReuse`) where it exists: clients match on
+  it.
 - A permission service throws `PermissionDeniedError`. A refused check goes through `permission.assert(...)`, never
   a hand-built error, so the denial is recorded with its action and subject.
 

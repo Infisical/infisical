@@ -37,6 +37,8 @@ export type TOrganizationsService = {
   findOrganization(orgId: string): Promise<TOrganization | null>;
   // When the org was created and how many accepted, active, non-ghost users are its direct members.
   findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null>;
+  // How long the org's sessions last: its own setting, else the instance default.
+  getUserTokenExpiration(orgId: string): Promise<string>;
   // The org's root and every org under it, whichever org of the tree is given.
   listOrgTreeNames(orgId: string): Promise<TOrganizationName[]>;
   // Every org on the instance, for reads that span it (self-hosted usage).
@@ -92,6 +94,10 @@ export class OrganizationsService implements TOrganizationsService {
 
   findOrganization(orgId: string): Promise<TOrganization | null> {
     return this.organizationStore.findById(orgId);
+  }
+
+  async getUserTokenExpiration(orgId: string): Promise<string> {
+    return (await this.organizationStore.findUserTokenExpiration(orgId)) ?? this.defaultUserTokenExpiration;
   }
 
   findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null> {

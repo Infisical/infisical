@@ -66,6 +66,8 @@ export type TOrganizationStore = {
   countJoinedRootOrgsCreatedBy(userId: string, options?: TReadOptions): Promise<number>;
   // Counts accepted, active, non-ghost users with a direct membership in the org. Null when the org doesn't exist.
   findAgeAndMemberCount(orgId: string, options?: TReadOptions): Promise<TOrganizationAgeAndMembers | null>;
+  // The org's own session lifetime setting. Null when it has none or doesn't exist.
+  findUserTokenExpiration(orgId: string, options?: TReadOptions): Promise<string | null>;
   insert(organization: Organization): Promise<TOrganizationRow>;
   insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow>;
   // Null when the org doesn't exist.

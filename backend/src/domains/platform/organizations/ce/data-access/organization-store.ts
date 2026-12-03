@@ -320,6 +320,19 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
+  async findUserTokenExpiration(orgId: string, options?: TReadOptions): Promise<string | null> {
+    try {
+      const row = (await this.connection
+        .reader(options)(TableName.Organization)
+        .where("id", orgId)
+        .select("userTokenExpiration")
+        .first()) as { userTokenExpiration?: string | null } | undefined;
+      return row?.userTokenExpiration || null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find organization token expiration" });
+    }
+  }
+
   async findAgeAndMemberCount(orgId: string, options?: TReadOptions): Promise<TOrganizationAgeAndMembers | null> {
     try {
       const knex = this.connection.reader(options);

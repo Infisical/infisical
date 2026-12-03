@@ -2,6 +2,7 @@ import type { ClickHouseClient } from "@clickhouse/client";
 import type { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
+import { KeyStoreTtls } from "@app/keystore/keystore";
 import { getOriginalConfig, TEnvConfig } from "@app/lib/config/env";
 import { startLocalRefresh } from "@app/lib/cron/local-refresh";
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -76,6 +77,9 @@ export type TDomainDeps = {
     | "CLICKHOUSE_AUDIT_LOG_TABLE_NAME"
     | "CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS"
     | "JWT_REFRESH_LIFETIME"
+    | "JWT_AUTH_LIFETIME"
+    | "AUTH_SECRET"
+    | "SALT_ROUNDS"
     | "PYLON_API_KEY"
     | "SECRETS_ACTIVATION_ORG_MAX_AGE_MONTHS"
     | "SECRETS_ACTIVATION_ORG_MAX_MEMBERS"
@@ -270,6 +274,8 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
   const userAccounts = new UserAccountsModule({
     db: deps.db,
+    keyStore: deps.keyStore,
+    actorContextService: organizations.actorContextService,
     membershipService: accessControl.membershipService,
     groupService: accessControl.groupService,
     orgPermissionService: organizations.orgPermissionService,
@@ -277,6 +283,16 @@ export const createDomains = async (deps: TDomainDeps) => {
     secretsActivation: {
       orgMaxAgeMonths: deps.envConfig.SECRETS_ACTIVATION_ORG_MAX_AGE_MONTHS,
       orgMaxMembers: deps.envConfig.SECRETS_ACTIVATION_ORG_MAX_MEMBERS
+    },
+    sessions: {
+      authSecret: deps.envConfig.AUTH_SECRET,
+      accessTokenLifetime: deps.envConfig.JWT_AUTH_LIFETIME,
+      refreshTokenLifetime: deps.envConfig.JWT_REFRESH_LIFETIME
+    },
+    oneTimeTokens: {
+      authSecret: deps.envConfig.AUTH_SECRET,
+      saltRounds: deps.envConfig.SALT_ROUNDS,
+      emailSignupOtpTtlInSeconds: KeyStoreTtls.EmailSignupOtpInSeconds
     },
     pylonApiKey: deps.envConfig.PYLON_API_KEY
   });

@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 
 import {
   AuthenticationRefusedError,
+  DependencyTimeoutError,
   EntityNotFoundError,
   ExternalSystemError,
   PermissionDeniedError,
@@ -95,7 +96,7 @@ export const classifyError = (err: unknown): ErrorType => {
   // A varchar(n) overflow is a rejected input, so it should not inflate the db-error rate.
   if (err instanceof DatabaseError)
     return hasPostgresErrorCode(err, PostgresErrorCode.StringDataRightTruncation) ? "validation" : "db";
-  if (err instanceof GatewayTimeoutError) return "timeout";
+  if (err instanceof GatewayTimeoutError || err instanceof DependencyTimeoutError) return "timeout";
   if (err instanceof CryptographyError) return "cryptography";
   if (err instanceof PolicyViolationError) return "policy";
   if (err instanceof ScimRequestError) return "scim";

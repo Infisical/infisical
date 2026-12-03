@@ -10,6 +10,9 @@ import { Privilege } from "../models/privilege";
 import { ProjectMemberGrants } from "../models/project-member-grants";
 import { Role } from "../models/role";
 
+// What the session check needs of an org membership: whether it lets the actor in.
+export type TEffectiveOrgMembership = { id: string; isActive: boolean };
+
 export type TGrantScope = TMembershipScope;
 
 export type TGroup = Pick<TGroups, "id" | "orgId" | "name" | "slug">;
@@ -143,6 +146,12 @@ export type TMembershipStore = {
     input: TReachableProjectsPage,
     options?: TReadOptions
   ): Promise<{ projectIds: string[]; totalCount: number }>;
+  // The actor's own org membership, or else one of its groups', in one query and without roles. Status accepted or
+  // unset unless anyStatus. Null when neither exists.
+  findEffectiveOrgMembership(
+    input: { actor: TPrincipalActor; orgId: string; anyStatus?: boolean },
+    options?: TReadOptions
+  ): Promise<TEffectiveOrgMembership | null>;
   // The actor's org memberships in these orgs, its own and its groups', whose status is accepted or unset.
   findOrgMembershipsReaching(
     input: { actor: TPrincipalActor; orgIds: string[] },

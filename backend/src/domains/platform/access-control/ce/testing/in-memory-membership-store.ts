@@ -8,6 +8,7 @@ import { Membership, TMembershipScope } from "../models/membership";
 import {
   GroupMembershipOrderBy,
   TAdminCountScope,
+  TEffectiveOrgMembership,
   TGroup,
   TGroupMembershipFilter,
   TGroupMembershipRoleView,
@@ -327,6 +328,28 @@ export class InMemoryMembershipStore implements TMembershipStore {
 
   private projectRows(): TInMemoryProjectRow[] {
     return this.projectLookup?.() ?? [];
+  }
+
+  async findEffectiveOrgMembership({
+    actor,
+    orgId,
+    anyStatus = false
+  }: {
+    actor: TPrincipalActor;
+    orgId: string;
+    anyStatus?: boolean;
+  }): Promise<TEffectiveOrgMembership | null> {
+    const groupIds = this.groupIdsOf(actor);
+    const column = InMemoryMembershipStore.directColumn(actor);
+    const candidates = [...this.grantStore.rows.memberships.values()].filter(
+      (membership) =>
+        membership.scope === AccessScope.Organization &&
+        membership.scopeOrgId === orgId &&
+        (anyStatus || !membership.status || membership.status === OrgMembershipStatus.Accepted) &&
+        (membership[column] === actor.id || (membership.actorGroupId && groupIds.includes(membership.actorGroupId)))
+    );
+    const found = candidates.find((membership) => membership[column] === actor.id) ?? candidates[0];
+    return found ? { id: found.id, isActive: found.isActive } : null;
   }
 
   async findOrgMembershipsReaching({

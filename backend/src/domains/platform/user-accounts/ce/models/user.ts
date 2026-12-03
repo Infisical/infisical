@@ -44,6 +44,17 @@ export class User {
     return Boolean(this.record.hashedPassword);
   }
 
+  // Signed up or accepted an invite, not just a placeholder created by an invite or a provisioning.
+  get isAccepted(): boolean {
+    return Boolean(this.record.isAccepted);
+  }
+
+  // Locked by an admin, or by too many failed sign-ins until the temporary lock ends.
+  isLocked(now: Date = new Date()): boolean {
+    const until = this.record.temporaryLockDateEnd ? asDate(this.record.temporaryLockDateEnd) : null;
+    return Boolean(this.record.isLocked || (until && now < until));
+  }
+
   // The password is written back only when a change cleared it, so a stale read never restores an old hash.
   get isPasswordCleared(): boolean {
     return this.passwordCleared;

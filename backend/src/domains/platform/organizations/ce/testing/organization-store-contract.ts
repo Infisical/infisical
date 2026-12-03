@@ -232,6 +232,20 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       expect(missing).toBeNull();
     });
 
+    test("should find no session lifetime for an org without one or a missing org", async () => {
+      // Setup
+      const { organizationStore, newOrg } = await setup();
+      const orgId = await newOrg();
+
+      // Action
+      const unset = await organizationStore.findUserTokenExpiration(orgId);
+      const missing = await organizationStore.findUserTokenExpiration(randomUUID());
+
+      // Assert
+      expect(unset).toBeNull();
+      expect(missing).toBeNull();
+    });
+
     test("should find the org's PAM project", async () => {
       // Setup
       const { organizationStore, newOrg, addPamProject } = await setup();

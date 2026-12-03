@@ -57,3 +57,33 @@ describe("User.changeAuthMethods", () => {
     expect(change).toThrow("LDAP auth method cannot be updated");
   });
 });
+
+describe("User.isLocked", () => {
+  const locked = (fields: { isLocked?: boolean; temporaryLockDateEnd?: Date | null }) =>
+    User.restore(
+      UsersSchema.parse({
+        id: randomUUID(),
+        username: "ada@example.com",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        ...fields
+      })
+    );
+
+  test("should be locked by an admin lock, or by a temporary lock until it ends", () => {
+    // Setup
+    const now = new Date();
+    const accounts = [
+      locked({ isLocked: true }),
+      locked({ temporaryLockDateEnd: new Date(now.getTime() + 1000) }),
+      locked({ temporaryLockDateEnd: new Date(now.getTime() - 1000) }),
+      locked({})
+    ];
+
+    // Action
+    const results = accounts.map((account) => account.isLocked(now));
+
+    // Assert
+    expect(results).toEqual([true, true, false, false]);
+  });
+});
