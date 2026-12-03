@@ -5731,7 +5731,9 @@ export const AGENT_VAULT = {
     llmUsage:
       "The tokens of the chunk's requests to LLM providers (Anthropic and OpenAI), read by the proxy from each provider's response. Sent only by CLI versions that count them. Usage that fails validation is dropped; the chunk is still accepted.",
     llmCalls:
-      "The chunk's LLM calls, summed per provider, model, speed, service tier, inference region and prompt band. A request that fell back to a second model counts once for each model that ran.",
+      "The chunk's LLM calls, summed per provider, model, speed, service tier, inference region and prompt band. A request counts once, under the model that answered it; a model that only ran an earlier step (a fallback or compaction step) carries tokens and no requests.",
+    llmCallCount:
+      "The calls summed into this entry, one for each step a provider ran. Sent only by CLI versions that count them; defaults to the entry's requests.",
     llmUnknown: "The chunk's LLM requests whose tokens the proxy couldn't read, counted per provider and reason.",
     llmProvider: "The LLM provider: `anthropic` or `openai`.",
     llmModel: "The model, as the provider named it in its response.",
@@ -5850,6 +5852,10 @@ export const AGENT_VAULT = {
     llmWebSearchRequests: "Web searches the provider ran.",
     llmUnpricedRequests:
       "Requests whose model, speed, service tier or region has no list price in Infisical, so they are left out of the estimated cost. Their tokens are still counted.",
+    llmCalls:
+      "Calls this model ran, one for each step of a request. More than requests when the model ran an earlier step, such as a declined attempt before a fallback.",
+    llmUnpricedCalls:
+      "Calls this model ran whose model, speed, service tier or region has no list price in Infisical, so their tokens are left out of the estimated cost.",
     llmUnknownRequests:
       "Requests whose tokens the proxy couldn't read, so they are left out of the token counts and the estimated cost.",
     llmModels: "Usage per provider and model, most expensive first.",

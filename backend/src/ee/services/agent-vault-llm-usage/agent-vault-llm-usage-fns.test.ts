@@ -108,6 +108,27 @@ describe("priceChunkLlmUsage", () => {
   });
 });
 
+describe("priceChunkLlmUsage: calls", () => {
+  test("counts an unpriced earlier call even though it answered no request", () => {
+    const { rows } = priceChunkLlmUsage({
+      calls: [
+        entry({ model: "claude-research-preview-x", requests: 0, calls: 1 }),
+        entry({ model: "claude-sonnet-5-5", requests: 1, calls: 1 })
+      ],
+      unknown: []
+    });
+    expect(rows).toEqual([
+      expect.objectContaining({ model: "claude-research-preview-x", requests: 0, calls: 1, unpricedCalls: 1 }),
+      expect.objectContaining({ model: "claude-sonnet-5-5", requests: 1, calls: 1, unpricedCalls: 0 })
+    ]);
+  });
+
+  test("treats an entry from a CLI that sends no call count as one call per request", () => {
+    const { rows } = priceChunkLlmUsage({ calls: [entry({ requests: 3 })], unknown: [] });
+    expect(rows[0]).toMatchObject({ requests: 3, calls: 3 });
+  });
+});
+
 describe("toSessionLlmUsageView", () => {
   test("is null for a session with no LLM requests", () => {
     expect(toSessionLlmUsageView([], [])).toBeNull();
@@ -206,7 +227,9 @@ describe("capSessionLlmUsageRows", () => {
     cacheWrite12hInputTokens: 0,
     webSearchRequests: 0,
     estimatedCostNanoUsd: 100,
-    unpricedRequests: 0
+    unpricedRequests: 0,
+    calls: 1,
+    unpricedCalls: 0
   });
   const keysFor = (count: number) =>
     new Set(Array.from({ length: count }, (_, index) => llmUsageRowKey(row(`existing-${index}`))));
@@ -234,7 +257,8 @@ describe("capSessionLlmUsageRows", () => {
         promptBand: "",
         inputTokens: 20,
         outputTokens: 10,
-        estimatedCostNanoUsd: 200
+        estimatedCostNanoUsd: 200,
+        calls: 2
       }
     ]);
   });

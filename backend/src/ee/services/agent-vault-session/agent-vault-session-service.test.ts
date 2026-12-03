@@ -599,7 +599,9 @@ describe("updateSession", () => {
       cacheWrite12hInputTokens: 0,
       webSearchRequests: 0,
       estimatedCostNanoUsd: 1_500_000_000,
-      unpricedRequests: 0
+      unpricedRequests: 0,
+      calls: 1,
+      unpricedCalls: 0
     };
     const otherSession = { ...usage, sessionId: "session-2", estimatedCostNanoUsd: 9_000_000_000 };
 

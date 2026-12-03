@@ -61,10 +61,10 @@ export const llmEstimateExclusions = (
   return parts.length ? `Excludes ${parts.join(" and ")}.` : null;
 };
 
-// False when every LLM request was left out of the estimate, so there is no cost to show.
-export const hasLlmEstimate = (
-  usage: Pick<TAgentVaultSessionLlmUsage, "requests" | "unknownRequests" | "unpricedRequests">
-) => usage.requests > usage.unknownRequests + usage.unpricedRequests;
+// False when no call was priced, so there is no cost to show. Counted by call rather than request: a request can run
+// a priced model before an unpriced one answers it.
+export const hasLlmEstimate = (usage: Pick<TAgentVaultSessionLlmUsage, "models">) =>
+  usage.models.some((model) => model.calls > model.unpricedCalls);
 
 export const formatEstimatedCostUsd = (usd: number) => {
   if (usd === 0) return "$0.00";

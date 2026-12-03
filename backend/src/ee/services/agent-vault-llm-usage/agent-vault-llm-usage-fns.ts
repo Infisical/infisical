@@ -13,6 +13,8 @@ export type TLlmUsageCounters = {
   webSearchRequests: number;
   estimatedCostNanoUsd: number;
   unpricedRequests: number;
+  calls: number;
+  unpricedCalls: number;
 };
 
 // A stored row keeps everything its price depended on, so a wrong price in the table can be corrected by recomputing
@@ -61,7 +63,9 @@ export const AGENT_VAULT_LLM_USAGE_COUNTERS = [
   "cacheWrite12hInputTokens",
   "webSearchRequests",
   "estimatedCostNanoUsd",
-  "unpricedRequests"
+  "unpricedRequests",
+  "calls",
+  "unpricedCalls"
 ] as const;
 
 const capRows = <T extends { provider: string; requests: number }>(
@@ -149,7 +153,9 @@ export const priceChunkLlmUsage = (usage: TAgentVaultSessionLogLlmUsage) => {
       cacheWrite12hInputTokens: 0,
       webSearchRequests: 0,
       estimatedCostNanoUsd: 0,
-      unpricedRequests: 0
+      unpricedRequests: 0,
+      calls: 0,
+      unpricedCalls: 0
     };
     row.requests = addCounter(row.requests, call.requests);
     row.inputTokens = addCounter(row.inputTokens, call.inputTokens);
@@ -161,9 +167,14 @@ export const priceChunkLlmUsage = (usage: TAgentVaultSessionLogLlmUsage) => {
     row.cacheWrite12hInputTokens = addCounter(row.cacheWrite12hInputTokens, call.cacheWrite12hInputTokens);
     row.webSearchRequests = addCounter(row.webSearchRequests, call.webSearchRequests);
 
+    // An older CLI sends no call count and counted one request per call.
+    const calls = call.calls ?? Math.max(call.requests, 1);
+    row.calls = addCounter(row.calls, calls);
+
     const cost = estimateLlmCallCostNanoUsd(call);
     if (cost === null) {
       row.unpricedRequests = addCounter(row.unpricedRequests, call.requests);
+      row.unpricedCalls = addCounter(row.unpricedCalls, calls);
     } else {
       row.estimatedCostNanoUsd = addCounter(row.estimatedCostNanoUsd, cost);
     }
@@ -227,6 +238,8 @@ export const toSessionLlmUsageView = (
       webSearchRequests: row.webSearchRequests,
       estimatedCostUsd: toUsd(row.estimatedCostNanoUsd),
       unpricedRequests: row.unpricedRequests,
+      calls: row.calls,
+      unpricedCalls: row.unpricedCalls,
       estimatedCostNanoUsd: row.estimatedCostNanoUsd
     }))
     .sort((a, b) => b.estimatedCostNanoUsd - a.estimatedCostNanoUsd || b.requests - a.requests);

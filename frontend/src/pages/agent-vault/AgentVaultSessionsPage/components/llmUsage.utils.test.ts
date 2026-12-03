@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { TAgentVaultSessionLlmModelUsage } from "@app/hooks/api/agentVault/types";
+
 import {
   formatEstimatedCostUsd,
   formatTokenCount,
@@ -60,12 +62,20 @@ describe("llmProviderLabel", () => {
 });
 
 describe("hasLlmEstimate", () => {
-  it("is true while at least one request was priced", () => {
-    expect(hasLlmEstimate({ requests: 5, unknownRequests: 3, unpricedRequests: 1 })).toBe(true);
+  const model = (calls: number, unpricedCalls: number) =>
+    ({ calls, unpricedCalls }) as TAgentVaultSessionLlmModelUsage;
+
+  it("is true while at least one call was priced", () => {
+    expect(hasLlmEstimate({ models: [model(2, 2), model(1, 0)] })).toBe(true);
   });
 
-  it("is false when every request was left out", () => {
-    expect(hasLlmEstimate({ requests: 5, unknownRequests: 3, unpricedRequests: 2 })).toBe(false);
+  it("is true for a priced model that only ran a step before an unpriced model answered", () => {
+    expect(hasLlmEstimate({ models: [model(1, 0), model(1, 1)] })).toBe(true);
+  });
+
+  it("is false when no call was priced", () => {
+    expect(hasLlmEstimate({ models: [model(2, 2)] })).toBe(false);
+    expect(hasLlmEstimate({ models: [] })).toBe(false);
   });
 });
 

@@ -43,6 +43,7 @@ export const AgentVaultSessionLogLlmUsageSchema = z
         inferenceGeo: LlmQualifierSchema.optional().describe(AGENT_VAULT.SESSION_LOGS.llmInferenceGeo),
         promptBand: LlmQualifierSchema.describe(AGENT_VAULT.SESSION_LOGS.llmPromptBand),
         requests: CallRequestCountSchema.describe(AGENT_VAULT.SESSION_LOGS.llmRequests),
+        calls: RequestCountSchema.optional().describe(AGENT_VAULT.SESSION_LOGS.llmCallCount),
         inputTokens: TokenCountSchema.describe(AGENT_VAULT.SESSION_LOGS.llmInputTokens),
         outputTokens: TokenCountSchema.describe(AGENT_VAULT.SESSION_LOGS.llmOutputTokens),
         cacheReadInputTokens: TokenCountSchema.describe(AGENT_VAULT.SESSION_LOGS.llmCacheReadInputTokens),
@@ -107,7 +108,9 @@ export const AgentVaultSessionLlmUsageViewSchema = z
         cacheWriteInputTokens: z.number().describe(AGENT_VAULT.SESSION.llmCacheWriteInputTokens),
         webSearchRequests: z.number().describe(AGENT_VAULT.SESSION.llmWebSearchRequests),
         estimatedCostUsd: z.number().describe(AGENT_VAULT.SESSION.llmModelEstimatedCostUsd),
-        unpricedRequests: z.number().describe(AGENT_VAULT.SESSION.llmUnpricedRequests)
+        unpricedRequests: z.number().describe(AGENT_VAULT.SESSION.llmUnpricedRequests),
+        calls: z.number().describe(AGENT_VAULT.SESSION.llmCalls),
+        unpricedCalls: z.number().describe(AGENT_VAULT.SESSION.llmUnpricedCalls)
       })
       .array()
       .describe(AGENT_VAULT.SESSION.llmModels),

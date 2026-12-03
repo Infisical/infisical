@@ -508,6 +508,9 @@ export type TAgentVaultSessionLlmModelUsage = {
   webSearchRequests: number;
   estimatedCostUsd: number;
   unpricedRequests: number;
+  /** One per step the model ran; more than requests when it ran an earlier step of a request it didn't answer. */
+  calls: number;
+  unpricedCalls: number;
 };
 
 export type TAgentVaultSessionLlmUsage = {

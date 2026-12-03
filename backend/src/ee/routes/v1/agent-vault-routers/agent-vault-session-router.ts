@@ -142,7 +142,9 @@ const EXAMPLE_SESSION = {
         cacheWriteInputTokens: 96000,
         webSearchRequests: 0,
         estimatedCostUsd: 1.8423,
-        unpricedRequests: 0
+        unpricedRequests: 0,
+        calls: 212,
+        unpricedCalls: 0
       }
     ],
     unknown: [{ provider: "openai", reason: "stream_without_usage", requests: 2 }]

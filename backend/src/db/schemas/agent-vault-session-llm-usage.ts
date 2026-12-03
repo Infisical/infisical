@@ -28,7 +28,9 @@ export const AgentVaultSessionLlmUsageSchema = z.object({
   createdAt: z.date(),
   updatedAt: z.date(),
   cacheWrite30mInputTokens: z.coerce.number().default(NaN),
-  cacheWrite12hInputTokens: z.coerce.number().default(NaN)
+  cacheWrite12hInputTokens: z.coerce.number().default(NaN),
+  calls: z.coerce.number().default(NaN),
+  unpricedCalls: z.coerce.number().default(NaN)
 });
 
 export type TAgentVaultSessionLlmUsage = z.infer<typeof AgentVaultSessionLlmUsageSchema>;

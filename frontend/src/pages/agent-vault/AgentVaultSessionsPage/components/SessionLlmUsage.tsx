@@ -194,13 +194,11 @@ const ModelBreakdown = ({ usage }: { usage: TAgentVaultSessionLlmUsage }) => {
                       </>
                     )}
                   </span>
-                  {model.unpricedRequests > 0 && (
+                  {model.unpricedCalls > 0 && (
                     <span className="text-xs text-warning">
-                      {model.unpricedRequests === model.requests
-                        ? "No list price for this model, or for how it ran (speed, service tier or region)"
-                        : `No list price for how ${model.unpricedRequests.toLocaleString()} of these requests ran (speed, service tier or region)`}
-                      , so {model.unpricedRequests === 1 ? "it isn't" : "they aren't"} in the
-                      estimate.
+                      {model.unpricedCalls === model.calls
+                        ? "No list price for this model, or for how it ran (speed, service tier or region), so its cost isn't in the estimate."
+                        : "No list price for how some of these calls ran (speed, service tier or region), so their cost isn't in the estimate."}
                     </span>
                   )}
                 </li>

@@ -20,6 +20,10 @@ export async function up(knex: Knex): Promise<void> {
       t.string("promptBand", 32).notNullable().defaultTo("");
 
       t.bigint("requests").notNullable().defaultTo(0);
+      // Iterations, which a request with a fallback or compaction step has more of than requests. The estimate is
+      // whole only when every call was priced, whichever model answered.
+      t.bigint("calls").notNullable().defaultTo(0);
+      t.bigint("unpricedCalls").notNullable().defaultTo(0);
       t.bigint("inputTokens").notNullable().defaultTo(0);
       t.bigint("outputTokens").notNullable().defaultTo(0);
       t.bigint("cacheReadInputTokens").notNullable().defaultTo(0);
