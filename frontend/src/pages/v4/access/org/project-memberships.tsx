@@ -30,11 +30,11 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Select } from "@infisical/cipher/ui/select";
 
 import { ProjectType, ProjectVersion } from "@app/hooks/api/projects/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { RoleSelect } from "../../components/role-select";

@@ -24,6 +24,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import {
@@ -39,7 +40,6 @@ import {
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
 import { AccessRestricted, RESTRICTED, type Sort } from "../../access/ui";
-import { NoResultsState } from "../../components/no-results-state";
 import { ProviderIcon } from "../../components/provider-icon";
 import { useV4Adapter } from "../../data/adapters";
 import { PLATFORM_ICONS, PLATFORM_NAMES, PLATFORMS } from "./workflow-platforms";

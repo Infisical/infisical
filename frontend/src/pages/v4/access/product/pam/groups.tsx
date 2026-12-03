@@ -20,6 +20,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { ArrowRightIcon, UserRoundXIcon } from "lucide-react";
 
@@ -29,7 +30,6 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import type { TGroupMembership } from "@app/hooks/api/groups/types";
 import { ProjectMembershipRole } from "@app/hooks/api/roles/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { OrgAccessControlTabSections } from "@app/types/org";
 
 import { useV4Adapter } from "../../../data/adapters";

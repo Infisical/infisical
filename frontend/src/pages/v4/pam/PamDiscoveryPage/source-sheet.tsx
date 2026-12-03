@@ -11,6 +11,7 @@ import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Link } from "@infisical/cipher/ui/link";
 import { DataList } from "@infisical/cipher/ui/list";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
@@ -38,7 +39,6 @@ import {
 } from "@app/hooks/api/pam";
 import { useDebounce } from "@app/hooks/useDebounce";
 import { PamSheetTab } from "@app/hooks/usePamSheetState";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { failed, saved } from "../../access/toast";

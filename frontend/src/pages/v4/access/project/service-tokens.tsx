@@ -22,13 +22,13 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 
 import {
   ProjectPermissionActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import type { ServiceToken } from "@app/hooks/api/serviceTokens/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { NoExpiry } from "../../components/no-expiry";
 import { useV4Adapter } from "../../data/adapters";

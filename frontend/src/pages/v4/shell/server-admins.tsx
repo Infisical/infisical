@@ -9,8 +9,7 @@ import {
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Input } from "@infisical/cipher/ui/input";
 import { List, ListRow } from "@infisical/cipher/ui/list";
-
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 
 import { useV4Adapter } from "../data/adapters";
 

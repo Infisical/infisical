@@ -30,6 +30,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import slugify from "@sindresorhus/slugify";
 import { WrenchIcon } from "lucide-react";
@@ -40,7 +41,6 @@ import {
 } from "@app/context/OrgPermissionContext/types";
 import { isCustomOrgRole } from "@app/helpers/roles";
 import type { TOrgRole } from "@app/hooks/api/roles/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";

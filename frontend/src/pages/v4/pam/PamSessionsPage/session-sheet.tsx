@@ -8,6 +8,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList, List, ListRow } from "@infisical/cipher/ui/list";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import {
   Sheet,
   SheetAside,
@@ -27,7 +28,6 @@ import {
   type TPamSessionLog
 } from "@app/hooks/api/pam";
 import { isBrokenChunkMarker } from "@app/hooks/api/pam/session-playback/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { errorMessage } from "../../access/toast";

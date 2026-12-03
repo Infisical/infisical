@@ -15,6 +15,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { StatusText } from "@infisical/cipher/ui/text";
 
@@ -25,7 +26,6 @@ import type { PkiSync } from "@app/hooks/api/pkiSyncs/enums";
 
 import { formatDate } from "../../../../access/roles";
 import { toast } from "../../../../access/toast";
-import { NoResultsState } from "../../../../components/no-results-state";
 import { useV4Adapter } from "../../../../data/adapters";
 import { usePkiSyncOption, usePkiSyncScope } from "../shared";
 

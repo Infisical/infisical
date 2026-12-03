@@ -22,6 +22,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Select } from "@infisical/cipher/ui/select";
@@ -32,7 +33,6 @@ import {
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import type { TGroupOrgMembership } from "@app/hooks/api/groups/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";

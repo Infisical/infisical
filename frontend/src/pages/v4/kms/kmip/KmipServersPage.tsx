@@ -8,6 +8,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { Loader } from "@infisical/cipher/ui/loader";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
@@ -17,7 +18,6 @@ import {
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import type { TKmipServer } from "@app/hooks/api/kmipServers/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { formatDate } from "../../access/roles";
