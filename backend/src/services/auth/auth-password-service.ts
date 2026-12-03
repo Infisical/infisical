@@ -9,7 +9,6 @@ import { OrgServiceActor } from "@app/lib/types";
 import { assertPasswordNotBreached } from "@app/lib/validator/breached-password";
 
 import { SmtpTemplates, TSmtpService } from "../smtp/smtp-service";
-import { TTotpConfigDALFactory } from "../totp/totp-config-dal";
 import { TUserDALFactory } from "../user/user-dal";
 import { TAuthDALFactory } from "./auth-dal";
 import { ResetPasswordV2Type, TResetPasswordV2DTO, TSetupPasswordViaBackupKeyDTO } from "./auth-password-type";
@@ -20,7 +19,6 @@ type TAuthPasswordServiceFactoryDep = {
   oneTimeTokenService: Pick<TOneTimeTokenService, "issue" | "consume">;
   sessionService: Pick<TSessionService, "revokeAllSessions">;
   smtpService: TSmtpService;
-  totpConfigDAL: Pick<TTotpConfigDALFactory, "delete">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
 };
 

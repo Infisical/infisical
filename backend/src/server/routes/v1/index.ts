@@ -10,6 +10,7 @@ import {
 } from "@app/domains/platform/project-management/ce/module";
 import {
   registerAuthRouter,
+  registerUserMfaRouter,
   registerUserActionRouter,
   registerUserActivationRouter,
   registerUserEngagementRouter,
@@ -199,6 +200,14 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     async (userRouter) => {
       await userRouter.register(registerUserRouter);
       await userRouter.register(registerUserAccountRouter, { userService: domains.userAccounts.userService });
+      await userRouter.register(registerUserMfaRouter, {
+        mfaFactorService: domains.userAccounts.mfaFactorService,
+        passkeyService: domains.userAccounts.passkeyService,
+        mfaLockoutService: domains.userAccounts.mfaLockoutService,
+        mfaSessionService: domains.userAccounts.mfaSessionService,
+        userService: domains.userAccounts.userService,
+        siteUrl: getConfig().SITE_URL
+      });
     },
     { prefix: "/user" }
   );

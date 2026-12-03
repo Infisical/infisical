@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TUsers, UserDeviceSchema } from "@app/db/schemas";
+import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import {
@@ -16,7 +17,15 @@ import {
   TOrgPermissionService,
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
-import { TOneTimeTokenService, TSessionService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
+import {
+  MfaPolicy,
+  RECOVERY_CODE_MFA_ASSURANCE,
+  TMfaFactorService,
+  TMfaLockoutService,
+  TOneTimeTokenService,
+  TSessionService,
+  TokenType
+} from "@app/domains/platform/user-accounts/ce/module";
 import { EventType, TAuditLogServiceFactory, TMfaSatisfiedBy } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType, AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -45,28 +54,20 @@ import { getUserAgentType } from "@app/server/plugins/audit-log";
 
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
-import { TMfaRecoveryCodeServiceFactory } from "../mfa-recovery-code/mfa-recovery-code-service";
 import { TOrgDALFactory } from "../org/org-dal";
 import { getDefaultOrgMembershipRole } from "../org/org-role-fns";
 import { SmtpTemplates, throwIfSmtpError, TSmtpService } from "../smtp/smtp-service";
-import { TTotpServiceFactory } from "../totp/totp-service";
 import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
 import { ensureSsoAccountVerified, isStaleSsoAlias } from "../user-alias/user-alias-fns";
 import { UserAliasType } from "../user-alias/user-alias-types";
 import { TUserDALFactory } from "../user/user-dal";
-import { TUserServiceFactory } from "../user/user-service";
 import {
   assertOAuthLoginMethodEnabled,
   enforceUserLockStatus,
-  getUserAllowedMfaMethods,
-  isIdpMfaTrusted,
-  isMfaRequired,
   isOAuthLoginMethodDisabled,
   isSsoAuthMethod,
   isSsoSessionIssuedByOrg,
-  OAuthAuthMethod,
-  RECOVERY_CODE_MFA_ASSURANCE,
-  resolveMfaChallenge
+  OAuthAuthMethod
 } from "./auth-fns";
 import {
   TLoginClientProofDTO,
@@ -77,7 +78,6 @@ import {
 } from "./auth-login-type";
 import { AuthModeMfaJwtTokenPayload, ProviderAuthResult, TProviderAuthCallback } from "./auth-type";
 import { verifyCaptcha } from "./captcha-fns";
-import { TMfaLockoutServiceFactory } from "./mfa-lockout-service";
 
 type TAuthLoginServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
@@ -87,8 +87,7 @@ type TAuthLoginServiceFactoryDep = {
   sessionService: Pick<TSessionService, "findOrCreateSession" | "signOutSession" | "within">;
   oneTimeTokenService: Pick<TOneTimeTokenService, "issue" | "consume">;
   smtpService: TSmtpService;
-  totpService: Pick<TTotpServiceFactory, "verifyUserTotp">;
-  mfaRecoveryCodeService: Pick<TMfaRecoveryCodeServiceFactory, "verifyAndConsumeRecoveryCode">;
+  mfaFactorService: Pick<TMfaFactorService, "verifyTotp" | "consumeRecoveryCode" | "getEnrolledMethods">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   membershipUserDAL: TMembershipUserDALFactory;
   membershipRoleDAL: TMembershipRoleDALFactory;
@@ -97,10 +96,9 @@ type TAuthLoginServiceFactoryDep = {
   ssoSessionService: TSsoSessionService;
   orgPermissionService: TOrgPermissionService;
   mfaLockoutService: Pick<
-    TMfaLockoutServiceFactory,
+    TMfaLockoutService,
     "handleFailedMfaAttempt" | "resetMfaLockStatus" | "recordRecentMfaAuth" | "clearRecentMfaAuth"
   >;
-  userService: Pick<TUserServiceFactory, "getEnrolledMfaMethods">;
 };
 
 export type TAuthLoginFactory = ReturnType<typeof authLoginServiceFactory>;
@@ -112,8 +110,7 @@ export const authLoginServiceFactory = ({
   oneTimeTokenService,
   smtpService,
   orgDAL,
-  totpService,
-  mfaRecoveryCodeService,
+  mfaFactorService,
   auditLogService,
   inAppNotificationService,
   membershipUserDAL,
@@ -121,8 +118,7 @@ export const authLoginServiceFactory = ({
   actorContextService,
   ssoSessionService,
   orgPermissionService,
-  mfaLockoutService,
-  userService
+  mfaLockoutService
 }: TAuthLoginServiceFactoryDep) => {
   /*
    * Private
@@ -730,7 +726,7 @@ export const authLoginServiceFactory = ({
       // Recovery codes are account-level and bypass the configured second
       // factor regardless of the required MFA method (email, TOTP or WebAuthn).
       if (isRecoveryCode) {
-        await mfaRecoveryCodeService.verifyAndConsumeRecoveryCode({
+        await mfaFactorService.consumeRecoveryCode({
           userId,
           recoveryCode: mfaToken
         });
@@ -750,7 +746,7 @@ export const authLoginServiceFactory = ({
             message: "Please use a valid TOTP code."
           });
         }
-        await totpService.verifyUserTotp({
+        await mfaFactorService.verifyTotp({
           userId,
           totp: mfaToken
         });
@@ -768,7 +764,7 @@ export const authLoginServiceFactory = ({
         });
       }
     } catch (err) {
-      if (isRecoveryCode && err instanceof NotFoundError) {
+      if (isRecoveryCode && err instanceof EntityNotFoundError) {
         throw new BadRequestError({
           message: "No recovery codes are configured for this account. Please use another MFA method."
         });
@@ -1386,8 +1382,9 @@ export const authLoginServiceFactory = ({
       );
     }
 
-    const isMfaRequiredForOrg = isMfaRequired(rootOrg, user);
-    const allowedMfaMethods = getUserAllowedMfaMethods(rootOrg, user);
+    const mfaPolicy = MfaPolicy.forOrg(rootOrg);
+    const isMfaRequiredForOrg = mfaPolicy.isRequiredFor(user);
+    const allowedMfaMethods = mfaPolicy.allowedMethodsFor(user);
     // The MFA policy belongs to the root org, so moving between a root org and its sub-orgs is not a change.
     const hasOrganizationChanged = actorRootOrgId ? actorRootOrgId !== rootOrg.id : false;
     // A session that proved a method this org no longer allows has to prove an allowed one.
@@ -1396,15 +1393,15 @@ export const authLoginServiceFactory = ({
     // MFA it waives the whole challenge, personal flag included: passing an enforced challenge turns personal
     // MFA on (the login MFA page activates it), so the two cannot be told apart. Personal MFA in an org that
     // does not enforce it still prompts.
-    const isMfaSatisfiedByIdp = isIdpMfaTrusted({ org: rootOrg, authMethod: userAuthMethod, idpMfaOrgId });
+    const isMfaSatisfiedByIdp = mfaPolicy.trustsIdp({ authMethod: userAuthMethod, idpMfaOrgId });
     const shouldTriggerMfa =
       isMfaRequiredForOrg && !isMfaSatisfiedByIdp && (!isMfaVerified || hasMfaMethodChanged || hasOrganizationChanged);
 
     if (shouldTriggerMfa) {
       enforceUserLockStatus(Boolean(user.isLocked), user.temporaryLockDateEnd);
 
-      const enrolledMethods = await userService.getEnrolledMfaMethods(user);
-      const { challengeMethod } = resolveMfaChallenge({
+      const enrolledMethods = await mfaFactorService.getEnrolledMethods(user);
+      const { challengeMethod } = MfaPolicy.resolveChallenge({
         allowedMethods: allowedMfaMethods,
         enrolledMethods,
         preferredMethod: user.selectedMfaMethod

@@ -10,7 +10,7 @@ import {
   TOrgPermissionService,
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
-import { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
+import { MfaPolicy, TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
@@ -25,7 +25,6 @@ import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { safeRequest } from "@app/lib/validator";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
-import { getUserAllowedMfaMethods, isIdpMfaTrusted, isMfaRequired } from "@app/services/auth/auth-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { UserAliasType } from "@app/services/user-alias/user-alias-types";
@@ -724,10 +723,11 @@ export const oauthClientServiceFactory = ({
 
     if (!user) throw new UnauthorizedError({ message: "User not found" });
 
-    const allowedMfaMethods = getUserAllowedMfaMethods(org, user);
-    const isMfaSatisfiedByIdp = isIdpMfaTrusted({ org, authMethod: dto.authMethod, idpMfaOrgId: dto.idpMfaOrgId });
+    const mfaPolicy = MfaPolicy.forOrg(org);
+    const allowedMfaMethods = mfaPolicy.allowedMethodsFor(user);
+    const isMfaSatisfiedByIdp = mfaPolicy.trustsIdp({ authMethod: dto.authMethod, idpMfaOrgId: dto.idpMfaOrgId });
     if (
-      isMfaRequired(org, user) &&
+      mfaPolicy.isRequiredFor(user) &&
       !isMfaSatisfiedByIdp &&
       (!dto.isMfaVerified || !dto.mfaMethod || !allowedMfaMethods.includes(dto.mfaMethod))
     ) {
@@ -923,7 +923,7 @@ export const oauthClientServiceFactory = ({
       scope: OrganizationActionScope.ParentOrganization
     });
 
-    if (isMfaRequired(org, user) && !client.tokenExchangeIdpSatisfiesMfa) {
+    if (MfaPolicy.forOrg(org).isRequiredFor(user) && !client.tokenExchangeIdpSatisfiesMfa) {
       throw new UnauthorizedError({
         message:
           "Multi-factor authentication is required for this user, and this application has not been marked as relying on an identity provider that enforces it. An organization admin can enable that on the application under Organization Settings > OAuth Applications."

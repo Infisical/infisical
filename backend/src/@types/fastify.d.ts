@@ -14,11 +14,7 @@ import type {
   TProjectAccessNotifier,
   TProjectManagementService
 } from "@app/domains/platform/project-management/ce/module";
-import type {
-  TOneTimeTokenService,
-  TSessionService,
-  TUserService
-} from "@app/domains/platform/user-accounts/ce/module";
+import type { TOneTimeTokenService, TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { TSecretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { TSecretAccessApprovalRequestServiceFactory } from "@app/ee/services/access-approval-request/access-approval-request-service";
 import { TAgentProxyCaServiceFactory } from "@app/ee/services/agent-proxy-ca/agent-proxy-ca-service";
@@ -167,8 +163,6 @@ import { TMemberPermissionAuditServiceFactory } from "@app/services/member-permi
 import { TMembershipGroupServiceFactory } from "@app/services/membership-group/membership-group-service";
 import { TMembershipIdentityServiceFactory } from "@app/services/membership-identity/membership-identity-service";
 import { TMembershipUserServiceFactory } from "@app/services/membership-user/membership-user-service";
-import { TMfaRecoveryCodeServiceFactory } from "@app/services/mfa-recovery-code/mfa-recovery-code-service";
-import { TMfaSessionServiceFactory } from "@app/services/mfa-session/mfa-session-service";
 import { TMicrosoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
 import { TOauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
 import { TOfflineUsageReportServiceFactory } from "@app/services/offline-usage-report/offline-usage-report-service";
@@ -210,11 +204,9 @@ import { TSignerServiceFactory } from "@app/services/signer/signer-service";
 import { TSlackServiceFactory } from "@app/services/slack/slack-service";
 import { TSuperAdminServiceFactory } from "@app/services/super-admin/super-admin-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { TTotpServiceFactory } from "@app/services/totp/totp-service";
 import { TUpdateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TUserServiceFactory } from "@app/services/user/user-service";
-import { TWebAuthnServiceFactory } from "@app/services/webauthn/webauthn-service";
 import { TWebhookServiceFactory } from "@app/services/webhook/webhook-service";
 import { TWorkflowIntegrationServiceFactory } from "@app/services/workflow-integration/workflow-integration-service";
 
@@ -462,7 +454,6 @@ declare module "fastify" {
     actorContextService: TActorContextService;
     blocklistService: TBlocklistService;
     orgPermissionService: TOrgPermissionService;
-    userService: TUserService;
     memberPermissionAudit: TMemberPermissionAuditServiceFactory;
     trustedIp: TTrustedIpServiceFactory;
     secretBlindIndex: TSecretBlindIndexServiceFactory;
@@ -479,9 +470,6 @@ declare module "fastify" {
     cmek: TCmekServiceFactory;
     migration: TExternalMigrationServiceFactory;
     externalGroupOrgRoleMapping: TExternalGroupOrgRoleMappingServiceFactory;
-    totp: TTotpServiceFactory;
-    webAuthn: TWebAuthnServiceFactory;
-    mfaRecoveryCode: TMfaRecoveryCodeServiceFactory;
     appConnection: TAppConnectionServiceFactory;
     hsmConnector: THsmConnectorServiceFactory;
     secretSync: TSecretSyncServiceFactory;
@@ -532,7 +520,6 @@ declare module "fastify" {
     pamSessionActivity: TPamSessionActivityServiceFactory;
     pamAccessRequest: TPamAccessRequestServiceFactory;
     pamWebAccess: TPamWebAccessServiceFactory;
-    mfaSession: TMfaSessionServiceFactory;
     membershipUser: TMembershipUserServiceFactory;
     membershipIdentity: TMembershipIdentityServiceFactory;
     membershipGroup: TMembershipGroupServiceFactory;

@@ -30,7 +30,7 @@ import {
   TOrgPermissionService,
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
-import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
+import { MfaPolicy, TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
@@ -56,7 +56,6 @@ import { TOrgMembershipDALFactory } from "@app/services/org-membership/org-membe
 import { getDefaultOrgMembershipRoleForUpdateOrg } from "@app/services/org/org-role-fns";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 
-import { getOrgAllowedMfaMethods } from "../auth/auth-fns";
 import { TAuthLoginFactory } from "../auth/auth-login-service";
 import { AuthModeJwtTokenPayload, SsoMfaTrust } from "../auth/auth-type";
 import { bootstrapCertManagerProject } from "../cert-manager-instance/cert-manager-project-bootstrap";
@@ -413,7 +412,7 @@ export const orgServiceFactory = ({
       // Email codes need SMTP; passkeys and authenticator apps don't, so only an allowlist with email does.
       const orgBeforeUpdate = await orgDAL.findById(orgId);
       const willEnforceMfa = enforceMfa ?? orgBeforeUpdate?.enforceMfa;
-      const willAllowEmail = (allowedMfaMethods ?? getOrgAllowedMfaMethods(orgBeforeUpdate ?? {})).includes(
+      const willAllowEmail = (allowedMfaMethods ?? MfaPolicy.forOrg(orgBeforeUpdate).allowedMethods).includes(
         MfaMethod.EMAIL
       );
       if (willEnforceMfa && willAllowEmail && !appCfg.isSmtpConfigured) {

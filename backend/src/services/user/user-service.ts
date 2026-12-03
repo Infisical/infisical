@@ -16,11 +16,10 @@ import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { PgSqlLock } from "@app/keystore/keystore";
-import { AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
+import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { unique } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
@@ -29,26 +28,11 @@ import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TOrgDeletionServiceFactory } from "@app/services/org/org-deletion-service";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 
-import {
-  getOrgAllowedMfaMethods,
-  getUserAllowedMfaMethods,
-  MFA_METHOD_PRIORITY,
-  resolveMfaChallenge
-} from "../auth/auth-fns";
 import { AuthModeSignUpTokenPayload } from "../auth/auth-type";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
-import { TMfaRecoveryCodeServiceFactory } from "../mfa-recovery-code/mfa-recovery-code-service";
-import { TTotpConfigDALFactory } from "../totp/totp-config-dal";
 import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
-import { TWebAuthnCredentialDALFactory } from "../webauthn/webauthn-credential-dal";
 import { TUserDALFactory } from "./user-dal";
-import {
-  TActivateUserMfaDTO,
-  TDeactivateUserMfaDTO,
-  TSetSelectedMfaMethodDTO,
-  TUpdateUserEmailDTO,
-  TVerifyCurrentEmailOTPDTO
-} from "./user-types";
+import { TUpdateUserEmailDTO, TVerifyCurrentEmailOTPDTO } from "./user-types";
 
 // Enforce a minimum execution time so response timing cannot disclose whether an email
 // address already has an account.
@@ -83,9 +67,6 @@ type TUserServiceFactoryDep = {
   actorContextService: TActorContextService;
   ssoSessionService: TSsoSessionService;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "find" | "updateById" | "delete">;
-  totpConfigDAL: Pick<TTotpConfigDALFactory, "findOne">;
-  webAuthnCredentialDAL: Pick<TWebAuthnCredentialDALFactory, "find">;
-  mfaRecoveryCodeService: Pick<TMfaRecoveryCodeServiceFactory, "rotateRecoveryCodes" | "deleteRecoveryCodes">;
   usageMeteringService: TUsageMeteringService;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "deleteByPrincipals">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
@@ -107,9 +88,6 @@ export const userServiceFactory = ({
   actorContextService,
   ssoSessionService,
   userAliasDAL,
-  totpConfigDAL,
-  webAuthnCredentialDAL,
-  mfaRecoveryCodeService,
   usageMeteringService,
   alertChannelRecipientDAL,
   emailDomainDAL,
@@ -151,172 +129,6 @@ export const userServiceFactory = ({
         code: userToken
       }
     });
-  };
-
-  const isMfaMethodConfigured = async (user: { id: string; email?: string | null }, method: MfaMethod) => {
-    if (method === MfaMethod.EMAIL) {
-      return Boolean(user.email) && getConfig().isSmtpConfigured;
-    }
-    if (method === MfaMethod.TOTP) {
-      return Boolean(await totpConfigDAL.findOne({ userId: user.id, isVerified: true }));
-    }
-    const credentials = await webAuthnCredentialDAL.find({ userId: user.id });
-    return credentials.length > 0;
-  };
-
-  // Strongest first. Email counts when the account has an address and SMTP can deliver to it.
-  const getEnrolledMfaMethods = async (user: { id: string; email?: string | null }): Promise<MfaMethod[]> => {
-    const configured = await Promise.all(MFA_METHOD_PRIORITY.map((method) => isMfaMethodConfigured(user, method)));
-    return MFA_METHOD_PRIORITY.filter((_, index) => configured[index]);
-  };
-
-  const findReplacementMfaMethod = async (user: { id: string; email?: string | null }, excludeMethod: MfaMethod) =>
-    (await getEnrolledMfaMethods(user)).find((method) => method !== excludeMethod) ?? null;
-
-  // A method can only be selected/activated once the user has actually configured
-  // that factor. EMAIL uses the account email, so it needs no enrollment, but it
-  // delivers codes over SMTP — which self-hosted instances may not have configured.
-  const assertMfaMethodConfigured = async (userId: string, method: MfaMethod) => {
-    if (method === MfaMethod.EMAIL) {
-      if (!getConfig().isSmtpConfigured) {
-        throw new BadRequestError({
-          message: "Cannot use email two-factor authentication because SMTP is not configured for this instance"
-        });
-      }
-    } else if (method === MfaMethod.TOTP) {
-      const totpConfig = await totpConfigDAL.findOne({ userId, isVerified: true });
-      if (!totpConfig) {
-        throw new BadRequestError({
-          message: "Cannot select an authenticator app without a verified authenticator configured"
-        });
-      }
-    } else if (method === MfaMethod.WEBAUTHN) {
-      const credentials = await webAuthnCredentialDAL.find({ userId });
-      if (credentials.length === 0) {
-        throw new BadRequestError({
-          message: "Cannot select a passkey without a registered passkey"
-        });
-      }
-    }
-  };
-
-  // Enables MFA for the account. Enabling always issues a fresh recovery-code pool
-  // (invalidating any prior codes) and returns it so the caller can surface the
-  // codes to the user once. EMAIL requires no prior enrollment, so this doubles as
-  // first-time setup; other methods must already be configured (asserted below).
-  const activateMfa = async ({ userId, selectedMfaMethod }: TActivateUserMfaDTO) => {
-    const user = await userDAL.findById(userId);
-    if (!user || !user.email || user.isMfaEnabled) throw new BadRequestError({ name: "Failed to enable MFA" });
-
-    const method = selectedMfaMethod ?? (user.selectedMfaMethod as MfaMethod | null) ?? MfaMethod.EMAIL;
-    await assertMfaMethodConfigured(userId, method);
-
-    const { recoveryCodes, updatedUser } = await userDAL.transaction(async (tx) => {
-      const codes = await mfaRecoveryCodeService.rotateRecoveryCodes({
-        userId,
-        skipMfaEnabledCheck: true,
-        tx
-      });
-
-      const updated = await userDAL.updateById(
-        userId,
-        {
-          isMfaEnabled: true,
-          selectedMfaMethod: method
-        },
-        tx
-      );
-
-      return { recoveryCodes: codes, updatedUser: updated };
-    });
-
-    return { user: updatedUser, recoveryCodes };
-  };
-
-  const findMfaEnforcingOrgs = async (userId: string) => {
-    const memberships = await orgDAL.findActiveEffectiveOrgMembershipsByUserId(userId);
-    if (!memberships.length) return [];
-
-    const memberOrgs = await orgDAL.find({
-      $in: { id: unique(memberships.map((membership) => membership.scopeOrgId)) }
-    });
-    const rootOrgIds = unique(memberOrgs.map((org) => org.rootOrgId ?? org.id));
-    const rootOrgs = await orgDAL.find({ $in: { id: rootOrgIds } });
-    return rootOrgs.filter((org) => org.enforceMfa);
-  };
-
-  const hasMfaEnforcingOrg = async (userId: string) => (await findMfaEnforcingOrgs(userId)).length > 0;
-
-  // MFA cannot be turned off while any organization the user belongs to enforces it,
-  // since doing so would lock them out of that org on the next login. This is the
-  // authoritative backend rule (the UI only greys out the button as a hint) and is
-  // enforced both up front in the disable route — so the user isn't put through a
-  // step-up challenge only to be rejected — and again here in deactivateMfa as the
-  // single source of truth that actually gates the state change.
-  const assertMfaDisableAllowed = async (userId: string) => {
-    if (await hasMfaEnforcingOrg(userId)) {
-      throw new ForbiddenRequestError({
-        message: "Two-factor authentication is required by your organization and cannot be disabled"
-      });
-    }
-  };
-
-  // If nothing requires MFA, login is password-only and a step-up here protects nothing:
-  // the same session could just enrol and enable its own factor. Every org counts, not
-  // just the current one, so switching to a non-enforcing org can't strip a factor
-  // another org relies on.
-  const isStepUpMfaRequired = async (userId: string) => {
-    const user = await userDAL.findById(userId);
-    if (user?.isMfaEnabled) return true;
-    return hasMfaEnforcingOrg(userId);
-  };
-
-  const resolveMfaMethodAfterRemoval = async (userId: string, removedMethod: MfaMethod): Promise<MfaMethod | null> => {
-    const user = await userDAL.findById(userId);
-    if (!user || user.selectedMfaMethod !== removedMethod) return null;
-
-    const replacement = await findReplacementMfaMethod(user, removedMethod);
-    if (replacement) return replacement;
-
-    if (user.isMfaEnabled) {
-      throw new BadRequestError({
-        message:
-          "Cannot remove your only usable two-factor method while two-factor authentication is enabled. Set up a passkey or authenticator app first, or disable two-factor authentication."
-      });
-    }
-    return MfaMethod.EMAIL;
-  };
-
-  const assertMfaFactorRemovable = async (userId: string, method: MfaMethod) => {
-    await resolveMfaMethodAfterRemoval(userId, method);
-  };
-
-  // Disables MFA. Enrolled factors are preserved so re-enabling does not require
-  // re-enrollment, but the recovery-code pool is wiped so codes never outlive the
-  // enabled state; a fresh pool is issued on the next enable.
-  const deactivateMfa = async ({ userId }: TDeactivateUserMfaDTO) => {
-    const user = await userDAL.findById(userId);
-    if (!user) throw new BadRequestError({ name: "Failed to disable MFA" });
-
-    await assertMfaDisableAllowed(userId);
-
-    const updatedUser = await userDAL.transaction(async (tx) => {
-      const updated = await userDAL.updateById(userId, { isMfaEnabled: false }, tx);
-      await mfaRecoveryCodeService.deleteRecoveryCodes({ userId, tx });
-      return updated;
-    });
-
-    return updatedUser;
-  };
-
-  // Updates only the preferred challenge method among already-configured factors.
-  const setSelectedMfaMethod = async ({ userId, selectedMfaMethod }: TSetSelectedMfaMethodDTO) => {
-    const user = await userDAL.findById(userId);
-    if (!user) throw new BadRequestError({ name: "Failed to update MFA method" });
-
-    await assertMfaMethodConfigured(userId, selectedMfaMethod);
-
-    return userDAL.updateById(userId, { selectedMfaMethod });
   };
 
   /**
@@ -607,85 +419,6 @@ export const userServiceFactory = ({
     }
   };
 
-  // Picks the step-up method by the login rule (resolveMfaChallenge) for the current org. Reaching a
-  // step-up-gated route already proves membership, so no permission check is needed.
-  //
-  // Removing a factor challenges a substitute instead, since the removed one is usually lost. Every enforcing
-  // org that accepts the removed factor must accept the substitute too, or a weaker org's session could strip it
-  // and enroll its own to get into the stricter org. With no such substitute, the factor itself is challenged.
-  //
-  // `accepted` lists every factor a prior proof may carry for this action; only removals accept a substitute.
-  const getStepUpMfaMethod = async (
-    userId: string,
-    orgId: string | undefined,
-    excludeMethod?: MfaMethod
-  ): Promise<{ challenge: MfaMethod; accepted: MfaMethod[] }> => {
-    const [user, sessionOrg] = await Promise.all([
-      userDAL.findById(userId),
-      orgId ? orgDAL.findById(orgId) : undefined
-    ]);
-    const org =
-      sessionOrg?.rootOrgId && sessionOrg.rootOrgId !== sessionOrg.id
-        ? await orgDAL.findById(sessionOrg.rootOrgId)
-        : sessionOrg;
-
-    const allowedMethods = getUserAllowedMfaMethods(org ?? {}, user ?? {});
-    const enrolledMethods = user ? await getEnrolledMfaMethods(user) : [];
-    const { usableMethods, challengeMethod } = resolveMfaChallenge({
-      allowedMethods,
-      enrolledMethods,
-      preferredMethod: user?.selectedMfaMethod
-    });
-    const challenge = challengeMethod ?? allowedMethods[0];
-    const asResolved = { challenge, accepted: usableMethods.length ? usableMethods : [challenge] };
-    if (!user || !excludeMethod) return asResolved;
-
-    const remainingMethods = enrolledMethods.filter((method) => method !== excludeMethod);
-    const enforcingOrgs = await findMfaEnforcingOrgs(userId);
-    const affectedOrgsAllowedMethods = enforcingOrgs
-      .map((enforcingOrg) => getOrgAllowedMfaMethods(enforcingOrg))
-      .filter((orgAllowedMethods) => orgAllowedMethods.includes(excludeMethod));
-
-    if (affectedOrgsAllowedMethods.length) {
-      const acceptedMethodsForAffectedOrgs = enrolledMethods.filter((method) =>
-        affectedOrgsAllowedMethods.every((orgAllowedMethods) => orgAllowedMethods.includes(method))
-      );
-      const substituteMethods = acceptedMethodsForAffectedOrgs.filter((method) => method !== excludeMethod);
-
-      if (!substituteMethods.length) return { challenge: excludeMethod, accepted: [excludeMethod] };
-
-      const substituteMethod =
-        substituteMethods.find((method) => method === challenge) ??
-        substituteMethods.find((method) => method === user.selectedMfaMethod) ??
-        substituteMethods[0];
-      return { challenge: substituteMethod, accepted: acceptedMethodsForAffectedOrgs };
-    }
-
-    if (challenge !== excludeMethod) return asResolved;
-
-    const replacement = usableMethods.find((method) => method !== excludeMethod) ?? remainingMethods[0] ?? null;
-    if (!replacement) return asResolved;
-    return { challenge: replacement, accepted: unique([...asResolved.accepted, replacement]) };
-  };
-
-  /**
-   * Adding a factor must be proven with the strongest one the account already has (passkey,
-   * TOTP, then email), or a session holding a weaker factor could plant one
-   * that opens an org enforcing the stronger kind.
-   */
-  const getFactorEnrollmentStepUpMfaMethods = async (
-    userId: string
-  ): Promise<{ challenge: MfaMethod; accepted: MfaMethod[] } | null> => {
-    const user = await userDAL.findById(userId);
-    if (!user) throw new NotFoundError({ message: "User not found" });
-
-    const userFactors = await getEnrolledMfaMethods(user);
-    const strongestUserFactor = userFactors[0];
-    if (!strongestUserFactor) return null;
-
-    return { challenge: strongestUserFactor, accepted: [strongestUserFactor] };
-  };
-
   const $formatOrgNames = (orgs: { name: string }[]) => {
     const isSingleOrg = orgs.length === 1;
     return {
@@ -871,37 +604,13 @@ export const userServiceFactory = ({
     return user;
   };
 
-  const unlockUser = async (userId: string, token: string) => {
-    await oneTimeTokenService.consume({
-      userId,
-      code: token,
-      type: TokenType.TOKEN_USER_UNLOCK
-    });
-
-    await userDAL.update(
-      { id: userId },
-      { consecutiveFailedMfaAttempts: 0, isLocked: false, temporaryLockDateEnd: null }
-    );
-  };
-
   return {
     sendEmailVerificationCode,
-    activateMfa,
-    deactivateMfa,
-    assertMfaDisableAllowed,
-    setSelectedMfaMethod,
     requestEmailChangeOTP,
     verifyCurrentEmailOTP,
     updateUserEmail,
     deleteUser,
     getMyDeletionEligibility,
-    getStepUpMfaMethod,
-    getEnrolledMfaMethods,
-    getFactorEnrollmentStepUpMfaMethods,
-    isStepUpMfaRequired,
-    resolveMfaMethodAfterRemoval,
-    assertMfaFactorRemovable,
-    unlockUser,
     removeMyDuplicateAccounts
   };
 };

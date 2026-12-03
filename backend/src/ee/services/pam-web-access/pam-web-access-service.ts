@@ -5,7 +5,12 @@ import type WebSocket from "ws";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
+import {
+  TMfaFactorService,
+  TMfaSessionService,
+  TOneTimeTokenService,
+  TokenType
+} from "@app/domains/platform/user-accounts/ce/module";
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
@@ -19,11 +24,9 @@ import { setupGatewayProxy, withGatewayV2Proxy } from "@app/lib/gateway-v2/gatew
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
-import { TMfaSessionServiceFactory } from "@app/services/mfa-session/mfa-session-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
-import { TUserServiceFactory } from "@app/services/user/user-service";
 
 import { TPamAccessRequestServiceFactory } from "../pam-access-request/pam-access-request-service";
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
@@ -85,9 +88,9 @@ type TPamWebAccessServiceFactoryDep = {
   >;
   kmsDataKeyService: TKmsDataKeyService;
   userDAL: Pick<TUserDALFactory, "findById">;
-  userService: Pick<TUserServiceFactory, "getEnrolledMfaMethods">;
+  mfaFactorService: Pick<TMfaFactorService, "getEnrolledMethods">;
   mfaSessionService: Pick<
-    TMfaSessionServiceFactory,
+    TMfaSessionService,
     "createMfaSession" | "getMfaSession" | "deleteMfaSession" | "sendMfaCode"
   >;
   orgDAL: Pick<
@@ -130,7 +133,7 @@ export const pamWebAccessServiceFactory = ({
   kmsDataKeyService,
   userDAL,
   mfaSessionService,
-  userService,
+  mfaFactorService,
   orgDAL,
   membershipDAL,
   telemetryService
@@ -268,7 +271,7 @@ export const pamWebAccessServiceFactory = ({
 
     if (policy.requireMfa) {
       await enforceMfa(
-        { mfaSessionService, orgDAL, userDAL, userService },
+        { mfaSessionService, orgDAL, userDAL, mfaFactorService },
         {
           userId: actor.principal.id,
           orgId: actor.org.id,

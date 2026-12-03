@@ -311,7 +311,6 @@ import { authPaswordServiceFactory } from "@app/services/auth/auth-password-serv
 import { signupOnboardingResponseDALFactory } from "@app/services/auth/auth-signup-onboarding-dal";
 import { authSignupServiceFactory } from "@app/services/auth/auth-signup-service";
 import { emailDispatchGuardFactory } from "@app/services/auth/email-dispatch-guard";
-import { mfaLockoutServiceFactory } from "@app/services/auth/mfa-lockout-service";
 import { certManagerExportServiceFactory } from "@app/services/cert-manager-export/cert-manager-export-service";
 import { certManagerInstanceServiceFactory } from "@app/services/cert-manager-instance/cert-manager-instance-service";
 import { certManagerProjectResolverFactory } from "@app/services/cert-manager-instance/cert-manager-project-resolver";
@@ -452,9 +451,6 @@ import { applicationMembershipCleanupServiceFactory } from "@app/services/member
 import { membershipDALFactory } from "@app/services/membership/membership-dal";
 import { membershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { projectAccessRevokeServiceFactory } from "@app/services/membership/project-access-revoke-service";
-import { mfaRecoveryCodeDALFactory } from "@app/services/mfa-recovery-code/mfa-recovery-code-dal";
-import { mfaRecoveryCodeServiceFactory } from "@app/services/mfa-recovery-code/mfa-recovery-code-service";
-import { mfaSessionServiceFactory } from "@app/services/mfa-session/mfa-session-service";
 import { microsoftTeamsIntegrationDALFactory } from "@app/services/microsoft-teams/microsoft-teams-integration-dal";
 import { microsoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
 import { projectMicrosoftTeamsConfigDALFactory } from "@app/services/microsoft-teams/project-microsoft-teams-config-dal";
@@ -576,14 +572,10 @@ import { superAdminServiceFactory } from "@app/services/super-admin/super-admin-
 import { telemetryDALFactory } from "@app/services/telemetry/telemetry-dal";
 import { telemetryQueueServiceFactory } from "@app/services/telemetry/telemetry-queue";
 import { telemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { totpConfigDALFactory } from "@app/services/totp/totp-config-dal";
-import { totpServiceFactory } from "@app/services/totp/totp-service";
 import { updateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
 import { userAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { userDALFactory } from "@app/services/user/user-dal";
 import { userServiceFactory } from "@app/services/user/user-service";
-import { webAuthnCredentialDALFactory } from "@app/services/webauthn/webauthn-credential-dal";
-import { webAuthnServiceFactory } from "@app/services/webauthn/webauthn-service";
 import { webhookDALFactory } from "@app/services/webhook/webhook-dal";
 import { webhookServiceFactory } from "@app/services/webhook/webhook-service";
 import { workflowIntegrationDALFactory } from "@app/services/workflow-integration/workflow-integration-dal";
@@ -796,9 +788,6 @@ export const registerRoutes = async (
   const slackIntegrationDAL = slackIntegrationDALFactory(db);
   const projectSlackConfigDAL = projectSlackConfigDALFactory(db);
   const workflowIntegrationDAL = workflowIntegrationDALFactory(db);
-  const totpConfigDAL = totpConfigDALFactory(db);
-  const webAuthnCredentialDAL = webAuthnCredentialDALFactory(db);
-  const mfaRecoveryCodeDAL = mfaRecoveryCodeDALFactory(db);
 
   const externalGroupOrgRoleMappingDAL = externalGroupOrgRoleMappingDALFactory(db);
 
@@ -872,7 +861,8 @@ export const registerRoutes = async (
     projectEnvDAL
   });
 
-  const { sessionService, oneTimeTokenService } = domains.userAccounts;
+  const { sessionService, oneTimeTokenService, mfaFactorService, mfaLockoutService, mfaSessionService } =
+    domains.userAccounts;
   const emailDispatchGuard = emailDispatchGuardFactory({ keyStore });
 
   const agentVaultPersonalValueDAL = agentVaultPersonalValueDALFactory(db);
@@ -1457,12 +1447,6 @@ export const registerRoutes = async (
     queueService
   });
 
-  const mfaRecoveryCodeService = mfaRecoveryCodeServiceFactory({
-    mfaRecoveryCodeDAL,
-    userDAL,
-    kmsRootKeyService
-  });
-
   const projectBotService = projectBotServiceFactory({ projectPermissionService, projectBotDAL, projectDAL });
 
   const reminderService = reminderServiceFactory({
@@ -1496,46 +1480,11 @@ export const registerRoutes = async (
     smtpService,
     userAliasDAL,
     membershipUserDAL,
-    totpConfigDAL,
-    webAuthnCredentialDAL,
-    mfaRecoveryCodeService,
     usageMeteringService,
     alertChannelRecipientDAL,
     emailDomainDAL,
     pamSessionDAL,
     gatewayV2Service: deferredGatewayV2Service
-  });
-
-  const totpService = totpServiceFactory({
-    totpConfigDAL,
-    userDAL,
-    kmsRootKeyService,
-    keyStore,
-    userService
-  });
-
-  const webAuthnService = webAuthnServiceFactory({
-    webAuthnCredentialDAL,
-    userDAL,
-    oneTimeTokenService,
-    keyStore,
-    userService
-  });
-
-  const mfaLockoutService = mfaLockoutServiceFactory({
-    userDAL,
-    oneTimeTokenService,
-    smtpService,
-    keyStore
-  });
-
-  const mfaSessionService = mfaSessionServiceFactory({
-    keyStore,
-    oneTimeTokenService,
-    sessionService,
-    smtpService,
-    totpService,
-    mfaLockoutService
   });
 
   const loginService = authLoginServiceFactory({
@@ -1549,14 +1498,12 @@ export const registerRoutes = async (
     sessionService,
     oneTimeTokenService,
     orgDAL,
-    totpService,
-    mfaRecoveryCodeService,
+    mfaFactorService,
     auditLogService,
     inAppNotificationService,
     membershipRoleDAL,
     membershipUserDAL,
-    mfaLockoutService,
-    userService
+    mfaLockoutService
   });
 
   const samlService = samlConfigServiceFactory({
@@ -1639,7 +1586,6 @@ export const registerRoutes = async (
     smtpService,
     authDAL,
     userDAL,
-    totpConfigDAL,
     keyStore
   });
 
@@ -4393,7 +4339,7 @@ export const registerRoutes = async (
     userDAL,
     orgDAL,
     mfaSessionService,
-    userService,
+    mfaFactorService,
     kmsDataKeyService,
     gatewayV2DAL,
     gatewayV2Service,
@@ -4467,7 +4413,7 @@ export const registerRoutes = async (
     pamSessionExpirationService,
     pamAccessRequestService,
     mfaSessionService,
-    userService,
+    mfaFactorService,
     orgDAL,
     telemetryService
   });
@@ -4503,7 +4449,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     userDAL,
     mfaSessionService,
-    userService,
+    mfaFactorService,
     orgDAL,
     membershipDAL,
     telemetryService
@@ -5221,7 +5167,6 @@ export const registerRoutes = async (
     actorContextService,
     blocklistService: domains.blocklist.blocklistService,
     orgPermissionService,
-    userService: domains.userAccounts.userService,
     memberPermissionAudit: memberPermissionAuditService,
     trustedIp: trustedIpService,
     scim: scimService,
@@ -5236,9 +5181,6 @@ export const registerRoutes = async (
     workflowIntegration: workflowIntegrationService,
     migration: migrationService,
     externalGroupOrgRoleMapping: externalGroupOrgRoleMappingService,
-    totp: totpService,
-    webAuthn: webAuthnService,
-    mfaRecoveryCode: mfaRecoveryCodeService,
     appConnection: appConnectionService,
     hsmConnector: hsmConnectorService,
     secretSync: secretSyncService,
@@ -5272,7 +5214,6 @@ export const registerRoutes = async (
     alert: alertService,
     alertChannelTest: alertChannelTestService,
     announcement: announcementService,
-    mfaSession: mfaSessionService,
     membershipUser: membershipUserService,
     membershipIdentity: membershipIdentityService,
     membershipGroup: membershipGroupService,

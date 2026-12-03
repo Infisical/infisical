@@ -3,7 +3,12 @@ import {
   registerOrganizationV2Router,
   registerUserOrganizationsRouter
 } from "@app/domains/platform/organizations/ce/module";
-import { registerSessionV2Router, registerUserV2Router } from "@app/domains/platform/user-accounts/ce/module";
+import {
+  registerMfaSessionRouter,
+  registerSessionV2Router,
+  registerUserMfaV2Router,
+  registerUserV2Router
+} from "@app/domains/platform/user-accounts/ce/module";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
 
 import { registerProjectsEeV2Routers } from "../v1/projects-ee-routers";
@@ -15,7 +20,6 @@ import { registerDeprecatedProjectRouter } from "./deprecated-project-router";
 import { registerIdentityOrgRouter } from "./identity-org-router";
 import { registerIdentityRouter } from "./identity-router";
 import { registerMfaRouter } from "./mfa-router";
-import { registerMfaSessionRouter } from "./mfa-session-router";
 import { registerOrgRouter } from "./organization-router";
 import { registerPasswordRouter } from "./password-router";
 import { registerPkiAlertRouter } from "./pki-alert-router";
@@ -32,12 +36,26 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
     projectPrivilegeService: domains.projectManagementEe.projectPrivilegeService
   });
   await registerProjectsEeV2Routers(server, domains);
-  await server.register(registerMfaRouter, { prefix: "/auth" });
-  await server.register(registerMfaSessionRouter, { prefix: "/mfa-sessions" });
+  await server.register(registerMfaRouter, {
+    prefix: "/auth",
+    mfaFactorService: domains.userAccounts.mfaFactorService,
+    passkeyService: domains.userAccounts.passkeyService
+  });
+  await server.register(registerMfaSessionRouter, {
+    prefix: "/mfa-sessions",
+    mfaSessionService: domains.userAccounts.mfaSessionService
+  });
   await server.register(
     async (userRouter) => {
       await userRouter.register(registerUserRouter);
       await userRouter.register(registerUserV2Router, { userService: domains.userAccounts.userService });
+      await userRouter.register(registerUserMfaV2Router, {
+        mfaFactorService: domains.userAccounts.mfaFactorService,
+        passkeyService: domains.userAccounts.passkeyService,
+        mfaLockoutService: domains.userAccounts.mfaLockoutService,
+        mfaSessionService: domains.userAccounts.mfaSessionService,
+        userService: domains.userAccounts.userService
+      });
       await userRouter.register(registerSessionV2Router, { sessionService: domains.userAccounts.sessionService });
       await userRouter.register(registerUserOrganizationsRouter, { organizationsService });
     },

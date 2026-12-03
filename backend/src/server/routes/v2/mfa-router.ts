@@ -2,13 +2,14 @@ import { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { TUsers } from "@app/db/schemas";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { MfaPolicy, TMfaFactorService, TPasskeyService } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
-import { BadRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
+import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
 import { mfaRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
-import { resolveMfaChallenge } from "@app/services/auth/auth-fns";
 import { AuthModeMfaJwtTokenPayload } from "@app/services/auth/auth-type";
 
 const handleMfaVerification = async (
@@ -55,7 +56,10 @@ const handleMfaVerification = async (
   };
 };
 
-export const registerMfaRouter = async (server: FastifyZodProvider) => {
+export const registerMfaRouter = async (
+  server: FastifyZodProvider,
+  { mfaFactorService, passkeyService }: { mfaFactorService: TMfaFactorService; passkeyService: TPasskeyService }
+) => {
   const cfg = getConfig();
 
   server.decorateRequest("mfa");
@@ -123,15 +127,13 @@ export const registerMfaRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       try {
-        const totpConfig = await server.services.totp.getUserTotpConfig({
-          userId: req.mfa.userId
-        });
+        const totpConfig = await mfaFactorService.getTotpConfig(req.mfa.userId);
 
         return {
           isVerified: Boolean(totpConfig)
         };
       } catch (error) {
-        if (error instanceof NotFoundError || error instanceof BadRequestError) {
+        if (error instanceof EntityNotFoundError || error instanceof RuleViolationError) {
           return { isVerified: false };
         }
 
@@ -219,21 +221,8 @@ export const registerMfaRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      try {
-        const { credentials } = await server.services.webAuthn.getUserWebAuthnCredentials({
-          userId: req.mfa.userId
-        });
-
-        return {
-          hasPasskeys: credentials.length > 0
-        };
-      } catch (error) {
-        if (error instanceof NotFoundError) {
-          return { hasPasskeys: false };
-        }
-
-        throw error;
-      }
+      const { credentials } = await passkeyService.list(req.mfa.userId);
+      return { hasPasskeys: credentials.length > 0 };
     }
   });
 
@@ -256,8 +245,8 @@ export const registerMfaRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const enrolledMethods = await server.services.user.getEnrolledMfaMethods(req.mfa.user);
-      const { usableMethods, challengeMethod } = resolveMfaChallenge({
+      const enrolledMethods = await mfaFactorService.getEnrolledMethods(req.mfa.user);
+      const { usableMethods, challengeMethod } = MfaPolicy.resolveChallenge({
         allowedMethods: req.mfa.allowedMfaMethods,
         enrolledMethods,
         preferredMethod: req.mfa.user.selectedMfaMethod

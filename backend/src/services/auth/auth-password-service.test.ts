@@ -33,8 +33,7 @@ const setup = async () => {
     sessionService: {} as never,
     userDAL: { findById: vi.fn().mockResolvedValue(user) } as never,
     authDAL: {} as never,
-    smtpService: {} as never,
-    totpConfigDAL: {} as never
+    smtpService: {} as never
   });
   return { keyStore, oneTimeTokenService, service };
 };
