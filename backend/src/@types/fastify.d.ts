@@ -15,6 +15,7 @@ import type {
   TProjectManagementService
 } from "@app/domains/platform/project-management/ce/module";
 import type {
+  TInvitationService,
   TOneTimeTokenService,
   TProviderSession,
   TSessionService,
@@ -334,6 +335,7 @@ declare module "fastify" {
   // instantiation, and comparing those copies resolves every service type on each route check (~3s per edit in the LSP).
   interface FastifyServices {
     socialSignIn: TSocialSignInService;
+    invitation: TInvitationService;
     signup: TAuthSignupFactory;
     session: TSessionService;
     oneTimeToken: TOneTimeTokenService;

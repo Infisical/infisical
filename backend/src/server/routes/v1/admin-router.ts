@@ -1272,7 +1272,11 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
       });
     },
     handler: async (req) => {
-      const organizationMembership = await server.services.superAdmin.resendOrgInvite(req.params, req.actor);
+      const organizationMembership = await server.services.invitation.resendInvitationAsServerAdmin({
+        orgId: req.params.organizationId,
+        membershipId: req.params.membershipId,
+        adminUserId: req.actor.principal.id
+      });
 
       return {
         organizationMembership: {

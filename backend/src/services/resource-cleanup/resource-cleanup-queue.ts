@@ -1,5 +1,6 @@
 import type { TScimService } from "@app/domains/domains";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TInvitationService } from "@app/domains/platform/user-accounts/ce/module";
 import { TAgentVaultSessionInlineServiceDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-service-dal";
 import { TAgentVaultSessionInlineSkillDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-skill-dal";
 import { TAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-dal";
@@ -17,7 +18,6 @@ import { TCertificateRequestDALFactory } from "../certificate-request/certificat
 import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
 import { TIdentityAccessTokenRevocationDALFactory } from "../identity-access-token/identity-access-token-revocation-dal";
 import { TIdentityUaClientSecretDALFactory } from "../identity-ua/identity-ua-client-secret-dal";
-import { TOrgServiceFactory } from "../org/org-service";
 import { TSecretFolderVersionDALFactory } from "../secret-folder/secret-folder-version-dal";
 import { TSecretSharingDALFactory } from "../secret-sharing/secret-sharing-dal";
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
@@ -36,7 +36,7 @@ type TDailyResourceCleanUpQueueServiceFactoryDep = {
   secretSharingDAL: Pick<TSecretSharingDALFactory, "pruneExpiredSharedSecrets" | "pruneExpiredSecretRequests">;
   serviceTokenService: Pick<TServiceTokenServiceFactory, "notifyExpiringTokens">;
   cronJob: TCronJobFactory;
-  orgService: TOrgServiceFactory;
+  invitationService: Pick<TInvitationService, "notifyInvitedUsers">;
   inAppNotificationService: Pick<TInAppNotificationService, "pruneExpiredNotifications">;
   keyValueStoreDAL: Pick<TKeyValueStoreDALFactory, "pruneExpiredKeys">;
   scimService: Pick<TScimService, "notifyExpiringTokens">;
@@ -64,7 +64,7 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
   identityUniversalAuthClientSecretDAL,
   serviceTokenService,
   scimService,
-  orgService,
+  invitationService,
   inAppNotificationService,
   keyValueStoreDAL,
   approvalPolicyService,
@@ -149,7 +149,7 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
         logger.info(`cron[${CronJobName.DailyResourceNotification}]: task started`);
         await serviceTokenService.notifyExpiringTokens();
         await scimService.notifyExpiringTokens();
-        await orgService.notifyInvitedUsers();
+        await invitationService.notifyInvitedUsers();
         await auditLogService.checkPostgresAuditLogVolumeMigrationAlert();
       }
     });
