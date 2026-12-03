@@ -5,6 +5,10 @@ import { TableName } from "@app/db/schemas";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
 
+import {
+  PAM_RECORDING_BACKEND_DETAILS,
+  TPamExternalRecordingBackend
+} from "../pam-session-recording/pam-recording-backends";
 import { PamRecordingStorageBackend } from "../pam-session-recording/pam-recording-enums";
 import { PamAccessMethod, PamSessionStatus } from "../pam/pam-enums";
 import { pamProjectIdsInOrgTree } from "../pam/pam-resource-limit-fns";
@@ -213,22 +217,44 @@ export const pamSessionDALFactory = (db: TDbClient) => {
       .whereIn(`${TableName.PamSession}.status`, [PamSessionStatus.Active, PamSessionStatus.Starting]);
   };
 
-  // The recording backend is a template setting: account overrides only change the storage location.
+  // Mirrors recordsToPostgres: uploads fall back to Postgres when an external backend lacks a connection or location.
   const countLivePostgresRecordingInOrgTree = async (rootOrgId: string, tx?: Knex): Promise<number> => {
     const conn = tx || db;
-    const result = await conn(TableName.PamSession)
-      .join(TableName.PamAccount, `${TableName.PamAccount}.id`, `${TableName.PamSession}.accountId`)
-      .join(TableName.PamAccountTemplate, `${TableName.PamAccountTemplate}.id`, `${TableName.PamAccount}.templateId`)
-      .whereIn(`${TableName.PamSession}.projectId`, pamProjectIdsInOrgTree(conn, rootOrgId))
-      .whereIn(`${TableName.PamSession}.status`, [PamSessionStatus.Starting, PamSessionStatus.Active])
-      .where(`${TableName.PamSession}.expiresAt`, ">", new Date())
-      .whereNotNull(`${TableName.PamSession}.gatewayId`)
-      .whereRaw(`coalesce(??->>'recordingStorageBackend', ?) = ?`, [
-        `${TableName.PamAccountTemplate}.settings`,
-        PamRecordingStorageBackend.Postgres,
-        PamRecordingStorageBackend.Postgres
-      ])
-      .count(`${TableName.PamSession}.id as count`)
+    const session = TableName.PamSession;
+    const account = TableName.PamAccount;
+    const template = TableName.PamAccountTemplate;
+    const result = await conn(session)
+      .leftJoin(account, `${account}.id`, `${session}.accountId`)
+      .leftJoin(template, `${template}.id`, `${account}.templateId`)
+      .whereIn(`${session}.projectId`, pamProjectIdsInOrgTree(conn, rootOrgId))
+      .whereIn(`${session}.status`, [PamSessionStatus.Starting, PamSessionStatus.Active])
+      .where(`${session}.expiresAt`, ">", new Date())
+      .whereNotNull(`${session}.gatewayId`)
+      .where((qb) => {
+        void qb
+          .whereNull(`${template}.id`)
+          .orWhereRaw(`coalesce(??->>'recordingStorageBackend', ?) = ?`, [
+            `${template}.settings`,
+            PamRecordingStorageBackend.Postgres,
+            PamRecordingStorageBackend.Postgres
+          ])
+          .orWhereRaw(`coalesce(??, ??) is null`, [
+            `${account}.recordingConnectionId`,
+            `${template}.recordingConnectionId`
+          ]);
+        (Object.keys(PAM_RECORDING_BACKEND_DETAILS) as TPamExternalRecordingBackend[]).forEach((backend) => {
+          const key = PAM_RECORDING_BACKEND_DETAILS[backend].settingsKey;
+          void qb.orWhereRaw(`??->>'recordingStorageBackend' = ? and coalesce(??->?, ??->?) is null`, [
+            `${template}.settings`,
+            backend,
+            `${account}.settingsOverrides`,
+            key,
+            `${template}.settings`,
+            key
+          ]);
+        });
+      })
+      .count(`${session}.id as count`)
       .first();
 
     return Number((result as { count?: string | number })?.count ?? 0);
