@@ -24,7 +24,7 @@ describe("Auth SSO Signup V3 (SSO enforced)", () => {
 
   beforeAll(async () => {
     await seedVerifiedEmailDomain(TEST_ORG_ID, TEST_DOMAIN, getDb());
-    // samlLogin reads the org's SAML config, so seed one to keep this spec self-contained.
+    // The SAML sign-in reads the org's SAML config, so seed one to keep this spec self-contained.
     await seedSamlConfig(TEST_ORG_ID, getDb(), { authProvider: "okta-saml" });
     // When SSO is enforced, the verified domain + IdP are authoritative.
     await getDb()(TableName.Organization).where({ id: TEST_ORG_ID }).update({ authEnforced: true });

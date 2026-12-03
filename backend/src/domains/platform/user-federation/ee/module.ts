@@ -30,7 +30,6 @@ import { ScimTokenStore } from "./data-access/scim-token-store";
 import type {
   TGithubClient,
   TLdapClient,
-  TOidcClient,
   TSmtpHealth,
   TUserFederationEeStores,
   TUserGroupMemberships,
@@ -169,10 +168,8 @@ export class UserFederationEeModule {
 
   readonly ssoMethodService: TSsoMethodService;
 
-  // Built here for the legacy SSO services, which take them until their callers move into this domain.
+  // Built here for the legacy machine-identity LDAP login and GitHub org sync, which take them until they move.
   readonly ldapClient: TLdapClient;
-
-  readonly oidcClient: TOidcClient;
 
   readonly githubClient: TGithubClient;
 
@@ -214,7 +211,7 @@ export class UserFederationEeModule {
       };
     });
     this.ldapClient = new LdapClient(envConfig);
-    this.oidcClient = new OidcClient(envConfig);
+    const oidcClient = new OidcClient(envConfig);
     this.githubClient = new GithubClient();
     this.ssoMethodService = new SsoMethodService(samlConfigStore, oidcConfigStore, ldapConfigStore);
 
@@ -261,7 +258,7 @@ export class UserFederationEeModule {
       orgSsoSettingsService,
       guards,
       metrics,
-      this.oidcClient,
+      oidcClient,
       smtpHealth,
       new SubjectTokenClient()
     );
@@ -278,7 +275,7 @@ export class UserFederationEeModule {
       groupManagementService,
       groupService,
       userGroupMemberships,
-      this.oidcClient,
+      oidcClient,
       envConfig.SITE_URL
     );
     this.ldapService = new LdapService(

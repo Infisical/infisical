@@ -104,7 +104,7 @@ export const registerSamlSignInRouter = async (server: FastifyZodProvider, deps:
               // Setting wantAuthnResponseSigned to false allows both "Sign SAML assertion" and
               // "Sign SAML response and assertion" configurations to work.
               samlConfig.wantAuthnResponseSigned = false;
-              // RelayState is attacker-controlled — wrap the JSON.parse so a malformed value
+              // RelayState is attacker-controlled: wrap the JSON.parse so a malformed value
               // doesn't crash the auth flow with a 500. Mirrors the defensive shape used
               // for callbackPort parsing below (1KB cap + try/catch + log-and-fall-through).
               const relayState =

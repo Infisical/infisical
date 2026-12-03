@@ -864,7 +864,7 @@ export const registerSocialSignInRouter = async (server: FastifyZodProvider, dep
     handler: handleOAuthCallbackRedirect
   });
 
-  // Deprecated: token-exchange is no longer needed — sessions are issued directly from callbacks.
+  // Deprecated: token-exchange is no longer needed; sessions are issued directly from callbacks.
   // Kept for backward compatibility with old clients.
   server.route({
     url: "/token-exchange",

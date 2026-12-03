@@ -4,28 +4,43 @@ How an org's members sign in through, and are provisioned by, an outside identit
 GitHub org sync, the external group to org role mappings, social login and the org's SSO settings. It sits above User
 Accounts; lint bans importing it from any domain (see "Wiring" in `../../AGENTS.md`).
 
-It holds the settings and configuration half: the services and routers below. The sign-in and provisioning half (SAML,
-OIDC and LDAP login, the SCIM protocol, GitHub team sync) is still in the legacy services in
-`ee/services/{saml-config,oidc,ldap-config,scim,github-org-sync}` and moves here next, with its callers.
+It holds the settings, the configuration and the sign-in: the services and routers below. The provisioning half (the
+SCIM protocol, GitHub team sync) is still in the legacy services in `ee/services/{scim,github-org-sync}` and moves here
+next, with its callers. So does the GitHub team sync the v3 login router runs after a sign-in
+(`server.services.githubOrgSync.syncUserGroups`).
 
 - **Services, each with its router in `{ce,ee}/router/`, mounted by `server/routes/v1/user-federation-routers.ts` with
   the legacy URLs, operationIds and audit events.** Routers record the audit log (Audit Log's recorder) and telemetry
   (`TTelemetryRecorder`); services never do.
   - ce: `OrgSsoSettingsService` (`/organization/sso-settings`; `within(tx).disableEnforcement` for the config
-    services; `authorizeScimToggle` for the legacy org update), `ExternalGroupRoleMappingsService`
-    (`/scim/group-org-role-mappings`).
+    services; `authorizeScimToggle` for the legacy org update; `recordGoogleSsoLogin`, see "Registers with User
+    Accounts"), `ExternalGroupRoleMappingsService` (`/scim/group-org-role-mappings`), `SocialSignInService` (Google,
+    GitHub and GitLab sign-in, `/sso` with `social-sign-in-router.ts`).
   - ee: `SamlService` (`/sso/saml/config`, deprecated `/sso/config`), `OidcService` (`/sso/oidc/config`),
     `LdapService` (`/sso/ldap/config` and deprecated `/ldap/config`, group maps, connection test), `ScimService`
     (`/scim/scim-tokens`, `/scim/scim-events`, and `notifyExpiringTokens` for the daily resource notification cron),
-    `GithubOrgSyncService` (`/github-org-sync-config`; `/sync-all-teams` stays legacy). The legacy routers keep the
-    sign-in routes under the same prefixes, so each prefix is registered twice.
+    `GithubOrgSyncService` (`/github-org-sync-config`; `/sync-all-teams` stays legacy).
+  - ee sign-in, each beside its config service and sharing its prefix: `SamlSignInService` (`/sso/saml2/...`,
+    `/sso/redirect/saml2/...`), `OidcSignInService` (`/sso/oidc/login`, `/callback`, `/login/error`,
+    `/manage-group-memberships`), `LdapSignInService` (`/sso/ldap/login` and deprecated `/ldap/login`).
   - SAML and OIDC turn enforcement and SCIM off through `orgSsoSettingsService.within(tx)` in the config write's
     transaction when the model says the connection changed. LDAP never did, and still doesn't.
   - The checks the config services share (org lookup with the Google SSO flag, a verified email domain, one active
     method) are `SsoConfigGuards`. The Google SSO flag and the active methods are read from the primary because they
     guard a write; the org row itself (only its existence and name) comes from Organizations' replica read.
   - Never call LDAP, an identity provider or GitHub inside a transaction: `LdapService.updateConfig` binds before it
-    saves, and the GitHub and OIDC checks run before any write.
+    saves, the GitHub and OIDC checks run before any write, and the LDAP group search runs before the sign-in.
+- **Sign-in services** take the IdP's assertion from their router (which owns passport, its keys, session prefixes,
+  cookies and redirects) and provision only through User Accounts' federated account port, in this order:
+  `findExternalAccount`, `resolveExternalAccount`, group sync, `signInWithExternalAccount`. The asserted address and
+  an existing user's stored one must be on a domain the org verified (`assertEmailDomainOwned`); the IdP is
+  authoritative only when the org also enforces SSO. Group sync skips a stale alias and runs in its own transactions,
+  after any group is created. A failed sign-in's audits travel on the error (`withSignInAudits`); the router records
+  them with `recordSignInAudits(deps, signInAuditsOf(error))`. Sign-up telemetry is the router's
+  `TSsoSignUpTelemetry`, sent from the service's `newUser` after a sign-in succeeds; services never send it.
+  `SocialSignInService` applies the login method and sign-up policies, the GitHub default org, and the `orgSlug` the
+  Google flow carries (named in the session only for an org the user actively belongs to). A concurrent sign-in that
+  created the same social alias for the same account is carried on with, not refused.
 
 - **Owned tables:** `saml_configs`, `oidc_configs`, `ldap_configs`, `ldap_group_maps`, `scim_tokens`, `scim_events`,
   `github_org_sync_configs` (ee), `external_group_org_role_mappings` (ce). Stores write only the columns a change
@@ -67,15 +82,15 @@ OIDC and LDAP login, the SCIM protocol, GitHub team sync) is still in the legacy
   JWKS through the SSRF-safe fetcher. It refuses a token it will not accept with `AuthenticationRefusedError` and an
   org config or provider it cannot verify with at all with `ExternalSystemError`, whose message reaches the token
   endpoint's caller, so keep transport errors out of it.
-- **Registers with User Accounts:** `domains.ts` passes `oidcService` as the `ssoDirectory` of
-  `userAccounts.register`, so User Accounts can tell whether an org's OIDC config manages group memberships without
+- **Registers with User Accounts:** `domains.ts` passes `oidcService` as the `ssoDirectory` and
+  `orgSsoSettingsService` as the `googleSsoLogins` of `userAccounts.register`, so User Accounts can tell whether an
+  org's OIDC config manages group memberships, and stamp `googleSsoAuthLastUsed` on a Google sign-in, without
   importing this domain.
 - **Declared readers elsewhere:** Organizations' `ExternalGroupRoleMappingStore` reads the mappings (to refuse
   deleting a mapped role), and its org reads take `saml_configs`/`oidc_configs` for `orgAuthMethod`.
-- **Deferred legacy writers, until the sign-in half moves:** `saml-config-service` and `oidc-config-service`
-  (`lastUsed` on sign-in), `scim-service` (`scim_events` from every SCIM request, the group rename on mappings), and,
-  for the `organizations` columns, `org-service` (`updateOrg` writes `scimEnabled` after `authorizeScimToggle`) and
-  `auth-login-service` (`googleSsoAuthLastUsed`). The login code also still reads these tables through the legacy DALs.
+- **Deferred legacy writers, until provisioning moves:** `scim-service` (`scim_events` from every SCIM request, the
+  group rename on mappings) and, for the `organizations` columns, `org-service` (`updateOrg` writes `scimEnabled` after
+  `authorizeScimToggle`).
 - **Database node:** the services read the replica for a plain get or list, as legacy did, and the primary for a read an
   update or delete writes from, the guards, the SCIM events list and the SCIM expiry listing (marked tokens must leave
   the next page). Stores read the replica unless the caller passes `readFrom: ReadFrom.Primary` or runs them in a
@@ -90,13 +105,13 @@ OIDC and LDAP login, the SCIM protocol, GitHub team sync) is still in the legacy
   (`*.integration-test.ts`). Service tests build everything over in-memory stores and fakes with
   `buildUserFederation` (ce) and `buildUserFederationEe` (ee), which set the org up with SSO settings, a verified
   email domain and admin permissions.
-- **Clients (`ee/clients/`), built by `UserFederationEeModule` for its services and also handed to the legacy sign-in
-  code from `server/routes/index.ts` until it moves here.** Each takes only what it reads from the env config (`isCloud`,
+- **Clients (`ee/clients/`), built by `UserFederationEeModule` for its services; `ldapClient` and `githubClient` are
+  also handed to the legacy machine-identity LDAP login and GitHub org sync from `server/routes/index.ts`.** Each takes only what it reads from the env config (`isCloud`,
   `isDevelopmentMode`, `ALLOW_INTERNAL_IP_CONNECTIONS`), read per call, because `@app/lib/validator` reads the same
   values itself.
   - `LdapClient` and `OidcClient` have `assertUrlAllowed`, the save-time check of a URL an admin enters, refused with a
     `RuleViolationError` carrying the validator's message.
-  - `LdapClient` (`testConnection`, `searchGroups`, `buildTlsOptions`, `pinTarget`). Every connection goes to an
+  - `LdapClient` (`testConnection`, `searchGroups`, `isValidFilter`, `buildTlsOptions`, `pinTarget`). Every connection goes to an
     address `pinTarget` checked, since ldapjs resolves the host again when it connects. User search and bind is not
     here: `passport-ldapauth` does it from the options `pinTarget` returns (`LdapAuth` in the integration test shows
     the shape). The machine-identity LDAP login (`services/identity-ldap-auth`) uses the same client through
@@ -110,8 +125,7 @@ OIDC and LDAP login, the SCIM protocol, GitHub team sync) is still in the legacy
     A refusal `@app/lib/validator` raises is passed through unchanged (it is the HTTP layer's 400 and a domain cannot
     name it, so `isRefusedRequest` in `ee/clients/ldap/errors.ts` recognises it), and a raw ldapjs or octokit error
     is not wrapped, because wrapping would change the 500 body.
-  - `isValidLdapFilter` is re-exported from `domains.ts` for the legacy LDAP sign-in and machine-identity LDAP
-    routers. The audit sanitizers the config routers use (`sanitizeLdapConfigAuditFields`,
+  - `isValidLdapFilter` is re-exported from `domains.ts` for the machine-identity LDAP router. The audit sanitizers the config routers use (`sanitizeLdapConfigAuditFields`,
     `sanitizeOidcConfigAuditUrls`) live in `ee/services/helpers/`, because a router may not import a client.
   - Tests: the LDAP client runs against a real OpenLDAP (`setupLdap`, `client.integration-test.ts`); the address
     checks run against sockets in `client.ssrf.test.ts`; GitHub against a fake Octokit factory.

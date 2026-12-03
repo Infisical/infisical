@@ -8,7 +8,7 @@
 //
 // SAML config fields (cert / issuer / entryPoint) are KMS-encrypted using the
 // same org-level data key the runtime SAML service uses, so gamma's
-// `getSaml()` decrypt path sees identical values to anything the admin API
+// SAML sign-in's decrypt path sees identical values to anything the admin API
 // would write.
 //
 // SAFETY: refuses to run against anything that looks like prod. Operator must

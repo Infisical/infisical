@@ -471,7 +471,9 @@ every tool needs.
 **Before touching SCIM user handlers, SAML, OIDC, LDAP or social login, or any invite / removal path that
 resolves people by identifier, read [`src/services/user-alias/AGENTS.md`](src/services/user-alias/AGENTS.md)
 and the federated account port in
-[`src/domains/platform/user-accounts/AGENTS.md`](src/domains/platform/user-accounts/AGENTS.md).**
+[`src/domains/platform/user-accounts/AGENTS.md`](src/domains/platform/user-accounts/AGENTS.md).** The SAML, OIDC,
+LDAP and social sign-in services and their routers are User Federation's; read
+[`src/domains/platform/user-federation/AGENTS.md`](src/domains/platform/user-federation/AGENTS.md) before changing one.
 In short: resolve by exact `users.username` first and only then by
 `federatedAccountService.queryOrgMemberAccounts`; match `externalId` exactly (never case-folded), scoped by org
 and alias type; treat ambiguity as an error. Sign-ins provision accounts only through that port.

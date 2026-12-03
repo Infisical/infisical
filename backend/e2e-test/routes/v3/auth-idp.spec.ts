@@ -31,7 +31,7 @@ const getUntypedDomains = () => (globalThis as any).testDomains;
 
 describe("Auth IdP Service-Level Tests", () => {
   const createdUserIds: string[] = [];
-  // Use a dummy LDAP config ID — ldapLogin only uses it for group mapping, which we don't test here
+  // Use a dummy LDAP config ID: the LDAP sign-in only uses it for group mapping, which we don't test here
   const ldapConfigId = "00000000-0000-0000-0000-000000000000";
 
   beforeAll(async () => {

@@ -3,9 +3,9 @@
 The people who sign in: their account row, profile, onboarding milestones, activation nudges, sessions, one-time
 tokens, MFA (authenticator app, passkeys, recovery codes, step-up sessions, lockout), passwords, account recovery and
 email change, sign-in, the accounts identity providers sign people in to, email signup, invitations and the server
-admin's user list. Completing an account stays in legacy `auth-signup-service.ts` (see the deferred writers). The SAML, OIDC and LDAP services stay in
-`ee/services/*` until User Federation moves them, and provision accounts only through the federated account port
-below.
+admin's user list. Completing an account stays in legacy `auth-signup-service.ts` (see the deferred writers). SAML, OIDC, LDAP and social sign-in are User
+Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `SocialSignInService`; see its
+`AGENTS.md`) and provision accounts only through the federated account port below.
 
 - **Owned tables:** `users`, `user_actions`, `user_secret_activation`, `auth_token_sessions`, `auth_tokens`,
   `totp_configs`, `webauthn_credentials`, `user_mfa_recovery_codes`, `signup_onboarding_responses`
@@ -108,10 +108,10 @@ below.
     case-folded), only org-scoped alias types in the org or its root, treats an identifier reaching two users as
     ambiguous, and never returns ghosts. `services/federated-accounts/service.integration-test.ts` holds the tenant
     isolation cases.
-- **`socialSignInService`** is Google, GitHub and GitLab sign-in (`sso-router.ts`, as `server.services.socialSignIn`),
-  on the port: the login method and sign-up policies, the GitHub default org, and the `orgSlug` the Google flow carries
-  (named in the session only for an org the user actively belongs to). A concurrent sign-in that created the same
-  social alias for the same account is carried on with, not refused.
+- **Dependents registered by `domains.ts`** (`register`, read lazily): `ssoDirectory` (User Federation EE's
+  `oidcService`: whether an org's OIDC config manages group memberships) and `googleSsoLogins` (User Federation's
+  `orgSsoSettingsService`: `signInService` stamps the root org's `googleSsoAuthLastUsed` through it on a Google
+  sign-in). Never import User Federation for these; lint bans it.
 - **`credentialService`** owns passwords and account recovery: the password setup email and `setupPassword`
   (`/api/v1/password`), the signed-in change and the recovery-token reset (`/api/v2/password`), and the recovery flow
   (`/api/v1/account-recovery`: `sendRecoveryEmail`, `verifyRecoveryEmail`, `enableEmailAuth`). The breach check runs
