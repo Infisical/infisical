@@ -1,6 +1,5 @@
 import { InternalServerError } from "@app/lib/errors";
-
-import { TGatewayV2ConnectionDetails } from "../gateway-v2/gateway-v2-types";
+import { TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 
 export type TResolveGatewayProxyDTO = {
   gatewayV2Id?: string | null;

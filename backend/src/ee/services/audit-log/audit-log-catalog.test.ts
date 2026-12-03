@@ -2,7 +2,6 @@ import { describe, expectTypeOf, test } from "vitest";
 
 import type { SamlProviders, TLdapConfigAuditFields, TSamlConfigAuditFields } from "@app/domains/domains";
 import type * as Catalog from "@app/domains/platform/audit-log/ce/module";
-import type { GatewayTransport } from "@app/ee/services/gateway-v2/gateway-v2-constants";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
 import type { KmipPermission } from "@app/ee/services/kmip/kmip-enum";
 import type {
@@ -42,6 +41,7 @@ import type {
   TUpdateSecretScanningDataSourceDTO,
   TUpdateSecretScanningFindingDTO
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-types";
+import type { GatewayTransport } from "@app/lib/gateway-v2/gateway-v2-constants";
 import type { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import type {
   TCreateAppConnectionDTO,

@@ -10,11 +10,11 @@ import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { validateHandlebarTemplate } from "@app/lib/template/validate-handlebars";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { ActorIdentityAttributes } from "../../dynamic-secret-lease/dynamic-secret-lease-types";
 import { TGatewayPoolServiceFactory } from "../../gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "../../gateway-v2/gateway-v2-service";
-import { verifyHostInputValidity } from "../dynamic-secret-fns";
 import { DynamicSecretClickhouseSchema, PasswordRequirements, TDynamicProviderFns } from "./models";
 import { generateUsername } from "./templateUtils";
 

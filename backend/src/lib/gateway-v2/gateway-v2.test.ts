@@ -5,7 +5,7 @@ import * as x509 from "@peculiar/x509";
 import forge from "node-forge";
 
 import { issueGatewayServerCertificate } from "@app/ee/services/gateway-v2/gateway-v2-certificate-fns";
-import { GATEWAY_IDENTITY_URI_PREFIX } from "@app/ee/services/gateway-v2/gateway-v2-constants";
+import { GATEWAY_IDENTITY_URI_PREFIX } from "@app/lib/gateway-v2/gateway-v2-constants";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { keyAlgorithmToAlgCfg } from "@app/services/certificate-authority/certificate-authority-fns";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
@@ -44,7 +44,7 @@ vi.mock("./gateway-load-tracker", () => ({
 
 // Real relays are addressed by hostname and always reach the gateway on 8443, so the production
 // implementation resolves the host and never sees a port. The fake relay needs an ephemeral one.
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: ({ host }: { host: string }) => Promise.resolve([host.split(":")[0]])
 }));
 

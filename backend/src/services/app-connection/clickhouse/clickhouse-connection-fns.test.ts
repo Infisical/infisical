@@ -17,7 +17,7 @@ vi.mock("@app/lib/validator", () => ({
     return undefined;
   }
 }));
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: async ({ host }: { host: string }) => [host]
 }));
 vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({

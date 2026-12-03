@@ -1,19 +1,3 @@
-export type TGatewayV2ConnectionDetails = {
-  gatewayId: string;
-  directAddress?: string;
-  relayHost?: string;
-  gateway: {
-    clientCertificate: string;
-    clientPrivateKey: string;
-    serverCertificateChain: string;
-  };
-  relay?: {
-    clientCertificate: string;
-    clientPrivateKey: string;
-    serverCertificateChain: string;
-  };
-};
-
 export type TGatewayConnectedAppConnection = {
   id: string;
   name: string;

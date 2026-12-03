@@ -12,9 +12,9 @@ import { BadRequestError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
 import { validateHandlebarTemplate } from "@app/lib/template/validate-handlebars";
 import { buildUrlForValidatedHost } from "@app/lib/validator";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { ActorIdentityAttributes } from "../../dynamic-secret-lease/dynamic-secret-lease-types";
-import { verifyHostInputValidity } from "../dynamic-secret-fns";
 import { LdapCredentialType, LdapSchema, TDynamicProviderFns } from "./models";
 import { generateUsername } from "./templateUtils";
 
