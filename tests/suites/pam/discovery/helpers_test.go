@@ -30,7 +30,11 @@ type env struct {
 
 func newEnv(t *testing.T, h *harness.Stack, online bool) env {
 	t.Helper()
-	tn := h.NewTenant(t)
+	return newEnvFor(t, h.NewTenant(t), online)
+}
+
+func newEnvFor(t *testing.T, tn *harness.Tenant, online bool) env {
+	t.Helper()
 	target := fixture.OpenPostgresTarget(t, tn)
 	gw := pam.NewOfflineGateway(t, tn)
 	if online {

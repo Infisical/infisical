@@ -1,6 +1,7 @@
 package discovery_test
 
 import (
+	"github.com/Infisical/infisical/tests/fakes/license"
 	"net/http"
 	"testing"
 
@@ -72,6 +73,30 @@ func TestPamDiscovery_Import(t *testing.T) {
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, del.StatusCode(), "deleting: %s", apierr.Body(del.Body))
 		require.Equal(t, []managedAccount{{ID: got[0].ID, Name: name}}, accountNamed(t, e.tn.Admin, dest.ID, name))
+	})
+
+	t.Run("should report the plan limit for an account the import would put past the PAM account cap and create nothing", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		e := newEnvFor(t, h.NewTenant(t, harness.WithPlan(license.Enterprise().With(license.MaxPAMAccounts, 1))), true)
+		role, _ := e.target.NewRole(t)
+		src := e.newSource(t)
+		e.scan(t, src.ID)
+		found, ok := e.stagedRole(t, src.ID, role)
+		require.True(t, ok)
+		name := "imported-" + role[2:]
+
+		// Action
+		res, results := importAs(t, e.tn.Admin, src.ID, e.importBody(found.ID, name))
+
+		// Assert
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "importing: %s", apierr.Body(res.Body))
+		require.Len(t, results, 1)
+		require.Equal(t, "error", results[0].Status)
+		require.NotNil(t, results[0].Message)
+		require.Contains(t, *results[0].Message, "plan limit reached")
+		require.Empty(t, accountNamed(t, e.tn.Admin, e.folder.ID, name))
 	})
 
 	t.Run("should refuse an import with no accounts", func(t *testing.T) {
