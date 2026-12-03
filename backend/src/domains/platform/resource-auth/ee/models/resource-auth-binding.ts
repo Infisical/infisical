@@ -10,17 +10,15 @@ import { KubernetesAuthConfig, TKubernetesAuthConfigRecord } from "./kubernetes-
 
 export type TAuthConfig = AwsAuthConfig | GcpAuthConfig | KubernetesAuthConfig;
 
+export type TAuthConfigRecord = TAwsAuthConfigRecord | TGcpAuthConfigRecord | TKubernetesAuthConfigRecord;
+
 export type TResourceAuthBindingRecord = {
   id: string;
   resource: TResourceRef;
   method: TSettableAuthMethod;
-  config: TAuthConfig | null;
+  config: TAuthConfigRecord | null;
   createdAt: Date;
   updatedAt: Date;
-};
-
-export type TResourceAuthBindingJSON = Omit<TResourceAuthBindingRecord, "config"> & {
-  config: TAwsAuthConfigRecord | TGcpAuthConfigRecord | TKubernetesAuthConfigRecord | null;
 };
 
 const assertConfigMatches = (method: TSettableAuthMethod, config: TAuthConfig | null) => {
@@ -31,6 +29,21 @@ const assertConfigMatches = (method: TSettableAuthMethod, config: TAuthConfig | 
     (method === ResourceAuthMethodType.Token && config === null);
   if (!matches) {
     throw new RuleViolationError({ message: `The ${method} auth method does not match the config provided` });
+  }
+};
+
+// A binding whose config row is missing restores with no config; the view and login refuse it.
+const restoreConfig = (method: TSettableAuthMethod, config: TAuthConfigRecord | null): TAuthConfig | null => {
+  if (!config) return null;
+  switch (method) {
+    case ResourceAuthMethodType.Aws:
+      return AwsAuthConfig.restore(config as TAwsAuthConfigRecord);
+    case ResourceAuthMethodType.Gcp:
+      return GcpAuthConfig.restore(config as TGcpAuthConfigRecord);
+    case ResourceAuthMethodType.Kubernetes:
+      return KubernetesAuthConfig.restore(config as TKubernetesAuthConfigRecord);
+    default:
+      return null;
   }
 };
 
@@ -62,7 +75,7 @@ export class ResourceAuthBinding {
     createdAt,
     updatedAt
   }: TResourceAuthBindingRecord): ResourceAuthBinding {
-    return new ResourceAuthBinding(id, { ...resource }, method, config, createdAt, updatedAt);
+    return new ResourceAuthBinding(id, { ...resource }, method, restoreConfig(method, config), createdAt, updatedAt);
   }
 
   get id(): string {
@@ -108,7 +121,7 @@ export class ResourceAuthBinding {
     this.updatedAtValue = now;
   }
 
-  toJSON(): TResourceAuthBindingJSON {
+  toJSON(): TResourceAuthBindingRecord {
     return {
       id: this.idValue,
       resource: { ...this.resourceValue },

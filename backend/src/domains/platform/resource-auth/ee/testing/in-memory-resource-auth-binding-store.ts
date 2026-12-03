@@ -4,18 +4,12 @@ import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { ResourceAuthMethodType } from "../../ce/models/auth-method";
 import { TResourceRef } from "../../ce/models/resource-ref";
-import { AwsAuthConfig } from "../models/aws-auth-config";
-import { GcpAuthConfig } from "../models/gcp-auth-config";
-import { KubernetesAuthConfig } from "../models/kubernetes-auth-config";
-import { ResourceAuthBinding, TAuthConfig, TResourceAuthBindingRecord } from "../models/resource-auth-binding";
+import { TKubernetesAuthConfigRecord } from "../models/kubernetes-auth-config";
+import { ResourceAuthBinding, TAuthConfigRecord, TResourceAuthBindingRecord } from "../models/resource-auth-binding";
 import { TResourceAuthBindingStore } from "../services/dependencies";
 
-const withId = (config: TAuthConfig | null, id: string): TAuthConfig | null => {
-  if (config instanceof AwsAuthConfig) return AwsAuthConfig.restore({ ...config.toJSON(), id });
-  if (config instanceof GcpAuthConfig) return GcpAuthConfig.restore({ ...config.toJSON(), id });
-  if (config instanceof KubernetesAuthConfig) return KubernetesAuthConfig.restore({ ...config.toJSON(), id });
-  return null;
-};
+const withId = (config: TAuthConfigRecord | null, id: string): TAuthConfigRecord | null =>
+  config ? { ...config, id } : null;
 
 export class InMemoryResourceAuthBindingStore implements TResourceAuthBindingStore {
   private rows = new Map<string, TResourceAuthBindingRecord>();
@@ -38,7 +32,8 @@ export class InMemoryResourceAuthBindingStore implements TResourceAuthBindingSto
       (row) => row.resource.type === binding.resource.type && row.resource.id === binding.resource.id
     );
     if (taken || this.rows.has(binding.id)) throw new Error("A binding already exists for this resource");
-    this.rows.set(binding.id, { ...binding.toJSON(), config: withId(binding.config, randomUUID()) });
+    const record = binding.toJSON();
+    this.rows.set(binding.id, { ...record, config: withId(record.config, randomUUID()) });
   }
 
   async save(binding: ResourceAuthBinding): Promise<void> {
@@ -49,7 +44,7 @@ export class InMemoryResourceAuthBindingStore implements TResourceAuthBindingSto
     this.rows.set(binding.id, {
       ...existing,
       method: binding.method,
-      config: binding.method === ResourceAuthMethodType.Token ? null : withId(binding.config, configId),
+      config: binding.method === ResourceAuthMethodType.Token ? null : withId(binding.toJSON().config, configId),
       updatedAt: binding.updatedAt
     });
   }
@@ -59,10 +54,11 @@ export class InMemoryResourceAuthBindingStore implements TResourceAuthBindingSto
   ): Promise<ResourceAuthBinding[]> {
     return [...this.rows.values()]
       .filter((row) => {
-        if (!(row.config instanceof KubernetesAuthConfig)) return false;
+        if (row.method !== ResourceAuthMethodType.Kubernetes || !row.config) return false;
+        const config = row.config as TKubernetesAuthConfigRecord;
         return "gatewayId" in through
-          ? row.config.gatewayV2Id === through.gatewayId
-          : row.config.gatewayPoolId === through.gatewayPoolId;
+          ? config.gatewayV2Id === through.gatewayId
+          : config.gatewayPoolId === through.gatewayPoolId;
       })
       .map((row) => ResourceAuthBinding.restore(row));
   }

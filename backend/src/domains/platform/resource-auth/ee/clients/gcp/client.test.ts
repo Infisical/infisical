@@ -189,6 +189,27 @@ describe("GcpTokenClient.verify", () => {
     });
   });
 
+  test("should refuse a verified iam token that has already expired", async () => {
+    // Setup
+    vi.mocked(validateIamIdentity).mockResolvedValue({ email: SERVICE_ACCOUNT });
+
+    // Action
+    const result = new GcpTokenClient().verify({
+      type: "iam",
+      jwt: jwtWith({ sub: SERVICE_ACCOUNT, aud: "gw-1", exp: Math.floor(Date.now() / 1000) - 60 }),
+      audience: "gw-1",
+      errorContext
+    });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(AuthenticationRefusedError);
+    await expect(result).rejects.toMatchObject({
+      message:
+        "Access denied: the signed GCP service account token has already expired. It must carry an expiry no more than 12 hours ahead.",
+      details: { reasonCode: "gcp_token_lifetime_rejected", ...errorContext }
+    });
+  });
+
   test("should refuse a verified iam token that expires more than 12 hours ahead", async () => {
     // Setup
     vi.mocked(validateIamIdentity).mockResolvedValue({ email: SERVICE_ACCOUNT });
