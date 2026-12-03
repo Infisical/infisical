@@ -21,6 +21,17 @@ below.
   favorites live on the org membership row, so `getProjectFavorites` / `setProjectFavorites` call Access Control's
   `membershipService`; don't read `memberships` here. `userService` is no longer on `server.services`: the legacy
   routes that needed it for MFA now call the MFA services below.
+- **Account deletion:** `userService` decides who may delete an account and deletes the rows; the legacy orchestrator
+  (`services/user/user-deletion-service.ts`: `DELETE /api/v2/users/me` and `POST /api/v1/user/remove-duplicate-accounts`)
+  and super-admin `deleteUser(s)` own the transaction. Call `getEligibility`, `authorizeSelfDeletion` (returns the
+  last-member orgs to delete; refuses the only server admin, the only admin of an org that keeps other members, an
+  unconfirmed or changed org list, and an org the current login can't open) or `authorizeAdminDeletion` (keeps one
+  server admin) before the transaction, and `userService.within(sealKnexTransaction(tx)).deleteUsers` /
+  `removeDuplicateAccounts` inside it, so the org tree locks, the last-member and last-admin rechecks
+  (`AccountDeletion.memberJoined` / `becameLastAdmin`), PAM session termination and alert recipient cleanup share it.
+  The pre-transaction reads come from Organizations (`listOrgsWhereUserIsLastMember` / `listOrgsWhereUserIsLastAdmin`,
+  primary); the rechecks still use the legacy `orgDAL` / `membershipUserDAL` copies of the same SQL, so change both
+  together.
 - **`secretsActivationService.checkStatus`** decides the member-invite banner: the actor needs `Member` create, and
   an org older than `SECRETS_ACTIVATION_ORG_MAX_AGE_MONTHS` with at least `SECRETS_ACTIVATION_ORG_MAX_MEMBERS` members
   gets nothing (`organizationsService.findAgeAndMemberCount`). Each call moves the user along the stages on the
@@ -124,7 +135,8 @@ below.
   does not count here, unlike `findManagedEmailReason`). Product analytics for the onboarding answers go through the
   router's `TSignupTelemetry` hook (built in `server/routes/v3/index.ts`). Legacy `completeAccount` writes the user and
   alias through `signupService.within(sealKnexTransaction(tx))` (`TSignupTransaction`: `completeEmailSignup`,
-  `confirmProviderSignup`), because creating the user's org shares its transaction.
+  `confirmProviderSignup`), because creating the user's org shares its transaction. `sendEmailVerificationCode`
+  (`POST /api/v2/users/me/emails/code`) mails a provider signup its confirmation code.
 - **`invitationService`** invites people to an org (`inviteToOrg`, the legacy invite routes and the project member
   adds call it through `server.services.invitation`), resends (`resendInvitation`, and
   `resendInvitationAsServerAdmin` with no permission check, quota or reminder stamp), `verifyInvitation`, and the daily
@@ -155,8 +167,8 @@ below.
 - **Router:** `router/session-router.ts` serves `/api/v1/auth` (`logout`, `checkAuth`, `token`) and
   `/api/v2/users/me/sessions` (list, revoke one, revoke all). `router/user-router.ts` serves `GET /api/v1/user`, `/duplicate-accounts`, `/me/project-favorites`
   (GET, PUT), `/me/:username/groups`, `/api/v1/user-action`, `/api/v1/user-activation/secrets`,
-  `/api/v1/user-engagement/me/wish`, and `PATCH /api/v2/users/me/name`, `PUT /me/auth-methods`, `GET /me`, and the three
-  email-change routes. `router/credential-router.ts` serves `/api/v1/password`, `/api/v2/password` and
+  `/api/v1/user-engagement/me/wish`, and `PATCH /api/v2/users/me/name`, `PUT /me/auth-methods`, `GET /me`, `POST /me/emails/code`,
+  `GET /me/deletion-eligibility`, and the three email-change routes. `router/credential-router.ts` serves `/api/v1/password`, `/api/v2/password` and
   `/api/v1/account-recovery`. `router/mfa-router.ts` serves the v1 unlock, TOTP, recovery code and passkey routes under
   `/api/v1/user`, the v2 `/me/mfa*` routes under `/api/v2/users`, and `/api/v2/mfa-sessions`; `router/helpers/step-up.ts`
   is the `ensureStepUpMfa` gate other routers call before a sensitive change. Each mounts beside the legacy router at the same prefix, which keeps the routes that
@@ -166,10 +178,9 @@ below.
   `project-identity-store`, Project Management EE's `project-template-store` and `project-privilege-lookup-store`, and
   Organizations' `organization-store` and `billable-actor-store`.
 - **Deferred legacy writers:** `db/seeds/1-user.ts` inserts the seeded user's session directly.
-- **Deferred legacy writers of `users`:** `services/user/user-service.ts` (duplicate account removal, deletion),
-  `user-dal.ts` callers in SSO group sync, SCIM and super-admin (`adminSignUp` and `bootstrapInstance` create the
-  first admin inside a transaction shared with the org they create, and `deleteUser(s)`), and `announcement-service`
-  (`lastSeenAnnouncementId`). `auth-signup-service.completeAccount` writes `users` and `user_aliases` through
+- **Deferred legacy writers of `users`:** `user-dal.ts` callers in SSO group sync, SCIM and super-admin (`adminSignUp`
+  and `bootstrapInstance` create the first admin inside a transaction shared with the org they create), and
+  `announcement-service` (`lastSeenAnnouncementId`). `auth-signup-service.completeAccount` writes `users` and `user_aliases` through
   `signupService.within`, but still accepts the invited membership with `orgDAL.updateMembership` and creates the org
   through `orgService.createOrganization` in the same transaction. Each moves with its phase, and its `user-dal.ts`
   methods go with its last caller.

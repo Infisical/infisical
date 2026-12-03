@@ -279,7 +279,9 @@ describe("Organization stores on Postgres", () => {
         membershipId: membership.id,
         role,
         isTemporary,
-        ...(isTemporary ? { temporaryMode: "relative", temporaryRange: "1h", temporaryAccessStartTime: new Date() } : {})
+        ...(isTemporary
+          ? { temporaryMode: "relative", temporaryRange: "1h", temporaryAccessStartTime: new Date() }
+          : {})
       });
     };
 
@@ -336,7 +338,12 @@ describe("Organization stores on Postgres", () => {
       const temporaryOther = await h.factories.organization();
       const user = await h.factories.user();
       const other = await h.factories.user();
-      await addMembership({ orgId: temporaryOwn.id, userId: user.id, role: OrgMembershipRole.Admin, isTemporary: true });
+      await addMembership({
+        orgId: temporaryOwn.id,
+        userId: user.id,
+        role: OrgMembershipRole.Admin,
+        isTemporary: true
+      });
       await addMembership({ orgId: temporaryOther.id, userId: user.id, role: OrgMembershipRole.Admin });
       await addMembership({
         orgId: temporaryOther.id,

@@ -47,10 +47,7 @@ export type TUserService = {
   // Refuses the deletion of the actor's own account (see AccountDeletion.assertDeletable), then any org it would take
   // with it that the current login can't act in (not a member, or its SSO policy). Returns those orgs, which the
   // caller deletes before the account.
-  authorizeSelfDeletion(input: {
-    actor: TActorContext;
-    lastMemberOrganizationIds?: string[];
-  }): Promise<TDeletionOrg[]>;
+  authorizeSelfDeletion(input: { actor: TActorContext; lastMemberOrganizationIds?: string[] }): Promise<TDeletionOrg[]>;
   // The server admin console's deletes: one user, or several at once. Refuses to leave the instance without a server
   // admin.
   authorizeAdminDeletion(input: { userId: string } | { userIds: string[] }): Promise<void>;

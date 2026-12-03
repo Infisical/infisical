@@ -361,9 +361,7 @@ describe("SignupService.recordOnboardingResponse", () => {
 
 describe("SignupService.sendEmailVerificationCode", () => {
   const signupToken = (claims: { userId: string; aliasId?: string; authTokenType?: AuthTokenType }) =>
-    crypto
-      .jwt()
-      .sign({ authTokenType: AuthTokenType.SIGNUP_TOKEN, ...claims }, TEST_AUTH_SECRET, { expiresIn: "1h" });
+    crypto.jwt().sign({ authTokenType: AuthTokenType.SIGNUP_TOKEN, ...claims }, TEST_AUTH_SECRET, { expiresIn: "1h" });
 
   test("should mail a confirmation code to an unverified account's email", async () => {
     // Setup
@@ -375,7 +373,7 @@ describe("SignupService.sendEmailVerificationCode", () => {
 
     // Assert
     expect(mailer.sent).toHaveLength(1);
-    const code = (mailer.sent[0].substitutions as { code: string }).code;
+    const { code } = mailer.sent[0].substitutions as { code: string };
     expect(mailer.sent[0]).toMatchObject({
       template: SmtpTemplates.EmailVerification,
       recipients: ["ada@example.com"],

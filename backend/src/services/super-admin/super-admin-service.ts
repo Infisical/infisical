@@ -16,7 +16,7 @@ import {
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
 import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
-import type { TSignInService } from "@app/domains/platform/user-accounts/ce/module";
+import type { TSignInService, TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import {
   TInvitationService,
   TOneTimeTokenService,
@@ -100,6 +100,7 @@ type TSuperAdminServiceFactoryDep = {
   smtpService: Pick<TSmtpService, "sendMail">;
   oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
   invitationService: Pick<TInvitationService, "within">;
+  userService: Pick<TUserService, "authorizeAdminDeletion" | "within">;
 };
 
 export type TSuperAdminServiceFactory = ReturnType<typeof superAdminServiceFactory>;
@@ -132,7 +133,8 @@ export const superAdminServiceFactory = ({
   membershipService,
   orgMembershipService,
   auditLogService,
-  invitationService
+  invitationService,
+  userService
 }: TSuperAdminServiceFactoryDep) => {
   const updateServerCfg = async (data: TInstanceConfigPatch, userId: string) => {
     // The lockout guard protects a user admin. A machine identity admin signs in with none of these
@@ -412,15 +414,7 @@ export const superAdminServiceFactory = ({
   };
 
   const deleteUser = async (userId: string) => {
-    const superAdmins = await userDAL.find({
-      superAdmin: true
-    });
-
-    if (superAdmins.length === 1 && superAdmins[0].id === userId) {
-      throw new BadRequestError({
-        message: "Cannot delete the only server admin on this instance. Add another server admin to delete this user."
-      });
-    }
+    await userService.authorizeAdminDeletion({ userId });
 
     const orgMemberships = await membershipUserDAL.find({
       scope: AccessScope.Organization,
@@ -438,13 +432,13 @@ export const superAdminServiceFactory = ({
         tx
       });
 
-      const deletedUser = await userDAL.deleteById(userId, tx);
+      const [deletedUser] = await userService.within(sealKnexTransaction(tx)).deleteUsers([userId]);
       // principalId carries no FK, so the user row going away leaves recipient rows behind.
       await alertChannelRecipientDAL.deleteByPrincipals(
         { principalType: AlertPrincipalType.USER, principalIds: [userId] },
         tx
       );
-      return deletedUser;
+      return deletedUser?.toJSON();
     });
 
     sendPamCancellations();
@@ -454,15 +448,7 @@ export const superAdminServiceFactory = ({
   };
 
   const deleteUsers = async (userIds: string[]) => {
-    const superAdmins = await userDAL.find({
-      superAdmin: true
-    });
-
-    if (superAdmins.every((superAdmin) => userIds.includes(superAdmin.id))) {
-      throw new BadRequestError({
-        message: "Instance must have at least one server admin. Add another server admin to delete these users."
-      });
-    }
+    await userService.authorizeAdminDeletion({ userIds });
 
     const orgMemberships = await membershipUserDAL.find({
       scope: AccessScope.Organization,
@@ -480,19 +466,12 @@ export const superAdminServiceFactory = ({
         tx
       });
 
-      const deletedUsers = await userDAL.delete(
-        {
-          $in: {
-            id: userIds
-          }
-        },
-        tx
-      );
+      const deletedUsers = await userService.within(sealKnexTransaction(tx)).deleteUsers(userIds);
       await alertChannelRecipientDAL.deleteByPrincipals(
         { principalType: AlertPrincipalType.USER, principalIds: userIds },
         tx
       );
-      return deletedUsers;
+      return deletedUsers.map((deletedUser) => deletedUser.toJSON());
     });
 
     sendPamCancellations();

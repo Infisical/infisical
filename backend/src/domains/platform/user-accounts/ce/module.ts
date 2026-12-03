@@ -182,6 +182,7 @@ export type {
 export type { TUserEngagementService } from "./services/user-engagement/service";
 export type { TUserService } from "./services/users/service";
 export type { TUserTransaction } from "./services/users/user-transaction";
+export { AccountDeletion } from "./models/account-deletion";
 export type { TAccountDeletionRecord, TDeletionOrg } from "./models/account-deletion";
 
 export type TUserAccountsDeps = {

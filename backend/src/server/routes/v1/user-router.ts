@@ -22,7 +22,7 @@ export const registerUserRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
     handler: async (req) => {
       if (req.auth.authMode === AuthMode.JWT && req.auth.user.email) {
-        await server.services.user.removeMyDuplicateAccounts(req.auth.user.email, req.actor.id);
+        await server.services.userDeletion.removeMyDuplicateAccounts(req.auth.user.email, req.actor.id);
       }
       return { message: "Removed all duplicate accounts" };
     }

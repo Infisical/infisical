@@ -29,6 +29,10 @@ What every request and every domain needs about orgs.
   `licenseService.getSeatCountScope`; see "Sharing a transaction" in `../../AGENTS.md`.
 - **Org age and size:** `findAgeAndMemberCount` (creation time, and accepted, active, non-ghost direct user members)
   for User Accounts' activation banner.
+- **Account deletion reads:** `listOrgsWhereUserIsLastMember` and `listOrgsWhereUserIsLastAdmin` (primary) for User
+  Accounts' deletion rules. Legacy `orgDAL.findOrgsWhereUserIsLastMember` and
+  `membershipUserDAL.findOrgsWhereUserIsLastAdmin` run the same SQL for the rechecks inside the deletion transaction,
+  so change both together.
 - **Org membership management is owned here, for every kind of member.** `orgMembershipService` decides who may
   change an org's members (the org permission for that kind: `Member`, `Identity` or `Groups`, see
   `ORG_MEMBER_PERMISSIONS` in `models/permissions/org-permission-set.ts`), checks the privilege boundary and applies

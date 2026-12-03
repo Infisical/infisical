@@ -206,7 +206,7 @@ import { TSuperAdminServiceFactory } from "@app/services/super-admin/super-admin
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUpdateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
 import { TUserDALFactory } from "@app/services/user/user-dal";
-import { TUserServiceFactory } from "@app/services/user/user-service";
+import { TUserDeletionServiceFactory } from "@app/services/user/user-deletion-service";
 import { TWebhookServiceFactory } from "@app/services/webhook/webhook-service";
 import { TWorkflowIntegrationServiceFactory } from "@app/services/workflow-integration/workflow-integration-service";
 
@@ -344,7 +344,7 @@ declare module "fastify" {
     oidc: TOidcConfigServiceFactory;
     superAdmin: TSuperAdminServiceFactory;
     cronJob: TCronJobFactory;
-    user: TUserServiceFactory;
+    userDeletion: TUserDeletionServiceFactory;
     group: TGroupServiceFactory;
     groupProject: TGroupProjectServiceFactory;
     pkiAlert: TPkiAlertServiceFactory;

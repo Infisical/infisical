@@ -567,7 +567,7 @@ import { telemetryServiceFactory } from "@app/services/telemetry/telemetry-servi
 import { updateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
 import { userAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { userDALFactory } from "@app/services/user/user-dal";
-import { userServiceFactory } from "@app/services/user/user-service";
+import { userDeletionServiceFactory } from "@app/services/user/user-deletion-service";
 import { webhookDALFactory } from "@app/services/webhook/webhook-dal";
 import { webhookServiceFactory } from "@app/services/webhook/webhook-service";
 import { workflowIntegrationDALFactory } from "@app/services/workflow-integration/workflow-integration-dal";
@@ -1428,16 +1428,12 @@ export const registerRoutes = async (
     honeyTokenCleanupService
   });
 
-  const userService = userServiceFactory({
-    orgPermissionService,
-    actorContextService,
-    ssoSessionService,
+  const userDeletionService = userDeletionServiceFactory({
+    userService: domains.userAccounts.userService,
     userDAL,
     orgDAL,
     orgDeletionService,
-    oneTimeTokenService,
     smtpService,
-    userAliasDAL,
     membershipUserDAL,
     usageMeteringService,
     alertChannelRecipientDAL,
@@ -1595,7 +1591,8 @@ export const registerRoutes = async (
     gatewayV2Service: deferredGatewayV2Service,
     projectAccessRevokeService,
     auditLogService,
-    invitationService: domains.userAccounts.invitationService
+    invitationService: domains.userAccounts.invitationService,
+    userService: domains.userAccounts.userService
   });
 
   const offlineUsageReportService = offlineUsageReportServiceFactory({
@@ -4923,7 +4920,7 @@ export const registerRoutes = async (
     socialSignIn: domains.userAccounts.socialSignInService,
     invitation: domains.userAccounts.invitationService,
     signup: signupService,
-    user: userService,
+    userDeletion: userDeletionService,
     group: groupService,
     groupProject: groupProjectService,
     org: orgService,

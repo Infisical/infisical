@@ -53,7 +53,8 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
       await userRouter.register(registerUserRouter);
       await userRouter.register(registerUserV2Router, {
         userService: domains.userAccounts.userService,
-        emailChangeService: domains.userAccounts.emailChangeService
+        emailChangeService: domains.userAccounts.emailChangeService,
+        signupService: domains.userAccounts.signupService
       });
       await userRouter.register(registerUserMfaV2Router, {
         mfaFactorService: domains.userAccounts.mfaFactorService,

@@ -274,9 +274,7 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
       if (!org || org.rootOrgId !== org.id) return [];
       const someoneElse = this.userMemberships.some(
         (membership) =>
-          membership.userId !== userId &&
-          canSignIn(membership) &&
-          this.orgs.get(membership.orgId)?.rootOrgId === org.id
+          membership.userId !== userId && canSignIn(membership) && this.orgs.get(membership.orgId)?.rootOrgId === org.id
       );
       return someoneElse ? [] : [{ id: org.id, name: org.name }];
     });

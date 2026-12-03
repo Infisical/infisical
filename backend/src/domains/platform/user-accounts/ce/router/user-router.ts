@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { UserActionsSchema, UsersSchema } from "@app/db/schemas";
+import { USERS } from "@app/lib/api-docs";
 import { AuthMethod, AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, smtpRateLimit, userEngagementLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -8,6 +9,7 @@ import { SanitizedUserSchema } from "@app/server/routes/sanitizedSchemas";
 
 import { TEmailChangeService } from "../services/email-change/service";
 import { TSecretsActivationService } from "../services/secrets-activation/service";
+import { TSignupService } from "../services/signup/service";
 import { TUserEngagementService } from "../services/user-engagement/service";
 import { TUserService } from "../services/users/service";
 
@@ -15,11 +17,17 @@ import { TUserService } from "../services/users/service";
 export type TUserAccountsRouterDeps = {
   userService: TUserService;
   emailChangeService: TEmailChangeService;
+  signupService: TSignupService;
   secretsActivationService: TSecretsActivationService;
   userEngagementService: TUserEngagementService;
 };
 
 const SanitizedUserWithoutPasswordSchema = UsersSchema.omit({ hashedPassword: true });
+
+const DeletionEligibilityOrgSchema = z.object({
+  id: z.string().describe(USERS.GET_DELETION_ELIGIBILITY.organization.id),
+  name: z.string().describe(USERS.GET_DELETION_ELIGIBILITY.organization.name)
+});
 
 // The account's own routes under /api/v1/user, mounted beside the legacy router that keeps the MFA and unlock routes.
 export const registerUserRouter = async (
@@ -152,11 +160,69 @@ export const registerUserRouter = async (
   });
 };
 
-// The profile and email change routes under /api/v2/users, beside the legacy router that keeps MFA and deletion.
+// The profile, email change and deletion eligibility routes under /api/v2/users, beside the legacy router that keeps
+// the account deletion itself.
 export const registerUserV2Router = async (
   server: FastifyZodProvider,
-  { userService, emailChangeService }: Pick<TUserAccountsRouterDeps, "userService" | "emailChangeService">
+  {
+    userService,
+    emailChangeService,
+    signupService
+  }: Pick<TUserAccountsRouterDeps, "userService" | "emailChangeService" | "signupService">
 ) => {
+  server.route({
+    method: "POST",
+    url: "/me/emails/code",
+    config: {
+      rateLimit: smtpRateLimit({
+        keyGenerator: (req) => (req.body as { username?: string })?.username?.trim().substring(0, 100) || req.realIp
+      })
+    },
+    schema: {
+      operationId: "sendEmailVerificationCode",
+      body: z.object({
+        token: z.string().trim()
+      }),
+      response: {
+        200: z.object({})
+      }
+    },
+    handler: async (req) => {
+      await signupService.sendEmailVerificationCode(req.body.token);
+      return {};
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/me/deletion-eligibility",
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      operationId: "getMyDeletionEligibility",
+      response: {
+        200: z.object({
+          deletionEligibility: z.object({
+            canDelete: z.boolean().describe(USERS.GET_DELETION_ELIGIBILITY.canDelete),
+            isOnlyServerAdmin: z.boolean().describe(USERS.GET_DELETION_ELIGIBILITY.isOnlyServerAdmin),
+            lastMemberOrganizations: DeletionEligibilityOrgSchema.array().describe(
+              USERS.GET_DELETION_ELIGIBILITY.lastMemberOrganizations
+            ),
+            lastAdminOrganizations: DeletionEligibilityOrgSchema.array().describe(
+              USERS.GET_DELETION_ELIGIBILITY.lastAdminOrganizations
+            )
+          })
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT]),
+    handler: async (req) => {
+      const deletionEligibility = await userService.getEligibility(req.actor.id);
+      return { deletionEligibility };
+    }
+  });
+
   server.route({
     method: "PATCH",
     url: "/me/name",
