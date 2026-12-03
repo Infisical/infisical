@@ -4,6 +4,7 @@ import { KubernetesTokenReviewMode, ResourceAuthMethodType } from "../models/aut
 import { RESOURCE_LABEL, TResourceRef } from "../models/resource-ref";
 import {
   TAuthMethodView,
+  TKubernetesProxyOf,
   TBindAuthMethodInput,
   TEncryptedKubernetesSecrets,
   TKubernetesDestinationInput,
@@ -253,10 +254,13 @@ export class FakeResourceAuthMethodService implements TResourceAuthMethodService
       .map(({ resource }) => resource);
   }
 
-  async findKubernetesProxyOf(
-    resource: TResourceRef
-  ): Promise<{ gatewayV2Id: string | null; gatewayPoolId: string | null } | null> {
-    return this.state.findBinding(resource)?.kubernetesProxy ?? null;
+  async findKubernetesProxyOf(resource: TResourceRef): Promise<TKubernetesProxyOf | null> {
+    const binding = this.state.findBinding(resource);
+    if (!binding?.kubernetesProxy || binding.view.method !== ResourceAuthMethodType.Kubernetes) return null;
+    return {
+      ...binding.kubernetesProxy,
+      tokenReviewMode: binding.view.config.tokenReviewMode as KubernetesTokenReviewMode
+    };
   }
 
   within(): TResourceAuthTransaction {

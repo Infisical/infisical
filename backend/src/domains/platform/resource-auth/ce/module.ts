@@ -17,6 +17,7 @@ export type {
   TKubernetesConfigInput,
   TKubernetesDestinationInput,
   TKubernetesExecutorTarget,
+  TKubernetesProxyOf,
   TKubernetesProxyResolver,
   TKubernetesRequestExecutor,
   TResourceAuthMethodService,
