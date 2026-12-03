@@ -1,6 +1,6 @@
 import * as x509 from "@peculiar/x509";
 import * as asn1js from "asn1js";
-import { type KeyObject, pbkdf2 } from "crypto";
+import type { KeyObject } from "crypto";
 import { Knex } from "knex";
 import * as pkijs from "pkijs";
 import RE2 from "re2";
@@ -8,6 +8,7 @@ import { promisify } from "util";
 
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { toArrayBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { SUPPORTED_GENERAL_NAME_TYPES } from "@app/services/certificate-common/certificate-constants";
 import {
@@ -234,9 +235,6 @@ const PKCS12_ITERATION_COUNT = 2048;
 // .NET Framework's GetRSAPrivateKey and PowerShell's Remove-Item -DeleteKey can't open it; 16 keeps it in CryptoAPI.
 const PKCS12_KEY_SALT_BYTES = 16;
 
-const toArrayBuffer = (bytes: Buffer) => new Uint8Array(bytes).buffer;
-const pbkdf2Async = promisify(pbkdf2);
-
 export const generatePkcs12FromCertificate = async ({
   certificate,
   certificateChain,
@@ -268,7 +266,7 @@ export const generatePkcs12FromCertificate = async ({
       });
     }
 
-    // Each certificate goes in as the bytes Infisical issued, never re-encoded: an encoder that writes NULL parameters
+    // Each certificate goes in as the bytes Infisical stored, never re-encoded: an encoder that writes NULL parameters
     // into an ECDSA-signed certificate's outer signature algorithm (as node-forge does) makes clients reject it
     const certificateDers = [new crypto.nativeCrypto.X509Certificate(certificate).raw];
     for (const chainPem of certificateChain ? splitPemChain(certificateChain) : []) {
@@ -309,7 +307,7 @@ export const generatePkcs12FromCertificate = async ({
     // which means HMAC-SHA1.
     const keySalt = crypto.randomBytes(PKCS12_KEY_SALT_BYTES);
     const keyIv = crypto.randomBytes(16);
-    const keyEncryptionKey = await pbkdf2Async(
+    const keyEncryptionKey = await promisify(crypto.nativeCrypto.pbkdf2)(
       Buffer.from(password, "utf8"),
       keySalt,
       PKCS12_ITERATION_COUNT,

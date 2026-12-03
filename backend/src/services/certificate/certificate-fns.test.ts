@@ -7,6 +7,7 @@ import * as pkijs from "pkijs";
 
 import { daysToMillisecond } from "@app/lib/dates";
 import { BadRequestError } from "@app/lib/errors";
+import { toArrayBuffer } from "@app/lib/fn";
 
 import {
   assertCertificateMaterialAvailable,
@@ -588,7 +589,6 @@ describe("generatePkcs12FromCertificate", () => {
   const PASSWORD = "Correct-Horse-Battery-7";
   const ECDSA_P256 = { name: "ECDSA", namedCurve: "P-256" };
   const RSA_SHA256 = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256", publicExponent: new Uint8Array([1, 0, 1]) };
-  const toArrayBuffer = (bytes: Buffer) => new Uint8Array(bytes).buffer;
   const derOf = (pem: string) => Buffer.from(new x509.X509Certificate(pem).rawData);
 
   const makeCa = async (algorithm: "ec" | "rsa") => {

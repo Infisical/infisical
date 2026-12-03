@@ -423,6 +423,7 @@ const cryptographyFactory = () => {
       createDecipheriv: crypto.createDecipheriv,
       createPublicKey: crypto.createPublicKey,
       createPrivateKey: crypto.createPrivateKey,
+      pbkdf2: crypto.pbkdf2,
       privateDecrypt: crypto.privateDecrypt,
       getRandomValues: crypto.getRandomValues,
       randomUUID: crypto.randomUUID,
