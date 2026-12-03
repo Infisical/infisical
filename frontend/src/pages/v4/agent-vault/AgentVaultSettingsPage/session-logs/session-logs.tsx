@@ -223,13 +223,10 @@ const SessionLogAlerts = ({
 
 const initialValues = (
   state: TAgentVaultSessionLogSettingsState,
-  plan: TSessionLogPlan,
+  isRecording: boolean,
   isDefaultUsable: boolean
 ): TSessionLogFormValues => {
   const current = state.settings;
-  const isRecording = Boolean(
-    current?.enabled && isAgentVaultSessionLogStorageOnPlan(current.storage.type, plan)
-  );
   const external = externalOf(current);
   // Storage the plan leaves out records nothing, so the form opens off, as the status says. An off row holds
   // default storage without anyone picking it, so off starts on what the plan allows.
@@ -304,7 +301,7 @@ const SessionLogSettingsCard = ({
   const canTurnOn = canTurnOnAgentVaultSessionLogs(isDefaultStorageConfigured, plan);
   const isRecording = Boolean(settings?.enabled && isOnPlan(settings.storage.type));
 
-  const initial = initialValues(state, plan, isDefaultUsable);
+  const initial = initialValues(state, isRecording, isDefaultUsable);
   const [draft, setDraft] = useState(initial);
   const [submitted, setSubmitted] = useState(false);
   const [confirmOff, setConfirmOff] = useState<((confirmed: boolean) => void) | null>(null);
@@ -312,9 +309,9 @@ const SessionLogSettingsCard = ({
   const [managingConnections, setManagingConnections] = useState(false);
 
   useEffect(() => {
-    setDraft(initialValues(state, plan, isDefaultUsable));
+    setDraft(initialValues(state, isRecording, isDefaultUsable));
     setSubmitted(false);
-  }, [state, plan, isDefaultUsable]);
+  }, [state, isRecording, isDefaultUsable]);
 
   const set = (patch: Partial<TSessionLogFormValues>) => setDraft({ ...draft, ...patch });
   const dirty = !isSameValues(draft, initial);
