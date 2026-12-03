@@ -909,7 +909,7 @@ export const SessionLogsPanel = ({
         </Inline>
       )}
 
-      <div ref={tableRef} style={{ position: "relative", flex: 1, minHeight: MIN_TABLE_HEIGHT }}>
+      <div ref={tableRef} style={{ position: "relative", flex: 1 }}>
         {tableHeight !== undefined && (
           <div style={{ position: "absolute", inset: 0 }}>
             <DataTable<TAgentVaultSessionLogRecord>
@@ -924,7 +924,7 @@ export const SessionLogsPanel = ({
               refreshing={isStillSearching || isStillLoading}
               virtual
               rowHeight={ROW_HEIGHT}
-              height={tableHeight}
+              height={Math.max(tableHeight, MIN_TABLE_HEIGHT)}
               containerRef={attachScroller}
               end={visible.length ? end : undefined}
               persistentStatus={
