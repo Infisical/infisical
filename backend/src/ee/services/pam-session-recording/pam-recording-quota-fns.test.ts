@@ -41,6 +41,14 @@ const setup = (
   });
   const sumPostgresBytesInOrgTree = vi.fn().mockResolvedValue(usedBytes);
   const countLivePostgresRecordingInOrgTree = vi.fn().mockResolvedValue(live.count ?? 0);
+  const store = new Map<string, string>();
+  const keyStore = {
+    getItem: vi.fn(async (key: string) => store.get(key) ?? null),
+    setItemWithExpiry: vi.fn(async (key: string, _ttl: number | string, value: string | number | Buffer) => {
+      store.set(key, String(value));
+      return "OK" as const;
+    })
+  };
   return {
     sumPostgresBytesInOrgTree,
     countLivePostgresRecordingInOrgTree,
@@ -49,7 +57,8 @@ const setup = (
         {
           licenseService,
           pamSessionEventChunkDAL: { sumPostgresBytesInOrgTree },
-          pamSessionDAL: { countLivePostgresRecordingInOrgTree }
+          pamSessionDAL: { countLivePostgresRecordingInOrgTree },
+          keyStore
         },
         account as never,
         ORG
@@ -134,5 +143,12 @@ describe("assertPostgresRecordingQuota", () => {
     const { check, countLivePostgresRecordingInOrgTree } = setup(10, 0, { cap: 1, count: 5 });
     await expect(check(s3Account)).resolves.toBeUndefined();
     expect(countLivePostgresRecordingInOrgTree).not.toHaveBeenCalled();
+  });
+
+  test("reuses the cached org total instead of re-summing every chunk", async () => {
+    const { check, sumPostgresBytesInOrgTree } = setup(10, 1 * GB);
+    await check(postgresAccount);
+    await check(postgresAccount);
+    expect(sumPostgresBytesInOrgTree).toHaveBeenCalledTimes(1);
   });
 });

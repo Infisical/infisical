@@ -8,6 +8,7 @@ import { TProjectPermissionService } from "@app/domains/platform/projects/ce/mod
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { CliCapability, cliSupports, isCliUserAgent } from "@app/lib/cli-version/cli-version-fns";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
@@ -134,6 +135,7 @@ type TPamSessionServiceFactoryDep = {
   >;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   licenseService: Pick<TLicenseService, "getPlan">;
+  keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
   pamSessionEventChunkDAL: Pick<TPamSessionEventChunkDALFactory, "sumPostgresBytesInOrgTree">;
 };
 
@@ -165,6 +167,7 @@ export const pamSessionServiceFactory = ({
   pamAccessRequestService,
   telemetryService,
   licenseService,
+  keyStore,
   pamSessionEventChunkDAL
 }: TPamSessionServiceFactoryDep) => {
   const decrypt = async (projectId: string, blob: Buffer): Promise<Record<string, unknown>> => {
@@ -626,7 +629,7 @@ export const pamSessionServiceFactory = ({
     }
     if (account.accountType !== PamAccountType.AwsIam || awsIamThroughGateway) {
       await assertPostgresRecordingQuota(
-        { licenseService, pamSessionEventChunkDAL, pamSessionDAL },
+        { licenseService, pamSessionEventChunkDAL, pamSessionDAL, keyStore },
         account,
         actor.org
       );

@@ -1,5 +1,6 @@
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError } from "@app/lib/errors";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 
@@ -29,11 +30,13 @@ export const assertPostgresRecordingQuota = async (
   {
     licenseService,
     pamSessionEventChunkDAL,
-    pamSessionDAL
+    pamSessionDAL,
+    keyStore
   }: {
     licenseService: Pick<TLicenseService, "getPlan">;
     pamSessionEventChunkDAL: Pick<TPamSessionEventChunkDALFactory, "sumPostgresBytesInOrgTree">;
     pamSessionDAL: Pick<TPamSessionDALFactory, "countLivePostgresRecordingInOrgTree">;
+    keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
   },
   account: TRecordingAccount,
   org: Pick<TActorOrg, "id" | "rootOrgId">
@@ -55,7 +58,14 @@ export const assertPostgresRecordingQuota = async (
   const capGb = resourceLimits.max(ResourceLimit.PamPostgresRecordingStorageGbPerOrg);
   if (capGb === null) return;
 
-  const usedBytes = await pamSessionEventChunkDAL.sumPostgresBytesInOrgTree(org.rootOrgId);
+  // Cached briefly: the sum spans every chunk the org tree stored, and a session start can be retried freely.
+  const cacheKey = KeyStorePrefixes.PamPostgresRecordingBytesByOrg(org.rootOrgId);
+  const cached = await keyStore.getItem(cacheKey);
+  const usedBytes =
+    cached !== null ? Number(cached) : await pamSessionEventChunkDAL.sumPostgresBytesInOrgTree(org.rootOrgId);
+  if (cached === null) {
+    await keyStore.setItemWithExpiry(cacheKey, KeyStoreTtls.PamPostgresRecordingOrgBytesInSeconds, usedBytes);
+  }
   if (usedBytes >= capGb * BYTES_PER_GB) {
     throw new BadRequestError({
       name: "ResourceLimitExceeded",

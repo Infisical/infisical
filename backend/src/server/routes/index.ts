@@ -4604,7 +4604,8 @@ export const registerRoutes = async (
     orgDAL,
     telemetryService,
     licenseService,
-    pamSessionEventChunkDAL
+    pamSessionEventChunkDAL,
+    keyStore
   });
 
   const pamSessionChunkService = pamSessionChunkServiceFactory({
@@ -4615,7 +4616,8 @@ export const registerRoutes = async (
     pamSessionEventChunkDAL,
     pamAccountDAL,
     kmsDataKeyService,
-    appConnectionDAL
+    appConnectionDAL,
+    keyStore
   });
 
   const pamSessionActivityService = pamSessionActivityServiceFactory({
@@ -4644,7 +4646,8 @@ export const registerRoutes = async (
     membershipDAL,
     telemetryService,
     licenseService,
-    pamSessionEventChunkDAL
+    pamSessionEventChunkDAL,
+    keyStore
   });
 
   const certificateV3Service = certificateV3ServiceFactory({

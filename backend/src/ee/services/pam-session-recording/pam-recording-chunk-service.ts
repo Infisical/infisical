@@ -6,6 +6,7 @@ import { PamResourcePermissionActions, TPamPermissionService } from "@app/domain
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -40,6 +41,7 @@ type TPamSessionChunkServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry" | "incrementBy">;
 };
 
 export type TPamSessionChunkServiceFactory = ReturnType<typeof pamSessionChunkServiceFactory>;
@@ -58,8 +60,19 @@ export const pamSessionChunkServiceFactory = ({
   pamPermissionService,
   kmsDataKeyService,
   instanceConfigService,
-  appConnectionDAL
+  appConnectionDAL,
+  keyStore
 }: TPamSessionChunkServiceFactoryDep) => {
+  // A running byte total per session, so the backstop never re-sums every chunk row on each upload.
+  const getSessionPostgresBytes = async (sessionId: string) => {
+    const key = KeyStorePrefixes.PamPostgresRecordingBytesBySession(sessionId);
+    const cached = await keyStore.getItem(key);
+    if (cached !== null) return Number(cached);
+    const total = await pamSessionEventChunkDAL.sumPostgresBytesBySessionId(sessionId);
+    await keyStore.setItemWithExpiry(key, KeyStoreTtls.PamPostgresRecordingSessionBytesInSeconds, total);
+    return total;
+  };
+
   const resolveRecordingConfig = async (accountId: string): Promise<TPamRecordingResolvedConfig | null> => {
     const account = await pamAccountDAL.findByIdWithDetails(accountId);
     if (!account) return null;
@@ -258,10 +271,7 @@ export const pamSessionChunkServiceFactory = ({
         });
       }
 
-      if (
-        (await pamSessionEventChunkDAL.sumPostgresBytesBySessionId(sessionId)) + ciphertextBytes >
-        PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION
-      ) {
+      if ((await getSessionPostgresBytes(sessionId)) + ciphertextBytes > PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION) {
         throw new BadRequestError({
           name: "PAM_RECORDING_SESSION_STORAGE_EXCEEDED",
           message: `Session recording exceeds the ${PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION / 1_000_000_000} GB limit for recordings stored in Infisical [sessionId=${sessionId}]`
@@ -297,7 +307,7 @@ export const pamSessionChunkServiceFactory = ({
     }
 
     try {
-      await pamSessionEventChunkDAL.insertIgnoreDuplicate({
+      const inserted = await pamSessionEventChunkDAL.insertIgnoreDuplicate({
         sessionId,
         chunkIndex,
         startElapsedMs,
@@ -312,6 +322,9 @@ export const pamSessionChunkServiceFactory = ({
         ciphertextBytes,
         iv
       });
+      if (inserted && backend === PamRecordingStorageBackend.Postgres) {
+        await keyStore.incrementBy(KeyStorePrefixes.PamPostgresRecordingBytesBySession(sessionId), ciphertextBytes);
+      }
     } catch (err) {
       logger.error(
         { sessionId, chunkIndex, err },

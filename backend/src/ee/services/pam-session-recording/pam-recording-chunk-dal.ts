@@ -36,8 +36,14 @@ export const pamSessionEventChunkDALFactory = (db: TDbClient) => {
     return (tx || db.replicaNode())(TableName.PamSessionEventChunk).where({ sessionId, chunkIndex }).first();
   };
 
+  // Resolves false when the chunk was already stored, so callers only count a chunk once.
   const insertIgnoreDuplicate = async (data: TPamSessionEventChunksInsert, tx?: Knex) => {
-    await (tx || db)(TableName.PamSessionEventChunk).insert(data).onConflict(["sessionId", "chunkIndex"]).ignore();
+    const inserted = await (tx || db)(TableName.PamSessionEventChunk)
+      .insert(data)
+      .onConflict(["sessionId", "chunkIndex"])
+      .ignore()
+      .returning("id");
+    return inserted.length > 0;
   };
 
   const sumPostgresBytesInOrgTree = async (rootOrgId: string, tx?: Knex) => {

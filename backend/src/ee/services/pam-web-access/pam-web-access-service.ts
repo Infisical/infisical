@@ -19,6 +19,7 @@ import {
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
 import { enforceMfa } from "@app/ee/services/pam/pam-mfa";
 import { outputMaskingGatewayOptions, resolveAccessControls } from "@app/ee/services/pam/pam-policies";
+import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { setupGatewayProxy, withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
@@ -108,6 +109,7 @@ type TPamWebAccessServiceFactoryDep = {
   >;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   licenseService: Pick<TLicenseService, "getPlan">;
+  keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
   pamSessionEventChunkDAL: Pick<TPamSessionEventChunkDALFactory, "sumPostgresBytesInOrgTree">;
 };
 
@@ -150,6 +152,7 @@ export const pamWebAccessServiceFactory = ({
   membershipDAL,
   telemetryService,
   licenseService,
+  keyStore,
   pamSessionEventChunkDAL
 }: TPamWebAccessServiceFactoryDep) => {
   const decrypt = async (projectId: string, blob: Buffer): Promise<Record<string, unknown>> => {
@@ -264,7 +267,11 @@ export const pamWebAccessServiceFactory = ({
     }
 
     enforceRecordingConfig(account);
-    await assertPostgresRecordingQuota({ licenseService, pamSessionEventChunkDAL, pamSessionDAL }, account, actor.org);
+    await assertPostgresRecordingQuota(
+      { licenseService, pamSessionEventChunkDAL, pamSessionDAL, keyStore },
+      account,
+      actor.org
+    );
 
     const directGatewayId = account.gatewayId ?? account.templateGatewayId;
     if (directGatewayId) {
