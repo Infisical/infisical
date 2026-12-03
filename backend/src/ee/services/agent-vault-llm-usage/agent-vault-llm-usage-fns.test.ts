@@ -28,6 +28,8 @@ const entry = (overrides: Record<string, unknown> = {}) => ({
   cacheReadInputTokens: 0,
   cacheWrite5mInputTokens: 0,
   cacheWrite1hInputTokens: 0,
+  cacheWrite30mInputTokens: 0,
+  cacheWrite12hInputTokens: 0,
   webSearchRequests: 0,
   ...overrides
 });
@@ -167,6 +169,19 @@ describe("AgentVaultSessionLogLlmUsageSchema", () => {
     expect(logger.warn).toHaveBeenCalledTimes(2);
   });
 
+  test("accepts a model that ran without answering, which carries tokens and no requests", () => {
+    const declined = { calls: [entry({ requests: 0 })], unknown: [] };
+    expect(AgentVaultSessionLogLlmUsageSchema.parse(declined)).toEqual(declined);
+  });
+
+  test("defaults OpenAI's cache lifetimes for a CLI that doesn't send them", () => {
+    const { cacheWrite30mInputTokens: _30m, cacheWrite12hInputTokens: _12h, ...older } = entry();
+    expect(AgentVaultSessionLogLlmUsageSchema.parse({ calls: [older], unknown: [] })?.calls[0]).toMatchObject({
+      cacheWrite30mInputTokens: 0,
+      cacheWrite12hInputTokens: 0
+    });
+  });
+
   test("is optional", () => {
     expect(AgentVaultSessionLogLlmUsageSchema.parse(undefined)).toBeUndefined();
     expect(AgentVaultSessionLogLlmUsageSchema.parse(usage)).toEqual(usage);
@@ -187,6 +202,8 @@ describe("capSessionLlmUsageRows", () => {
     cacheReadInputTokens: 0,
     cacheWrite5mInputTokens: 0,
     cacheWrite1hInputTokens: 0,
+    cacheWrite30mInputTokens: 0,
+    cacheWrite12hInputTokens: 0,
     webSearchRequests: 0,
     estimatedCostNanoUsd: 100,
     unpricedRequests: 0

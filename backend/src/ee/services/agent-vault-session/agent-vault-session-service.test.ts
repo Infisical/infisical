@@ -595,6 +595,8 @@ describe("updateSession", () => {
       cacheReadInputTokens: 0,
       cacheWrite5mInputTokens: 0,
       cacheWrite1hInputTokens: 0,
+      cacheWrite30mInputTokens: 0,
+      cacheWrite12hInputTokens: 0,
       webSearchRequests: 0,
       estimatedCostNanoUsd: 1_500_000_000,
       unpricedRequests: 0

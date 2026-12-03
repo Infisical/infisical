@@ -25,6 +25,8 @@ export async function up(knex: Knex): Promise<void> {
       t.bigint("cacheReadInputTokens").notNullable().defaultTo(0);
       t.bigint("cacheWrite5mInputTokens").notNullable().defaultTo(0);
       t.bigint("cacheWrite1hInputTokens").notNullable().defaultTo(0);
+      t.bigint("cacheWrite30mInputTokens").notNullable().defaultTo(0);
+      t.bigint("cacheWrite12hInputTokens").notNullable().defaultTo(0);
       t.bigint("webSearchRequests").notNullable().defaultTo(0);
       // Priced when the chunk arrived, so a later price change never rewrites what a session cost.
       t.bigint("estimatedCostNanoUsd").notNullable().defaultTo(0);

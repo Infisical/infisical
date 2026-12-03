@@ -5746,6 +5746,8 @@ export const AGENT_VAULT = {
     llmCacheReadInputTokens: "Input tokens read from the provider's prompt cache.",
     llmCacheWrite5mInputTokens: "Input tokens written to the provider's prompt cache for 5 minutes.",
     llmCacheWrite1hInputTokens: "Input tokens written to the provider's prompt cache for 1 hour.",
+    llmCacheWrite30mInputTokens: "Input tokens written to OpenAI's prompt cache for 30 minutes.",
+    llmCacheWrite12hInputTokens: "Input tokens written to OpenAI's prompt cache for 12 hours.",
     llmWebSearchRequests: "Web searches the provider ran for these requests.",
     llmUnknownReason:
       "Why the proxy couldn't read the tokens: `stream_without_usage` (an OpenAI Chat Completions stream sent without `stream_options.include_usage`), `incomplete` (the response ended before the provider reported usage), `compressed` (the response was compressed in a format the proxy can't read) or `unrecognized` (the response had no usage the proxy recognizes).",

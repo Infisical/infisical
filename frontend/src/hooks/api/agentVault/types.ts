@@ -914,6 +914,8 @@ export type TAgentVaultSessionLogLlmCall = {
   cacheReadInputTokens: number;
   cacheWrite5mInputTokens: number;
   cacheWrite1hInputTokens: number;
+  cacheWrite30mInputTokens: number;
+  cacheWrite12hInputTokens: number;
   webSearchRequests: number;
   speed?: string;
   serviceTier?: string;

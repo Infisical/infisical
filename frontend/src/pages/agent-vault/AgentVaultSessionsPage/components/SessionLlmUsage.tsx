@@ -175,10 +175,17 @@ const ModelBreakdown = ({ usage }: { usage: TAgentVaultSessionLlmUsage }) => {
                     </span>
                   </span>
                   <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
-                    {model.requests === 1
-                      ? "1 request"
-                      : `${model.requests.toLocaleString()} requests`}
-                    <span aria-hidden>·</span>
+                    {/* A model that only ran an earlier iteration, such as a declined attempt, answered none. */}
+                    {model.requests > 0 && (
+                      <>
+                        <span>
+                          {model.requests === 1
+                            ? "1 request"
+                            : `${model.requests.toLocaleString()} requests`}
+                        </span>
+                        <span aria-hidden>·</span>
+                      </>
+                    )}
                     <TokenSummary usage={model} />
                     {model.webSearchRequests > 0 && (
                       <>
@@ -271,7 +278,11 @@ const callTokens = (call: NonNullable<TAgentVaultSessionLogLlmDetail["calls"]>[n
   inputTokens: call.inputTokens,
   outputTokens: call.outputTokens,
   cacheReadInputTokens: call.cacheReadInputTokens,
-  cacheWriteInputTokens: call.cacheWrite5mInputTokens + call.cacheWrite1hInputTokens
+  cacheWriteInputTokens:
+    call.cacheWrite5mInputTokens +
+    call.cacheWrite1hInputTokens +
+    call.cacheWrite30mInputTokens +
+    call.cacheWrite12hInputTokens
 });
 
 // Laid out like a model in the Estimated Cost card: one entry per model that ran, usually one.

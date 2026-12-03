@@ -187,6 +187,8 @@ tables:
       - cacheReadInputTokens
       - cacheWrite5mInputTokens
       - cacheWrite1hInputTokens
+      - cacheWrite30mInputTokens
+      - cacheWrite12hInputTokens
       - webSearchRequests
       - estimatedCostNanoUsd
       - unpricedRequests

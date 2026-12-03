@@ -14,6 +14,8 @@ const call = (overrides: Partial<TPricedLlmCall> = {}): TPricedLlmCall => ({
   cacheReadInputTokens: 0,
   cacheWrite5mInputTokens: 0,
   cacheWrite1hInputTokens: 0,
+  cacheWrite30mInputTokens: 0,
+  cacheWrite12hInputTokens: 0,
   webSearchRequests: 0,
   ...overrides
 });
@@ -107,6 +109,35 @@ describe("estimateLlmCallCostNanoUsd: OpenAI", () => {
 
   test("web searches add no fee, since OpenAI's usage doesn't count them", () => {
     expect(estimateLlmCallCostNanoUsd(openAi({ webSearchRequests: 2 }))).toBe(estimateLlmCallCostNanoUsd(openAi()));
+  });
+
+  test("GPT-5.6 and later bill cache writes at 1.25x input for 30 minutes and 2.5x for 12 hours", () => {
+    const writes = { inputTokens: 0, cacheReadInputTokens: 0, outputTokens: 0 };
+    expect(
+      estimateLlmCallCostNanoUsd(openAi({ model: "gpt-5.6-sol", ...writes, cacheWrite30mInputTokens: MILLION }))
+    ).toBe(6.25 * USD);
+    expect(
+      estimateLlmCallCostNanoUsd(openAi({ model: "gpt-5.6-sol", ...writes, cacheWrite12hInputTokens: MILLION }))
+    ).toBe(12.5 * USD);
+    expect(
+      estimateLlmCallCostNanoUsd(
+        openAi({ model: "gpt-5.6-sol", ...writes, promptBand: "over_272k", cacheWrite30mInputTokens: MILLION })
+      )
+    ).toBe(12.5 * USD);
+  });
+
+  test("older models write to the cache at the input price", () => {
+    expect(
+      estimateLlmCallCostNanoUsd(
+        openAi({
+          model: "gpt-5.5",
+          inputTokens: 0,
+          cacheReadInputTokens: 0,
+          outputTokens: 0,
+          cacheWrite30mInputTokens: MILLION
+        })
+      )
+    ).toBe(5 * USD);
   });
 
   test("prices the Codex and ChatGPT models", () => {

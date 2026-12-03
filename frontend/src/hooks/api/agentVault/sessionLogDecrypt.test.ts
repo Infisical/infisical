@@ -103,6 +103,8 @@ describe("parseSessionLogRecords", () => {
             cacheReadInputTokens: 64000,
             cacheWrite5mInputTokens: 2400,
             cacheWrite1hInputTokens: 0,
+            cacheWrite30mInputTokens: 0,
+            cacheWrite12hInputTokens: 0,
             webSearchRequests: 0,
             speed: "fast"
           }
@@ -110,6 +112,31 @@ describe("parseSessionLogRecords", () => {
       }
     };
     assert.deepEqual(parseSessionLogRecords([llmRecord]), [llmRecord]);
+  });
+
+  it("reads OpenAI's cache lifetimes as zero from a CLI that doesn't write them", () => {
+    const [parsed] = parseSessionLogRecords([
+      {
+        ...record,
+        llm: {
+          provider: "anthropic",
+          streamed: false,
+          calls: [
+            {
+              model: "claude-sonnet-5-5",
+              inputTokens: 1,
+              outputTokens: 2,
+              cacheReadInputTokens: 0,
+              cacheWrite5mInputTokens: 0,
+              cacheWrite1hInputTokens: 0,
+              webSearchRequests: 0
+            }
+          ]
+        }
+      }
+    ])!;
+    assert.equal(parsed.llm?.calls?.[0].cacheWrite30mInputTokens, 0);
+    assert.equal(parsed.llm?.calls?.[0].cacheWrite12hInputTokens, 0);
   });
 
   it("keeps an LLM request whose usage the proxy couldn't read", () => {

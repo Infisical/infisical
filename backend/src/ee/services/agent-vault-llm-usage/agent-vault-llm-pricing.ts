@@ -73,7 +73,17 @@ type TOpenAiRates = { input: number; cachedInput: number | null; output: number 
 // price is the closest estimate.
 type TOpenAiTierPrice = { short: TOpenAiRates; long?: TOpenAiRates };
 
-type TOpenAiModelPrice = { standard: TOpenAiTierPrice; flex?: TOpenAiTierPrice; fast?: TOpenAiTierPrice };
+type TOpenAiModelPrice = {
+  standard: TOpenAiTierPrice;
+  flex?: TOpenAiTierPrice;
+  fast?: TOpenAiTierPrice;
+  // GPT-5.6 and later bill cache writes: 1.25x the input price for the 30-minute cache and 2.5x for 12 hours, in every
+  // tier and context length. Older models write to the cache for free.
+  billsCacheWrites?: true;
+};
+
+const OPENAI_CACHE_WRITE_30M_MULTIPLIER = 1.25;
+const OPENAI_CACHE_WRITE_12H_MULTIPLIER = 2.5;
 
 const openAiRates = (input: number, cachedInput: number | null, output: number): TOpenAiRates => ({
   input,
@@ -85,49 +95,59 @@ const openAiTier = (short: TOpenAiRates, long?: TOpenAiRates): TOpenAiTierPrice 
 
 const OPENAI_PRICES: Record<string, TOpenAiModelPrice> = {
   "gpt-6.2-astra": {
+    billsCacheWrites: true,
     standard: openAiTier(openAiRates(8, 0.4, 40), openAiRates(16, 0.8, 60)),
     fast: openAiTier(openAiRates(16, 0.8, 80), openAiRates(32, 1.6, 120))
   },
   "gpt-6.2-sol": {
+    billsCacheWrites: true,
     standard: openAiTier(openAiRates(2, 0.1, 10), openAiRates(4, 0.2, 15)),
     fast: openAiTier(openAiRates(4, 0.2, 20), openAiRates(8, 0.4, 30))
   },
   "gpt-6-astra": {
+    billsCacheWrites: true,
     standard: openAiTier(openAiRates(10, 1, 50), openAiRates(20, 2, 75)),
     flex: openAiTier(openAiRates(5, 0.5, 25), openAiRates(10, 1, 37.5)),
     fast: openAiTier(openAiRates(20, 2, 100), openAiRates(40, 4, 150))
   },
   "gpt-6.1-sol": {
+    billsCacheWrites: true,
     standard: openAiTier(openAiRates(2, 0.1, 10), openAiRates(4, 0.2, 15)),
     flex: openAiTier(openAiRates(1, 0.05, 5), openAiRates(2, 0.1, 7.5)),
     fast: openAiTier(openAiRates(4, 0.2, 20), openAiRates(8, 0.4, 30))
   },
   "gpt-6.1-terra": {
+    billsCacheWrites: true,
     standard: openAiTier(openAiRates(1, 0.05, 5), openAiRates(2, 0.1, 7.5)),
     flex: openAiTier(openAiRates(0.5, 0.025, 2.5), openAiRates(1, 0.05, 3.75)),
     fast: openAiTier(openAiRates(2, 0.1, 10), openAiRates(4, 0.2, 15))
   },
   "gpt-6-luna": {
+    billsCacheWrites: true,
     standard: openAiTier(openAiRates(0.1, 0.01, 0.5), openAiRates(0.2, 0.02, 0.75)),
     flex: openAiTier(openAiRates(0.05, 0.005, 0.25), openAiRates(0.1, 0.01, 0.375)),
     fast: openAiTier(openAiRates(0.2, 0.02, 1), openAiRates(0.4, 0.04, 1.5))
   },
   "gpt-6-sol": {
+    billsCacheWrites: true,
     standard: openAiTier(openAiRates(2, 0.2, 10), openAiRates(4, 0.4, 15)),
     flex: openAiTier(openAiRates(1, 0.1, 5), openAiRates(2, 0.2, 7.5)),
     fast: openAiTier(openAiRates(4, 0.4, 20), openAiRates(8, 0.8, 30))
   },
   "gpt-5.6-sol": {
+    billsCacheWrites: true,
     standard: openAiTier(openAiRates(5, 0.5, 30), openAiRates(10, 1, 45)),
     flex: openAiTier(openAiRates(2.5, 0.25, 15), openAiRates(5, 0.5, 22.5)),
     fast: openAiTier(openAiRates(10, 1, 60), openAiRates(20, 2, 90))
   },
   "gpt-5.6-terra": {
+    billsCacheWrites: true,
     standard: openAiTier(openAiRates(2, 0.2, 12), openAiRates(4, 0.4, 18)),
     flex: openAiTier(openAiRates(1, 0.1, 6), openAiRates(2, 0.2, 9)),
     fast: openAiTier(openAiRates(4, 0.4, 24), openAiRates(8, 0.8, 36))
   },
   "gpt-5.6-luna": {
+    billsCacheWrites: true,
     standard: openAiTier(openAiRates(0.2, 0.02, 1.2), openAiRates(0.4, 0.04, 1.8)),
     flex: openAiTier(openAiRates(0.1, 0.01, 0.6), openAiRates(0.2, 0.02, 0.9)),
     fast: openAiTier(openAiRates(0.4, 0.04, 2.4), openAiRates(0.8, 0.08, 3.6))
@@ -226,6 +246,8 @@ export type TPricedLlmCall = {
   cacheReadInputTokens: number;
   cacheWrite5mInputTokens: number;
   cacheWrite1hInputTokens: number;
+  cacheWrite30mInputTokens: number;
+  cacheWrite12hInputTokens: number;
   webSearchRequests: number;
 };
 
@@ -265,7 +287,9 @@ const estimateAnthropicNanoUsd = (call: TPricedLlmCall, price: TAnthropicModelPr
     nanoUsd(call.outputTokens, rates.output) +
     nanoUsd(call.cacheReadInputTokens, rates.cacheRead) +
     nanoUsd(call.cacheWrite5mInputTokens, rates.cacheWrite5m) +
-    nanoUsd(call.cacheWrite1hInputTokens, rates.cacheWrite1h);
+    nanoUsd(call.cacheWrite1hInputTokens, rates.cacheWrite1h) +
+    // OpenAI's cache lifetimes never come from Anthropic; if they do, they cost what any input token costs.
+    nanoUsd(call.cacheWrite30mInputTokens + call.cacheWrite12hInputTokens, rates.input);
 
   return tokens * multiplier + call.webSearchRequests * ANTHROPIC_WEB_SEARCH_USD * 1e9;
 };
@@ -295,10 +319,14 @@ const estimateOpenAiNanoUsd = (call: TPricedLlmCall, price: TOpenAiModelPrice): 
   const rates = call.promptBand === AgentVaultLlmPromptBand.Over272k && tier.long ? tier.long : tier.short;
   // A model without caching never reports cached tokens; if one does, it costs what any input token costs.
   const cachedRate = rates.cachedInput ?? rates.input;
+  const write30mRate = price.billsCacheWrites ? rates.input * OPENAI_CACHE_WRITE_30M_MULTIPLIER : rates.input;
+  const write12hRate = price.billsCacheWrites ? rates.input * OPENAI_CACHE_WRITE_12H_MULTIPLIER : rates.input;
 
   return (
     nanoUsd(call.inputTokens + call.cacheWrite5mInputTokens + call.cacheWrite1hInputTokens, rates.input) +
     nanoUsd(call.cacheReadInputTokens, cachedRate) +
+    nanoUsd(call.cacheWrite30mInputTokens, write30mRate) +
+    nanoUsd(call.cacheWrite12hInputTokens, write12hRate) +
     nanoUsd(call.outputTokens, rates.output)
   );
 };

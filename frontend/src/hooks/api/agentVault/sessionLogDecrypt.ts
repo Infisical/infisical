@@ -115,6 +115,9 @@ const SessionLogRecordsSchema = z.array(
               cacheReadInputTokens: z.number().nonnegative(),
               cacheWrite5mInputTokens: z.number().nonnegative(),
               cacheWrite1hInputTokens: z.number().nonnegative(),
+              // Written by CLIs that read OpenAI's cache writes; older ones leave them out.
+              cacheWrite30mInputTokens: z.number().nonnegative().default(0),
+              cacheWrite12hInputTokens: z.number().nonnegative().default(0),
               webSearchRequests: z.number().nonnegative(),
               speed: z.string().optional(),
               serviceTier: z.string().optional(),

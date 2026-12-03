@@ -26,6 +26,10 @@ const TokenCountSchema = z.number().int().min(0).max(MAX_TOKENS_PER_ENTRY);
 
 const RequestCountSchema = z.number().int().min(1).max(AGENT_VAULT_SESSION_LOG_MAX_CHUNK_RECORDS);
 
+// A request counts once, under the model that answered it, so a model that only ran an earlier iteration (a declined
+// attempt before a fallback, say) carries tokens and no requests.
+const CallRequestCountSchema = z.number().int().min(0).max(AGENT_VAULT_SESSION_LOG_MAX_CHUNK_RECORDS);
+
 // Invalid usage is dropped, never a refused chunk: the chunk is the customer's session log, and losing it over a count
 // would cost far more than the count.
 export const AgentVaultSessionLogLlmUsageSchema = z
@@ -38,12 +42,18 @@ export const AgentVaultSessionLogLlmUsageSchema = z
         serviceTier: LlmQualifierSchema.optional().describe(AGENT_VAULT.SESSION_LOGS.llmServiceTier),
         inferenceGeo: LlmQualifierSchema.optional().describe(AGENT_VAULT.SESSION_LOGS.llmInferenceGeo),
         promptBand: LlmQualifierSchema.describe(AGENT_VAULT.SESSION_LOGS.llmPromptBand),
-        requests: RequestCountSchema.describe(AGENT_VAULT.SESSION_LOGS.llmRequests),
+        requests: CallRequestCountSchema.describe(AGENT_VAULT.SESSION_LOGS.llmRequests),
         inputTokens: TokenCountSchema.describe(AGENT_VAULT.SESSION_LOGS.llmInputTokens),
         outputTokens: TokenCountSchema.describe(AGENT_VAULT.SESSION_LOGS.llmOutputTokens),
         cacheReadInputTokens: TokenCountSchema.describe(AGENT_VAULT.SESSION_LOGS.llmCacheReadInputTokens),
         cacheWrite5mInputTokens: TokenCountSchema.describe(AGENT_VAULT.SESSION_LOGS.llmCacheWrite5mInputTokens),
         cacheWrite1hInputTokens: TokenCountSchema.describe(AGENT_VAULT.SESSION_LOGS.llmCacheWrite1hInputTokens),
+        cacheWrite30mInputTokens: TokenCountSchema.default(0).describe(
+          AGENT_VAULT.SESSION_LOGS.llmCacheWrite30mInputTokens
+        ),
+        cacheWrite12hInputTokens: TokenCountSchema.default(0).describe(
+          AGENT_VAULT.SESSION_LOGS.llmCacheWrite12hInputTokens
+        ),
         webSearchRequests: z
           .number()
           .int()

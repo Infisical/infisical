@@ -539,6 +539,8 @@ describe("createChunkUploadUrl: the session's LLM usage", () => {
           cacheReadInputTokens: 0,
           cacheWrite5mInputTokens: 0,
           cacheWrite1hInputTokens: 0,
+          cacheWrite30mInputTokens: 0,
+          cacheWrite12hInputTokens: 0,
           webSearchRequests: 0
         }
       ],

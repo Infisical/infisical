@@ -8,6 +8,8 @@ export type TLlmUsageCounters = {
   cacheReadInputTokens: number;
   cacheWrite5mInputTokens: number;
   cacheWrite1hInputTokens: number;
+  cacheWrite30mInputTokens: number;
+  cacheWrite12hInputTokens: number;
   webSearchRequests: number;
   estimatedCostNanoUsd: number;
   unpricedRequests: number;
@@ -55,6 +57,8 @@ export const AGENT_VAULT_LLM_USAGE_COUNTERS = [
   "cacheReadInputTokens",
   "cacheWrite5mInputTokens",
   "cacheWrite1hInputTokens",
+  "cacheWrite30mInputTokens",
+  "cacheWrite12hInputTokens",
   "webSearchRequests",
   "estimatedCostNanoUsd",
   "unpricedRequests"
@@ -141,6 +145,8 @@ export const priceChunkLlmUsage = (usage: TAgentVaultSessionLogLlmUsage) => {
       cacheReadInputTokens: 0,
       cacheWrite5mInputTokens: 0,
       cacheWrite1hInputTokens: 0,
+      cacheWrite30mInputTokens: 0,
+      cacheWrite12hInputTokens: 0,
       webSearchRequests: 0,
       estimatedCostNanoUsd: 0,
       unpricedRequests: 0
@@ -151,6 +157,8 @@ export const priceChunkLlmUsage = (usage: TAgentVaultSessionLogLlmUsage) => {
     row.cacheReadInputTokens = addCounter(row.cacheReadInputTokens, call.cacheReadInputTokens);
     row.cacheWrite5mInputTokens = addCounter(row.cacheWrite5mInputTokens, call.cacheWrite5mInputTokens);
     row.cacheWrite1hInputTokens = addCounter(row.cacheWrite1hInputTokens, call.cacheWrite1hInputTokens);
+    row.cacheWrite30mInputTokens = addCounter(row.cacheWrite30mInputTokens, call.cacheWrite30mInputTokens);
+    row.cacheWrite12hInputTokens = addCounter(row.cacheWrite12hInputTokens, call.cacheWrite12hInputTokens);
     row.webSearchRequests = addCounter(row.webSearchRequests, call.webSearchRequests);
 
     const cost = estimateLlmCallCostNanoUsd(call);
@@ -211,7 +219,11 @@ export const toSessionLlmUsageView = (
       inputTokens: row.inputTokens,
       outputTokens: row.outputTokens,
       cacheReadInputTokens: row.cacheReadInputTokens,
-      cacheWriteInputTokens: row.cacheWrite5mInputTokens + row.cacheWrite1hInputTokens,
+      cacheWriteInputTokens:
+        row.cacheWrite5mInputTokens +
+        row.cacheWrite1hInputTokens +
+        row.cacheWrite30mInputTokens +
+        row.cacheWrite12hInputTokens,
       webSearchRequests: row.webSearchRequests,
       estimatedCostUsd: toUsd(row.estimatedCostNanoUsd),
       unpricedRequests: row.unpricedRequests,
