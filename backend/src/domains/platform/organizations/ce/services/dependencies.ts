@@ -81,6 +81,8 @@ export type TOrganizationStore = {
   findWithAuthMethod(orgId: string, options?: TReadOptions): Promise<TOrganizationWithAuthMethod | null>;
   // Root orgs only: a sub-org id gives null.
   findRootWithAuthMethod(orgId: string, options?: TReadOptions): Promise<TOrganizationWithAuthMethod | null>;
+  // Root orgs only: a sub-org may reuse a root org's slug, and is never returned.
+  findRootBySlugWithAuthMethod(slug: string, options?: TReadOptions): Promise<TOrganizationWithAuthMethod | null>;
   findSubOrg(rootOrgId: string, subOrgId: string, options?: TReadOptions): Promise<TOrganizationRow | null>;
   // The org's newest PAM project. Reads projects, which Projects will own.
   findLatestPamProjectId(orgId: string, options?: TReadOptions): Promise<string | null>;
@@ -116,7 +118,6 @@ export type TOrganizationStore = {
   // Null when the org doesn't exist.
   deleteById(orgId: string): Promise<TOrganizationRow | null>;
   // Null when the org doesn't exist.
-  recordGoogleSsoLogin(orgId: string, at: Date): Promise<TOrganizationRow | null>;
   // Only when the org is still on the old privilege system; null otherwise.
   markPrivilegeSystemUpgraded(
     orgId: string,

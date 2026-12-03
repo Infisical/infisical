@@ -306,8 +306,14 @@ export type TSsoDirectory = {
   findEmailsRefusedByOidc(orgId: string, emails: string[]): Promise<string[]>;
 };
 
+// Google SSO enforcement needs a Google sign-in first, so selecting an org through a Google session records one.
+export type TGoogleSsoLogins = {
+  recordGoogleSsoLogin(rootOrgId: string): Promise<void>;
+};
+
 export type TUserAccountsDependents = {
   ssoDirectory: TSsoDirectory;
+  googleSsoLogins: TGoogleSsoLogins;
 };
 
 // A signup code is kept in the key store, keyed by a hash of the email, since no user row exists yet.

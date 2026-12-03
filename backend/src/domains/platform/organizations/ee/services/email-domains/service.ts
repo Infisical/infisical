@@ -37,6 +37,8 @@ export type TEmailDomainService = {
   // Whether the org that verified the domain enforces SSO, so an address on it signs in only through that org's
   // identity provider.
   isDomainSsoEnforced(domain: string): Promise<boolean>;
+  // The org that verified the domain, or null when no org has.
+  findVerifiedDomainOrgId(domain: string): Promise<string | null>;
 };
 
 export const toEmailDomainView = (domain: EmailDomain): TEmailDomainView => {
@@ -102,6 +104,13 @@ export class EmailDomainService implements TEmailDomainService {
       (emailDomain) => emailDomain.isVerified
     );
     return verified ? this.emailDomainStore.isOrgAuthEnforced(verified.orgId) : false;
+  }
+
+  async findVerifiedDomainOrgId(domain: string): Promise<string | null> {
+    const verified = (await this.emailDomainStore.listByDomain(domain.toLowerCase().trim())).find(
+      (emailDomain) => emailDomain.isVerified
+    );
+    return verified?.orgId ?? null;
   }
 
   async createEmailDomain({ actor, domain }: { actor: TActorContext; domain: string }): Promise<TEmailDomainView> {

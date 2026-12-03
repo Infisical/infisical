@@ -56,6 +56,7 @@ import {
   TOneTimeTokenStores,
   TSecretsActivationStores,
   TSignupStores,
+  TSsoDirectory,
   TSsoEnforcedDomains,
   TUserAccountsDependents,
   TUserActionStores,
@@ -122,6 +123,7 @@ export type { TSessionRouterDeps } from "./router/session-router";
 export type { TUserAccountsRouterDeps } from "./router/user-router";
 export type {
   TEmailDomainOwnership,
+  TGoogleSsoLogins,
   TManagedEmailPolicy,
   TSsoDirectory,
   TSsoEnforcedDomains,
@@ -269,6 +271,13 @@ export class UserAccountsModule {
   private readonly isSecondaryInstance: boolean;
 
   private dependents: TUserAccountsDependents | null = null;
+
+  // For User Accounts EE, which User Federation EE is built on, so it is built before the directory is registered.
+  readonly ssoDirectory: TSsoDirectory = {
+    managesGroupMemberships: async (orgId) => this.registered().ssoDirectory.managesGroupMemberships(orgId),
+    findEmailsRefusedByOidc: async (orgId, emails) =>
+      this.registered().ssoDirectory.findEmailsRefusedByOidc(orgId, emails)
+  };
 
   constructor({
     db,
@@ -456,6 +465,7 @@ export class UserAccountsModule {
       orgPermissionService,
       instanceConfigService,
       inAppNotificationService,
+      () => this.registered().googleSsoLogins,
       mailer,
       signIn
     );

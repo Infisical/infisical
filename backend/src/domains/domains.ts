@@ -390,6 +390,16 @@ export const createDomains = async (deps: TDomainDeps) => {
     licenseService: license.licenseService,
     roleService: accessControl.roleService
   });
+  // User Federation EE syncs SSO group memberships through it, and it reads the SSO directory only once registered.
+  const userAccountsEe = new UserAccountsEeModule({
+    db: deps.db,
+    orgPermissionService: organizations.orgPermissionService,
+    groupManagementService: accessControlEe.groupManagementService,
+    groupMemberService: accessControl.groupMemberService,
+    usageMeteringService: license.usageMeteringService,
+    organizationsService,
+    ssoDirectory: userAccounts.ssoDirectory
+  });
   const userFederationEe = new UserFederationEeModule({
     db: deps.db,
     envConfig: deps.envConfig,
@@ -404,15 +414,9 @@ export const createDomains = async (deps: TDomainDeps) => {
     groupManagementService: accessControlEe.groupManagementService
   });
   userFederation.register({ ssoMethodDirectory: userFederationEe.ssoMethodService });
-  userAccounts.register({ ssoDirectory: userFederationEe.oidcService });
-  const userAccountsEe = new UserAccountsEeModule({
-    db: deps.db,
-    orgPermissionService: organizations.orgPermissionService,
-    groupManagementService: accessControlEe.groupManagementService,
-    groupMemberService: accessControl.groupMemberService,
-    usageMeteringService: license.usageMeteringService,
-    organizationsService,
-    ssoDirectory: userFederationEe.oidcService
+  userAccounts.register({
+    ssoDirectory: userFederationEe.oidcService,
+    googleSsoLogins: userFederation.orgSsoSettingsService
   });
   const projects = new ProjectsModule({
     db: deps.db,

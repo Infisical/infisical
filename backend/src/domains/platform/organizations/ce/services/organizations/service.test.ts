@@ -137,20 +137,6 @@ describe("OrganizationsService.findOrganizationSettings", () => {
   });
 });
 
-describe("OrganizationsService.recordGoogleSsoLogin", () => {
-  test("should stamp the root org with the time of the Google SSO sign-in", async () => {
-    // Setup
-    const { service, organizationStore, root } = await arrange();
-    const before = new Date();
-
-    // Action
-    await service.recordGoogleSsoLogin(root.id);
-
-    // Assert
-    expect(organizationStore.googleSsoLoginAt(root.id)?.getTime()).toBeGreaterThanOrEqual(before.getTime());
-  });
-});
-
 describe("OrganizationsService.upgradePrivilegeSystem", () => {
   test("should switch the org to the new privilege system and record who did it", async () => {
     // Setup

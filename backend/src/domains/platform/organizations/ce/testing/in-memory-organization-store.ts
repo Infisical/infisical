@@ -152,7 +152,14 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
   async findRootWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
     const org = this.orgs.get(orgId);
     if (!org || org.rootOrgId !== org.id) return null;
-    return { ...org.row, orgAuthMethod: "" };
+    return { ...org.row, orgAuthMethod: this.authMethods.get(orgId) ?? "" };
+  }
+
+  async findRootBySlugWithAuthMethod(slug: string): Promise<TOrganizationWithAuthMethod | null> {
+    const org = [...this.orgs.values()].find(
+      (candidate) => candidate.slug === slug && candidate.rootOrgId === candidate.id
+    );
+    return org ? { ...org.row, orgAuthMethod: this.authMethods.get(org.id) ?? "" } : null;
   }
 
   async findSubOrg(rootOrgId: string, subOrgId: string): Promise<TOrganizationRow | null> {
@@ -389,18 +396,6 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     const kept = this.userMemberships.filter((membership) => this.orgs.has(membership.orgId));
     this.userMemberships.splice(0, this.userMemberships.length, ...kept);
     return { ...org.row };
-  }
-
-  async recordGoogleSsoLogin(orgId: string, at: Date): Promise<TOrganizationRow | null> {
-    const org = this.orgs.get(orgId);
-    if (!org) return null;
-    const row = { ...org.row, googleSsoAuthLastUsed: at, updatedAt: at };
-    this.orgs.set(orgId, { ...org, row });
-    return { ...row };
-  }
-
-  googleSsoLoginAt(orgId: string): Date | null {
-    return this.orgs.get(orgId)?.row.googleSsoAuthLastUsed ?? null;
   }
 
   async markPrivilegeSystemUpgraded(

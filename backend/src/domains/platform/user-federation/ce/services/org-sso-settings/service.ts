@@ -1,5 +1,6 @@
 import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -37,6 +38,8 @@ export type TOrgSsoSettingsService = {
   updateSignInSettings(input: { actor: TActorContext; change: TSignInSettingsChange }): Promise<TOrgSsoSettingsView>;
   // The checks for turning SCIM on or off through the legacy org update, which still writes the column itself.
   authorizeScimToggle(input: { actor: TActorContext; orgId: string; enabled: boolean }): Promise<void>;
+  // Enforcing Google SSO needs a Google sign-in first, so User Accounts records each org selected through one.
+  recordGoogleSsoLogin(rootOrgId: string): Promise<void>;
   within(tx: TTransaction): TOrgSsoSettingsTransaction;
 };
 
@@ -153,6 +156,14 @@ export class OrgSsoSettingsService implements TOrgSsoSettingsService {
     const settings = await this.orgSsoSettingsStore.findByOrgId(orgId);
     if (!settings) throw orgNotFound(orgId);
     settings.changeScim(enabled, enabled ? await this.ssoMethodDirectory.listActiveMethods(orgId) : []);
+  }
+
+  // From the primary: an org selected right after it was created may not have reached the replica.
+  async recordGoogleSsoLogin(rootOrgId: string): Promise<void> {
+    const settings = await this.orgSsoSettingsStore.findByOrgId(rootOrgId, { readFrom: ReadFrom.Primary });
+    if (!settings) return;
+    settings.recordGoogleSsoUse();
+    await this.orgSsoSettingsStore.saveGoogleSsoLastUsed(settings);
   }
 
   within(tx: TTransaction): TOrgSsoSettingsTransaction {

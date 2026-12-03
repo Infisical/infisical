@@ -41,6 +41,11 @@ export type TOrganizationsService = {
   // Not cached: name and slug can change.
   findOrganization(orgId: string): Promise<TOrganization | null>;
   findOrganizationBySlug(slug: string): Promise<TOrganization | null>;
+  // A root org's row with its active SSO method ("saml", "oidc" or ""), from the replica. Null for a sub-org or a missing
+  // org.
+  findRootOrganization(orgId: string): Promise<TOrganizationWithAuthMethod | null>;
+  // The root org with this slug, as findRootOrganization reads it. Sub-orgs may reuse a root's slug and never match.
+  findRootOrganizationBySlug(slug: string): Promise<TOrganizationWithAuthMethod | null>;
   // The org's own row, root or sub-org, with its active SSO method ("saml", "oidc" or ""), for mail that sends people
   // to sign in to it. Null when it doesn't exist.
   findOrganizationWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null>;
@@ -59,8 +64,6 @@ export type TOrganizationsService = {
   listOrgsWhereUserIsLastAdmin(userId: string): Promise<TOrganizationName[]>;
   // How long the org's sessions last: its own setting, else the instance default.
   getUserTokenExpiration(orgId: string): Promise<string>;
-  // When an org enforcing Google SSO last saw a Google sign-in, shown on its security settings.
-  recordGoogleSsoLogin(rootOrgId: string): Promise<void>;
   // The org's root and every org under it, whichever org of the tree is given.
   listOrgTreeNames(orgId: string): Promise<TOrganizationName[]>;
   // Every org on the instance, for reads that span it (self-hosted usage).
@@ -122,6 +125,14 @@ export class OrganizationsService implements TOrganizationsService {
     return this.organizationStore.findBySlug(slug);
   }
 
+  findRootOrganization(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
+    return this.organizationStore.findRootWithAuthMethod(orgId);
+  }
+
+  findRootOrganizationBySlug(slug: string): Promise<TOrganizationWithAuthMethod | null> {
+    return this.organizationStore.findRootBySlugWithAuthMethod(slug);
+  }
+
   findOrganizationWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
     return this.organizationStore.findWithAuthMethod(orgId);
   }
@@ -148,10 +159,6 @@ export class OrganizationsService implements TOrganizationsService {
 
   async getUserTokenExpiration(orgId: string): Promise<string> {
     return (await this.organizationStore.findUserTokenExpiration(orgId)) ?? this.defaultUserTokenExpiration;
-  }
-
-  async recordGoogleSsoLogin(rootOrgId: string): Promise<void> {
-    await this.organizationStore.recordGoogleSsoLogin(rootOrgId, new Date());
   }
 
   findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null> {

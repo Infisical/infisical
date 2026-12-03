@@ -531,7 +531,7 @@ describe("SignInService.selectOrganization", () => {
     await accounts.signInService.selectOrganization(selection(user.id, org.id, { userAuthMethod: AuthMethod.GOOGLE }));
 
     // Assert
-    expect(accounts.organizationStore.googleSsoLoginAt(org.id)).toBeInstanceOf(Date);
+    expect(accounts.googleSsoLogins.rootOrgIds).toEqual([org.id]);
   });
 
   test("should tell a new device by mail and in the app, once", async () => {

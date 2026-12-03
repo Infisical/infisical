@@ -169,18 +169,22 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       expect(missing).toBeNull();
     });
 
-    test("should record a Google SSO sign-in on the org and nothing for a missing org", async () => {
+    test("should find a root org by its slug and never a sub-org", async () => {
       // Setup
       const { organizationStore, newOrg } = await setup();
-      const orgId = await newOrg();
-      const at = new Date("2026-01-02T03:04:05.000Z");
+      const root = await newOrg();
+      const subOrg = await newOrg({ rootOrgId: root });
+      const rootSlug = (await organizationStore.findById(root))!.slug;
+      const subOrgSlug = (await organizationStore.findById(subOrg))!.slug;
 
       // Action
-      const row = await organizationStore.recordGoogleSsoLogin(orgId, at);
-      const missing = await organizationStore.recordGoogleSsoLogin(randomUUID(), at);
+      const asRoot = await organizationStore.findRootBySlugWithAuthMethod(rootSlug);
+      const asSubOrg = await organizationStore.findRootBySlugWithAuthMethod(subOrgSlug);
+      const missing = await organizationStore.findRootBySlugWithAuthMethod(`missing-${randomUUID()}`);
 
       // Assert
-      expect(row?.googleSsoAuthLastUsed).toEqual(at);
+      expect(asRoot).toMatchObject({ id: root, slug: rootSlug, orgAuthMethod: "" });
+      expect(asSubOrg).toBeNull();
       expect(missing).toBeNull();
     });
 

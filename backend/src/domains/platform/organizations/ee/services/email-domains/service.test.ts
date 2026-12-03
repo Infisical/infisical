@@ -576,3 +576,39 @@ describe("EmailDomainService.isDomainSsoEnforced", () => {
     expect(results).toEqual([false, false, false]);
   });
 });
+
+describe("EmailDomainService.findVerifiedDomainOrgId", () => {
+  const addDomain = (store: InMemoryEmailDomainStore, orgId: string, domain: string, status: EmailDomainStatus) => {
+    const record = { ...EmailDomain.create({ orgId, domain }).toJSON(), status };
+    store.rows.set(record.id, record);
+  };
+
+  test("should return the org that verified the domain, whatever its case", async () => {
+    // Setup
+    const { service, store } = await arrange();
+    const [pendingOrgId, verifiedOrgId] = [randomUUID(), randomUUID()];
+    addDomain(store, pendingOrgId, "corp.com", EmailDomainStatus.Pending);
+    addDomain(store, verifiedOrgId, "corp.com", EmailDomainStatus.Verified);
+
+    // Action
+    const orgId = await service.findVerifiedDomainOrgId(" Corp.COM ");
+
+    // Assert
+    expect(orgId).toBe(verifiedOrgId);
+  });
+
+  test("should return null when no org has verified the domain", async () => {
+    // Setup
+    const { service, store } = await arrange();
+    addDomain(store, randomUUID(), "pending.com", EmailDomainStatus.Pending);
+
+    // Action
+    const results = await Promise.all([
+      service.findVerifiedDomainOrgId("pending.com"),
+      service.findVerifiedDomainOrgId("unknown.com")
+    ]);
+
+    // Assert
+    expect(results).toEqual([null, null]);
+  });
+});

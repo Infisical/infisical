@@ -270,6 +270,32 @@ describe("OrgSsoSettingsService.authorizeScimToggle", () => {
   });
 });
 
+describe("OrgSsoSettingsService.recordGoogleSsoLogin", () => {
+  test("should stamp the root org with the time of the Google SSO sign-in", async () => {
+    // Setup
+    const { orgSsoSettingsService, orgSsoSettingsStore } = setup();
+    const before = new Date();
+
+    // Action
+    await orgSsoSettingsService.recordGoogleSsoLogin(ORG_ID);
+
+    // Assert
+    const lastUsed = (await orgSsoSettingsStore.findByOrgId(ORG_ID))?.toJSON().googleSsoAuthLastUsed;
+    expect(lastUsed?.getTime()).toBeGreaterThanOrEqual(before.getTime());
+  });
+
+  test("should do nothing for an org that no longer exists", async () => {
+    // Setup
+    const { orgSsoSettingsService } = setup({ org: null });
+
+    // Action
+    const result = orgSsoSettingsService.recordGoogleSsoLogin(ORG_ID);
+
+    // Assert
+    await expect(result).resolves.toBeUndefined();
+  });
+});
+
 describe("OrgSsoSettingsService.within(tx).disableEnforcement", () => {
   test("turns enforcement and SCIM off and says they were on", async () => {
     // Setup

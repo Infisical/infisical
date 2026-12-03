@@ -51,6 +51,20 @@ export class FakeOrganizationsService implements TOrganizationsService {
     };
   };
 
+  // Root orgs only: an org whose root is another org reads as missing, as do slugs missing from rootSlugs.
+  findRootOrganization: TOrganizationsService["findRootOrganization"] = async (orgId) => {
+    if ((await this.findRootOrgId(orgId)) !== orgId) return null;
+    return this.findOrganizationWithAuthMethod(orgId);
+  };
+
+  // slug -> root org id; slugs missing from it don't exist.
+  rootSlugs = new Map<string, string>();
+
+  findRootOrganizationBySlug: TOrganizationsService["findRootOrganizationBySlug"] = async (slug) => {
+    const orgId = this.rootSlugs.get(slug);
+    return orgId ? this.findRootOrganization(orgId) : null;
+  };
+
   // slug -> org; slugs missing from it don't exist.
   slugs = new Map<string, { id: string; name: string; slug: string }>();
 
@@ -67,13 +81,6 @@ export class FakeOrganizationsService implements TOrganizationsService {
 
   getUserTokenExpiration: TOrganizationsService["getUserTokenExpiration"] = async (orgId) =>
     this.userTokenExpirations.get(orgId) ?? this.defaultUserTokenExpiration;
-
-  // Root orgs a Google SSO sign-in was recorded on, in order.
-  googleSsoLogins: string[] = [];
-
-  recordGoogleSsoLogin: TOrganizationsService["recordGoogleSsoLogin"] = async (rootOrgId) => {
-    this.googleSsoLogins.push(rootOrgId);
-  };
 
   // orgId -> the MFA settings of its root; orgs missing from it don't exist.
   mfaSettings = new Map<string, TOrgMfaSettings>();

@@ -1,5 +1,6 @@
 import { AccessScope, TGroups } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
+import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 
@@ -75,7 +76,7 @@ export class GroupManagementService implements TGroupManagementService {
     return this.groupStore.findOrgGroup(input);
   }
 
-  listOrgGroups(orgId: string) {
-    return this.groupStore.listOrgGroups(orgId);
+  listOrgGroups(orgId: string, options?: TReadOptions) {
+    return this.groupStore.listOrgGroups(orgId, options);
   }
 }

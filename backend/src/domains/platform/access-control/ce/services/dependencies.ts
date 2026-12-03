@@ -386,7 +386,7 @@ export type TGroupManagementService = {
   }): Promise<TGroups>;
   findOrgGroup(input: { orgId: string; groupId: string }): Promise<TOrgGroup | null>;
   // One entry per role of each group's org membership.
-  listOrgGroups(orgId: string): Promise<(TGroups & { role: string; roleId: string | null })[]>;
+  listOrgGroups(orgId: string, options?: TReadOptions): Promise<(TGroups & { role: string; roleId: string | null })[]>;
 };
 
 export type TAccessControlStores = {

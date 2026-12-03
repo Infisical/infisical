@@ -40,7 +40,7 @@ import { TokenType } from "../../models/one-time-token";
 import { isSsoAuthMethod, isSsoSessionIssuedByOrg } from "../../models/sso-session-issuer";
 import { User } from "../../models/user";
 import { TCaptchaService } from "../captcha/service";
-import { TUserStore } from "../dependencies";
+import { TGoogleSsoLogins, TUserStore } from "../dependencies";
 import { TMfaFactorService } from "../mfa-factors/service";
 import { TMfaLockoutService } from "../mfa-lockout/service";
 import { TOneTimeTokenService } from "../one-time-tokens/service";
@@ -194,6 +194,7 @@ export class SignInService implements TSignInService {
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly inAppNotificationService: TInAppNotificationService,
+    private readonly googleSsoLogins: () => TGoogleSsoLogins,
     private readonly mailer: TDomainMailer,
     private readonly config: TSignInConfig
   ) {}
@@ -408,7 +409,7 @@ export class SignInService implements TSignInService {
       }
     }
 
-    if (userAuthMethod === AuthMethod.GOOGLE) await this.organizationsService.recordGoogleSsoLogin(rootOrg.id);
+    if (userAuthMethod === AuthMethod.GOOGLE) await this.googleSsoLogins().recordGoogleSsoLogin(rootOrg.id);
 
     if (!isSubOrganization) {
       await this.membershipService.acceptUserInvitation({

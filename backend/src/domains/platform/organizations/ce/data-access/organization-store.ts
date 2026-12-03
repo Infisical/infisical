@@ -222,6 +222,25 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
+  async findRootBySlugWithAuthMethod(
+    slug: string,
+    options?: TReadOptions
+  ): Promise<TOrganizationWithAuthMethod | null> {
+    try {
+      const knex = this.connection.reader(options);
+      const query = knex(TableName.Organization)
+        .where(`${TableName.Organization}.slug`, slug)
+        .whereNull(`${TableName.Organization}.rootOrgId`);
+      const row = (await joinActiveSsoConfigs(knex, query)
+        .select(selectAllTableCols(TableName.Organization))
+        .select(orgAuthMethodColumn(knex))
+        .first()) as TOrganizationWithAuthMethod | undefined;
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find org by slug" });
+    }
+  }
+
   async findSubOrg(rootOrgId: string, subOrgId: string, options?: TReadOptions): Promise<TOrganizationRow | null> {
     try {
       const row = (await this.connection
@@ -620,19 +639,6 @@ export class OrganizationStore implements TOrganizationStore {
       return row ?? null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete organization" });
-    }
-  }
-
-  async recordGoogleSsoLogin(orgId: string, at: Date): Promise<TOrganizationRow | null> {
-    try {
-      const [row] = (await this.connection
-        .writer()(TableName.Organization)
-        .where({ id: orgId })
-        .update({ googleSsoAuthLastUsed: at })
-        .returning("*")) as TOrganizationRow[];
-      return row ?? null;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Update organization" });
     }
   }
 

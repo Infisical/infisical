@@ -64,6 +64,7 @@ import { FakeBreachedPasswordClient } from "./fake-breached-password-client";
 import { FakeCaptchaClient } from "./fake-captcha-client";
 import { FakeEmailDispatchMetrics } from "./fake-email-dispatch-metrics";
 import { FakeEmailDomainOwnership } from "./fake-email-domain-ownership";
+import { FakeGoogleSsoLogins } from "./fake-google-sso-logins";
 import { FakeManagedEmailPolicy } from "./fake-managed-email-policy";
 import { FakeSsoEnforcedDomains } from "./fake-sso-enforced-domains";
 import { FakeUserEngagementClient } from "./fake-user-engagement-client";
@@ -159,6 +160,7 @@ export const buildUserAccounts = ({
   kmsCore = new FakeKmsCore(),
   licenseService = new FakeLicenseService(),
   ssoDirectory = new FakeSsoDirectory(),
+  googleSsoLogins = new FakeGoogleSsoLogins(),
   invitations = {},
   mfa = {},
   captcha = {},
@@ -180,6 +182,7 @@ export const buildUserAccounts = ({
   kmsCore?: FakeKmsCore;
   licenseService?: Pick<TLicenseService, "getPlan" | "getInstanceEntitlements">;
   ssoDirectory?: FakeSsoDirectory;
+  googleSsoLogins?: FakeGoogleSsoLogins;
   invitations?: Partial<TInvitationConfig>;
   mfa?: { isSmtpConfigured?: boolean; siteUrl?: string; isFipsEnabled?: () => boolean };
   captcha?: TCaptchaConfig;
@@ -280,6 +283,7 @@ export const buildUserAccounts = ({
     orgPermissionService,
     instanceConfigService,
     inAppNotificationService,
+    () => googleSsoLogins,
     mailer,
     TEST_SIGN_IN_CONFIG
   );
@@ -356,6 +360,7 @@ export const buildUserAccounts = ({
     federatedAccountService,
     invitationService,
     ssoDirectory,
+    googleSsoLogins,
     socialSignInService: new SocialSignInService(
       federatedAccountService,
       instanceConfigService,
