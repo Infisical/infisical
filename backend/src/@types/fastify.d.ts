@@ -100,7 +100,6 @@ import { RequestMemoizer } from "@app/lib/request-context/request-memoizer";
 import type { TRequestActor } from "@app/lib/types";
 import { RateLimitConfiguration } from "@app/server/config/rateLimiter";
 import { TAuthMode } from "@app/server/plugins/auth/inject-identity";
-import { TAccountRecoveryServiceFactory } from "@app/services/account-recovery/account-recovery-service";
 import { TAiServiceFactory } from "@app/services/ai/ai-service";
 import { TAlertChannelTestServiceFactory } from "@app/services/alert/alert-channel-test-service";
 import { TAlertServiceFactory } from "@app/services/alert/alert-service";
@@ -109,7 +108,6 @@ import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-c
 import { TAppConnectionCredentialRotationServiceFactory } from "@app/services/app-connection/credential-rotation";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { TAuthLoginFactory } from "@app/services/auth/auth-login-service";
-import { TAuthPasswordFactory } from "@app/services/auth/auth-password-service";
 import { TAuthSignupFactory } from "@app/services/auth/auth-signup-service";
 import { TProviderAuthCallback } from "@app/services/auth/auth-type";
 import { TCertManagerExportServiceFactory } from "@app/services/cert-manager-export/cert-manager-export-service";
@@ -334,8 +332,6 @@ declare module "fastify" {
   // instantiation, and comparing those copies resolves every service type on each route check (~3s per edit in the LSP).
   interface FastifyServices {
     login: TAuthLoginFactory;
-    password: TAuthPasswordFactory;
-    accountRecovery: TAccountRecoveryServiceFactory;
     signup: TAuthSignupFactory;
     session: TSessionService;
     oneTimeToken: TOneTimeTokenService;

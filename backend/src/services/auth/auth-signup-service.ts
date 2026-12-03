@@ -1,6 +1,12 @@
 import { AccessScope, OrgMembershipStatus, TSignupOnboardingResponsesUpdate } from "@app/db/schemas";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
+import {
+  EmailDispatchPurpose,
+  TCaptchaService,
+  TEmailDispatchService,
+  TOneTimeTokenService,
+  TokenType
+} from "@app/domains/platform/user-accounts/ce/module";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { findOrgIdByVerifiedDomain } from "@app/ee/services/email-domain/email-domain-fns";
 import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
@@ -31,8 +37,6 @@ import { TAuthLoginFactory } from "./auth-login-service";
 import { TSignupOnboardingResponseDALFactory } from "./auth-signup-onboarding-dal";
 import { CompleteAccountType, TCompleteAccountDTO, TRecordSignupOnboardingDTO } from "./auth-signup-type";
 import { AuthModeSignUpTokenPayload } from "./auth-type";
-import { verifyPublicEmailCaptcha } from "./captcha-fns";
-import { EmailDispatchPurpose, TEmailDispatchGuardFactory } from "./email-dispatch-guard";
 
 type TAuthSignupDep = {
   authDAL: TAuthDALFactory;
@@ -45,7 +49,8 @@ type TAuthSignupDep = {
   loginService: Pick<TAuthLoginFactory, "generateUserTokens">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   signupOnboardingResponseDAL: Pick<TSignupOnboardingResponseDALFactory, "upsert">;
-  emailDispatchGuard: TEmailDispatchGuardFactory;
+  captchaService: Pick<TCaptchaService, "verifyPublicEmailCaptcha">;
+  emailDispatchGuard: TEmailDispatchService;
   usageMeteringService: TUsageMeteringService;
 };
 
@@ -74,6 +79,7 @@ export const authSignupServiceFactory = ({
   loginService,
   emailDomainDAL,
   signupOnboardingResponseDAL,
+  captchaService,
   emailDispatchGuard
 }: TAuthSignupDep) => {
   // First step of signup to send OTP email
@@ -92,7 +98,7 @@ export const authSignupServiceFactory = ({
     const trafficAttributes = signupTrafficAttributes(sanitizedEmail);
 
     try {
-      await verifyPublicEmailCaptcha(captchaToken);
+      await captchaService.verifyPublicEmailCaptcha(captchaToken);
     } catch (err) {
       emailDispatchRequestCounter.add(1, {
         ...trafficAttributes,

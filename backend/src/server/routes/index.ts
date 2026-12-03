@@ -232,7 +232,6 @@ import { TQueueServiceFactory } from "@app/queue";
 import { registerSecretScanningV2Webhooks } from "@app/server/plugins/secret-scanner-v2";
 import { registerApiRoutes } from "@app/server/routes/api-routes";
 import { accessTokenQueueServiceFactory } from "@app/services/access-token-queue/access-token-queue";
-import { accountRecoveryServiceFactory } from "@app/services/account-recovery/account-recovery-service";
 import { additionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { aiServiceFactory } from "@app/services/ai/ai-service";
 import { alertChannelDALFactory } from "@app/services/alert/alert-channel-dal";
@@ -307,10 +306,8 @@ import { codeSigningApprovalResourceFactory } from "@app/services/approval-polic
 import { secretAccessApprovalGlobalResourceFactory } from "@app/services/approval-policy/secret-access/secret-access-policy-factory";
 import { authDALFactory } from "@app/services/auth/auth-dal";
 import { authLoginServiceFactory } from "@app/services/auth/auth-login-service";
-import { authPaswordServiceFactory } from "@app/services/auth/auth-password-service";
 import { signupOnboardingResponseDALFactory } from "@app/services/auth/auth-signup-onboarding-dal";
 import { authSignupServiceFactory } from "@app/services/auth/auth-signup-service";
-import { emailDispatchGuardFactory } from "@app/services/auth/email-dispatch-guard";
 import { certManagerExportServiceFactory } from "@app/services/cert-manager-export/cert-manager-export-service";
 import { certManagerInstanceServiceFactory } from "@app/services/cert-manager-instance/cert-manager-instance-service";
 import { certManagerProjectResolverFactory } from "@app/services/cert-manager-instance/cert-manager-project-resolver";
@@ -861,9 +858,9 @@ export const registerRoutes = async (
     projectEnvDAL
   });
 
-  const { sessionService, oneTimeTokenService, mfaFactorService, mfaLockoutService, mfaSessionService } =
+  const { sessionService, oneTimeTokenService, mfaFactorService, mfaLockoutService, mfaSessionService, captchaService } =
     domains.userAccounts;
-  const emailDispatchGuard = emailDispatchGuardFactory({ keyStore });
+  const emailDispatchGuard = domains.userAccounts.emailDispatchService;
 
   const agentVaultPersonalValueDAL = agentVaultPersonalValueDALFactory(db);
 
@@ -1476,13 +1473,11 @@ export const registerRoutes = async (
     orgDAL,
     orgDeletionService,
     oneTimeTokenService,
-    sessionService,
     smtpService,
     userAliasDAL,
     membershipUserDAL,
     usageMeteringService,
     alertChannelRecipientDAL,
-    emailDomainDAL,
     pamSessionDAL,
     gatewayV2Service: deferredGatewayV2Service
   });
@@ -1497,6 +1492,7 @@ export const registerRoutes = async (
     smtpService,
     sessionService,
     oneTimeTokenService,
+    captchaService,
     orgDAL,
     mfaFactorService,
     auditLogService,
@@ -1580,23 +1576,6 @@ export const registerRoutes = async (
     identityGroupMembershipDAL,
     agentVaultPersonalValueDAL
   });
-  const passwordService = authPaswordServiceFactory({
-    oneTimeTokenService,
-    sessionService,
-    smtpService,
-    authDAL,
-    userDAL,
-    keyStore
-  });
-
-  const accountRecoveryService = accountRecoveryServiceFactory({
-    oneTimeTokenService,
-    smtpService,
-    userDAL,
-    membershipUserDAL,
-    emailDispatchGuard
-  });
-
   const certificatePolicyDAL = certificatePolicyDALFactory(db);
 
   const orgService = orgServiceFactory({
@@ -1658,6 +1637,7 @@ export const registerRoutes = async (
     loginService,
     emailDomainDAL,
     signupOnboardingResponseDAL,
+    captchaService,
     emailDispatchGuard,
     usageMeteringService
   });
@@ -5029,8 +5009,6 @@ export const registerRoutes = async (
   // inject all services
   server.decorate<FastifyZodProvider["services"]>("services", {
     login: loginService,
-    password: passwordService,
-    accountRecovery: accountRecoveryService,
     signup: signupService,
     user: userService,
     group: groupService,

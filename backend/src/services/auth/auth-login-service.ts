@@ -20,6 +20,7 @@ import {
 import {
   MfaPolicy,
   RECOVERY_CODE_MFA_ASSURANCE,
+  TCaptchaService,
   TMfaFactorService,
   TMfaLockoutService,
   TOneTimeTokenService,
@@ -77,7 +78,6 @@ import {
   TVerifyMfaTokenDTO
 } from "./auth-login-type";
 import { AuthModeMfaJwtTokenPayload, ProviderAuthResult, TProviderAuthCallback } from "./auth-type";
-import { verifyCaptcha } from "./captcha-fns";
 
 type TAuthLoginServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
@@ -86,6 +86,7 @@ type TAuthLoginServiceFactoryDep = {
   orgDAL: TOrgDALFactory;
   sessionService: Pick<TSessionService, "findOrCreateSession" | "signOutSession" | "within">;
   oneTimeTokenService: Pick<TOneTimeTokenService, "issue" | "consume">;
+  captchaService: Pick<TCaptchaService, "verifyLoginCaptcha">;
   smtpService: TSmtpService;
   mfaFactorService: Pick<TMfaFactorService, "verifyTotp" | "consumeRecoveryCode" | "getEnrolledMethods">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -108,6 +109,7 @@ export const authLoginServiceFactory = ({
   userAliasDAL,
   sessionService,
   oneTimeTokenService,
+  captchaService,
   smtpService,
   orgDAL,
   mfaFactorService,
@@ -498,7 +500,7 @@ export const authLoginServiceFactory = ({
     // Deprecated SRP path: default to email auth. Provider token exchange is no longer supported.
     const authMethod = AuthMethod.EMAIL;
     const organizationId: string | undefined = undefined;
-    await verifyCaptcha(user.consecutiveFailedPasswordAttempts, captchaToken);
+    await captchaService.verifyLoginCaptcha(user.consecutiveFailedPasswordAttempts, captchaToken);
 
     if (!userEnc.salt || !userEnc.verifier) {
       throw new BadRequestError({ message: "Salt or verifier not found" });
@@ -611,7 +613,7 @@ export const authLoginServiceFactory = ({
         }
       }
 
-      await verifyCaptcha(user.consecutiveFailedPasswordAttempts, captchaToken);
+      await captchaService.verifyLoginCaptcha(user.consecutiveFailedPasswordAttempts, captchaToken);
 
       if (!(await crypto.hashing().compareHash(password, user.hashedPassword))) {
         await userDAL.update(

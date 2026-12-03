@@ -9,8 +9,10 @@ import {
   TProjectsRouterDeps
 } from "@app/domains/platform/project-management/ce/module";
 import {
+  registerAccountRecoveryRouter,
   registerAuthRouter,
   registerUserMfaRouter,
+  registerPasswordRouter,
   registerUserActionRouter,
   registerUserActivationRouter,
   registerUserEngagementRouter,
@@ -32,7 +34,6 @@ import {
   SECRET_VALIDATION_RULE_REGISTER_ROUTER_MAP
 } from "@app/server/routes/v1/secret-validation-rule-routers";
 
-import { registerAccountRecoveryRouter } from "./account-recovery-router";
 import { registerAdminRouter } from "./admin-router";
 import { registerAlertRouter } from "./alert-router";
 import { registerAnnouncementRouter } from "./announcement-router";
@@ -98,7 +99,6 @@ import { registerOrganizationMembershipsRouter } from "./organization-membership
 import { registerOrgRouter } from "./organization-router";
 import { registerOrgSsoSettingsRouter } from "./organization-sso-settings-router";
 import { registerOrganizationsEeRouters } from "./organizations-ee-routers";
-import { registerPasswordRouter } from "./password-router";
 import { registerPkiAlertRouter } from "./pki-alert-router";
 import { registerPkiApplicationRouter } from "./pki-application-router";
 import { registerPkiCollectionRouter } from "./pki-collection-router";
@@ -159,8 +159,14 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     },
     { prefix: "/auth" }
   );
-  await server.register(registerPasswordRouter, { prefix: "/password" });
-  await server.register(registerAccountRecoveryRouter, { prefix: "/account-recovery" });
+  await server.register(registerPasswordRouter, {
+    prefix: "/password",
+    credentialService: domains.userAccounts.credentialService
+  });
+  await server.register(registerAccountRecoveryRouter, {
+    prefix: "/account-recovery",
+    credentialService: domains.userAccounts.credentialService
+  });
   await server.register(registerOAuthRouter, { prefix: "/oauth" });
   await server.register(registerOidcIssuerRouter, { prefix: "/oidc-issuer" });
   await server.register(

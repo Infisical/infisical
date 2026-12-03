@@ -5,6 +5,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import {
   registerMfaSessionRouter,
+  registerPasswordV2Router,
   registerSessionV2Router,
   registerUserMfaV2Router,
   registerUserV2Router
@@ -21,7 +22,6 @@ import { registerIdentityOrgRouter } from "./identity-org-router";
 import { registerIdentityRouter } from "./identity-router";
 import { registerMfaRouter } from "./mfa-router";
 import { registerOrgRouter } from "./organization-router";
-import { registerPasswordRouter } from "./password-router";
 import { registerPkiAlertRouter } from "./pki-alert-router";
 import { registerPkiTemplatesRouter } from "./pki-templates-router";
 import { registerSecretFolderRouter } from "./secret-folder-router";
@@ -48,7 +48,10 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(
     async (userRouter) => {
       await userRouter.register(registerUserRouter);
-      await userRouter.register(registerUserV2Router, { userService: domains.userAccounts.userService });
+      await userRouter.register(registerUserV2Router, {
+        userService: domains.userAccounts.userService,
+        emailChangeService: domains.userAccounts.emailChangeService
+      });
       await userRouter.register(registerUserMfaV2Router, {
         mfaFactorService: domains.userAccounts.mfaFactorService,
         passkeyService: domains.userAccounts.passkeyService,
@@ -62,7 +65,10 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
     { prefix: "/users" }
   );
   await server.register(registerServiceTokenRouter, { prefix: "/service-token" });
-  await server.register(registerPasswordRouter, { prefix: "/password" });
+  await server.register(registerPasswordV2Router, {
+    prefix: "/password",
+    credentialService: domains.userAccounts.credentialService
+  });
 
   await server.register(
     async (pkiRouter) => {
