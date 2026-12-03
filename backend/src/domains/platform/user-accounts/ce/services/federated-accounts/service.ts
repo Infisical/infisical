@@ -393,6 +393,9 @@ export class FederatedAccountService implements TFederatedAccountService {
       if (!user && placeholder) {
         ({ user, adoptedFromUsername } = await adoptPlaceholder(stores.userStore, placeholder, email));
       }
+      // Organizations adds the membership in its own transaction after this one, so an unaccepted account reused here
+      // must look fresh to the orphan sweep. One the sweep already deleted is a retry for the caller.
+      if (user && !user.isAccepted && !(await stores.userStore.touch(user.id))) throw concurrentSignIn();
       if (!user) {
         user = await stores.userStore.insert(
           User.create({ email, firstName, lastName, isVerified: mailboxTrust, ...newUser })

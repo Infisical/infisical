@@ -108,6 +108,11 @@ export type TUserStore = {
   insert(user: User): Promise<User>;
   // isAccepted and isEmailVerified.
   saveVerification(user: User): Promise<User>;
+  // Only isEmailVerified: an invitation or signup code proves the mailbox, and must not undo an acceptance that
+  // committed since the account was read.
+  saveEmailVerified(user: User): Promise<User>;
+  // Stamps updatedAt, which keeps the orphan sweep off an account about to get a membership; false when it is gone.
+  touch(userId: string): Promise<boolean>;
   saveDevices(user: User): Promise<User>;
   // The auth methods, the name and the provider verification flags, written when a sign-in links a provider.
   saveProviderLink(user: User): Promise<User>;

@@ -1,3 +1,4 @@
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { sendMailOrThrow, SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
@@ -202,13 +203,13 @@ export class SignupService implements TSignupService {
     });
 
     // The account is created only once the code proved the address.
-    let user = await this.userStore.findByUsername(sanitizedEmail);
+    let user = await this.userStore.findByUsername(sanitizedEmail, { readFrom: ReadFrom.Primary });
     if (!user) {
       user = await this.userStore.insert(User.signedUp(sanitizedEmail));
     } else if (!user.isAccepted) {
       // An account an invitation or an earlier signup flow created.
       user.markEmailVerified();
-      user = await this.userStore.saveVerification(user);
+      user = await this.userStore.saveEmailVerified(user);
     } else {
       // Starting the signup already turned an accepted account away; this is the same refusal, kept as it always was.
       throw new Error("Invalid or expired verification request");

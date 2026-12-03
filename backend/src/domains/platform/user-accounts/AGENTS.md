@@ -34,7 +34,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   together. Both deletes emit one `UserDeletedEventV1` (`com.infisical.user-accounts.user.deleted.v1`, `{ userId }`)
   per deleted row through the outbox in that transaction, one per user so a bulk delete never nears the payload
   limit; nothing consumes it yet. Delete users only through `within(tx)`, or a consumer misses the deletion; the one
-  exception is `orphanSweepService`, whose accounts never had a membership or a password and emit nothing.
+  exception is `orphanSweepService`, whose accounts have no membership or password left and emit nothing.
 - **`secretsActivationService.checkStatus`** decides the member-invite banner: the actor needs `Member` create, and
   an org older than `SECRETS_ACTIVATION_ORG_MAX_AGE_MONTHS` with at least `SECRETS_ACTIVATION_ORG_MAX_MEMBERS` members
   gets nothing (`organizationsService.findAgeAndMemberCount`). Each call moves the user along the stages on the

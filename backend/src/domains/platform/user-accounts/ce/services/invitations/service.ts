@@ -1,5 +1,6 @@
 import { AccessScope, OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
@@ -387,7 +388,7 @@ export class InvitationService implements TInvitationService {
     email: string;
     code: string;
   }): Promise<{ token?: string; organizationName: string }> {
-    const user = await this.userStore.findByUsername(email);
+    const user = await this.userStore.findByUsername(email, { readFrom: ReadFrom.Primary });
     if (!user) throw new EntityNotFoundError({ message: "User not found" });
 
     const membership = await this.membershipService.getMember(
@@ -409,7 +410,7 @@ export class InvitationService implements TInvitationService {
     });
     const org = await this.findOrg(orgId);
     user.markEmailVerified();
-    await this.userStore.saveVerification(user);
+    await this.userStore.saveEmailVerified(user);
 
     // An account that already finished signing up is accepted into the org when it next signs in.
     if (user.isAccepted) return { organizationName: org.name };

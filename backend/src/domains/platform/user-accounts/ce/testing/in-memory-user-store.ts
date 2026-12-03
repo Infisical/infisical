@@ -227,6 +227,17 @@ export class InMemoryUserStore implements TUserStore {
     return this.update(id, { isAccepted, isEmailVerified });
   }
 
+  async touch(userId: string): Promise<boolean> {
+    if (!this.rows.has(userId)) return false;
+    this.update(userId, {});
+    return true;
+  }
+
+  async saveEmailVerified(user: User): Promise<User> {
+    const { id, isEmailVerified } = user.toJSON();
+    return this.update(id, { isEmailVerified });
+  }
+
   async saveSignupCompletion(user: User): Promise<User> {
     const { id, firstName, lastName, hashedPassword, isAccepted } = user.toJSON();
     return this.update(id, { firstName, lastName, hashedPassword, isAccepted });
