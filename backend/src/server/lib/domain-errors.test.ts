@@ -1,5 +1,6 @@
 import {
   AuthenticationRefusedError,
+  DependencyTimeoutError,
   EntityNotFoundError,
   ExternalSystemError,
   PERMISSION_BOUNDARY_ERROR_NAME,
@@ -11,6 +12,7 @@ import {
   BadRequestError,
   ConflictError,
   ForbiddenRequestError,
+  GatewayTimeoutError,
   InternalServerError,
   NotFoundError,
   PermissionBoundaryError,
@@ -109,6 +111,34 @@ describe("toHttpError", () => {
     // Assert
     expect(result).toBeInstanceOf(UnauthorizedError);
     expect(result).toMatchObject({ name: "InvalidToken", message: "Session has expired" });
+  });
+
+  test("should send the HTTP class's name when the domain error has none", () => {
+    // Setup
+    const errors = [
+      new AuthenticationRefusedError({ message: "Account is locked" }),
+      new PermissionDeniedError({ message: "User not member of organization" }),
+      new RuleViolationError({ message: "Invalid token" }),
+      new DependencyTimeoutError({ message: "Refreshing your session took too long. Try again." })
+    ];
+
+    // Action
+    const results = errors.map((error) => toHttpError(error));
+
+    // Assert
+    expect(results.map((result) => result.constructor)).toEqual([
+      UnauthorizedError,
+      ForbiddenRequestError,
+      BadRequestError,
+      GatewayTimeoutError
+    ]);
+    expect(results.map((result) => result.name)).toEqual([
+      new UnauthorizedError({}).name,
+      new ForbiddenRequestError({}).name,
+      new BadRequestError({}).name,
+      new GatewayTimeoutError({}).name
+    ]);
+    expect(results.map((result) => result.name)).not.toContain("AuthenticationRefusedError");
   });
 
   test("should return an error that is not a domain error unchanged", () => {
