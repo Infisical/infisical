@@ -1041,3 +1041,5 @@ export const formatSmtpConfig = () => {
     tls: tlsOptions
   };
 };
+
+// Throwaway change to exercise the upgrade impact PR check. Not for merging.
