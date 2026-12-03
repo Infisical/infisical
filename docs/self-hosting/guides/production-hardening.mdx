@@ -58,12 +58,12 @@ DB_ROOT_CERT="<base64-encoded-certificate>"
 Configure the load balancer or ingress that terminates TLS in front of Infisical to offer `X25519MLKEM768`, a hybrid key exchange group that adds post-quantum protection to TLS 1.3. If a client supports the group, an attacker who records its TLS 1.3 traffic can't decrypt the traffic later with a quantum computer. Clients that don't support the group keep using classical key exchange.
 
 - AWS Application Load Balancer: set the HTTPS listener's security policy to `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`
-- NGINX built with OpenSSL 3.5 or later: set `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;`
+- NGINX built with OpenSSL 3.5 or later: offers `X25519MLKEM768` by default (if you set `ssl_ecdh_curve`, keep `X25519MLKEM768` in the list, as in `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;`)
 
-To check a load balancer or ingress, run the following command with OpenSSL 3.5 or later. If the server offers `X25519MLKEM768`, the output includes `Negotiated TLS1.3 group: X25519MLKEM768`.
+To check a load balancer or ingress, run the following command with OpenSSL 3.5 or later. If the server offers `X25519MLKEM768`, the output includes `Negotiated TLS1.3 group: X25519MLKEM768`. If the server doesn't offer the group, the handshake fails and `openssl s_client` reports a handshake failure alert.
 
 ```bash
-openssl s_client -connect <your-infisical-domain>:443 -tls1_3 -groups X25519MLKEM768
+openssl s_client -connect <your-infisical-domain>:443 -tls1_3 -groups X25519MLKEM768 </dev/null
 ```
 
 #### Redis security
