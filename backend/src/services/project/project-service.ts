@@ -392,8 +392,7 @@ export const projectServiceFactory = ({
         });
       }
 
-      // Template members are resolved here: users by username among the org's members (any status), groups by slug
-      // and identities by id among the org's own.
+      // Users match by username among the org's members (any status), groups by slug and identities by id in the org.
       const templateMembers: TInitialProjectMember[] = [];
       let creatorAddedViaTemplate = false;
       if (projectTemplate) {
@@ -671,8 +670,7 @@ export const projectServiceFactory = ({
       // be decrypted, and their provider users revoked, before this point.
       await honeyTokenCleanupService.revokeProjectHoneyTokens(project.id);
 
-      // One UPDATE: the project disappears from every read, and the hard-delete worker runs the expensive cascade
-      // once deleteAfter passes.
+      // One UPDATE hides the project from every read. The hard-delete worker runs the cascade once deleteAfter passes.
       const { project: softDeletedProject, hasGracePeriod } = await projectManagementService.softDelete({
         actor,
         project,

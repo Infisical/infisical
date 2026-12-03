@@ -20,7 +20,7 @@ import { ProjectsTransaction, TProjectsTransaction } from "./projects-transactio
 export type TProjectsService = {
   // No membership check, so callers that aren't members can use it. Null when it doesn't exist.
   findProject(projectId: string): Promise<Project | null>;
-  // For routes that name the project by slug. Refuses a slug no live project of the org holds.
+  // Throws when no live project of the org has the slug.
   getProjectBySlug(input: { orgId: string; slug: string }): Promise<Project>;
   // Null when no live project of the org holds the slug.
   findProjectBySlug(input: { orgId: string; slug: string }): Promise<Project | null>;
@@ -34,19 +34,18 @@ export type TProjectsService = {
     orgId?: string
   ): Promise<{ users: number; identities: number }>;
   getProjectIdentityBreakdown(projectType: ProjectType, orgId?: string): Promise<TIdentityOwnership[]>;
-  // Live projects of the org by name, any type, whether or not anyone is a member.
+  // Live projects of the org by name, any type, member or not.
   listOrgProjects(orgId: string, page: { search?: string; limit?: number; offset?: number }): Promise<TOrgProjectPage>;
   // No access check: the caller picks the ids the actor may see.
   listProjectsByIds(input: { projectIds: string[]; orgIds: string[] }): Promise<Project[]>;
   searchProjects(input: TProjectSearch): Promise<{ projects: TProjectSearchHit[]; totalCount: number }>;
-  // The row's deletion state. Each write changes nothing and returns null when the project isn't in the state it
-  // starts from, so concurrent writers can't both succeed. Rules are the caller's (Project Management).
+  // Deletion state. A write is a no-op returning null when the row isn't in the expected state, so concurrent writers
+  // can't both win. Project Management owns the rules.
   findIncludingDeleted(projectId: string, options?: TReadOptions): Promise<Project | null>;
   listDeletedProjects(orgId: string, type?: string): Promise<TDeletedProjectView[]>;
   softDeleteProject(project: Project): Promise<Project | null>;
   expireDeletedProject(project: Project): Promise<Project | null>;
-  // Joins the caller's transaction: a limit check that must be atomic with the write it guards, and the row writes
-  // of project create, restore and hard delete.
+  // Joins the caller's tx: the limit check (atomic with the write it guards) and the create, restore, hard delete rows.
   within(tx: TTransaction): TProjectsTransaction;
 };
 

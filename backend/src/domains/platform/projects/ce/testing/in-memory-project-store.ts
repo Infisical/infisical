@@ -29,8 +29,7 @@ export class InMemoryProjectStore implements TProjectStore {
 
   private readonly versions = new Map<string, number>();
 
-  // Memberships live in Access Control's store; builders hand them in (project id to whether the row is direct), as
-  // Postgres reads them in the search query.
+  // Builders pass memberships in from Access Control's store (project id to isDirect). Postgres reads them in SQL.
   private membershipLookup: ((member: TPrincipalActor) => Map<string, boolean>) | null = null;
 
   useMemberships(lookup: (member: TPrincipalActor) => Map<string, boolean>): void {

@@ -15,7 +15,7 @@ import { buildOrganizations } from "../../testing/build-organizations";
 
 const member = (role: string) => ({ role, isTemporary: false });
 
-// A root org with a sub-org, a user who is admin in both, and a group of the root org.
+// Root org, sub-org, a user who is admin in both, and a root org group.
 const arrange = async () => {
   const accessControl = buildAccessControl();
   const licenseService = new FakeLicenseService();

@@ -23,7 +23,6 @@ export type TPrivilegeTemporaryInput = {
   temporaryAccessStartTime?: string | Date | null;
 };
 
-// The column of `additional_privileges` that names each kind of holder.
 export const PRIVILEGE_ACTOR_COLUMNS: Readonly<Record<TPrivilegeHolderKind, "actorUserId" | "actorIdentityId">> = {
   [ActorType.USER]: "actorUserId",
   [ActorType.IDENTITY]: "actorIdentityId"
@@ -44,8 +43,7 @@ export type TPrivilegeChanges = Partial<TPrivilegeTemporaryInput> & {
 
 const packed = (rules: unknown) => packRules((rules ?? []) as Parameters<typeof packRules>[0]);
 
-// Rules may template only the identity's own attributes ({{identity.*}}), escaped. Checked on the rules as sent; a
-// change without rules checks an empty list.
+// Rules may template only {{identity.*}}, escaped. A change without rules checks an empty list.
 const assertSafeTemplates = (rules: unknown) => {
   const isSafe = isValidHandleBarTemplate(JSON.stringify(rules || []), {
     allowedExpressions: (val) => val.includes("identity."),
@@ -79,7 +77,6 @@ export class Privilege {
     private readonly access: TemporaryAccess
   ) {}
 
-  // A user's or identity's additional privilege in a project.
   static create(
     { projectId, actor, name, rules, isTemporary, temporaryRange, temporaryAccessStartTime }: TNewPrivilege,
     now: Date = new Date()
@@ -175,8 +172,7 @@ export class Privilege {
     return unpackPermissions(this.record.permissions);
   }
 
-  // The changes over what it holds. When the result is temporary, its end time is recomputed from the start time and
-  // range it ends up with; turning it permanent leaves the old temporary columns as they were.
+  // A temporary result gets its end time recomputed. Going permanent leaves the old temporary columns as they were.
   change(input: TPrivilegeChanges): Privilege {
     const changes = definedOnly(input);
     assertSafeTemplates(changes.rules);

@@ -18,7 +18,7 @@ const BUILT_IN_ROLES: Record<string, TOrgRule[]> = {
   [OrgMembershipRole.NoAccess]: orgNoAccessPermissions
 };
 
-// A built-in role as the role endpoints list it. The ids are fixed placeholders: built-ins aren't stored.
+// Built-ins aren't stored, so the ids are fixed placeholders.
 export type TBuiltInOrgRole = {
   id: string;
   name: string;
@@ -62,7 +62,7 @@ const ROOT_ONLY_SUBJECTS: string[] = [
   OrgPermissionSubjects.SubOrganization
 ];
 
-// Every org role slug that isn't a custom role's. "custom" itself is only the marker a stored assignment carries.
+// "custom" is left out: it's only the marker a stored assignment carries.
 const BUILT_IN_SLUGS: readonly string[] = Object.values(OrgMembershipRole).filter(
   (role) => role !== OrgMembershipRole.Custom
 );
@@ -70,14 +70,13 @@ const BUILT_IN_SLUGS: readonly string[] = Object.values(OrgMembershipRole).filte
 export class OrgRoles {
   static readonly builtInSlugs = BUILT_IN_SLUGS;
 
-  // What an org's creator holds.
   static readonly creatorRole = OrgMembershipRole.Admin;
 
   static isBuiltInRole(slug: string): boolean {
     return BUILT_IN_SLUGS.includes(slug);
   }
 
-  // A no-access role grants nothing, so it never needs a privilege boundary check.
+  // No-access grants nothing, so it skips the privilege boundary check.
   static rolesNeedingBounds<T extends { role: string }>(roles: T[]): T[] {
     return roles.filter((role) => role.role !== OrgMembershipRole.NoAccess);
   }
@@ -87,7 +86,7 @@ export class OrgRoles {
     refusal: "This action would leave the organization with no admin. Promote another user to admin first."
   };
 
-  // The org must keep an active user holding admin, what Access Control checks under its last-admin lock.
+  // The org must keep an active admin user. Access Control checks it under its last-admin lock.
   static retainAdminIn(orgId: string) {
     return { ...OrgRoles.mustRetainRole, scope: { scope: "org" as const, orgId } };
   }

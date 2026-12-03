@@ -4,7 +4,7 @@ import { DatabaseError } from "@app/lib/errors";
 
 import { TExternalGroupRoleMappingStore } from "../services/dependencies";
 
-// Read-only over external_group_org_role_mappings, which User Federation writes (SSO group to org role mappings).
+// Read-only. User Federation writes external_group_org_role_mappings.
 export class ExternalGroupRoleMappingStore implements TExternalGroupRoleMappingStore {
   constructor(private readonly connection: TStoreConnection) {}
 

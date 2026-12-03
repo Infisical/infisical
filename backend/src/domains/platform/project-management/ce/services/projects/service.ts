@@ -99,11 +99,10 @@ export type TProjectDeletionTarget = {
   hasDeleteProtection?: boolean | null;
 };
 
-// The project admin use cases: creating, deleting, restoring and expiring a project, and the project listings and reads.
-// What a delete or restore also does to other domains' rows (secret caches, honey tokens, dynamic secret leases, plan
-// limits on syncs) and the cross-pod delete lock stay with the caller, which calls these in order around them.
+// The caller keeps the cross-pod delete lock and other domains' cleanup (secret caches, honey tokens, dynamic secret
+// leases, plan limits on syncs), and calls these in order around them.
 export type TProjectManagementService = {
-  // The project's Delete permission, then the rules that refuse any delete. Call before anything else happens.
+  // Delete permission, then the rules that refuse any delete. Call it first.
   authorizeDelete(input: { actor: TActorContext; project: TProjectDeletionTarget }): Promise<void>;
   softDelete(input: {
     actor: TActorContext;
@@ -111,18 +110,17 @@ export type TProjectManagementService = {
     hardDelete: boolean;
   }): Promise<{ project: TProjects; hasGracePeriod: boolean }>;
   listDeletedProjects(input: { actor: TActorContext; type?: string }): Promise<TDeletedProjectView[]>;
-  // A deleted project of the actor's org, for an org admin: it can't be reached through project permissions.
+  // For an org admin: a deleted project can't be reached through project permissions.
   findDeletedProject(input: { actor: TActorContext; projectId: string }): Promise<TDeletedProject>;
-  // Ends the grace period so the cleanup worker removes it, and frees the slug at once.
+  // Ends the grace period (the cleanup worker then removes it) and frees the slug right away.
   expireDeletedProject(projectId: string): Promise<TProjects>;
 
-  // The projects the actor is a member of, directly or through a group, in its org.
+  // Projects the actor is in, directly or through a group, in its org.
   listProjects(input: TListProjectsInput): Promise<{ projects: TProjectListing[]; totalCount: number }>;
-  // Refuses a project the actor can't access.
   getProject(input: { actor: TActorContext; filter: TProjectFilter }): Promise<TProjectDetails>;
-  // Every live project of the org, flagged by whether the actor is a member.
+  // Every live project of the org, member or not.
   searchProjects(input: TSearchProjectsInput): Promise<{ projects: TProjectSearchResult[]; totalCount: number }>;
-  // The user's projects in its org and in the sub-orgs where its membership is accepted and active.
+  // Includes sub-orgs where the user's membership is accepted and active.
   listAccessibleWithSubOrgs(input: {
     userId: string;
     orgId: string;

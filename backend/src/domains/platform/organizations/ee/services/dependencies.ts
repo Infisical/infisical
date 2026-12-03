@@ -9,21 +9,20 @@ import { SubOrganization } from "../models/sub-organization";
 export type TEmailDomainStore = {
   listByOrg(orgId: string, options?: TReadOptions): Promise<EmailDomain[]>;
   findInOrg(input: { id: string; orgId: string }, options?: TReadOptions): Promise<EmailDomain | null>;
-  // Every org's record of the domain, whatever its status.
+  // Across all orgs, any status.
   listByDomain(domain: string, options?: TReadOptions): Promise<EmailDomain[]>;
   countVerifiedInOrg(orgId: string, options?: TReadOptions): Promise<number>;
-  // organizations.authEnforced is User Federation's column; read here only to keep an enforced org signable into.
+  // Reads organizations.authEnforced (User Federation's column) so an enforced org keeps a domain to sign in with.
   isOrgAuthEnforced(orgId: string, options?: TReadOptions): Promise<boolean>;
-  // Both return the stored row, with the timestamps Postgres set.
   insert(domain: EmailDomain): Promise<EmailDomain>;
-  // Writes the status and verifiedAt.
+  // Writes only status and verifiedAt.
   save(domain: EmailDomain): Promise<EmailDomain>;
   deleteById(id: string): Promise<void>;
 };
 
-// Frozen advisory lock (see data-access/email-domain-locks.ts), only on the stores a `run` hands out.
+// Frozen advisory lock (see data-access/email-domain-locks.ts). Only available inside a `run`.
 export type TEmailDomainLocks = {
-  // Serializes claiming a domain across the instance: creates, verifications and the admin console's assignment.
+  // One claim at a time across the instance: creates, verifications and the admin console's assignment.
   domainClaim(): Promise<void>;
 };
 
@@ -35,9 +34,9 @@ export type TEmailDomainStores = {
 
 export type TSubOrgListQuery = {
   rootOrgId: string;
-  // Only sub-orgs the actor holds a membership in, directly or through a group.
+  // Only sub-orgs the actor is a member of, directly or through a group.
   accessibleTo?: { actorType: ActorType; actorId: string };
-  // Name contains this, case-insensitively.
+  // Case-insensitive match on the name.
   search?: string;
   orderBy?: string;
   orderDirection?: OrderByDirection;
@@ -45,7 +44,7 @@ export type TSubOrgListQuery = {
   offset?: number;
 };
 
-// Reads sub-org rows of `organizations`. OrganizationStore writes them.
+// Read-only. OrganizationStore writes sub-org rows.
 export type TSubOrgStore = {
   findInRoot(input: { rootOrgId: string; id: string }, options?: TReadOptions): Promise<SubOrganization | null>;
   findByParentAndSlug(
@@ -55,8 +54,7 @@ export type TSubOrgStore = {
   list(query: TSubOrgListQuery, options?: TReadOptions): Promise<{ subOrgs: SubOrganization[]; totalCount: number }>;
 };
 
-// The TXT records at a name, each joined from its chunks. Null when the lookup failed (no record, no such name,
-// resolver error): the caller can't tell those apart and neither can the org admin.
+// Records come with chunks joined. Null on any failed lookup (no record, no such name, resolver error).
 export type TDnsClient = {
   lookupTxt(name: string): Promise<string[] | null>;
 };

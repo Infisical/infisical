@@ -214,8 +214,7 @@ export const projectCleanupQueueFactory = ({
         return;
       }
 
-      // After commit: a leftover ghost user grants nothing once its project is gone, so it doesn't need the cascade's
-      // transaction.
+      // After commit: a leftover ghost user grants nothing once its project is gone.
       if (deleted.ghostUserId) {
         await userDAL
           .deleteById(deleted.ghostUserId)

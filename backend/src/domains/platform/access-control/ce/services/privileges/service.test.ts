@@ -12,7 +12,7 @@ import { PrivilegeService } from "./service";
 
 const readSecrets = [{ subject: "secrets", action: ["read"] }];
 
-// A replica that still serves a privilege as it was before a write, until the read asks for the primary.
+// Serves the pre-write copy until a read asks for the primary.
 class LaggingReplicaPrivilegeStore extends InMemoryPrivilegeStore {
   private readonly stale = new Map<string, Privilege>();
 

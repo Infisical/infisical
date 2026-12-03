@@ -23,8 +23,7 @@ const toName = (org: TActorOrg): TOrganizationName => ({
   rootOrgId: org.rootOrgId === org.id ? null : org.rootOrgId
 });
 
-// A user's direct org membership, for the user org lists. Groups are not modeled: reach through a group is tested on
-// Postgres.
+// Direct memberships only. Reach through a group is tested on Postgres.
 export type TInMemoryUserMembership = {
   orgId: string;
   userId: string;
@@ -66,7 +65,7 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     this.orgs.set(org.id, { ...org, ssoPolicy: { ...org.ssoPolicy }, slug, row: rowFor(org, slug) });
   }
 
-  // Sub-org rows as stored, for the in-memory sub-org read store.
+  // For InMemorySubOrgStore.
   subOrgRows(): TOrganizationRow[] {
     return [...this.orgs.values()].filter((org) => org.rootOrgId !== org.id).map((org) => ({ ...org.row }));
   }
@@ -234,7 +233,7 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     return { ...row };
   }
 
-  // Sub-orgs and memberships go with it, like the foreign key cascade.
+  // Mirrors the foreign key cascade: sub-orgs and memberships go too.
   async deleteById(orgId: string): Promise<TOrganizationRow | null> {
     const org = this.orgs.get(orgId);
     if (!org) return null;

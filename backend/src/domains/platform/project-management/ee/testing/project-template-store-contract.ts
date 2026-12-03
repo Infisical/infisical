@@ -16,7 +16,6 @@ export type TProjectTemplateStoreFixture = {
   addOrgIdentity: (orgId: string, name: string) => Promise<string>;
 };
 
-// What every TProjectTemplateStore must do, run on the in-memory store and on Postgres.
 // Usernames are unique across the instance, so each test names its own users.
 const uniqueName = (name: string) => `${randomUUID().slice(0, 8)}-${name}`;
 

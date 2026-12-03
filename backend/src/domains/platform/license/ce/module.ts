@@ -108,8 +108,8 @@ export class LicenseModule {
     );
   }
 
-  // License is built before the domains that own org and usage data, so createDomains hands it what it needs from
-  // them here, once, after they are built. It checks the set is complete now; start() refuses to run without it.
+  // License is built before the domains that own org and usage data, so createDomains hands them in here, once.
+  // start() refuses to run without it.
   register(dependents: TLicenseDependents): void {
     this.dependents.register(dependents);
   }

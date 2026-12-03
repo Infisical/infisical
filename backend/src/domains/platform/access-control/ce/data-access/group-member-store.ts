@@ -4,7 +4,6 @@ import { DatabaseError } from "@app/lib/errors";
 
 import { TGroupMemberStore, TOrgActors } from "../services/dependencies";
 
-// Writes user_group_membership and identity_group_membership.
 export class GroupMemberStore implements TGroupMemberStore {
   constructor(private readonly connection: TStoreConnection) {}
 

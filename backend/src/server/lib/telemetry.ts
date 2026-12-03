@@ -47,8 +47,7 @@ export const emitAgentVaultTelemetry = (
   void telemetryService.sendPostHogEvents(payload).catch(() => {});
 };
 
-// What domain routers send product analytics through, over the legacy telemetry service.
-// Takes a getter: services are not readable while routes register, only once a request runs.
+// Takes a getter: services aren't readable while routes register, only once a request runs.
 export const domainTelemetryRecorder = (
   getTelemetryService: () => Pick<TTelemetryServiceFactory, "sendPostHogEvents">
 ): TTelemetryRecorder => ({

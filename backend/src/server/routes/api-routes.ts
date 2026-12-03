@@ -29,7 +29,6 @@ histogram.enable();
 
 type TApiRoutesDeps = {
   instanceConfigService: Pick<TInstanceConfigService, "getSettings" | "getOverridableEnv">;
-  // Domain routers mounted inside the versioned route trees take their services from here.
   domains: TDomains;
   isApiRunModeEnabled: boolean;
 };

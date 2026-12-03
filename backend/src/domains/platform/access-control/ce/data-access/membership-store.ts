@@ -168,7 +168,6 @@ const toRoleRow = (membershipId: string, role: TRoleAssignmentRecord) => ({
   temporaryAccessEndTime: role.temporaryAccessEndTime ?? null
 });
 
-// memberships and their membership_roles, one Membership each.
 export class MembershipStore implements TMembershipStore {
   constructor(private readonly connection: TStoreConnection) {}
 
@@ -454,8 +453,8 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
-  // Declared read of `projects` (orgId, type, deleteAfter, name) for the filters and the order: a page of an actor's
-  // projects has to be cut in SQL, since an org can hold more projects than a query may bind.
+  // Declared read of `projects` (orgId, type, deleteAfter, name). The page is cut in SQL because an org can hold more
+  // projects than a query can bind.
   async pageReachableProjects(
     { actor, orgIds, type, limit, offset = 0 }: TReachableProjectsPage,
     options?: TReadOptions
@@ -672,7 +671,6 @@ export class MembershipStore implements TMembershipStore {
     ]);
   }
 
-  // The memberships column that holds this kind of actor.
   static actorColumn(type: TActorKind): "actorUserId" | "actorIdentityId" | "actorGroupId" {
     return MEMBERSHIP_ACTOR_COLUMNS[type];
   }

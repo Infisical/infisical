@@ -28,7 +28,6 @@ export type TRoleAssignmentRecord = Pick<
   customRolePermissions?: unknown;
 };
 
-// A role to assign, as a caller names it: a built-in slug or a custom role's slug.
 export type TRoleInput = {
   role: string;
   isTemporary: boolean;
@@ -42,8 +41,7 @@ export class RoleAssignment {
     private readonly access: TemporaryAccess
   ) {}
 
-  // customRoleId is the id the role's slug resolved to, or null for a built-in slug. A temporary role runs for its
-  // range from its start time (TemporaryPermissionMode.Relative, the only mode the API offers).
+  // customRoleId is null for a built-in slug. Temporary roles are always TemporaryPermissionMode.Relative.
   static create(input: TRoleInput, customRoleId: string | null, now: Date = new Date()): RoleAssignment {
     const base = {
       id: crypto.randomUUID(),
@@ -113,7 +111,6 @@ export class RoleAssignment {
     return this.record.temporaryRange ?? null;
   }
 
-  // Held without an end: the kind of role that keeps a member in a scope.
   get isPermanent(): boolean {
     return !this.record.isTemporary;
   }

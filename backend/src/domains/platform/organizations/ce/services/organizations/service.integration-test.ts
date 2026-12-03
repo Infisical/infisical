@@ -13,8 +13,7 @@ import { ORGANIZATION_LOCK_IDS } from "../../data-access/organization-locks";
 import { buildOrganizationsModule } from "../../testing/organizations-module";
 import { OrganizationModifiedEventV1 } from "../helpers/organization-events";
 
-// Org create and delete as their legacy orchestrators run them: their own Knex transaction, Organizations joined through
-// within(tx).
+// Runs create and delete like the legacy orchestrators: their own Knex transaction, joined through within(tx).
 describe("OrganizationsTransaction create and delete on Postgres", () => {
   const h = setupIntegration();
 
@@ -175,7 +174,7 @@ describe("OrganizationsTransaction create and delete on Postgres", () => {
   });
 });
 
-// Project and identity create run their limit checks on the caller's tx (see ../../../AGENTS.md).
+// Identity create runs its seat limit check on the caller's tx (see ../../../AGENTS.md).
 describe("OrganizationsService.within", () => {
   const h = setupIntegration();
 

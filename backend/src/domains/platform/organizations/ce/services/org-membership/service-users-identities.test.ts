@@ -16,7 +16,7 @@ import { TOrgMemberChange } from "./service";
 
 const member = (role: string) => ({ role, isTemporary: false });
 
-// A root org with a sub-org; the acting user is admin of the root unless a test grants otherwise.
+// Root org plus a sub-org. The acting user is root admin unless a test says otherwise.
 const arrange = async ({
   actorRole = OrgMembershipRole.Admin,
   newPrivilegeSystem = true
@@ -211,7 +211,7 @@ describe("OrgMembershipService.authorizeUserRemoval", () => {
     await expect(result).rejects.toThrow(`Organization membership with ID '${first}', '${second}' not found`);
   });
 
-  // The old privilege system bounds a removal by what the target holds; the new one only by the remove permission.
+  // Old privilege system: a removal is bounded by what the target holds. New one: only by the remove permission.
   test("should refuse removing a member who holds more than the actor on the old privilege system", async () => {
     // Setup
     const { service, root, addUser, seed, licenseService } = await arrange({

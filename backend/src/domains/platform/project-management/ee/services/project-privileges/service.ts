@@ -24,7 +24,7 @@ import { TProjectPrivilegeLookupStore } from "../dependencies";
 import { memberActorContext } from "./member-actor-context";
 import { assertPrivilegeWithinBounds } from "./privilege-bounds";
 
-// How the API returns a privilege: the stored row with its rules unpacked.
+// Stored row with its rules unpacked.
 export type TPrivilegeView = Omit<TAdditionalPrivileges, "permissions"> & {
   permissions: ReturnType<Privilege["unpackedRules"]>;
 };
@@ -60,7 +60,7 @@ export type TProjectPrivilegeService = {
   getPrivilegeByName(input: TTargetInput & { name: string }): Promise<TPrivilegeView>;
   listPrivileges(input: TTargetInput): Promise<TPrivilegeView[]>;
   listPrivilegesWithApprovalStatus(input: TTargetInput): Promise<(TPrivilegeView & TPrivilegeApprovalStatus)[]>;
-  // What older routes name a privilege, project or member by. No permission check: the call that follows makes it.
+  // Lookups for older routes. No permission check here: the call that follows does it.
   findProjectIdBySlug(input: { orgId: string; slug: string }): Promise<string>;
   findPrivilegeById(privilegeId: string): Promise<TPrivilegeView>;
   findPrivilegeByName(input: { projectId: string; name: string }): Promise<TPrivilegeView>;
@@ -88,9 +88,7 @@ const readOf = (target: TPrincipalActor) =>
 
 const noMembership = () => new RuleViolationError({ message: "Actor doesn't have membership" });
 
-// Additional privileges of a project's users and identities: who may give, change, see and take them. Access Control
-// stores them. Only on projects that still allow them (isLegacyAdditionalPrivilegesEnabled); others use roles and
-// folder access.
+// Access Control stores them. Only for projects with isLegacyAdditionalPrivilegesEnabled; others use roles and folders.
 export class ProjectPrivilegeService implements TProjectPrivilegeService {
   constructor(
     private readonly projectPermissionService: TProjectPermissionService,
@@ -271,7 +269,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     return this.privilegeService.isLinkedToAccessApproval(privilegeId);
   }
 
-  // Reading or taking a privilege needs the permission on the member kind and the target to be a project member.
+  // Needs the permission on the member kind, and the target must be a project member.
   private async assertMemberAccess({
     actor,
     projectId,
@@ -280,7 +278,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
   }: TTargetInput & { check: ReturnType<typeof editOf> | ReturnType<typeof readOf> }) {
     const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
     permission.assert(check);
-    // Any of the target's own rows carrying the project counts, a resource membership included, as it always has.
+    // Any of the target's own rows carrying the project counts, a resource membership included.
     const isMember = await this.membershipService.hasDirectMembershipInProject({
       orgId: actor.org.id,
       projectId,
@@ -289,7 +287,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     if (!isMember) throw noMembership();
   }
 
-  // Giving rules needs room above the target's own permission, and the target must be a direct project member.
+  // Needs room above the target's own permission, and the target must be a direct project member.
   private async assertCanGrant({
     actor,
     projectId,

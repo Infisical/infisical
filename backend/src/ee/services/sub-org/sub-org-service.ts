@@ -27,8 +27,7 @@ type TSubOrgServiceFactoryDep = {
 
 export type TSubOrgServiceFactory = ReturnType<typeof subOrgServiceFactory>;
 
-// Creating and deleting a sub-org: Organizations decides and stores the sub-org; the product bootstraps (Cert Manager,
-// PAM, Secret Scanning) still run here in the same transaction, and deletion tears down every domain's rows.
+// The product bootstraps (Cert Manager, PAM, Secret Scanning) run in the tx where Organizations creates the sub-org.
 export const subOrgServiceFactory = ({
   subOrgService,
   orgDAL,

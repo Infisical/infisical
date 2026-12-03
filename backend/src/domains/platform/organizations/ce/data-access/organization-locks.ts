@@ -5,8 +5,8 @@ import { DatabaseError } from "@app/lib/errors";
 
 import { TOrganizationLocks } from "../services/dependencies";
 
-// Frozen: the key PgSqlLock.CreateOrganization in @app/keystore/keystore computes. Changing it or the hash (generic
-// domain locks use hashtextextended) would let two pods on different releases create a user's first org twice.
+// Frozen: same key as PgSqlLock.CreateOrganization (@app/keystore/keystore). Change the key or the hash (domain locks
+// use hashtextextended) and pods on different releases can create a user's first org twice.
 export const ORGANIZATION_LOCK_IDS = {
   createOrganization: (userId: string) => pgAdvisoryLockHashText(`create-organization:${userId}`)
 };

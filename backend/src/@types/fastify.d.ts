@@ -425,7 +425,6 @@ declare module "fastify" {
     agentVaultPersonalValue: TAgentVaultPersonalValueServiceFactory;
     agentVaultProxy: TAgentVaultProxyServiceFactory;
     agentVaultAccessService: TAgentVaultAccessService;
-    // The legacy project read aliases and MCP tools read through it.
     projectManagement: TProjectManagementService;
     agentVaultUsageService: TAgentVaultUsageService;
     agentVaultFreeUsageNotice: TAgentVaultFreeUsageNoticeServiceFactory;
@@ -470,7 +469,6 @@ declare module "fastify" {
     userActivation: TUserActivationServiceFactory;
     userEngagement: TUserEngagementServiceFactory;
     externalKms: TExternalKmsServiceFactory;
-    // The org-admin grant router's notifier; built at the top level because it sends mail through legacy services.
     projectAccessNotifier: TProjectAccessNotifier;
     slack: TSlackServiceFactory;
     workflowIntegration: TWorkflowIntegrationServiceFactory;

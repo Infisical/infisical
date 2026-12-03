@@ -10,8 +10,7 @@ import { GroupManagementService } from "./services/groups/service";
 
 export type TAccessControlEeDeps = { db: TDbClient };
 
-// Access Control's paid half: managing groups. Other domains reach it through TGroupManagementService (ce/), wired in
-// domains.ts.
+// Other domains reach this through TGroupManagementService (ce/), wired in domains.ts.
 export class AccessControlEeModule {
   readonly groupManagementService: TGroupManagementService;
 

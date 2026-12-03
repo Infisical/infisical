@@ -48,9 +48,9 @@ export type TDeletedEnvironment = {
 };
 
 export type TEnvironmentStore = {
-  // Environments not being deleted, of these projects, in each project's position order.
+  // Live environments only, in each project's position order.
   findLive(projectIds: string[], options?: TReadOptions): Promise<TLiveEnvironment[]>;
-  // Environments waiting out their deletion grace period, in position order, with who deleted them.
+  // Environments in their deletion grace period, in position order.
   findDeleted(projectId: string, options?: TReadOptions): Promise<TDeletedEnvironment[]>;
 };
 

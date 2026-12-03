@@ -3,8 +3,7 @@ import { Knex } from "knex";
 import { AccessScopeData, TemporaryPermissionMode } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 
-// What every scope answers: reads and the follow-up to a create. Project writes are decided by Projects
-// (projectMembershipService), so only the org scope has write guards.
+// Only the org scope has write guards: project writes are decided by Projects (projectMembershipService).
 export interface TMembershipUserScopeReadFactory {
   onCreateMembershipComplete: (
     arg: TCreateMembershipUserDTO,

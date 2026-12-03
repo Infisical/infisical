@@ -12,23 +12,22 @@ import { OrganizationModifiedEventV1 } from "../helpers/organization-events";
 
 export type TCreateOrganizationInput = {
   name: string;
-  // Becomes the org's admin. Orgs created from the admin console have none; their admins are invited afterwards.
+  // Becomes the org's admin. Unset for admin console orgs, whose admins are invited afterwards.
   creatorUserId?: string;
-  // A user may create one root org they still belong to (cloud signup spam). Needs creatorUserId.
+  // One root org per creator, counting only orgs they still belong to (cloud signup spam). Needs creatorUserId.
   limitToOneOrgPerCreator?: boolean;
 };
 
-// Writes on the caller's transaction (primary), so concurrent writers on the same limit queue up and see each other's
-// rows. No network, no cache: what has to wait for commit (seat sync, usage events, new sessions) is the caller's.
+// Runs on the caller's transaction (primary), so writers on the same limit queue up and see each other's rows. No
+// network or cache here: anything that waits for commit (seat sync, usage events, new sessions) is the caller's.
 export type TOrganizationsTransaction = {
   // Counts the root org's tree for any org in it; null orgId = whole instance. Null when the org doesn't exist.
   lockAndCountBillableOrgActors(orgId: string | null): Promise<{ users: number; identities: number } | null>;
-  // The org and its creator's admin membership, committed together with whatever else the caller writes.
+  // Also adds the creator's admin membership.
   createOrganization(input: TCreateOrganizationInput): Promise<TOrganizationRow>;
-  // A sub-org and its creator's admin membership; the caller has checked the slug is free under the parent.
+  // Also adds the creator's admin membership. The caller has checked the slug is free under the parent.
   createSubOrganization(input: { subOrg: TNewSubOrganizationRow; creator: Actor }): Promise<TOrganizationRow>;
-  // Cascades the org's rows and emits OrganizationModifiedEventV1 in the same transaction, so License hears about it
-  // even if the pod dies right after commit.
+  // Emits OrganizationModifiedEventV1 in the same transaction, so License hears even if the pod dies after commit.
   deleteOrganization(orgId: string): Promise<TOrganizationRow>;
 };
 
@@ -55,8 +54,7 @@ export class OrganizationsTransaction implements TOrganizationsTransaction {
   createOrganization({ name, creatorUserId, limitToOneOrgPerCreator }: TCreateOrganizationInput) {
     return this.transactionRunner.run(async ({ stores }) => {
       if (limitToOneOrgPerCreator && creatorUserId) {
-        // Tried rather than waited on, so the loser answers at once instead of holding a pool connection until the
-        // winner commits.
+        // Try, don't wait: the loser answers at once instead of holding a pool connection until the winner commits.
         if (!(await stores.organizationLocks.tryLockOrganizationCreation(creatorUserId))) {
           throw new StateConflictError({
             message: "Another organization is already being created for your account. Try again in a moment."

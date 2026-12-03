@@ -9,15 +9,15 @@ import { TIncidentContactsService } from "../services/incident-contacts/service"
 import { TOrganizationsService } from "../services/organizations/service";
 import { OrgWithSubOrgsSchema, sanitizedOrganizationSchema } from "./organization-schemas";
 
-// What the org's own routes need, handed in where they are mounted. Routes never read from server.services.
+// Passed in at mount. Routes never read from server.services.
 export type TOrganizationRouterDeps = {
   organizationsService: TOrganizationsService;
   incidentContactsService: TIncidentContactsService;
-  // The audit log settings cache keeps whether the org is on the new privilege system; it must not outlive an upgrade.
+  // Holds whether the org is on the new privilege system, so an upgrade has to invalidate it.
   auditLogSettingsCache: { invalidate(orgId: string): Promise<void> };
 };
 
-// Org reads and incident contacts, mounted at /api/v1/organization beside the legacy router.
+// Mounted at /api/v1/organization beside the legacy router.
 export const registerOrganizationRouter = async (
   server: FastifyZodProvider,
   {
@@ -45,8 +45,7 @@ export const registerOrganizationRouter = async (
         })
       }
     },
-    // Not open to AuthMode.OAUTH: with no org in context nothing narrows the result, so a token issued
-    // for one org would enumerate every org the user belongs to.
+    // No AuthMode.OAUTH: there's no org to narrow by, so a token issued for one org would list all the user's orgs.
     onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
     handler: async (req) => {
       const organizations = await organizationsService.listUserOrganizations(req.actor.id);
@@ -54,7 +53,6 @@ export const registerOrganizationRouter = async (
     }
   });
 
-  // Root orgs the user can reach, each with its reachable sub-orgs (id, name, slug only).
   server.route({
     method: "GET",
     url: "/accessible-with-sub-orgs",
@@ -70,8 +68,7 @@ export const registerOrganizationRouter = async (
         })
       }
     },
-    // Not open to AuthMode.OAUTH: with no org in context nothing narrows the result, so a token issued
-    // for one org would enumerate every org the user belongs to.
+    // No AuthMode.OAUTH: there's no org to narrow by, so a token issued for one org would list all the user's orgs.
     onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
     handler: async (req) => {
       const organizations = await organizationsService.listUserOrganizationsWithSubOrgs(req.actor.id);

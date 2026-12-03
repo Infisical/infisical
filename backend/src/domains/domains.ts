@@ -135,7 +135,7 @@ export const startStandaloneKmsCore = async ({
   return kmsCore;
 };
 
-// Organizations' EE routers, reached here since code outside a domain never imports ee/.
+// EE routers are re-exported here: code outside a domain never imports ee/.
 export {
   registerEmailDomainRouter,
   registerOrgGroupRouter,
@@ -144,7 +144,6 @@ export {
 } from "./platform/organizations/ee/module";
 export type { TSubOrgService } from "./platform/organizations/ee/module";
 
-// Project Management's EE routers, for the same reason.
 export {
   InfisicalProjectTemplate,
   registerDeprecatedProjectRoleRouter,
@@ -171,10 +170,8 @@ export type { TBlocklistService } from "./platform/blocklist/ee/module";
 
 // Only file outside a domain that imports ee/.
 export const createDomains = async (deps: TDomainDeps) => {
-  // Foundations first, then the domains built on them. A foundation never takes a domain built after it: those hand it
-  // what it needs through a register call at the end.
+  // Foundations first. One never takes a domain built after it: those hand it what it needs in a register call.
 
-  // Any domain may emit through it.
   const events = new EventsModule({
     db: deps.db,
     queueService: deps.queueService,
@@ -209,7 +206,7 @@ export const createDomains = async (deps: TDomainDeps) => {
   // anything gets wrapped with its FIPS-format key.
   crypto.verifyFipsLicense(license.licenseService.getInstanceEntitlements().has(InstanceFeature.Fips));
 
-  // Its EE edition (HSM, external keys) reads the HSM entitlement from License.
+  // After License: the EE edition reads the HSM entitlement from it.
   const { kmsCoreEe, kmsCore } = await buildKmsCore({
     db: deps.db,
     readKnex: () => deps.db.replicaNode(),
@@ -305,7 +302,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     actorGrantsService: accessControl.actorGrantsService
   });
 
-  // The project admin plane: built after the products so it may depend on them. No product depends on it.
+  // Built after the products so it may depend on them. No product depends on it.
   const projectManagement = new ProjectManagementModule({
     db: deps.db,
     projectsService,
@@ -345,9 +342,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     config: { isCloud: deps.envConfig.isCloud, siteUrl: deps.envConfig.SITE_URL }
   });
 
-  // What License needs from the domains built after it, in one call. Name every meter instead of spreading a
-  // product's counters: a missing key fails to compile either way, but only named keys also refuse a duplicate or a
-  // counter for a meter that isn't the product's. License counts the seat meters itself from the org directory.
+  // Name every meter instead of spreading a product's counters: only named keys refuse a duplicate or a counter for
+  // another product's meter. License counts the seat meters itself.
   license.register({
     orgDirectory: organizationsService,
     usageCounters: {

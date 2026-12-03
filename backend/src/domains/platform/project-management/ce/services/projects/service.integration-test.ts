@@ -18,7 +18,6 @@ import { buildProjectManagementModule } from "../../testing/project-management-m
 import { ProjectDeletedEventV1 } from "../helpers/project-events";
 import { TCreateProjectInput } from "./service";
 
-// Project create and the workspace limit check, both on the caller's transaction (see ../../../AGENTS.md).
 describe("ProjectManagementService.within(tx).createProject", () => {
   const h = setupIntegration();
 
@@ -226,7 +225,7 @@ describe("ProjectManagementService.within(tx).createProject", () => {
   });
 });
 
-// The cleanup worker's last step as it runs it: its own Knex transaction, Projects joined through within(tx).
+// Runs it like the cleanup worker: its own Knex transaction, joined through within(tx).
 describe("ProjectManagementService hard delete on Postgres", () => {
   const h = setupIntegration();
 
@@ -313,7 +312,6 @@ describe("ProjectManagementService hard delete on Postgres", () => {
 describe("ProjectManagementService on Postgres", () => {
   const h = setupIntegration();
 
-  // An org this size would push every project id into one query if a read bound them one by one.
   test("should list, search and page a member's projects in an org with more projects than a query may bind", async () => {
     // Setup
     const { projectManagementService } = buildProjectManagementModule(h.db).projectManagement;

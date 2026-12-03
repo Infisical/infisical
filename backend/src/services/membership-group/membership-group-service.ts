@@ -118,13 +118,12 @@ export const membershipGroupServiceFactory = ({
     [AccessScope.Project]: newProjectMembershipGroupFactory({ secretsPermissionService })
   };
 
-  // Group project memberships only: org group links are served by the Organizations domain.
+  // Org group links are served by the Organizations domain.
   const $projectOf = (scopeData: TCreateMembershipGroupDTO["scopeData"]) => {
     if (scopeData.scope !== AccessScope.Project) throw new BadRequestError({ message: "Expected a project scope" });
     return scopeData.projectId;
   };
 
-  // The group must be linked to the actor's org, and must exist.
   const $findLinkedGroup = async (groupId: string, orgId: string) => {
     const orgMembership = await membershipGroupDAL.findOne({
       actorGroupId: groupId,
@@ -291,7 +290,6 @@ export const membershipGroupServiceFactory = ({
     }
   };
 
-  // Refuses removing a group that approves secret access or changes in the project, or has open requests to approve.
   const $assertNotProjectApprover = async (projectId: string, groupId: string) => {
     const secretAccessPolicies = await approvalPolicyDAL.findPoliciesWhereSubjectIsApprover({
       projectId,

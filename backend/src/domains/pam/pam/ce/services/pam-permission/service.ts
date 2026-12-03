@@ -42,7 +42,7 @@ type TPackedPamRules = PackRule<RawRuleOf<MongoAbility<PamResourcePermissionSet>
 
 // Reads on the caller's tx, so a re-check sees membership changes it hasn't committed yet.
 export type TPamPermissionTransaction = {
-  // Keyed by the actor's key.
+  // Keyed by actor.key.
   getResourceIdsWithActionsForActors(input: {
     actors: TPrincipalActor[];
     projectId: string;

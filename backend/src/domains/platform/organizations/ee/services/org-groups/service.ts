@@ -22,7 +22,7 @@ import { alphaNumericNanoId } from "@app/lib/nanoid";
 // A group as GET /groups/:id returns it: the group with its first org role.
 export type TOrgGroupView = TGroups & {
   role: string;
-  // The membership role row's id, as this endpoint has always returned it.
+  // The membership role row's id, not the custom role's.
   roleId: string | null;
   customRoleSlug: string | null;
   customRole?: { id: string; name: string; slug: string; permissions: null; description: null };
@@ -40,7 +40,7 @@ export type TUpdateOrgGroupInput = {
 
 export type TOrgGroupService = {
   createGroup(input: TCreateOrgGroupInput): Promise<TGroups>;
-  // A root org's group linked into a sub-org can only have its role there changed.
+  // For a root org group linked into a sub-org, only its role there can change.
   updateGroup(input: TUpdateOrgGroupInput): Promise<TGroups>;
   getGroup(input: { actor: TActorContext; groupId: string }): Promise<TOrgGroupView>;
   // One entry per org role of each group in the org.
@@ -50,7 +50,7 @@ export type TOrgGroupService = {
 const toBoundsTargets = (rolePermissions: TOrgRolePermission[]) =>
   rolePermissions.map(({ permission, role }) => ({ permission, roleSlug: role?.slug }));
 
-// The roles a group holds now, by slug, for comparing it against the actor's own permission.
+// Slugs of the roles held now, to compare against the actor's own permission.
 const heldRoleSlugs = (roles: TOrgGroupRole[]) => [
   ...new Set(
     OrgRoles.rolesNeedingBounds(
@@ -66,7 +66,7 @@ const groupRoleOf = (role: string, resolved: TOrgRolePermission): TGroupRoleInpu
   customRoleId: resolved.role?.id ?? null
 });
 
-// An org's groups: who may create and change them, the privilege boundary, and the plan. Access Control stores them.
+// Who may create and change groups, the privilege boundary and the plan. Access Control stores them.
 export class OrgGroupService implements TOrgGroupService {
   constructor(
     private readonly orgPermissionService: TOrgPermissionService,
@@ -127,8 +127,8 @@ export class OrgGroupService implements TOrgGroupService {
       ignoreUnresolvedRoles: true
     });
 
-    // IdP group syncs match groups by name, so a rename can pull an IdP group's members into this group, which can be
-    // more privileged. Bound it like adding a member.
+    // IdP syncs match groups by name, so a rename can pull an IdP group's members into a more privileged group.
+    // Bound it like adding a member.
     if (name && name !== group.name) {
       permission.assertBounds({
         actions: OrgPermissionGroupActions.AddMembers,

@@ -45,8 +45,6 @@ export type TProjectManagementEeDeps = {
   isCloud: boolean;
 };
 
-// Project Management's paid features: project templates, the project's own encryption key, and additional
-// privileges.
 export class ProjectManagementEeModule {
   readonly projectEncryptionService: TProjectEncryptionService;
 

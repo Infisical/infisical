@@ -46,8 +46,7 @@ export const projectKeyDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Every project of the orgs, pending deletion included, selected in the query: ormify's $in would bind each id of a
-  // large org's projects and pass Postgres's 65,535 bind limit.
+  // Finds the orgs' projects in the query (pending deletion included): ormify's $in would pass the 65,535 bind limit.
   const deleteForReceiversInOrgs = async (
     { receiverIds, orgIds }: { receiverIds: string[]; orgIds: string[] },
     tx?: Knex

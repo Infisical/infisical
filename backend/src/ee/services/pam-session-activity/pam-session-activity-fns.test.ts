@@ -187,7 +187,7 @@ describe("buildPamSessionActivityEvents", () => {
     expect(event.eventMetadata.output?.length).toBeLessThan(70_000);
   });
 
-  // Builds 50k events (a uuid v5 and a sanitize pass each): seconds of pure CPU, more on a busy CI runner.
+  // 50k events take seconds of pure CPU, more on a busy CI runner, hence the timeout.
   test("reports what it can't map from an oversized chunk instead of dropping it silently", () => {
     const entries = Array.from({ length: 50_002 }, () => ({ timestamp, input: "SELECT 1", output: "" }));
 

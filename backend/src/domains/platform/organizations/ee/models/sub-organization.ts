@@ -17,11 +17,11 @@ export type TNewSubOrganization = Pick<TSubOrganizationRecord, "name" | "slug" |
 
 const slugOf = (name: string) => slugify(name, { lowercase: true });
 
-// An org under a root org. Its slug is unique among its parent's sub-orgs.
+// Slug is unique among its parent's sub-orgs.
 export class SubOrganization {
   private constructor(private record: TSubOrganizationRecord) {}
 
-  // What a new sub-org is stored with: the slug given, or one made from the name.
+  // Slug defaults to one made from the name.
   static plan({
     name,
     slug,
@@ -47,8 +47,7 @@ export class SubOrganization {
     return this.record.parentOrgId;
   }
 
-  // The columns a rename changes. A name alone renames the slug too, as the name has always been the slug as well;
-  // given together, each changes on its own.
+  // A name alone also changes the slug (made from the name). Given together, each changes on its own.
   static renameChanges({ name, slug }: { name?: string; slug?: string }): { name?: string; slug?: string } {
     if (name !== undefined && slug === undefined) return { name, slug: slugOf(name) };
     return { ...(name !== undefined && { name }), ...(slug !== undefined && { slug }) };

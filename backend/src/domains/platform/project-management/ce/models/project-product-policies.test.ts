@@ -3,8 +3,7 @@ import { ProjectType } from "@app/db/schemas";
 import { ProjectProductPolicy } from "./project-product-policies";
 
 describe("ProjectProductPolicy", () => {
-  // The admin/member-only set is a contract: a product missing from it silently accepts a role that its permission
-  // resolver then upgrades to the member rule set.
+  // Contract: a product missing here accepts a role its permission resolver then upgrades to member rules.
   test.each([
     [ProjectType.CertificateManager, true],
     [ProjectType.PAM, true],

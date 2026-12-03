@@ -710,7 +710,7 @@ const buildNoAccessPermission = () => {
 
 export const orgNoAccessPermissions = buildNoAccessPermission();
 
-// The kinds of actor an org's members can be. Managing each is its own permission subject.
+// Each kind of org member is managed through its own permission subject (ORG_MEMBER_PERMISSIONS).
 export enum OrgMemberKind {
   User = "user",
   Identity = "identity",
@@ -731,7 +731,6 @@ export type TOrgMemberPermissions =
   | TOrgMemberActions<OrgPermissionSubjects.Identity, OrgPermissionIdentityActions>
   | TOrgMemberActions<OrgPermissionSubjects.Groups, OrgPermissionGroupActions>;
 
-// Which permission subject and actions manage each kind of org member.
 export const ORG_MEMBER_PERMISSIONS: Record<OrgMemberKind, TOrgMemberPermissions> = {
   [OrgMemberKind.User]: {
     subject: OrgPermissionSubjects.Member,

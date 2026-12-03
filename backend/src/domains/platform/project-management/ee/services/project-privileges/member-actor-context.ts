@@ -5,9 +5,8 @@ import { delegatedOauthOf } from "@app/lib/auth/principal";
 
 import { TProjectPrivilegeLookupStore } from "../dependencies";
 
-// The context a member's own permission is built from. The requester's delegated OAuth scopes carry over; for a user
-// target so does the requester's sign-in method, which is checked against the org's sign-in policy. Same org, so the
-// requester's audit configuration holds for the member's context.
+// Context for the member's own permission. Keeps the requester's delegated OAuth scopes and, for a user target, its
+// sign-in method (the org's sign-in policy checks it). Same org, so the requester's audit config still applies.
 export const memberActorContext = async (
   actorContextService: TActorContextService<TActorContextBase>,
   projectPrivilegeLookupStore: TProjectPrivilegeLookupStore,

@@ -22,8 +22,7 @@ export type TProjectRoles = {
   rulesFor(grant: Grant): TProjectRule[];
 };
 
-// Agent Vault resolves every slug except admin to its member set, so Viewer and No Access would promise
-// less access than they grant.
+// Agent Vault treats every non-admin slug as member, so Viewer and No Access would promise less than they grant.
 const NARROWED_ROLE_PROJECT_TYPES = new Set<string>([ProjectType.AgentVault]);
 const NARROWED_ROLE_SLUGS = new Set<string>([ProjectMembershipRole.Admin, ProjectMembershipRole.Member]);
 

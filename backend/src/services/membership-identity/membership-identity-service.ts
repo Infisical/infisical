@@ -111,8 +111,7 @@ export const membershipIdentityServiceFactory = ({
     }
   };
 
-  // The org decides who may add the identity and what it may hold; the identity checks and the revocation markers
-  // stay here, the markers in the same transaction as the membership.
+  // The revocation markers are written in the same tx as the membership.
   const $createOrgMembership = async (dto: TCreateMembershipIdentityDTO) => {
     const { identityId } = dto.data;
     const addition = await orgMembershipService.authorizeIdentityAdd({
@@ -273,7 +272,7 @@ export const membershipIdentityServiceFactory = ({
       { orgIds: [orgId], identityIds: [identityId] },
       tx
     );
-    // Takes the org row and its privileges, and emits the org membership removal in this transaction.
+    // Also removes its privileges and emits the org membership removal in this tx.
     await memberships.removeMembers({
       scope: { scope: AccessScope.Organization, orgId },
       actors: [Actor.identity(identityId)]
@@ -295,8 +294,6 @@ export const membershipIdentityServiceFactory = ({
     await auditRevokedProjectAccess({ auditLogService, revoked, reason: OrgAccessRemovalCause.RemovedFromOrg });
   };
 
-  // On org removal the identity's project rows in the org are revoked here; the event only lets the reconcile
-  // consumer confirm nothing's left.
   const $authorizeOrgRemoval = async (dto: TDeleteMembershipIdentityDTO) => {
     const { identityId } = dto.selector;
     const { membershipId } = await orgMembershipService.authorizeIdentityRemoval({
@@ -334,6 +331,8 @@ export const membershipIdentityServiceFactory = ({
     });
   };
 
+  // On org removal the identity's project rows in the org are revoked here; the event only lets the reconcile
+  // consumer confirm nothing's left.
   const deleteMembership = async (dto: TDeleteMembershipIdentityDTO, externalTx?: Knex) => {
     const { scopeData } = dto;
     const orgMembership = scopeData.scope === AccessScope.Organization ? await $authorizeOrgRemoval(dto) : undefined;

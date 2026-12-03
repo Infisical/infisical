@@ -10,7 +10,7 @@ export type TTelemetryEntry = {
   properties: Record<string, unknown>;
 };
 
-// Product analytics a domain router sends. Fire and forget: a failure to send never fails the request.
+// Fire and forget: a failed send never fails the request.
 export type TTelemetryRecorder = {
   record(req: FastifyRequest, entry: TTelemetryEntry): void;
 };

@@ -29,7 +29,7 @@ export type TProjectTemplateGroupInput = { groupSlug: string; roles: string[] };
 export type TProjectTemplateIdentityInput = { identityId: string; roles: string[] };
 export type TProjectTemplateProjectManagedIdentity = { name: string; roles: string[] };
 
-// Members as stored: who they are and the template role slugs they get in each project made from it.
+// As stored. roles holds template role slugs.
 export type TProjectTemplateMembers = {
   users: { membershipId: string; username: string; roles: string[] }[];
   groups: { groupId: string; groupSlug: string; roles: string[] }[];
@@ -40,7 +40,7 @@ type TPackedRole = { slug: string; name: string; permissions: unknown[] };
 
 export type TProjectTemplateRecord = TProjectTemplates;
 
-// The view every endpoint returns: the type's built-in roles first, then the template's own, unpacked.
+// What endpoints return: built-in roles first, then the template's, unpacked.
 export type TProjectTemplateView = Omit<TProjectTemplates, "roles" | "environments" | "projectManagedIdentities"> & {
   environments: TProjectTemplateEnvironment[] | null;
   roles: { name: string; slug: string; permissions: ReturnType<typeof unpackPermissions> }[];
@@ -59,8 +59,7 @@ const builtInRoles = (type: ProjectType) =>
     })
   );
 
-// Template roles become project custom roles rendered by the same permission templating, so they get the same
-// check role creation does: only escaped {{identity.*}} expressions.
+// Template roles become project custom roles, so same check as role creation: only escaped {{identity.*}}.
 const assertSafeRoleTemplates = (roles: TProjectTemplateRoleInput[]) => {
   roles.forEach((role) => {
     const isSafe = isValidHandleBarTemplate(JSON.stringify(role.permissions || []), {
@@ -129,7 +128,7 @@ export class ProjectTemplate {
     private updatedAtValue: Date
   ) {}
 
-  // The rules on what a template holds, checked before anything is looked up, in the order callers have always seen.
+  // Checked before any lookup. The order of refusals is API contract.
   static assertValidContent(
     {
       type,
@@ -250,7 +249,7 @@ export class ProjectTemplate {
     return this.typeValue;
   }
 
-  // As stored, with permissions packed: what a project made from the template copies.
+  // Packed, as stored. Project create copies these.
   get packedRoles(): TPackedRole[] {
     return structuredClone(this.rolesValue);
   }
@@ -259,7 +258,7 @@ export class ProjectTemplate {
     return this.projectManagedIdentitiesValue ? structuredClone(this.projectManagedIdentitiesValue) : [];
   }
 
-  // A role the template drops can't still be given to a member: the members would reference a role that's gone.
+  // Can't drop a role a member still holds.
   assertRemovableRoles(newRoles: TProjectTemplateRoleInput[], members: TProjectTemplateMembers): void {
     const kept = new Set(newRoles.map((role) => role.slug));
     const removed = this.rolesValue.filter((role) => !kept.has(role.slug)).map((role) => role.slug);
@@ -349,7 +348,7 @@ export class ProjectTemplate {
     } as TProjectTemplateRecord;
   }
 
-  // Infisical's built-in template for a type, which isn't stored.
+  // Infisical's built-in template for the type. Not stored.
   static defaultView(orgId: string, type: ProjectType): TProjectTemplateView {
     return {
       id: "b11b49a9-09a9-4443-916a-4246f9ff2c69",

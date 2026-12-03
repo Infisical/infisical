@@ -15,7 +15,7 @@ export type TNewProjectInput = {
   orgId: string;
   name: string;
   description?: string | null;
-  // A chosen slug is kept as given; without one the name gets a random suffix, so two projects can share a name.
+  // Kept as given. Without one the name gets a random suffix, so two projects can share a name.
   slug?: string | null;
   type: ProjectType;
   kmsSecretManagerKeyId?: string | null;
@@ -264,8 +264,8 @@ export class Project {
     }
   }
 
-  // A project with a grace period can be restored until it ends; the rest, and hard deletes, go on the cleanup
-  // worker's next run. A restorable project keeps its slug so it comes back unchanged; otherwise the slug is freed.
+  // Restorable until the grace period ends, and it keeps its slug meanwhile. Everything else gets purged on the cleanup
+  // worker's next run and frees the slug.
   softDelete({
     hardDelete,
     gracePeriod,

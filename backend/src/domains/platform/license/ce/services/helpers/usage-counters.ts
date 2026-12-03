@@ -2,8 +2,7 @@ import { Meter } from "../../models/meter";
 import { SeatUsage } from "../../models/seat-usage";
 import { TLicenseOrgDirectory, TUsageCounter, TUsageCounterRegistry } from "../dependencies";
 
-// Every count meter's counter, checked complete when License's dependents are registered. The types already refuse
-// a missing, duplicate or misplaced counter; these checks catch one forced through a cast.
+// The types already refuse a missing, duplicate or misplaced counter. These checks catch one forced through a cast.
 export class CounterRegistry implements TUsageCounterRegistry {
   private constructor(private readonly byKey: ReadonlyMap<string, TUsageCounter>) {}
 
@@ -40,9 +39,7 @@ export class CounterRegistry implements TUsageCounterRegistry {
   }
 }
 
-// The two seat meters, counted from the org directory with SeatUsage's rule, so the billed seat count and
-// getSeatUsage come from one place. The directory moves to User Accounts and Machine Identities when they own
-// users and identities.
+// Counted with SeatUsage's rule, so the billed seat count and getSeatUsage agree.
 export const seatUsageCounters = (
   orgDirectory: TLicenseOrgDirectory
 ): [TUsageCounter<"identities">, TUsageCounter<"user_identities">] => [

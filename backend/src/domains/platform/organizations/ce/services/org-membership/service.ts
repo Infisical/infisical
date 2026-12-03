@@ -39,8 +39,7 @@ export type TGetOrgGroupInput = { actor: TActorContext; groupId: string };
 
 export type TListOrgGroupsInput = { actor: TActorContext; filter: TGroupMembershipFilter };
 
-// A check only the actor's owner can make (an identity's org, a caller updating itself), run at the point legacy ran
-// it, so refusals keep their order. Whatever it throws reaches the caller unchanged.
+// The actor owner's own check. Runs at a fixed point to keep refusal order. Its error reaches the caller as is.
 type TActorCheck = () => void | Promise<void>;
 
 export type TAuthorizeUserUpdateInput = {
@@ -54,7 +53,7 @@ export type TAuthorizeUserUpdateInput = {
   assertTarget?: (target: { userId: string }) => void | Promise<void>;
 };
 
-// An authorized change to an org member, applied in the caller's transaction (OrgMembershipTransaction).
+// Apply with within(tx).applyChange.
 export type TOrgMemberChange = {
   orgId: string;
   membershipId: string;
@@ -79,7 +78,7 @@ export type TOrgMemberAddition = {
   actor: Actor;
   roles: TRoleInput[];
   customRoleIds: ReadonlyMap<string, string>;
-  // Users only: invited until they accept, or accepted at once, and the address the invite went to.
+  // Users only: Invited or Accepted, and the address the invite went to.
   status?: OrgMembershipStatus;
   inviteEmail?: string;
 };
@@ -98,33 +97,28 @@ export type TAuthorizeIdentityRemovalInput = {
   assertIdentity: TActorCheck;
 };
 
-// Org membership management for every kind of member: who may change it (the org's permission for that kind), the
-// privilege boundary, and the org's rules. Access Control stores the rows. Groups first; users and identities move here
-// when User Accounts and Machine Identities hand it their actors.
+// Who may change an org's members, the privilege boundary and the org's rules. Access Control stores the rows.
 export type TOrgMembershipService = {
   // Links a root org's group into the actor's sub-org.
   addGroup(input: TAddOrgGroupInput): Promise<{ group: TOrgGroupMember }>;
   updateGroup(input: TUpdateOrgGroupInput): Promise<{ group: TOrgGroupMember }>;
   getGroup(input: TGetOrgGroupInput): Promise<TGroupMembershipView>;
   listGroups(input: TListOrgGroupsInput): Promise<{ memberships: TGroupMembershipView[]; totalCount: number }>;
-  // Users and identities: the org decides who may change them and what the change may grant; the caller, which still
-  // owns the transaction (PAM sessions, token revocation markers), applies it through within(tx).
+  // These only decide. The caller owns the tx (PAM sessions, token revocation markers) and applies via within(tx).
   authorizeUserUpdate(input: TAuthorizeUserUpdateInput): Promise<TOrgMemberChange>;
   authorizeUserRemoval(input: TAuthorizeUserRemovalInput): Promise<void>;
   authorizeIdentityAdd(input: TAuthorizeIdentityAddInput): Promise<TOrgMemberAddition>;
   authorizeIdentityUpdate(input: TAuthorizeIdentityUpdateInput): Promise<TOrgMemberChange>;
-  // Returns the identity's membership id.
   authorizeIdentityRemoval(input: TAuthorizeIdentityRemovalInput): Promise<{ membershipId: string }>;
   within(tx: TTransaction): TOrgMembershipTransaction;
 };
 
 export type TOrgMembershipTransaction = {
-  // Refuses an actor that is already a member. Returns the membership written.
+  // Refuses an actor that is already a member.
   addMember(addition: TOrgMemberAddition): Promise<TMembershipRecord>;
-  // Returns whether the membership was active before the change, read under its row lock, and the membership after it.
+  // wasActive is read under the membership's row lock, before the change.
   applyChange(change: TOrgMemberChange): Promise<{ wasActive: boolean; membership: TMembershipRecord }>;
-  // Unlinks a group from the org: its org membership and its rows in these projects of the org. Resource rows and the
-  // legacy cleanup hanging off them stay with the caller.
+  // Removes the group's org membership and its rows in these projects. Resource rows stay with the caller.
   unlinkGroup(input: { orgId: string; groupId: string; projectIds: string[] }): Promise<void>;
 };
 
@@ -133,7 +127,7 @@ const orgScopeOf = (actor: TActorContext) => ({ scope: AccessScope.Organization 
 const toBoundsTargets = (rolePermissions: TOrgRolePermission[]) =>
   rolePermissions.map(({ permission, role }) => ({ permission, roleSlug: role?.slug }));
 
-// The roles a membership holds now, by slug, for comparing it against the actor's own permission.
+// Slugs of the roles held now, to compare against the actor's own permission.
 const heldRoleSlugs = (roles: TGroupMembershipRoleView[]) => [
   ...new Set(
     OrgRoles.rolesNeedingBounds(
@@ -241,7 +235,7 @@ export class OrgMembershipService implements TOrgMembershipService {
       })
     );
 
-    // Legacy order: plan, then the role rules, then whether the group is a member.
+    // Clients rely on this refusal order: plan, then the role rules, then whether the group is a member.
     const plan = await this.planFlags(actor.org.id, roles);
     Membership.assertPlanAllowsRoles(Actor.group(groupId), roles, OrgRoles.builtInSlugs, plan);
     Membership.assertValidRoles(Actor.group(groupId), roles);
@@ -468,7 +462,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     );
     await assertIdentity();
 
-    // Legacy order: plan, then the role rules, then whether the identity is a member.
+    // Clients rely on this refusal order: plan, then the role rules, then whether the identity is a member.
     const plan = await this.planFlags(actor.org.id, roles);
     Membership.assertPlanAllowsRoles(identity, roles, OrgRoles.builtInSlugs, plan);
     Membership.assertValidRoles(identity, roles);
@@ -569,7 +563,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     permission.assert({ action: read, subject });
   }
 
-  // Groups live in the root org, so linking one into a sub-org is decided by the actor's root org permission.
+  // Groups live in the root org, so the actor's root org permission decides.
   private async assertCanLinkRootGroups(actor: TActorContext) {
     // A sub-org's plan is its root's, so the actor's audit configuration holds for the root too.
     const rootActor: TActorContext = {
@@ -591,7 +585,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     return group;
   }
 
-  // Read only when a role isn't built in, the one case the plan decides.
+  // Only custom roles depend on the plan, so skip the read otherwise.
   private async planFlags(orgId: string, roles: TRoleInput[]): Promise<TMembershipPlanFlags> {
     if (roles.every((role) => OrgRoles.isBuiltInRole(role.role))) {
       return { customRoles: false, temporaryAccess: true };

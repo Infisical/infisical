@@ -4,7 +4,6 @@ import { TIncidentContacts } from "@app/db/schemas";
 
 export type TIncidentContactRecord = TIncidentContacts;
 
-// An address that hears about security incidents in the org.
 export class IncidentContact {
   private constructor(private readonly record: TIncidentContactRecord) {}
 

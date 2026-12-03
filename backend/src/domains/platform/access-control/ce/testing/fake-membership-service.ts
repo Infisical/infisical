@@ -12,8 +12,7 @@ import {
 } from "../services/memberships/service";
 import { buildAccessControl } from "./build-access-control";
 
-// The real service over in-memory rows, for domains that write memberships through Access Control. `access` exposes
-// the seeder, the grant rows and the events recorded, so a test can arrange state and check outcomes.
+// The real service over in-memory rows. `access` has the seeder, the grant rows and the recorded events.
 export class FakeMembershipService implements TMembershipService {
   readonly access = buildAccessControl();
 

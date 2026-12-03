@@ -39,7 +39,6 @@ export const sanitizedOrganizationSchema = OrganizationsSchema.pick({
   secretShareBrandConfig: true
 });
 
-// A root org with full info and the sub-orgs the user can reach, basic info only.
 export const OrgWithSubOrgsSchema = sanitizedOrganizationSchema.extend({
   // derived from the active SAML/OIDC config, not a column
   orgAuthMethod: z.string(),

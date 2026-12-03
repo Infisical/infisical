@@ -34,8 +34,7 @@ export const ORG_ACCESS_REMOVAL_CAUSE_BY_EVENT: Record<(typeof ORG_MEMBERSHIP_EV
     [ORG_MEMBERSHIP_REMOVED_EVENT]: OrgAccessRemovalCause.RemovedFromOrg
   };
 
-// Keeps each event well under MAX_OUTBOX_PAYLOAD_BYTES (~4 KB of org ids, ~6 KB of members). A group can be
-// linked into any number of sub-orgs, so both lists need a cap.
+// Caps keep each event well under MAX_OUTBOX_PAYLOAD_BYTES (~4 KB of org ids, ~6 KB of members).
 const ORGS_PER_EVENT = 100;
 const MEMBERS_PER_EVENT = 100;
 
@@ -45,8 +44,7 @@ const ActorSchema = z.object({
 });
 export type TOrgMembershipActor = z.infer<typeof ActorSchema>;
 
-// Group events snapshot orgs and members at removal time, since a later removal or the delete cascade can
-// wipe those rows before the consumer runs. orgIds includes the group's own org.
+// Snapshot taken at removal: the rows can be gone before the consumer runs. orgIds includes the group's own org.
 const GroupScopePayloadSchema = z.object({
   groupId: z.string().uuid(),
   orgIds: z.array(z.string().uuid()).max(ORGS_PER_EVENT),
@@ -68,7 +66,7 @@ export const OrgMembershipEventPayloadSchema = z.union([
 ]);
 export type TOrgMembershipEventPayload = z.infer<typeof OrgMembershipEventPayloadSchema>;
 
-// A project or resource membership removed. Nothing consumes it yet; products clean up on it as they move.
+// A project or resource membership removed. No consumer today.
 export const ScopedMembershipRemovedEvent = EventDefinition.define({
   domain: "access-control",
   entity: "membership",

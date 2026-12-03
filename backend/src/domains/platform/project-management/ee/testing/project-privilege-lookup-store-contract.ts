@@ -13,7 +13,6 @@ export type TProjectPrivilegeLookupFixture = {
   addIdentity: (input: { orgId: string; name: string }) => Promise<string>;
 };
 
-// What every TProjectPrivilegeLookupStore must do, run in memory and on Postgres.
 export const projectPrivilegeLookupStoreContract = (
   name: string,
   makeFixture: () => Promise<TProjectPrivilegeLookupFixture>

@@ -21,7 +21,7 @@ import {
   TUserOrganization
 } from "../services/dependencies";
 
-// The org's active SSO config, read from tables User Federation will own.
+// Reads saml_configs and oidc_configs, which User Federation will own.
 const joinActiveSsoConfigs = (knex: Knex, query: Knex.QueryBuilder) =>
   query
     .leftJoin(TableName.SamlConfig, (qb) => {
@@ -294,7 +294,7 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
-  // A removed or deactivated creator is not counted, so they are not locked out of creating one.
+  // Skips orgs the creator was removed from or deactivated in, so they can still create one.
   async countJoinedRootOrgsCreatedBy(userId: string, options?: TReadOptions): Promise<number> {
     try {
       const knex = this.connection.reader(options);
@@ -337,8 +337,7 @@ export class OrganizationStore implements TOrganizationStore {
     try {
       const [row] = (await this.connection
         .writer()(TableName.Organization)
-        // A new org writes the org-scoped secret value digest from the start, so it needs no backfill; the column
-        // defaults to false only so an org an older replica creates mid-deploy isn't marked complete.
+        // Same reason as a root org: see orgWideSecretValueTrackingEnabled in models/organization.ts.
         .insert({ orgWideSecretValueTrackingEnabled: true, ...subOrg })
         .returning("*")) as TOrganizationRow[];
       return row;

@@ -9,8 +9,7 @@ import {
 } from "@app/domains/platform/access-control/ce/module";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 
-// The definitions live in Access Control. These helpers keep legacy emitters (SCIM, group sync, org exit) on the
-// shared outbox until they move into a domain and emit with eventEmitterService.within(tx).
+// Defined in Access Control. These helpers keep legacy emitters (SCIM, group sync, org exit) on the shared outbox.
 export {
   GROUP_LINK_REMOVED_EVENT,
   GROUP_MEMBERSHIP_REMOVED_EVENT,

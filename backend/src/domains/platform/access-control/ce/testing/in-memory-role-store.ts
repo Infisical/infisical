@@ -7,7 +7,6 @@ import { InMemoryGrantStore } from "./in-memory-grant-store";
 const ownedBy = (owner: TRoleOwner, row: { orgId?: string | null; projectId?: string | null }) =>
   "orgId" in owner ? row.orgId === owner.orgId : row.projectId === owner.projectId;
 
-// RoleStore over the in-memory grant rows, so roles it writes resolve in grants and memberships.
 export class InMemoryRoleStore implements TRoleStore {
   constructor(private readonly grantStore: InMemoryGrantStore) {}
 

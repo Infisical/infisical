@@ -244,7 +244,7 @@ site that receives a plain `Buffer`.
 
 ### Domain Modules (new structure)
 
-New backend code goes in domain modules under `src/domains/` (one folder per capability, `ce/` and `ee/` editions, class-based `module.ts`). Read [`src/domains/AGENTS.md`](src/domains/AGENTS.md) before touching one, and follow its "Migrating a legacy module" checklist when moving a service there. The sections below cover the older `src/services/` layout, which sticks around until each service moves.
+New backend code goes in domain modules under `src/domains/` (one folder per capability, `ce/` and `ee/` editions, class-based `module.ts`). Read [`src/domains/AGENTS.md`](src/domains/AGENTS.md) before touching one, and follow its "Migrating a legacy module" checklist when moving a service there. Read `src/domains/platform/billing/AGENTS.md` before changing billing routes or services, and `src/domains/platform/in-app-notifications/AGENTS.md` before changing the in-app inbox. The sections below cover the older `src/services/` layout, which sticks around until each service moves.
 
 ### Service Factory + Manual DI
 
@@ -499,7 +499,12 @@ builds its own permission; read `src/domains/platform/access-control/AGENTS.md` 
   `domains/platform/organizations/ce/models/permissions/org-permission-set.ts`.
 - Projects: `projectPermissionService.getProjectPermission({ actor, projectId, type? })` and
   `projectResourcePermissionService`; project actions and subjects in
-  `domains/platform/projects/ce/models/permissions/project-permission-set.ts`.
+  `domains/platform/projects/ce/models/permissions/project-permission-set.ts`. Read
+  `src/domains/platform/projects/AGENTS.md` before changing what a project permission or a project role is.
+- Project Management (`domains/platform/project-management`): creating, deleting and restoring projects, project
+  memberships, roles, additional privileges and templates. Read `src/domains/platform/project-management/AGENTS.md`
+  before changing any of them; legacy services (`membership-user`, `membership-group`, `membership-identity`,
+  `project-service.ts`) call it for those writes rather than writing the rows themselves.
 - Products: `secretsPermissionService.getSecretsPermission` (every Secret Manager check),
   `pamPermissionService`, `accessBundlePermissionService`, `applicationPermissionService`,
   `signerPermissionService`, `kmsPermissionService`. A product whose roles mean something else passes Projects a
@@ -509,7 +514,7 @@ builds its own permission; read `src/domains/platform/access-control/AGENTS.md` 
 
 **Project permission actions** include standard CRUD plus specialized ones like `DescribeSecret` (see metadata without value), `ReadValue`, `GrantPrivileges`, `AssumePrivileges`, `Lease` (for dynamic secrets). See `ProjectPermissionActions`, `ProjectPermissionSecretActions`, `ProjectPermissionDynamicSecretActions`, and `ProjectPermissionIdentityActions` enums in `project-permission-set.ts`.
 
-Built-in roles: `Admin`, `Member`, `Viewer`, `NoAccess`. For PAM and Agent Vault `getPredefinedRoles` (`project-role-fns.ts`) returns only `Admin` and `Member`, because their project roles (`PamProjectRoles`, `AgentVaultProjectRoles`) resolve every other slug to the member set; the role factory delegates to that one function, so every role picker follows. Custom roles use unpacked CASL rules stored in the database. Rules can include conditions with operators `$IN`, `$EQ`, `$NEQ`, `$GLOB` (for pattern matching like `prod-*`). See `PermissionConditionSchema` in `src/lib/casl/permission-schemas.ts`.
+Built-in roles: `Admin`, `Member`, `Viewer`, `NoAccess`. For PAM and Agent Vault `getPredefinedProjectRoles` (Projects' `ce/module`; the legacy `getPredefinedRoles` in `project-role-fns.ts` re-exports it) returns only `Admin` and `Member`, because their project roles (`PamProjectRoles`, `AgentVaultProjectRoles`) resolve every other slug to the member set; Project Management's `ProjectRoleService` lists built-in roles through that one function, so every role picker follows. Custom roles use unpacked CASL rules stored in the database. Rules can include conditions with operators `$IN`, `$EQ`, `$NEQ`, `$GLOB` (for pattern matching like `prod-*`). See `PermissionConditionSchema` in `src/lib/casl/permission-schemas.ts`.
 
 **Build every ability with `conditionsMatcher` from `@app/lib/casl`, and compare secret paths with `canonicalizeSecretPath` (`lib/fn/string.ts`).** Folder lookups skip empty segments, so `prod`, `//prod` and `/prod/` all resolve to the `/prod` folder; the matcher canonicalizes a subject's `secretPath` so rules see that folder, and `resolvePolicyForPath` does the same for change policies. An ability built with another matcher, or a path check outside CASL that compares raw strings, evaluates rules against a different path than the folder the request acts on.
 
@@ -820,7 +825,8 @@ become a short transaction for this; the cache invalidation that follows it stay
 
 ### Org Access Reconcile (second outbox consumer)
 
-Lives in `src/services/org/`: `org-membership-events.ts` (event contract), `org-access-reconcile-consumer.ts`
+Lives in `src/services/org/`: `org-membership-events.ts` (emit helpers for legacy code; the event contracts are
+Access Control's, re-exported there), `org-access-reconcile-consumer.ts`
 and `org-access-sweep-queue.ts`, with queries on `org-dal.ts`. The rule: **an actor keeps project
 memberships in an org only while they have a direct org row there or are in a group that has one.** A user
 can reach a sub-org only through a linked root group, so code removing a group membership can't tell by
@@ -830,7 +836,9 @@ Rules for code outside the consumer:
 
 - **Every removal of an org path emits its fact event in the same tx**
   (`com.infisical.organization.<group-membership|group-link|group|membership>.removed.v1`, contracts in
-  `org-membership-events.ts`). Group events snapshot orgs (always via `groupDAL.findGroupOrgIds`) and members
+  `domains/platform/access-control/ce/services/helpers/membership-events.ts`). Access Control's
+  `membershipService.within(tx)` removals emit theirs; legacy paths call the `emit*` helpers in
+  `org-membership-events.ts`. Group events snapshot orgs (always via `groupDAL.findGroupOrgIds`) and members
   at removal time, paged at 100 because payloads over 16 KiB roll back the removal.
 - **What leaving an org's projects takes away is defined once**, in
   `projectAccessRevokeService.revokeActorsInOrgs`. Don't add another copy of that list.
@@ -839,7 +847,9 @@ Rules for code outside the consumer:
   identities. Both tear down only groups the removed org owns; a root group linked into a sub-org belongs to
   the root and survives.
 - **Every path that writes a project or resource membership calls `lockAndAssertActiveOrgAccess`**
-  (`services/org/org-access-fns.ts`) inside its own transaction, before the write. A new path that grants an
+  (`services/org/org-access-fns.ts`) inside its own transaction, before the write, unless it adds the membership
+  through Access Control's `membershipService.within(tx).addMembers` with `parentAccess`, which takes the same lock and
+  recheck itself. A new path that grants an
   org path outside the `group-fns.ts` helpers takes `orgDAL.lockActorsForOrgAccess` (root org first, then
   sorted actors, so callers can't deadlock). Org-membership pre-checks outside the transaction stay only for
   their error messages; they don't close the race.
@@ -856,9 +866,10 @@ Rules for code outside the consumer:
 ### Organization Deletion
 
 Every organization delete (the org's own admin, a server admin, a sub-org's parent) goes through
-`orgDeletionService.deleteOrganization` (`services/org/org-deletion-service.ts`), never `orgDAL.deleteById`
-directly. It runs the cross-table cleanups and emits `OrganizationModifiedEventV1` (`org-events.ts`) inside
-the delete transaction; `license-org-deleted-consumer.ts` then tells the license server to cancel the
+`orgDeletionService.deleteOrganization` (`services/org/org-deletion-service.ts`), never `orgDAL.deleteById` or
+Organizations' `organizationsService.within(tx).deleteOrganization` directly. It runs the cross-table cleanups, then
+has Organizations delete the org, which emits `OrganizationModifiedEventV1` inside the delete transaction;
+`license-org-deleted-consumer.ts` then tells the license server to cancel the
 subscription, retrying through the outbox. A delete that skips the service leaves the customer billing.
 
 ### Soft-Delete + Async Cleanup

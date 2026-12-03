@@ -14,7 +14,7 @@ export type TProjectTemplateStore = {
   findById(id: string, options?: TReadOptions): Promise<ProjectTemplate | null>;
   findByName(input: { orgId: string; name: string }, options?: TReadOptions): Promise<ProjectTemplate | null>;
   listByOrg(input: { orgId: string; type?: ProjectType }, options?: TReadOptions): Promise<ProjectTemplate[]>;
-  // Templates of one type across a root org and all its sub-orgs (a declared read of organizations for the tree).
+  // Across a root org and its sub-orgs (declared read of organizations for the tree).
   countByTypeInOrgTree(input: { rootOrgId: string; type: ProjectType }, options?: TReadOptions): Promise<number>;
   findMembers(templateId: string, options?: TReadOptions): Promise<TProjectTemplateMembers>;
   insert(template: ProjectTemplate): Promise<ProjectTemplate>;
@@ -23,8 +23,7 @@ export type TProjectTemplateStore = {
   replaceMembers(templateId: string, members: TProjectTemplateMemberWrites): Promise<void>;
   // Members go with it (foreign key cascade).
   deleteById(id: string): Promise<ProjectTemplate | null>;
-  // Lookups of the org's own users, groups and identities a template names. These tables belong to User Accounts,
-  // Access Control and Machine Identities; read here until those domains expose them.
+  // Declared reads of User Accounts, Access Control and Machine Identities tables, until those domains expose them.
   findOrgUserMemberships(
     input: { orgId: string; usernames: string[] },
     options?: TReadOptions
@@ -36,7 +35,7 @@ export type TProjectTemplateStore = {
   findOrgIdentities(input: { orgId: string; identityIds: string[] }, options?: TReadOptions): Promise<{ id: string }[]>;
 };
 
-// Reads an additional privilege's checks need from tables no domain owns yet (users, identities).
+// Declared reads of tables no domain owns yet (users, identities).
 export type TProjectPrivilegeLookupStore = {
   findUser(
     userId: string,

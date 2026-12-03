@@ -12,7 +12,6 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { UnpackedPermissionSchema } from "@app/lib/casl/permission-schemas";
 
-// A role as the project role endpoints return it, built-in or custom.
 export type TProjectRoleView = {
   id: string;
   name: string;
@@ -24,7 +23,7 @@ export type TProjectRoleView = {
   updatedAt: Date;
 };
 
-// A rule as the API takes it, unpacked.
+// Unpacked, as the API takes it.
 export type TProjectRoleRule = { subject?: unknown; action?: unknown; conditions?: unknown; inverted?: boolean };
 
 export type TCreateProjectRoleInput = {
@@ -48,10 +47,10 @@ export type TProjectRoleService = {
   updateRole(input: TUpdateProjectRoleInput): Promise<TProjectRoleView>;
   // Returns the role as it was.
   deleteRole(input: { actor: TActorContext; projectId: string; roleId: string }): Promise<TProjectRoleView>;
-  // Built-in roles first, then the project's custom roles by slug. Built-in roles keep their rules as defined.
+  // Built-in roles first (rules as defined), then custom roles by slug.
   listRoles(input: { actor: TActorContext; projectId: string }): Promise<TProjectRoleView[]>;
   getRoleBySlug(input: { actor: TActorContext; projectId: string; slug: string }): Promise<TProjectRoleView>;
-  // A custom role of any project in the actor's org, found by id alone.
+  // By id alone, across every project in the actor's org.
   getRoleById(input: { actor: TActorContext; roleId: string }): Promise<TProjectRoleView>;
 };
 
@@ -74,8 +73,7 @@ const builtInView = (role: ReturnType<typeof getPredefinedProjectRoles>[number])
   permissions: UnpackedPermissionSchema.array().parse(role.permissions)
 });
 
-// A project's custom roles: who may manage them and what the plan allows. Access Control stores them; the built-in
-// roles depend on the project's type.
+// Access Control stores the custom roles. Built-in ones depend on the project's type.
 export class ProjectRoleService implements TProjectRoleService {
   constructor(
     private readonly projectPermissionService: TProjectPermissionService,

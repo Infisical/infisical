@@ -40,13 +40,12 @@ export type { TProjectMemberAddition, TProjectMemberChange, TProjectMemberRemova
 export type TGrantAdminAccessResult = {
   project: Pick<TProjects, "id" | "name" | "orgId">;
   membership: Membership;
-  // False when the org admin already had a membership, whose roles were replaced by admin.
+  // False when they already had a membership (its roles got replaced by admin).
   isNewMember: boolean;
 };
 
-// A check only the actor's owner can make (a user's org access, an identity's project, a group's org link), run at the
-// point legacy ran it so refusals keep their order. It returns the fields the privilege boundary matches against
-// (userEmail, identityId, groupName). Whatever it throws reaches the caller unchanged.
+// Only the actor's owner can make this check (user's org access, identity's project, group's org link). Where it runs
+// sets the refusal order (API contract). Returns boundary fields (userEmail, identityId, groupName). Errors pass up.
 type TTargetCheck = () => Promise<Record<string, unknown>>;
 
 type TProjectMemberInput = {
@@ -59,7 +58,7 @@ export type TAuthorizeProjectMemberAddInput = TProjectMemberInput & {
   roles: TRoleInput[];
   // Runs after the permission check, before the product's role rules (a user's org access).
   beforeRoleRules?: () => Promise<void>;
-  // Runs after the product's role rules. One entry per member being added, with its boundary fields.
+  // Runs after the product's role rules. One entry of boundary fields per member added.
   checkTargets: () => Promise<Record<string, unknown>[]>;
 };
 
@@ -75,23 +74,19 @@ export type TAuthorizeProjectMemberRemovalInput = TProjectMemberInput & {
   checkTarget: TTargetCheck;
 };
 
-// Project memberships, managed by Projects for every actor kind.
 export type TProjectMembershipService = {
-  // Every live project of the org, for an org admin who may not be a member of them.
+  // For an org admin, who may not be a member of them.
   listOrgProjects(input: {
     actor: TActorContext;
     search?: string;
     limit?: number;
     offset?: number;
   }): Promise<TOrgProjectPage>;
-  // An org admin makes themself the project's admin. Telling the project's other admins is the caller's, after
-  // this returns and only when isNewMember is true.
+  // The caller notifies the project's other admins afterwards, only when isNewMember is true.
   grantAdminAccessAsOrgAdmin(input: { actor: TActorContext; projectId: string }): Promise<TGrantAdminAccessResult>;
-  // The rules every new set of roles must meet, checked before the caller resolves who it is adding: at least one
-  // permanent role, complete temporary roles, and temporary access on the plan.
+  // Call before resolving who to add. Needs one permanent role, complete temporary roles, temporary access on the plan.
   assertRolesAllowed(input: { projectId: string; kind: ProjectMemberKind; roles: TRoleInput[] }): Promise<void>;
-  // Users, identities and groups: the project decides who may change them and what the change may grant; the caller,
-  // which still owns the transaction (project keys, Agent Vault values, alert recipients), applies it through within(tx).
+  // Decide only. The caller owns the tx (project keys, Agent Vault values, alert recipients), applies via within(tx).
   authorizeAdd(input: TAuthorizeProjectMemberAddInput): Promise<TProjectMemberAddition>;
   authorizeUpdate(input: TAuthorizeProjectMemberUpdateInput): Promise<TProjectMemberChange>;
   authorizeRemoval(input: TAuthorizeProjectMemberRemovalInput): Promise<TProjectMemberRemoval>;
@@ -148,7 +143,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     const self = Actor.user(actor.principal.id);
     const roles = [{ role: ProjectMembershipRole.Admin, isTemporary: false }];
 
-    // Reads in the transaction, so a membership written moments ago (PAM's bootstrap) is seen.
+    // Read inside the tx so a just-written membership (PAM's bootstrap) is seen.
     const { membership, isNewMember } = await this.transactionRunner.run(async ({ tx }) => {
       const memberships = this.membershipService.within(tx);
       await memberships.assertActiveOrgAccess({ scope, actors: [self], rootOrgId: actor.org.rootOrgId });
@@ -270,7 +265,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
       });
     }
 
-    // The refusal order is part of the API contract: plan, then the role rules, then whether the actor is a member.
+    // Refusal order is API contract: plan, role rules, then membership.
     const plan = await this.planFlags(project, roles);
     Membership.assertPlanAllowsRoles(member, roles, ProjectMemberRules.builtInRoles, plan);
     Membership.assertValidRoles(member, roles);
@@ -367,7 +362,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     }
   }
 
-  // Temporary access was checked against the plan already (assertRolesAllowed), so resolving never refuses it again.
+  // assertRolesAllowed already checked temporary access against the plan, so it's always allowed here.
   private async planFlags(project: { orgId: string }, roles: TRoleInput[]): Promise<TMembershipPlanFlags> {
     const builtIn = new Set(ProjectMemberRules.builtInRoles);
     if (roles.every((role) => builtIn.has(role.role))) return { customRoles: false, temporaryAccess: true };

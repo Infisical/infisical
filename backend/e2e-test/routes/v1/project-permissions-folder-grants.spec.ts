@@ -92,8 +92,7 @@ describe("Project permission checks that count a member's folder grants", () => 
   });
 });
 
-// Folder grants only touch secret subjects, so member, role and privilege changes are bounded by the actor's project
-// roles and privileges alone: a Read folder grant must not stop a Member from granting the Member role it holds.
+// Folder grants only cover secret subjects: a Read grant must not stop a Member from granting the role it holds.
 describe("Project membership bounds that ignore the actor's folder grants", () => {
   let project: { id: string };
   let actorIdentityId: string;
@@ -157,7 +156,6 @@ describe("Project membership bounds that ignore the actor's folder grants", () =
     });
     expect(addActor.statusCode, addActor.payload).toBe(200);
 
-    // Member, plus a custom role that may add identities and grant what it holds.
     const [role] = await testDb(TableName.Role)
       .insert({
         name: "e2e-identity-manager",

@@ -21,8 +21,7 @@ const sanitizedSubOrganizationSchema = OrganizationsSchema.pick({
   parentOrgId: true
 });
 
-// Mounted at /api/v1/sub-organizations, beside the legacy router that still serves create and delete, which bootstrap
-// and tear down other domains' rows.
+// Mounted at /api/v1/sub-organizations. Create and delete stay in the legacy router (other domains' rows).
 export const registerSubOrgRouter = async (
   server: FastifyZodProvider,
   { subOrgService, auditLogRecorderService }: TSubOrgRouterDeps

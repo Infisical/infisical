@@ -181,7 +181,7 @@ export class ProjectTemplateStore implements TProjectTemplateStore {
     }
   }
 
-  // Mirrors the legacy org member list: any status, ghost users excluded, matched on username case-insensitively.
+  // Any membership status, ghost users excluded, usernames matched case-insensitively.
   async findOrgUserMemberships({ orgId, usernames }: { orgId: string; usernames: string[] }, options?: TReadOptions) {
     if (!usernames.length) return [];
     try {

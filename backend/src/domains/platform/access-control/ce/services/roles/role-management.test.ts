@@ -11,7 +11,7 @@ import { InMemoryRoleStore } from "../../testing/in-memory-role-store";
 import { TRoleOwner } from "../dependencies";
 import { RoleService } from "./service";
 
-// A replica that still serves a role as it was before a write, until the read asks for the primary.
+// Serves the pre-write copy until a read asks for the primary.
 class LaggingReplicaRoleStore extends InMemoryRoleStore {
   private readonly stale = new Map<string, Role>();
 

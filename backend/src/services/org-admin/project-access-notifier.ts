@@ -5,9 +5,8 @@ import type { TProjectAccessNotifier } from "@app/domains/platform/project-manag
 import { TProjectMembershipDALFactory } from "../project-membership/project-membership-dal";
 import { SmtpTemplates, TSmtpService } from "../smtp/smtp-service";
 
-// Tells a project's other admins that an org admin gave themselves access: an in-app notification through the In-app
-// Notifications domain and an email (email is Alerting's, not that domain's). Built at the top level because it reads
-// the project's members and sends mail through legacy services.
+// Sends an in-app notification plus an email (email is Alerting's, not the In-app Notifications domain's).
+// Built at the top level because it reads project members and sends mail through legacy services.
 export const projectAccessNotifierFactory = ({
   projectMembershipDAL,
   inAppNotificationService,

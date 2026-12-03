@@ -242,8 +242,8 @@ export class ProjectStore implements TProjectStore {
     }
   }
 
-  // Declared read of Access Control's `memberships` and group member tables, for the membership flags: computed in
-  // the query, as an org can hold more projects than one request should load memberships for.
+  // Declared read of Access Control's `memberships` and group member tables. The flags are computed in SQL so we never
+  // load a whole org's memberships.
   async search(
     { orgId, member, name, type, projectIds, sortBy, sortDir, limit, offset }: TProjectSearch,
     options?: TReadOptions
