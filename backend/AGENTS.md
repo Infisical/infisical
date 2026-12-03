@@ -291,6 +291,8 @@ Routes use Fastify's Zod type provider — schemas auto-generate OpenAPI docs. E
 
 See `src/server/routes/v4/secret-router.ts` for a representative router file.
 
+A machine identity login route whose body names an `identityId` takes `config.rateLimit: identityLoginLimit` and `preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId)`, not `writeLimit`. A login has no token, so `writeLimit` would give it the 200 per minute default whatever the organization's plan; the preHandler looks up the identity's organization and applies its plan's write limit, and the per-IP `identityLoginLimit` runs first to cap those lookups. Keep LDAP auth on `writeLimit`: it checks passwords, so a plan must not raise how fast it can be tried.
+
 Register a new route group in `registerApiRoutes` (`src/server/routes/api-routes.ts`), not inline in `registerRoutes`: `npm run generate:openapi-spec` builds the spec, and from it the blackbox client, by registering those routes on a bare server with no database, Redis or services. For the same reason, read `server.services` only inside handlers. A router that needs a service while registering fails that script by name until it gets a stub in `scripts/generate-openapi-spec.ts`.
 
 ### Auth System

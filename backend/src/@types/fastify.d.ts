@@ -99,6 +99,7 @@ import { RequestMemoizer } from "@app/lib/request-context/request-memoizer";
 import type { TRequestActor } from "@app/lib/types";
 import { RateLimitConfiguration } from "@app/server/config/rateLimiter";
 import { TAuthMode } from "@app/server/plugins/auth/inject-identity";
+import { TIdentityLoginRateLimit } from "@app/server/plugins/identity-login-rate-limit";
 import { TSecretsOrgBudget } from "@app/server/plugins/secrets-org-budget";
 import { TAccountRecoveryServiceFactory } from "@app/services/account-recovery/account-recovery-service";
 import { TAdditionalPrivilegeServiceFactory } from "@app/services/additional-privilege/additional-privilege-service";
@@ -341,6 +342,7 @@ declare module "fastify" {
     store: FastifyStore;
     secretReadSlot: (req: FastifyRequest, reply?: FastifyReply) => TConcurrencySlot;
     secretsOrgBudget: (req: FastifyRequest, reply?: FastifyReply) => TSecretsOrgBudget;
+    identityLoginRateLimit: TIdentityLoginRateLimit;
   }
 
   // Kept as named interfaces, not inline object types: an inline type in the generic FastifyInstance is copied per

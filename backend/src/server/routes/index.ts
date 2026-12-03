@@ -620,6 +620,7 @@ import { injectPermissionDeniedAuditLog } from "../plugins/audit-log-permission-
 import { injectActorContext } from "../plugins/auth/inject-actor-context";
 import { injectAssumePrivilege } from "../plugins/auth/inject-assume-privilege";
 import { injectIdentity } from "../plugins/auth/inject-identity";
+import { identityLoginRateLimit } from "../plugins/identity-login-rate-limit";
 import { injectPamProjectId } from "../plugins/inject-pam-project-id";
 import { injectRateLimits } from "../plugins/inject-rate-limits";
 import { forwardWritesToPrimary } from "../plugins/primary-forwarding-mode";
@@ -5514,6 +5515,7 @@ export const registerRoutes = async (
   await server.register(injectPamProjectId);
   await server.register(injectRateLimits);
   await server.register(secretsOrgBudget, { keyStore });
+  await server.register(identityLoginRateLimit, { keyStore, identityDAL, licenseService });
   await server.register(secretReadConcurrencyLimit);
   await server.register(injectAuditLogInfo);
   await server.register(injectPermissionDeniedAuditLog);
