@@ -22,14 +22,14 @@ description: "Keep a lease's credentials valid for longer with the Go SDK."
       The path of the folder that the dynamic secret is in, such as `/`.
     </ResponseField>
     <ResponseField name="TTL" type="string">
-      How much longer the credentials stay valid, such as `1h`. Defaults to the dynamic secret's default TTL.
+      How much time to add to the lease's current expiry time, such as `1h`. Defaults to the dynamic secret's default TTL.
     </ResponseField>
   </Expandable>
 </ResponseField>
 
 ## Returns
 
-<ResponseField name="lease" type="infisical.DynamicSecretLease">
+<ResponseField name="lease" type="models.DynamicSecretLease">
   The renewed lease, with its new expiry time in `ExpireAt`.
 </ResponseField>
 
@@ -55,7 +55,7 @@ lease, err := client.DynamicSecrets().Leases().RenewById(infisical.RenewDynamicS
   "type": "",
   "number": 0,
   "externalEntityId": "inf_a8f3k2",
-  "expireAt": "2026-12-02T12:25:00Z",
+  "expireAt": "2026-12-02T12:30:00Z",
   "status": "",
   "dynamicSecretId": "4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a",
   "statusDetails": "",

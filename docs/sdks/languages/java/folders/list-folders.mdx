@@ -61,6 +61,7 @@ description: "List the folders in an environment with the Java SDK."
 ```java Basic
 import com.infisical.sdk.models.Folder;
 import com.infisical.sdk.models.ListFoldersInput;
+import java.util.List;
 
 List<Folder> folders = sdk.Folders().List(
     ListFoldersInput.builder()

@@ -46,7 +46,7 @@ my $client = Infisical::SDK->new( site_url => '<your-instance-url>' );
 </ResponseField>
 
 <ResponseField name="ua" type="object">
-  The HTTP client that the SDK sends requests with, such as an [HTTP::Tiny](https://metacpan.org/pod/HTTP::Tiny) object with proxy settings. Any object with HTTP::Tiny's `request` method works.
+  The HTTP client that the SDK sends requests with, such as an [HTTP::Tiny](https://metacpan.org/pod/HTTP::Tiny) object with proxy settings. Any object with HTTP::Tiny's `request` method works. The SDK ignores `timeout` when you pass `ua`, so set the timeout on this object.
 </ResponseField>
 
 ## Log in

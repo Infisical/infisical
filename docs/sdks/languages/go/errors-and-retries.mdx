@@ -43,7 +43,7 @@ if err != nil {
 
 ## Retries
 
-If a request fails with a network error, such as a refused connection or a timeout, the SDK retries the request up to three times. It waits about one second before the first retry and doubles the wait before each retry after that, up to 30 seconds. If a request creates or deletes something in Agent Vault, the SDK retries it only if the connection never opened, so a retry can't make the change twice.
+If a request fails with a network error, such as a refused connection or a timeout, the SDK retries the request up to three times. It waits about two seconds before the first retry and doubles the wait before each retry after that, up to 30 seconds. Most requests that create or delete something in Agent Vault are retried only if the connection never opened, so a retry can't make the change twice. Requests from `Delegations().Set` and `Delegations().AddSubjects` are retried after any network error.
 
 By default, the SDK doesn't retry a request that Infisical [rate-limits](/api-reference/overview/rate-limits) or that fails with a server error. To also retry those requests, and to change the number of retries and the wait between them, set `RetryRequestsConfig` when you create the client:
 
@@ -67,7 +67,7 @@ client := infisical.NewInfisicalClient(context.Background(), infisical.Config{
       How long to wait before the first retry. The SDK doubles the wait before each retry after that.
     </ResponseField>
     <ResponseField name="MaxDelay" type="time.Duration" default="30 * time.Second">
-      The longest the SDK waits before a retry.
+      The longest the SDK waits before a retry, give or take 20%.
     </ResponseField>
     <ResponseField name="MaxRetries" type="int" default="3">
       The maximum number of retries.

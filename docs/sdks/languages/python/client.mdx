@@ -45,6 +45,8 @@ client = InfisicalSDKClient(host="<your-instance-url>")
 
 The client caches the secrets that `get_secret_by_name` and `list_secrets` return. Creating, updating, or deleting a secret through the client clears the cached secrets. The cache doesn't see changes made anywhere else, so a secret can be up to `cache_ttl` seconds old.
 
+The cache keeps one copy of each secret, whatever `version`, `view_secret_value`, `include_imports`, or `expand_secret_references` you pass to `get_secret_by_name`. If you pass any of them, set `cache_ttl` to `None`.
+
 The cache runs a background thread. To stop the thread when you're done with the client, call `client.close()`, or create the client in a `with` statement:
 
 ```python
@@ -59,6 +61,8 @@ The client logs in with one of the machine identity's [authentication methods](/
 ### Universal Auth
 
 ```python
+import os
+
 client.auth.universal_auth.login(
     client_id=os.environ["INFISICAL_UNIVERSAL_AUTH_CLIENT_ID"],
     client_secret=os.environ["INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET"],
@@ -120,6 +124,8 @@ client.auth.oidc_auth.login(
 To log in with an LDAP username and password through [LDAP Auth](/documentation/platform/identities/ldap-auth/general):
 
 ```python
+import os
+
 client.auth.ldap_auth.login(
     identity_id="<machine-identity-id>",
     username="<ldap-username>",

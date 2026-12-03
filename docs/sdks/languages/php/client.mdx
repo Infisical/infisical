@@ -66,6 +66,9 @@ $credential = $sdk->auth()->universalAuth()->login('<client-id>', '<client-secre
     <ResponseField name="accessTokenMaxTTL" type="int">
       The longest lifetime in seconds that renewals can give the access token.
     </ResponseField>
+    <ResponseField name="tokenType" type="string">
+      The type of the token, `Bearer`.
+    </ResponseField>
   </Expandable>
 </ResponseField>
 

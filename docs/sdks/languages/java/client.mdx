@@ -72,6 +72,24 @@ sdk.Auth().UniversalAuthLogin("<client-id>", "<client-secret>");
 
 Log in with the AWS IAM role of the EC2 instance that the application runs on, through the machine identity's [AWS Auth](/documentation/platform/identities/aws-auth) method. The SDK gets the credentials from the instance profile.
 
+AWS auth needs the `auth` module of the AWS SDK for Java, which the Infisical SDK doesn't install for you. Add it to your build file:
+
+<CodeGroup>
+```xml Maven
+<dependency>
+    <groupId>software.amazon.awssdk</groupId>
+    <artifactId>auth</artifactId>
+    <version>2.34.8</version>
+</dependency>
+```
+
+```groovy Gradle
+implementation group: 'software.amazon.awssdk', name: 'auth', version: '2.34.8'
+```
+</CodeGroup>
+
+Then log in:
+
 ```java
 sdk.Auth().AwsAuthLogin("<machine-identity-id>");
 ```

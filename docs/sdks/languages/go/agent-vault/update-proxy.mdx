@@ -13,12 +13,12 @@ The proxy's name, description, and settings that you don't set stay as they are.
   The ID of the proxy.
 </ResponseField>
 
-<ResponseField name="options" type="AgentVaultUpdateProxyOptions" required>
+<ResponseField name="options" type="infisical.AgentVaultUpdateProxyOptions" required>
   <Expandable title="properties" defaultOpen>
     <ResponseField name="Name" type="*string">
       The new name of the proxy.
     </ResponseField>
-    <ResponseField name="TrafficPolicy" type="AgentVaultTrafficPolicy">
+    <ResponseField name="TrafficPolicy" type="infisical.AgentVaultTrafficPolicy">
       The new traffic policy.
     </ResponseField>
     <ResponseField name="AllowedHosts" type="[]string">
@@ -35,7 +35,7 @@ The proxy's name, description, and settings that you don't set stay as they are.
 
 ## Returns
 
-<ResponseField name="proxy" type="AgentVaultProxy">
+<ResponseField name="proxy" type="infisical.AgentVaultProxy">
   The updated proxy.
 </ResponseField>
 

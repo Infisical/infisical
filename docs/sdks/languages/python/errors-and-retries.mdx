@@ -43,7 +43,7 @@ except APIError as err:
 
 ## Retries
 
-If a request fails with a network error, such as a refused connection or a timeout, the SDK retries the request up to four times. It waits about one second before the first retry and doubles the wait before each retry after that. If a request creates or deletes something in Agent Vault, the SDK retries it only if the connection never opened, so a retry can't make the change twice.
+If a request fails with a network error, such as a refused connection or a timeout, the SDK retries the request up to four times. It waits about one second before the first retry and doubles the wait before each retry after that. Most requests that create or delete something in Agent Vault are retried only if the connection never opened, so a retry can't make the change twice. Requests from `delegations.set` and `delegations.add_subjects` are retried after any network error.
 
 The SDK doesn't retry a request that Infisical [rate-limits](/api-reference/overview/rate-limits). It raises an `APIError` whose `status_code` is `429`.
 

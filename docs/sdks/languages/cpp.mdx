@@ -11,17 +11,12 @@ The Infisical C++ SDK, [`infisical-cpp-sdk`](https://github.com/Infisical/infisi
 The SDK needs:
 
 - A compiler that supports C++17, such as GCC 8 or later
-- CMake 3.14 or later
-- The OpenSSL development libraries
+- CMake 3.15 or later
+- On Linux, the OpenSSL development libraries
 
 CMake downloads the SDK and its dependencies when it configures your project. Add these lines to your `CMakeLists.txt` after the line that defines your target, and replace `<your-target>` with the target's name:
 
 ```cmake CMakeLists.txt
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-find_package(OpenSSL REQUIRED)
-
 include(FetchContent)
 FetchContent_Declare(
   infisical
@@ -30,8 +25,8 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(infisical)
 
-target_link_libraries(<your-target> PRIVATE infisical OpenSSL::SSL OpenSSL::Crypto)
-target_include_directories(<your-target> PRIVATE ${infisical_SOURCE_DIR}/include)
+target_compile_features(<your-target> PRIVATE cxx_std_17)
+target_link_libraries(<your-target> PRIVATE infisical)
 ```
 
 If you can't use `FetchContent`, clone the [repository](https://github.com/Infisical/infisical-cpp-sdk), build the library with CMake, and link your application to it.

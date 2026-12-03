@@ -10,7 +10,7 @@ The SDK sends its requests with [Guzzle](https://docs.guzzlephp.org), so a call 
 | `GuzzleHttp\Exception\ClientException` | Infisical returned a 4xx [error response](/api-reference/overview/errors#common-status-codes), such as `404` for a secret that doesn't exist. `getResponse()` returns the response, with the status code in `getStatusCode()` and Infisical's description of the error in the JSON body. |
 | `GuzzleHttp\Exception\ServerException` | Infisical returned a 5xx error response |
 | `GuzzleHttp\Exception\ConnectException` | The SDK couldn't reach Infisical, or the request took longer than 30 seconds |
-| `InvalidArgumentException` | You called a secrets method without `secretKey` |
+| `InvalidArgumentException` | You called `get`, `create`, `update`, or `delete` without `secretKey` |
 
 This example creates a secret if it doesn't exist yet:
 

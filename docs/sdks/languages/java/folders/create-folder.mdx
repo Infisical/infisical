@@ -3,7 +3,7 @@ title: "Create a folder"
 description: "Create a folder with the Java SDK."
 ---
 
-`sdk.Folders().Create()` creates a folder in an environment of a project. The machine identity needs a [role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) in the project that can create secrets, such as **Developer**.
+`sdk.Folders().Create()` creates a folder in an environment of a project. The machine identity needs a [role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) in the project that can create secrets, such as **Member**.
 
 ## Parameters
 
@@ -36,6 +36,7 @@ description: "Create a folder with the Java SDK."
 <RequestExample>
 
 ```java Basic
+import com.infisical.sdk.models.Folder;
 import com.infisical.sdk.models.CreateFolderInput;
 
 Folder folder = sdk.Folders().Create(

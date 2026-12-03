@@ -10,7 +10,7 @@ If a call fails, the SDK throws one of these errors:
 | Error | When the SDK throws it |
 | --- | --- |
 | `InfisicalSDKRequestError` | Infisical returned an error response. The error's `statusCode` holds the [HTTP status code](/api-reference/overview/errors#common-status-codes), and its `message` includes Infisical's description of the error. |
-| `InfisicalSDKError` | The request failed for any other reason, such as a timeout or a network error |
+| `InfisicalSDKError` | The request failed for any other reason, such as a timeout, a network error, or an error response without a description of the error |
 
 This example creates a secret if it doesn't exist yet:
 
@@ -36,6 +36,6 @@ try {
 
 ## Retries and timeouts
 
-If Infisical [rate-limits](/api-reference/overview/rate-limits) a request or the request fails with a network error, the SDK retries the request up to four times. It waits about one second before the first retry and doubles the wait before each retry after that. If a request creates or deletes something in Agent Vault, the SDK retries it after a network error only if the request never reached Infisical, so a retry can't make the change twice.
+If Infisical [rate-limits](/api-reference/overview/rate-limits) a request, or the request fails with a network error or times out, the SDK retries the request up to four times. It waits about one second before the first retry and doubles the wait before each retry after that. If a request creates or deletes something in Agent Vault, the SDK retries it after a network error only if the request never reached Infisical, so a retry can't make the change twice.
 
 Each request times out after 10 seconds. You can't change the timeout or the number of retries.

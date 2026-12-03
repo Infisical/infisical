@@ -9,7 +9,7 @@ If you set `OnBehalfOf`, the client must log in as a machine identity with a [de
 
 ## Parameters
 
-<ResponseField name="options" type="AgentVaultListAccessBundlesOptions" required>
+<ResponseField name="options" type="infisical.AgentVaultListAccessBundlesOptions" required>
   <Expandable title="properties" defaultOpen>
     <ResponseField name="ProjectID" type="string" required>
       The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list access bundles from.
@@ -23,7 +23,7 @@ If you set `OnBehalfOf`, the client must log in as a machine identity with a [de
     <ResponseField name="Granted" type="*bool">
       `true` to list only the access bundles granted to you directly or through a group, or `false` to list the ones you can use only because you're an admin. Defaults to listing both.
     </ResponseField>
-    <ResponseField name="OnBehalfOf" type="*AgentVaultOnBehalfOf">
+    <ResponseField name="OnBehalfOf" type="*infisical.AgentVaultOnBehalfOf">
       A user, to list the access bundles that a session on behalf of the user could use. Set `UserEmail` or `UserID`, not both, or `List` returns an error.
       <Expandable title="properties">
         <ResponseField name="UserEmail" type="string">
@@ -37,7 +37,7 @@ If you set `OnBehalfOf`, the client must log in as a machine identity with a [de
     <ResponseField name="OrderBy" type="string" default="createdAt">
       The field to sort the access bundles by, `name`, `serviceCount`, or `createdAt`.
     </ResponseField>
-    <ResponseField name="OrderDirection" type="AgentVaultOrderDirection" default="AgentVaultOrderDirectionDesc">
+    <ResponseField name="OrderDirection" type="infisical.AgentVaultOrderDirection" default="AgentVaultOrderDirectionDesc">
       The direction to sort in, `AgentVaultOrderDirectionAsc` or `AgentVaultOrderDirectionDesc`.
     </ResponseField>
     <ResponseField name="Limit" type="int" default="20">
@@ -51,9 +51,9 @@ If you set `OnBehalfOf`, the client must log in as a machine identity with a [de
 
 ## Returns
 
-<ResponseField name="result" type="AgentVaultListAccessBundlesResult">
+<ResponseField name="result" type="infisical.AgentVaultListAccessBundlesResult">
   <Expandable title="properties" defaultOpen>
-    <ResponseField name="AccessBundles" type="[]AgentVaultAccessBundleSummary">
+    <ResponseField name="AccessBundles" type="[]infisical.AgentVaultAccessBundleSummary">
       The matching access bundles, up to `Limit` of them. In each access bundle, `ServicesRequiringSetup` lists the services that still need your personal values.
     </ResponseField>
     <ResponseField name="TotalCount" type="int">

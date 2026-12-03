@@ -11,12 +11,12 @@ description: "List who a machine identity's delegation can cover with the Go SDK
   The ID of the machine identity.
 </ResponseField>
 
-<ResponseField name="options" type="AgentVaultListAvailableDelegationSubjectsOptions" required>
+<ResponseField name="options" type="infisical.AgentVaultListAvailableDelegationSubjectsOptions" required>
   <Expandable title="properties" defaultOpen>
     <ResponseField name="ProjectID" type="string" required>
       The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list users and groups from.
     </ResponseField>
-    <ResponseField name="ActorType" type="AgentVaultMemberType">
+    <ResponseField name="ActorType" type="infisical.AgentVaultMemberType">
       `AgentVaultMemberTypeUser` to list only users, or `AgentVaultMemberTypeGroup` to list only groups. Defaults to listing both.
     </ResponseField>
     <ResponseField name="Search" type="string">
@@ -33,9 +33,9 @@ description: "List who a machine identity's delegation can cover with the Go SDK
 
 ## Returns
 
-<ResponseField name="result" type="AgentVaultListMembersResult">
+<ResponseField name="result" type="infisical.AgentVaultListMembersResult">
   <Expandable title="properties" defaultOpen>
-    <ResponseField name="Members" type="[]AgentVaultMember">
+    <ResponseField name="Members" type="[]infisical.AgentVaultMember">
       The matching users and groups, up to `Limit` of them.
     </ResponseField>
     <ResponseField name="TotalCount" type="int">

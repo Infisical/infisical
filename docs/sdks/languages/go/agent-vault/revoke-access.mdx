@@ -14,7 +14,7 @@ description: "Revoke an Agent Vault access bundle with the Go SDK."
   The ID of the access bundle.
 </ResponseField>
 
-<ResponseField name="options" type="AgentVaultChangeGrantsOptions" required>
+<ResponseField name="options" type="infisical.AgentVaultChangeGrantsOptions" required>
   <Expandable title="properties" defaultOpen>
     <ResponseField name="UserIDs" type="[]string">
       The IDs of the users to revoke the access bundle from.
@@ -30,12 +30,12 @@ description: "Revoke an Agent Vault access bundle with the Go SDK."
 
 ## Returns
 
-<ResponseField name="result" type="AgentVaultRevokeGrantsResult">
+<ResponseField name="result" type="infisical.AgentVaultRevokeGrantsResult">
   <Expandable title="properties" defaultOpen>
-    <ResponseField name="Members" type="[]AgentVaultActorRef">
+    <ResponseField name="Members" type="[]infisical.AgentVaultActorRef">
       The users, machine identities, and groups that lost the access bundle.
     </ResponseField>
-    <ResponseField name="Skipped" type="[]AgentVaultActorRef">
+    <ResponseField name="Skipped" type="[]infisical.AgentVaultActorRef">
       The users, machine identities, and groups that didn't have the access bundle.
     </ResponseField>
   </Expandable>

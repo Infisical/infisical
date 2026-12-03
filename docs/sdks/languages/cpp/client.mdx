@@ -7,7 +7,7 @@ Every call to Infisical goes through an `Infisical::InfisicalClient`. The client
 
 ## Create a client
 
-Build the client's configuration with `ConfigBuilder`, with the URL of your Infisical instance in `withHostUrl` and the machine identity's credentials in `withAuthentication`. If you use the US region of Infisical Cloud, you can leave `withHostUrl` out.
+Build the client's configuration with `ConfigBuilder`, with the URL of your Infisical instance in `withHostUrl` and the machine identity's credentials in `withAuthentication`.
 
 <CodeGroup>
 ```cpp US Cloud
@@ -15,6 +15,7 @@ Build the client's configuration with `ConfigBuilder`, with the URL of your Infi
 
 Infisical::InfisicalClient client(
     Infisical::ConfigBuilder()
+        .withHostUrl("https://app.infisical.com")
         .withAuthentication(
             Infisical::AuthenticationBuilder()
                 .withUniversalAuth("<client-id>", "<client-secret>")
@@ -53,7 +54,7 @@ If the client can't log in, its constructor throws an [`InfisicalError`](/sdks/l
 
 **Parameters:**
 
-<ResponseField name="withHostUrl" type="std::string" default="https://app.infisical.com">
+<ResponseField name="withHostUrl" type="std::string" required>
   The URL of your Infisical instance.
 </ResponseField>
 
@@ -64,7 +65,7 @@ If the client can't log in, its constructor throws an [`InfisicalError`](/sdks/l
       The machine identity's client ID and client secret.
     </ResponseField>
     <ResponseField name="withUniversalAuth()" type="none">
-      Reads the client ID and client secret from the `INFISICAL_MACHINE_IDENTITY_CLIENT_ID` and `INFISICAL_MACHINE_IDENTITY_CLIENT_SECRET` environment variables. Set both before you create the client.
+      Reads the client ID and client secret from the `INFISICAL_MACHINE_IDENTITY_CLIENT_ID` and `INFISICAL_MACHINE_IDENTITY_CLIENT_SECRET` environment variables. Set both before you call `withUniversalAuth()`, because the program fails if either is missing.
     </ResponseField>
   </Expandable>
 </ResponseField>

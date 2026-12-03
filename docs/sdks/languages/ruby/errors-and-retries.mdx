@@ -5,7 +5,7 @@ description: "Handle errors and retries in the Ruby SDK."
 
 ## Errors
 
-Every error that the SDK raises is an `Infisical::Error`. If Infisical returns an [error response](/api-reference/overview/errors#common-status-codes), the SDK raises an `Infisical::APIError`, or one of these subclasses of it:
+If Infisical returns an [error response](/api-reference/overview/errors#common-status-codes), the SDK raises an `Infisical::APIError`, or one of these subclasses of it:
 
 | Error | HTTP status |
 | --- | --- |
@@ -29,7 +29,7 @@ An `APIError` has these methods:
   The ID that Infisical gave the request, which Infisical support can use to find it.
 </ResponseField>
 
-If the SDK can't reach Infisical, it raises an `Infisical::RequestError` after its last retry. The error's `cause` is the network error.
+If the SDK can't reach Infisical, it raises an `Infisical::RequestError` after its last retry. The error's `cause` is the network error. `APIError` and `RequestError` are both subclasses of `Infisical::Error`.
 
 This example creates a secret if it doesn't exist yet:
 

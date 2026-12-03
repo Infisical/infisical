@@ -24,7 +24,7 @@ description: "Keep a lease's credentials valid for longer with the Python SDK."
 </ResponseField>
 
 <ResponseField name="ttl" type="str">
-  How much longer the credentials stay valid, such as `1h`. Defaults to the dynamic secret's default TTL.
+  How much time to add to the lease's current expiry time, such as `1h`. Defaults to the dynamic secret's default TTL.
 </ResponseField>
 
 ## Returns
@@ -53,7 +53,7 @@ lease = client.dynamic_secrets.leases.renew(
   "id": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
   "version": 1,
   "externalEntityId": "inf_a8f3k2",
-  "expireAt": "2026-12-02T12:25:00.000Z",
+  "expireAt": "2026-12-02T12:30:00.000Z",
   "status": null,
   "statusDetails": null,
   "dynamicSecretId": "4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a",

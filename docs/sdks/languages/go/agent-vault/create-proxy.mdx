@@ -7,7 +7,7 @@ description: "Create an Agent Vault proxy with the Go SDK."
 
 ## Parameters
 
-<ResponseField name="options" type="AgentVaultCreateProxyOptions" required>
+<ResponseField name="options" type="infisical.AgentVaultCreateProxyOptions" required>
   <Expandable title="properties" defaultOpen>
     <ResponseField name="ProjectID" type="string" required>
       The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to create the proxy in.
@@ -15,7 +15,7 @@ description: "Create an Agent Vault proxy with the Go SDK."
     <ResponseField name="Name" type="string" required>
       The name of the proxy, in lowercase letters, numbers, and hyphens. Up to 64 characters.
     </ResponseField>
-    <ResponseField name="TrafficPolicy" type="AgentVaultTrafficPolicy" default="AgentVaultTrafficPolicyAnyHost">
+    <ResponseField name="TrafficPolicy" type="infisical.AgentVaultTrafficPolicy" default="AgentVaultTrafficPolicyAnyHost">
       The proxy's [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy): `AgentVaultTrafficPolicyAnyHost` to forward requests to any host, or `AgentVaultTrafficPolicyServiceHosts` to refuse requests to hosts that none of the session's services cover.
     </ResponseField>
     <ResponseField name="AllowedHosts" type="[]string">
@@ -32,9 +32,9 @@ description: "Create an Agent Vault proxy with the Go SDK."
 
 ## Returns
 
-<ResponseField name="result" type="AgentVaultProxyWithToken">
+<ResponseField name="result" type="infisical.AgentVaultProxyWithToken">
   <Expandable title="properties" defaultOpen>
-    <ResponseField name="Proxy" type="AgentVaultProxy">
+    <ResponseField name="Proxy" type="infisical.AgentVaultProxy">
       The new proxy.
     </ResponseField>
     <ResponseField name="ProxyToken" type="string">

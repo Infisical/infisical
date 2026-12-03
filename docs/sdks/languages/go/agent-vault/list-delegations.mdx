@@ -7,7 +7,7 @@ description: "List Agent Vault delegations with the Go SDK."
 
 ## Parameters
 
-<ResponseField name="options" type="AgentVaultListDelegationsOptions" required>
+<ResponseField name="options" type="infisical.AgentVaultListDelegationsOptions" required>
   <Expandable title="properties" defaultOpen>
     <ResponseField name="ProjectID" type="string" required>
       The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list delegations from.
@@ -26,9 +26,9 @@ description: "List Agent Vault delegations with the Go SDK."
 
 ## Returns
 
-<ResponseField name="result" type="AgentVaultListDelegationsResult">
+<ResponseField name="result" type="infisical.AgentVaultListDelegationsResult">
   <Expandable title="properties" defaultOpen>
-    <ResponseField name="Delegations" type="[]AgentVaultDelegation">
+    <ResponseField name="Delegations" type="[]infisical.AgentVaultDelegation">
       The matching delegations, up to `Limit` of them, without `MissingAccessBundles`. To get `MissingAccessBundles`, call [`Get`](/sdks/languages/go/agent-vault/get-delegation).
     </ResponseField>
     <ResponseField name="TotalCount" type="int">

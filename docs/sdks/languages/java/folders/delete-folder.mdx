@@ -3,7 +3,7 @@ title: "Delete a folder"
 description: "Delete a folder with the Java SDK."
 ---
 
-`sdk.Folders().Delete()` deletes a folder, with the secrets and folders in it. The machine identity needs a [role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) in the project that can delete secrets, such as **Developer**.
+`sdk.Folders().Delete()` deletes a folder, with the secrets and folders in it. The machine identity needs a [role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) in the project that can delete secrets, such as **Member**.
 
 ## Parameters
 
@@ -33,6 +33,7 @@ description: "Delete a folder with the Java SDK."
 <RequestExample>
 
 ```java Basic
+import com.infisical.sdk.models.Folder;
 import com.infisical.sdk.models.DeleteFolderInput;
 
 Folder folder = sdk.Folders().Delete(

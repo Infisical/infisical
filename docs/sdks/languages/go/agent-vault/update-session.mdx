@@ -12,7 +12,7 @@ description: "Change an Agent Vault session's label and metadata with the Go SDK
   The ID of the session.
 </ResponseField>
 
-<ResponseField name="options" type="AgentVaultUpdateSessionOptions" required>
+<ResponseField name="options" type="infisical.AgentVaultUpdateSessionOptions" required>
   <Expandable title="properties" defaultOpen>
     <ResponseField name="Label" type="*string">
       The new label, or a pointer to an empty string to remove the label. Up to 128 characters, without line breaks, tabs, or invisible characters. Leave it `nil` to keep the current label.
@@ -25,7 +25,7 @@ description: "Change an Agent Vault session's label and metadata with the Go SDK
 
 ## Returns
 
-<ResponseField name="session" type="AgentVaultSession">
+<ResponseField name="session" type="infisical.AgentVaultSession">
   The updated session.
 </ResponseField>
 

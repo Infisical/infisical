@@ -11,9 +11,9 @@ description: "List who an Agent Vault access bundle is granted to with the Go SD
   The ID of the access bundle.
 </ResponseField>
 
-<ResponseField name="options" type="AgentVaultListGranteesOptions" required>
+<ResponseField name="options" type="infisical.AgentVaultListGranteesOptions" required>
   <Expandable title="properties" defaultOpen>
-    <ResponseField name="ActorType" type="AgentVaultMemberType">
+    <ResponseField name="ActorType" type="infisical.AgentVaultMemberType">
       `AgentVaultMemberTypeUser`, `AgentVaultMemberTypeMachineIdentity`, or `AgentVaultMemberTypeGroup`, to list only that kind of grantee. Defaults to listing all three.
     </ResponseField>
     <ResponseField name="Search" type="string">
@@ -30,9 +30,9 @@ description: "List who an Agent Vault access bundle is granted to with the Go SD
 
 ## Returns
 
-<ResponseField name="result" type="AgentVaultListGranteesResult">
+<ResponseField name="result" type="infisical.AgentVaultListGranteesResult">
   <Expandable title="properties" defaultOpen>
-    <ResponseField name="Members" type="[]AgentVaultGrantee">
+    <ResponseField name="Members" type="[]infisical.AgentVaultGrantee">
       The matching grantees, up to `Limit` of them.
     </ResponseField>
     <ResponseField name="TotalCount" type="int">

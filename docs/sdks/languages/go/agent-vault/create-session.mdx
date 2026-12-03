@@ -7,7 +7,7 @@ description: "Create an Agent Vault session with the Go SDK."
 
 ## Parameters
 
-<ResponseField name="options" type="AgentVaultCreateSessionOptions" required>
+<ResponseField name="options" type="infisical.AgentVaultCreateSessionOptions" required>
   <Expandable title="properties" defaultOpen>
     <ResponseField name="ProjectID" type="string" required>
       The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to create the session in.
@@ -15,7 +15,7 @@ description: "Create an Agent Vault session with the Go SDK."
     <ResponseField name="AccessBundle" type="string">
       The name of the access bundle that the agent can use during the session. Set `AccessBundle`, `Services`, or both.
     </ResponseField>
-    <ResponseField name="Services" type="[]AgentVaultInlineService">
+    <ResponseField name="Services" type="[]infisical.AgentVaultInlineService">
       Up to 30 [inline services](#create-a-session-with-inline-services) to send with the session. Only Agent Vault admins can send inline services.
     </ResponseField>
     <ResponseField name="TTL" type="string">
@@ -27,7 +27,7 @@ description: "Create an Agent Vault session with the Go SDK."
     <ResponseField name="Metadata" type="map[string]string">
       Key/value pairs that record who or what the session is for, such as a run ID or ticket. Up to 20 keys, each key up to 255 characters and each value 1 to 1020, without line breaks, tabs, or invisible characters, and no `=` in a key.
     </ResponseField>
-    <ResponseField name="OnBehalfOf" type="*AgentVaultOnBehalfOf">
+    <ResponseField name="OnBehalfOf" type="*infisical.AgentVaultOnBehalfOf">
       The user that the session is [created on behalf of](#create-a-session-on-behalf-of-a-user). Set `UserEmail` or `UserID`, not both, or `Create` returns an error.
       <Expandable title="properties">
         <ResponseField name="UserEmail" type="string">
@@ -43,7 +43,7 @@ description: "Create an Agent Vault session with the Go SDK."
 
 ## Returns
 
-<ResponseField name="session" type="AgentVaultCreatedSession">
+<ResponseField name="session" type="infisical.AgentVaultCreatedSession">
   The new session, with the session token in `Token`. Infisical returns the token only once.
 </ResponseField>
 
@@ -63,7 +63,7 @@ To find the access bundles that a session on behalf of the user can use, set `On
 
 If the client logs in as a user or machine identity with the **Admin** role in the Agent Vault project, the client can send inline services with a session, instead of or beside an access bundle. Inline services let you pass along credentials that your code already holds, without setting anything up in Agent Vault in advance.
 
-- Each service is an HTTP API (`AgentVaultInlineHTTPService`), an MCP server (`AgentVaultInlineMCPService`), or a [database or SSH server](/documentation/platform/agent-vault/databases-and-ssh) (`AgentVaultInlineDatabaseService` or `AgentVaultInlineSSHService`)
+- Each service is an HTTP API (`AgentVaultInlineHTTPService`), an MCP server (`AgentVaultInlineMCPService`), or a [database or SSH server](/documentation/platform/agent-vault/databases-and-ssh) (`AgentVaultInlinePostgresService`, `AgentVaultInlineMySQLService`, or `AgentVaultInlineSSHService`)
 - Credentials, custom header values, and substitution values can't contain text in double braces, such as `{{GITHUB_TOKEN}}`, because inline services can't use [variables](/documentation/platform/agent-vault/variables)
 - A session can have up to 30 inline services, and no two of its services can have the same name or host pattern, including the services in its access bundle
 - If a machine identity creates the session on behalf of a user, the machine identity needs the **Admin** role and the user doesn't, and the inline services don't use the user's personal values

@@ -13,7 +13,7 @@ Each user, machine identity, and group must be a member of the Agent Vault proje
   The ID of the access bundle.
 </ResponseField>
 
-<ResponseField name="options" type="AgentVaultChangeGrantsOptions" required>
+<ResponseField name="options" type="infisical.AgentVaultChangeGrantsOptions" required>
   <Expandable title="properties" defaultOpen>
     <ResponseField name="UserIDs" type="[]string">
       The IDs of the users to grant the access bundle to.
@@ -29,12 +29,12 @@ Each user, machine identity, and group must be a member of the Agent Vault proje
 
 ## Returns
 
-<ResponseField name="result" type="AgentVaultGrantResult">
+<ResponseField name="result" type="infisical.AgentVaultGrantResult">
   <Expandable title="properties" defaultOpen>
-    <ResponseField name="Members" type="[]AgentVaultGrant">
+    <ResponseField name="Members" type="[]infisical.AgentVaultGrant">
       The new grants.
     </ResponseField>
-    <ResponseField name="Skipped" type="[]AgentVaultActorRef">
+    <ResponseField name="Skipped" type="[]infisical.AgentVaultActorRef">
       The users, machine identities, and groups that already had the access bundle.
     </ResponseField>
   </Expandable>

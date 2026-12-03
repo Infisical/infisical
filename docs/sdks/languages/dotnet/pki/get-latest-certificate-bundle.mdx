@@ -34,7 +34,7 @@ description: "Fetch a PKI subscriber's latest certificate with the .NET SDK."
       The certificate, in PEM format.
     </ResponseField>
     <ResponseField name="CertificateChain" type="string">
-      The certificate's chain, in PEM format.
+      The certificate's chain, in PEM format, or `null` if the certificate has no chain.
     </ResponseField>
     <ResponseField name="PrivateKey" type="string">
       The certificate's private key, in PEM format.

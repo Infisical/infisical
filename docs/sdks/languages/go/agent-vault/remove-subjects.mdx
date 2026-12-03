@@ -14,7 +14,7 @@ description: "Remove users and groups from an Agent Vault delegation with the Go
   The ID of the machine identity.
 </ResponseField>
 
-<ResponseField name="options" type="AgentVaultChangeDelegationSubjectsOptions" required>
+<ResponseField name="options" type="infisical.AgentVaultChangeDelegationSubjectsOptions" required>
   <Expandable title="properties" defaultOpen>
     <ResponseField name="ProjectID" type="string" required>
       The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) that the delegation is in.
@@ -30,7 +30,7 @@ description: "Remove users and groups from an Agent Vault delegation with the Go
 
 ## Returns
 
-<ResponseField name="delegation" type="*AgentVaultDelegation">
+<ResponseField name="delegation" type="*infisical.AgentVaultDelegation">
   The delegation after the change, with `MissingAccessBundles`, or `nil` if Infisical deleted the delegation.
 </ResponseField>
 

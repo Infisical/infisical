@@ -13,7 +13,7 @@ The proxy refuses the sessions that the machine identity already created on beha
   The ID of the machine identity.
 </ResponseField>
 
-<ResponseField name="options" type="AgentVaultProjectOptions" required>
+<ResponseField name="options" type="infisical.AgentVaultProjectOptions" required>
   <Expandable title="properties" defaultOpen>
     <ResponseField name="ProjectID" type="string" required>
       The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to delete the delegation from.
@@ -23,7 +23,7 @@ The proxy refuses the sessions that the machine identity already created on beha
 
 ## Returns
 
-<ResponseField name="delegation" type="AgentVaultDelegation">
+<ResponseField name="delegation" type="infisical.AgentVaultDelegation">
   The deleted delegation, without `MissingAccessBundles`.
 </ResponseField>
 

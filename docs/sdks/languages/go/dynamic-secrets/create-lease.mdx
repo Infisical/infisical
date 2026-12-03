@@ -40,11 +40,11 @@ To find the project slug, open the project, go to **Administration** > **Setting
   The credentials. The keys depend on the dynamic secret's provider, such as `DB_USERNAME` and `DB_PASSWORD` for a SQL database.
 </ResponseField>
 
-<ResponseField name="dynamicSecret" type="infisical.DynamicSecret">
+<ResponseField name="dynamicSecret" type="models.DynamicSecret">
   The dynamic secret that the credentials come from.
 </ResponseField>
 
-<ResponseField name="lease" type="infisical.DynamicSecretLease">
+<ResponseField name="lease" type="models.DynamicSecretLease">
   The lease, with its `Id` and its expiry time in `ExpireAt`.
 </ResponseField>
 

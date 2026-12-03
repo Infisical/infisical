@@ -7,15 +7,15 @@ description: "List Agent Vault sessions with the Go SDK."
 
 ## Parameters
 
-<ResponseField name="options" type="AgentVaultListSessionsOptions" required>
+<ResponseField name="options" type="infisical.AgentVaultListSessionsOptions" required>
   <Expandable title="properties" defaultOpen>
     <ResponseField name="ProjectID" type="string" required>
       The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list sessions from.
     </ResponseField>
-    <ResponseField name="Scope" type="AgentVaultSessionScope" default="AgentVaultSessionScopeMine">
+    <ResponseField name="Scope" type="infisical.AgentVaultSessionScope" default="AgentVaultSessionScopeMine">
       The sessions to list: `AgentVaultSessionScopeMine` for your own sessions, or `AgentVaultSessionScopeAll` for every session if you're an admin.
     </ResponseField>
-    <ResponseField name="Statuses" type="[]AgentVaultSessionStatus">
+    <ResponseField name="Statuses" type="[]infisical.AgentVaultSessionStatus">
       The statuses to include, from `AgentVaultSessionStatusActive`, `AgentVaultSessionStatusRevoked`, and `AgentVaultSessionStatusExpired`. Defaults to all three.
     </ResponseField>
     <ResponseField name="Search" type="string">
@@ -35,9 +35,9 @@ description: "List Agent Vault sessions with the Go SDK."
 
 ## Returns
 
-<ResponseField name="result" type="AgentVaultListSessionsResult">
+<ResponseField name="result" type="infisical.AgentVaultListSessionsResult">
   <Expandable title="properties" defaultOpen>
-    <ResponseField name="Sessions" type="[]AgentVaultSession">
+    <ResponseField name="Sessions" type="[]infisical.AgentVaultSession">
       The matching sessions, up to `Limit` of them.
     </ResponseField>
     <ResponseField name="TotalCount" type="int">

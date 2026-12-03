@@ -7,7 +7,7 @@ description: "List Agent Vault proxies with the Go SDK."
 
 ## Parameters
 
-<ResponseField name="options" type="AgentVaultListProxiesOptions" required>
+<ResponseField name="options" type="infisical.AgentVaultListProxiesOptions" required>
   <Expandable title="properties" defaultOpen>
     <ResponseField name="ProjectID" type="string" required>
       The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list proxies from.
@@ -18,7 +18,7 @@ description: "List Agent Vault proxies with the Go SDK."
     <ResponseField name="OrderBy" type="string" default="createdAt">
       The field to sort the proxies by, `name` or `createdAt`.
     </ResponseField>
-    <ResponseField name="OrderDirection" type="AgentVaultOrderDirection" default="AgentVaultOrderDirectionDesc">
+    <ResponseField name="OrderDirection" type="infisical.AgentVaultOrderDirection" default="AgentVaultOrderDirectionDesc">
       The direction to sort in, `AgentVaultOrderDirectionAsc` or `AgentVaultOrderDirectionDesc`.
     </ResponseField>
     <ResponseField name="Limit" type="int" default="20">
@@ -32,9 +32,9 @@ description: "List Agent Vault proxies with the Go SDK."
 
 ## Returns
 
-<ResponseField name="result" type="AgentVaultListProxiesResult">
+<ResponseField name="result" type="infisical.AgentVaultListProxiesResult">
   <Expandable title="properties" defaultOpen>
-    <ResponseField name="Proxies" type="[]AgentVaultProxy">
+    <ResponseField name="Proxies" type="[]infisical.AgentVaultProxy">
       The matching proxies, up to `Limit` of them.
     </ResponseField>
     <ResponseField name="TotalCount" type="int">

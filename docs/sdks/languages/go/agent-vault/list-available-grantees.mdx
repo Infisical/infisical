@@ -11,9 +11,9 @@ description: "List who an Agent Vault access bundle can be granted to with the G
   The ID of the access bundle.
 </ResponseField>
 
-<ResponseField name="options" type="AgentVaultListGranteesOptions" required>
+<ResponseField name="options" type="infisical.AgentVaultListGranteesOptions" required>
   <Expandable title="properties" defaultOpen>
-    <ResponseField name="ActorType" type="AgentVaultMemberType">
+    <ResponseField name="ActorType" type="infisical.AgentVaultMemberType">
       `AgentVaultMemberTypeUser`, `AgentVaultMemberTypeMachineIdentity`, or `AgentVaultMemberTypeGroup`, to list only that kind of member. Defaults to listing all three.
     </ResponseField>
     <ResponseField name="Search" type="string">
@@ -30,9 +30,9 @@ description: "List who an Agent Vault access bundle can be granted to with the G
 
 ## Returns
 
-<ResponseField name="result" type="AgentVaultListMembersResult">
+<ResponseField name="result" type="infisical.AgentVaultListMembersResult">
   <Expandable title="properties" defaultOpen>
-    <ResponseField name="Members" type="[]AgentVaultMember">
+    <ResponseField name="Members" type="[]infisical.AgentVaultMember">
       The matching members, up to `Limit` of them.
     </ResponseField>
     <ResponseField name="TotalCount" type="int">

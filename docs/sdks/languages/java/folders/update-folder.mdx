@@ -3,7 +3,7 @@ title: "Update a folder"
 description: "Rename a folder with the Java SDK."
 ---
 
-`sdk.Folders().Update()` renames a folder. The machine identity needs a [role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) in the project that can edit secrets, such as **Developer**.
+`sdk.Folders().Update()` renames a folder. The machine identity needs a [role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) in the project that can edit secrets, such as **Member**.
 
 ## Parameters
 
@@ -36,6 +36,7 @@ description: "Rename a folder with the Java SDK."
 <RequestExample>
 
 ```java Basic
+import com.infisical.sdk.models.Folder;
 import com.infisical.sdk.models.UpdateFolderInput;
 
 Folder folder = sdk.Folders().Update(

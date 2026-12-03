@@ -14,7 +14,7 @@ If a method fails, it throws an `Infisical::SDK::Error` object, or an object of 
 | `Infisical::SDK::Error::Network` | The SDK got no response, for example because the connection failed or timed out |
 | `Infisical::SDK::Error::ApprovalRequired` | The folder has an [approval policy](/documentation/platform/pr-workflows), so Infisical opened a change request instead of changing the secret. The object's `approval` method returns the change request. |
 
-Every error object has a `message` method, and turns into its message when you print it.
+Every error object has a `message` method, and turns into a description of the error when you print it.
 
 This example creates a secret if it doesn't exist yet:
 
@@ -42,4 +42,4 @@ if ( my $err = $@ ) {
 
 The SDK retries a request if Infisical returns `429`, or if a temporary network error stops the request, such as a timeout. It retries up to `max_retries` times, which you set when you [create the client](/sdks/languages/perl/client#create-a-client), and waits about 1, 2, 4, and then 8 seconds before each retry. After a `429`, it waits as long as Infisical's `Retry-After` header says instead.
 
-If a request changes a secret, the SDK retries the request only if it never reached Infisical, so a retry can't apply a change twice.
+After a network error, the SDK retries a request that changes a secret only if the connection never opened, so a retry can't apply a change twice.
