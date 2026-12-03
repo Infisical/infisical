@@ -6,7 +6,8 @@ import {
   DEFAULT_MAX_FOLDER_DEPTH,
   DEFAULT_WINDOWS_CERTIFICATE_STORES,
   MAX_FILE_SIZE_KB,
-  MAX_FOLDER_DEPTH
+  MAX_FOLDER_DEPTH,
+  MAX_KUBERNETES_NAMESPACES
 } from "@app/helpers/pkiDiscovery";
 import {
   PkiDiscoveryType,
@@ -101,6 +102,16 @@ export const validateLinuxFolder = (value: string) => {
   return null;
 };
 
+const KUBERNETES_NAMESPACE = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
+
+export const validateKubernetesNamespace = (value: string) => {
+  if (value.length > 63) return "Namespace names can be at most 63 characters";
+  if (!KUBERNETES_NAMESPACE.test(value)) {
+    return "Namespace names use lowercase letters, numbers and hyphens, for example ingress-nginx";
+  }
+  return null;
+};
+
 const boundedInt = (max: number, requiredMessage: string, rangeMessage: string) =>
   z
     .number({ required_error: requiredMessage, invalid_type_error: requiredMessage })
@@ -173,6 +184,14 @@ const WindowsServerSchema = BaseSchema.extend({
   importStandaloneCaCertificates: z.boolean()
 });
 
+const KubernetesSchema = BaseSchema.extend({
+  discoveryType: z.literal(PkiDiscoveryType.Kubernetes),
+  connections: hostConnectionsSchema("Kubernetes"),
+  namespaces: z
+    .array(z.string())
+    .max(MAX_KUBERNETES_NAMESPACES, `Add up to ${MAX_KUBERNETES_NAMESPACES} namespaces`)
+});
+
 export const CA_CERTIFICATE_STORES = [
   WindowsCertificateStore.IntermediateCertificationAuthorities,
   WindowsCertificateStore.TrustedRootCertificationAuthorities
@@ -181,14 +200,19 @@ export const CA_CERTIFICATE_STORES = [
 export const DiscoveryJobFormSchema = z.discriminatedUnion("discoveryType", [
   NetworkSchema,
   LinuxServerSchema,
-  WindowsServerSchema
+  WindowsServerSchema,
+  KubernetesSchema
 ]);
 
 export type TDiscoveryJobForm = z.infer<typeof DiscoveryJobFormSchema>;
 export type TNetworkDiscoveryJobForm = z.infer<typeof NetworkSchema>;
 export type TLinuxServerDiscoveryJobForm = z.infer<typeof LinuxServerSchema>;
 export type TWindowsServerDiscoveryJobForm = z.infer<typeof WindowsServerSchema>;
-export type THostDiscoveryJobForm = TLinuxServerDiscoveryJobForm | TWindowsServerDiscoveryJobForm;
+export type TKubernetesDiscoveryJobForm = z.infer<typeof KubernetesSchema>;
+export type THostDiscoveryJobForm =
+  | TLinuxServerDiscoveryJobForm
+  | TWindowsServerDiscoveryJobForm
+  | TKubernetesDiscoveryJobForm;
 
 export const getDefaultFormValues = (
   type: PkiDiscoveryType,
@@ -214,6 +238,15 @@ export const getDefaultFormValues = (
           (importStandaloneCaCertificates || !CA_CERTIFICATE_STORES.includes(store))
       ),
       importStandaloneCaCertificates
+    };
+  }
+
+  if (type === PkiDiscoveryType.Kubernetes) {
+    return {
+      ...base,
+      discoveryType: PkiDiscoveryType.Kubernetes,
+      connections: discovery?.connections ?? [],
+      namespaces: discovery?.targetConfig.namespaces ?? []
     };
   }
 

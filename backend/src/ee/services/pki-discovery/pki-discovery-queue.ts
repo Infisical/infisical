@@ -17,6 +17,7 @@ import { TPkiCertificateInstallationDALFactory } from "./pki-certificate-install
 import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
 import { executeHostScan, LINUX_SERVER_SCAN } from "./pki-discovery-host-scan-fns";
 import { TPkiDiscoveryInstallationDALFactory } from "./pki-discovery-installation-dal";
+import { KUBERNETES_SCAN } from "./pki-discovery-kubernetes-scan-fns";
 import { rescanInstallation } from "./pki-discovery-rescan-fns";
 import { executeScan } from "./pki-discovery-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
@@ -113,6 +114,9 @@ export const pkiDiscoveryQueueFactory = ({
                 break;
               case PkiDiscoveryType.WindowsServer:
                 await executeHostScan(discoveryId, WINDOWS_SERVER_SCAN, scanDeps);
+                break;
+              case PkiDiscoveryType.Kubernetes:
+                await executeHostScan(discoveryId, KUBERNETES_SCAN, scanDeps);
                 break;
               default:
                 throw new Error(`Unsupported discovery type: ${discoveryType as string}`);

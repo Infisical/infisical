@@ -26,10 +26,19 @@ export const isHostFileInstallation = (installation: TPkiInstallation) =>
 export const isStoreInstallation = (installation: TPkiInstallation) =>
   installation.locationType === PkiInstallationLocationType.OsStore;
 
+export const isKubernetesSecretInstallation = (installation: TPkiInstallation) =>
+  installation.locationType === PkiInstallationLocationType.KubernetesSecret;
+
 export const getInstallationDiscoveryType = (installation: TPkiInstallation) => {
   if (isHostFileInstallation(installation)) return PkiDiscoveryType.LinuxServer;
   if (isStoreInstallation(installation)) return PkiDiscoveryType.WindowsServer;
+  if (isKubernetesSecretInstallation(installation)) return PkiDiscoveryType.Kubernetes;
   return PkiDiscoveryType.Network;
+};
+
+export const getKubernetesSecretPath = (installation: TPkiInstallation) => {
+  const { namespace, secretName } = installation.locationDetails;
+  return `${namespace}/${secretName}`;
 };
 
 export const getStorePath = (installation: TPkiInstallation) => {
@@ -38,7 +47,12 @@ export const getStorePath = (installation: TPkiInstallation) => {
 };
 
 export const getEndpoint = (installation: TPkiInstallation): string => {
-  const { ipAddress, fqdn, port, hostIdentifier, filePath } = installation.locationDetails;
+  const { ipAddress, fqdn, port, hostIdentifier, filePath, clusterName } =
+    installation.locationDetails;
+  if (isKubernetesSecretInstallation(installation)) {
+    const secretPath = getKubernetesSecretPath(installation);
+    return clusterName ? `${clusterName}:${secretPath}` : secretPath;
+  }
   if (isStoreInstallation(installation)) {
     return hostIdentifier
       ? `${hostIdentifier}:${getStorePath(installation)}`

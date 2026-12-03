@@ -82,6 +82,7 @@ import { JenkinsConnectionMethod } from "@app/hooks/api/appConnections/types/jen
 import { JiraConnectionMethod } from "@app/hooks/api/appConnections/types/jira-connection";
 import { KeeperConnectionMethod } from "@app/hooks/api/appConnections/types/keeper-connection";
 import { KempLoadMasterConnectionMethod } from "@app/hooks/api/appConnections/types/kemp-loadmaster-connection";
+import { KubernetesConnectionMethod } from "@app/hooks/api/appConnections/types/kubernetes-connection";
 import { LaravelForgeConnectionMethod } from "@app/hooks/api/appConnections/types/laravel-forge-connection";
 import { LinearConnectionMethod } from "@app/hooks/api/appConnections/types/linear-connection";
 import { LiteLLMConnectionMethod } from "@app/hooks/api/appConnections/types/litellm-connection";
@@ -485,6 +486,13 @@ export const APP_CONNECTION_MAP: Record<
     image: "Windows.png",
     category: "INFRASTRUCTURE",
     description: "Connect to a Windows host over WinRM via the Gateway."
+  },
+  [AppConnection.Kubernetes]: {
+    name: "Kubernetes",
+    image: "Kubernetes.png",
+    aliases: ["k8s", "cluster", "eks", "gke", "aks", "openshift"],
+    category: "INFRASTRUCTURE",
+    description: "Connect to a Kubernetes cluster as a service account."
   },
   [AppConnection.OpenRouter]: {
     name: "OpenRouter",
@@ -1007,6 +1015,10 @@ export const getAppConnectionMethodDetails = (
       return { name: "Credentials", icon: LockIcon };
     case WinRMConnectionMethod.UsernamePassword:
       return { name: "Username & Password", icon: LockIcon };
+    case KubernetesConnectionMethod.GatewayServiceAccount:
+      return { name: "Gateway Service Account", icon: ServerIcon };
+    case KubernetesConnectionMethod.ServiceAccountToken:
+      return { name: "Service Account Token", icon: KeyRoundIcon };
     case ExternalInfisicalConnectionMethod.MachineIdentityUniversalAuth:
       return { name: "Machine Identity - Universal Auth", icon: KeyRoundIcon };
     case NetScalerConnectionMethod.BasicAuth:

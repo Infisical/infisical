@@ -322,6 +322,12 @@ import {
   TValidateKempLoadMasterConnectionCredentialsSchema
 } from "./kemp-loadmaster";
 import {
+  TKubernetesConnection,
+  TKubernetesConnectionConfig,
+  TKubernetesConnectionInput,
+  TValidateKubernetesConnectionCredentialsSchema
+} from "./kubernetes";
+import {
   TLaravelForgeConnection,
   TLaravelForgeConnectionConfig,
   TLaravelForgeConnectionInput,
@@ -710,6 +716,7 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TIncidentIoConnection
   | TLinearConnection
   | TRfc2136Connection
+  | TKubernetesConnection
 );
 
 export type TAppConnectionRaw = NonNullable<Awaited<ReturnType<TAppConnectionDALFactory["findById"]>>>;
@@ -823,6 +830,7 @@ export type TAppConnectionInput = { id: string } & (
   | TIncidentIoConnectionInput
   | TLinearConnectionInput
   | TRfc2136ConnectionInput
+  | TKubernetesConnectionInput
 );
 
 export type TSqlConnectionInput =
@@ -969,7 +977,8 @@ export type TAppConnectionConfig =
   | TClickHouseConnectionConfig
   | TIncidentIoConnectionConfig
   | TLinearConnectionConfig
-  | TRfc2136ConnectionConfig;
+  | TRfc2136ConnectionConfig
+  | TKubernetesConnectionConfig;
 
 export type TValidateAppConnectionCredentialsSchema =
   | TValidateAwsConnectionCredentialsSchema
@@ -1073,7 +1082,8 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidateClickHouseConnectionCredentialsSchema
   | TValidateIncidentIoConnectionCredentialsSchema
   | TValidateLinearConnectionCredentialsSchema
-  | TValidateRfc2136ConnectionCredentialsSchema;
+  | TValidateRfc2136ConnectionCredentialsSchema
+  | TValidateKubernetesConnectionCredentialsSchema;
 
 export type TListAwsConnectionKmsKeys = {
   connectionId: string;

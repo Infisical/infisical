@@ -28,6 +28,7 @@ import {
 import { DiscoveryDetailsFields } from "./DiscoveryDetailsFields";
 import { DiscoveryReviewFields } from "./DiscoveryReviewFields";
 import { HostConnectionsFields } from "./HostConnectionsFields";
+import { KubernetesNamespacesFields } from "./KubernetesNamespacesFields";
 import { LinuxServerFoldersFields } from "./LinuxServerFoldersFields";
 import { LinuxServerOptionsFields } from "./LinuxServerOptionsFields";
 import { NetworkTargetFields } from "./NetworkTargetFields";
@@ -47,6 +48,8 @@ enum DiscoveryJobStep {
   Targets = "targets",
   Hosts = "hosts",
   WindowsHosts = "windows-hosts",
+  Clusters = "clusters",
+  Namespaces = "namespaces",
   Folders = "folders",
   Stores = "stores",
   Options = "options",
@@ -78,6 +81,20 @@ const STEP_META: Record<
     subtitle: "Pick the Windows (WinRM) connections for the servers to scan.",
     rightDescription:
       "Each Windows (WinRM) connection is one server. The scan runs from the gateway on that connection.\n\nOnly connections that use a gateway can be selected."
+  },
+  [DiscoveryJobStep.Clusters]: {
+    name: "Clusters",
+    short: "Clusters to scan",
+    subtitle: "Pick the Kubernetes connections for the clusters to scan.",
+    rightDescription:
+      "Each Kubernetes connection is one cluster. The scan runs from the gateway on that connection, which reads the cluster's TLS secrets and sends back only the certificates.\n\nOnly connections that use a gateway can be selected."
+  },
+  [DiscoveryJobStep.Namespaces]: {
+    name: "Namespaces",
+    short: "Namespaces to scan",
+    subtitle: "Scan every namespace, or only the ones you list.",
+    rightDescription:
+      "The scan reads secrets of type kubernetes.io/tls. Private keys aren't read or imported.\n\nThe service account needs list on secrets in the namespaces it scans, and get on the kube-system namespace, which identifies the cluster.\n\nAfter each scan, a renewed secret shows only its current certificate and a deleted secret is removed. Namespaces the service account can't list are reported in the scan and left as they are."
   },
   [DiscoveryJobStep.Stores]: {
     name: "Stores",
@@ -118,6 +135,8 @@ const STEP_FIELDS: Record<DiscoveryJobStep, FieldPath<TDiscoveryJobForm>[]> = {
   [DiscoveryJobStep.Targets]: ["targets", "ports", "gatewayId", "gatewayPoolId"],
   [DiscoveryJobStep.Hosts]: ["connections"],
   [DiscoveryJobStep.WindowsHosts]: ["connections"],
+  [DiscoveryJobStep.Clusters]: ["connections"],
+  [DiscoveryJobStep.Namespaces]: ["namespaces"],
   [DiscoveryJobStep.Folders]: ["searchFolderPaths", "skipFolderPaths"],
   [DiscoveryJobStep.Stores]: ["certificateStores", "importStandaloneCaCertificates"],
   [DiscoveryJobStep.Options]: ["maxFolderDepth", "importStandaloneCaCertificates"],
@@ -142,12 +161,25 @@ const getSteps = (type: PkiDiscoveryType): DiscoveryJobStep[] => {
         DiscoveryJobStep.Details,
         DiscoveryJobStep.Review
       ];
+    case PkiDiscoveryType.Kubernetes:
+      return [
+        DiscoveryJobStep.Clusters,
+        DiscoveryJobStep.Namespaces,
+        DiscoveryJobStep.Details,
+        DiscoveryJobStep.Review
+      ];
     default:
       return [DiscoveryJobStep.Targets, DiscoveryJobStep.Details, DiscoveryJobStep.Review];
   }
 };
 
 const buildTargetConfig = (form: TDiscoveryJobForm): TPkiDiscoveryTargetConfig => {
+  if (form.discoveryType === PkiDiscoveryType.Kubernetes) {
+    return {
+      connectionIds: form.connections.map((c) => c.id),
+      namespaces: form.namespaces
+    };
+  }
   if (form.discoveryType === PkiDiscoveryType.WindowsServer) {
     return {
       connectionIds: form.connections.map((c) => c.id),
@@ -326,6 +358,15 @@ export const DiscoveryJobForm = ({
                 capability={GatewayCapability.WindowsCertificateScan}
               />
             )}
+            {currentKey === DiscoveryJobStep.Clusters && (
+              <HostConnectionsFields
+                app={AppConnection.Kubernetes}
+                connectionLabel="Kubernetes"
+                capability={GatewayCapability.KubernetesCertificateScan}
+                targetNoun="cluster"
+              />
+            )}
+            {currentKey === DiscoveryJobStep.Namespaces && <KubernetesNamespacesFields />}
             {currentKey === DiscoveryJobStep.Stores && <WindowsServerStoresFields />}
             {currentKey === DiscoveryJobStep.Folders && <LinuxServerFoldersFields />}
             {currentKey === DiscoveryJobStep.Options && <LinuxServerOptionsFields />}

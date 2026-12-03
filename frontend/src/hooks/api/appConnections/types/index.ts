@@ -51,6 +51,7 @@ import { TJenkinsConnection } from "./jenkins-connection";
 import { TJiraConnection } from "./jira-connection";
 import { TKeeperConnection } from "./keeper-connection";
 import { TKempLoadMasterConnection } from "./kemp-loadmaster-connection";
+import { TKubernetesConnection } from "./kubernetes-connection";
 import { TLaravelForgeConnection } from "./laravel-forge-connection";
 import { TLdapConnection } from "./ldap-connection";
 import { TLinearConnection } from "./linear-connection";
@@ -177,6 +178,7 @@ export * from "./portainer-connection";
 export * from "./postgres-connection";
 export * from "./powerdns-connection";
 export * from "./rfc2136-connection";
+export * from "./kubernetes-connection";
 export * from "./qovery-connection";
 export * from "./railway-connection";
 export * from "./redis-connection";
@@ -306,7 +308,8 @@ export type TAppConnection =
   | TLinearConnection
   | TJenkinsConnection
   | TCoolifyConnection
-  | TRfc2136Connection;
+  | TRfc2136Connection
+  | TKubernetesConnection;
 
 export type TAvailableAppConnection = Pick<TAppConnection, "name" | "id" | "projectId"> & {
   gatewayId?: string | null;

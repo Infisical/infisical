@@ -240,6 +240,11 @@ import {
   validateKempLoadMasterConnectionCredentials
 } from "./kemp-loadmaster";
 import {
+  getKubernetesConnectionListItem,
+  KubernetesConnectionMethod,
+  validateKubernetesConnectionCredentials
+} from "./kubernetes";
+import {
   getLaravelForgeConnectionListItem,
   LaravelForgeConnectionMethod,
   validateLaravelForgeConnectionCredentials
@@ -428,7 +433,8 @@ const PKI_APP_CONNECTIONS = [
   AppConnection.WinRM,
   AppConnection.LDAP,
   AppConnection.NutanixPrismCentral,
-  AppConnection.MicrosoftIntune
+  AppConnection.MicrosoftIntune,
+  AppConnection.Kubernetes
 ];
 
 const DELEGATED_APPROVAL_POLICY_APP_CONNECTION_MAP = Object.fromEntries(
@@ -591,7 +597,8 @@ export const listAppConnectionOptions = async (
     getClickHouseConnectionListItem(),
     getIncidentIoConnectionListItem(),
     getLinearConnectionListItem(),
-    getRfc2136ConnectionListItem()
+    getRfc2136ConnectionListItem(),
+    getKubernetesConnectionListItem()
   ]
     .filter((option) => isAppConnectionAllowedInProject(option.app, projectType))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -903,7 +910,8 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.ClickHouse]: validateClickHouseConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.IncidentIo]: validateIncidentIoConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Linear]: validateLinearConnectionCredentials as TAppConnectionCredentialsValidator,
-    [AppConnection.Rfc2136]: validateRfc2136ConnectionCredentials as TAppConnectionCredentialsValidator
+    [AppConnection.Rfc2136]: validateRfc2136ConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnection.Kubernetes]: validateKubernetesConnectionCredentials as TAppConnectionCredentialsValidator
   };
 
   return VALIDATE_APP_CONNECTION_CREDENTIALS_MAP[appConnection.app](appConnection, gatewayV2Service);
@@ -1067,6 +1075,10 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"], app
       return "Token";
     case ADCSConnectionMethod.Kerberos:
       return "Kerberos";
+    case KubernetesConnectionMethod.GatewayServiceAccount:
+      return "Gateway Service Account";
+    case KubernetesConnectionMethod.ServiceAccountToken:
+      return "Service Account Token";
     default:
       // eslint-disable-next-line @typescript-eslint/restrict-template-expressions
       throw new Error(`Unhandled App Connection Method: ${method}`);
@@ -1301,7 +1313,8 @@ export const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Record<
   [AppConnection.ClickHouse]: platformManagedCredentialsNotSupported,
   [AppConnection.IncidentIo]: platformManagedCredentialsNotSupported,
   [AppConnection.Linear]: platformManagedCredentialsNotSupported,
-  [AppConnection.Rfc2136]: platformManagedCredentialsNotSupported
+  [AppConnection.Rfc2136]: platformManagedCredentialsNotSupported,
+  [AppConnection.Kubernetes]: platformManagedCredentialsNotSupported
 };
 
 /** Narrows the pool members a connection's create or update validation may run on. */

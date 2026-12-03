@@ -100,5 +100,6 @@ export enum AppConnection {
   Linear = "linear",
   Jenkins = "jenkins",
   Coolify = "coolify",
-  Rfc2136 = "rfc2136"
+  Rfc2136 = "rfc2136",
+  Kubernetes = "kubernetes"
 }

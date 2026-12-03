@@ -5,6 +5,7 @@ import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
   OrgPermissionAppConnectionActions,
+  OrgPermissionGatewayActions,
   OrgPermissionSubjects
 } from "@app/domains/platform/organizations/ce/module";
 import { ProjectPermissionAppConnectionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
@@ -15,6 +16,7 @@ import { TRequestActor } from "@app/lib/types";
 import { ADCS_KERBEROS_GATEWAY_POOL_FILTER, ADCSConnectionMethod } from "./adcs";
 import { AppConnection } from "./app-connection-enums";
 import { appConnectionServiceFactory } from "./app-connection-service";
+import { KubernetesConnectionMethod } from "./kubernetes";
 
 const ACTOR_ORG_ID = "org-1";
 const CONNECTION_ID = "conn-1";
@@ -429,5 +431,73 @@ describe("deleteAppConnection", () => {
     );
     expect(hasDigiCertCaLinkingDnsZoneConnection).toHaveBeenCalledWith(CONNECTION_ID, expect.anything());
     expect(appConnectionDAL.deleteById).not.toHaveBeenCalled();
+  });
+});
+
+describe("a connection that authenticates as its gateway", () => {
+  const canEditAndAttach = Permission.fromRules({
+    rules: [
+      { action: OrgPermissionAppConnectionActions.Edit, subject: OrgPermissionSubjects.AppConnections },
+      { action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway }
+    ]
+  });
+
+  const buildKubernetesService = () => {
+    const getPlatformConnectionDetailsByGatewayId = vi.fn(async () => undefined);
+    const built = buildService(
+      {
+        orgId: ACTOR_ORG_ID,
+        projectId: null,
+        app: AppConnection.Kubernetes,
+        method: KubernetesConnectionMethod.GatewayServiceAccount,
+        name: "prod-cluster",
+        gatewayId: "gw-1",
+        gatewayPoolId: null
+      } as Parameters<typeof buildService>[0],
+      { org: canEditAndAttach },
+      {
+        licenseService: new FakeLicenseService().setPlan(ACTOR_ORG_ID, { gateway: true }),
+        gatewayV2DAL: { find: vi.fn(async () => [{ id: "gw-2" }]) },
+        orgDAL: { findById: vi.fn(async () => ({ requireGatewayPools: false })) },
+        gatewayV2Service: { getPlatformConnectionDetailsByGatewayId }
+      }
+    );
+    return { ...built, getPlatformConnectionDetailsByGatewayId };
+  };
+
+  test("cannot have its gateway removed", async () => {
+    const { service, getPlatformConnectionDetailsByGatewayId } = buildKubernetesService();
+
+    const result = service.updateAppConnection(
+      AppConnection.Kubernetes,
+      { connectionId: CONNECTION_ID, gatewayId: null },
+      actor
+    );
+    await expect(result).rejects.toBeInstanceOf(BadRequestError);
+    await expect(result).rejects.toThrow(
+      "Kubernetes Connection 'prod-cluster' uses the Gateway Service Account method, which authenticates as its gateway"
+    );
+    expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
+  });
+
+  test("validates a different gateway even when no credentials are sent", async () => {
+    const { service, getPlatformConnectionDetailsByGatewayId } = buildKubernetesService();
+
+    // The fake gateway service knows no gateway, so reaching it is what shows validation ran.
+    await expect(
+      service.updateAppConnection(AppConnection.Kubernetes, { connectionId: CONNECTION_ID, gatewayId: "gw-2" }, actor)
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(getPlatformConnectionDetailsByGatewayId).toHaveBeenCalledWith(
+      expect.objectContaining({ gatewayId: "gw-2" })
+    );
+  });
+
+  test("is not validated again when the gateway stays the same", async () => {
+    const { service, getPlatformConnectionDetailsByGatewayId } = buildKubernetesService();
+
+    await service
+      .updateAppConnection(AppConnection.Kubernetes, { connectionId: CONNECTION_ID, description: "prod" }, actor)
+      .catch(() => undefined);
+    expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
   });
 });

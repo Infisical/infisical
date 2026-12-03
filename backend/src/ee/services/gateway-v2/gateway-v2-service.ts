@@ -1089,6 +1089,7 @@ export const gatewayV2ServiceFactory = ({
       certificateScan?: boolean;
       windowsCertificateScan?: boolean;
       adcsKerberos?: boolean;
+      kubernetesCertificateScan?: boolean;
       supported_account_types?: string[];
     };
   }) => {
@@ -1171,7 +1172,7 @@ export const gatewayV2ServiceFactory = ({
     const appConnections = await appConnectionDAL.findByGatewayId(gateway.id);
     if (appConnections.length) {
       throw new BadRequestError({
-        message: `Gateway '${gateway.name}' is used by app connection(s) ${appConnections.map((c) => `'${c.name}'`).join(", ")}. Remove the gateway from those connections before deleting it.`
+        message: `Gateway '${gateway.name}' is used by app connection(s) ${appConnections.map((c) => `'${c.name}'`).join(", ")}. Remove the gateway from those connections, or select a different gateway on them, before deleting it.`
       });
     }
 

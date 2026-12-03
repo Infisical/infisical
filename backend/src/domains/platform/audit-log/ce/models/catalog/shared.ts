@@ -169,7 +169,8 @@ export type TAuditLogAppConnection =
   | "linear"
   | "jenkins"
   | "coolify"
-  | "rfc2136";
+  | "rfc2136"
+  | "kubernetes";
 
 export type TAuditLogCaCrlRegenerationTrigger =
   | "manual"

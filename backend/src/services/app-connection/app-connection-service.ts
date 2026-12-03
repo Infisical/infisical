@@ -160,6 +160,11 @@ import { ValidateKeeperConnectionCredentialsSchema } from "./keeper";
 import { keeperConnectionService } from "./keeper/keeper-connection-service";
 import { ValidateKempLoadMasterConnectionCredentialsSchema } from "./kemp-loadmaster";
 import { kempLoadMasterConnectionService } from "./kemp-loadmaster/kemp-loadmaster-connection-service";
+import {
+  GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE,
+  isGatewayAuthenticatedConnectionMethod,
+  ValidateKubernetesConnectionCredentialsSchema
+} from "./kubernetes";
 import { ValidateLaravelForgeConnectionCredentialsSchema } from "./laravel-forge";
 import { laravelForgeConnectionService } from "./laravel-forge/laravel-forge-connection-service";
 import { ValidateLdapConnectionCredentialsSchema } from "./ldap";
@@ -377,7 +382,8 @@ const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnection, TValidateAp
   [AppConnection.ClickHouse]: ValidateClickHouseConnectionCredentialsSchema,
   [AppConnection.IncidentIo]: ValidateIncidentIoConnectionCredentialsSchema,
   [AppConnection.Linear]: ValidateLinearConnectionCredentialsSchema,
-  [AppConnection.Rfc2136]: ValidateRfc2136ConnectionCredentialsSchema
+  [AppConnection.Rfc2136]: ValidateRfc2136ConnectionCredentialsSchema,
+  [AppConnection.Kubernetes]: ValidateKubernetesConnectionCredentialsSchema
 };
 
 export const appConnectionServiceFactory = ({
@@ -568,6 +574,10 @@ export const appConnectionServiceFactory = ({
   ) => {
     if (gatewayId && gatewayPoolId) {
       throw new BadRequestError({ message: "Cannot specify both a gateway and a gateway pool" });
+    }
+
+    if (isGatewayAuthenticatedConnectionMethod(app, method) && !gatewayId && !gatewayPoolId) {
+      throw new BadRequestError({ message: GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE });
     }
 
     const orgPermission = await orgPermissionService.getOrgPermission({ actor });
@@ -929,7 +939,21 @@ export const appConnectionServiceFactory = ({
     const { method } = appConnection as DiscriminativePick<TAppConnectionConfig, "app" | "method">;
     let validationGatewayIdForUpdate: string | null | undefined = effectiveGatewayIdForUpdate;
 
-    if (credentials) {
+    let credentialsInput = credentials;
+    if (isGatewayAuthenticatedConnectionMethod(app, method)) {
+      if (!effectiveGatewayIdForUpdate && !effectiveGatewayPoolIdForUpdate) {
+        throw new BadRequestError({
+          message: `${APP_CONNECTION_NAME_MAP[app]} Connection '${appConnection.name}' uses the ${getAppConnectionMethodName(method)} method, which authenticates as its gateway. Select another gateway or gateway pool instead of removing it.`
+        });
+      }
+      // The gateway is this connection's credential, so a different one has to pass validation like new credentials.
+      const isGatewayChanging =
+        (effectiveGatewayIdForUpdate ?? null) !== (appConnection.gatewayId ?? null) ||
+        (effectiveGatewayPoolIdForUpdate ?? null) !== (appConnection.gatewayPoolId ?? null);
+      if (!credentialsInput && isGatewayChanging) credentialsInput = {} as TUpdateAppConnectionDTO["credentials"];
+    }
+
+    if (credentialsInput) {
       // Only checked when the caller explicitly selects an app — merged-in existing credentials
       // (gitHubAppId undefined) keep already-configured connections editable.
       if (app === AppConnection.GitHub && method === GitHubConnectionMethod.App && appConnection.projectId) {
@@ -939,12 +963,12 @@ export const appConnectionServiceFactory = ({
         }
       }
 
-      let credentialsToValidate = credentials;
+      let credentialsToValidate = credentialsInput;
 
       if (
         app === AppConnection.GitHub &&
         method === GitHubConnectionMethod.App &&
-        (credentials as { gitHubAppId?: string | null }).gitHubAppId === undefined
+        (credentialsInput as { gitHubAppId?: string | null }).gitHubAppId === undefined
       ) {
         const existingCredentials = await decryptAppConnectionCredentials({
           orgId: appConnection.orgId,
@@ -954,7 +978,7 @@ export const appConnectionServiceFactory = ({
         });
         const existingGitHubAppId = (existingCredentials as { gitHubAppId?: string | null }).gitHubAppId;
         if (existingGitHubAppId) {
-          credentialsToValidate = { ...credentials, gitHubAppId: existingGitHubAppId } as typeof credentials;
+          credentialsToValidate = { ...credentialsInput, gitHubAppId: existingGitHubAppId } as typeof credentialsInput;
         }
       }
 

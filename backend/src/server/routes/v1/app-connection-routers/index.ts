@@ -53,6 +53,7 @@ import { registerJenkinsConnectionRouter } from "./jenkins-connection-router";
 import { registerJiraConnectionRouter } from "./jira-connection-router";
 import { registerKeeperConnectionRouter } from "./keeper-connection-router";
 import { registerKempLoadMasterConnectionRouter } from "./kemp-loadmaster-connection-router";
+import { registerKubernetesConnectionRouter } from "./kubernetes-connection-router";
 import { registerLaravelForgeConnectionRouter } from "./laravel-forge-connection-router";
 import { registerLdapConnectionRouter } from "./ldap-connection-router";
 import { registerLinearConnectionRouter } from "./linear-connection-router";
@@ -208,5 +209,6 @@ export const APP_CONNECTION_REGISTER_ROUTER_MAP: Record<AppConnection, (server: 
     [AppConnection.ClickHouse]: registerClickHouseConnectionRouter,
     [AppConnection.IncidentIo]: registerIncidentIoConnectionRouter,
     [AppConnection.Linear]: registerLinearConnectionRouter,
-    [AppConnection.Rfc2136]: registerRfc2136ConnectionRouter
+    [AppConnection.Rfc2136]: registerRfc2136ConnectionRouter,
+    [AppConnection.Kubernetes]: registerKubernetesConnectionRouter
   };

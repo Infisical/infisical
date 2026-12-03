@@ -6,6 +6,19 @@ import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
 
+import { PkiInstallationLocationType } from "./pki-discovery-types";
+
+const SEARCHED_LOCATION_DETAILS = [
+  "hostname",
+  "ipAddress",
+  "hostIdentifier",
+  "filePath",
+  "clusterName",
+  "namespace",
+  "secretName"
+];
+const DELETE_BATCH_SIZE = 500;
+
 export type TPkiCertificateInstallationDALFactory = ReturnType<typeof pkiCertificateInstallationDALFactory>;
 
 export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
@@ -103,20 +116,13 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
       if (search) {
         const sanitizedSearch = sanitizeSqlLikeString(search);
         void query.andWhere((qb: Knex.QueryBuilder) => {
-          void qb
-            .whereILike(`${TableName.PkiCertificateInstallation}.name`, `%${sanitizedSearch}%`)
-            .orWhereRaw(`"${TableName.PkiCertificateInstallation}"."locationDetails"->>'hostname' ILIKE ?`, [
-              `%${sanitizedSearch}%`
-            ])
-            .orWhereRaw(`"${TableName.PkiCertificateInstallation}"."locationDetails"->>'ipAddress' ILIKE ?`, [
-              `%${sanitizedSearch}%`
-            ])
-            .orWhereRaw(`"${TableName.PkiCertificateInstallation}"."locationDetails"->>'hostIdentifier' ILIKE ?`, [
-              `%${sanitizedSearch}%`
-            ])
-            .orWhereRaw(`"${TableName.PkiCertificateInstallation}"."locationDetails"->>'filePath' ILIKE ?`, [
+          void qb.whereILike(`${TableName.PkiCertificateInstallation}.name`, `%${sanitizedSearch}%`);
+          SEARCHED_LOCATION_DETAILS.forEach((field) => {
+            void qb.orWhereRaw(`"${TableName.PkiCertificateInstallation}"."locationDetails"->>? ILIKE ?`, [
+              field,
               `%${sanitizedSearch}%`
             ]);
+          });
         });
       }
 
@@ -176,20 +182,13 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
       if (search) {
         const sanitizedSearch = sanitizeSqlLikeString(search);
         void query.andWhere((qb: Knex.QueryBuilder) => {
-          void qb
-            .whereILike(`${TableName.PkiCertificateInstallation}.name`, `%${sanitizedSearch}%`)
-            .orWhereRaw(`"${TableName.PkiCertificateInstallation}"."locationDetails"->>'hostname' ILIKE ?`, [
-              `%${sanitizedSearch}%`
-            ])
-            .orWhereRaw(`"${TableName.PkiCertificateInstallation}"."locationDetails"->>'ipAddress' ILIKE ?`, [
-              `%${sanitizedSearch}%`
-            ])
-            .orWhereRaw(`"${TableName.PkiCertificateInstallation}"."locationDetails"->>'hostIdentifier' ILIKE ?`, [
-              `%${sanitizedSearch}%`
-            ])
-            .orWhereRaw(`"${TableName.PkiCertificateInstallation}"."locationDetails"->>'filePath' ILIKE ?`, [
+          void qb.whereILike(`${TableName.PkiCertificateInstallation}.name`, `%${sanitizedSearch}%`);
+          SEARCHED_LOCATION_DETAILS.forEach((field) => {
+            void qb.orWhereRaw(`"${TableName.PkiCertificateInstallation}"."locationDetails"->>? ILIKE ?`, [
+              field,
               `%${sanitizedSearch}%`
             ]);
+          });
         });
       }
 
@@ -317,11 +316,47 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findKubernetesSecretsByCluster = async (projectId: string, clusterId: string, tx?: Knex) => {
+    try {
+      const knex = tx || db.replicaNode();
+      const docs = await knex(TableName.PkiCertificateInstallation)
+        .select(
+          "id",
+          knex.raw(`"locationDetails"->>'namespace' as "namespace"`),
+          knex.raw(`"locationDetails"->>'secretName' as "secretName"`)
+        )
+        .where({ projectId, locationType: PkiInstallationLocationType.KubernetesSecret })
+        .whereRaw(`"locationDetails"->>'clusterId' = ?`, [clusterId]);
+
+      return docs as unknown as { id: string; namespace: string | null; secretName: string | null }[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find PKI Kubernetes secret installations by cluster" });
+    }
+  };
+
+  const deleteByIds = async (projectId: string, ids: string[]) => {
+    try {
+      let deleted = 0;
+      for (let start = 0; start < ids.length; start += DELETE_BATCH_SIZE) {
+        // eslint-disable-next-line no-await-in-loop
+        deleted += await db(TableName.PkiCertificateInstallation)
+          .where({ projectId })
+          .whereIn("id", ids.slice(start, start + DELETE_BATCH_SIZE))
+          .delete();
+      }
+      return deleted;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete PKI certificate installations by IDs" });
+    }
+  };
+
   const primaryNode = () => db.primaryNode();
 
   return {
     ...pkiCertificateInstallationOrm,
     primaryNode,
+    findKubernetesSecretsByCluster,
+    deleteByIds,
     findKeystoreCredentialsByHost,
     findByProjectId,
     countByProjectId,

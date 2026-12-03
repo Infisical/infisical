@@ -30,6 +30,7 @@ import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
 import { validateTargetConfig } from "./pki-discovery-fns";
 import { hostConnectionWithoutGatewayMessage } from "./pki-discovery-host-fns";
 import { LINUX_SERVER_SCAN } from "./pki-discovery-host-scan-fns";
+import { KUBERNETES_SCAN } from "./pki-discovery-kubernetes-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import {
   formatTargetConfigIssue,
@@ -44,6 +45,7 @@ import {
   TGetLatestScanDTO,
   TGetPkiDiscoveryDTO,
   TGetScanHistoryDTO,
+  TKubernetesTargetConfig,
   TLinuxServerTargetConfig,
   TListPkiDiscoveriesDTO,
   TNetworkTargetConfig,
@@ -60,18 +62,19 @@ const CONNECTION_VALIDATION_CONCURRENCY = 5;
 
 const HOST_DISCOVERY_TYPES = {
   [PkiDiscoveryType.LinuxServer]: LINUX_SERVER_SCAN,
-  [PkiDiscoveryType.WindowsServer]: WINDOWS_SERVER_SCAN
+  [PkiDiscoveryType.WindowsServer]: WINDOWS_SERVER_SCAN,
+  [PkiDiscoveryType.Kubernetes]: KUBERNETES_SCAN
 } as const;
 
 type THostDiscoveryType = keyof typeof HOST_DISCOVERY_TYPES;
+
+type THostTargetConfig = TLinuxServerTargetConfig | TWindowsServerTargetConfig | TKubernetesTargetConfig;
 
 const isHostDiscoveryType = (discoveryType: string): discoveryType is THostDiscoveryType =>
   Object.hasOwn(HOST_DISCOVERY_TYPES, discoveryType);
 
 const hostConnectionIds = (discoveryType: string, targetConfig: unknown) =>
-  isHostDiscoveryType(discoveryType)
-    ? (targetConfig as TLinuxServerTargetConfig | TWindowsServerTargetConfig).connectionIds
-    : [];
+  isHostDiscoveryType(discoveryType) ? (targetConfig as THostTargetConfig).connectionIds : [];
 
 type TPkiDiscoveryServiceFactoryDep = {
   pkiDiscoveryConfigDAL: Pick<
@@ -140,12 +143,9 @@ export const pkiDiscoveryServiceFactory = ({
     projectId: string,
     actor: TActorContext,
     existingConnectionIds?: string[]
-  ): Promise<TLinuxServerTargetConfig | TWindowsServerTargetConfig> => {
+  ): Promise<THostTargetConfig> => {
     const hostType = HOST_DISCOVERY_TYPES[discoveryType];
-    const config = $parseTargetConfig<TLinuxServerTargetConfig | TWindowsServerTargetConfig>(
-      hostType.schema,
-      targetConfig
-    );
+    const config = $parseTargetConfig<THostTargetConfig>(hostType.schema, targetConfig);
     const alreadyValidated = new Set(existingConnectionIds);
     const newConnectionIds = config.connectionIds.filter((connectionId) => !alreadyValidated.has(connectionId));
     const limit = pLimit(CONNECTION_VALIDATION_CONCURRENCY);
@@ -205,6 +205,7 @@ export const pkiDiscoveryServiceFactory = ({
         return $validateNetworkTarget(targetConfig, hasGateway);
       case PkiDiscoveryType.LinuxServer:
       case PkiDiscoveryType.WindowsServer:
+      case PkiDiscoveryType.Kubernetes:
         return $validateHostTarget(discoveryType, targetConfig, projectId, actor, existingConnectionIds);
       default:
         throw new BadRequestError({ message: `Unsupported discovery type: ${discoveryType as string}` });

@@ -1176,6 +1176,13 @@ Only exempt a mode that refuses pools outright, the way gateway Kubernetes auth 
 **Gate gateway features on `capabilities`, never on `cliVersion`.** The version comes from the gateway's
 `User-Agent`, which anyone holding its credential sets, and source builds report `devel`; it is for display.
 
+**An app connection method can authenticate as its gateway and store no credentials**, as Kubernetes
+`gateway-service-account` does. List such a method in `isGatewayAuthenticatedConnectionMethod`
+(`services/app-connection/kubernetes/kubernetes-connection-fns.ts`) instead of branching on the app in
+`app-connection-service.ts`: that check is what refuses to create the connection without a gateway or pool,
+refuses to remove it, and validates again when it changes, because a different gateway is a different
+credential. Have the method's validator return `{}`, so nothing the caller sent as credentials is stored.
+
 ### Recording Audit Logs
 
 Code in a domain records through `auditLogRecorderService.record(actor, { projectId?, event })` from the audit log

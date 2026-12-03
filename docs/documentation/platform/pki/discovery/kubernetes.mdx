@@ -1,0 +1,219 @@
+---
+title: "Kubernetes"
+description: "Find the certificates stored in the TLS secrets of your Kubernetes clusters."
+---
+
+Kubernetes discovery finds the certificates stored in `kubernetes.io/tls` secrets in your clusters, such as the certificates that ingress controllers serve and cert-manager issues. Scans reach each cluster through a [Kubernetes connection](/integrations/app-connections/kubernetes) that uses an [Infisical Gateway](/documentation/platform/gateways/overview). The gateway reads the secrets and sends Infisical only the certificates, so private keys never leave your network.
+
+## Prerequisites
+
+- A [gateway](/documentation/platform/gateways/gateway-deployment) running the latest version, deployed inside the cluster or where it can reach the cluster's API server
+- A [Kubernetes connection](/integrations/app-connections/kubernetes) for each cluster, configured to use a gateway or a [gateway pool](/documentation/platform/gateways/gateway-pools)
+- The [permissions](#service-account-permissions) that the connection's service account needs to list secrets
+
+## Service account permissions
+
+The service account that the connection authenticates as needs two permissions:
+
+- `list` on secrets, in every namespace the job scans
+- `get` on the `kube-system` namespace, which Infisical uses to [identify the cluster](#cluster-identity)
+
+<Warning>
+  Kubernetes can't limit `list` to one type of secret, so this service account can read every secret in the namespaces you grant. The gateway requests only TLS secrets, and returns only their certificates to Infisical.
+</Warning>
+
+<Tabs>
+  <Tab title="Every namespace">
+    To scan every namespace, grant both permissions with a ClusterRole. Replace the service account's name and namespace with the ones [your connection uses](/integrations/app-connections/kubernetes#step-1-choose-the-service-account).
+
+    ```yaml infisical-certificate-discovery.yaml
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: infisical-certificate-discovery
+    rules:
+      - apiGroups: [""]
+        resources: ["secrets"]
+        verbs: ["list"]
+      - apiGroups: [""]
+        resources: ["namespaces"]
+        resourceNames: ["kube-system"]
+        verbs: ["get"]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata:
+      name: infisical-certificate-discovery
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: infisical-certificate-discovery
+    subjects:
+      - kind: ServiceAccount
+        name: <service-account-name>
+        namespace: <service-account-namespace>
+    ```
+
+    ```bash
+    kubectl apply -f infisical-certificate-discovery.yaml
+    ```
+  </Tab>
+  <Tab title="Selected namespaces">
+    To scan only some namespaces, grant `get` on the `kube-system` namespace with a ClusterRole, then grant `list` on secrets with a Role in each namespace. List the same namespaces on the discovery job.
+
+    ```yaml infisical-certificate-discovery.yaml expandable
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: infisical-cluster-identity
+    rules:
+      - apiGroups: [""]
+        resources: ["namespaces"]
+        resourceNames: ["kube-system"]
+        verbs: ["get"]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata:
+      name: infisical-cluster-identity
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: infisical-cluster-identity
+    subjects:
+      - kind: ServiceAccount
+        name: <service-account-name>
+        namespace: <service-account-namespace>
+    ---
+    # Repeat the Role and RoleBinding for each namespace to scan
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: infisical-certificate-discovery
+      namespace: <namespace-to-scan>
+    rules:
+      - apiGroups: [""]
+        resources: ["secrets"]
+        verbs: ["list"]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: infisical-certificate-discovery
+      namespace: <namespace-to-scan>
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: infisical-certificate-discovery
+    subjects:
+      - kind: ServiceAccount
+        name: <service-account-name>
+        namespace: <service-account-namespace>
+    ```
+
+    ```bash
+    kubectl apply -f infisical-certificate-discovery.yaml
+    ```
+  </Tab>
+</Tabs>
+
+## TLS secrets
+
+Each TLS secret that holds a certificate becomes an installation named after the cluster, the namespace, and the secret, for example `prod-cluster:ingress-nginx/wildcard-tls`. Infisical labels the cluster with the name of the connection that last scanned it.
+
+![Kubernetes Installation Details](/images/platform/pki/discovery/kubernetes/installation-details.png)
+
+The scan reads the certificate in `tls.crt` and imports it with its chain. If a TLS secret holds a CA certificate, such as the secret of a cert-manager CA issuer, the CA certificate is imported too. The scan skips secrets of other types, including Opaque secrets.
+
+### Cluster identity
+
+Infisical identifies a cluster by the ID of its `kube-system` namespace, not by the gateway or the connection. If you redeploy the gateway, move the connection to another gateway, or scan the same cluster through a second connection, the cluster keeps the same installations.
+
+<Note>
+  If you create a cluster by restoring another cluster's etcd snapshot, both clusters have the same ID, and Infisical treats them as one cluster.
+</Note>
+
+### Renewed and deleted secrets
+
+After each scan, the installations match the namespaces the scan listed:
+
+- If a secret was renewed, its installation shows only the current certificate (the previous certificate stays in your certificate inventory)
+- If a secret was deleted or no longer holds a certificate, its installation is removed
+
+If the scan can't list a namespace, or stops before it finishes one, the installations in that namespace stay as they are.
+
+## Create a Kubernetes discovery job
+
+<Tabs>
+  <Tab title="Infisical UI">
+    <Steps>
+      <Step>
+        In **Certificate Manager**, go to **Discovery** and select **Add Job**, then select **Kubernetes**.
+
+        ![Select Kubernetes Discovery Job](/images/platform/pki/discovery/kubernetes/select-kubernetes.png)
+      </Step>
+      <Step>
+        In **Kubernetes Connections**, select the connection for each cluster to scan.
+
+        ![Select Kubernetes Connections](/images/platform/pki/discovery/kubernetes/select-connections.png)
+      </Step>
+      <Step>
+        To scan only some namespaces, add them in **Namespaces**. Leave the field empty to scan every namespace.
+
+        ![Add Namespaces](/images/platform/pki/discovery/kubernetes/namespaces.png)
+      </Step>
+      <Step>
+        Enter a **Name** and an optional **Description**. To run the job on a schedule, turn on **Scan on a Schedule** and pick a **Scan Interval**.
+
+        ![Discovery Job Details](/images/platform/pki/discovery/kubernetes/job-details.png)
+      </Step>
+      <Step>
+        Review the job and select **Create Job**.
+
+        ![Review Discovery Job](/images/platform/pki/discovery/kubernetes/review.png)
+      </Step>
+      <Step>
+        Open the job and select **Trigger Scan**, or wait for the next scheduled scan.
+
+        ![Discovery Job Scan Results](/images/platform/pki/discovery/kubernetes/scan-results.png)
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="API">
+    To create the job, call the [Create](/api-reference/endpoints/pki-discovery/create) endpoint for discovery jobs with `discoveryType` set to `kubernetes`. Set `connectionIds` to the IDs of your Kubernetes connections. To scan only some namespaces, set `namespaces` to their names.
+
+    To start a scan, call the [Trigger scan](/api-reference/endpoints/pki-discovery/trigger-scan) endpoint.
+  </Tab>
+</Tabs>
+
+## FAQ
+
+<AccordionGroup>
+  <Accordion title="Why does the job show a warning after a scan?">
+    The scan completed, but it couldn't read everything. The job lists what happened:
+
+    - If the service account can't list secrets in a namespace, grant it the [permissions](#service-account-permissions) for that namespace
+    - If a certificate couldn't be read, check that the secret's `tls.crt` holds a PEM certificate
+    - If the scan stopped after 5,000 secrets, list namespaces on the job and split them across several jobs
+  </Accordion>
+  <Accordion title="Why does the scan fail because the service account can't read the kube-system namespace?">
+    Infisical needs the ID of the `kube-system` namespace to [identify the cluster](#cluster-identity). Grant the service account `get` on that namespace with the ClusterRole in [Service account permissions](#service-account-permissions).
+  </Accordion>
+  <Accordion title="Why does the scan report that the gateway is too old?">
+    The gateway on the connection runs a version from before Kubernetes discovery. [Update the gateway](/documentation/platform/gateways/gateway-deployment) to the latest version, then scan again.
+  </Accordion>
+  <Accordion title="Can I scan a cluster without a gateway?">
+    No. Every connection on the job needs a gateway or a gateway pool, because the gateway reads the secrets inside your network and sends Infisical only the certificates. If the cluster's API server is public, use a Service Account Token connection with a gateway that can reach the API server.
+  </Accordion>
+</AccordionGroup>
+
+## What's next?
+
+<CardGroup cols={2}>
+  <Card title="Discovery overview" icon="radar" href="/documentation/platform/pki/discovery/overview">
+    Learn how installations and certificate matching work.
+  </Card>
+  <Card title="Kubernetes connection" icon="plug" href="/integrations/app-connections/kubernetes">
+    Connect Infisical to a cluster with a gateway or a service account token.
+  </Card>
+</CardGroup>

@@ -1,7 +1,8 @@
 export enum PkiDiscoveryType {
   Network = "network",
   LinuxServer = "linux-server",
-  WindowsServer = "windows-server"
+  WindowsServer = "windows-server",
+  Kubernetes = "kubernetes"
 }
 
 export enum WindowsCertificateStore {
@@ -58,6 +59,7 @@ export enum PkiInstallationLocationType {
   Filesystem = "filesystem",
   Keystore = "keystore",
   OsStore = "os_store",
+  KubernetesSecret = "kubernetes_secret",
   Cloud = "cloud"
 }
 
@@ -81,6 +83,7 @@ export type TPkiDiscoveryTargetConfig = {
   maxFileSizeKb?: number;
   certificateStores?: WindowsCertificateStore[];
   importStandaloneCaCertificates?: boolean;
+  namespaces?: string[];
 };
 
 export type TPkiDiscovery = {
@@ -129,6 +132,10 @@ export type TPkiInstallation = {
     storeName?: WindowsCertificateStore;
     thumbprint?: string;
     hasPrivateKey?: boolean;
+    clusterId?: string;
+    clusterName?: string;
+    namespace?: string;
+    secretName?: string;
   };
   locationFingerprint: string;
   name: string | null;
