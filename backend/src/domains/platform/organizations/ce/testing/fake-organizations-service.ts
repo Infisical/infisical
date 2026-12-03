@@ -109,6 +109,12 @@ export class FakeOrganizationsService implements TOrganizationsService {
     ...(this.lastMemberOrgs.get(userId) ?? [])
   ];
 
+  readonly notifiableAdmins = new Map<string, string[]>();
+
+  listNotifiableAdminUserIds: TOrganizationsService["listNotifiableAdminUserIds"] = async (orgId) => [
+    ...(this.notifiableAdmins.get(orgId) ?? [])
+  ];
+
   listOrgsWhereUserIsLastAdmin: TOrganizationsService["listOrgsWhereUserIsLastAdmin"] = async (userId) => [
     ...(this.lastAdminOrgs.get(userId) ?? [])
   ];

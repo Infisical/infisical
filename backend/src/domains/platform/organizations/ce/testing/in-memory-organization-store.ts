@@ -287,6 +287,17 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     });
   }
 
+  async listNotifiableAdminUserIds(orgId: string): Promise<string[]> {
+    return this.userMemberships
+      .filter(
+        (membership) =>
+          membership.orgId === orgId &&
+          membership.role === OrgMembershipRole.Admin &&
+          membership.status !== OrgMembershipStatus.Invited
+      )
+      .map((membership) => membership.userId);
+  }
+
   async listOrgsWhereUserIsLastAdmin(userId: string): Promise<TOrganizationName[]> {
     const isActiveAdmin = (membership: TInMemoryUserMembership) =>
       membership.isActive && membership.role === OrgMembershipRole.Admin;

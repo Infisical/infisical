@@ -1,3 +1,4 @@
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { isPqcAlgorithm } from "@app/lib/crypto/pqc";
 import { bufferToArrayBuffer, Pkcs11Mechanism } from "@app/lib/csr/pkcs11-algorithm-map";
@@ -16,7 +17,6 @@ import {
   caKeyAlgorithmToHsmShape,
   createEphemeralKeyCache
 } from "../ca-signer";
-import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import { TExternalCaKeyInput, TExternalCaKeyProvider } from "./ca-key-source-types";
 
 type THsmCaKeySourceDep = {

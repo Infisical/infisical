@@ -5,14 +5,14 @@ import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/c
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
-import { crypto } from "@app/lib/crypto";
-import { BadRequestError } from "@app/lib/errors";
 import {
   createSerialNumber,
   getNotAfterWithClockSkew,
   getNotBeforeWithClockSkew,
   keyAlgorithmToAlgCfg
-} from "@app/services/certificate-authority/certificate-authority-fns";
+} from "@app/lib/certificates/x509-fns";
+import { crypto } from "@app/lib/crypto";
+import { BadRequestError } from "@app/lib/errors";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 import { TOrgAgentProxyConfigDALFactory } from "./org-agent-proxy-config-dal";

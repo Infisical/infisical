@@ -111,6 +111,7 @@ export type TOrganizationStore = {
   // Orgs and sub-orgs where the user's own membership (not invited) holds the permanent admin role and no other user
   // membership holds it actively.
   listOrgsWhereUserIsLastAdmin(userId: string, options?: TReadOptions): Promise<TOrganizationName[]>;
+  listNotifiableAdminUserIds(orgId: string, options?: TReadOptions): Promise<string[]>;
   insert(organization: Organization): Promise<TOrganizationRow>;
   insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow>;
   // Null when the org doesn't exist.

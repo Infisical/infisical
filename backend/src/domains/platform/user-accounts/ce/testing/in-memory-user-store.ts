@@ -246,6 +246,10 @@ export class InMemoryUserStore implements TUserStore {
     return [...this.rows.values()].filter((row) => row.superAdmin).length;
   }
 
+  async listServerAdminEmails(): Promise<string[]> {
+    return [...this.rows.values()].flatMap((row) => (row.superAdmin && row.email ? [row.email] : []));
+  }
+
   async listServerAdminIds(): Promise<string[]> {
     return [...this.rows.values()].filter((row) => row.superAdmin).map((row) => row.id);
   }

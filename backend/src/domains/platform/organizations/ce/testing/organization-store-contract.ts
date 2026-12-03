@@ -407,6 +407,30 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       expect(orgs).toEqual([]);
     });
 
+    test("should list an org's admins, including deactivated ones, but not invited admins or other roles", async () => {
+      // Setup
+      const { organizationStore, newOrg, newUser, addUserMembership } = await setup();
+      const orgId = await newOrg();
+      const admin = await newUser();
+      const deactivatedAdmin = await newUser();
+      await addUserMembership({ orgId, userId: admin, role: OrgMembershipRole.Admin });
+      await addUserMembership({ orgId, userId: deactivatedAdmin, role: OrgMembershipRole.Admin, isActive: false });
+      await addUserMembership({
+        orgId,
+        userId: await newUser(),
+        role: OrgMembershipRole.Admin,
+        status: OrgMembershipStatus.Invited
+      });
+      await addUserMembership({ orgId, userId: await newUser() });
+      await addUserMembership({ orgId: await newOrg(), userId: await newUser(), role: OrgMembershipRole.Admin });
+
+      // Action
+      const userIds = await organizationStore.listNotifiableAdminUserIds(orgId);
+
+      // Assert
+      expect(userIds.sort()).toEqual([admin, deactivatedAdmin].sort());
+    });
+
     test("should count only accepted, active members with the org's creation time", async () => {
       // Setup
       const { organizationStore, newOrg, newUser, addUserMembership } = await setup();

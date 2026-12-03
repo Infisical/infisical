@@ -62,6 +62,8 @@ export type TOrganizationsService = {
   listOrgsWhereUserIsLastMember(userId: string): Promise<TOrgIdAndName[]>;
   // The orgs and sub-orgs where the user is the only active admin. Reads the primary, so a guard sees a change just made.
   listOrgsWhereUserIsLastAdmin(userId: string): Promise<TOrganizationName[]>;
+  // Users to tell about an org-wide problem (an offline gateway or relay): its admins, invites left out.
+  listNotifiableAdminUserIds(orgId: string): Promise<string[]>;
   // How long the org's sessions last: its own setting, else the instance default.
   getUserTokenExpiration(orgId: string): Promise<string>;
   // The org's root and every org under it, whichever org of the tree is given.
@@ -151,6 +153,10 @@ export class OrganizationsService implements TOrganizationsService {
 
   listOrgsWhereUserIsLastMember(userId: string): Promise<TOrgIdAndName[]> {
     return this.organizationStore.listOrgsWhereUserIsLastMember(userId, { readFrom: ReadFrom.Primary });
+  }
+
+  listNotifiableAdminUserIds(orgId: string): Promise<string[]> {
+    return this.organizationStore.listNotifiableAdminUserIds(orgId);
   }
 
   listOrgsWhereUserIsLastAdmin(userId: string): Promise<TOrganizationName[]> {

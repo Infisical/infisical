@@ -563,6 +563,30 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
+  // Legacy findOrgMembersByRole filters: invited admins are left out, deactivated ones are not.
+  async listNotifiableAdminUserIds(orgId: string, options?: TReadOptions): Promise<string[]> {
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.Membership)
+        .join(TableName.MembershipRole, `${TableName.Membership}.id`, `${TableName.MembershipRole}.membershipId`)
+        .join(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
+        .where(`${TableName.Membership}.scopeOrgId`, orgId)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .whereNotNull(`${TableName.Membership}.actorUserId`)
+        .where(`${TableName.MembershipRole}.role`, OrgMembershipRole.Admin)
+        .where(`${TableName.Users}.isGhost`, false)
+        .where((statusQb) => {
+          void statusQb
+            .whereNull(`${TableName.Membership}.status`)
+            .orWhereNot(`${TableName.Membership}.status`, OrgMembershipStatus.Invited);
+        })
+        .select(`${TableName.Membership}.actorUserId as userId`)) as { userId: string }[];
+      return rows.map((row) => row.userId);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List notifiable org admins" });
+    }
+  }
+
   async findAgeAndMemberCount(orgId: string, options?: TReadOptions): Promise<TOrganizationAgeAndMembers | null> {
     try {
       const knex = this.connection.reader(options);

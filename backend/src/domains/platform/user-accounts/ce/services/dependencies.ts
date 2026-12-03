@@ -84,6 +84,7 @@ export type TUserStore = {
   saveServerAdmin(user: User): Promise<User>;
   countServerAdmins(options?: TReadOptions): Promise<number>;
   listServerAdminIds(options?: TReadOptions): Promise<string[]>;
+  listServerAdminEmails(options?: TReadOptions): Promise<string[]>;
   // Every account with exactly this email, ghosts included.
   listByEmail(email: string, options?: TReadOptions): Promise<User[]>;
   // Only the username.
