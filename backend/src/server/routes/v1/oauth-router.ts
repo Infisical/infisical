@@ -5,6 +5,7 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
 import { authRateLimit, publicJwksLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { getUserAgentType } from "@app/server/plugins/audit-log";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import {
   getMcpOauthUrls,
@@ -606,14 +607,22 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
             });
           }
 
-          return await server.services.oauthClient.exchangeToken({
+          const { token, auditLog } = await server.services.oauthClient.exchangeTokenForSubjectToken({
             grantType: OauthGrantType.TokenExchange,
             subjectToken: req.body.subject_token,
             clientId,
             clientSecret,
-            ip: req.realIp,
-            userAgent: req.headers["user-agent"]
+            ip: req.realIp
           });
+
+          await server.services.auditLog.createAuditLog({
+            ipAddress: req.realIp,
+            userAgent: req.headers["user-agent"],
+            userAgentType: getUserAgentType(req.headers["user-agent"]),
+            ...auditLog
+          });
+
+          return token;
         }
 
         if (!req.body.refresh_token) throw new BadRequestError({ message: "Missing refresh token" });

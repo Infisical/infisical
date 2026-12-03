@@ -1247,8 +1247,7 @@ export const registerRoutes = async (
     orgDAL,
     userDAL,
     oidcConfigDAL,
-    userAliasDAL,
-    auditLogService
+    userAliasDAL
   });
 
   const secretChangePolicyService = secretChangePolicyServiceFactory({

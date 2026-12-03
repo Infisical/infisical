@@ -102,7 +102,6 @@ export type TOauthTokenExchangeDTO = {
       grantType: OauthGrantType.TokenExchange;
       subjectToken: string;
       ip: string;
-      userAgent?: string;
     }
 );
 

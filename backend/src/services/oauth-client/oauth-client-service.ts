@@ -10,7 +10,7 @@ import {
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
 import { MfaPolicy, TSessionService, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
-import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
@@ -24,7 +24,6 @@ import { ms } from "@app/lib/ms";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { safeRequest } from "@app/lib/validator";
-import { getUserAgentType } from "@app/server/plugins/audit-log";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -81,7 +80,6 @@ type TOauthClientServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "findById">;
   oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne">;
-  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 };
 
 export type TOauthClientServiceFactory = ReturnType<typeof oauthClientServiceFactory>;
@@ -188,8 +186,7 @@ export const oauthClientServiceFactory = ({
   orgDAL,
   userDAL,
   oidcConfigDAL,
-  userAliasDAL,
-  auditLogService
+  userAliasDAL
 }: TOauthClientServiceFactoryDep) => {
   // The request carries no context for the client's org, so build one for the user there.
   const $userContextInOrg = ({
@@ -940,13 +937,10 @@ export const oauthClientServiceFactory = ({
       accessTokenExpiresIn
     );
 
-    await auditLogService.createAuditLog({
-      ipAddress: dto.ip,
-      userAgent: dto.userAgent,
-      userAgentType: getUserAgentType(dto.userAgent),
+    const auditLog = {
       orgId: client.orgId,
       actor: {
-        type: ActorType.USER,
+        type: ActorType.USER as const,
         metadata: {
           userId: user.id,
           email: user.email,
@@ -956,7 +950,7 @@ export const oauthClientServiceFactory = ({
         }
       },
       event: {
-        type: EventType.OAUTH_CLIENT_TOKEN_EXCHANGE,
+        type: EventType.OAUTH_CLIENT_TOKEN_EXCHANGE as const,
         metadata: {
           clientDbId: client.id,
           clientId: client.clientId,
@@ -966,35 +960,41 @@ export const oauthClientServiceFactory = ({
           tokenVersionId: tokenSession.id
         }
       }
-    });
+    };
 
     return {
-      access_token: accessToken,
-      issued_token_type: OauthTokenType.AccessToken,
-      token_type: "Bearer" as const,
-      expires_in: expiresInToSeconds(accessTokenExpiresIn)
+      token: {
+        access_token: accessToken,
+        issued_token_type: OauthTokenType.AccessToken,
+        token_type: "Bearer" as const,
+        expires_in: expiresInToSeconds(accessTokenExpiresIn)
+      },
+      auditLog
     };
   };
 
-  const exchangeToken = async (dto: TOauthTokenExchangeDTO) => {
-    const assertClientGrant = (client: Pick<TOauthClients, "grantTypes">) =>
-      assertGrantEnabled(
-        client,
-        dto.grantType,
-        (message) => new OauthTokenError({ code: OauthTokenErrorCode.UnauthorizedClient, message })
-      );
+  const assertClientGrant = (client: Pick<TOauthClients, "grantTypes">, grantType: OauthGrantType) =>
+    assertGrantEnabled(
+      client,
+      grantType,
+      (message) => new OauthTokenError({ code: OauthTokenErrorCode.UnauthorizedClient, message })
+    );
 
-    if (dto.grantType === OauthGrantType.TokenExchange) {
-      const client = await authenticateClient(dto.clientId, dto.clientSecret);
-      assertClientGrant(client);
-      return exchangeSubjectToken(client, dto);
-    }
+  // Returns the audit event instead of recording it so the router records it once the token is issued.
+  const exchangeTokenForSubjectToken = async (
+    dto: Extract<TOauthTokenExchangeDTO, { grantType: OauthGrantType.TokenExchange }>
+  ) => {
+    const client = await authenticateClient(dto.clientId, dto.clientSecret);
+    assertClientGrant(client, dto.grantType);
+    return exchangeSubjectToken(client, dto);
+  };
 
+  const exchangeToken = async (dto: Exclude<TOauthTokenExchangeDTO, { grantType: OauthGrantType.TokenExchange }>) => {
     const client =
       dto.clientId && !dto.clientSecret && isClientMetadataDocumentUrl(dto.clientId)
         ? { ...PUBLIC_CLIENT_GRANT_CONFIG, clientId: dto.clientId }
         : await authenticateClient(dto.clientId, dto.clientSecret);
-    assertClientGrant(client);
+    assertClientGrant(client, dto.grantType);
 
     if (dto.grantType === OauthGrantType.AuthorizationCode) {
       const codeKey = KeyStorePrefixes.OauthAuthorizationCode(dto.code);
@@ -1177,6 +1177,7 @@ export const oauthClientServiceFactory = ({
     getAuthorizeInfo,
     authorizeConsent,
     assertOrgMcpAccess,
-    exchangeToken
+    exchangeToken,
+    exchangeTokenForSubjectToken
   };
 };

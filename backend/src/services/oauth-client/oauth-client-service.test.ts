@@ -44,8 +44,7 @@ const createService = ({ mcpEnabled }: { mcpEnabled: boolean }) => {
     orgDAL: { findById: vi.fn().mockResolvedValue(org), findEffectiveOrgMembership: vi.fn() },
     userDAL: { findById: vi.fn().mockResolvedValue({ id: "user-id", isMfaEnabled: false }) },
     oidcConfigDAL: { findOne: vi.fn() },
-    userAliasDAL: { findOne: vi.fn() },
-    auditLogService: { createAuditLog: vi.fn() }
+    userAliasDAL: { findOne: vi.fn() }
   } as never);
 
   return { service, keyStore, sessionService };
