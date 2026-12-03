@@ -20,11 +20,11 @@ export const useValueSearch = () => {
   );
   const { data: subscription } = useV4Adapter("secretInsights").useSubscription(orgId);
   const hasPlan = Boolean(subscription?.secretAccessInsights);
-  const [isOpen, setIsOpen] = useState(false);
+  const [openOrgId, setOpenOrgId] = useState<string>();
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
 
   const open = () => {
-    if (hasPlan) setIsOpen(true);
+    if (hasPlan) setOpenOrgId(orgId);
     else
       openUpgradeGate({
         intent: SecretAccessInsightsUpgradeIntent,
@@ -33,12 +33,18 @@ export const useValueSearch = () => {
   };
 
   return {
-    canSearch,
+    canSearch: canSearch && subscription !== undefined,
     hasPlan,
     open,
     element: (
       <>
-        {canSearch && <ValueSearchSheet orgId={orgId} open={isOpen} onOpenChange={setIsOpen} />}
+        {canSearch && (
+          <ValueSearchSheet
+            orgId={orgId}
+            open={openOrgId === orgId}
+            onOpenChange={(isOpen) => setOpenOrgId(isOpen ? orgId : undefined)}
+          />
+        )}
         {upgradeGate}
       </>
     )

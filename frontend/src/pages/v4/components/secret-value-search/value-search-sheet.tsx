@@ -157,15 +157,40 @@ const Results = ({
   );
 };
 
-const SearchContent = ({ orgId, onClose }: { orgId: string; onClose: () => void }) => {
+const SearchContent = ({
+  orgId,
+  onClose,
+  onRetry
+}: {
+  orgId: string;
+  onClose: () => void;
+  onRetry: () => void;
+}) => {
   const insights = useV4Adapter("secretInsights");
-  const { data: status, isPending: isStatusPending } = insights.useOrgValueTrackingStatus(orgId);
+  const {
+    data: status,
+    isPending: isStatusPending,
+    error: statusError
+  } = insights.useOrgValueTrackingStatus(orgId);
   const search = insights.useSearchByValue();
   const [value, setValue] = useState("");
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [searchCount, setSearchCount] = useState(0);
 
   if (isStatusPending) return <Skeleton height={200} />;
+  if (statusError && !status)
+    return (
+      <EmptyState
+        size="sm"
+        icon="alert"
+        title="Couldn't check whether value search is on"
+        actions={
+          <Button variant="outline" onClick={onRetry}>
+            Retry
+          </Button>
+        }
+      />
+    );
   if (status?.status !== "completed")
     return (
       <ValueTrackingPrompt
@@ -245,19 +270,29 @@ export const ValueSearchSheet = ({
   orgId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) => (
-  <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetContent size="xl">
-      <SheetHeader>
-        <SheetTitle>Search by value</SheetTitle>
-        <SheetDescription>
-          Finds every secret that holds this exact value, including in projects you aren&apos;t a
-          member of.
-        </SheetDescription>
-      </SheetHeader>
-      <SheetBody>
-        {open && <SearchContent orgId={orgId} onClose={() => onOpenChange(false)} />}
-      </SheetBody>
-    </SheetContent>
-  </Sheet>
-);
+}) => {
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent size="xl">
+        <SheetHeader>
+          <SheetTitle>Search by value</SheetTitle>
+          <SheetDescription>
+            Finds every secret that holds this exact value, including in projects you aren&apos;t a
+            member of.
+          </SheetDescription>
+        </SheetHeader>
+        <SheetBody>
+          {open && (
+            <SearchContent
+              key={attempt}
+              orgId={orgId}
+              onClose={() => onOpenChange(false)}
+              onRetry={() => setAttempt((count) => count + 1)}
+            />
+          )}
+        </SheetBody>
+      </SheetContent>
+    </Sheet>
+  );
+};
