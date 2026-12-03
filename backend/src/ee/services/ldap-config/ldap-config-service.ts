@@ -605,6 +605,10 @@ export const ldapConfigServiceFactory = ({
         });
         isStaleAlias = isStaleSsoAlias({ user: existingUser, userAlias, assertedEmail: sanitizedEmail });
       }
+      // An alias whose membership was removed, or never written, admits the user again: count the seat it takes.
+      const plan = await licenseService.getPlan(orgId);
+      const seatUsage =
+        !isStaleAlias && plan.isLimited(PlanLimit.Identities) ? await licenseService.getSeatUsage(orgId) : null;
       if (!isStaleAlias)
         await userDAL.transaction(async (tx) => {
           const [orgMembership] = await orgDAL.findMembership(
@@ -616,6 +620,8 @@ export const ldapConfigServiceFactory = ({
             { tx }
           );
           if (!orgMembership) {
+            seatUsage?.assertAvailable(plan, UserAliasType.LDAP);
+
             const { role, roleId } = await getDefaultOrgMembershipRole(organization.defaultMembershipRole);
 
             const membership = await orgDAL.createMembership(

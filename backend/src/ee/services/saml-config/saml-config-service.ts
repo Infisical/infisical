@@ -820,6 +820,9 @@ export const samlConfigServiceFactory = ({
       // it (the email-verification fallback below issues no session). This guard must run before the
       // mutations, not just before ensureSsoAccountVerified at the end.
       const isStaleAlias = isStaleSsoAlias({ user: foundUser, userAlias, assertedEmail: sanitizedEmail });
+      // An alias whose membership was removed, or never written, admits the user again: count the seat it takes.
+      const seatUsage =
+        !isStaleAlias && plan.isLimited(PlanLimit.Identities) ? await licenseService.getSeatUsage(orgId) : null;
       user = await userDAL.transaction(async (tx) => {
         if (isStaleAlias) {
           return foundUser;
@@ -835,6 +838,8 @@ export const samlConfigServiceFactory = ({
         );
 
         if (!orgMembership) {
+          seatUsage?.assertAvailable(plan, UserAliasType.SAML);
+
           const { role, roleId } = await getDefaultOrgMembershipRole(organization.defaultMembershipRole);
 
           const membership = await orgDAL.createMembership(

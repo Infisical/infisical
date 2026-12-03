@@ -300,6 +300,9 @@ export const oidcConfigServiceFactory = ({
     // before any mutation; freshly created aliases are never stale.
     let isStaleAlias = false;
     if (userAlias) {
+      // An alias whose membership was removed, or never written, admits the user again: count the seat it takes.
+      const plan = await licenseService.getPlan(orgId);
+      const seatUsage = plan.isLimited(PlanLimit.Identities) ? await licenseService.getSeatUsage(orgId) : null;
       user = await userDAL.transaction(async (tx) => {
         const foundUser = await userDAL.findById(userAlias.userId, tx);
         // Verify the existing user's stored email domain + cross-org check
@@ -322,6 +325,8 @@ export const oidcConfigServiceFactory = ({
           { tx }
         );
         if (!orgMembership) {
+          seatUsage?.assertAvailable(plan, UserAliasType.OIDC);
+
           const { role, roleId } = await getDefaultOrgMembershipRole(organization.defaultMembershipRole);
 
           const membership = await orgDAL.createMembership(
