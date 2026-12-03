@@ -54,7 +54,7 @@ import { constructPemChain } from "../helpers/pem-chain";
 import { TOrgGatewayCas, TOrgGatewayCaService } from "../org-gateway-ca/service";
 
 // Temporary limit until gateway limiting is implemented at the relay level.
-const MAX_GATEWAYS_PER_ORG = 50;
+export const MAX_GATEWAYS_PER_ORG = 50;
 
 const TOKEN_REVOKED_MESSAGE = "Gateway token has been revoked";
 
