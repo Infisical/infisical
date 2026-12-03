@@ -25,7 +25,7 @@ const build = (h: TIntegration, eventEmitterService?: EventsModule["eventEmitter
     groupMemberService,
     usageMeteringService: new FakeUsageMeteringService(),
     organizationsService: { resolveRootOrgId: async (orgId: string) => orgId },
-    ssoDirectory: { managesGroupMemberships: async () => false }
+    ssoDirectory: { managesGroupMemberships: async () => false, findEmailsRefusedByOidc: async () => [] }
   }).userGroupMembershipService;
 };
 

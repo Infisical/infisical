@@ -55,7 +55,7 @@ const arrange = async ({
     accessControl.groupMemberService,
     usageMeteringService,
     { resolveRootOrgId: async (orgId: string) => orgId },
-    { managesGroupMemberships: async () => managedByOidc }
+    { managesGroupMemberships: async () => managedByOidc, findEmailsRefusedByOidc: async () => [] }
   );
 
   const actorId = randomUUID();

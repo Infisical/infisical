@@ -174,7 +174,7 @@ export class UserService implements TUserService {
     try {
       const orgActor = await this.actorContextService.forPrincipal({ principal: actor.principal, orgId });
       await this.orgPermissionService.getOrgPermission({
-        actor: { ...orgActor, audit: actor.audit },
+        actor: orgActor,
         scope: OrganizationActionScope.Any
       });
       const ssoRefusal = await this.ssoSessionService.findSsoSessionRefusal(orgActor);
