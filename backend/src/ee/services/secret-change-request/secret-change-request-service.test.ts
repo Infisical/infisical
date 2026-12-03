@@ -1843,7 +1843,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
 
     const forRequester = await details(service, { actorId: "user-1" });
     expect(forRequester.autoApproval).toBeUndefined();
-    expect(forRequester).toMatchObject({ autoApprovedAt: null });
+    expect(forRequester).not.toHaveProperty("autoApprovedAt");
 
     hasRole.mockReturnValue(true);
     expect((await details(service, { actorId: "admin-1" })).autoApproval).toMatchObject({
@@ -1861,6 +1861,19 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
       folderGrants: FolderGrants.none()
     });
     expect((await details(service, { actorId: "reader-1" })).autoApproval).toBeUndefined();
+
+    const approvedAt = new Date("2026-03-01");
+    deps.approvalRequestDAL.findById.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      autoApprovalEvidence: evidenceFor("rule-2"),
+      autoApprovedAt: approvedAt
+    });
+    expect((await details(service, { actorId: "reader-1" })).autoApproval).toEqual({
+      approvedAt,
+      approvedByRuleId: null,
+      inputs: [],
+      rules: []
+    });
 
     deps.approvalRequestDAL.findById.mockResolvedValue(APPROVAL_REQUEST);
     expect((await details(service)).autoApproval).toBeUndefined();
@@ -1885,7 +1898,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
     expect(forRequester).toMatchObject({
       canSubmitAutoApproval: true,
       autoApprovalInputs: [TICKET_INPUT_DETAILS],
-      isAutoApprovalInputRequired: false
+      policy: { isAutoApprovalInputRequired: false }
     });
 
     deps.autoApprovalService.getInputDetails.mockClear();
@@ -1894,7 +1907,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
     expect(forApprover).toMatchObject({
       canSubmitAutoApproval: false,
       autoApprovalInputs: [],
-      isAutoApprovalInputRequired: false
+      policy: { isAutoApprovalInputRequired: false }
     });
   });
 
@@ -1903,7 +1916,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
 
     expect(await details(inputsOnly.service, { actorId: "user-1" })).toMatchObject({
       canSubmitAutoApproval: true,
-      isAutoApprovalInputRequired: true
+      policy: { isAutoApprovalInputRequired: true }
     });
   });
 
@@ -1961,7 +1974,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
       expect(await details(service, { actorId: "user-1" })).toMatchObject({
         canSubmitAutoApproval: false,
         autoApprovalInputs: [],
-        isAutoApprovalInputRequired: false
+        policy: { isAutoApprovalInputRequired: false }
       });
     }
   });

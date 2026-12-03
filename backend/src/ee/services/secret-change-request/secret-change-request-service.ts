@@ -31,6 +31,7 @@ import {
 import { toAutoApprovalOutcome } from "@app/services/approval-policy/auto-approval/auto-approval-fns";
 import {
   TAutoApprovalInputValue,
+  TAutoApprovalOutcome,
   TStoredAutoApproval
 } from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
@@ -1142,6 +1143,14 @@ export const secretChangeRequestServiceFactory = ({
     const autoApprovalInputs =
       canSubmitAutoApproval && storedAutoApproval ? await autoApprovalService.getInputDetails(storedAutoApproval) : [];
     const lastAutoApprovalCheck = toAutoApprovalOutcome(approvalRequest);
+    const isAutoApprovalInputRequired =
+      canSubmitAutoApproval && !autoApprovalService.hasRuleWithoutInputs(storedAutoApproval);
+    let autoApproval: TAutoApprovalOutcome | undefined;
+    if (canViewAutoApprovalResults) {
+      autoApproval = toAutoApprovalOutcome(approvalRequest, { hideAi: isOpener }) ?? undefined;
+    } else if (approvalRequest.autoApprovedAt) {
+      autoApproval = { approvedAt: approvalRequest.autoApprovedAt, approvedByRuleId: null, inputs: [], rules: [] };
+    }
 
     return {
       ...toSecretChangeRequestBase({ approvalRequest, secretChangeRequest }),
@@ -1150,6 +1159,7 @@ export const secretChangeRequestServiceFactory = ({
       secretPath: folder.path,
       policy: {
         ...policySummary,
+        isAutoApprovalInputRequired,
         approvers: approverUserIds.flatMap((userId) => {
           const user = findUser(userId);
           return user ? [withOrgMembership(user)] : [];
@@ -1198,15 +1208,10 @@ export const secretChangeRequestServiceFactory = ({
           secretPath: folder.path
         })
       }),
-      autoApproval: canViewAutoApprovalResults
-        ? (toAutoApprovalOutcome(approvalRequest, { hideAi: isOpener }) ?? undefined)
-        : undefined,
-      autoApprovedAt: approvalRequest.autoApprovedAt ?? null,
+      autoApproval,
       canSubmitAutoApproval,
       hasFailedAutoApproval: Boolean(lastAutoApprovalCheck && !lastAutoApprovalCheck.approvedByRuleId),
-      autoApprovalInputs,
-      isAutoApprovalInputRequired:
-        canSubmitAutoApproval && !autoApprovalService.hasRuleWithoutInputs(storedAutoApproval)
+      autoApprovalInputs
     };
   };
 

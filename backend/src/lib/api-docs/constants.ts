@@ -6212,16 +6212,6 @@ export const APPROVAL_POLICY_CERT_REQUEST = {
 };
 
 export const SECRET_CHANGE_POLICIES = {
-  AUTO_APPROVAL_CATALOG: {
-    description:
-      "List the App Connections a secret change policy's auto-approval rules can use in a project, with the checks secret change policies allow on each one",
-    projectId: "The ID of the project the policy belongs to."
-  },
-  AUTO_APPROVAL_OPTIONS: {
-    description:
-      "List the values a secret change policy's auto-approval condition can check, read from the connected service",
-    projectId: "The ID of the project the policy belongs to."
-  },
   autoApproval:
     "Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.",
   hasAutoApproval: "Whether the policy has auto-approval rules that can approve change requests without a review.",
@@ -6256,8 +6246,7 @@ export const SECRET_CHANGE_REQUESTS = {
     autoApprovedAt: "When a rule approved the request, or null when no rule approved it."
   },
   autoApproval:
-    "The result of the most recent auto-approval check on this request: which rules and conditions passed or failed, and why. Returned only to the request's approvers and project admins, including one who opened the request, though the AI's reasoning is hidden from whoever opened it. Absent when the request was never checked or the caller can't see it.",
-  autoApprovedAt: "When an auto-approval rule approved this request, or null when none has.",
+    "The result of the most recent auto-approval check on this request: when a rule approved it (approvedAt), and which rules and conditions passed or failed, and why. The rules, conditions and inputs are returned only to the request's approvers and project admins, including one who opened the request, though the AI's reasoning is hidden from whoever opened it; anyone else gets only approvedAt, and only when a rule approved the request. Absent when the request was never checked, or the caller can't see the results and no rule approved it.",
   canSubmitAutoApproval:
     "Whether the caller can submit the request for auto-approval: true only for the user who opened it, while it is open, not auto-approved or rejected, not checked yet, and its policy has auto-approval rules.",
   hasFailedAutoApproval:

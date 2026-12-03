@@ -587,7 +587,8 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
                 secretPath: z.string().optional().nullable(),
                 enforcementLevel: z.string(),
                 deletedAt: z.date().nullish(),
-                allowedSelfApprovals: z.boolean()
+                allowedSelfApprovals: z.boolean(),
+                isAutoApprovalInputRequired: z.boolean().describe(SECRET_CHANGE_REQUESTS.isAutoApprovalInputRequired)
               }),
               environment: z.string(),
               statusChangedByUser: approvalRequestUser.optional(),
@@ -608,13 +609,11 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
                 .array(),
               secretPath: z.string(),
               autoApproval: AutoApprovalOutcomeSchema.optional().describe(SECRET_CHANGE_REQUESTS.autoApproval),
-              autoApprovedAt: z.date().nullable().describe(SECRET_CHANGE_REQUESTS.autoApprovedAt),
               canSubmitAutoApproval: z.boolean().describe(SECRET_CHANGE_REQUESTS.canSubmitAutoApproval),
               hasFailedAutoApproval: z.boolean().describe(SECRET_CHANGE_REQUESTS.hasFailedAutoApproval),
               autoApprovalInputs: AutoApprovalInputDetailsSchema.array().describe(
                 SECRET_CHANGE_REQUESTS.autoApprovalInputs
               ),
-              isAutoApprovalInputRequired: z.boolean().describe(SECRET_CHANGE_REQUESTS.isAutoApprovalInputRequired),
               commits: secretRawSchema
                 .omit({
                   _id: true,

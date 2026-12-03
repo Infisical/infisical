@@ -282,6 +282,7 @@ export type TSecretChangeRequestDetails = TSecretChangeRequestBase &
     policy: TSecretChangeRequestPolicySummary & {
       approvers: (TApprovalRequestUser & { isOrgMembershipActive: boolean | null })[];
       bypassers: TApprovalRequestUser[];
+      isAutoApprovalInputRequired: boolean;
     };
     statusChangedByUser?: TApprovalRequestUser;
     reviewers: (TApprovalRequestUser & {
@@ -292,11 +293,9 @@ export type TSecretChangeRequestDetails = TSecretChangeRequestBase &
     })[];
     commits: TFormattedSecretApprovalCommitV2Bridge[];
     autoApproval?: TAutoApprovalOutcome;
-    autoApprovedAt: Date | null;
     canSubmitAutoApproval: boolean;
     hasFailedAutoApproval: boolean;
     autoApprovalInputs: Awaited<ReturnType<TAutoApprovalServiceFactory["getInputDetails"]>>;
-    isAutoApprovalInputRequired: boolean;
   };
 
 export type TSecretChangeRequestListItem = TSecretChangeRequestBase &
