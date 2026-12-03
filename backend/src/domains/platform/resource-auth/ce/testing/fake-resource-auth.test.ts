@@ -1,6 +1,6 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 
-import { ResourceAuthMethodType } from "../models/auth-method";
+import { KubernetesTokenReviewMode, ResourceAuthMethodType } from "../models/auth-method";
 import { ResourceType, TResourceRef } from "../models/resource-ref";
 import { FakeResourceAuthMethodService } from "./fake-resource-auth-method-service";
 import { FakeResourceAuthState } from "./fake-resource-auth-state";
@@ -78,7 +78,8 @@ describe("Resource Auth fakes", () => {
     expect(await methods.listKubernetesReviewers({ gatewayId: "reviewer-gateway" })).toEqual([gateway]);
     expect(await methods.findKubernetesProxyOf(gateway)).toEqual({
       gatewayV2Id: "reviewer-gateway",
-      gatewayPoolId: null
+      gatewayPoolId: null,
+      tokenReviewMode: KubernetesTokenReviewMode.Api
     });
   });
 

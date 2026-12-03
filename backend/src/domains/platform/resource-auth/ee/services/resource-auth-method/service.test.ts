@@ -808,7 +808,11 @@ describe("ResourceAuthMethodService.findKubernetesProxyOf", () => {
     const unbound = await h.resourceAuthMethodService.findKubernetesProxyOf(gateway());
 
     // Assert
-    expect(proxy).toEqual({ gatewayV2Id: "reviewer", gatewayPoolId: null });
+    expect(proxy).toEqual({
+      gatewayV2Id: "reviewer",
+      gatewayPoolId: null,
+      tokenReviewMode: KubernetesTokenReviewMode.Api
+    });
     expect(none).toBeNull();
     expect(unbound).toBeNull();
   });
