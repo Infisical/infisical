@@ -498,6 +498,23 @@ describe("LdapService.updateConfig", () => {
     expect((await federation.orgSsoSettingsStore.findByOrgId(ORG_ID))?.isSsoEnforced).toBe(true);
   });
 
+  test("leaves enforcement on when the client certificate and key are resent unchanged", async () => {
+    // Setup
+    const federation = setup({ org: { authEnforced: true } });
+    await seedConfig(federation, { clientKeyCertificate: "client-key" });
+
+    // Action
+    const updated = await federation.ldapService.updateConfig({
+      actor,
+      clientCertificate: "client-cert",
+      clientKeyCertificate: "client-key"
+    });
+
+    // Assert
+    expect(updated).toMatchObject({ ssoEnforcementDisabled: false });
+    expect((await federation.orgSsoSettingsStore.findByOrgId(ORG_ID))?.isSsoEnforced).toBe(true);
+  });
+
   test("requires SSO edit to change the connection of an org that enforces SSO", async () => {
     // Setup
     const federation = setup({ org: { authEnforced: true } });
