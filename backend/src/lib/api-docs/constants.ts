@@ -3510,6 +3510,14 @@ export const AppConnections = {
       name: "The name of the Keeper shared folder. Falls back to the UID when the folder has no name."
     }
   },
+  DENO_DEPLOY: {
+    LIST_APPS: {
+      connectionId: "The ID of the Deno Deploy Connection to list apps from.",
+      apps: "The Deno Deploy apps the connection can access.",
+      id: "The ID of the Deno Deploy app.",
+      slug: "The slug of the Deno Deploy app."
+    }
+  },
   CREDENTIALS: {
     IMPERVA: {
       apiId: "The API ID of an Imperva API key, shown beside the key in the Cloud Security Console.",

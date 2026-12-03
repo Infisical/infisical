@@ -1,5 +1,6 @@
 import z from "zod";
 
+import { AppConnections } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -31,16 +32,17 @@ export const registerDenoDeployConnectionRouter = async (server: FastifyZodProvi
     schema: {
       operationId: "listDenoDeployApps",
       params: z.object({
-        connectionId: z.string().uuid()
+        connectionId: z.string().uuid().describe(AppConnections.DENO_DEPLOY.LIST_APPS.connectionId)
       }),
       response: {
         200: z.object({
           apps: z
             .object({
-              id: z.string(),
-              slug: z.string()
+              id: z.string().describe(AppConnections.DENO_DEPLOY.LIST_APPS.id),
+              slug: z.string().describe(AppConnections.DENO_DEPLOY.LIST_APPS.slug)
             })
             .array()
+            .describe(AppConnections.DENO_DEPLOY.LIST_APPS.apps)
         })
       }
     },
