@@ -29,7 +29,7 @@ import {
   TUserGroupMemberships,
   TVerifiedEmailDomains
 } from "../dependencies";
-import { assertEmailDomainOwned } from "../helpers/sso-sign-in";
+import { assertEmailDomainOwned, isIdpAuthoritativeForDomain } from "../helpers/sso-sign-in";
 import { TSamlConfigView } from "../saml/service";
 
 // How a SAML sign-in names the config it starts from: the domain of the address typed on the login page, the org's
@@ -218,7 +218,7 @@ export class SamlSignInService implements TSamlSignInService {
     }
 
     const ref = { aliasType: UserAliasType.SAML, externalId, orgId };
-    await assertEmailDomainOwned(this.verifiedEmailDomains, { email, orgId });
+    const domainOwned = await assertEmailDomainOwned(this.verifiedEmailDomains, { email, orgId });
     const sanitizedEmail = sanitizeEmail(email);
     validateEmail(sanitizedEmail);
     const account = await this.federatedAccountService.findExternalAccount(ref, sanitizedEmail);
@@ -226,12 +226,9 @@ export class SamlSignInService implements TSamlSignInService {
     const organization = await this.organizationsService.findRootOrganization(orgId);
     if (!organization) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
 
-    // The IdP is authoritative, and the separate email-verification step is skipped, only when the org enforces SSO
-    // and owns the asserted domain, which the check above already proved. Enforcement alone would promote an alias
-    // for any address the IdP asserts; ownership is what makes the assertion proof of the mailbox.
-    const isIdpAuthoritative = Boolean(organization.authEnforced);
+    const isIdpAuthoritative = isIdpAuthoritativeForDomain({ isAuthEnforced: organization.authEnforced, domainOwned });
 
-    const samlConfig = await this.samlConfigStore.findByOrgId(orgId);
+    const samlConfig = await this.samlConfigStore.findByOrgId(orgId, PRIMARY);
     const groupsMetadata = metadata?.find(({ key }) => key === "groups");
 
     const plan = await this.licenseService.getPlan(orgId);

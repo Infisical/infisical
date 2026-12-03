@@ -31,7 +31,9 @@ import {
   TVerifiedEmailDomains
 } from "../dependencies";
 import { resolveOidcGroupMembershipChanges } from "../helpers/oidc-group-memberships";
-import { assertEmailDomainOwned } from "../helpers/sso-sign-in";
+import { assertEmailDomainOwned, isIdpAuthoritativeForDomain } from "../helpers/sso-sign-in";
+
+const PRIMARY = { readFrom: ReadFrom.Primary };
 
 // What an OIDC sign-in needs from the org's config once the client is built: the claims it admits and maps.
 export type TOidcLoginSettings = {
@@ -204,7 +206,7 @@ export class OidcSignInService implements TOidcSignInService {
       throw new PermissionDeniedError({ message: "Login with OIDC is disabled by administrator." });
     }
 
-    await assertEmailDomainOwned(this.verifiedEmailDomains, { email, orgId });
+    const domainOwned = await assertEmailDomainOwned(this.verifiedEmailDomains, { email, orgId });
     const sanitizedEmail = sanitizeEmail(email);
     validateEmail(sanitizedEmail);
 
@@ -214,10 +216,7 @@ export class OidcSignInService implements TOidcSignInService {
     const organization = await this.organizationsService.findRootOrganization(orgId);
     if (!organization) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
 
-    // The IdP is authoritative, and the separate email-verification step is skipped, only when the org enforces SSO
-    // and owns the asserted domain, which the check above already proved. Enforcement alone would promote an alias
-    // for any address the IdP asserts; ownership is what makes the assertion proof of the mailbox.
-    const isIdpAuthoritative = Boolean(organization.authEnforced);
+    const isIdpAuthoritative = isIdpAuthoritativeForDomain({ isAuthEnforced: organization.authEnforced, domainOwned });
 
     // The existing user's stored address must be on the org's domains too, so an alias can't carry the sign-in into
     // an account another org's domain owns.
@@ -333,8 +332,9 @@ export class OidcSignInService implements TOidcSignInService {
     },
     audits: TSignInAudit[]
   ): Promise<void> {
-    const userGroups = await this.groupService.findUserGroupsInOrg({ orgId, userId });
-    const orgGroups = await this.groupManagementService.listOrgGroups(orgId);
+    // The primary, as legacy read: a strict add or remove computed from a lagging replica fails the sign-in.
+    const userGroups = await this.groupService.findUserGroupsInOrg({ orgId, userId }, PRIMARY);
+    const orgGroups = await this.groupManagementService.listOrgGroups(orgId, PRIMARY);
 
     const { groupsToAddUserTo, groupsToRemoveUserFrom } = resolveOidcGroupMembershipChanges({
       idpGroups: groups,

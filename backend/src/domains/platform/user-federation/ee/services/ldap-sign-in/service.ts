@@ -26,7 +26,7 @@ import {
   TUserGroupMemberships,
   TVerifiedEmailDomains
 } from "../dependencies";
-import { assertEmailDomainOwned } from "../helpers/sso-sign-in";
+import { assertEmailDomainOwned, isIdpAuthoritativeForDomain } from "../helpers/sso-sign-in";
 
 // The org's active LDAP config with its credentials decrypted, as the login strategy reads it.
 export type TLdapLoginConfig = {
@@ -173,7 +173,7 @@ export class LdapSignInService implements TLdapSignInService {
       throw new PermissionDeniedError({ message: "Login with LDAP is disabled by administrator." });
     }
 
-    await assertEmailDomainOwned(this.verifiedEmailDomains, { email, orgId });
+    const domainOwned = await assertEmailDomainOwned(this.verifiedEmailDomains, { email, orgId });
     const sanitizedEmail = sanitizeEmail(email);
     validateEmail(sanitizedEmail);
 
@@ -183,10 +183,9 @@ export class LdapSignInService implements TLdapSignInService {
     const organization = await this.organizationsService.findRootOrganization(orgId);
     if (!organization) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
 
-    // The IdP is authoritative only when the org enforces SSO and owns the asserted domain, which the check above
-    // already proved. The instance-level trustLdapEmails flag is a server admin's own decision to skip verification
-    // and is kept apart from it.
-    const isIdpAuthoritative = Boolean(organization.authEnforced);
+    // The instance-level trustLdapEmails flag is a server admin's own decision to skip verification and is kept apart
+    // from the IdP's authority.
+    const isIdpAuthoritative = isIdpAuthoritativeForDomain({ isAuthEnforced: organization.authEnforced, domainOwned });
     const skipEmailVerification = isIdpAuthoritative || loginPolicy.trustsLdapEmails();
 
     // The existing user's stored address must be on the org's domains too, so an alias can't carry the sign-in into
