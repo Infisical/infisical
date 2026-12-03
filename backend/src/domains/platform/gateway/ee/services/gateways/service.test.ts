@@ -38,8 +38,13 @@ import { Gateway } from "../../models/gateway";
 import { Relay } from "../../models/relay";
 import { FakeRelayCredentialIssuer } from "../../testing/fake-relay-credential-issuer";
 import { buildInMemoryGatewayStores } from "../../testing/in-memory-gateway-stores";
-import { TGatewayLoadTracker, TGatewayUsageReader, TKubernetesGatewayReview } from "../dependencies";
-import { TGatewayProbeClient, THostValidationClient } from "../helpers/gateway-network-types";
+import {
+  TGatewayLoadTracker,
+  TGatewayProbeClient,
+  TGatewayUsageReader,
+  THostValidationClient,
+  TKubernetesGatewayReview
+} from "../dependencies";
 import { OrgGatewayCaService } from "../org-gateway-ca/service";
 import { GatewayService } from "./service";
 

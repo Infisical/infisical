@@ -3,7 +3,7 @@ import net from "node:net";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayProxyProtocol, TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 
-import { TGatewayProbeClient } from "../../services/helpers/gateway-network-types";
+import { TGatewayProbeClient } from "../../services/dependencies";
 
 const PROBE_TIMEOUT_MS = 10_000;
 const PROBE_MAX_RESPONSE_BYTES = 1024;

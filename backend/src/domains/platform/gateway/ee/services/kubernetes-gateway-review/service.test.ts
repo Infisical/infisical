@@ -14,7 +14,7 @@ import { FakeGatewayRoutingService } from "../../../ce/testing/fake-gateway-rout
 import { Gateway } from "../../models/gateway";
 import { GatewayPool } from "../../models/gateway-pool";
 import { buildInMemoryGatewayStores } from "../../testing/in-memory-gateway-stores";
-import { TKubernetesTunnelClient } from "../helpers/gateway-network-types";
+import { TKubernetesTunnelClient } from "../dependencies";
 import { KubernetesGatewayReviewService } from "./service";
 
 class RecordingTunnelClient implements TKubernetesTunnelClient {
