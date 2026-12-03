@@ -420,6 +420,22 @@ describe("SocialSignInService.signIn", () => {
       expect(login.orgName).toBeUndefined();
     });
 
+    test("should leave the organization out, and the invitation pending, when the user is only invited", async () => {
+      // Setup
+      const accounts = arrange();
+      const user = accounts.userStore.add({ username: "bob@corp.com", email: "bob@corp.com" });
+      await accounts.addMember(user.id, { status: OrgMembershipStatus.Invited });
+
+      // Action
+      const login = await accounts.socialSignInService.signIn(
+        googleLogin({ email: "bob@corp.com", orgSlug: `org-${accounts.org.id}` })
+      );
+
+      // Assert
+      expect(login.orgId).toBe("");
+      expect(accounts.orgMembershipOf(user.id)).toMatchObject({ status: OrgMembershipStatus.Invited });
+    });
+
     test("should leave the organization out when no organization has the slug", async () => {
       // Setup
       const accounts = arrange();
