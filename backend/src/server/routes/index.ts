@@ -4137,7 +4137,7 @@ export const registerRoutes = async (
     projectPermissionService,
     projectEnvDAL,
     membershipUserDAL,
-    membershipIdentityDAL
+    membershipIdentityService
   });
 
   const autoApprovalService = autoApprovalServiceFactory({

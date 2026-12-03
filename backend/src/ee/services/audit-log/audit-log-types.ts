@@ -200,4 +200,7 @@ export const filterableSecretEvents: EventType[] = [
   EventType.DASHBOARD_GET_SECRET_VALUE
 ];
 
+// The longest 3 calendar months (92 days) plus a summer time hour, since clients count months in their own time zone
+export const MAX_AUDIT_LOG_RANGE_MS = 93 * 24 * 60 * 60 * 1000;
+
 export type Event = TAuditLogEvent;

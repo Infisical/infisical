@@ -15,7 +15,7 @@ import {
   AuditLogSettingsResponseSchema,
   updateAuditLogSettingsBodySchema
 } from "@app/ee/services/audit-log/audit-log-settings-schemas";
-import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType, MAX_AUDIT_LOG_RANGE_MS, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 import { ApiDocsTags, AUDIT_LOG_SETTINGS, AUDIT_LOGS, MCP_CONNECTIONS, ORGANIZATIONS } from "@app/lib/api-docs";
 import { ActorType, AuthMode, MfaMethod } from "@app/lib/auth/actor-types";
@@ -387,8 +387,6 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
           if (el.endDate && el.startDate) {
             const startDate = new Date(el.startDate);
             const endDate = new Date(el.endDate);
-            const maxAllowedDate = new Date(startDate);
-            maxAllowedDate.setMonth(maxAllowedDate.getMonth() + 3);
             if (endDate < startDate) {
               ctx.addIssue({
                 code: z.ZodIssueCode.custom,
@@ -396,7 +394,7 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
                 message: "End date cannot be before start date"
               });
             }
-            if (endDate > maxAllowedDate) {
+            if (endDate.getTime() - startDate.getTime() > MAX_AUDIT_LOG_RANGE_MS) {
               ctx.addIssue({
                 code: z.ZodIssueCode.custom,
                 path: ["endDate"],
@@ -537,6 +535,7 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
             .describe(AUDIT_LOGS.GENERATE_FILTER.filter),
           actorName: z.string().nullable().describe(AUDIT_LOGS.GENERATE_FILTER.actorName),
           relativeTimeRange: z.string().nullable().describe(AUDIT_LOGS.GENERATE_FILTER.relativeTimeRange),
+          refinesCurrentSearch: z.boolean().describe(AUDIT_LOGS.GENERATE_FILTER.refinesCurrentSearch),
           notes: z.string().array().describe(AUDIT_LOGS.GENERATE_FILTER.notes)
         })
       }

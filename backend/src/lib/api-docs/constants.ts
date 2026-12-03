@@ -1832,6 +1832,8 @@ export const AUDIT_LOGS = {
     actorName: "The email or name of the actor the filter's actor ID belongs to.",
     relativeTimeRange:
       "The period the question asked about, relative to now, such as 30d. Null when the period has fixed dates or the question named none.",
+    refinesCurrentSearch:
+      "Whether the question refines the current filters. If true, keep the current filters the response can't express, such as event class and project.",
     notes: "Parts of the question the filter can't express or only approximates."
   }
 } as const;

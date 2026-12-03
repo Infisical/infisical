@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { subMonths } from "date-fns";
 import { Sparkles } from "lucide-react";
 import ms from "ms";
+import { twMerge } from "tailwind-merge";
 
 import { AuditLogsUpgradeIntent, UpgradeGate } from "@app/components/license/UpgradeGate";
 import {
@@ -237,8 +238,10 @@ const LogsSectionComponent = ({
                 }
               />
               {aiQuestion && (
-                <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
-                  <Sparkles className="size-3 shrink-0 text-info" />
+                <p className="mt-2 flex items-center gap-1.5 text-xs text-muted opacity-70">
+                  <Sparkles
+                    className={twMerge("size-3 shrink-0", project ? "text-project" : "text-org")}
+                  />
                   <span className="truncate">Generated from &quot;{aiQuestion}&quot;</span>
                 </p>
               )}

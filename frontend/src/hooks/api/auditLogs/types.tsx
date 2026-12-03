@@ -1295,5 +1295,6 @@ export type TGeneratedAuditLogFilter = {
   };
   actorName: string | null;
   relativeTimeRange: string | null;
+  refinesCurrentSearch: boolean;
   notes: string[];
 };

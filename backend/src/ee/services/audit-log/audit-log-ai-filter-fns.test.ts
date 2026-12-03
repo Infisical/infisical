@@ -40,9 +40,9 @@ describe("resolveAuditLogAiTimeRange", () => {
     expect(resolveAuditLogAiTimeRange(undefined, now)).toBeNull();
   });
 
-  test("limits a fixed period longer than 3 months to just under its last 3 months", () => {
+  test("limits a fixed period longer than 3 months to its last 3 months", () => {
     const range = resolveAuditLogAiTimeRange({ start: "2026-01-01T00:00:00Z", end: "2026-12-01T00:00:00Z" }, now);
-    expect(range?.startDate).toEqual(new Date("2026-09-02T00:00:00.000Z"));
+    expect(range?.startDate).toEqual(new Date("2026-09-01T00:00:00.000Z"));
     expect(range?.note).toContain("3 months");
   });
 });

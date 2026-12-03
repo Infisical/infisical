@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { AccessScope, AccessScopeData, ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   OrgPermissionAuditLogsActions,
   OrgPermissionMemberActions,
@@ -14,10 +15,10 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { BadRequestError } from "@app/lib/errors";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { canonicalizeSecretPath } from "@app/lib/fn";
 import { TAiServiceFactory } from "@app/services/ai/ai-service";
-import { TMembershipIdentityDALFactory } from "@app/services/membership-identity/membership-identity-dal";
+import { TMembershipIdentityServiceFactory } from "@app/services/membership-identity/membership-identity-service";
 import { TMembershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 
@@ -37,7 +38,7 @@ type TAuditLogAiFilterServiceFactoryDep = {
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "find">;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "findUsers">;
-  membershipIdentityDAL: Pick<TMembershipIdentityDALFactory, "findIdentities">;
+  membershipIdentityService: Pick<TMembershipIdentityServiceFactory, "listMemberships" | "getMembershipByIdentityId">;
 };
 
 export type TAuditLogAiFilterServiceFactory = ReturnType<typeof auditLogAiFilterServiceFactory>;
@@ -48,41 +49,85 @@ export const auditLogAiFilterServiceFactory = ({
   projectPermissionService,
   projectEnvDAL,
   membershipUserDAL,
-  membershipIdentityDAL
+  membershipIdentityService
 }: TAuditLogAiFilterServiceFactoryDep) => {
-  // Audit logs store the actor's ID, so the name the question uses is matched against members. Users are matched
-  // in the whole organization, since project access can come through a group.
+  // The users or machine identities a name or ID could mean, or null when the requester can't list them
+  const $findActorCandidates = async (
+    actorType: ActorType.USER | ActorType.IDENTITY,
+    search: string,
+    scopeData: AccessScopeData,
+    actor: TActorContext
+  ): Promise<{ id: string; name: string; keys: (string | null | undefined)[] }[] | null> => {
+    const isId = z.string().uuid().safeParse(search).success;
+
+    if (actorType === ActorType.USER) {
+      const permission = await orgPermissionService.getOrgPermission({ actor });
+      if (!permission.can({ action: OrgPermissionMemberActions.Read, subject: OrgPermissionSubjects.Member })) {
+        return null;
+      }
+      // Matched in the whole organization, since project access can come through a group
+      const { data } = await membershipUserDAL.findUsers({
+        scopeData: { scope: AccessScope.Organization, orgId: scopeData.orgId },
+        filter: isId ? { userId: search } : { search, limit: MAX_ACTOR_MATCHES }
+      });
+      return data.map(({ user }) => ({
+        id: user.id,
+        name: user.email || user.username,
+        keys: [user.id, user.email, user.username, [user.firstName, user.lastName].filter(Boolean).join(" ")]
+      }));
+    }
+
+    // The identity service checks identity read permission, including rules limited to single identities
+    try {
+      const memberships = isId
+        ? [
+            await membershipIdentityService.getMembershipByIdentityId({
+              actor,
+              scopeData,
+              selector: { identityId: search }
+            })
+          ]
+        : (
+            await membershipIdentityService.listMemberships({
+              actor,
+              scopeData,
+              data: { identityName: search, limit: MAX_ACTOR_MATCHES }
+            })
+          ).data;
+      return memberships.map(({ identity }) => ({
+        id: identity.id,
+        name: identity.name,
+        keys: [identity.id, identity.name]
+      }));
+    } catch (error) {
+      if (error instanceof NotFoundError) return [];
+      if (error instanceof PermissionDeniedError) return null;
+      throw error;
+    }
+  };
+
+  // Audit logs store the actor's ID, so the name the question uses is matched against members
   const $resolveActor = async (
     actorType: ActorType.USER | ActorType.IDENTITY,
     search: string,
-    scopeData: AccessScopeData
+    scopeData: AccessScopeData,
+    actor: TActorContext
   ) => {
-    const isId = z.string().uuid().safeParse(search).success;
-    const candidates =
-      actorType === ActorType.USER
-        ? (
-            await membershipUserDAL.findUsers({
-              scopeData: { scope: AccessScope.Organization, orgId: scopeData.orgId },
-              filter: isId ? { userId: search } : { username: { $contains: search }, limit: MAX_ACTOR_MATCHES }
-            })
-          ).data.map(({ user }) => ({
-            id: user.id,
-            name: user.email || user.username,
-            keys: [user.id, user.email, user.username]
-          }))
-        : (
-            await membershipIdentityDAL.findIdentities({
-              scopeData,
-              filter: isId ? { identityId: search } : { name: { $contains: search }, limit: MAX_ACTOR_MATCHES }
-            })
-          ).data.map(({ identity }) => ({ id: identity.id, name: identity.name, keys: [identity.id, identity.name] }));
-
-    const exact = candidates.find(({ keys }) => keys.some((key) => key?.toLowerCase() === search.toLowerCase()));
-    if (exact || candidates.length === 1) return { actor: exact ?? candidates[0], note: null };
-
     const kind = actorType === ActorType.USER ? "user" : "machine identity";
     const where =
       actorType === ActorType.IDENTITY && scopeData.scope === AccessScope.Project ? "project" : "organization";
+    const candidates = await $findActorCandidates(actorType, search, scopeData, actor);
+    if (!candidates) {
+      return {
+        actor: null,
+        note: `You can't view this ${where}'s ${kind === "user" ? "members" : "machine identities"}, so the search isn't limited to one ${kind}.`
+      };
+    }
+
+    const exact = candidates.filter(({ keys }) => keys.some((key) => key?.toLowerCase() === search.toLowerCase()));
+    const [match, ...others] = exact.length ? exact : candidates;
+    if (match && !others.length) return { actor: match, note: null };
+
     return {
       actor: null,
       note: candidates.length
@@ -136,29 +181,22 @@ export const auditLogAiFilterServiceFactory = ({
     let actorType = answer.actorType ?? null;
     let matchedActor: { id: string; name: string } | null = null;
     if (answer.actor) {
-      const canReadMembers = (await orgPermissionService.getOrgPermission({ actor })).can({
-        action: OrgPermissionMemberActions.Read,
-        subject: OrgPermissionSubjects.Member
-      });
       // A question that names no actor type may mean either, so users are tried first
       const candidateTypes: (ActorType.USER | ActorType.IDENTITY)[] =
         actorType === ActorType.USER || actorType === ActorType.IDENTITY
           ? [actorType]
           : [ActorType.USER, ActorType.IDENTITY];
+      const actorNotes: string[] = [];
       for await (const candidateType of candidateTypes) {
-        if (candidateType === ActorType.USER && !canReadMembers) {
-          notes.push("You can't view the organization's members, so the search isn't limited to one user.");
-          // eslint-disable-next-line no-continue
-          continue;
-        }
-        const resolved = await $resolveActor(candidateType, answer.actor, scopeData);
+        const resolved = await $resolveActor(candidateType, answer.actor, scopeData, actor);
         if (resolved.actor) {
           matchedActor = resolved.actor;
           actorType = candidateType;
           break;
         }
-        if (resolved.note) notes.push(resolved.note);
+        actorNotes.push(resolved.note);
       }
+      if (!matchedActor) notes.push(...actorNotes);
     }
 
     let environment = answer.environment ?? null;
@@ -208,6 +246,7 @@ export const auditLogAiFilterServiceFactory = ({
       },
       actorName: matchedActor?.name ?? null,
       relativeTimeRange: timeRange?.relativeTimeRange ?? null,
+      refinesCurrentSearch: answer.refinesCurrentSearch,
       notes
     };
   };

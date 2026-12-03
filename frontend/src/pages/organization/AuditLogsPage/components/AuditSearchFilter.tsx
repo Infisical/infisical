@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { format } from "date-fns";
 import { InfoIcon, Loader2Icon, Plus, Search, Sparkles, TriangleAlert, X } from "lucide-react";
+import { twMerge } from "tailwind-merge";
 
 import { Button, Kbd, Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
 import { useOrganization } from "@app/context";
@@ -159,12 +159,21 @@ const toAiTimeRange = ({ filter, relativeTimeRange }: TGeneratedAuditLogFilter) 
       }
     : null;
 
-const formatAiTimeRange = ({ relative, startDate, endDate }: AiTimeRange) => {
+// Shows a fixed period in the time zone the question was read in, which the UTC toggle sets
+const formatAiTimeRange = ({ relative, startDate, endDate }: AiTimeRange, timeZone: string) => {
   if (relative) {
     const amount = parseInt(relative, 10);
     return `Last ${amount} ${RELATIVE_UNITS[relative.slice(-1)]}${amount === 1 ? "" : "s"}`;
   }
-  return `${format(startDate, "MMM d, HH:mm")} to ${format(endDate, "MMM d, HH:mm")}`;
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  });
+  return `${formatter.format(startDate)} to ${formatter.format(endDate)}${timeZone === "UTC" ? " UTC" : ""}`;
 };
 
 const toChips = ({ filter, actorName }: TGeneratedAuditLogFilter): AppliedFilter[] => {
@@ -351,9 +360,11 @@ export const AuditSearchFilter = ({
                   preview: {
                     // The AI can't express these, so a refined search keeps them
                     chips: [
-                      ...filters.filter(
-                        ({ property }) => property === "class" || property === "project"
-                      ),
+                      ...(result.refinesCurrentSearch
+                        ? filters.filter(
+                            ({ property }) => property === "class" || property === "project"
+                          )
+                        : []),
                       ...toChips(result)
                     ],
                     timeRange: toAiTimeRange(result),
@@ -383,6 +394,7 @@ export const AuditSearchFilter = ({
 
   const editFilter = (index: number) => {
     const target = filters[index];
+    setAiRequest(null);
     setEditingIndex(index);
     setQuery(`${target.property}:${target.value}`);
     setIsOpen(true);
@@ -637,7 +649,9 @@ export const AuditSearchFilter = ({
         }}
       >
         {ai?.question ? (
-          <Sparkles className="size-3.5 shrink-0 text-info" />
+          <Sparkles
+            className={twMerge("size-3.5 shrink-0", projectId ? "text-project" : "text-org")}
+          />
         ) : (
           <Search className="size-3.5 shrink-0 text-muted" />
         )}
@@ -698,7 +712,12 @@ export const AuditSearchFilter = ({
                       className={dropdownRowClass(false)}
                       onClick={() => askAi(question)}
                     >
-                      <Sparkles className="size-3 shrink-0 text-info" />
+                      <Sparkles
+                        className={twMerge(
+                          "size-3 shrink-0",
+                          projectId ? "text-project" : "text-org"
+                        )}
+                      />
                       <span className="truncate text-foreground">{question}</span>
                     </button>
                   )
@@ -714,7 +733,9 @@ export const AuditSearchFilter = ({
                   onMouseMove={handleMouseMove}
                   onMouseEnter={() => handleMouseEnter(-1)}
                 >
-                  <Sparkles className="size-3 shrink-0 text-info" />
+                  <Sparkles
+                    className={twMerge("size-3 shrink-0", projectId ? "text-project" : "text-org")}
+                  />
                   <span className="shrink-0 font-medium text-foreground">Ask AI</span>
                   <span className="truncate text-muted">&quot;{query.trim()}&quot;</span>
                   {highlightedIndex === -1 && <Kbd className="ml-auto">enter</Kbd>}
@@ -780,7 +801,9 @@ export const AuditSearchFilter = ({
         <div className="absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-md border border-border bg-popover shadow-md">
           <div className="space-y-3 p-3">
             <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-              <Sparkles className="size-3.5 shrink-0 text-info" />
+              <Sparkles
+                className={twMerge("size-3.5 shrink-0", projectId ? "text-project" : "text-org")}
+              />
               {aiRequest.question}
             </div>
             {aiPreview ? (
@@ -799,8 +822,10 @@ export const AuditSearchFilter = ({
                       )
                     )}
                     {aiPreview.timeRange &&
-                      renderPreviewChip("time", formatAiTimeRange(aiPreview.timeRange), () =>
-                        updateAiPreview({ timeRange: null })
+                      renderPreviewChip(
+                        "time",
+                        formatAiTimeRange(aiPreview.timeRange, ai?.timezone ?? "UTC"),
+                        () => updateAiPreview({ timeRange: null })
                       )}
                     {!aiPreview.chips.length && !aiPreview.timeRange && (
                       <span className="text-xs text-muted">
@@ -811,7 +836,12 @@ export const AuditSearchFilter = ({
                 </div>
                 {aiPreview.notes.map((note) => (
                   <p key={note} className="flex items-start gap-1.5 text-xs text-muted">
-                    <InfoIcon className="mt-0.5 size-3 shrink-0 text-info" />
+                    <InfoIcon
+                      className={twMerge(
+                        "mt-0.5 size-3 shrink-0",
+                        projectId ? "text-project" : "text-org"
+                      )}
+                    />
                     {note}
                   </p>
                 ))}
