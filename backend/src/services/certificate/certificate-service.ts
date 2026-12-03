@@ -34,6 +34,11 @@ import { Pkcs12PasswordSchema } from "@app/lib/validator/password-policy";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import {
+  formatApproverCount,
+  getStepShortfall,
+  StepShortfallKind
+} from "@app/services/approval-policy/approval-policy-fns";
+import {
   isApprovalRequestExpired,
   TApprovalPolicyServiceFactory
 } from "@app/services/approval-policy/approval-policy-service";
@@ -47,10 +52,7 @@ import { TCertDeletionRequestData } from "@app/services/approval-policy/cert-del
 import { TCertRevocationRequestData } from "@app/services/approval-policy/cert-revocation/cert-revocation-policy-types";
 import { findUsersWhoCanSignIn } from "@app/services/approval-policy/pki-approvers/application-approver-checks";
 import {
-  ApprovalStepShortfallKind,
   CERTIFICATE_ACTIONS,
-  formatApproverCount,
-  getApprovalStepShortfall,
   TCertificateActionPolicyType
 } from "@app/services/approval-policy/pki-approvers/certificate-action-policy-fns";
 import { TMatchedCertificateActionPolicy } from "@app/services/approval-policy/pki-approvers/certificate-action-policy-types";
@@ -147,6 +149,7 @@ import { parseExtendedKeyUsages, parseKeyUsages } from "../certificate-v3/certif
 import { buildMemberActorContext } from "../membership/membership-fns";
 import { TOrgDALFactory } from "../org/org-dal";
 import {
+  assertAcmeCertificateNotDeleted,
   assertCertificateMaterialAvailable,
   assertCertificateNotDeleted,
   CertificateThumbprintAlgorithm,
@@ -721,13 +724,13 @@ export const certificateServiceFactory = ({
     const certificateName = getCertificateDisplayName(cert);
 
     policy.steps.forEach((step, index) => {
-      const shortfall = getApprovalStepShortfall(step);
-      if (shortfall?.kind === ApprovalStepShortfallKind.NoApprovers) {
+      const shortfall = getStepShortfall(step);
+      if (shortfall?.kind === StepShortfallKind.NoApprovers) {
         throw new BadRequestError({
           message: `${label} approval policy '${policy.name}' has no approvers who can approve on step ${index + 1}, so nobody could approve this request. Ask an Application Admin to add approvers with an Admin or Operator role to the policy.`
         });
       }
-      if (shortfall?.kind === ApprovalStepShortfallKind.TooFewApprovers) {
+      if (shortfall?.kind === StepShortfallKind.TooFewApprovers) {
         throw new BadRequestError({
           message: `${label} approval policy '${policy.name}' requires ${shortfall.requiredApprovals} approvals on step ${index + 1} but has only ${formatApproverCount(shortfall.approverCount)} who can approve, so this request could never be approved. Ask an Application Admin to add approvers or lower the step's required approvals.`
         });
@@ -1203,6 +1206,7 @@ export const certificateServiceFactory = ({
 
   const $assertCertificateRevocable = async (cert: TRevocableCertificate, ca: TRevocationCa) => {
     if (cert.status === CertStatus.REVOKED) throw $alreadyRevokedError(cert);
+    if (ca.externalCa?.type === CaType.ACME) assertAcmeCertificateNotDeleted(cert, ca.name);
     await $assertImportedCertificateIssuedByCa(cert, ca);
     await $validateRevocationPqcLicense(ca);
   };
@@ -1264,7 +1268,8 @@ export const certificateServiceFactory = ({
       ca.externalCa?.type === CaType.AWS_ACM_PUBLIC_CA ||
       ca.externalCa?.type === CaType.DIGICERT ||
       ca.externalCa?.type === CaType.GODADDY ||
-      ca.externalCa?.type === CaType.ADCS
+      ca.externalCa?.type === CaType.ADCS ||
+      ca.externalCa?.type === CaType.ACME
     ) {
       await certificateAuthorityService.revokeCertificate({
         caId: ca.id,
@@ -1846,7 +1851,10 @@ export const certificateServiceFactory = ({
     const cause = message ? asSentence(message) : "An unexpected error stopped the revocation.";
     return {
       kind: ApprovedRevocationOutcomeKind.Failed,
-      reason: current?.status === CertStatus.ACTIVE ? `${cause} The certificate is still active.` : cause
+      reason:
+        current?.status === CertStatus.ACTIVE && !current.deletedAt
+          ? `${cause} The certificate is still active.`
+          : cause
     };
   };
 

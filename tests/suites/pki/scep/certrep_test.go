@@ -10,16 +10,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestScepCertRep_KnownIssues(t *testing.T) {
+func TestScepCertRep_StrictVerifier(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
 
 	t.Run("should sign a CertRep that a strict CMS verifier accepts", func(t *testing.T) {
 		t.Parallel()
 		spec.Why(t, `RFC 5652 5.4 signs the DER encoding of the signed attributes, so a SET OF sorted
-			by encoding. Infisical signs them in insertion order (pki-scep-message-builder.ts), which
-			OpenSSL-based clients such as sscep tolerate and Go's pkcs7, used by step-ca and micromdm
-			clients, rejects with a signature error.`)
+			by encoding. OpenSSL-based clients such as sscep verify the attributes as sent, while Go's
+			pkcs7, used by step-ca and micromdm clients, re-encodes them sorted and rejects any other order.`)
 
 		// Setup
 		tn := h.NewTenant(t)
