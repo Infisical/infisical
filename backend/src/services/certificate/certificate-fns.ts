@@ -231,9 +231,9 @@ const PBES2_OID = {
 // Infisical's exports have always had: OpenJDK 8 before 8u345 and Java 11 before 11.0.12 can't verify a SHA-256 MAC.
 const PKCS12_HASH_ALGORITHM = "SHA-1";
 const PKCS12_ITERATION_COUNT = 2048;
-// NIST SP 800-132's minimum. With a 64-byte salt (the length pkijs always uses), the key Windows Server 2025 imported couldn't
-// be opened: GetRSAPrivateKey failed with "Invalid provider type specified" and Remove-Item -DeleteKey with "Keyset does
-// not exist". With 8, 16 or 32 bytes it imports into CryptoAPI and both work.
+// NIST SP 800-132's minimum. With a 64-byte salt (the length pkijs always uses), the key Windows Server 2025 imported
+// couldn't be opened from Windows PowerShell 5.1: GetRSAPrivateKey failed with "Invalid provider type specified" and
+// Remove-Item -DeleteKey with "Keyset does not exist". With 8, 16 or 32 bytes it imports into CryptoAPI and both work.
 const PKCS12_KEY_SALT_BYTES = 16;
 
 export const generatePkcs12FromCertificate = async ({
