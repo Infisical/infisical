@@ -1,5 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 
+import { importSPKI, jwtVerify } from "jose";
+
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { SymmetricKeyAlgorithm } from "@app/lib/crypto/cipher";
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -177,6 +179,7 @@ const generateEcPem = (namedCurve: string) => generateKeyPairSync("ec", { namedC
 describe("KeyMaterial.import key shapes", () => {
   test.each([
     ["an RSA-2048 key declared RSA_4096", () => generateRsaPem(2048), "RSA_4096", "an RSA 4096-bit key"],
+    ["an RSA-4096 key declared RSA_2048", () => generateRsaPem(4096), "RSA_2048", "an RSA 2048-bit key"],
     ["an RSA key declared ED25519", () => generateRsaPem(2048), "ED25519", "an Ed25519 key"],
     ["a P-256 key declared P-384", () => generateEcPem("P-256"), "ECC_NIST_P384", "an EC P-384 key"],
     ["a P-384 key declared P-521", () => generateEcPem("P-384"), "ECC_NIST_P521", "an EC P-521 key"]
@@ -204,6 +207,50 @@ describe("KeyMaterial.import key shapes", () => {
 
     // Assert
     expect(material.exportBytes()).toEqual(pem);
+  });
+});
+
+describe("KeyMaterial RSA 2048", () => {
+  test("should generate a 2048-bit RSA key", async () => {
+    // Setup
+    const generate = KeyMaterial.generate(KmsKeyUsage.SIGN_VERIFY, AsymmetricKeyAlgorithm.RSA_2048);
+
+    // Action
+    const material = await generate;
+
+    // Assert
+    const keyObject = crypto.nativeCrypto.createPrivateKey({
+      key: material.exportBytes(),
+      format: "pem",
+      type: "pkcs8"
+    });
+    expect(keyObject.asymmetricKeyType).toBe("rsa");
+    expect(keyObject.asymmetricKeyDetails?.modulusLength).toBe(2048);
+  });
+
+  test("should import a PKCS#1 key, as GitHub issues App keys, and sign an RS256 JWT its public key verifies", async () => {
+    // Setup
+    const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: "pkcs1", format: "pem" },
+      publicKeyEncoding: { type: "spki", format: "pem" }
+    });
+    const material = await KeyMaterial.import(
+      Buffer.from(privateKey),
+      KmsKeyUsage.SIGN_VERIFY,
+      AsymmetricKeyAlgorithm.RSA_2048
+    );
+    const now = Math.floor(Date.now() / 1000);
+    const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const signingInput = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({ iat: now - 60, exp: now + 540, iss: "123456" })}`;
+
+    // Action
+    const signature = await material.sign(Buffer.from(signingInput), SigningAlgorithm.RSASSA_PKCS1_V1_5_SHA_256, false);
+
+    // Assert
+    const token = `${signingInput}.${signature.toString("base64url")}`;
+    const { payload } = await jwtVerify(token, await importSPKI(publicKey, "RS256"), { algorithms: ["RS256"] });
+    expect(payload.iss).toBe("123456");
   });
 });
 

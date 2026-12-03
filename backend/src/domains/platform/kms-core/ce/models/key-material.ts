@@ -27,6 +27,7 @@ const MAX_HMAC_IMPORT_KEY_BYTE_LENGTH = 1024;
 type TClassicalKeyShape = { keyType: string; modulusLength?: number; namedCurve?: string; label: string };
 
 const CLASSICAL_KEY_SHAPES: Partial<Record<AsymmetricKeyAlgorithm, TClassicalKeyShape>> = {
+  [AsymmetricKeyAlgorithm.RSA_2048]: { keyType: "rsa", modulusLength: 2048, label: "an RSA 2048-bit key" },
   [AsymmetricKeyAlgorithm.RSA_4096]: { keyType: "rsa", modulusLength: 4096, label: "an RSA 4096-bit key" },
   [AsymmetricKeyAlgorithm.ECC_NIST_P256]: { keyType: "ec", namedCurve: "prime256v1", label: "an EC P-256 key" },
   [AsymmetricKeyAlgorithm.ECC_NIST_P384]: { keyType: "ec", namedCurve: "secp384r1", label: "an EC P-384 key" },
