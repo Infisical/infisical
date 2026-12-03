@@ -561,7 +561,11 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
       let accounts = scannedAccounts;
       if (accountsCap !== null) {
         const stored = new Set(
-          (await pamDiscoveredAccountDAL.findFingerprintLinks(sourceId)).map((a) => a.fingerprint)
+          (
+            await pamDiscoveredAccountDAL.transaction((tx) =>
+              pamDiscoveredAccountDAL.findFingerprintLinks(sourceId, tx)
+            )
+          ).map((a) => a.fingerprint)
         );
         let room = Math.max(accountsCap - stored.size, 0);
         accounts = scannedAccounts.filter((a) => {
@@ -584,10 +588,16 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
         // Known dependencies always refresh; new ones are added only while the run-as account has room.
         const dependencyKey = (dep: { fingerprint: string; machine: string; type: string; name: string }) =>
           `${dep.fingerprint}\u0000${dep.machine}\u0000${dep.type}\u0000${dep.name}`;
-        const stored = await pamAccountDependencyDAL.find({
-          projectId: source.projectId,
-          $in: { fingerprint: [...new Set(scannedDependencies.map((dep) => dep.fingerprint))] }
-        });
+        // Read on the primary: a lagging replica would drop a saved dependency that the prune below then deletes.
+        const stored = await pamAccountDependencyDAL.transaction((tx) =>
+          pamAccountDependencyDAL.find(
+            {
+              projectId: source.projectId,
+              $in: { fingerprint: [...new Set(scannedDependencies.map((dep) => dep.fingerprint))] }
+            },
+            { tx }
+          )
+        );
         const storedKeys = new Set(stored.map(dependencyKey));
         const perAccount = new Map<string, number>();
         stored.forEach((dep) => perAccount.set(dep.fingerprint, (perAccount.get(dep.fingerprint) ?? 0) + 1));

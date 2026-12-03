@@ -57,6 +57,7 @@ const setup = ({
       .fn()
       .mockResolvedValueOnce(stored.map((fingerprint) => ({ id: `id-${fingerprint}`, fingerprint })))
       .mockResolvedValue(links),
+    transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb({})),
     upsertByFingerprint: vi
       .fn<(sourceId: string, fingerprint: string, data: unknown) => Promise<{ isNew: boolean }>>()
       .mockResolvedValue({ isNew: true }),
@@ -64,6 +65,7 @@ const setup = ({
     deleteByIds: vi.fn()
   };
   const pamAccountDependencyDAL = {
+    transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb({})),
     find: vi.fn(async () => storedDependencies),
     upsertByIdentity: vi.fn(async () => ({ id: "dep", isNew: true })),
     deleteStaleForSource: vi.fn()
