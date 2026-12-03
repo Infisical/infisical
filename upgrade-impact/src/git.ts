@@ -79,10 +79,6 @@ export const getFileAtRef = (ref: string, file: string) => runGit(["show", `${re
 export const getFilesAtRef = (ref: string, dir: string) =>
   runGit(["ls-tree", "-r", "--name-only", "--full-tree", ref, dir]).split("\n").filter(Boolean);
 
-export const getFileDiff = (base: string, head: string, file: string, contextLines: number) =>
-  // Paths are repo-root relative, but git reads pathspecs from the cwd.
-  runGit(["diff", `--unified=${contextLines}`, base, head, "--", `:(top)${file}`]);
-
 // Whether the commit that last added the file on the checked-out branch is part of the ref's history.
 export const isFileAddedWithin = (ref: string, file: string) => {
   const sha = runGit(["log", "-1", "--no-renames", "--diff-filter=A", "--format=%H", "--", `:(top)${file}`]);

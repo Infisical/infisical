@@ -124,7 +124,3 @@ When there is truly nothing to do, say so and say what to expect: "No action req
   renames a fragment already on its base branch.
 - Tick **Yes** under "Self-hosted upgrade impact" in the pull request description. CI fails when the
   box and the files disagree.
-- On pull requests from this repository that touch backend, Docker or config paths, an automated
-  review compares the changes with the fragments. It comments only when they disagree, with a
-  fragment to add, change or remove, and it never blocks the pull request. Run it locally with
-  `npm run review:pr -- --base origin/main` from `upgrade-impact/` (needs `OPENAI_API_KEY`).
