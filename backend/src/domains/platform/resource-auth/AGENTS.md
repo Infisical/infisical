@@ -27,3 +27,11 @@ and bumps its own `tokenVersion`; Resource Auth only holds the auth-method confi
 - **Declared exception:** the auth-method view of a legacy identity-bound gateway or relay reads `identities.name`
   (`LegacyIdentityNameStore`) until Machine Identities is a domain.
 - Messages, status codes and reason codes are frozen: they reach agents, audit logs and the UI.
+- **Clients keep the legacy error kinds**, not `ExternalSystemError`: an unreachable STS or Kubernetes API server is
+  still the legacy 401 at login or 400 at config time, because those status codes reach agents and are frozen.
+- **Read nodes.** Login and view reads use the replica, as legacy did. `setMethod` reads the current binding on the
+  primary (a lagging replica would drop the stored Kubernetes secrets), and writes under a per-resource lock so two
+  first saves cannot race. `verifyEnrollmentToken` falls back to the primary on a replica miss, since a token is
+  usually presented seconds after it is minted.
+- **Fakes** (`ce/testing`) share one `FakeResourceAuthState`. Their `within()` ignores the caller's transaction, so prove
+  rollback with an integration test, never with them.
