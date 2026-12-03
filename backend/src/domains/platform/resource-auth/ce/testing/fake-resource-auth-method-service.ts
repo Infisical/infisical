@@ -107,6 +107,42 @@ const kubernetesProxyOf = (input: TBindAuthMethodInput) =>
     : null;
 
 // Bindings held in memory as views. `within` ignores the transaction: the fake has nothing to roll back.
+// Same rule as the real service: an omitted CA carries over, an omitted reviewer JWT only while the destination is
+// unchanged.
+const carryOverKubernetesSecrets = (
+  view: TAuthMethodView,
+  previous: TAuthMethodView | undefined,
+  input: TSetAuthMethodInput
+): TAuthMethodView => {
+  if (
+    view.method !== ResourceAuthMethodType.Kubernetes ||
+    previous?.method !== ResourceAuthMethodType.Kubernetes ||
+    input.method !== ResourceAuthMethodType.Kubernetes
+  ) {
+    return view;
+  }
+  const next = view.config;
+  const prior = previous.config;
+  const destinationUnchanged =
+    next.kubernetesHost === prior.kubernetesHost &&
+    next.tokenReviewMode === prior.tokenReviewMode &&
+    next.gatewayId === prior.gatewayId &&
+    next.gatewayPoolId === prior.gatewayPoolId &&
+    next.verifyTlsCertificate === prior.verifyTlsCertificate &&
+    (input.caCertificate === undefined || input.caCertificate === prior.caCertificate);
+  return {
+    ...view,
+    config: {
+      ...next,
+      caCertificate: input.caCertificate === undefined ? prior.caCertificate : next.caCertificate,
+      hasTokenReviewerJwt:
+        input.tokenReviewerJwt === undefined
+          ? destinationUnchanged && prior.hasTokenReviewerJwt
+          : next.hasTokenReviewerJwt
+    }
+  };
+};
+
 export class FakeResourceAuthMethodService implements TResourceAuthMethodService {
   readonly preflights: { orgId: string; config: TKubernetesDestinationInput }[] = [];
 
@@ -162,7 +198,7 @@ export class FakeResourceAuthMethodService implements TResourceAuthMethodService
     const existing = this.state.findBinding(resource);
     const id = existing?.id ?? this.state.nextId("binding");
     const bindInput = toBindInput(authMethod);
-    const view = toView(id, bindInput);
+    const view = carryOverKubernetesSecrets(toView(id, bindInput), existing?.view, authMethod);
     if (existing?.view.method === ResourceAuthMethodType.Token && authMethod.method !== ResourceAuthMethodType.Token) {
       this.state.deleteEnrollmentTokensFor(id);
     }
