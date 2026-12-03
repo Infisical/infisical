@@ -17,20 +17,20 @@ export const AgentVaultSessionLlmUsageSchema = z.object({
   inferenceGeo: z.string().default(""),
   promptBand: z.string().default(""),
   requests: z.coerce.number().default(0),
+  calls: z.coerce.number().default(0),
+  unpricedCalls: z.coerce.number().default(0),
   inputTokens: z.coerce.number().default(0),
   outputTokens: z.coerce.number().default(0),
   cacheReadInputTokens: z.coerce.number().default(0),
   cacheWrite5mInputTokens: z.coerce.number().default(0),
   cacheWrite1hInputTokens: z.coerce.number().default(0),
+  cacheWrite30mInputTokens: z.coerce.number().default(0),
+  cacheWrite12hInputTokens: z.coerce.number().default(0),
   webSearchRequests: z.coerce.number().default(0),
   estimatedCostNanoUsd: z.coerce.number().default(0),
   unpricedRequests: z.coerce.number().default(0),
   createdAt: z.date(),
-  updatedAt: z.date(),
-  cacheWrite30mInputTokens: z.coerce.number().default(NaN),
-  cacheWrite12hInputTokens: z.coerce.number().default(NaN),
-  calls: z.coerce.number().default(NaN),
-  unpricedCalls: z.coerce.number().default(NaN)
+  updatedAt: z.date()
 });
 
 export type TAgentVaultSessionLlmUsage = z.infer<typeof AgentVaultSessionLlmUsageSchema>;
