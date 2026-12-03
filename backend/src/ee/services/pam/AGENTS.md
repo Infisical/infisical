@@ -290,7 +290,8 @@ would otherwise hand session content to people PAM never let view it.
 
 **Never cut a recording short.** Recordings stored in Postgres count against the org's
 `pamPostgresRecordingStorageGbPerOrgLimit`. `assertPostgresRecordingQuota` checks it only when a session starts
-(CLI access and the web access ticket), before MFA. A running session's chunks are always accepted. The only
+(CLI access and the web access ticket), before MFA, together with `pamActivePostgresRecordingSessionsPerOrgLimit`,
+which bounds how many sessions can overshoot the quota at once. A running session's chunks are always accepted. The only
 per-session limit is the `PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION` backstop, far above any real session.
 
 ## Conventions

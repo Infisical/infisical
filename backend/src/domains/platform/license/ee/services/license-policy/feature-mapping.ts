@@ -440,6 +440,10 @@ const pamMappings: TFeatureMapping[] = [
   {
     v2Key: "pam_postgres_recording_storage_gb_per_org_limit",
     v1Field: "pamPostgresRecordingStorageGbPerOrgLimit"
+  },
+  {
+    v2Key: "pam_active_postgres_recording_sessions_per_org_limit",
+    v1Field: "pamActivePostgresRecordingSessionsPerOrgLimit"
   }
 ];
 

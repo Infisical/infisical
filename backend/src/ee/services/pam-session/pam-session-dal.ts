@@ -5,7 +5,9 @@ import { TableName } from "@app/db/schemas";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
 
+import { PamRecordingStorageBackend } from "../pam-session-recording/pam-recording-enums";
 import { PamAccessMethod, PamSessionStatus } from "../pam/pam-enums";
+import { pamProjectIdsInOrgTree } from "../pam/pam-resource-limit-fns";
 
 export type TPamSessionDALFactory = ReturnType<typeof pamSessionDALFactory>;
 
@@ -211,10 +213,32 @@ export const pamSessionDALFactory = (db: TDbClient) => {
       .whereIn(`${TableName.PamSession}.status`, [PamSessionStatus.Active, PamSessionStatus.Starting]);
   };
 
+  // Live gateway sessions whose template records into Postgres; the backend is set on the template, never per account.
+  const countLivePostgresRecordingInOrgTree = async (rootOrgId: string, tx?: Knex): Promise<number> => {
+    const conn = tx || db;
+    const result = await conn(TableName.PamSession)
+      .join(TableName.PamAccount, `${TableName.PamAccount}.id`, `${TableName.PamSession}.accountId`)
+      .join(TableName.PamAccountTemplate, `${TableName.PamAccountTemplate}.id`, `${TableName.PamAccount}.templateId`)
+      .whereIn(`${TableName.PamSession}.projectId`, pamProjectIdsInOrgTree(conn, rootOrgId))
+      .whereIn(`${TableName.PamSession}.status`, [PamSessionStatus.Starting, PamSessionStatus.Active])
+      .where(`${TableName.PamSession}.expiresAt`, ">", new Date())
+      .whereNotNull(`${TableName.PamSession}.gatewayId`)
+      .whereRaw(`coalesce(??->>'recordingStorageBackend', ?) = ?`, [
+        `${TableName.PamAccountTemplate}.settings`,
+        PamRecordingStorageBackend.Postgres,
+        PamRecordingStorageBackend.Postgres
+      ])
+      .count(`${TableName.PamSession}.id as count`)
+      .first();
+
+    return Number((result as { count?: string | number })?.count ?? 0);
+  };
+
   return {
     ...orm,
     findById,
     findLiveByOrgAndUserIds,
+    countLivePostgresRecordingInOrgTree,
     claimRecordingSecrets,
     countActiveWebSessions,
     endExpiredWebSessions,

@@ -102,6 +102,7 @@ type TPamSessionServiceFactoryDep = {
     | "updateById"
     | "claimRecordingSecrets"
     | "activateSession"
+    | "countLivePostgresRecordingInOrgTree"
   >;
   pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails" | "findOne">;
   pamFolderDAL: Pick<TPamFolderDALFactory, "findOne">;
@@ -602,7 +603,11 @@ export const pamSessionServiceFactory = ({
 
     // Before MFA: a refused launch must not spend the user's MFA step.
     if (account.accountType !== PamAccountType.AwsIam || awsIamThroughGateway) {
-      await assertPostgresRecordingQuota({ licenseService, pamSessionEventChunkDAL }, account, actor.org);
+      await assertPostgresRecordingQuota(
+        { licenseService, pamSessionEventChunkDAL, pamSessionDAL },
+        account,
+        actor.org
+      );
     }
 
     if (policy.requireMfa) {

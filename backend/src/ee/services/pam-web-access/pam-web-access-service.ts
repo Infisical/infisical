@@ -86,6 +86,7 @@ type TPamWebAccessServiceFactoryDep = {
     | "isSessionTerminated"
     | "updateById"
     | "transaction"
+    | "countLivePostgresRecordingInOrgTree"
   >;
   membershipDAL: Pick<TMembershipDALFactory, "lockOrgMembershipForUser">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
@@ -263,7 +264,7 @@ export const pamWebAccessServiceFactory = ({
     }
 
     enforceRecordingConfig(account);
-    await assertPostgresRecordingQuota({ licenseService, pamSessionEventChunkDAL }, account, actor.org);
+    await assertPostgresRecordingQuota({ licenseService, pamSessionEventChunkDAL, pamSessionDAL }, account, actor.org);
 
     const directGatewayId = account.gatewayId ?? account.templateGatewayId;
     if (directGatewayId) {

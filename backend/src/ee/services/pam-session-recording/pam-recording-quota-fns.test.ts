@@ -30,14 +30,27 @@ const s3Account = {
   templateRecordingConnectionId: "connection-1"
 };
 
-const setup = (capGb: number | null | undefined, usedBytes: number) => {
-  const licenseService = new FakeLicenseService().setPlan(ORG.id, { pamPostgresRecordingStorageGbPerOrgLimit: capGb });
+const setup = (
+  capGb: number | null | undefined,
+  usedBytes: number,
+  live: { cap?: number | null; count?: number } = {}
+) => {
+  const licenseService = new FakeLicenseService().setPlan(ORG.id, {
+    pamPostgresRecordingStorageGbPerOrgLimit: capGb,
+    pamActivePostgresRecordingSessionsPerOrgLimit: live.cap
+  });
   const sumPostgresBytesInOrgTree = vi.fn().mockResolvedValue(usedBytes);
+  const countLivePostgresRecordingInOrgTree = vi.fn().mockResolvedValue(live.count ?? 0);
   return {
     sumPostgresBytesInOrgTree,
+    countLivePostgresRecordingInOrgTree,
     check: (account: typeof postgresAccount | typeof s3Account) =>
       assertPostgresRecordingQuota(
-        { licenseService, pamSessionEventChunkDAL: { sumPostgresBytesInOrgTree } },
+        {
+          licenseService,
+          pamSessionEventChunkDAL: { sumPostgresBytesInOrgTree },
+          pamSessionDAL: { countLivePostgresRecordingInOrgTree }
+        },
         account as never,
         ORG
       )
@@ -104,5 +117,22 @@ describe("assertPostgresRecordingQuota", () => {
     const { check, sumPostgresBytesInOrgTree } = setup(1, 100 * GB);
     await expect(check(postgresAccount)).resolves.toBeUndefined();
     expect(sumPostgresBytesInOrgTree).not.toHaveBeenCalled();
+  });
+
+  test("refuses a new session once the org has the maximum of live recording sessions", async () => {
+    const { check } = setup(10, 0, { cap: 200, count: 200 });
+    await expect(check(postgresAccount)).rejects.toThrow(/maximum of 200 sessions recording to Infisical/);
+  });
+
+  test("allows a session below the live recording cap even with no storage quota", async () => {
+    const { check, countLivePostgresRecordingInOrgTree } = setup(undefined, 0, { cap: 200, count: 199 });
+    await expect(check(postgresAccount)).resolves.toBeUndefined();
+    expect(countLivePostgresRecordingInOrgTree).toHaveBeenCalledWith(ORG.rootOrgId);
+  });
+
+  test("never counts live sessions for an account recording to an external location", async () => {
+    const { check, countLivePostgresRecordingInOrgTree } = setup(10, 0, { cap: 1, count: 5 });
+    await expect(check(s3Account)).resolves.toBeUndefined();
+    expect(countLivePostgresRecordingInOrgTree).not.toHaveBeenCalled();
   });
 });

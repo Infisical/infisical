@@ -4,6 +4,7 @@ import { BadRequestError } from "@app/lib/errors";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 
 import { TPamAccountDetail } from "../pam-account/pam-account-dal";
+import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
 import { isExternalRecordingBackend } from "./pam-recording-backends";
 import { TPamSessionEventChunkDALFactory } from "./pam-recording-chunk-dal";
 import { getRecordingLocation, getTemplateRecordingBackend } from "./pam-recording-config-fns";
@@ -27,10 +28,12 @@ export const recordsToPostgres = (account: TRecordingAccount) => {
 export const assertPostgresRecordingQuota = async (
   {
     licenseService,
-    pamSessionEventChunkDAL
+    pamSessionEventChunkDAL,
+    pamSessionDAL
   }: {
     licenseService: Pick<TLicenseService, "getPlan">;
     pamSessionEventChunkDAL: Pick<TPamSessionEventChunkDALFactory, "sumPostgresBytesInOrgTree">;
+    pamSessionDAL: Pick<TPamSessionDALFactory, "countLivePostgresRecordingInOrgTree">;
   },
   account: TRecordingAccount,
   org: Pick<TActorOrg, "id" | "rootOrgId">
@@ -38,6 +41,17 @@ export const assertPostgresRecordingQuota = async (
   if (!recordsToPostgres(account)) return;
 
   const resourceLimits = await getResourceLimits(licenseService, org.id);
+
+  // Bounds how far sessions started under the storage quota can overshoot it together.
+  if (resourceLimits.max(ResourceLimit.PamActivePostgresRecordingSessionsPerOrg) !== null) {
+    resourceLimits.assertWithin({
+      limit: ResourceLimit.PamActivePostgresRecordingSessionsPerOrg,
+      used: await pamSessionDAL.countLivePostgresRecordingInOrgTree(org.rootOrgId),
+      describe: (max) =>
+        `Your organization already has the maximum of ${max} sessions recording to Infisical at the same time. Wait for one to end, or ask a PAM admin to set an external recording storage location (AWS S3 or Azure Blob Storage) on this account's template.`
+    });
+  }
+
   const capGb = resourceLimits.max(ResourceLimit.PamPostgresRecordingStorageGbPerOrg);
   if (capGb === null) return;
 
