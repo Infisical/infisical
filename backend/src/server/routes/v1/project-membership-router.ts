@@ -434,17 +434,10 @@ export const registerProjectMembershipRouter = async (server: FastifyZodProvider
     handler: async (req) => {
       const usernamesAndEmails = [...req.body.emails, ...req.body.usernames];
 
-      await server.services.membershipUser.createMembership({
+      await server.services.invitation.inviteToOrg({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Organization,
-          orgId: req.actor.orgId
-        },
-        data: {
-          roles: [],
-          usernames: usernamesAndEmails,
-          skipUsersWithOrgAccess: true
-        }
+        usernames: usernamesAndEmails,
+        skipUsersWithOrgAccess: true
       });
 
       const { memberships } = await server.services.membershipUser.createMembership({
