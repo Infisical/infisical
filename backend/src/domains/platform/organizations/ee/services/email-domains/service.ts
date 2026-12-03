@@ -1,6 +1,7 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionEmailDomainActions,
@@ -25,6 +26,10 @@ export type TEmailDomainService = {
   listEmailDomains(input: { actor: TActorContext }): Promise<TEmailDomainView[]>;
   // Returns the domain as it was.
   deleteEmailDomain(input: TEmailDomainInput): Promise<TEmailDomainView>;
+  // Why the user's own address is managed elsewhere, or null when the user owns it. SCIM provisions the address from
+  // the directory. SSO enforcement makes the identity provider authoritative for it, but only on a domain the
+  // enforcing org has verified: someone whose mailbox sits outside every such domain still owns it.
+  findManagedEmailReason(input: { userId: string; username: string }): Promise<string | null>;
 };
 
 export const toEmailDomainView = (domain: EmailDomain): TEmailDomainView => {
@@ -34,6 +39,11 @@ export const toEmailDomainView = (domain: EmailDomain): TEmailDomainView => {
     verificationRecord: { type: "TXT", name: verificationRecordName, value: domain.expectedRecordValue }
   };
 };
+
+const SCIM_MANAGED_REASON = "Email changes are disabled because SCIM is enabled for one or more of your organizations";
+
+const SSO_MANAGED_REASON =
+  "Email changes are disabled because your address is on a domain belonging to an organization that enforces SSO. Your email address is managed by your identity provider.";
 
 const notFound = () => new EntityNotFoundError({ message: "Email domain not found." });
 
@@ -47,8 +57,27 @@ export class EmailDomainService implements TEmailDomainService {
     private readonly licenseService: TLicenseService,
     private readonly emailDomainStore: TEmailDomainStore,
     private readonly transactionRunner: TTransactionRunner<TEmailDomainStores>,
-    private readonly dnsClient: TDnsClient
+    private readonly dnsClient: TDnsClient,
+    private readonly membershipService: TMembershipService
   ) {}
+
+  async findManagedEmailReason({ userId, username }: { userId: string; username: string }): Promise<string | null> {
+    const memberships = await this.membershipService.listUserOrgMemberships(userId);
+    if (!memberships.length) return null;
+
+    const orgs = await this.emailDomainStore.listOrgManagementFlags(memberships.map(({ orgId }) => orgId));
+    if (orgs.some((org) => org.scimEnabled)) return SCIM_MANAGED_REASON;
+
+    const enforcedOrgIds = orgs.filter((org) => org.authEnforced).map((org) => org.id);
+    if (!enforcedOrgIds.length) return null;
+
+    const domain = username.split("@")[1]?.toLowerCase().trim();
+    if (!domain) return null;
+
+    return (await this.emailDomainStore.isDomainVerifiedByAny({ domain, orgIds: enforcedOrgIds }))
+      ? SSO_MANAGED_REASON
+      : null;
+  }
 
   async createEmailDomain({ actor, domain }: { actor: TActorContext; domain: string }): Promise<TEmailDomainView> {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });

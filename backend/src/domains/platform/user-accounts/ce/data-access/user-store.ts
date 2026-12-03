@@ -144,6 +144,21 @@ export class UserStore implements TUserStore {
     );
   }
 
+  async savePassword(user: User): Promise<User> {
+    const { id, hashedPassword } = user.toJSON();
+    return this.update(id, { hashedPassword }, "Save user password");
+  }
+
+  async savePasswordSetup(user: User): Promise<User> {
+    const { id, hashedPassword, authMethods } = user.toJSON();
+    return this.update(id, { hashedPassword, authMethods }, "Save user password setup");
+  }
+
+  async saveEmail(user: User): Promise<User> {
+    const { id, email, username, authMethods } = user.toJSON();
+    return this.update(id, { email, username, authMethods }, "Save user email");
+  }
+
   private async update(id: string, changes: Partial<TUsers>, name: string): Promise<User> {
     try {
       const [row] = (await this.connection

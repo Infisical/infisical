@@ -132,6 +132,21 @@ export class InMemoryUserStore implements TUserStore {
     this.update(userId, { consecutiveFailedMfaAttempts: 0, isLocked: false, temporaryLockDateEnd: null });
   }
 
+  async savePassword(user: User): Promise<User> {
+    const { id, hashedPassword } = user.toJSON();
+    return this.update(id, { hashedPassword });
+  }
+
+  async savePasswordSetup(user: User): Promise<User> {
+    const { id, hashedPassword, authMethods } = user.toJSON();
+    return this.update(id, { hashedPassword, authMethods });
+  }
+
+  async saveEmail(user: User): Promise<User> {
+    const { id, email, username, authMethods } = user.toJSON();
+    return this.update(id, { email, username, authMethods });
+  }
+
   snapshot(): unknown {
     return new Map([...this.rows].map(([id, row]) => [id, { ...row }]));
   }

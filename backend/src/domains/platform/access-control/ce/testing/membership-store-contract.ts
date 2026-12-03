@@ -576,6 +576,47 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
+  describe(`MembershipStore.listUserOrgMemberships contract (${name})`, () => {
+    test("should list the user's own org-scope memberships of any status, with the sign-in history", async () => {
+      // Setup
+      const { seed, membershipStore, newOrg, newProject, newUser } = await arrange();
+      const [rootOrg, otherOrg] = [await newOrg(), await newOrg()];
+      const [user, someoneElse] = [await newUser(), await newUser()];
+      const projectId = await newProject(rootOrg);
+      const lastSeen = new Date("2026-01-02T00:00:00.000Z");
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId: rootOrg,
+        actor: { userId: user },
+        lastLoginAuthMethod: "google",
+        updatedAt: lastSeen
+      });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId: otherOrg,
+        actor: { userId: user },
+        isActive: false,
+        status: OrgMembershipStatus.Invited
+      });
+      await seed.membership({ scope: AccessScope.Project, orgId: rootOrg, projectId, actor: { userId: user } });
+      await seed.membership({ scope: AccessScope.Organization, orgId: rootOrg, actor: { userId: someoneElse } });
+      const group = await seed.group({ orgId: otherOrg });
+      await seed.groupMember({ groupId: group.id, userId: user });
+      await seed.membership({ scope: AccessScope.Organization, orgId: otherOrg, actor: { groupId: group.id } });
+
+      // Action
+      const memberships = await membershipStore.listUserOrgMemberships(user);
+
+      // Assert
+      const byOrg = new Map(memberships.map((membership) => [membership.orgId, membership]));
+      expect(memberships).toHaveLength(2);
+      expect(byOrg.get(rootOrg)?.lastLoginAuthMethod).toBe("google");
+      expect(byOrg.get(rootOrg)?.updatedAt.getTime()).toBe(lastSeen.getTime());
+      expect(byOrg.get(otherOrg)?.lastLoginAuthMethod).toBeNull();
+      expect(await membershipStore.listUserOrgMemberships(await newUser())).toEqual([]);
+    });
+  });
+
   describe(`MembershipStore.pageReachableProjects contract (${name})`, () => {
     test("should page the live projects reached directly or through a group, by name, with the total", async () => {
       // Setup

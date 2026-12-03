@@ -24,6 +24,8 @@ export class KnexGrantSeeder implements TGrantSeeder {
     actor,
     isActive = true,
     status,
+    lastLoginAuthMethod,
+    updatedAt,
     roles = [{ role: "member" }]
   }: Parameters<TGrantSeeder["membership"]>[0]) {
     const [membership] = await this.db(TableName.Membership)
@@ -37,7 +39,9 @@ export class KnexGrantSeeder implements TGrantSeeder {
         actorIdentityId: "identityId" in actor ? actor.identityId : undefined,
         actorGroupId: "groupId" in actor ? actor.groupId : undefined,
         isActive,
-        status
+        status,
+        lastLoginAuthMethod,
+        ...(updatedAt ? ({ updatedAt } as object) : {})
       })
       .returning("*");
     const assignments = roles.length

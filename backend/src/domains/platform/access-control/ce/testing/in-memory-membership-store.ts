@@ -17,7 +17,8 @@ import {
   TMembershipStore,
   TOrgActors,
   TProjectResourceActors,
-  TReachableProjectsPage
+  TReachableProjectsPage,
+  TUserOrgMembership
 } from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
 
@@ -286,6 +287,16 @@ export class InMemoryMembershipStore implements TMembershipStore {
         [...identityGroupMembers.values()].filter((member) => member.identityId === id).map((member) => member.groupId)
       )
     };
+  }
+
+  async listUserOrgMemberships(userId: string): Promise<TUserOrgMembership[]> {
+    return this.rows()
+      .filter((row) => row.scope === AccessScope.Organization && row.actorUserId === userId)
+      .map((row) => ({
+        orgId: row.scopeOrgId,
+        lastLoginAuthMethod: row.lastLoginAuthMethod ?? null,
+        updatedAt: row.updatedAt
+      }));
   }
 
   async pageReachableProjects({

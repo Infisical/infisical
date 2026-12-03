@@ -12,7 +12,12 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 
+import { BreachedPasswordClient } from "./clients/breached-password/client";
+import { CaptchaClient } from "./clients/captcha/client";
+import { OtelEmailDispatchMetrics } from "./clients/otel-metrics/client";
 import { PylonClient } from "./clients/pylon/client";
+import { AccountRecoveryTokenCache } from "./data-access/account-recovery-token-cache";
+import { EmailDispatchCache } from "./data-access/email-dispatch-cache";
 import { EmailSignupOtpCache } from "./data-access/email-signup-otp-cache";
 import { MfaChallengeCache } from "./data-access/mfa-challenge-cache";
 import { MfaLockoutCache } from "./data-access/mfa-lockout-cache";
@@ -24,9 +29,14 @@ import { SecretsActivationStore } from "./data-access/secrets-activation-store";
 import { SessionStore } from "./data-access/session-store";
 import { TotpFactorStore } from "./data-access/totp-factor-store";
 import { UserActionStore } from "./data-access/user-action-store";
+import { UserAliasStore } from "./data-access/user-alias-store";
 import { UserStore } from "./data-access/user-store";
 import { WebAuthnCredentialStore } from "./data-access/webauthn-credential-store";
+import { CaptchaService, TCaptchaConfig, TCaptchaService } from "./services/captcha/service";
+import { CredentialService, TCredentialConfig, TCredentialService } from "./services/credentials/service";
 import {
+  TEmailChangeStores,
+  TManagedEmailPolicy,
   TMfaLockoutStores,
   TMfaStores,
   TOneTimeTokenStores,
@@ -37,6 +47,8 @@ import {
 import { MfaFactorService, TMfaFactorConfig, TMfaFactorService } from "./services/mfa-factors/service";
 import { MfaLockoutService, TMfaLockoutService } from "./services/mfa-lockout/service";
 import { MfaSessionService, TMfaSessionService } from "./services/mfa-session/service";
+import { EmailChangeService, TEmailChangeService } from "./services/email-change/service";
+import { EmailDispatchService, TEmailDispatchConfig, TEmailDispatchService } from "./services/email-dispatch/service";
 import { OneTimeTokenService, TOneTimeTokenConfig, TOneTimeTokenService } from "./services/one-time-tokens/service";
 import { PasskeyService, TPasskeyConfig, TPasskeyService } from "./services/passkeys/service";
 import {
@@ -50,10 +62,16 @@ import { TUserService, UserService } from "./services/users/service";
 
 export * from "./models/mfa-policy";
 export * from "./models/mfa-session";
+export * from "./models/email-dispatch";
 export * from "./models/one-time-token";
 export * from "./models/secrets-activation";
 export * from "./models/session";
 export * from "./models/user";
+export {
+  registerAccountRecoveryRouter,
+  registerPasswordRouter,
+  registerPasswordV2Router
+} from "./router/credential-router";
 export {
   registerUserActionRouter,
   registerUserActivationRouter,
@@ -70,6 +88,11 @@ export type { TUserAccount, TUserProfile } from "./services/dependencies";
 export type { TMfaFactorService } from "./services/mfa-factors/service";
 export type { TMfaLockoutService } from "./services/mfa-lockout/service";
 export type { TMfaSessionService } from "./services/mfa-session/service";
+export type { TManagedEmailPolicy } from "./services/dependencies";
+export type { TCaptchaService } from "./services/captcha/service";
+export type { TCredentialService } from "./services/credentials/service";
+export type { TEmailChangeService } from "./services/email-change/service";
+export type { TEmailDispatchService } from "./services/email-dispatch/service";
 export type { TOneTimeTokenService } from "./services/one-time-tokens/service";
 export type { TPasskeyService } from "./services/passkeys/service";
 export type { TSecretsActivationService, TSecretsActivationStatus } from "./services/secrets-activation/service";
@@ -91,12 +114,16 @@ export type TUserAccountsDeps = {
   groupService: TGroupService;
   orgPermissionService: TOrgPermissionService;
   organizationsService: TOrganizationsService;
+  mailer: TDomainMailer;
+  managedEmailPolicy: TManagedEmailPolicy;
   secretsActivation: TSecretsActivationConfig;
   sessions: TSessionConfig;
   oneTimeTokens: TOneTimeTokenConfig;
   kmsRootKeyService: TKmsRootKeyService;
-  mailer: TDomainMailer;
   mfa: TMfaFactorConfig & TPasskeyConfig & { siteUrl?: string };
+  credentials: TCredentialConfig;
+  emailDispatch: TEmailDispatchConfig;
+  captcha: TCaptchaConfig;
   // PYLON_API_KEY: wishes are refused without it.
   pylonApiKey?: string;
 };
@@ -120,6 +147,14 @@ export class UserAccountsModule {
 
   readonly mfaSessionService: TMfaSessionService;
 
+  readonly credentialService: TCredentialService;
+
+  readonly emailChangeService: TEmailChangeService;
+
+  readonly emailDispatchService: TEmailDispatchService;
+
+  readonly captchaService: TCaptchaService;
+
   constructor({
     db,
     keyStore,
@@ -128,12 +163,16 @@ export class UserAccountsModule {
     groupService,
     orgPermissionService,
     organizationsService,
+    mailer,
+    managedEmailPolicy,
     secretsActivation,
     sessions,
     oneTimeTokens,
     kmsRootKeyService,
-    mailer,
     mfa,
+    credentials,
+    emailDispatch,
+    captcha,
     pylonApiKey
   }: TUserAccountsDeps) {
     const connection = poolStoreConnection(db);
@@ -240,6 +279,33 @@ export class UserAccountsModule {
       this.mfaFactorService,
       this.mfaLockoutService,
       organizationsService
+    );
+    this.emailDispatchService = new EmailDispatchService(new EmailDispatchCache(keyStore), emailDispatch);
+    this.captchaService = new CaptchaService(new CaptchaClient(captcha.secret), captcha);
+    this.credentialService = new CredentialService(
+      userStore,
+      this.oneTimeTokenService,
+      this.sessionService,
+      membershipService,
+      this.emailDispatchService,
+      this.captchaService,
+      new AccountRecoveryTokenCache(keyStore),
+      new BreachedPasswordClient(),
+      new OtelEmailDispatchMetrics(),
+      mailer,
+      credentials
+    );
+    this.emailChangeService = new EmailChangeService(
+      userStore,
+      new TransactionRunner<TEmailChangeStores>(db, (trx, locks) => ({
+        userStore: new UserStore(singleStoreConnection(trx)),
+        userAliasStore: new UserAliasStore(singleStoreConnection(trx)),
+        locks
+      })),
+      this.oneTimeTokenService,
+      this.sessionService,
+      managedEmailPolicy,
+      mailer
     );
   }
 }

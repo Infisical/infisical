@@ -13,6 +13,9 @@ import { Role } from "../models/role";
 // What the session check needs of an org membership: whether it lets the actor in.
 export type TEffectiveOrgMembership = { id: string; isActive: boolean };
 
+// One of the user's own org memberships (root or sub-org), whatever its status, as the sign-in history reads it.
+export type TUserOrgMembership = { orgId: string; lastLoginAuthMethod: string | null; updatedAt: Date };
+
 export type TGrantScope = TMembershipScope;
 
 export type TGroup = Pick<TGroups, "id" | "orgId" | "name" | "slug">;
@@ -152,6 +155,8 @@ export type TMembershipStore = {
     input: { actor: TPrincipalActor; orgId: string; anyStatus?: boolean },
     options?: TReadOptions
   ): Promise<TEffectiveOrgMembership | null>;
+  // The user's own org-scope memberships, root and sub-orgs, whatever their status. Groups are not followed.
+  listUserOrgMemberships(userId: string, options?: TReadOptions): Promise<TUserOrgMembership[]>;
   // The actor's org memberships in these orgs, its own and its groups', whose status is accepted or unset.
   findOrgMembershipsReaching(
     input: { actor: TPrincipalActor; orgIds: string[] },

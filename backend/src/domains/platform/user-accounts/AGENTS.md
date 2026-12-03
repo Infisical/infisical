@@ -7,6 +7,15 @@ signup and invites move here in later phases; until then they stay in legacy `se
 - **Owned tables:** `users`, `user_actions`, `user_secret_activation`, `auth_token_sessions`, `auth_tokens`,
   `totp_configs`, `webauthn_credentials`, `user_mfa_recovery_codes`. `UserStore` writes only the columns a change
   touches (`saveName`, `saveAuthMethods`): legacy code still writes the rest of the row, so never add a whole-row save.
+The people who sign in: their account row, profile, onboarding milestones, activation nudges, sessions, one-time
+tokens, passwords, account recovery and email change. MFA, sign-in, signup and invites move here in later phases; until
+then they stay in legacy `services/user`, `services/auth*`, `services/totp`, `services/webauthn` and friends.
+
+- **Owned tables:** `users`, `user_actions`, `user_secret_activation`, `auth_token_sessions`, `auth_tokens`, and
+  `user_aliases` in part: `UserAliasStore` only deletes a user's aliases (the email change needs it), while SSO and
+  SCIM still create and update them. `UserStore` writes only the columns a change touches (`saveName`,
+  `saveAuthMethods`, `savePassword`, `savePasswordSetup`, `saveEmail`): legacy code still writes the rest of the row,
+  so never add a whole-row save. Each save has a contract case that proves the other columns are left alone.
 - **`userService`** holds the account's own reads and changes: the profile (`getProfile`, the row with the user's key
   material from `user_encryption_keys`, the password hash nulled, `encryptionVersion: 2`), rename, auth methods (the
   LDAP and password rules live on the `User` model), the accounts sharing the user's email, user actions (find, then
@@ -63,6 +72,35 @@ signup and invites move here in later phases; until then they stay in legacy `se
   `/me/mfa*` routes under `/api/v2/users`, and `/api/v2/mfa-sessions`; `router/helpers/step-up.ts` is the
   `ensureStepUpMfa` gate other routers call before a sensitive change. Each mounts beside the legacy router at the same
   prefix, which keeps the routes that haven't moved.
+- **`credentialService`** owns passwords and account recovery: the password setup email and `setupPassword`
+  (`/api/v1/password`), the signed-in change and the recovery-token reset (`/api/v2/password`), and the recovery flow
+  (`/api/v1/account-recovery`: `sendRecoveryEmail`, `verifyRecoveryEmail`, `enableEmailAuth`). The breach check runs
+  before a one-time token or recovery token is spent, so a refused password leaves the link usable, and a recovery
+  token is claimed in `AccountRecoveryTokenCache` for as long as the JWT lives. `sendRecoveryEmail` sends the mail
+  without awaiting it, so timing never reveals whether the account exists; keep it that way. Every password write
+  signs the user out everywhere through `sessionService.revokeAllSessions`. The legacy code never touched the TOTP
+  config on a password change, so this domain has no dependency on it.
+- **`emailChangeService`** is the three-step change (`requestChange`, `verifyCurrentEmail`, `updateEmail`, under
+  `/api/v2/users/me/email-change/*` and `PATCH /me/email`). Each step takes at least two seconds, so timing cannot
+  disclose whether an address has an account. The final step changes the user row and deletes the aliases in one
+  transaction (`TEmailChangeStores`), and mail and session revocation stay outside it. Whether the address is managed
+  elsewhere is the declared `TManagedEmailPolicy`, satisfied by Organizations EE's
+  `emailDomainService.findManagedEmailReason` (SCIM or an enforcing org's verified domain); the domain never reads
+  org tables itself.
+- **`emailDispatchService`** holds the abuse throttles for mail to a caller-chosen address (cooldown, per-mailbox send
+  cap, traffic probes), keyed on HMACs of the normalized mailbox, never the address or the IP. Legacy signup calls it
+  too, until signup moves. **`captchaService`** gates login after repeated failures and the public email endpoints;
+  it is inert without `CAPTCHA_SECRET` and `CAPTCHA_SITE_KEY`, and the provider call lives in `clients/captcha`.
+- **Caches:** `RefreshGraceCache`, `EmailSignupOtpCache`, `EmailDispatchCache` and `AccountRecoveryTokenCache` use
+  `KeyStorePrefixes` / `KeyStoreTtls` verbatim; pods of the previous release read the same entries during a rolling
+  deploy.
+- **Router:** `router/session-router.ts` serves `/api/v1/auth` (`logout`, `checkAuth`, `token`) and
+  `/api/v2/users/me/sessions` (list, revoke one, revoke all). `router/user-router.ts` serves `GET /api/v1/user`, `/duplicate-accounts`, `/me/project-favorites`
+  (GET, PUT), `/me/:username/groups`, `/api/v1/user-action`, `/api/v1/user-activation/secrets`,
+  `/api/v1/user-engagement/me/wish`, and `PATCH /api/v2/users/me/name`, `PUT /me/auth-methods`, `GET /me`, and the three
+  email-change routes. `router/credential-router.ts` serves `/api/v1/password`, `/api/v2/password` and
+  `/api/v1/account-recovery`. Each mounts beside the legacy router at the same prefix, which keeps the routes that
+  haven't moved.
 - **Declared exception, readers of `users`:** these stores read the table directly until this domain exposes the
   reads they need: Secrets' `member-name-store` and `environment-store`, Projects' `project-store` and
   `project-identity-store`, Project Management EE's `project-template-store` and `project-privilege-lookup-store`, and
@@ -70,5 +108,7 @@ signup and invites move here in later phases; until then they stay in legacy `se
 - **Deferred legacy writers:** `db/seeds/1-user.ts` inserts the seeded user's session directly.
 - **Deferred legacy writers of `users`:** `services/user/user-service.ts` (email change, duplicate account removal,
   deletion), `user-dal.ts` callers in auth, signup, invites, SSO, SCIM and super-admin, and
+- **Deferred legacy writers of `users`:** `services/user/user-service.ts` (MFA, unlock, duplicate
+  account removal, deletion; unlock moves with lockout in the MFA phase), `user-dal.ts` callers in auth, signup, invites, SSO, SCIM and super-admin, and
   `announcement-service` (`lastSeenAnnouncementId`). Each moves with its phase, and its `user-dal.ts` methods go with
   its last caller.

@@ -1,7 +1,10 @@
 import { TUsers } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
+import { crypto } from "@app/lib/crypto/cryptography";
 import { asDate } from "@app/lib/fn/dates";
+
+import { EmailAddress } from "./email-address";
 
 export type TUserRecord = TUsers;
 
@@ -45,6 +48,14 @@ export class User {
 
   get hasPassword(): boolean {
     return Boolean(this.record.hashedPassword);
+  }
+
+  get isEmailVerified(): boolean {
+    return Boolean(this.record.isEmailVerified);
+  }
+
+  get usesEmailAuth(): boolean {
+    return this.authMethods.includes(AuthMethod.EMAIL);
   }
 
   // Signed up or accepted an invite, not just a placeholder created by an invite or a provisioning.
@@ -125,6 +136,84 @@ export class User {
     const dropsEmail = this.authMethods.includes(AuthMethod.EMAIL) && !authMethods.includes(AuthMethod.EMAIL);
     this.record = { ...this.record, authMethods, ...(dropsEmail ? { hashedPassword: null } : {}) };
     this.passwordCleared = this.passwordCleared || dropsEmail;
+  }
+
+  async matchesPassword(candidate: string): Promise<boolean> {
+    return this.record.hashedPassword ? crypto.hashing().compareHash(candidate, this.record.hashedPassword) : false;
+  }
+
+  // Setting a password needs a finished signup, which leaves the auth methods set.
+  assertCanSetPassword(): void {
+    if (!this.record.isAccepted || !this.record.authMethods) {
+      throw new RuleViolationError({ message: "You must complete signup to set a password" });
+    }
+  }
+
+  // Setting a password turns email sign-in on, since a password is useless without it.
+  setupPassword(hashedPassword: string): void {
+    this.assertCanSetPassword();
+    this.record = { ...this.record, hashedPassword };
+    this.enableEmailAuth();
+  }
+
+  // A reset replaces an existing email sign-in password, so the account must be finished, verified and use email.
+  assertCanResetPassword(): void {
+    if (!this.isAccepted || !this.isEmailVerified) {
+      throw new RuleViolationError({ message: "Invalid token" });
+    }
+    if (!this.usesEmailAuth) {
+      throw new RuleViolationError({
+        message: "Unable to reset password, no email authentication method is configured"
+      });
+    }
+  }
+
+  // Changing the password while signed in proves the current one first.
+  async assertCanChangePassword(currentPassword: string | undefined): Promise<void> {
+    if (!this.hasPassword) {
+      throw new RuleViolationError({ message: "Unable to change password, no password is set" });
+    }
+    if (!currentPassword) throw new RuleViolationError({ message: "Current password is required." });
+    if (!(await this.matchesPassword(currentPassword))) {
+      throw new RuleViolationError({ message: "Incorrect current password." });
+    }
+  }
+
+  replacePassword(hashedPassword: string): void {
+    this.record = { ...this.record, hashedPassword };
+  }
+
+  enableEmailAuth(): void {
+    if (this.usesEmailAuth) return;
+    this.record = { ...this.record, authMethods: [...this.authMethods, AuthMethod.EMAIL] };
+  }
+
+  // `step` names the failing step of the email change flow, as clients have always seen it.
+  assertEmailChangeable(step: string): void {
+    if (this.authMethods.includes(AuthMethod.LDAP)) {
+      throw new RuleViolationError({ message: "Cannot update email for LDAP users", name: step });
+    }
+  }
+
+  assertCanRequestEmailChange(newEmail: EmailAddress, step: string): void {
+    if (!this.record.email) {
+      throw new RuleViolationError({
+        message: "Cannot change email: no current email address is set on this account.",
+        name: step
+      });
+    }
+    if (newEmail.value === this.record.email.toLowerCase() || newEmail.value === this.record.username.toLowerCase()) {
+      throw new RuleViolationError({
+        message: "The new email address must be different from your current email address.",
+        name: step
+      });
+    }
+  }
+
+  // The email is also the username. Email sign-in is turned on, since the new address is verified by a code.
+  changeEmail(newEmail: EmailAddress): void {
+    this.record = { ...this.record, email: newEmail.value, username: newEmail.value };
+    this.enableEmailAuth();
   }
 
   toJSON(): TUserRecord {

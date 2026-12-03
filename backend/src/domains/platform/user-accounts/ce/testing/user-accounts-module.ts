@@ -6,6 +6,7 @@ import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 
 import { UserAccountsModule } from "../module";
+import { FakeManagedEmailPolicy } from "./fake-managed-email-policy";
 
 export const TEST_AUTH_SECRET = "user-accounts-integration-secret";
 
@@ -13,8 +14,11 @@ export const TEST_AUTH_SECRET = "user-accounts-integration-secret";
 export const buildUserAccountsModule = (
   db: TDbClient,
   keyStore = new InMemoryKeyStore(),
-  mailer = new FakeMailer(),
-  kmsCore = new FakeKmsCore()
+  {
+    mailer = new FakeMailer(),
+    managedEmailPolicy = new FakeManagedEmailPolicy(),
+    kmsCore = new FakeKmsCore()
+  }: { mailer?: FakeMailer; managedEmailPolicy?: FakeManagedEmailPolicy; kmsCore?: FakeKmsCore } = {}
 ) => {
   const { membershipService, groupService } = accessControlServices(db);
   const organizations = buildOrganizationsModule(db);
@@ -26,11 +30,21 @@ export const buildUserAccountsModule = (
     groupService,
     orgPermissionService: organizations.orgPermissionService,
     organizationsService: organizations.organizationsService,
+    mailer,
+    managedEmailPolicy,
     secretsActivation: { orgMaxAgeMonths: 3, orgMaxMembers: 5 },
     sessions: { authSecret: TEST_AUTH_SECRET, accessTokenLifetime: "1d", refreshTokenLifetime: "90d" },
     oneTimeTokens: { authSecret: TEST_AUTH_SECRET, saltRounds: 4, emailSignupOtpTtlInSeconds: 300 },
     kmsRootKeyService: kmsCore.kmsRootKeyService,
-    mailer,
-    mfa: { isSmtpConfigured: true, siteUrl: "http://localhost:8080", isFipsEnabled: () => false }
+    mfa: { isSmtpConfigured: true, siteUrl: "http://localhost:8080", isFipsEnabled: () => false },
+    credentials: {
+      authSecret: TEST_AUTH_SECRET,
+      saltRounds: 4,
+      recoveryTokenLifetime: "15m",
+      siteUrl: "https://app.infisical.test",
+      isCloud: false
+    },
+    emailDispatch: { authSecret: TEST_AUTH_SECRET },
+    captcha: {}
   });
 };

@@ -3,6 +3,7 @@ import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 
 import { MfaSession } from "../models/mfa-session";
+import { EmailDispatchPurpose } from "../models/email-dispatch";
 import { OneTimeToken, TokenType } from "../models/one-time-token";
 import { RecoveryCodeSet } from "../models/recovery-code-set";
 import { SecretsActivation } from "../models/secrets-activation";
@@ -52,6 +53,23 @@ export type TUserStore = {
   resetMfaFailures(userId: string): Promise<void>;
   // Clears the counter and both kinds of lock.
   unlock(userId: string): Promise<void>;
+  // Only the password hash.
+  savePassword(user: User): Promise<User>;
+  // The password hash and the auth methods in one statement, since setting a password turns email sign-in on.
+  savePasswordSetup(user: User): Promise<User>;
+  // The email, the username (the same value) and the auth methods.
+  saveEmail(user: User): Promise<User>;
+};
+
+export type TUserAliasStore = {
+  // An alias ties the user to an identity provider's address, which stops being theirs when the email changes.
+  deleteByUserId(userId: string): Promise<void>;
+};
+
+export type TEmailChangeStores = {
+  userStore: TUserStore;
+  userAliasStore: TUserAliasStore;
+  locks: TStoreLocks;
 };
 
 export type TUserActionStore = {
@@ -246,4 +264,54 @@ export type TMfaLockoutCache = {
   markUnlockEmailSent(userId: string): Promise<void>;
   // The user's lockout lock for a few seconds, or null when it is held or cannot be taken (no retries).
   tryLockUnlockEmail(userId: string): Promise<{ release(): Promise<void> } | null>;
+};
+
+export type TEmailDispatchMailbox = { purpose: EmailDispatchPurpose; mailboxHash: string };
+
+// The abuse throttles on the endpoints that mail a caller-chosen address.
+export type TEmailDispatchCache = {
+  readonly cooldownSeconds: number;
+  // Seconds left on the mailbox's cooldown, null when there is none. A cooldown with no expiry reports -1.
+  findCooldownRemaining(input: TEmailDispatchMailbox): Promise<number | null>;
+  // False when another request armed it first.
+  startCooldown(input: TEmailDispatchMailbox): Promise<boolean>;
+  // Counts one send against the window and refuses once `limit` is reached, without extending the window.
+  takeSendAllowance(input: TEmailDispatchMailbox & { limit: number }): Promise<boolean>;
+  clearMailbox(input: TEmailDispatchMailbox): Promise<void>;
+  // Whether this source and this mailbox are new within the current abuse window.
+  probeDistinct(input: {
+    purpose: EmailDispatchPurpose;
+    sourceHash: string;
+    mailboxHash: string;
+  }): Promise<{ isNewSource: boolean; isNewMailbox: boolean }>;
+};
+
+// A recovery link works once: its id is remembered until the link would have expired anyway.
+export type TAccountRecoveryTokenCache = {
+  // False when the link was already used.
+  claim(input: { userId: string; tokenId: string; ttlInSeconds: number }): Promise<boolean>;
+};
+
+// hCaptcha.
+export type TCaptchaClient = {
+  // Whether the provider accepts the token. A provider that can't answer is an ExternalSystemError.
+  verify(token: string): Promise<boolean>;
+};
+
+export type TBreachedPasswordClient = {
+  // Fails open: a lookup that can't answer says the password is not breached.
+  isBreached(password: string): Promise<boolean>;
+};
+
+export type TEmailDispatchOutcome = "sent" | "no-recipient" | "mailbox-capped" | "captcha-rejected";
+
+export type TEmailDispatchMetrics = {
+  recordRequest(input: { purpose: EmailDispatchPurpose; email: string; outcome: TEmailDispatchOutcome }): void;
+  recordDistinct(input: { purpose: EmailDispatchPurpose; dimension: "source" | "mailbox" }): void;
+};
+
+// Organizations' view of who manages a user's address. Its email domain service implements it.
+export type TManagedEmailPolicy = {
+  // Why the address is managed elsewhere (SCIM, an org enforcing SSO on its verified domain), null when the user owns it.
+  findManagedEmailReason(input: { userId: string; username: string }): Promise<string | null>;
 };

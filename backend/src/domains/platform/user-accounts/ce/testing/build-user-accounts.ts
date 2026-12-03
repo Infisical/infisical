@@ -11,12 +11,17 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 
+import { AccountRecoveryTokenCache } from "../data-access/account-recovery-token-cache";
+import { EmailDispatchCache } from "../data-access/email-dispatch-cache";
 import { EmailSignupOtpCache } from "../data-access/email-signup-otp-cache";
 import { MfaChallengeCache } from "../data-access/mfa-challenge-cache";
 import { MfaLockoutCache } from "../data-access/mfa-lockout-cache";
 import { MfaSessionCache } from "../data-access/mfa-session-cache";
 import { RefreshGraceCache } from "../data-access/refresh-grace-cache";
+import { CaptchaService, TCaptchaConfig } from "../services/captcha/service";
+import { CredentialService } from "../services/credentials/service";
 import {
+  TEmailChangeStores,
   TMfaLockoutStores,
   TMfaStores,
   TOneTimeTokenStores,
@@ -24,6 +29,8 @@ import {
   TSessionStores,
   TUserActionStores
 } from "../services/dependencies";
+import { EmailChangeService } from "../services/email-change/service";
+import { EmailDispatchService } from "../services/email-dispatch/service";
 import { MfaFactorService } from "../services/mfa-factors/service";
 import { MfaLockoutService } from "../services/mfa-lockout/service";
 import { MfaSessionService } from "../services/mfa-session/service";
@@ -33,6 +40,10 @@ import { SecretsActivationService, TSecretsActivationConfig } from "../services/
 import { SessionService } from "../services/sessions/service";
 import { UserEngagementService } from "../services/user-engagement/service";
 import { UserService } from "../services/users/service";
+import { FakeBreachedPasswordClient } from "./fake-breached-password-client";
+import { FakeCaptchaClient } from "./fake-captcha-client";
+import { FakeEmailDispatchMetrics } from "./fake-email-dispatch-metrics";
+import { FakeManagedEmailPolicy } from "./fake-managed-email-policy";
 import { FakeUserEngagementClient } from "./fake-user-engagement-client";
 import { InMemoryOneTimeTokenStore } from "./in-memory-one-time-token-store";
 import { InMemoryRecoveryCodeStore } from "./in-memory-recovery-code-store";
@@ -40,6 +51,7 @@ import { InMemorySecretsActivationStore } from "./in-memory-secrets-activation-s
 import { InMemorySessionStore } from "./in-memory-session-store";
 import { InMemoryTotpFactorStore } from "./in-memory-totp-factor-store";
 import { InMemoryUserActionStore } from "./in-memory-user-action-store";
+import { InMemoryUserAliasStore } from "./in-memory-user-alias-store";
 import { InMemoryUserStore } from "./in-memory-user-store";
 import { InMemoryWebAuthnCredentialStore } from "./in-memory-webauthn-credential-store";
 
@@ -64,7 +76,8 @@ export const buildUserAccounts = ({
   keyStore = new InMemoryKeyStore(),
   mailer = new FakeMailer(),
   kmsCore = new FakeKmsCore(),
-  mfa = {}
+  mfa = {},
+  captcha = {}
 }: {
   membershipService: TMembershipService;
   groupService: TGroupService;
@@ -76,6 +89,7 @@ export const buildUserAccounts = ({
   mailer?: FakeMailer;
   kmsCore?: FakeKmsCore;
   mfa?: { isSmtpConfigured?: boolean; siteUrl?: string; isFipsEnabled?: () => boolean };
+  captcha?: TCaptchaConfig;
 }) => {
   const userStore = new InMemoryUserStore();
   const userActionStore = new InMemoryUserActionStore();
@@ -86,6 +100,11 @@ export const buildUserAccounts = ({
   const totpFactorStore = new InMemoryTotpFactorStore();
   const webAuthnCredentialStore = new InMemoryWebAuthnCredentialStore();
   const recoveryCodeStore = new InMemoryRecoveryCodeStore();
+  const userAliasStore = new InMemoryUserAliasStore();
+  const captchaClient = new FakeCaptchaClient();
+  const breachedPasswordClient = new FakeBreachedPasswordClient();
+  const emailDispatchMetrics = new FakeEmailDispatchMetrics();
+  const managedEmailPolicy = new FakeManagedEmailPolicy();
   const mfaState = {
     snapshot: () => [
       userStore.snapshot(),
@@ -152,9 +171,57 @@ export const buildUserAccounts = ({
     mailer,
     mfaConfig
   );
+  const emailDispatchService = new EmailDispatchService(new EmailDispatchCache(keyStore), {
+    authSecret: TEST_AUTH_SECRET
+  });
+  const captchaService = new CaptchaService(captchaClient, captcha);
   return {
     mailer,
     kmsCore,
+    userAliasStore,
+    captchaClient,
+    breachedPasswordClient,
+    emailDispatchMetrics,
+    managedEmailPolicy,
+    emailDispatchService,
+    captchaService,
+    credentialService: new CredentialService(
+      userStore,
+      oneTimeTokenService,
+      sessionService,
+      membershipService,
+      emailDispatchService,
+      captchaService,
+      new AccountRecoveryTokenCache(keyStore),
+      breachedPasswordClient,
+      emailDispatchMetrics,
+      mailer,
+      {
+        authSecret: TEST_AUTH_SECRET,
+        saltRounds: 4,
+        recoveryTokenLifetime: "15m",
+        siteUrl: "https://app.infisical.test",
+        isCloud: false
+      }
+    ),
+    emailChangeService: new EmailChangeService(
+      userStore,
+      new InMemoryTransactionRunner<TEmailChangeStores>(
+        {
+          snapshot: () => ({ users: userStore.snapshot(), aliases: userAliasStore.snapshot() }),
+          restore: (snapshot) => {
+            const state = snapshot as { users: unknown; aliases: unknown };
+            userStore.restore(state.users);
+            userAliasStore.restore(state.aliases);
+          }
+        },
+        (locks) => ({ userStore, userAliasStore, locks })
+      ),
+      oneTimeTokenService,
+      sessionService,
+      managedEmailPolicy,
+      mailer
+    ),
     totpFactorStore,
     webAuthnCredentialStore,
     recoveryCodeStore,

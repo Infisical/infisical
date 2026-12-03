@@ -66,7 +66,8 @@ export class OrganizationsEeModule {
         emailDomainLocks: new PostgresEmailDomainLocks(trx),
         locks
       })),
-      new DnsClient()
+      new DnsClient(),
+      membershipService
     );
     this.orgGroupService = new OrgGroupService(orgPermissionService, licenseService, groupManagementService);
     this.subOrgService = new SubOrgService(

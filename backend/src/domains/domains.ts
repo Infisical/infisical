@@ -81,6 +81,9 @@ export type TDomainDeps = {
     | "JWT_AUTH_LIFETIME"
     | "AUTH_SECRET"
     | "SALT_ROUNDS"
+    | "JWT_SIGNUP_LIFETIME"
+    | "CAPTCHA_SECRET"
+    | "CAPTCHA_SITE_KEY"
     | "PYLON_API_KEY"
     | "SECRETS_ACTIVATION_ORG_MAX_AGE_MONTHS"
     | "SECRETS_ACTIVATION_ORG_MAX_MEMBERS"
@@ -281,6 +284,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     groupService: accessControl.groupService,
     orgPermissionService: organizations.orgPermissionService,
     organizationsService,
+    mailer: deps.mailer,
+    managedEmailPolicy: organizationsEe.emailDomainService,
     secretsActivation: {
       orgMaxAgeMonths: deps.envConfig.SECRETS_ACTIVATION_ORG_MAX_AGE_MONTHS,
       orgMaxMembers: deps.envConfig.SECRETS_ACTIVATION_ORG_MAX_MEMBERS
@@ -296,12 +301,20 @@ export const createDomains = async (deps: TDomainDeps) => {
       emailSignupOtpTtlInSeconds: KeyStoreTtls.EmailSignupOtpInSeconds
     },
     kmsRootKeyService: kmsCore.kmsRootKeyService,
-    mailer: deps.mailer,
     mfa: {
       isSmtpConfigured: deps.envConfig.isSmtpConfigured,
       siteUrl: deps.envConfig.SITE_URL,
       isFipsEnabled: () => crypto.isFipsModeEnabled()
     },
+    credentials: {
+      authSecret: deps.envConfig.AUTH_SECRET,
+      saltRounds: deps.envConfig.SALT_ROUNDS,
+      recoveryTokenLifetime: deps.envConfig.JWT_SIGNUP_LIFETIME,
+      siteUrl: deps.envConfig.SITE_URL,
+      isCloud: deps.envConfig.isCloud
+    },
+    emailDispatch: { authSecret: deps.envConfig.AUTH_SECRET },
+    captcha: { secret: deps.envConfig.CAPTCHA_SECRET, siteKey: deps.envConfig.CAPTCHA_SITE_KEY },
     pylonApiKey: deps.envConfig.PYLON_API_KEY
   });
   const projects = new ProjectsModule({

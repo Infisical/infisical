@@ -63,6 +63,47 @@ export class EmailDomainStore implements TEmailDomainStore {
     }
   }
 
+  async listOrgManagementFlags(
+    orgIds: string[],
+    options?: TReadOptions
+  ): Promise<{ id: string; scimEnabled: boolean; authEnforced: boolean }[]> {
+    if (!orgIds.length) return [];
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.Organization)
+        .whereIn("id", orgIds)
+        .select("id", "scimEnabled", "authEnforced")) as {
+        id: string;
+        scimEnabled?: boolean | null;
+        authEnforced?: boolean | null;
+      }[];
+      return rows.map((row) => ({
+        id: row.id,
+        scimEnabled: Boolean(row.scimEnabled),
+        authEnforced: Boolean(row.authEnforced)
+      }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListOrgManagementFlags" });
+    }
+  }
+
+  async isDomainVerifiedByAny(
+    { domain, orgIds }: { domain: string; orgIds: string[] },
+    options?: TReadOptions
+  ): Promise<boolean> {
+    if (!orgIds.length) return false;
+    try {
+      const row = await this.connection
+        .reader(options)<TEmailDomains>(TableName.EmailDomains)
+        .where({ domain, status: EmailDomainStatus.Verified })
+        .whereIn("orgId", orgIds)
+        .first("id");
+      return Boolean(row);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IsDomainVerifiedByAny" });
+    }
+  }
+
   async insert(domain: EmailDomain): Promise<EmailDomain> {
     try {
       const [row] = await this.connection

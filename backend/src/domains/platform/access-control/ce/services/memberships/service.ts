@@ -12,7 +12,8 @@ import {
   TGrantStore,
   TMembershipStore,
   TReachableProjectsPage,
-  TRoleOwner
+  TRoleOwner,
+  TUserOrgMembership
 } from "../dependencies";
 import {
   addMembers,
@@ -78,6 +79,8 @@ export type TMembershipService = {
   }): Promise<TEffectiveOrgMembership | null>;
   // Of these orgs, those where the actor's effective org membership is accepted and active.
   findOrgsWithActiveMembership(input: { actor: TPrincipalActor; orgIds: string[] }): Promise<Set<string>>;
+  // The user's own org-scope memberships, root and sub-orgs, whatever their status. Groups are not followed.
+  listUserOrgMemberships(userId: string): Promise<TUserOrgMembership[]>;
   // The projects the user pinned in the org. A user who reaches the org only through a group has none. Refuses a user
   // with no accepted membership in the org.
   getProjectFavorites(input: { orgId: string; userId: string }): Promise<string[]>;
@@ -111,6 +114,10 @@ export class MembershipService implements TMembershipService {
     anyStatus?: boolean;
   }): Promise<TEffectiveOrgMembership | null> {
     return this.membershipStore.findEffectiveOrgMembership(input);
+  }
+
+  listUserOrgMemberships(userId: string): Promise<TUserOrgMembership[]> {
+    return this.membershipStore.listUserOrgMemberships(userId);
   }
 
   async findOrgsWithActiveMembership(input: { actor: TPrincipalActor; orgIds: string[] }): Promise<Set<string>> {

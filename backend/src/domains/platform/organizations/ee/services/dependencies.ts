@@ -14,6 +14,13 @@ export type TEmailDomainStore = {
   countVerifiedInOrg(orgId: string, options?: TReadOptions): Promise<number>;
   // organizations.authEnforced is User Federation's column; read here only to keep an enforced org signable into.
   isOrgAuthEnforced(orgId: string, options?: TReadOptions): Promise<boolean>;
+  // organizations.scimEnabled and authEnforced, both User Federation's columns, for the orgs that exist among these.
+  listOrgManagementFlags(
+    orgIds: string[],
+    options?: TReadOptions
+  ): Promise<{ id: string; scimEnabled: boolean; authEnforced: boolean }[]>;
+  // Whether any of the orgs has the domain verified.
+  isDomainVerifiedByAny(input: { domain: string; orgIds: string[] }, options?: TReadOptions): Promise<boolean>;
   // Both return the stored row, with the timestamps Postgres set.
   insert(domain: EmailDomain): Promise<EmailDomain>;
   // Writes the status and verifiedAt.

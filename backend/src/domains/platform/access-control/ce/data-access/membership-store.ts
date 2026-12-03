@@ -28,7 +28,8 @@ import {
   TMembershipStore,
   TOrgActors,
   TProjectResourceActors,
-  TReachableProjectsPage
+  TReachableProjectsPage,
+  TUserOrgMembership
 } from "../services/dependencies";
 import { GROUP_MEMBER_TABLES, MEMBERSHIP_ACTOR_COLUMNS } from "./actor-columns";
 
@@ -536,6 +537,25 @@ export class MembershipStore implements TMembershipStore {
       return row ? { id: row.id, isActive: row.isActive } : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find effective org membership" });
+    }
+  }
+
+  async listUserOrgMemberships(userId: string, options?: TReadOptions): Promise<TUserOrgMembership[]> {
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.Membership)
+        .where({ actorUserId: userId, scope: AccessScope.Organization })
+        .select("scopeOrgId", "lastLoginAuthMethod", "updatedAt")) as Pick<
+        TMemberships,
+        "scopeOrgId" | "lastLoginAuthMethod" | "updatedAt"
+      >[];
+      return rows.map((row) => ({
+        orgId: row.scopeOrgId,
+        lastLoginAuthMethod: row.lastLoginAuthMethod ?? null,
+        updatedAt: row.updatedAt
+      }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List user org memberships" });
     }
   }
 

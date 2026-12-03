@@ -2,10 +2,11 @@ import { z } from "zod";
 
 import { UserActionsSchema, UsersSchema } from "@app/db/schemas";
 import { AuthMethod, AuthMode } from "@app/lib/auth/actor-types";
-import { readLimit, userEngagementLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { readLimit, smtpRateLimit, userEngagementLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedUserSchema } from "@app/server/routes/sanitizedSchemas";
 
+import { TEmailChangeService } from "../services/email-change/service";
 import { TSecretsActivationService } from "../services/secrets-activation/service";
 import { TUserEngagementService } from "../services/user-engagement/service";
 import { TUserService } from "../services/users/service";
@@ -13,6 +14,7 @@ import { TUserService } from "../services/users/service";
 // What the routes need, handed in where they are mounted. Routes never read from server.services.
 export type TUserAccountsRouterDeps = {
   userService: TUserService;
+  emailChangeService: TEmailChangeService;
   secretsActivationService: TSecretsActivationService;
   userEngagementService: TUserEngagementService;
 };
@@ -150,10 +152,10 @@ export const registerUserRouter = async (
   });
 };
 
-// The profile routes under /api/v2/users, beside the legacy router that keeps MFA, email change, sessions and deletion.
+// The profile and email change routes under /api/v2/users, beside the legacy router that keeps MFA and deletion.
 export const registerUserV2Router = async (
   server: FastifyZodProvider,
-  { userService }: Pick<TUserAccountsRouterDeps, "userService">
+  { userService, emailChangeService }: Pick<TUserAccountsRouterDeps, "userService" | "emailChangeService">
 ) => {
   server.route({
     method: "PATCH",
@@ -204,6 +206,87 @@ export const registerUserV2Router = async (
     preHandler: verifyAuth([AuthMode.JWT, AuthMode.API_KEY], { requireOrg: false }),
     handler: async (req) => {
       const user = await userService.changeAuthMethods({ userId: req.actor.id, authMethods: req.body.authMethods });
+      return { user: user.toJSON() };
+    }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/me/email-change/otp",
+    config: {
+      rateLimit: smtpRateLimit({
+        keyGenerator: (req) => req.actor.id
+      })
+    },
+    schema: {
+      operationId: "requestEmailChangeOtp",
+      body: z.object({
+        newEmail: z.string().email().trim()
+      }),
+      response: {
+        200: z.object({
+          success: z.boolean(),
+          message: z.string()
+        })
+      }
+    },
+    preHandler: verifyAuth([AuthMode.JWT], { requireOrg: false }),
+    handler: async (req) => {
+      return emailChangeService.requestChange({ userId: req.actor.id, newEmail: req.body.newEmail });
+    }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/me/email-change/verify-current",
+    config: {
+      rateLimit: smtpRateLimit({
+        keyGenerator: (req) => req.actor.id
+      })
+    },
+    schema: {
+      operationId: "verifyCurrentEmailOtp",
+      body: z.object({
+        otpCode: z.string().trim().length(6)
+      }),
+      response: {
+        200: z.object({
+          success: z.boolean(),
+          newEmail: z.string()
+        })
+      }
+    },
+    preHandler: verifyAuth([AuthMode.JWT], { requireOrg: false }),
+    handler: async (req) => {
+      return emailChangeService.verifyCurrentEmail({ userId: req.actor.id, otpCode: req.body.otpCode });
+    }
+  });
+
+  server.route({
+    method: "PATCH",
+    url: "/me/email",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      operationId: "updateUserEmail",
+      body: z.object({
+        newEmail: z.string().email().trim(),
+        otpCode: z.string().trim().length(6)
+      }),
+      response: {
+        200: z.object({
+          user: SanitizedUserSchema
+        })
+      }
+    },
+    preHandler: verifyAuth([AuthMode.JWT], { requireOrg: false }),
+    handler: async (req) => {
+      const user = await emailChangeService.updateEmail({
+        userId: req.actor.id,
+        newEmail: req.body.newEmail,
+        otpCode: req.body.otpCode
+      });
       return { user: user.toJSON() };
     }
   });
