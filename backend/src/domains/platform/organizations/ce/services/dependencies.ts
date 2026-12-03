@@ -19,6 +19,19 @@ export type TOrgMfaSettings = {
   ssoMfaTrust: string;
 };
 
+// The settings on the org's own row that decide what its members' sessions may do: MFA, session lifetime and MCP
+// access. rootOrgId is null for a root org; userTokenExpiration is null when the org has no setting of its own.
+export type TOrganizationSettings = {
+  id: string;
+  name: string;
+  rootOrgId: string | null;
+  mcpEnabled: boolean;
+  userTokenExpiration: string | null;
+  enforceMfa: boolean;
+  allowedMfaMethods: string[] | null;
+  ssoMfaTrust: string;
+};
+
 // rootOrgId is null for a root org.
 export type TOrganizationName = { id: string; name: string; rootOrgId: string | null };
 
@@ -79,6 +92,8 @@ export type TOrganizationStore = {
   findAgeAndMemberCount(orgId: string, options?: TReadOptions): Promise<TOrganizationAgeAndMembers | null>;
   // The org's own session lifetime setting. Null when it has none or doesn't exist.
   findUserTokenExpiration(orgId: string, options?: TReadOptions): Promise<string | null>;
+  // Null when the org doesn't exist.
+  findSettings(orgId: string, options?: TReadOptions): Promise<TOrganizationSettings | null>;
   // A built-in role slug or a custom role's id. Null when the org doesn't exist.
   findDefaultMembershipRole(orgId: string, options?: TReadOptions): Promise<string | null>;
   // The MFA settings of the org's root, whichever org of the tree is given. Null when the org doesn't exist.

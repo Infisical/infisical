@@ -17,6 +17,7 @@ import {
   TOrganizationPage,
   TNewSubOrganizationRow,
   TOrganizationRow,
+  TOrganizationSettings,
   TOrganizationStore,
   TOrganizationWithAuthMethod,
   TOrganizationWithSubOrgs,
@@ -371,6 +372,35 @@ export class OrganizationStore implements TOrganizationStore {
       return row?.userTokenExpiration || null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find organization token expiration" });
+    }
+  }
+
+  async findSettings(orgId: string, options?: TReadOptions): Promise<TOrganizationSettings | null> {
+    try {
+      const row = (await this.connection
+        .reader(options)(TableName.Organization)
+        .where("id", orgId)
+        .select(
+          "id",
+          "name",
+          "rootOrgId",
+          "mcpEnabled",
+          "userTokenExpiration",
+          "enforceMfa",
+          "allowedMfaMethods",
+          "ssoMfaTrust"
+        )
+        .first()) as TOrganizationSettings | undefined;
+      return row
+        ? {
+            ...row,
+            rootOrgId: row.rootOrgId ?? null,
+            userTokenExpiration: row.userTokenExpiration || null,
+            allowedMfaMethods: row.allowedMfaMethods ?? null
+          }
+        : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find organization settings" });
     }
   }
 

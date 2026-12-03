@@ -13,6 +13,7 @@ import { TOrgSsoSettingsService } from "../ce/module";
 import { GithubClient } from "./clients/github/client";
 import { LdapClient } from "./clients/ldap/client";
 import { OidcClient } from "./clients/oidc/client";
+import { SubjectTokenClient } from "./clients/oidc/subject-token-client";
 import { OtelSsoConfigMetrics } from "./clients/otel-metrics/client";
 import { GithubOrgSyncConfigStore } from "./data-access/github-org-sync-config-store";
 import { LdapConfigStore } from "./data-access/ldap-config-store";
@@ -79,6 +80,8 @@ export type {
   TLdapTlsOptions,
   TOidcClient,
   TSmtpHealth,
+  TSubjectTokenClient,
+  TSubjectTokenIssuer,
   TVerifiedEmailDomains
 } from "./services/dependencies";
 
@@ -183,7 +186,8 @@ export class UserFederationEeModule {
       guards,
       metrics,
       this.oidcClient,
-      smtpHealth
+      smtpHealth,
+      new SubjectTokenClient()
     );
     this.ldapService = new LdapService(
       ldapConfigStore,

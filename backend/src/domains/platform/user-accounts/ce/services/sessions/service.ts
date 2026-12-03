@@ -4,20 +4,15 @@ import { ReadFrom } from "@app/domains/lib/data-access";
 import { AuthenticationRefusedError, EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TActorContextService, TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
-import { ActorType, AuthTokenType } from "@app/lib/auth/actor-types";
+import { ActorType, AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
+import { OauthDelegationMode } from "@app/lib/auth/oauth";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { getMinExpiresIn } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import type { AuthModeJwtTokenPayload, AuthModeRefreshJwtTokenPayload } from "@app/services/auth/auth-type";
 
 import { Session } from "../../models/session";
-import {
-  TRefreshGraceCache,
-  TSessionDevice,
-  TSessionKey,
-  TSessionStore,
-  TUserStore
-} from "../dependencies";
+import { TRefreshGraceCache, TSessionDevice, TSessionKey, TSessionStore, TUserStore } from "../dependencies";
 
 export type TSessionConfig = {
   // AUTH_SECRET: signs and verifies session tokens.
@@ -58,6 +53,27 @@ export type TRefreshedAccessToken = {
   subOrganizationId?: string;
 };
 
+// The claims of a token an OAuth application holds for a user. Exactly one delegation marker: `scopes` narrows the
+// user's permissions to what they consented to, `delegation` carries them unnarrowed. Neither claim means zero
+// permissions, so dropping one by mistake fails closed. See OauthDelegationMode.
+export type TDelegatedTokenClaims = {
+  // Marks the token as delegated: extractAuth maps tokens carrying it to AuthMode.OAUTH, so the default first-party
+  // JWT middleware refuses them.
+  oauthClientId: string;
+  authMethod: AuthMethod;
+  userId: string;
+  tokenVersionId: string;
+  organizationId: string;
+  issuingRootOrgId?: string;
+  isMfaVerified?: boolean;
+  mfaMethod?: MfaMethod;
+  // The server the token is for (RFC 8707), signed as `aud`.
+  resource?: string;
+} & ({ scopes: string[]; delegation?: never } | { delegation: OauthDelegationMode.Full; scopes?: never });
+
+// A token is checked against its session's version for its type (accessVersion or refreshVersion).
+export type TDelegatedTokenSigning = { version: number; expiresIn: string | number };
+
 export type TSessionService = {
   // The per-request check of a user access token: the session, the user and the org it is scoped to.
   authenticateAccessToken(token: AuthModeJwtTokenPayload): Promise<TAuthenticatedSession>;
@@ -88,6 +104,13 @@ export type TSessionService = {
   revokeSession(key: TSessionKey): Promise<void>;
   revokeAllSessions(userId: string): Promise<void>;
   revokeSessionsByUserAgent(userAgent: string): Promise<void>;
+  // Signs the tokens of an OAuth application's grant on a session the caller already found or created. The caller
+  // decides the lifetimes; a refresh token is signed only when `refresh` is given.
+  issueDelegatedTokens(input: {
+    claims: TDelegatedTokenClaims;
+    access: TDelegatedTokenSigning;
+    refresh?: TDelegatedTokenSigning;
+  }): { accessToken: string; refreshToken?: string };
 };
 
 const INVALID_TOKEN = "InvalidToken";
@@ -368,6 +391,46 @@ export class SessionService implements TSessionService {
 
   async revokeSessionsByUserAgent(userAgent: string): Promise<void> {
     await this.sessionStore.deleteByUserAgent(userAgent);
+  }
+
+  issueDelegatedTokens({
+    claims,
+    access,
+    refresh
+  }: {
+    claims: TDelegatedTokenClaims;
+    access: TDelegatedTokenSigning;
+    refresh?: TDelegatedTokenSigning;
+  }): { accessToken: string; refreshToken?: string } {
+    return {
+      accessToken: this.signDelegatedToken(claims, AuthTokenType.ACCESS_TOKEN, access),
+      refreshToken: refresh ? this.signDelegatedToken(claims, AuthTokenType.REFRESH_TOKEN, refresh) : undefined
+    };
+  }
+
+  private signDelegatedToken(
+    claims: TDelegatedTokenClaims,
+    tokenType: AuthTokenType.ACCESS_TOKEN | AuthTokenType.REFRESH_TOKEN,
+    { version, expiresIn }: TDelegatedTokenSigning
+  ): string {
+    return crypto.jwt().sign(
+      {
+        authMethod: claims.authMethod,
+        authTokenType: tokenType,
+        userId: claims.userId,
+        tokenVersionId: claims.tokenVersionId,
+        ...(tokenType === AuthTokenType.ACCESS_TOKEN ? { accessVersion: version } : { refreshVersion: version }),
+        organizationId: claims.organizationId,
+        issuingRootOrgId: claims.issuingRootOrgId,
+        isMfaVerified: claims.isMfaVerified,
+        mfaMethod: claims.mfaMethod,
+        oauthClientId: claims.oauthClientId,
+        ...(claims.delegation ? { delegation: claims.delegation } : { scopes: claims.scopes }),
+        ...(claims.resource ? { aud: claims.resource } : {})
+      },
+      this.config.authSecret,
+      { expiresIn }
+    );
   }
 
   private async assertActiveOrgMembership(userId: string, orgId: string, anyStatus = false): Promise<void> {

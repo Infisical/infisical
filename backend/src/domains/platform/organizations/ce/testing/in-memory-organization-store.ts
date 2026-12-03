@@ -13,6 +13,7 @@ import {
   TOrganizationName,
   TOrganizationPage,
   TOrganizationRow,
+  TOrganizationSettings,
   TOrganizationStore,
   TOrganizationWithAuthMethod,
   TOrganizationWithSubOrgs,
@@ -76,6 +77,11 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
   setDefaultMembershipRole(orgId: string, role: string): void {
     const org = this.orgs.get(orgId);
     if (org) org.row = { ...org.row, defaultMembershipRole: role };
+  }
+
+  setSessionSettings(orgId: string, settings: { mcpEnabled?: boolean; userTokenExpiration?: string | null }): void {
+    const org = this.orgs.get(orgId);
+    if (org) org.row = { ...org.row, ...settings };
   }
 
   setUserTokenExpiration(orgId: string, userTokenExpiration: string): void {
@@ -212,6 +218,22 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
       ssoMfaTrust: "none",
       ...this.mfaSettings.get(rootOrgId),
       id: rootOrgId
+    };
+  }
+
+  async findSettings(orgId: string): Promise<TOrganizationSettings | null> {
+    const org = this.orgs.get(orgId);
+    if (!org) return null;
+    const { enforceMfa, allowedMfaMethods, ssoMfaTrust } = this.mfaSettingsOf(orgId);
+    return {
+      id: org.id,
+      name: org.name,
+      rootOrgId: org.row.rootOrgId ?? null,
+      mcpEnabled: org.row.mcpEnabled,
+      userTokenExpiration: org.row.userTokenExpiration || null,
+      enforceMfa,
+      allowedMfaMethods,
+      ssoMfaTrust
     };
   }
 

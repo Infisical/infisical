@@ -16,6 +16,8 @@ import { TUserAccount, TUserActionStore, TUserActionStores, TUserProfile, TUserS
 
 export type TUserService = {
   getProfile(userId: string): Promise<TUserProfile>;
+  // Null when the user doesn't exist.
+  findUser(userId: string): Promise<User | null>;
   rename(input: { userId: string; firstName: string; lastName: string }): Promise<User>;
   changeAuthMethods(input: { userId: string; authMethods: AuthMethod[] }): Promise<User>;
   // Every account sharing the user's email, the user's own marked.
@@ -46,6 +48,10 @@ export class UserService implements TUserService {
     const profile = await this.userStore.findProfile(userId);
     if (!profile) throw userNotFound(userId, "GetMe");
     return { ...profile, encryptionVersion: 2 };
+  }
+
+  findUser(userId: string): Promise<User | null> {
+    return this.userStore.findById(userId);
   }
 
   async rename({ userId, firstName, lastName }: { userId: string; firstName: string; lastName: string }) {

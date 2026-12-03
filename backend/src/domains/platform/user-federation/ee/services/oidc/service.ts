@@ -1,7 +1,7 @@
 import { OrganizationActionScope, TOidcConfigs } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
-import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -20,6 +20,7 @@ import {
   TOidcConfigStore,
   TSmtpHealth,
   TSsoConfigMetrics,
+  TSubjectTokenClient,
   TUserFederationEeStores
 } from "../dependencies";
 import { SsoConfigGuards } from "../helpers/sso-config-guards";
@@ -64,6 +65,16 @@ export type TOidcService = {
     input: { actor: TActorContext } & Partial<TOidcConfigInput>
   ): Promise<TOidcConfigResult & { ssoEnforcementDisabled: boolean }>;
   deleteConfig(actor: TActorContext): Promise<TOidcConfigResult>;
+  // Why the org's OIDC config cannot verify the tokens an application exchanges (none, or turned off), for the admin
+  // setting the application up. Null when it can.
+  findSubjectTokenVerificationBlocker(orgId: string): Promise<string | null>;
+  // The subject of a token the org's OIDC issuer signed for this audience. A token that fails is an
+  // AuthenticationRefusedError; a config or provider that cannot verify it is an ExternalSystemError.
+  verifySubjectToken(input: {
+    orgId: string;
+    subjectToken: string;
+    expectedAudience: string;
+  }): Promise<{ subject: string; issuer: string }>;
 };
 
 // An update or delete writes from what it read, so it reads the primary, not a replica that may lag the last write.
@@ -74,6 +85,18 @@ const configNotFound = (orgId: string) =>
 
 const orgNotFound = (orgId: string) =>
   new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
+
+const NO_OIDC_CONFIG_FOR_TOKEN_EXCHANGE =
+  "Token exchange verifies user tokens against your organization's OIDC SSO issuer, and your organization has no OIDC SSO configuration. Set one up under Settings > SSO & Provisioning first.";
+
+const OIDC_DISABLED_FOR_TOKEN_EXCHANGE =
+  "Token exchange verifies user tokens against your organization's OIDC SSO issuer, and your organization's OIDC SSO is disabled. Enable it under Settings > SSO & Provisioning first.";
+
+const subjectTokenVerificationBlocker = (config: OidcConfig | null): string | null => {
+  if (!config) return NO_OIDC_CONFIG_FOR_TOKEN_EXCHANGE;
+  if (!config.isActive) return OIDC_DISABLED_FOR_TOKEN_EXCHANGE;
+  return null;
+};
 
 const GOOGLE_SSO_ENFORCED =
   "You cannot enable OIDC SSO while Google OAuth is enforced. Disable Google OAuth enforcement to enable OIDC SSO.";
@@ -89,7 +112,8 @@ export class OidcService implements TOidcService {
     private readonly guards: SsoConfigGuards,
     private readonly metrics: TSsoConfigMetrics,
     private readonly oidcClient: Pick<TOidcClient, "assertUrlAllowed">,
-    private readonly smtpHealth: TSmtpHealth
+    private readonly smtpHealth: TSmtpHealth,
+    private readonly subjectTokenClient: TSubjectTokenClient
   ) {}
 
   async managesGroupMemberships(orgId: string): Promise<boolean> {
@@ -100,6 +124,26 @@ export class OidcService implements TOidcService {
   async findEmailsRefusedByOidc(orgId: string, emails: string[]): Promise<string[]> {
     const config = await this.oidcConfigStore.findActiveByOrgId(orgId);
     return config ? emails.filter((email) => !config.allowsEmail(email)) : [];
+  }
+
+  async findSubjectTokenVerificationBlocker(orgId: string): Promise<string | null> {
+    return subjectTokenVerificationBlocker(await this.oidcConfigStore.findByOrgId(orgId));
+  }
+
+  async verifySubjectToken({
+    orgId,
+    subjectToken,
+    expectedAudience
+  }: {
+    orgId: string;
+    subjectToken: string;
+    expectedAudience: string;
+  }): Promise<{ subject: string; issuer: string }> {
+    const config = await this.oidcConfigStore.findByOrgId(orgId);
+    const blocker = subjectTokenVerificationBlocker(config);
+    if (blocker || !config) throw new ExternalSystemError({ message: blocker ?? NO_OIDC_CONFIG_FOR_TOKEN_EXCHANGE });
+
+    return this.subjectTokenClient.verify({ issuerConfig: config.toJSON(), subjectToken, expectedAudience });
   }
 
   async getConfig(actor: TActorContext): Promise<TOidcConfigView> {

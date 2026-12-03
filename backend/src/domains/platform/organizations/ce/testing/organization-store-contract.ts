@@ -31,6 +31,7 @@ export type TOrganizationStoreFixture = {
     orgId: string,
     settings: { enforceMfa: boolean; allowedMfaMethods?: string[]; ssoMfaTrust?: string }
   ) => Promise<void>;
+  setSessionSettings: (orgId: string, settings: { mcpEnabled: boolean; userTokenExpiration: string }) => Promise<void>;
 };
 
 export const inMemoryOrganizationStoreFixture = async (): Promise<TOrganizationStoreFixture> => {
@@ -65,7 +66,8 @@ export const inMemoryOrganizationStoreFixture = async (): Promise<TOrganizationS
         allowedMfaMethods: allowedMfaMethods ?? null,
         ssoMfaTrust
       });
-    }
+    },
+    setSessionSettings: async (orgId, settings) => organizationStore.setSessionSettings(orgId, settings)
   };
 };
 
@@ -332,6 +334,44 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       const expected = { id: rootId, enforceMfa: true, allowedMfaMethods: ["totp"], ssoMfaTrust: "signal" };
       expect(fromRoot).toEqual(expected);
       expect(fromSub).toEqual(expected);
+      expect(missing).toBeNull();
+    });
+
+    test("should find an org's own settings, and none for a missing org", async () => {
+      // Setup
+      const { organizationStore, newOrg, setMfaSettings, setSessionSettings } = await setup();
+      const rootId = await newOrg();
+      const subId = await newOrg({ rootOrgId: rootId });
+      await setMfaSettings(rootId, { enforceMfa: true, allowedMfaMethods: ["totp"], ssoMfaTrust: "signal" });
+      await setSessionSettings(rootId, { mcpEnabled: false, userTokenExpiration: "7d" });
+
+      // Action
+      const root = await organizationStore.findSettings(rootId);
+      const sub = await organizationStore.findSettings(subId);
+      const missing = await organizationStore.findSettings(randomUUID());
+
+      // Assert
+      expect([typeof root?.name, typeof sub?.name]).toEqual(["string", "string"]);
+      expect(root).toEqual({
+        id: rootId,
+        name: root?.name,
+        rootOrgId: null,
+        mcpEnabled: false,
+        userTokenExpiration: "7d",
+        enforceMfa: true,
+        allowedMfaMethods: ["totp"],
+        ssoMfaTrust: "signal"
+      });
+      expect(sub).toEqual({
+        id: subId,
+        name: sub?.name,
+        rootOrgId: rootId,
+        mcpEnabled: true,
+        userTokenExpiration: null,
+        enforceMfa: false,
+        allowedMfaMethods: null,
+        ssoMfaTrust: "none"
+      });
       expect(missing).toBeNull();
     });
 

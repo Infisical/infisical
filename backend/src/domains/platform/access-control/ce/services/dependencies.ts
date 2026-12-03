@@ -11,7 +11,7 @@ import { ProjectMemberGrants } from "../models/project-member-grants";
 import { Role } from "../models/role";
 
 // What the session check needs of an org membership: whether it lets the actor in.
-export type TEffectiveOrgMembership = { id: string; isActive: boolean };
+export type TEffectiveOrgMembership = { id: string; isActive: boolean; status: string | null };
 
 // One of the user's own org memberships (root or sub-org), whatever its status, as the sign-in history reads it.
 export type TUserOrgMembership = {

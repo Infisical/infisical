@@ -363,7 +363,7 @@ export class InMemoryMembershipStore implements TMembershipStore {
         (membership[column] === actor.id || (membership.actorGroupId && groupIds.includes(membership.actorGroupId)))
     );
     const found = candidates.find((membership) => membership[column] === actor.id) ?? candidates[0];
-    return found ? { id: found.id, isActive: found.isActive } : null;
+    return found ? { id: found.id, isActive: found.isActive, status: found.status ?? null } : null;
   }
 
   async findOrgMembershipsReaching({

@@ -116,6 +116,8 @@ export type TFederatedAccountConfig = { isCloud: boolean };
 // is a value the caller passes.
 export type TFederatedAccountService = {
   findExternalAccount(ref: TExternalAccountRef, assertedEmail: string): Promise<TExternalAccount>;
+  // The alias an identity provider's subject maps to, without falling back to an account by email.
+  findAlias(ref: TExternalAccountRef): Promise<UserAlias | null>;
   resolveExternalAccount(input: TResolveExternalAccountInput): Promise<TExternalAccountResolution>;
   signInWithExternalAccount(input: TSignInWithExternalAccountInput): Promise<TExternalSignIn>;
   // Maps provisioning identifiers (a UPN, say) to the users the org's SSO aliases point at. Call it only once an exact
@@ -179,6 +181,10 @@ export class FederatedAccountService implements TFederatedAccountService {
     private readonly mailer: TDomainMailer,
     private readonly config: TFederatedAccountConfig
   ) {}
+
+  findAlias(ref: TExternalAccountRef): Promise<UserAlias | null> {
+    return this.userAliasStore.findByExternalId(ref);
+  }
 
   async findExternalAccount(ref: TExternalAccountRef, assertedEmail: string): Promise<TExternalAccount> {
     const alias = await this.userAliasStore.findByExternalId(ref);

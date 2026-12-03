@@ -1,7 +1,12 @@
 /* eslint-disable class-methods-use-this */
 import { OrganizationsSchema } from "@app/db/schemas";
 
-import { TOrganizationWithAuthMethod, TOrganizationWithSubOrgs, TOrgMfaSettings } from "../services/dependencies";
+import {
+  TOrganizationSettings,
+  TOrganizationWithAuthMethod,
+  TOrganizationWithSubOrgs,
+  TOrgMfaSettings
+} from "../services/dependencies";
 import { TOrganizationsService } from "../services/organizations/service";
 
 // Every org is its own root and counts are zero until a test sets a root or overrides a method.
@@ -78,6 +83,12 @@ export class FakeOrganizationsService implements TOrganizationsService {
 
   findRootMfaSettings: TOrganizationsService["findRootMfaSettings"] = async (orgId) =>
     this.mfaSettings.get(orgId) ?? null;
+
+  // orgId -> the org's own settings; orgs missing from it don't exist.
+  settings = new Map<string, TOrganizationSettings>();
+
+  findOrganizationSettings: TOrganizationsService["findOrganizationSettings"] = async (orgId) =>
+    this.settings.get(orgId) ?? null;
 
   listMfaEnforcingOrgs: TOrganizationsService["listMfaEnforcingOrgs"] = async (userId) =>
     this.mfaEnforcingOrgs.get(userId) ?? [];

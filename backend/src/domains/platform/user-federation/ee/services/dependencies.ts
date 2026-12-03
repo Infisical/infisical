@@ -2,6 +2,7 @@ import type { ConnectionOptions } from "node:tls";
 
 import type { Client, ClientMetadata, Issuer } from "openid-client";
 
+import { TOidcConfigs } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 import { SsoProvider } from "@app/lib/types";
@@ -176,6 +177,23 @@ export type TOidcClient = {
   // Checks the endpoints the issuer names (keys, token, user info) and makes its later requests checked.
   secureIssuer(issuer: Issuer): Promise<void>;
   createClient(issuer: Issuer, metadata: ClientMetadata): Client;
+};
+
+// What the OIDC config says about the issuer whose tokens an application may exchange.
+export type TSubjectTokenIssuer = Pick<
+  TOidcConfigs,
+  "orgId" | "jwtSignatureAlgorithm" | "configurationType" | "discoveryURL" | "issuer" | "jwksUri"
+>;
+
+export type TSubjectTokenClient = {
+  // The token's subject and issuer once its signature, issuer, audience and expiry check out against the keys the
+  // issuer publishes. A token that fails is an AuthenticationRefusedError; a provider or configuration that cannot be
+  // used is an ExternalSystemError.
+  verify(input: {
+    issuerConfig: TSubjectTokenIssuer;
+    subjectToken: string;
+    expectedAudience: string;
+  }): Promise<{ subject: string; issuer: string }>;
 };
 
 export type TGithubTeamMember = {

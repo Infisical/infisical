@@ -12,7 +12,8 @@ import { actorOrg } from "@app/domains/platform/organizations/ce/testing/actor-c
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
-import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
+import { AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
+import { OauthDelegationMode } from "@app/lib/auth/oauth";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
 import type { AuthModeJwtTokenPayload, AuthModeRefreshJwtTokenPayload } from "@app/services/auth/auth-type";
@@ -749,5 +750,79 @@ describe("SessionService sessions", () => {
     expect(listed).toHaveLength(2);
     expect(afterOne.map((session) => session.id)).toEqual([first.id]);
     expect(await sessionService.listSessions(user.id)).toEqual([]);
+  });
+});
+
+describe("SessionService.issueDelegatedTokens", () => {
+  const claims = {
+    oauthClientId: "oauth_client_1",
+    authMethod: AuthMethod.EMAIL,
+    userId: "user-id",
+    tokenVersionId: "session-id",
+    organizationId: "org-id",
+    issuingRootOrgId: "org-id",
+    isMfaVerified: true,
+    mfaMethod: MfaMethod.TOTP
+  };
+
+  test("should sign scoped access and refresh tokens checked against the session's own versions", async () => {
+    // Setup
+    const { sessionService } = arrange();
+
+    // Action
+    const { accessToken, refreshToken } = sessionService.issueDelegatedTokens({
+      claims: { ...claims, scopes: ["secrets:read"], resource: "https://app.example.com/mcp" },
+      access: { version: 3, expiresIn: 600 },
+      refresh: { version: 7, expiresIn: "1d" }
+    });
+
+    // Assert
+    const access = crypto.jwt().verify(accessToken, TEST_AUTH_SECRET) as Record<string, unknown>;
+    const refresh = crypto.jwt().verify(refreshToken as string, TEST_AUTH_SECRET) as Record<string, unknown>;
+    expect(access).toMatchObject({
+      ...claims,
+      authTokenType: AuthTokenType.ACCESS_TOKEN,
+      accessVersion: 3,
+      scopes: ["secrets:read"],
+      aud: "https://app.example.com/mcp"
+    });
+    expect(access).not.toHaveProperty("refreshVersion");
+    expect(access).not.toHaveProperty("delegation");
+    expect(Number(access.exp) - Number(access.iat)).toBe(600);
+    expect(refresh).toMatchObject({ authTokenType: AuthTokenType.REFRESH_TOKEN, refreshVersion: 7 });
+    expect(refresh).not.toHaveProperty("accessVersion");
+    expect(Number(refresh.exp) - Number(refresh.iat)).toBe(86400);
+  });
+
+  test("should sign an access token carrying the user's own permissions, with no audience and no refresh token", async () => {
+    // Setup
+    const { sessionService } = arrange();
+
+    // Action
+    const { accessToken, refreshToken } = sessionService.issueDelegatedTokens({
+      claims: { ...claims, delegation: OauthDelegationMode.Full },
+      access: { version: 1, expiresIn: 60 }
+    });
+
+    // Assert
+    const access = crypto.jwt().verify(accessToken, TEST_AUTH_SECRET) as Record<string, unknown>;
+    expect(access.delegation).toBe(OauthDelegationMode.Full);
+    expect(access).not.toHaveProperty("scopes");
+    expect(access).not.toHaveProperty("aud");
+    expect(refreshToken).toBeUndefined();
+  });
+
+  test("should sign an empty scope list rather than leaving the claim out", async () => {
+    // Setup
+    const { sessionService } = arrange();
+
+    // Action
+    const { accessToken } = sessionService.issueDelegatedTokens({
+      claims: { ...claims, scopes: [] },
+      access: { version: 1, expiresIn: 60 }
+    });
+
+    // Assert
+    expect((crypto.jwt().verify(accessToken, TEST_AUTH_SECRET) as Record<string, unknown>).scopes).toEqual([]);
   });
 });

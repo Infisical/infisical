@@ -989,3 +989,40 @@ describe("FederatedAccountService.queryOrgMemberAccounts", () => {
     expect(result).toEqual({ resolved: new Map(), ambiguousIdentifiers: ["upn"] });
   });
 });
+
+describe("FederatedAccountService.findAlias", () => {
+  test("should find the alias of that type in that org, and nothing for another org or type", async () => {
+    // Setup
+    const accounts = arrange();
+    const user = accounts.userStore.add();
+    const alias = accounts.userAliasStore.add(user.id, {
+      externalId: "subject-1",
+      orgId: "org-1",
+      aliasType: UserAliasType.OIDC
+    });
+
+    // Action
+    const [found, otherOrg, otherType] = await Promise.all([
+      accounts.federatedAccountService.findAlias({
+        externalId: "subject-1",
+        orgId: "org-1",
+        aliasType: UserAliasType.OIDC
+      }),
+      accounts.federatedAccountService.findAlias({
+        externalId: "subject-1",
+        orgId: "org-2",
+        aliasType: UserAliasType.OIDC
+      }),
+      accounts.federatedAccountService.findAlias({
+        externalId: "subject-1",
+        orgId: "org-1",
+        aliasType: UserAliasType.SAML
+      })
+    ]);
+
+    // Assert
+    expect(found?.id).toBe(alias.id);
+    expect(otherOrg).toBeNull();
+    expect(otherType).toBeNull();
+  });
+});

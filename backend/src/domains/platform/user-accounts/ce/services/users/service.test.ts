@@ -172,3 +172,20 @@ describe("UserService.listUserGroups", () => {
     });
   });
 });
+
+describe("UserService.findUser", () => {
+  test("should find a user by id, and nothing for one that does not exist", async () => {
+    // Setup
+    const { userService, me } = await arrange();
+
+    // Action
+    const [found, missing] = await Promise.all([
+      userService.findUser(me.id),
+      userService.findUser("00000000-0000-0000-0000-000000000000")
+    ]);
+
+    // Assert
+    expect(found?.username).toBe("ada@example.com");
+    expect(missing).toBeNull();
+  });
+});

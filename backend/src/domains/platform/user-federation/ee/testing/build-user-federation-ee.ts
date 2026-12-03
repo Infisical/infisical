@@ -17,6 +17,7 @@ import {
   TLdapGroup,
   TLdapServer,
   TOidcClient,
+  TSubjectTokenClient,
   TUserFederationEeStores
 } from "../services/dependencies";
 import { GithubOrgSyncService } from "../services/github-org-sync/service";
@@ -155,6 +156,19 @@ export const buildUserFederationEe = () => {
     }
   } satisfies Pick<TGithubClient, "assertOrganizationReadable">);
   const recorder = { recordConfigChange: (change: (typeof metrics)[number]) => metrics.push(change) };
+  // Answers every token with `subject`, recording what it was asked to verify; a test sets `refusal` to fail instead.
+  const subjectTokens = {
+    subject: "subject-id",
+    refusal: null as Error | null,
+    verified: [] as { issuer: string | null | undefined; subjectToken: string; expectedAudience: string }[]
+  };
+  const subjectTokenClient: TSubjectTokenClient = {
+    verify: async ({ issuerConfig, subjectToken, expectedAudience }) => {
+      subjectTokens.verified.push({ issuer: issuerConfig.issuer, subjectToken, expectedAudience });
+      if (subjectTokens.refusal) throw subjectTokens.refusal;
+      return { subject: subjectTokens.subject, issuer: issuerConfig.issuer ?? "" };
+    }
+  };
 
   const encryptFor = async (orgId: string, value: string) => {
     const { encryptor } = await kmsCore.kmsDataKeyService.createCipherPairWithDataKey({
@@ -187,6 +201,7 @@ export const buildUserFederationEe = () => {
     orgGroups,
     ldapClient,
     github,
+    subjectTokens,
     samlService: new SamlService(
       samlConfigStore,
       transactionRunner,
@@ -208,7 +223,8 @@ export const buildUserFederationEe = () => {
       guards,
       recorder,
       urlPolicy,
-      smtpHealth
+      smtpHealth,
+      subjectTokenClient
     ),
     ldapService: new LdapService(
       ldapConfigStore,

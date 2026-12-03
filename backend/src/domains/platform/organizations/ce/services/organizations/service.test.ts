@@ -122,6 +122,21 @@ describe("OrganizationsService.findOrganizationBySlug", () => {
   });
 });
 
+describe("OrganizationsService.findOrganizationSettings", () => {
+  test("should give the org's own session and MCP settings, and nothing for a missing org", async () => {
+    // Setup
+    const { service, organizationStore, root } = await arrange();
+    organizationStore.setSessionSettings(root.id, { mcpEnabled: false, userTokenExpiration: "1d" });
+
+    // Action
+    const settings = await service.findOrganizationSettings(root.id);
+
+    // Assert
+    expect(settings).toMatchObject({ id: root.id, rootOrgId: null, mcpEnabled: false, userTokenExpiration: "1d" });
+    expect(await service.findOrganizationSettings(randomUUID())).toBeNull();
+  });
+});
+
 describe("OrganizationsService.recordGoogleSsoLogin", () => {
   test("should stamp the root org with the time of the Google SSO sign-in", async () => {
     // Setup

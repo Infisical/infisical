@@ -533,9 +533,9 @@ export class MembershipStore implements TMembershipStore {
       // The actor's own row decides, even when inactive; a group's row only stands in when there is none.
       const row = (await query
         .orderByRaw(`(?? = ?) desc nulls last`, [`${TableName.Membership}.${actorColumn}`, actor.id])
-        .select(`${TableName.Membership}.id`, `${TableName.Membership}.isActive`)
+        .select(`${TableName.Membership}.id`, `${TableName.Membership}.isActive`, `${TableName.Membership}.status`)
         .first()) as TEffectiveOrgMembership | undefined;
-      return row ? { id: row.id, isActive: row.isActive } : null;
+      return row ? { id: row.id, isActive: row.isActive, status: row.status ?? null } : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find effective org membership" });
     }

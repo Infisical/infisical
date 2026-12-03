@@ -162,6 +162,8 @@ export type { TServerAdminService } from "./services/server-admins/service";
 export type { TSignupConfig, TSignupService, TSignupTransaction } from "./services/signup/service";
 export type {
   TAuthenticatedSession,
+  TDelegatedTokenClaims,
+  TDelegatedTokenSigning,
   TRefreshRotation,
   TSessionService,
   TVerifiedRefreshToken

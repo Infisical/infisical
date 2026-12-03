@@ -211,6 +211,9 @@ describe("Organization stores on Postgres", () => {
           .db(TableName.Organization)
           .where({ id: orgId })
           .update({ enforceMfa, allowedMfaMethods: allowedMfaMethods ?? null, ssoMfaTrust });
+      },
+      setSessionSettings: async (orgId, settings) => {
+        await h.db(TableName.Organization).where({ id: orgId }).update(settings);
       }
     };
   };

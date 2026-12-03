@@ -888,7 +888,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       const found = await membershipStore.findEffectiveOrgMembership({ actor: Actor.user(user), orgId });
 
       // Assert
-      expect(found).toEqual({ id: own.id, isActive: false });
+      expect(found).toEqual({ id: own.id, isActive: false, status: null });
     });
 
     test("should fall back to a group's row, and find nothing for a stranger", async () => {
@@ -905,7 +905,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       const none = await membershipStore.findEffectiveOrgMembership({ actor: Actor.user(stranger), orgId });
 
       // Assert
-      expect(found).toEqual({ id: viaGroup.id, isActive: true });
+      expect(found).toEqual({ id: viaGroup.id, isActive: true, status: null });
       expect(none).toBeNull();
     });
 
@@ -931,7 +931,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
 
       // Assert
       expect(accepted).toBeNull();
-      expect(any).toEqual({ id: invited.id, isActive: true });
+      expect(any).toEqual({ id: invited.id, isActive: true, status: OrgMembershipStatus.Invited });
     });
   });
 

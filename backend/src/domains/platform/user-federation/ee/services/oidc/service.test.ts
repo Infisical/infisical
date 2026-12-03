@@ -3,7 +3,13 @@ import { randomUUID } from "node:crypto";
 import { createMongoAbility, MongoAbility } from "@casl/ability";
 
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import {
+  AuthenticationRefusedError,
+  EntityNotFoundError,
+  ExternalSystemError,
+  PermissionDeniedError,
+  RuleViolationError
+} from "@app/domains/lib/errors";
 import { OrgPermissionSsoActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import { SsoEmailDomainError } from "@app/ee/services/email-domain/email-domain-types";
 import { SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
@@ -454,5 +460,87 @@ describe("OidcService.findEmailsRefusedByOidc", () => {
 
     // Assert
     expect(refused).toEqual([[], [], []]);
+  });
+});
+
+describe("OidcService.findSubjectTokenVerificationBlocker", () => {
+  test("should name what to fix when the org has no OIDC config or it is off, and nothing when it is on", async () => {
+    // Setup
+    const missing = setup();
+    const disabled = setup();
+    await seedConfig(disabled, { isActive: false });
+    const active = setup();
+    await seedConfig(active);
+
+    // Action
+    const blockers = await Promise.all(
+      [missing, disabled, active].map((federation) =>
+        federation.oidcService.findSubjectTokenVerificationBlocker(ORG_ID)
+      )
+    );
+
+    // Assert
+    expect(blockers).toEqual([
+      "Token exchange verifies user tokens against your organization's OIDC SSO issuer, and your organization has no OIDC SSO configuration. Set one up under Settings > SSO & Provisioning first.",
+      "Token exchange verifies user tokens against your organization's OIDC SSO issuer, and your organization's OIDC SSO is disabled. Enable it under Settings > SSO & Provisioning first.",
+      null
+    ]);
+  });
+});
+
+describe("OidcService.verifySubjectToken", () => {
+  test("should verify the token against the org's active config and give its subject", async () => {
+    // Setup
+    const federation = setup();
+    await seedConfig(federation);
+
+    // Action
+    const verified = await federation.oidcService.verifySubjectToken({
+      orgId: ORG_ID,
+      subjectToken: "subject-token",
+      expectedAudience: "audience"
+    });
+
+    // Assert
+    expect(verified.subject).toBe("subject-id");
+    expect(federation.subjectTokens.verified).toEqual([
+      { issuer: null, subjectToken: "subject-token", expectedAudience: "audience" }
+    ]);
+  });
+
+  test("should fail as a dependency, without verifying, when the org's OIDC config is off", async () => {
+    // Setup
+    const federation = setup();
+    await seedConfig(federation, { isActive: false });
+
+    // Action
+    const verification = federation.oidcService.verifySubjectToken({
+      orgId: ORG_ID,
+      subjectToken: "subject-token",
+      expectedAudience: "audience"
+    });
+
+    // Assert
+    await expect(verification).rejects.toBeInstanceOf(ExternalSystemError);
+    await expect(verification).rejects.toThrow("your organization's OIDC SSO is disabled");
+    expect(federation.subjectTokens.verified).toEqual([]);
+  });
+
+  test("should pass a refusal of the token through", async () => {
+    // Setup
+    const federation = setup();
+    await seedConfig(federation);
+    const refusal = new AuthenticationRefusedError({ message: "The subject token has expired." });
+    federation.subjectTokens.refusal = refusal;
+
+    // Action
+    const verification = federation.oidcService.verifySubjectToken({
+      orgId: ORG_ID,
+      subjectToken: "subject-token",
+      expectedAudience: "audience"
+    });
+
+    // Assert
+    await expect(verification).rejects.toBe(refusal);
   });
 });
