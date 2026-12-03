@@ -225,7 +225,7 @@ import { trustedIpDALFactory } from "@app/ee/services/trusted-ip/trusted-ip-dal"
 import { trustedIpServiceFactory } from "@app/ee/services/trusted-ip/trusted-ip-service";
 import { keyValueStoreDALFactory } from "@app/keystore/key-value-store-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
-import { getConfig, TEnvConfig } from "@app/lib/config/env";
+import { formatSmtpOAuthConfig, getConfig, TEnvConfig } from "@app/lib/config/env";
 import { TCronJobFactory } from "@app/lib/cron/cron-job";
 import { TLocalRefreshHandle } from "@app/lib/cron/local-refresh";
 import { initGatewayLoadTracker } from "@app/lib/gateway-v2/gateway-load-tracker";
@@ -307,6 +307,7 @@ import {
 } from "@app/services/approval-policy/approval-request-dal";
 import { approvalPolicyAutoApprovalDALFactory } from "@app/services/approval-policy/auto-approval/auto-approval-dal";
 import { autoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
+import { certDeletionApprovalResourceFactory } from "@app/services/approval-policy/cert-deletion/cert-deletion-policy-factory";
 import { certRequestApprovalResourceFactory } from "@app/services/approval-policy/cert-request/cert-request-policy-factory";
 import { certRevocationApprovalResourceFactory } from "@app/services/approval-policy/cert-revocation/cert-revocation-policy-factory";
 import { codeSigningApprovalResourceFactory } from "@app/services/approval-policy/code-signing/code-signing-policy-factory";
@@ -540,7 +541,6 @@ import { resourceMetadataServiceFactory } from "@app/services/resource-metadata/
 import { roleDALFactory } from "@app/services/role/role-dal";
 import { roleServiceFactory } from "@app/services/role/role-service";
 import { secretBlindIndexDALFactory } from "@app/services/secret-blind-index/secret-blind-index-dal";
-import { secretBlindIndexServiceFactory } from "@app/services/secret-blind-index/secret-blind-index-service";
 import { secretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { secretFolderServiceFactory } from "@app/services/secret-folder/secret-folder-service";
 import { secretFolderVersionDALFactory } from "@app/services/secret-folder/secret-folder-version-dal";
@@ -584,6 +584,9 @@ import { signerRevocationDALFactory } from "@app/services/signer/signer-revocati
 import { projectSlackConfigDALFactory } from "@app/services/slack/project-slack-config-dal";
 import { slackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { slackServiceFactory } from "@app/services/slack/slack-service";
+import { createSmtpOAuthProvisionCallback } from "@app/services/smtp/smtp-oauth";
+import { smtpOAuthRefreshTokenDALFactory } from "@app/services/smtp/smtp-oauth-refresh-token-dal";
+import { smtpOAuthRefreshTokenStoreFactory } from "@app/services/smtp/smtp-oauth-refresh-token-store";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { invalidateCacheQueueFactory } from "@app/services/super-admin/invalidate-cache-queue";
 import { superAdminServiceFactory } from "@app/services/super-admin/super-admin-service";
@@ -663,6 +666,20 @@ export const registerRoutes = async (
   const eventEmitter = legacyEventEmitter(domains.events.eventEmitterService);
   const { certManagerService } = domains.certManager;
   const { inAppNotificationService } = domains.inAppNotifications;
+
+  const smtpOAuthConfig = formatSmtpOAuthConfig();
+  if (smtpOAuthConfig) {
+    smtpService.useOAuthAccessTokens(
+      createSmtpOAuthProvisionCallback(
+        smtpOAuthConfig,
+        smtpOAuthRefreshTokenStoreFactory({
+          smtpOAuthRefreshTokenDAL: smtpOAuthRefreshTokenDALFactory(db),
+          keyStore,
+          kmsRootKeyService
+        })
+      )
+    );
+  }
 
   // An api-only deployment with no general-workers pod queues background work nobody consumes, so
   // the fleet reports itself in Redis and every api pod complains when the reports stop.
@@ -2741,12 +2758,6 @@ export const registerRoutes = async (
     secretV2BridgeDAL,
     licenseService
   });
-  const secretBlindIndexService = secretBlindIndexServiceFactory({
-    secretsPermissionService,
-    secretDAL,
-    secretBlindIndexDAL
-  });
-
   const secretChangeRequestService = secretChangeRequestServiceFactory({
     secretsPermissionService,
     eventEmitter,
@@ -4336,7 +4347,10 @@ export const registerRoutes = async (
     signerDAL,
     userDAL,
     identityDAL,
+    actorContextService,
+    orgDAL,
     approvalPolicyService,
+    approvalPolicyDAL,
     approvalRequestDAL,
     telemetryService
   });
@@ -4693,6 +4707,17 @@ export const registerRoutes = async (
   }) as TApprovalResourceRegistry[ApprovalPolicyType];
 
   approvalResources[ApprovalPolicyType.CertRevocation] = certRevocationApprovalResourceFactory({
+    approvalPolicyDAL,
+    certificateService,
+    membershipDAL,
+    membershipRoleDAL,
+    userGroupMembershipDAL,
+    orgDAL,
+    userDAL,
+    groupDAL
+  }) as TApprovalResourceRegistry[ApprovalPolicyType];
+
+  approvalResources[ApprovalPolicyType.CertDeletion] = certDeletionApprovalResourceFactory({
     approvalPolicyDAL,
     certificateService,
     membershipDAL,
@@ -5354,7 +5379,6 @@ export const registerRoutes = async (
     memberPermissionAudit: memberPermissionAuditService,
     trustedIp: trustedIpService,
     scim: scimService,
-    secretBlindIndex: secretBlindIndexService,
     telemetry: telemetryService,
     updateCheck: updateCheckService,
     secretSharing: secretSharingService,

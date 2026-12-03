@@ -1032,6 +1032,17 @@ tables:
       - lastRemoveMessage
       - lastRemovedAt
 
+  - name: project_bots
+    source: public.project_bots
+    columns:
+      - id
+      - name
+      - projectId
+      - isActive
+      - senderId
+      - createdAt
+      - updatedAt
+
   - name: project_environments
     source: public.project_environments
     columns:
@@ -1050,6 +1061,16 @@ tables:
       - id
       - projectId
       - gatewayId
+      - createdAt
+      - updatedAt
+
+  - name: project_keys
+    source: public.project_keys
+    columns:
+      - id
+      - projectId
+      - receiverId
+      - senderId
       - createdAt
       - updatedAt
 
@@ -1218,6 +1239,14 @@ tables:
       - committerUserId
       - statusChangedByUserId
       - bypassReason
+
+  - name: secret_blind_indexes
+    source: public.secret_blind_indexes
+    columns:
+      - id
+      - projectId
+      - createdAt
+      - updatedAt
 
   - name: secret_folder_versions
     source: public.secret_folder_versions
@@ -1465,6 +1494,18 @@ tables:
       - createdAt
       - updatedAt
 
+  - name: secret_versions
+    source: public.secret_versions
+    columns:
+      - id
+      - version
+      - type
+      - folderId
+      - secretId
+      - envId
+      - createdAt
+      - updatedAt
+
   - name: secret_versions_v2
     source: public.secret_versions_v2
     columns:
@@ -1545,6 +1586,14 @@ tables:
       - isVerified
       - createdAt
       - updatedAt
+
+  - name: user_encryption_keys
+    source: public.user_encryption_keys
+    columns:
+      - id
+      - userId
+      - encryptionVersion
+      - serverEncryptedPrivateKeyEncoding
 
   - name: user_group_membership
     source: public.user_group_membership

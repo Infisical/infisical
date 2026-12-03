@@ -60,7 +60,7 @@ export const caWizardSchema = z
     hsmConnectorId: z.string().uuid().optional().nullable(),
     appConnectionId: z.string().uuid().optional().nullable(),
     region: z.string().optional().nullable(),
-    keyAlgorithm: z.nativeEnum(CertKeyAlgorithm).default(CertKeyAlgorithm.ECDSA_P256),
+    keyAlgorithm: z.nativeEnum(CertKeyAlgorithm).default(CertKeyAlgorithm.ECDSA_P384),
     notAfter: z.string().trim().default(""),
     maxPathLength: z.string().default("-1"),
     isOcspEnabled: z.boolean().default(false),

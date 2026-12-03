@@ -143,6 +143,7 @@ import {
   ProjectPermissionSub,
   useProject,
   useProjectPermission,
+  useServerConfig,
   useSubscription,
   useUser
 } from "@app/context";
@@ -403,6 +404,19 @@ const overviewRowKey = (rowType: string, ...parts: (string | number)[]) =>
 const getSecretSortValue = (orderBy: DashboardSecretsOrderBy, orderDirection: OrderByDirection) =>
   `${orderBy}:${orderDirection}`;
 
+// A commit is saved in one request so it applies all or nothing, and the server caps its creates and
+// updates separately, so a save past the cap is refused here with a message instead of a 422
+const getCommitLimitError = (
+  createCount: number,
+  updateCount: number,
+  maxSecretsPerBatchRequest?: number | null
+) =>
+  maxSecretsPerBatchRequest && Math.max(createCount, updateCount) > maxSecretsPerBatchRequest
+    ? new Error(
+        `A save can create at most ${maxSecretsPerBatchRequest} secrets and update at most ${maxSecretsPerBatchRequest} secrets. Save some of the changes first, then save the rest.`
+      )
+    : undefined;
+
 const SECRET_SORT_OPTIONS = [
   {
     label: "Name (A to Z)",
@@ -448,6 +462,9 @@ type UpgradeRequest = {
 
 const OverviewPageContent = () => {
   const { t } = useTranslation();
+  const {
+    config: { maxSecretsPerBatchRequest }
+  } = useServerConfig();
 
   const router = useRouter();
   const navigate = useNavigate({
@@ -2655,6 +2672,21 @@ const OverviewPageContent = () => {
     const changes = edits.flatMap((edit) => edit.changes);
     if (!changes.length || isCommittingUnsavedEditsRef.current) return false;
 
+    const commitLimitError = [...new Set(changes.map((change) => change.environment))]
+      .map((environment) => {
+        const envChanges = changes.filter((change) => change.environment === environment);
+        return getCommitLimitError(
+          envChanges.filter((change) => change.isCreate).length,
+          envChanges.filter((change) => !change.isCreate).length,
+          maxSecretsPerBatchRequest
+        );
+      })
+      .find(Boolean);
+    if (commitLimitError) {
+      showSecretWriteErrors([{ error: commitLimitError }]);
+      return false;
+    }
+
     isCommittingUnsavedEditsRef.current = true;
     setCommittingUnsavedEdits(true);
     try {
@@ -3160,6 +3192,12 @@ const OverviewPageContent = () => {
         throw new Error(
           "Another save is still in progress. Wait for it to finish, then save again."
         );
+      const commitLimitError = getCommitLimitError(
+        changes.secrets.filter((change) => change.type === PendingAction.Create).length,
+        changes.secrets.filter((change) => change.type === PendingAction.Update).length,
+        maxSecretsPerBatchRequest
+      );
+      if (commitLimitError) throw commitLimitError;
       isSavingPendingRef.current = true;
       setIsSavingPending(true);
       const environment = singleVisibleEnv.slug;
@@ -3362,7 +3400,8 @@ const OverviewPageContent = () => {
       deleteFolder,
       checkSecretsActivation,
       notifySecretsCreated,
-      notifyChangeRequestSubmitted
+      notifyChangeRequestSubmitted,
+      maxSecretsPerBatchRequest
     ]
   );
 
