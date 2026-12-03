@@ -239,10 +239,13 @@ export const useIsCertManagerAdmin = (projectId: string) => {
   return { isAdmin: Boolean(isAdmin), isPending: Boolean(projectId) && isPending, error };
 };
 
-export const useHasCertManagerAdminNav = (orgId: string, enabled: boolean) => {
-  const { projectId } = useCertManagerProjectId(orgId, { enabled });
+export const useCertManagerAdminAccess = (orgId: string, enabled: boolean) => {
+  const { projectId, isPending: isResolving } = useCertManagerProjectId(orgId, { enabled });
   const { isAdmin, isPending, error } = useIsCertManagerAdmin(enabled ? (projectId ?? "") : "");
-  return !projectId || isPending || Boolean(error) || isAdmin;
+  return {
+    isPending: enabled && (isResolving || isPending),
+    denied: Boolean(projectId) && !isPending && !error && !isAdmin
+  };
 };
 
 export const useHasProjectCertificateSyncs = (orgId: string, enabled: boolean) => {

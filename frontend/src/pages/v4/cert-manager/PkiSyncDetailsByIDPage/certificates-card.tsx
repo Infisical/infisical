@@ -191,74 +191,13 @@ const useCertificatesEditBlock = (pkiSync: TPkiSync) => {
   return undefined;
 };
 
-export const PkiSyncCertificateFiltersCard = ({
+export const PkiSyncCertificatesCard = ({
   pkiSync,
   onEditCertificates
 }: {
   pkiSync: TPkiSync;
   onEditCertificates: () => void;
 }) => {
-  const editBlock = useCertificatesEditBlock(pkiSync);
-  const { data: profileData } = useV4Adapter("certificates").useCertificateProfiles({
-    limit: 100,
-    offset: 0,
-    applicationId: pkiSync.applicationId ?? undefined
-  });
-
-  const { data: orderNameById } = useV4Adapter("pkiSyncs").useCertificateOrders({
-    pkiSyncId: pkiSync.id,
-    certificateOrderIds: pkiSync.filters?.certificateOrderIds ?? []
-  });
-
-  const { syncOption } = usePkiSyncOption(pkiSync.destination);
-  const acceptsOnlyCertificateOrders =
-    getPkiSyncCertificateCap({
-      destinationMaxCertificates: syncOption?.maxCertificates,
-      syncOptions: pkiSync.syncOptions as Record<string, unknown> | undefined,
-      destinationConfig: pkiSync.destinationConfig as Record<string, unknown> | undefined
-    }) !== undefined;
-
-  const filterFields = useMemo(
-    () =>
-      buildPkiSyncFilterSummary({
-        filters: pkiSync.filters,
-        profileNameById: new Map(
-          (profileData?.certificateProfiles ?? []).map(({ id, slug }) => [id, slug])
-        ),
-        orderNameById: orderNameById ?? new Map<string, string>(),
-        visibleKinds: acceptsOnlyCertificateOrders ? ["certificateOrderIds"] : undefined
-      }),
-    [pkiSync.filters, profileData, orderNameById, acceptsOnlyCertificateOrders]
-  );
-
-  return (
-    <Card
-      variant="framed"
-      title="Certificate filters"
-      action={
-        <Button variant="ghost" size="sm" disabledReason={editBlock} onClick={onEditCertificates}>
-          Edit
-        </Button>
-      }
-    >
-      {filterFields ? (
-        <DataList variant="props" density="compact" items={filterSummaryItems(filterFields)} />
-      ) : (
-        <EmptyState
-          size="sm"
-          media="bare"
-          icon="search"
-          title={pkiSync.applicationId ? "No filters set" : "Certificates can't be changed"}
-          description={
-            pkiSync.applicationId ? undefined : "This sync is not attached to an application."
-          }
-        />
-      )}
-    </Card>
-  );
-};
-
-export const PkiSyncCertificatesCard = ({ pkiSync }: { pkiSync: TPkiSync }) => {
   const [page, setPage] = useState(1);
   const adapter = useV4Adapter("pkiSyncs");
   const { data, isPending, error } = adapter.useSyncCertificates(pkiSync.id, {
@@ -273,6 +212,34 @@ export const PkiSyncCertificatesCard = ({ pkiSync }: { pkiSync: TPkiSync }) => {
   const supportsDefaultCertificate = pkiSync.destination === PkiSync.AwsElasticLoadBalancer;
 
   const editBlock = useCertificatesEditBlock(pkiSync);
+  const { data: profileData } = useV4Adapter("certificates").useCertificateProfiles({
+    limit: 100,
+    offset: 0,
+    applicationId: pkiSync.applicationId ?? undefined
+  });
+  const { data: orderNameById } = adapter.useCertificateOrders({
+    pkiSyncId: pkiSync.id,
+    certificateOrderIds: pkiSync.filters?.certificateOrderIds ?? []
+  });
+  const { syncOption } = usePkiSyncOption(pkiSync.destination);
+  const acceptsOnlyCertificateOrders =
+    getPkiSyncCertificateCap({
+      destinationMaxCertificates: syncOption?.maxCertificates,
+      syncOptions: pkiSync.syncOptions as Record<string, unknown> | undefined,
+      destinationConfig: pkiSync.destinationConfig as Record<string, unknown> | undefined
+    }) !== undefined;
+  const filterFields = useMemo(
+    () =>
+      buildPkiSyncFilterSummary({
+        filters: pkiSync.filters,
+        profileNameById: new Map(
+          (profileData?.certificateProfiles ?? []).map(({ id, slug }) => [id, slug])
+        ),
+        orderNameById: orderNameById ?? new Map<string, string>(),
+        visibleKinds: acceptsOnlyCertificateOrders ? ["certificateOrderIds"] : undefined
+      }),
+    [pkiSync.filters, profileData, orderNameById, acceptsOnlyCertificateOrders]
+  );
 
   const makeDefault = async (cert: TPkiSyncCertificate) => {
     try {
@@ -299,7 +266,18 @@ export const PkiSyncCertificatesCard = ({ pkiSync }: { pkiSync: TPkiSync }) => {
   const isDefaultPending = setDefault.isPending || clearDefault.isPending;
 
   return (
-    <Card variant="framed" title="Certificates">
+    <Card
+      variant="framed"
+      title="Certificates"
+      action={
+        <Button variant="ghost" size="sm" disabledReason={editBlock} onClick={onEditCertificates}>
+          Edit
+        </Button>
+      }
+    >
+      {filterFields && (
+        <DataList variant="props" density="compact" items={filterSummaryItems(filterFields)} />
+      )}
       <DataTable
         label="Synced certificates"
         rows={certificates}

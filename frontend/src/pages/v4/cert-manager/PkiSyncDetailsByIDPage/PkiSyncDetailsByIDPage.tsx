@@ -58,7 +58,7 @@ import {
   SyncStatus,
   usePkiSyncActions
 } from "../components/pki-syncs/sync-parts";
-import { PkiSyncCertificateFiltersCard, PkiSyncCertificatesCard } from "./certificates-card";
+import { PkiSyncCertificatesCard } from "./certificates-card";
 import { usePkiSyncDestinationItems } from "./destination-items";
 import { PkiSyncCommandsCard, pkiSyncFieldMappingItems, pkiSyncOptionItems } from "./options-items";
 
@@ -358,14 +358,13 @@ const SyncDetails = ({
                 pkiSync={sync}
                 action={editButton("hostCommands", "Edit host commands")}
               />
-              <PkiSyncCertificateFiltersCard
-                pkiSync={sync}
-                onEditCertificates={() => setEditing("certificates")}
-              />
             </>
           }
         >
-          <PkiSyncCertificatesCard pkiSync={sync} />
+          <PkiSyncCertificatesCard
+            pkiSync={sync}
+            onEditCertificates={() => setEditing("certificates")}
+          />
           <LogsCard sync={sync} />
         </DetailLayout>
       </Stack>
