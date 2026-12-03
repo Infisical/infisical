@@ -234,7 +234,7 @@ const RequestsTable = ({
               filters={statuses.length > 0}
               onClear={() => {
                 setQuery("");
-                setFilters(pendingOnly);
+                if (statuses.length > 0) setFilters(pendingOnly);
               }}
             />
           ) : (

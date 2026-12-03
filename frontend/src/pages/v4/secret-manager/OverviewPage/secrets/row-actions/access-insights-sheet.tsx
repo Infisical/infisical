@@ -280,7 +280,7 @@ export function AccessInsightsSheet({
         filters={types.size > 0}
         onClear={() => {
           setSearch("");
-          setFilters([]);
+          if (types.size > 0) setFilters([]);
         }}
       />
     );
