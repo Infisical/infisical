@@ -2594,9 +2594,9 @@ export const CERTIFICATES = {
     keyAlgorithm: "The key algorithm, one of the listed values, such as RSA_2048 or EC_prime256v1.",
     ttl: "How long the certificate is valid, as a number followed by h (hours), d (days) or y (years), such as 24h, 90d or 1y. Must end within 100 years and fit the policy's maximum validity.",
     notBefore:
-      "When the certificate becomes valid, as an ISO 8601 date and time such as 2026-01-01T00:00:00Z. Can't be combined with ttl.",
+      "When the certificate becomes valid, as an ISO 8601 date and time such as 2026-01-01T00:00:00Z. Can't be combined with ttl. Without notAfter, the certificate profile needs a default TTL, and the certificate ends that long after issuance. Only an internal certificate authority or a self-signed profile accepts it; an external certificate authority sets the validity dates itself.",
     notAfter:
-      "When the certificate expires, as an ISO 8601 date and time such as 2027-01-01T00:00:00Z. Must be after notBefore. Can't be combined with ttl.",
+      "When the certificate expires, as an ISO 8601 date and time such as 2027-01-01T00:00:00Z. Must be after notBefore. Can't be combined with ttl. Without ttl, the certificate is valid from notBefore, or from issuance, until this date. Only an internal certificate authority or a self-signed profile accepts it; an external certificate authority sets the validity dates itself.",
     basicConstraints:
       "Basic constraints. Set isCA to true to issue a CA certificate, which the policy must allow, and pathLength (0 to 255) to limit how many CAs may follow it.",
     isCA: "Whether the certificate is a CA certificate.",

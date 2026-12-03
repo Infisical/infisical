@@ -37683,10 +37683,10 @@ type CreateCertificateJSONBody struct {
 		// Locality The subject locality (L), up to 255 characters.
 		Locality *string `json:"locality,omitempty"`
 
-		// NotAfter When the certificate expires, as an ISO 8601 date and time such as 2027-01-01T00:00:00Z. Must be after notBefore. Can't be combined with ttl.
+		// NotAfter When the certificate expires, as an ISO 8601 date and time such as 2027-01-01T00:00:00Z. Must be after notBefore. Can't be combined with ttl. Without ttl, the certificate is valid from notBefore, or from issuance, until this date. Only an internal certificate authority or a self-signed profile accepts it; an external certificate authority sets the validity dates itself.
 		NotAfter *string `json:"notAfter,omitempty"`
 
-		// NotBefore When the certificate becomes valid, as an ISO 8601 date and time such as 2026-01-01T00:00:00Z. Can't be combined with ttl.
+		// NotBefore When the certificate becomes valid, as an ISO 8601 date and time such as 2026-01-01T00:00:00Z. Can't be combined with ttl. Without notAfter, the certificate profile needs a default TTL, and the certificate ends that long after issuance. Only an internal certificate authority or a self-signed profile accepts it; an external certificate authority sets the validity dates itself.
 		NotBefore *string `json:"notBefore,omitempty"`
 
 		// Organization The subject organization (O), up to 255 characters.
