@@ -35,6 +35,36 @@ func TestPamSession_List(t *testing.T) {
 		require.Empty(t, hidden)
 	})
 
+	t.Run("should page through every session once, with the total on each page", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		acct := newAccount(t, tn, pam.NewConnectedGateway(t, tn).Gateway)
+		started := []uuid.UUID{startSession(t, tn.Admin.API, acct), startSession(t, tn.Admin.API, acct), startSession(t, tn.Admin.API, acct)}
+		page := func(offset float32) ([]uuid.UUID, float32) {
+			res, err := tn.Admin.API.ListPamSessionsWithResponse(t.Context(), &api.ListPamSessionsParams{Offset: &offset, Limit: new(float32(2))})
+			require.NoError(t, err)
+			requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+			ids := []uuid.UUID{}
+			for _, s := range res.JSON200.Sessions {
+				ids = append(ids, s.Id)
+			}
+			return ids, res.JSON200.TotalCount
+		}
+
+		// Action
+		first, firstTotal := page(0)
+		second, secondTotal := page(2)
+
+		// Assert
+		require.Len(t, first, 2)
+		require.Len(t, second, 1)
+		require.ElementsMatch(t, started, append(first, second...))
+		require.EqualValues(t, 3, firstTotal)
+		require.EqualValues(t, 3, secondTotal)
+	})
+
 	t.Run("should list only the sessions in the asked status", func(t *testing.T) {
 		t.Parallel()
 

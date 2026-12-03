@@ -74,6 +74,40 @@ func TestPamAccessRequest_List(t *testing.T) {
 		require.False(t, count.IsApprover)
 	})
 
+	t.Run("should page through every request in the folder once, with the total on each page", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := newGated(t, tn)
+		second := newMember(t, tn, g.folder, "second", roleConnector)
+		third := newMember(t, tn, g.folder, "third", roleConnector)
+		requested := []uuid.UUID{g.request(t, g.requester, "1h"), g.request(t, second, "1h"), g.request(t, third, "1h")}
+		page := func(offset float32) ([]uuid.UUID, float32) {
+			res, err := tn.Admin.API.ListPamAccessRequestsWithResponse(t.Context(), &api.ListPamAccessRequestsParams{
+				FolderId: g.folder.ID, Offset: &offset, Limit: new(float32(2)),
+			})
+			require.NoError(t, err)
+			require.NotNilf(t, res.JSON200, "listing access requests returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+			ids := []uuid.UUID{}
+			for _, r := range res.JSON200.Requests {
+				ids = append(ids, r.Id)
+			}
+			return ids, res.JSON200.TotalCount
+		}
+
+		// Action
+		first, firstTotal := page(0)
+		rest, restTotal := page(2)
+
+		// Assert
+		require.Len(t, first, 2)
+		require.Len(t, rest, 1)
+		require.ElementsMatch(t, requested, append(first, rest...))
+		require.EqualValues(t, 3, firstTotal)
+		require.EqualValues(t, 3, restTotal)
+	})
+
 	t.Run("should filter the folder's requests by status", func(t *testing.T) {
 		t.Parallel()
 
