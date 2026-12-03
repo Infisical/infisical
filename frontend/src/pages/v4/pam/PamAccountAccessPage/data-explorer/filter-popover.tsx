@@ -11,7 +11,7 @@ import {
 import { Select } from "@infisical/cipher/ui/select";
 
 import type { ColumnInfo } from "./protocol";
-import type { FilterCondition, FilterOperator, SqlDialect } from "./sql";
+import { type FilterCondition, type FilterOperator, type SqlDialect, supportsIlike } from "./sql";
 
 const OPERATORS: { value: FilterOperator; label: string; needsValue: boolean }[] = [
   { value: "=", label: "equals", needsValue: true },
@@ -70,7 +70,7 @@ export const FilterPopover = ({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DraftFilter[]>(() => toDraft(filters));
   const [isApplying, setIsApplying] = useState(false);
-  const operators = OPERATORS.filter(({ value }) => dialect !== "mysql" || value !== "ILIKE");
+  const operators = OPERATORS.filter(({ value }) => supportsIlike(dialect) || value !== "ILIKE");
 
   const update = (index: number, patch: Partial<FilterCondition>) =>
     setDraft((previous) =>

@@ -30,7 +30,8 @@ const EDITOR_DIALECT: Partial<Record<PamAccountType, CodeEditorDialect>> = {
 const SQL_DIALECT: Partial<Record<PamAccountType, SqlDialect>> = {
   [PamAccountType.MySQL]: "mysql",
   [PamAccountType.Snowflake]: "snowflake",
-  [PamAccountType.ClickHouse]: "clickhouse"
+  [PamAccountType.ClickHouse]: "clickhouse",
+  [PamAccountType.MsSQL]: "mssql"
 };
 
 const defaultSchemaFor = (account: TPamAccount, dialect: SqlDialect) => {
@@ -38,6 +39,7 @@ const defaultSchemaFor = (account: TPamAccount, dialect: SqlDialect) => {
   if (dialect === "mysql") return details?.database ?? "";
   if (dialect === "snowflake") return details?.schema ?? "PUBLIC";
   if (dialect === "clickhouse") return details?.database ?? "default";
+  if (dialect === "mssql") return "dbo";
   return "public";
 };
 

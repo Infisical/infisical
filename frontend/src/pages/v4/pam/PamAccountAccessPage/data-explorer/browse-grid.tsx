@@ -141,6 +141,10 @@ export const BrowseGrid = ({
 
   const primaryKeys = useMemo(() => tableDetail?.primaryKeys ?? [], [tableDetail]);
   const tableColumns = useMemo(() => tableDetail?.columns ?? [], [tableDetail]);
+  const columnTypes = useMemo(
+    () => Object.fromEntries(tableColumns.map(({ name, type }) => [name, type])),
+    [tableColumns]
+  );
   const hasMaskedKeys = original.some((row) => hasMaskedKey(row.values, primaryKeys));
   const canEditRows = primaryKeys.length > 0 && supportsRowEditing(dialect) && !hasMaskedKeys;
   const columnNames = tableColumns.map(({ name }) => name);
@@ -171,12 +175,13 @@ export const BrowseGrid = ({
               limit: next.pageSize,
               offset: next.offset,
               primaryKeys,
+              columns: tableColumns,
               dialect
             })
           ),
           executeQuery(
             connectionId,
-            buildCountQuery({ schema, table, filters: next.filters, dialect })
+            buildCountQuery({ schema, table, filters: next.filters, columnTypes, dialect })
           )
         ]);
         if (request !== requestRef.current) return -1;
@@ -207,7 +212,18 @@ export const BrowseGrid = ({
         if (request === requestRef.current) setIsLoading(false);
       }
     },
-    [tableDetail, executeQuery, connectionId, schema, table, primaryKeys, dialect, setPageSize]
+    [
+      tableDetail,
+      executeQuery,
+      connectionId,
+      schema,
+      table,
+      primaryKeys,
+      tableColumns,
+      columnTypes,
+      dialect,
+      setPageSize
+    ]
   );
 
   useEffect(() => {
@@ -292,7 +308,7 @@ export const BrowseGrid = ({
   }, [tableColumns, tableDetail, primaryKeys, canEditRows]);
 
   const runStatements = (statements: string[]) =>
-    executeQuery(connectionId, wrapInTransaction(statements));
+    executeQuery(connectionId, wrapInTransaction(statements, dialect));
 
   const deleteRows = async () => {
     const selected = new Set(selectedKeys);
@@ -309,6 +325,7 @@ export const BrowseGrid = ({
             schema,
             table,
             primaryKeyMatch: keyMatch(row.values, primaryKeys),
+            columnTypes,
             dialect
           })
         )
@@ -333,7 +350,7 @@ export const BrowseGrid = ({
               })
               .map((column) => [column, row.values[column]])
           );
-          return [buildInsertQuery({ schema, table, row: values, dialect })];
+          return [buildInsertQuery({ schema, table, row: values, columnTypes, dialect })];
         }
         const changes = dirty[row.key];
         const before = originalByKey.get(row.key);
@@ -344,6 +361,7 @@ export const BrowseGrid = ({
             table,
             changes,
             primaryKeyMatch: keyMatch(before, primaryKeys),
+            columnTypes,
             dialect
           })
         ];

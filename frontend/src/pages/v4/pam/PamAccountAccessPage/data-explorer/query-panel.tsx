@@ -95,6 +95,26 @@ const ResultsTable = ({ result }: { result: QueryResult }) => {
   );
 };
 
+const ServerMessages = ({ messages }: { messages: string[] }) =>
+  messages.length === 0 ? null : (
+    <div
+      role="log"
+      aria-label="Server messages"
+      style={{
+        maxHeight: 96,
+        flexShrink: 0,
+        overflowY: "auto",
+        padding: "0 var(--cipher-space-12) var(--cipher-space-8)",
+        color: "var(--cipher-muted)",
+        fontFamily: "var(--cipher-type-mono-font-family)",
+        whiteSpace: "pre-wrap",
+        overflowWrap: "anywhere"
+      }}
+    >
+      {messages.join("\n")}
+    </div>
+  );
+
 const ResizableSplit = ({ top, bottom }: { top: ReactNode; bottom: ReactNode }) => {
   const [split, setSplit] = useState(DEFAULT_EDITOR_PERCENT);
   const [isResizing, setIsResizing] = useState(false);
@@ -224,19 +244,23 @@ export const QueryPanel = ({
   const [isRunning, setIsRunning] = useState(false);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [messages, setMessages] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
   const run = async (sql: string) => {
     if (!sql.trim() || isRunning) return;
     setIsRunning(true);
     setError(null);
+    setMessages([]);
     try {
       const next = await executeQuery(tab.connectionId, sql);
       onTransactionStateChange(next.transactionOpen);
       setResult(next);
+      setMessages(next.messages ?? []);
     } catch (cause) {
       // A rejection without a server reply (a dropped socket or a timeout) means the transaction is gone
       onTransactionStateChange(false);
       setError(cause instanceof Error ? cause.message : String(cause));
+      setMessages((cause as { messages?: string[] } | null)?.messages ?? []);
       setResult(null);
     } finally {
       setIsRunning(false);
@@ -360,6 +384,7 @@ export const QueryPanel = ({
         }
         bottom={renderResults()}
       />
+      <ServerMessages messages={messages} />
       {!isRunning && result && !error && (
         <div
           style={{
