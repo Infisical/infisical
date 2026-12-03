@@ -28,6 +28,7 @@ import {
   upsertApprovalRequestStepDecision
 } from "@app/services/approval-policy/approval-request-fns";
 import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
+import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
 import { ChangeRequestWebhookAction } from "@app/services/webhook/webhook-types";
 
 import { BypasserType } from "../access-approval-policy/access-approval-policy-types";
@@ -535,6 +536,7 @@ export const secretChangeRequestServiceFactory = ({
       orgId: actor.org.id
     });
 
+    const referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
     const merged = await approvalRequestDAL.transaction(async (tx) => {
       const locked = await approvalRequestDAL.findByIdForUpdate(approvalRequest.id, tx);
       if (!locked || locked.status !== ApprovalRequestStatus.Open) {
@@ -558,7 +560,8 @@ export const secretChangeRequestServiceFactory = ({
         creates,
         updates,
         deletes,
-        tx
+        tx,
+        deferredReferenceSyncs: referenceSyncs
       });
 
       const mergedChangeRequest = await secretChangeRequestDAL.updateById(
@@ -587,7 +590,8 @@ export const secretChangeRequestServiceFactory = ({
       actor: actor.principal.type,
       actorId: actor.principal.id,
       folder,
-      secrets: merged.secrets
+      secrets: merged.secrets,
+      referenceSyncs
     });
 
     try {

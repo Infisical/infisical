@@ -748,7 +748,8 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
       actor: ActorType.USER,
       actorId: "approver-1",
       folder: MERGED_FOLDER,
-      secrets: APPLIED_SECRETS
+      secrets: APPLIED_SECRETS,
+      referenceSyncs: []
     });
     expect(queueChangeRequestWebhook).toHaveBeenCalledWith(
       expect.objectContaining({

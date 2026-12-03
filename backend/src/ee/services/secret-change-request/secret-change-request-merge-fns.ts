@@ -19,7 +19,11 @@ import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-fold
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { TSecretBlindIndexer } from "@app/services/secret-v2-bridge/secret-blind-index-fns";
 import { getAllSecretReferences } from "@app/services/secret-v2-bridge/secret-reference-fns";
-import { startDeferredFolderSizeCheck } from "@app/services/secret-v2-bridge/secret-size-limit-fns";
+import {
+  assertRewrittenSecretsWithinSizeLimits,
+  startDeferredFolderSizeCheck,
+  TRewrittenSecret
+} from "@app/services/secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import {
   fnSecretBulkDelete,
@@ -336,7 +340,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
     creates,
     updates,
     deletes,
-    tx
+    tx,
+    deferredReferenceSyncs
   }: {
     projectId: string;
     folderId: string;
@@ -353,6 +358,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
     updates: TSecretApprovalBridgeCommit[];
     deletes: TSecretApprovalBridgeCommit[];
     tx: Knex;
+    // Syncs for folders whose references the merge rewrote; the caller sends them once the merge commits.
+    deferredReferenceSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
   }): Promise<TMergedSecretsV2Bridge> => {
     const { decryptor: secretManagerDecryptor, encryptor: secretManagerEncryptor } = cipher;
 
@@ -379,6 +386,7 @@ export const secretApprovalRequestMergeFnsFactory = ({
       await validateSecrets({ projectId, environment, envId, secretPath, secrets: secretsToValidate }, permission, tx);
     }
 
+    const referenceRewrites = new Map<string, TRewrittenSecret>();
     const finishFolderSizeCheck = await startDeferredFolderSizeCheck(
       () => secretV2BridgeDAL.sumSharedSecretBytesInFolder(folderId, tx),
       { environment, secretPath }
@@ -467,7 +475,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
           decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
           blindIndexer,
           tx,
-          deferFolderSizeCheckFor: folderId
+          deferredSyncs: deferredReferenceSyncs,
+          collectRewrites: referenceRewrites
         });
       }
     }
@@ -566,9 +575,17 @@ export const secretApprovalRequestMergeFnsFactory = ({
         decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
         blindIndexer,
         tx,
-        deferFolderSizeCheckFor: folderId
+        deferredSyncs: deferredReferenceSyncs,
+        collectRewrites: referenceRewrites
       });
     }
+
+    await assertRewrittenSecretsWithinSizeLimits({
+      rewrites: referenceRewrites.values(),
+      deferredFolderId: folderId,
+      sumSharedSecretBytesInFolder: (rewrittenFolderId) =>
+        secretV2BridgeDAL.sumSharedSecretBytesInFolder(rewrittenFolderId, tx)
+    });
 
     const deleted = deletes.length
       ? await fnSecretBulkDelete({
@@ -606,7 +623,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
     actor,
     actorId,
     folder,
-    secrets
+    secrets,
+    referenceSyncs = []
   }: {
     projectId: string;
     actorOrgId: string;
@@ -614,7 +632,12 @@ export const secretApprovalRequestMergeFnsFactory = ({
     actorId: string;
     folder: TMergedFolder;
     secrets: TMergedSecretsV2Bridge;
+    referenceSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
   }) => {
+    for await (const referenceSync of referenceSyncs) {
+      await secretQueueService.syncSecrets(referenceSync);
+    }
+
     const events: TProjectEventPayload[] = [];
     if (secrets.created.length > 0) {
       events.push({

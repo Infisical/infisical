@@ -360,6 +360,8 @@ export type TFnSecretMoveResult = {
   isDestinationUpdated: boolean;
   sourceFolder: TMoveSecretResolvedFolder;
   destinationFolder: TMoveSecretResolvedFolder;
+  // Syncs for folders whose references the move rewrote, sent with the other side effects after commit.
+  referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
 };
 
 export type TFnSecretMoveInTransaction = Omit<TFnSecretMove, "permission" | "actor" | "actorId" | "actorOrgId"> &
