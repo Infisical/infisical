@@ -511,7 +511,7 @@ export const OrgMembersTab = () => {
             noun={selected.length === 1 ? "user" : "users"}
             actions={[
               {
-                label: "Delete",
+                label: "Remove",
                 icon: "trash",
                 danger: true,
                 disabled: !can(OrgPermissionMemberActions.Delete),
