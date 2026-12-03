@@ -160,6 +160,7 @@ export class SocialSignInService implements TSocialSignInService {
 
     const resolution = await this.resolve(account.user?.id, {
       ref,
+      expectedAliasId: account.alias?.id ?? null,
       email,
       firstName,
       lastName,
@@ -241,7 +242,7 @@ export class SocialSignInService implements TSocialSignInService {
     };
   }
 
-  // A concurrent sign-in can insert the same social alias first; when it belongs to the account this one found, carry
+  // A concurrent sign-in can create the same social alias first; when it belongs to the account this one found, carry
   // on with it rather than failing a sign-in that would have done the same.
   private async resolve(
     foundUserId: string | undefined,

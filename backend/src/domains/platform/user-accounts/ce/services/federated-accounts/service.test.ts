@@ -62,6 +62,7 @@ const arrange = () => {
 
   const ssoInput = (overrides: Partial<TResolveExternalAccountInput> = {}): TResolveExternalAccountInput => ({
     ref: { aliasType: UserAliasType.OIDC, externalId: EXTERNAL_ID, orgId: org.id },
+    expectedAliasId: null,
     email: EMAIL,
     firstName: "Ada",
     lastName: "Lovelace",
@@ -199,12 +200,12 @@ describe("FederatedAccountService.resolveExternalAccount", () => {
   test("should admit an aliased account without writing to it, refusing an inactive membership", async () => {
     // Setup
     const accounts = arrange();
-    const { user } = aliasedUser(accounts, { user: { firstName: null } });
+    const { user, alias } = aliasedUser(accounts, { user: { firstName: null } });
     await accounts.addMember(accounts.org.id, user.id, { isActive: false });
 
     // Action
     const error = await accounts.federatedAccountService
-      .resolveExternalAccount(accounts.ssoInput())
+      .resolveExternalAccount(accounts.ssoInput({ expectedAliasId: alias.id }))
       .catch((caught: unknown) => caught);
 
     // Assert
@@ -215,11 +216,11 @@ describe("FederatedAccountService.resolveExternalAccount", () => {
   test("should neither write to nor admit the account of a stale alias", async () => {
     // Setup
     const accounts = arrange();
-    const { user } = aliasedUser(accounts, { isEmailVerified: false });
+    const { user, alias } = aliasedUser(accounts, { isEmailVerified: false });
 
     // Action
     const resolved = await accounts.federatedAccountService.resolveExternalAccount(
-      accounts.ssoInput({ email: "attacker@corp.com" })
+      accounts.ssoInput({ email: "attacker@corp.com", expectedAliasId: alias.id })
     );
 
     // Assert
@@ -231,7 +232,7 @@ describe("FederatedAccountService.resolveExternalAccount", () => {
     // Setup
     const accounts = arrange();
     const user = accounts.userStore.add({ username: "old@corp.com", email: "old@corp.com", authMethods: [] });
-    accounts.userAliasStore.add(user.id, {
+    const alias = accounts.userAliasStore.add(user.id, {
       aliasType: UserAliasType.GOOGLE,
       externalId: "google-id",
       emails: ["old@corp.com"],
@@ -240,7 +241,7 @@ describe("FederatedAccountService.resolveExternalAccount", () => {
 
     // Action
     const resolved = await accounts.federatedAccountService.resolveExternalAccount({
-      ...accounts.ssoInput({ admission: undefined }),
+      ...accounts.ssoInput({ admission: undefined, expectedAliasId: alias.id }),
       ref: { aliasType: UserAliasType.GOOGLE, externalId: "google-id" },
       providerLink: {
         authMethod: AuthMethod.GOOGLE,
@@ -266,7 +267,7 @@ describe("FederatedAccountService.resolveExternalAccount", () => {
     const accounts = arrange();
     const user = accounts.userStore.add({ username: "old@corp.com", email: "old@corp.com" });
     accounts.userStore.add({ username: EMAIL, email: EMAIL });
-    accounts.userAliasStore.add(user.id, {
+    const alias = accounts.userAliasStore.add(user.id, {
       aliasType: UserAliasType.GOOGLE,
       externalId: "google-id",
       isEmailVerified: true
@@ -275,7 +276,7 @@ describe("FederatedAccountService.resolveExternalAccount", () => {
     // Action
     const error = await accounts.federatedAccountService
       .resolveExternalAccount({
-        ...accounts.ssoInput({ admission: undefined }),
+        ...accounts.ssoInput({ admission: undefined, expectedAliasId: alias.id }),
         ref: { aliasType: UserAliasType.GOOGLE, externalId: "google-id" },
         providerLink: {
           authMethod: AuthMethod.GOOGLE,
@@ -295,6 +296,62 @@ describe("FederatedAccountService.resolveExternalAccount", () => {
       })
     );
     expect(accounts.userStore.row(user.id)?.username).toBe("old@corp.com");
+  });
+
+  test("should refuse a first sign-in when a concurrent one created the alias since it was looked up", async () => {
+    // Setup
+    const accounts = arrange();
+    const { alias } = aliasedUser(accounts);
+
+    // Action
+    const error = await accounts.federatedAccountService
+      .resolveExternalAccount(accounts.ssoInput({ expectedAliasId: null }))
+      .catch((caught: unknown) => caught);
+
+    // Assert
+    expect(error).toBeInstanceOf(StateConflictError);
+    expect(accounts.userAliasStore.all().map(({ id }) => id)).toEqual([alias.id]);
+    expect(accounts.orgMembership(accounts.org.id, alias.userId)).toBeUndefined();
+  });
+
+  test("should refuse a sign-in whose alias was replaced since it was looked up", async () => {
+    // Setup
+    const accounts = arrange();
+    aliasedUser(accounts);
+
+    // Action
+    const error = await accounts.federatedAccountService
+      .resolveExternalAccount(accounts.ssoInput({ expectedAliasId: "00000000-0000-4000-8000-000000000000" }))
+      .catch((caught: unknown) => caught);
+
+    // Assert
+    expect(error).toBeInstanceOf(StateConflictError);
+  });
+
+  test("should refuse a first sign-in when a concurrent one inserts the alias while this one waits for the lock", async () => {
+    // Setup
+    const accounts = arrange();
+    const user = accounts.userStore.add({ username: EMAIL, email: EMAIL });
+    const lookUp = accounts.userAliasStore.findByExternalId.bind(accounts.userAliasStore);
+    vi.spyOn(accounts.userAliasStore, "findByExternalId")
+      .mockImplementationOnce(lookUp)
+      .mockImplementationOnce(async (ref) => {
+        accounts.userAliasStore.add(user.id, {
+          aliasType: UserAliasType.OIDC,
+          externalId: EXTERNAL_ID,
+          orgId: accounts.org.id,
+          emails: [EMAIL]
+        });
+        return lookUp(ref);
+      });
+
+    // Action
+    const error = await accounts.federatedAccountService
+      .resolveExternalAccount(accounts.ssoInput())
+      .catch((caught: unknown) => caught);
+
+    // Assert
+    expect(error).toBeInstanceOf(StateConflictError);
   });
 
   test("should carry the adoption's audit on an admission that fails afterwards", async () => {

@@ -289,6 +289,7 @@ export const oidcConfigServiceFactory = ({
     // adopts it rather than stranding what it was granted on an account nobody can sign in to.
     const resolution = await federatedAccountService.resolveExternalAccount({
       ref,
+      expectedAliasId: account.alias?.id ?? null,
       email: sanitizedEmail,
       firstName,
       lastName,

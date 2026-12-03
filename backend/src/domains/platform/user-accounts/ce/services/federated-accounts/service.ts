@@ -56,6 +56,9 @@ export type TProviderLink = {
 
 export type TResolveExternalAccountInput = {
   ref: TExternalAccountRef;
+  // The alias findExternalAccount returned, or null. A concurrent sign-in that created or changed it since is refused
+  // with StateConflictError instead of provisioning the identity a second time.
+  expectedAliasId: string | null;
   // Sanitized.
   email: string;
   firstName?: string | null;
@@ -125,6 +128,14 @@ export type TFederatedAccountService = {
   }): Promise<TOrgMemberAccounts>;
 };
 
+const aliasLockKey = ({ aliasType, externalId, orgId }: TExternalAccountRef) =>
+  `user-alias:${aliasType}:${orgId ?? ""}:${externalId}`;
+
+const concurrentSignIn = () =>
+  new StateConflictError({
+    message: "Another sign-in for this account completed at the same time. Please try signing in again."
+  });
+
 const platformAudit = (orgId: string, event: TSignInAudit["event"]): TSignInAudit => ({
   orgId,
   principal: null,
@@ -185,6 +196,7 @@ export class FederatedAccountService implements TFederatedAccountService {
 
   async resolveExternalAccount(input: TResolveExternalAccountInput): Promise<TExternalAccountResolution> {
     const alias = await this.userAliasStore.findByExternalId(input.ref);
+    if ((alias?.id ?? null) !== input.expectedAliasId) throw concurrentSignIn();
     const resolved = alias ? await this.resolveAliasedAccount(alias, input) : await this.provisionAlias(input);
     if (!input.admission || (resolved.isStale && input.skipWritesWhenStale)) return resolved;
     const { orgId, status, refuseInactive, seatCheck, inviteEmail, attributes } = input.admission;
@@ -337,6 +349,9 @@ export class FederatedAccountService implements TFederatedAccountService {
         : null;
 
     const provisioned = await this.transactionRunner.run(async ({ stores }) => {
+      // SSO aliases have no unique index, so two first sign-ins would each insert one without this lock and re-read.
+      await stores.locks.acquire(aliasLockKey(ref));
+      if (await stores.userAliasStore.findByExternalId(ref)) throw concurrentSignIn();
       let isNewUser = false;
       let adoptedFromUsername: string | null = null;
       let user = await stores.userStore.findByUsername(email);

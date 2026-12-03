@@ -580,6 +580,7 @@ export const ldapConfigServiceFactory = ({
     // group sync below skips it until the IdP proves control of it (the email-verification fallback issues no session).
     const resolution = await federatedAccountService.resolveExternalAccount({
       ref,
+      expectedAliasId: account.alias?.id ?? null,
       email: sanitizedEmail,
       firstName,
       lastName,
