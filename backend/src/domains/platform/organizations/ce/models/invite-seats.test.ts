@@ -76,6 +76,8 @@ describe("InviteSeats.assertNotFull", () => {
 
     // Assert
     expect(results[0]).not.toThrow();
-    expect(results[1]).toThrow("Failed to invite member due to member limit reached. Upgrade plan to invite more members.");
+    expect(results[1]).toThrow(
+      "Failed to invite member due to member limit reached. Upgrade plan to invite more members."
+    );
   });
 });

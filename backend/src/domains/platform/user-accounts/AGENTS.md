@@ -2,16 +2,17 @@
 
 The people who sign in: their account row, profile, onboarding milestones, activation nudges, sessions, one-time
 tokens, MFA (authenticator app, passkeys, recovery codes, step-up sessions, lockout), passwords, account recovery and
-email change, sign-in and the accounts identity providers sign people in to. Signup and invites move here in later
-phases; until then they stay in legacy `services/user` and `services/auth*`. The SAML, OIDC and LDAP services stay in
+email change, sign-in, the accounts identity providers sign people in to, email signup, invitations and the server
+admin's user list. Completing an account stays in legacy `auth-signup-service.ts` (see the deferred writers). The SAML, OIDC and LDAP services stay in
 `ee/services/*` until User Federation moves them, and provision accounts only through the federated account port
 below.
 
 - **Owned tables:** `users`, `user_actions`, `user_secret_activation`, `auth_token_sessions`, `auth_tokens`,
-  `totp_configs`, `webauthn_credentials`, `user_mfa_recovery_codes`, and `user_aliases` (`UserAlias` model,
-  `UserAliasStore`). SCIM (`scim-service.ts`), `auth-signup-service.ts` and `org-fns.ts` still write aliases through
-  `userAliasDAL` until their phases; every sign-in writes them through the port. `UserStore` writes only the columns a change touches (`saveName`,
-  `saveAuthMethods`, `savePassword`, `savePasswordSetup`, `saveEmail`): legacy code still writes the rest of the row,
+  `totp_configs`, `webauthn_credentials`, `user_mfa_recovery_codes`, `signup_onboarding_responses`
+  (`OnboardingResponseStore`), and `user_aliases` (`UserAlias` model, `UserAliasStore`). SCIM (`scim-service.ts`) and
+  `org-fns.ts` still write aliases through `userAliasDAL` until their phases; every sign-in writes them through the
+  port. `UserStore` writes only the columns a change touches (`saveName`, `saveAuthMethods`, `savePassword`,
+  `savePasswordSetup`, `saveEmail`, `saveSignupCompletion`, `saveProviderVerification`, `saveServerAdmin`): legacy code still writes the rest of the row,
   so never add a whole-row save. Each save has a contract case that proves the other columns are left alone.
 - **`userService`** holds the account's own reads and changes: the profile (`getProfile`, the row with the user's key
   material from `user_encryption_keys`, the password hash nulled, `encryptionVersion: 2`), rename, auth methods (the
@@ -111,13 +112,40 @@ below.
   elsewhere is the declared `TManagedEmailPolicy`, satisfied by Organizations EE's
   `emailDomainService.findManagedEmailReason` (SCIM or an enforcing org's verified domain); the domain never reads
   org tables itself.
+- **`signupService`** is email signup before the account is completed and the onboarding answers after
+  (`router/signup-router.ts` under `/api/v3/signup`: `/email/signup`, `/email/verify`, `/onboarding`). The sign-up
+  policy, captcha, disposable-address and SSO-enforced-domain refusals all run before the cooldown starts. An address
+  whose account already finished signing up gets the `SignupExistingAccount` note instead of a code, and a failed send
+  of that note is swallowed, so the answer never tells whether an account exists; keep both. The account is created
+  only once the code proves the address. Whether a domain enforces SSO is the declared `TSsoEnforcedDomains`
+  (Organizations EE's `emailDomainService.isDomainSsoEnforced`, a verified domain of an org that enforces SSO; SCIM
+  does not count here, unlike `findManagedEmailReason`). Product analytics for the onboarding answers go through the
+  router's `TSignupTelemetry` hook (built in `server/routes/v3/index.ts`). Legacy `completeAccount` writes the user and
+  alias through `signupService.within(sealKnexTransaction(tx))` (`TSignupTransaction`: `completeEmailSignup`,
+  `confirmProviderSignup`), because creating the user's org shares its transaction.
+- **`invitationService`** invites people to an org (`inviteToOrg`, the legacy invite routes and the project member
+  adds call it through `server.services.invitation`), resends (`resendInvitation`, and
+  `resendInvitationAsServerAdmin` with no permission check, quota or reminder stamp), `verifyInvitation`, and the daily
+  `notifyInvitedUsers` reminder. Each address gets the account that holds it or an invited placeholder, written in this
+  domain's transaction; the memberships are then added by Organizations' `orgMembershipService.addUserMember` in its
+  own (after `authorizeUserAdd`), and mail goes out after both commit. A failed add leaves the accounts: a retry
+  reuses them (an invitation touches `updatedAt` on each account it reuses) and `orphanSweepService` removes the rest.
+  Only `membershipService.markInvited` (Access Control) stamps `lastInvitedAt`; this domain never writes
+  `memberships`. The free-cloud daily invite quota is the `InviteQuota` model over `InviteQuotaCache`. Super-admin
+  `createOrganization` creates its invitees through `invitationService.within(tx).findOrCreateInvitees`.
+- **`orphanSweepService`** runs as the `user-orphan-sweep` cron (registered in `start()`, primary instance only). It
+  deletes accounts that are not accepted, have no password and no membership, and were not touched for a week
+  (`UserStore.deleteOrphans`). Anything that creates an account before adding its membership in another transaction
+  must touch `updatedAt` on reuse, or the sweep can delete an account it is about to add.
+- **`serverAdminService`** is the server admin's user list and the server admin flag (`router/server-admin-router.ts`,
+  the `/user-management/users` routes under `/api/v1/admin`). Granting needs the instance user management
+  entitlement, and the last server admin can't be revoked; both read the primary.
 - **`emailDispatchService`** holds the abuse throttles for mail to a caller-chosen address (cooldown, per-mailbox send
-  cap, traffic probes), keyed on HMACs of the normalized mailbox, never the address or the IP. Legacy signup calls it
-  too, until signup moves. **`captchaService`** gates login after repeated failures and the public email endpoints;
+  cap, traffic probes), keyed on HMACs of the normalized mailbox, never the address or the IP. **`captchaService`** gates login after repeated failures and the public email endpoints;
   the login gate is inert without `CAPTCHA_SECRET`, the public email gate without `CAPTCHA_SECRET` and
   `CAPTCHA_SITE_KEY`, and the provider call lives in `clients/captcha`.
 - **Caches:** `RefreshGraceCache`, `EmailSignupOtpCache`, `MfaSessionCache`, `MfaChallengeCache`, `MfaLockoutCache`,
-  `EmailDispatchCache` and `AccountRecoveryTokenCache` use
+  `EmailDispatchCache`, `AccountRecoveryTokenCache` and `InviteQuotaCache` use
   `KeyStorePrefixes` / `KeyStoreTtls` verbatim; pods of the previous release read the same entries during a rolling
   deploy.
 - **Router:** `router/session-router.ts` serves `/api/v1/auth` (`logout`, `checkAuth`, `token`) and
@@ -135,6 +163,9 @@ below.
   Organizations' `organization-store` and `billable-actor-store`.
 - **Deferred legacy writers:** `db/seeds/1-user.ts` inserts the seeded user's session directly.
 - **Deferred legacy writers of `users`:** `services/user/user-service.ts` (duplicate account removal, deletion),
-  `user-dal.ts` callers in signup, invites, SSO group sync, SCIM and super-admin, and
-  `announcement-service` (`lastSeenAnnouncementId`). Each moves with its phase, and its `user-dal.ts` methods go with
-  its last caller.
+  `user-dal.ts` callers in SSO group sync, SCIM and super-admin (`adminSignUp` and `bootstrapInstance` create the
+  first admin inside a transaction shared with the org they create, and `deleteUser(s)`), and `announcement-service`
+  (`lastSeenAnnouncementId`). `auth-signup-service.completeAccount` writes `users` and `user_aliases` through
+  `signupService.within`, but still accepts the invited membership with `orgDAL.updateMembership` and creates the org
+  through `orgService.createOrganization` in the same transaction. Each moves with its phase, and its `user-dal.ts`
+  methods go with its last caller.

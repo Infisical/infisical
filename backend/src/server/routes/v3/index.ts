@@ -1,8 +1,12 @@
 import { TDomains } from "@app/domains/domains";
-import { registerSignInRouter } from "@app/domains/platform/user-accounts/ce/module";
+import {
+  registerSignInRouter,
+  registerSignupRouter as registerDomainSignupRouter
+} from "@app/domains/platform/user-accounts/ce/module";
 import { getConfig } from "@app/lib/config/env";
+import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+import { PostHogEventTypes, SignupAttributionType } from "@app/services/telemetry/telemetry-types";
 
 import { registerCertificatesRouter } from "./deprecated-certificates-router";
 import { registerDeprecatedSecretRouter } from "./deprecated-secret-router";
@@ -11,6 +15,72 @@ import { registerSignupRouter } from "./signup-router";
 
 export const registerV3Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
   await server.register(registerSignupRouter, { prefix: "/signup" });
+  await server.register(registerDomainSignupRouter, {
+    prefix: "/signup",
+    signupService: domains.userAccounts.signupService,
+    signupTelemetry: {
+      recordOnboarding: (
+        req,
+        { selectedProduct, selectedProducts, launchDestination, attributionSource, organizationId }
+      ) => {
+        const distinctId = getTelemetryDistinctId(req);
+        const scope = organizationId ? { organizationId } : {};
+
+        if (selectedProduct) {
+          void server.services.telemetry.sendPostHogEvents({
+            event: PostHogEventTypes.SignupProductSelected,
+            distinctId,
+            ...scope,
+            properties: {
+              product: selectedProduct
+            }
+          });
+        }
+
+        if (selectedProducts) {
+          const isExploring = selectedProducts.length === 0;
+          void server.services.telemetry.sendPostHogEvents({
+            event: PostHogEventTypes.SignupProductsSubmitted,
+            distinctId,
+            ...scope,
+            properties: {
+              products: selectedProducts,
+              productCount: selectedProducts.length,
+              isExploring,
+              $set_once: {
+                signupProducts: selectedProducts,
+                signupProductCount: selectedProducts.length,
+                signupIsExploring: isExploring
+              }
+            }
+          });
+        }
+
+        if (launchDestination) {
+          void server.services.telemetry.sendPostHogEvents({
+            event: PostHogEventTypes.SignupLaunchDestinationSelected,
+            distinctId,
+            ...scope,
+            properties: {
+              launchDestination
+            }
+          });
+        }
+
+        if (attributionSource) {
+          void server.services.telemetry.sendPostHogEvents({
+            event: PostHogEventTypes.SignupAttributionProvided,
+            distinctId,
+            ...scope,
+            properties: {
+              attributionSource,
+              attributionType: SignupAttributionType.UserProvided
+            }
+          });
+        }
+      }
+    }
+  });
   await server.register(registerSignInRouter, {
     prefix: "/auth",
     signInService: domains.userAccounts.signInService,

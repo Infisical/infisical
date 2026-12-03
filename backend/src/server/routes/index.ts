@@ -306,7 +306,6 @@ import { certRevocationApprovalResourceFactory } from "@app/services/approval-po
 import { codeSigningApprovalResourceFactory } from "@app/services/approval-policy/code-signing/code-signing-policy-factory";
 import { secretAccessApprovalGlobalResourceFactory } from "@app/services/approval-policy/secret-access/secret-access-policy-factory";
 import { authDALFactory } from "@app/services/auth/auth-dal";
-import { signupOnboardingResponseDALFactory } from "@app/services/auth/auth-signup-onboarding-dal";
 import { authSignupServiceFactory } from "@app/services/auth/auth-signup-service";
 import { certManagerExportServiceFactory } from "@app/services/cert-manager-export/cert-manager-export-service";
 import { certManagerInstanceServiceFactory } from "@app/services/cert-manager-instance/cert-manager-instance-service";
@@ -658,7 +657,6 @@ export const registerRoutes = async (
   const userDAL = userDALFactory(db);
   const userAliasDAL = userAliasDALFactory(db);
   const authDAL = authDALFactory(db);
-  const signupOnboardingResponseDAL = signupOnboardingResponseDALFactory(db);
   const orgDAL = orgDALFactory(db);
   const orgMembershipDAL = orgMembershipDALFactory(db);
 
@@ -856,9 +854,7 @@ export const registerRoutes = async (
     projectEnvDAL
   });
 
-  const { sessionService, oneTimeTokenService, mfaFactorService, mfaSessionService, captchaService } =
-    domains.userAccounts;
-  const emailDispatchGuard = domains.userAccounts.emailDispatchService;
+  const { sessionService, oneTimeTokenService, mfaFactorService, mfaSessionService } = domains.userAccounts;
 
   const agentVaultPersonalValueDAL = agentVaultPersonalValueDALFactory(db);
 
@@ -1571,17 +1567,13 @@ export const registerRoutes = async (
 
   const signupService = authSignupServiceFactory({
     oneTimeTokenService,
-    smtpService,
     authDAL,
     userDAL,
     userAliasDAL,
     orgDAL,
     orgService,
     signInService,
-    emailDomainDAL,
-    signupOnboardingResponseDAL,
-    captchaService,
-    emailDispatchGuard,
+    signupService: domains.userAccounts.signupService,
     usageMeteringService
   });
 

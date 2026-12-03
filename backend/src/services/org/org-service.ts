@@ -5,7 +5,6 @@ import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from 
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   FOREIGN_SSO_SESSION_ERROR_NAME,
@@ -21,16 +20,14 @@ import {
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
 import type { TSignInService } from "@app/domains/platform/user-accounts/ce/module";
-import { MfaPolicy, TOneTimeTokenService } from "@app/domains/platform/user-accounts/ce/module";
+import { MfaPolicy } from "@app/domains/platform/user-accounts/ce/module";
 import { TOrgSsoSettingsService } from "@app/domains/platform/user-federation/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
-import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { bootstrapPamProject } from "@app/ee/services/pam-project/pam-project-bootstrap";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
-import { TSamlConfigDALFactory } from "@app/ee/services/saml-config/saml-config-dal";
 import { bootstrapSecretScanningProject } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-project-bootstrap";
 import { ActorType, AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -45,7 +42,6 @@ import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { AuthModeJwtTokenPayload } from "../auth/auth-type";
 import { bootstrapCertManagerProject } from "../cert-manager-instance/cert-manager-project-bootstrap";
 import { TCertificatePolicyDALFactory } from "../certificate-policy/certificate-policy-dal";
-import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TProjectAccessRevokeServiceFactory } from "../membership/project-access-revoke-service";
@@ -53,7 +49,6 @@ import { TProjectMembershipDALFactory } from "../project-membership/project-memb
 import { TProjectDALFactory } from "../project/project-dal";
 import { TRoleDALFactory } from "../role/role-dal";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
-import { TSmtpService } from "../smtp/smtp-service";
 import { TUserDALFactory } from "../user/user-dal";
 import { TOrgDALFactory } from "./org-dal";
 import { TOrgDeletionServiceFactory } from "./org-deletion-service";
@@ -86,10 +81,7 @@ type TOrgServiceFactoryDep = {
     TProjectMembershipDALFactory,
     "findProjectMembershipsByUserId" | "findProjectMembershipsByUserIds"
   >;
-  orgMembershipDAL: Pick<
-    TOrgMembershipDALFactory,
-    "findOrgMembershipById"
-  >;
+  orgMembershipDAL: Pick<TOrgMembershipDALFactory, "findOrgMembershipById">;
   membershipRoleDAL: TMembershipRoleDALFactory;
   orgSsoSettingsService: Pick<TOrgSsoSettingsService, "authorizeScimToggle">;
   orgPermissionService: TOrgPermissionService;

@@ -13,6 +13,7 @@ import {
   registerAuthRouter,
   registerUserMfaRouter,
   registerPasswordRouter,
+  registerServerAdminUserRouter,
   registerUserActionRouter,
   registerUserActivationRouter,
   registerUserEngagementRouter,
@@ -197,6 +198,10 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await registerUserFederationRouters(server, domains);
   await registerProjectsEeRouters(server, domains);
   await server.register(registerAdminRouter, { prefix: "/admin" });
+  await server.register(registerServerAdminUserRouter, {
+    prefix: "/admin",
+    serverAdminService: domains.userAccounts.serverAdminService
+  });
   await server.register(registerInstanceRouter, { prefix: "/instance" });
   await server.register(registerOrgAdminProjectRouter, {
     prefix: "/organization-admin",

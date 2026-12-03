@@ -9,7 +9,6 @@ import {
 } from "@app/domains/platform/instance-config-core/ce/module";
 import { RootKeyEncryptionStrategy, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
-  InstanceFeature,
   Meter,
   PlanFeature,
   PlanLimit,
@@ -67,7 +66,6 @@ import {
   TAdminDeleteEmailDomainDTO,
   TAdminGetEmailDomainsDTO,
   TAdminGetIdentitiesDTO,
-  TAdminGetUsersDTO,
   TAdminSignUpDTO,
   TCreateOrganizationDTO,
   TGetOrganizationsDTO
@@ -401,16 +399,6 @@ export const superAdminServiceFactory = ({
     };
   };
 
-  const getUsers = ({ offset, limit, searchTerm, adminsOnly }: TAdminGetUsersDTO) => {
-    return userDAL.getUsersByFilter({
-      limit,
-      offset,
-      searchTerm,
-      sortBy: "username",
-      adminsOnly
-    });
-  };
-
   // Deleting a user cascades its org, project, and group memberships, so every identity meter changes
   // in each org the user belonged to. Memberships must be captured before the delete wipes them.
   const emitUserDeletionMeterEvents = (orgMemberships: { scopeOrgId?: string | null }[]) => {
@@ -524,28 +512,6 @@ export const superAdminServiceFactory = ({
     await instanceConfigService.revokeAdminIdentity(identityId);
 
     return identity;
-  };
-
-  const deleteUserSuperAdminAccess = async (userId: string) => {
-    const user = await userDAL.findById(userId);
-    if (!user) {
-      throw new NotFoundError({ name: "User", message: "User not found" });
-    }
-
-    const superAdmins = await userDAL.find({
-      superAdmin: true
-    });
-
-    if (superAdmins.length === 1 && superAdmins[0].id === userId) {
-      throw new BadRequestError({
-        message:
-          "Cannot remove the only server admin on this instance. Add another server admin to remove status for this user."
-      });
-    }
-
-    const updatedUser = userDAL.updateById(userId, { superAdmin: false });
-
-    return updatedUser;
   };
 
   const getOrganizations = async ({ offset, limit, searchTerm }: TGetOrganizationsDTO) => {
@@ -771,15 +737,6 @@ export const superAdminServiceFactory = ({
     };
   };
 
-  const grantServerAdminAccessToUser = async (userId: string) => {
-    if (!licenseService.getInstanceEntitlements().has(InstanceFeature.InstanceUserManagement)) {
-      throw new BadRequestError({
-        message: "Failed to grant server admin access to user due to plan restriction. Upgrade to Infisical's Pro plan."
-      });
-    }
-    await userDAL.updateById(userId, { superAdmin: true });
-  };
-
   const updateRootEncryptionStrategy = async (strategy: RootKeyEncryptionStrategy) => {
     if (!licenseService.getInstanceEntitlements().plan().has(PlanFeature.Hsm)) {
       throw new BadRequestError({
@@ -880,13 +837,10 @@ export const superAdminServiceFactory = ({
     updateServerCfg,
     adminSignUp,
     bootstrapInstance,
-    getUsers,
     deleteUser,
     getIdentities,
     updateRootEncryptionStrategy,
-    grantServerAdminAccessToUser,
     deleteIdentitySuperAdminAccess,
-    deleteUserSuperAdminAccess,
     invalidateCache,
     checkIfInvalidatingCache,
     getOrganizations,
