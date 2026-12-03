@@ -64,9 +64,14 @@ import {
 type TWindowsCertificateStorePkiSyncFactoryDeps = {
   certificateSyncDAL: Pick<
     TCertificateSyncDALFactory,
-    "findByPkiSyncId" | "findByPkiSyncAndCertificate" | "updateById" | "addCertificates" | "removeCertificates"
+    | "findByPkiSyncId"
+    | "findByPkiSyncAndCertificate"
+    | "updateById"
+    | "addCertificates"
+    | "removeCertificates"
+    | "primaryNode"
   >;
-  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "find">;
+  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "find" | "primaryNode">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "findById" | "updateById" | "primaryNode">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
   gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
@@ -92,21 +97,7 @@ const isRsaKey = (privateKey: string) => {
   }
 };
 
-const readMetadata = (syncMetadata: unknown) => (syncMetadata ?? {}) as TWindowsCertificateStoreSyncMetadata;
-
 const THUMBPRINT = new RE2("^[0-9A-F]{40}$");
-
-// Renewal moves a certificate's row to the new certificate and carries externalIdentifier over but not
-// syncMetadata (addRenewedCertificateToSyncs), so the thumbprint a row last installed is read from there.
-export const toStoreCertificateRef = (
-  record: { externalIdentifier?: string | null; syncMetadata?: unknown },
-  fallbackStore: string
-): TStoreCertificateRef | undefined => {
-  const metadata = readMetadata(record.syncMetadata);
-  const thumbprint = record.externalIdentifier?.toUpperCase() ?? metadata.thumbprint;
-  if (!thumbprint || !THUMBPRINT.test(thumbprint)) return undefined;
-  return { thumbprint, store: metadata.store ?? fallbackStore };
-};
 
 const refKey = (ref: TStoreCertificateRef) => `${ref.thumbprint.toUpperCase()}|${ref.store.toLowerCase()}`;
 
@@ -134,28 +125,16 @@ const uniqueInstalled = (entries: TStoreInstalledCertificate[]) => {
   return [...byKey.values()];
 };
 
-// A sync from before pki_syncs.destinationState existed has only its certificate rows, so a thumbprint a row holds
-// that the record lacks is added to it.
-export const readDestinationState = (
-  raw: unknown,
-  records: Array<{ certificateId?: string | null; externalIdentifier?: string | null; syncMetadata?: unknown }>,
-  fallbackStore: string
-): TWindowsCertificateStoreDestinationState => {
+// The record is the only account of what the sync put on its server. It is never rebuilt from the certificate rows,
+// because a row's externalIdentifier outlives a change of server and would bring the old server's copies back.
+export const readDestinationState = (raw: unknown): TWindowsCertificateStoreDestinationState => {
   const parsed = WindowsCertificateStoreDestinationStateSchema.safeParse(raw ?? {});
-  const state = parsed.success ? parsed.data : { installed: [], bindings: [] };
-  const known = new Set(state.installed.map((entry) => entry.thumbprint.toUpperCase()));
-  records.forEach((record) => {
-    const ref = toStoreCertificateRef(record, fallbackStore);
-    if (!ref || known.has(ref.thumbprint)) return;
-    known.add(ref.thumbprint);
-    state.installed.push({ ...ref, certificateId: record.certificateId ?? undefined });
-  });
-  return state;
+  return parsed.success ? parsed.data : { installed: [], bindings: [] };
 };
 
-// The thumbprints a certificate takes over from: earlier copies of it the sync installed, and the certificate its row
-// held before a renewal handed the row over (addRenewedCertificateToSyncs carries externalIdentifier across). A sync
-// that holds one certificate replaces everything it installed.
+// The thumbprints a certificate takes over from: earlier copies of it the sync installed, and the certificate it
+// renewed (addRenewedCertificateToSyncs gives the new certificate's row the old one's externalIdentifier). A sync
+// with IIS bindings holds one certificate, so that certificate replaces everything the sync installed.
 export const replacedThumbprints = ({
   certificateId,
   installed,
@@ -424,14 +403,14 @@ export const windowsCertificateStorePkiSyncFactory = ({
 }: TWindowsCertificateStorePkiSyncFactoryDeps) => {
   const gatewayDeps = { gatewayV2Service, gatewayPoolService, keyStore };
 
-  // The record is read from the primary: the previous run wrote it moments ago, and a replica that lags would hand
-  // this run a record without what that run installed. Runs of one sync never overlap (the queue's per-sync lock).
-  const loadDestinationState = async (pkiSync: TPkiSyncWithCredentials, fallbackStore: string) => {
+  // Everything a run decides from is read from the primary: the previous run, or a renewal, wrote it moments ago, and
+  // a replica that lags would hand this run a record without it.
+  const loadDestinationState = async (pkiSync: TPkiSyncWithCredentials) => {
     const [syncRow, records] = await Promise.all([
       pkiSyncDAL.findById(pkiSync.id, pkiSyncDAL.primaryNode()),
-      certificateSyncDAL.findByPkiSyncId(pkiSync.id)
+      certificateSyncDAL.findByPkiSyncId(pkiSync.id, certificateSyncDAL.primaryNode())
     ]);
-    return { state: readDestinationState(syncRow?.destinationState, records, fallbackStore), records, syncRow };
+    return { state: readDestinationState(syncRow?.destinationState), records, syncRow };
   };
 
   const saveDestinationState = (pkiSync: TPkiSyncWithCredentials, state: TWindowsCertificateStoreDestinationState) =>
@@ -488,7 +467,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
     const mapCertificateIds = new Set(
       entries.map(([, data]) => data.certificateId).filter((id): id is string => typeof id === "string")
     );
-    const { state, records, syncRow } = await loadDestinationState(pkiSync, store);
+    const { state, records, syncRow } = await loadDestinationState(pkiSync);
     const managed = managedThumbprints(state.installed);
     const current: TStoreInstalledCertificate[] = [];
     // Copies a failed install may have imported before it failed. Recorded so a later cleanup can find them.
@@ -548,7 +527,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
               certificateId,
               installed: state.installed,
               records,
-              holdsOneCertificate: entries.length === 1
+              holdsOneCertificate: bindings.length > 0
             })
           }),
           target,
@@ -560,7 +539,11 @@ export const windowsCertificateStorePkiSyncFactory = ({
 
         if (certificateId) {
           const metadata: TWindowsCertificateStoreSyncMetadata = { thumbprint, store };
-          let record = await certificateSyncDAL.findByPkiSyncAndCertificate(pkiSync.id, certificateId);
+          let record = await certificateSyncDAL.findByPkiSyncAndCertificate(
+            pkiSync.id,
+            certificateId,
+            certificateSyncDAL.primaryNode()
+          );
           if (!record) {
             [record] = await certificateSyncDAL.addCertificates(pkiSync.id, [
               { certificateId, externalIdentifier: thumbprint }
@@ -595,12 +578,14 @@ export const windowsCertificateStorePkiSyncFactory = ({
       ].filter((id) => !mapCertificateIds.has(id));
       const linkedIds = new Set(records.map((record) => record.certificateId));
       const activeIds = new Set(
-        (await certificateDAL.findActiveCertificatesByIds(candidateIds)).map((certificate) => certificate.id)
+        (await certificateDAL.findActiveCertificatesByIds(candidateIds, certificateDAL.primaryNode())).map(
+          (certificate) => certificate.id
+        )
       );
       const inactiveIds = candidateIds.filter((id) => !activeIds.has(id));
       const renewedIds = new Set(
         inactiveIds.length
-          ? (await certificateDAL.find({ $in: { id: inactiveIds } }))
+          ? (await certificateDAL.find({ $in: { id: inactiveIds } }, { tx: certificateDAL.primaryNode() }))
               .filter((certificate) => Boolean(certificate.renewedByCertificateId))
               .map((certificate) => certificate.id)
           : []
@@ -616,8 +601,13 @@ export const windowsCertificateStorePkiSyncFactory = ({
 
       if (retire.length > 0 || release.length > 0) {
         try {
+          // This run's certificates are the sync's own too: a binding it just moved to one is still its to release.
           const result = await runStoreScript(
-            buildStoreRemoveScript({ retire, release, managed: managedThumbprints(state.installed) }),
+            buildStoreRemoveScript({
+              retire,
+              release,
+              managed: managedThumbprints([...state.installed, ...current])
+            }),
             target,
             gatewayDeps
           );
@@ -696,7 +686,6 @@ export const windowsCertificateStorePkiSyncFactory = ({
     return {
       uploaded,
       removed: removed > 0 ? removed : undefined,
-      failedRemovals: failedRemovals.length > 0 ? failedRemovals.length : undefined,
       skipped: skippedCertificates.length,
       healthCheck,
       postSyncCommand,
@@ -704,7 +693,15 @@ export const windowsCertificateStorePkiSyncFactory = ({
         failedUploads: failedUploads.length > 0 ? failedUploads : undefined,
         failedRemovals: failedRemovals.length > 0 ? failedRemovals : undefined,
         skippedCertificates: skippedCertificates.length > 0 ? skippedCertificates : undefined
-      }
+      },
+      // Reported as a partial failure, not as certificates that failed to sync: the certificates the sync holds are
+      // installed and serving, and only an older copy is left behind.
+      partialFailureMessage:
+        failedRemovals.length > 0
+          ? `The sync installed its certificates, but could not finish removing replaced copies from the server. ${failedRemovals
+              .map(({ error }) => error)
+              .join(" ")}`
+          : undefined
     };
   };
 
@@ -719,8 +716,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
   ): Promise<void> => {
     if (certificateNames.length === 0) return;
 
-    const { store } = pkiSync.destinationConfig as TWindowsCertificateStorePkiSyncConfig;
-    const { state, records } = await loadDestinationState(pkiSync, store ?? WindowsCertificateStoreName.My);
+    const { state, records } = await loadDestinationState(pkiSync);
     const targetIds = new Set(
       certificateNames
         .map((name) => deps?.certificateMap?.[name]?.certificateId)

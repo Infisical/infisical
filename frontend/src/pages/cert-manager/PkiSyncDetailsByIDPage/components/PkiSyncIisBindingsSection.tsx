@@ -44,10 +44,18 @@ export const PkiSyncIisBindingsSection = ({ pkiSync }: Props) => {
               <TableRow
                 key={`${binding.siteName}-${binding.ipAddress}-${binding.port}-${binding.hostname}`}
               >
-                <TableCell>{binding.siteName}</TableCell>
+                <TableCell>
+                  <div className="w-max max-w-64 wrap-anywhere whitespace-normal">
+                    {binding.siteName}
+                  </div>
+                </TableCell>
                 <TableCell className="font-mono text-xs">{binding.ipAddress}</TableCell>
                 <TableCell className="font-mono text-xs">{binding.port}</TableCell>
-                <TableCell>{binding.hostname || "Any"}</TableCell>
+                <TableCell>
+                  <div className="w-max max-w-md wrap-anywhere whitespace-normal">
+                    {binding.hostname || "Any"}
+                  </div>
+                </TableCell>
                 <TableCell>{binding.sni ? "On" : "Off"}</TableCell>
               </TableRow>
             ))}

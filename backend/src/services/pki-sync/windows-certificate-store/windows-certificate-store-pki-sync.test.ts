@@ -1,6 +1,12 @@
 import { PkiSync } from "../pki-sync-enums";
-import { assertPkiSyncCanHoldCertificateCount, getPkiSyncCertificateCap } from "../pki-sync-fns";
+import {
+  assertPkiSyncCanHoldCertificateCount,
+  doesPkiSyncRunKeepLocksAlive,
+  getPkiSyncCertificateCap,
+  isPkiSyncSerialisedPerConnection
+} from "../pki-sync-fns";
 import { buildHostCommandContext, HostCommandKind } from "../pki-sync-host-command-fns";
+import { isPkiSyncTargetChanging } from "../pki-sync-target-host-fns";
 import {
   WINDOWS_CERTIFICATE_STORE_UNAVAILABLE_HOST_COMMAND_VARIABLES,
   WINDOWS_RUN_COMMAND_MAX_CHARS
@@ -10,8 +16,7 @@ import {
   planInstalledCleanup,
   readDestinationState,
   replacedThumbprints,
-  recordConfiguredBindings,
-  toStoreCertificateRef
+  recordConfiguredBindings
 } from "./windows-certificate-store-pki-sync-fns";
 import { WindowsCertificateStorePkiSyncOptionsSchema } from "./windows-certificate-store-pki-sync-schemas";
 import {
@@ -217,28 +222,6 @@ describe("Windows Certificate Store scripts", () => {
   });
 });
 
-describe("Windows Certificate Store tracking rows", () => {
-  const thumbprint = "5ABD637B8DABAF61A5885126C65B45E24A241F25";
-
-  test("reads the thumbprint a renewed row carried over, though renewal cleared its metadata", () => {
-    expect(toStoreCertificateRef({ externalIdentifier: thumbprint, syncMetadata: null }, "WebHosting")).toEqual({
-      thumbprint,
-      store: "WebHosting"
-    });
-  });
-
-  test("keeps the store a row recorded", () => {
-    expect(
-      toStoreCertificateRef({ externalIdentifier: thumbprint, syncMetadata: { thumbprint, store: "My" } }, "WebHosting")
-    ).toEqual({ thumbprint, store: "My" });
-  });
-
-  test("ignores a row whose identifier is not a thumbprint", () => {
-    expect(toStoreCertificateRef({ externalIdentifier: "C:\\certs\\a.pfx", syncMetadata: null }, "My")).toBeUndefined();
-    expect(toStoreCertificateRef({ externalIdentifier: null, syncMetadata: null }, "My")).toBeUndefined();
-  });
-});
-
 describe("Windows Certificate Store destination record", () => {
   const oldThumb = "3FDF9E2500000000000000000000000000000000";
   const newThumb = "F755CA2800000000000000000000000000000000";
@@ -253,31 +236,10 @@ describe("Windows Certificate Store destination record", () => {
       ...overrides
     });
 
-  test("adds the thumbprints rows hold to a sync that has no record yet", () => {
-    const state = readDestinationState(
-      null,
-      [
-        {
-          certificateId: "c1",
-          externalIdentifier: oldThumb,
-          syncMetadata: { thumbprint: oldThumb, store: "WebHosting" }
-        }
-      ],
-      "My"
-    );
-    expect(state).toEqual({
-      installed: [{ thumbprint: oldThumb, store: "WebHosting", certificateId: "c1" }],
-      bindings: []
-    });
-  });
-
-  test("keeps a recorded copy in another store when a renewed row carries its thumbprint", () => {
-    const state = readDestinationState(
-      { installed: [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }], bindings: [] },
-      [{ certificateId: "c2", externalIdentifier: oldThumb, syncMetadata: null }],
-      "WebHosting"
-    );
-    expect(state.installed).toEqual([{ thumbprint: oldThumb, store: "My", certificateId: "c1" }]);
+  test("reads only the record, so a certificate row never brings back what the record dropped", () => {
+    expect(readDestinationState(null)).toEqual({ installed: [], bindings: [] });
+    const record = { installed: [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }], bindings: [] };
+    expect(readDestinationState(record)).toEqual(record);
   });
 
   test("deletes the copy left in the old store after a store change", () => {
@@ -417,5 +379,45 @@ describe("Windows Certificate Store renewal reach", () => {
     expect(script).toContain(`"replaces":["${a1}"]`);
     expect(script).toContain("$e.AppId -ne $IisAppId");
     expect(script).toContain("($Replaces -contains $e.Thumb)");
+  });
+});
+
+describe("Windows Certificate Store sync around a run", () => {
+  test("keeps its locks alive for the whole run without queueing its removals per host", () => {
+    expect(doesPkiSyncRunKeepLocksAlive(PkiSync.WindowsCertificateStore)).toBe(true);
+    expect(isPkiSyncSerialisedPerConnection(PkiSync.WindowsCertificateStore)).toBe(false);
+    expect(doesPkiSyncRunKeepLocksAlive(PkiSync.WindowsServer)).toBe(false);
+  });
+
+  test("a new connection or target host is a new server, and a new store is not", () => {
+    const config = { store: "My", host: "web-01" };
+    expect(isPkiSyncTargetChanging({ isConnectionChanging: true, currentConfig: config, nextConfig: config })).toBe(
+      true
+    );
+    expect(
+      isPkiSyncTargetChanging({
+        isConnectionChanging: false,
+        currentConfig: config,
+        nextConfig: { ...config, host: "web-02" }
+      })
+    ).toBe(true);
+    expect(
+      isPkiSyncTargetChanging({
+        isConnectionChanging: false,
+        currentConfig: config,
+        nextConfig: { ...config, store: "WebHosting" }
+      })
+    ).toBe(false);
+  });
+
+  test("a rollback checks each binding it restores and names the ones it could not", () => {
+    const script = buildStoreInstallScript(installInput);
+    expect(script).toContain(
+      "if ($r.Code -ne 0 -or -not $after -or $after.Thumb -ne $s.Previous.Thumb) { $notRestored += $name }"
+    );
+    expect(script).toContain("These bindings could not be put back the way they were");
+    expect(script.indexOf("if ($notRestored.Count -gt 0)")).toBeLessThan(
+      script.indexOf("Every binding was put back the way it was.")
+    );
   });
 });

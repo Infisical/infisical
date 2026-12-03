@@ -142,8 +142,8 @@ for ($i = 0; $i -lt $retire.Count; $i++) {
 
 // Steps 1 to 5 of a sync: preflight, import, key access, swap, verify. Step 6, deleting what the new certificate
 // replaced, runs once afterwards as buildStoreRemoveScript, after every certificate is in place. A failure while
-// swapping or verifying puts every binding back the way it was, so the old certificate keeps serving. Validated on
-// Windows Server 2025 by pki413-validate.ps1 and pki413-validate-options.ps1.
+// swapping or verifying puts each binding back the way it was, so the old certificate keeps serving, and names any
+// binding that could not be put back.
 const INSTALL_STEPS = String.raw`
 $Thumb = $In.thumbprint
 $StoreName = $In.store
@@ -266,7 +266,7 @@ try {
     if ($r.Code -ne 0 -or -not $after -or $after.Thumb -ne $Thumb) { throw ('HTTP.sys did not accept the certificate for binding ' + $e.Key + ': ' + $r.Out) }
     $Result.followed += $e.Key
   }
-  # Every wait here is bounded and the whole check gets 60 seconds, so the rollback below always runs
+  # Every wait here is bounded and the whole check gets 60 seconds, so the rollback below starts
   # before the Gateway's 90-second limit stops the script.
   $verifyClock = [Diagnostics.Stopwatch]::StartNew()
   foreach ($b in $Bindings) {
@@ -283,13 +283,24 @@ try {
   }
 } catch {
   $failure = $_.Exception.Message
+  $notRestored = @()
   foreach ($s in $swapped) {
-    if ($s.Previous -and -not ($s.Previous.Thumb -eq $Thumb -and $s.Previous.Store -eq $StoreName)) {
-      $null = Invoke-Netsh @('http', 'update', 'sslcert', $s.Key, ('certhash=' + $s.Previous.Thumb), ('appid=' + $IisAppId), ('certstorename=' + $s.Previous.Store))
-    } elseif (-not $s.Previous) {
-      $null = Invoke-Netsh @('http', 'delete', 'sslcert', $s.Key)
-      if ($s.Created) { Get-WebBindingFor $s.Binding | Remove-WebBinding }
-    }
+    $name = $s.Key
+    if ($s.Binding) { $name = Get-Label $s.Binding }
+    try {
+      if ($s.Previous -and -not ($s.Previous.Thumb -eq $Thumb -and $s.Previous.Store -eq $StoreName)) {
+        $r = Invoke-Netsh @('http', 'update', 'sslcert', $s.Key, ('certhash=' + $s.Previous.Thumb), ('appid=' + $IisAppId), ('certstorename=' + $s.Previous.Store))
+        $after = Get-SslEntry $s.Key
+        if ($r.Code -ne 0 -or -not $after -or $after.Thumb -ne $s.Previous.Thumb) { $notRestored += $name }
+      } elseif (-not $s.Previous) {
+        $r = Invoke-Netsh @('http', 'delete', 'sslcert', $s.Key)
+        if ($r.Code -ne 0 -and (Get-SslEntry $s.Key)) { $notRestored += $name }
+        elseif ($s.Created) { Get-WebBindingFor $s.Binding | Remove-WebBinding }
+      }
+    } catch { $notRestored += $name }
+  }
+  if ($notRestored.Count -gt 0) {
+    throw ($failure + ' These bindings could not be put back the way they were and need checking in IIS Manager: ' + ($notRestored -join ', ') + '.')
   }
   throw ($failure + ' Every binding was put back the way it was.')
 }

@@ -35,6 +35,17 @@ export const getPkiSyncTargetHost = (
   destinationConfig: Record<string, unknown> | null | undefined
 ): string | undefined => (destinationConfig as { host?: string } | undefined)?.host;
 
+// Whether an update points the sync at another server: a different connection, or a different target host on it.
+export const isPkiSyncTargetChanging = ({
+  isConnectionChanging,
+  currentConfig,
+  nextConfig
+}: {
+  isConnectionChanging: boolean;
+  currentConfig: Record<string, unknown> | null | undefined;
+  nextConfig: Record<string, unknown> | null | undefined;
+}) => isConnectionChanging || getPkiSyncTargetHost(nextConfig) !== getPkiSyncTargetHost(currentConfig);
+
 export const assertTargetHostMatchesConnection = ({
   destination,
   connection,

@@ -45,7 +45,7 @@ const ReviewFieldLabel = ({ label, children }: { label: string; children?: React
   <div className="row-span-2 grid min-w-0 grid-rows-subgrid pb-2">
     <p className="mb-1 text-xs font-medium text-muted">{label}</p>
     {children ? (
-      <div className="text-sm break-words text-foreground">{children}</div>
+      <div className="text-sm wrap-anywhere text-foreground">{children}</div>
     ) : (
       <div className="text-sm text-muted/50 italic">None</div>
     )}

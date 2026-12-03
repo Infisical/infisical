@@ -42,6 +42,7 @@ import { notifyPkiSyncFailure } from "./pki-sync-failure-notification-fns";
 import { withPkiSyncFilterLock } from "./pki-sync-filter-reconcile-fns";
 import {
   getPkiSyncProviderCapabilities,
+  doesPkiSyncRunKeepLocksAlive,
   isPkiSyncSerialisedPerConnection,
   parsePkiSyncErrorMessage,
   PkiSyncFns,
@@ -914,7 +915,7 @@ export const pkiSyncQueueFactory = ({
       return;
     }
 
-    const keepAlive = isPkiSyncSerialisedPerConnection(pkiSync.destination)
+    const keepAlive = doesPkiSyncRunKeepLocksAlive(pkiSync.destination)
       ? $keepLocksAlive(syncId, [lock, connectionLock])
       : undefined;
 

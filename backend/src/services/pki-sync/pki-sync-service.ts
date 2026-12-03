@@ -83,6 +83,7 @@ import { TPkiSyncQueueFactory } from "./pki-sync-queue";
 import {
   assertTargetHostMatchesConnection,
   getPkiSyncTargetHost,
+  isPkiSyncTargetChanging,
   TPkiSyncDeliveryTarget
 } from "./pki-sync-target-host-fns";
 import {
@@ -911,6 +912,12 @@ export const pkiSyncServiceFactory = ({
       | (Record<string, unknown> & { host?: string })
       | undefined;
 
+    const isTargetChanging = isPkiSyncTargetChanging({
+      isConnectionChanging,
+      currentConfig: pkiSync.destinationConfig as Record<string, unknown> | undefined,
+      nextConfig: effectiveDestinationConfig
+    });
+
     if (isConnectionChanging || destinationConfig !== undefined) {
       assertTargetHostMatchesConnection({
         destination: pkiSync.destination,
@@ -1036,6 +1043,8 @@ export const pkiSyncServiceFactory = ({
       syncOptions: resolvedSyncOptions,
       subscriberId,
       connectionId,
+      // What a sync recorded about its destination describes the server it ran against, so it goes when that changes.
+      ...(isTargetChanging ? { destinationState: null } : {}),
       ...(filters === undefined ? {} : { filters }),
       ...(encryptedCredentials ? { encryptedCredentials } : {}),
       ...(isHealthCheckBeingCleared

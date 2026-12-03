@@ -39,6 +39,7 @@ import { usePaloAltoNetworksConnectionListTemplates } from "@app/hooks/api/appCo
 import {
   PkiSync,
   PkiSyncExportFormat,
+  WindowsCertificateStoreName,
   TPkiSync,
   useCanSetHealthCheckCommand,
   useCanSetPostSyncCommand,
@@ -239,6 +240,9 @@ export const CreatePkiSyncForm = ({
       destination,
       isAutoSyncEnabled: false,
       filters: null,
+      ...(destination === PkiSync.WindowsCertificateStore && {
+        destinationConfig: { store: WindowsCertificateStoreName.My }
+      }),
       syncOptions: {
         canImportCertificates: false,
         canRemoveCertificates: false,

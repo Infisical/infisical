@@ -14,7 +14,7 @@ export const WindowsCertificateStorePkiSyncDestinationSection = ({ pkiSync }: Pr
       {pkiSync.destinationConfig.host && (
         <Detail>
           <DetailLabel>Target Host</DetailLabel>
-          <DetailValue>{pkiSync.destinationConfig.host}</DetailValue>
+          <DetailValue className="wrap-anywhere">{pkiSync.destinationConfig.host}</DetailValue>
         </Detail>
       )}
       <Detail>
@@ -31,7 +31,7 @@ export const WindowsCertificateStorePkiSyncDestinationSection = ({ pkiSync }: Pr
       </Detail>
       <Detail>
         <DetailLabel>Private Key Access</DetailLabel>
-        <DetailValue>
+        <DetailValue className="wrap-anywhere">
           {accounts.length ? accounts.map((a) => a.identity).join(", ") : "No accounts added"}
         </DetailValue>
       </Detail>
