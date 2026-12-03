@@ -21,7 +21,7 @@ import { ApiDocsTags, AUDIT_LOG_SETTINGS, AUDIT_LOGS, MCP_CONNECTIONS, ORGANIZAT
 import { ActorType, AuthMode, MfaMethod } from "@app/lib/auth/actor-types";
 import { getLastMidnightDateISO, removeTrailingSlash } from "@app/lib/fn";
 import { JobState } from "@app/queue/queue-service";
-import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { aiPromptLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { GenericResourceNameSchema, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -481,6 +481,68 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
 
       return { auditLogs };
     }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/audit-logs/generate-filter",
+    config: {
+      rateLimit: aiPromptLimit
+    },
+    schema: {
+      operationId: "generateOrganizationAuditLogFilter",
+      tags: [ApiDocsTags.AuditLogs],
+      description: "Turn a question in plain English into an audit log filter, using the organization's AI model",
+      body: z.object({
+        prompt: z.string().trim().min(1).max(500).describe(AUDIT_LOGS.GENERATE_FILTER.prompt),
+        projectId: z.string().trim().min(1).max(36).optional().describe(AUDIT_LOGS.GENERATE_FILTER.projectId),
+        timezone: z
+          .string()
+          .trim()
+          .min(1)
+          .max(64)
+          .refine((timeZone) => {
+            try {
+              return Boolean(new Intl.DateTimeFormat("en-US", { timeZone }));
+            } catch {
+              return false;
+            }
+          }, "Unknown time zone")
+          .default("UTC")
+          .describe(AUDIT_LOGS.GENERATE_FILTER.timezone),
+        currentFilters: z
+          .object({
+            property: z.string().trim().min(1).max(32),
+            value: z.string().trim().min(1).max(500)
+          })
+          .array()
+          .max(25)
+          .default([])
+          .describe(AUDIT_LOGS.GENERATE_FILTER.currentFilters)
+      }),
+      response: {
+        200: z.object({
+          filter: z
+            .object({
+              eventType: z.nativeEnum(EventType).array(),
+              actorType: z.nativeEnum(ActorType).nullable(),
+              actor: z.string().nullable(),
+              userAgentType: z.nativeEnum(UserAgentType).nullable(),
+              environment: z.string().nullable(),
+              secretPath: z.string().nullable(),
+              secretKey: z.string().nullable(),
+              startDate: z.string().datetime().nullable(),
+              endDate: z.string().datetime().nullable()
+            })
+            .describe(AUDIT_LOGS.GENERATE_FILTER.filter),
+          actorName: z.string().nullable().describe(AUDIT_LOGS.GENERATE_FILTER.actorName),
+          relativeTimeRange: z.string().nullable().describe(AUDIT_LOGS.GENERATE_FILTER.relativeTimeRange),
+          notes: z.string().array().describe(AUDIT_LOGS.GENERATE_FILTER.notes)
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT]),
+    handler: async (req) => server.services.auditLogAiFilter.generateFilter(req.body, req.actor)
   });
 
   server.route({

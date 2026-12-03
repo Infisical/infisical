@@ -29,6 +29,7 @@ import { TAgentVaultVariableServiceFactory } from "@app/ee/services/agent-vault-
 import { TAssumePrivilegeServiceFactory } from "@app/ee/services/assume-privilege/assume-privilege-types";
 import { TAuditLogStreamServiceFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-service";
 import { TAuditLogSettingsServiceFactory } from "@app/ee/services/audit-log/audit-log-settings-service";
+import { TAuditLogAiFilterServiceFactory } from "@app/ee/services/audit-log/audit-log-ai-filter-service";
 import { RequestActor, TAuditLogServiceFactory, TCreateAuditLogDTO } from "@app/ee/services/audit-log/audit-log-types";
 import { TAuditReportServiceFactory } from "@app/ee/services/audit-report/audit-report-service";
 import { TCertificateAuthorityCrlServiceFactory } from "@app/ee/services/certificate-authority-crl/certificate-authority-crl-types";
@@ -404,6 +405,7 @@ declare module "fastify" {
     scim: TScimServiceFactory;
     ldap: TLdapConfigServiceFactory;
     auditLog: TAuditLogServiceFactory;
+    auditLogAiFilter: TAuditLogAiFilterServiceFactory;
     auditLogRecorderService: TAuditLogRecorderService;
     auditLogStream: TAuditLogStreamServiceFactory;
     auditLogSettings: TAuditLogSettingsServiceFactory;

@@ -195,7 +195,9 @@ export const filterableSecretEvents: EventType[] = [
   EventType.UPDATE_SECRETS,
   EventType.CREATE_SECRET,
   EventType.UPDATE_SECRET,
-  EventType.DELETE_SECRET
+  EventType.DELETE_SECRET,
+  EventType.DASHBOARD_LIST_SECRETS,
+  EventType.DASHBOARD_GET_SECRET_VALUE
 ];
 
 export type Event = TAuditLogEvent;

@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { subMonths } from "date-fns";
+import { Sparkles } from "lucide-react";
+import ms from "ms";
 
 import { AuditLogsUpgradeIntent, UpgradeGate } from "@app/components/license/UpgradeGate";
 import {
@@ -14,6 +17,7 @@ import {
   DateRangeFilter,
   type DateRangeFilterResult,
   DateRangeFilterType,
+  type DateRangeFilterValue,
   DateRangeQuickPresets,
   DocumentationLinkBadge
 } from "@app/components/v3";
@@ -34,6 +38,7 @@ import { Project, ProjectType } from "@app/hooks/api/projects/types";
 import { usePopUp } from "@app/hooks/usePopUp";
 
 import {
+  AiTimeRange,
   AppliedFilter,
   appliedFiltersToLogFilter,
   AuditSearchFilter,
@@ -100,6 +105,32 @@ const LogsSectionComponent = ({
     isUtc: false
   });
 
+  const [aiQuestion, setAiQuestion] = useState<string | null>(null);
+  // DateRangeFilter keeps its own value, so a range from an AI query remounts it with that range
+  const [aiDateRange, setAiDateRange] = useState<{ key: number; value: DateRangeFilterValue }>();
+  const applyAiQuery = (question: string, timeRange: AiTimeRange | null) => {
+    setAiQuestion(question);
+    if (!timeRange) return;
+    const { relative } = timeRange;
+    let { startDate, endDate } = timeRange;
+    // A window that ends now ends when it's applied, not when the preview was generated
+    if (relative) {
+      endDate = new Date();
+      startDate = relative.endsWith("M")
+        ? subMonths(endDate, parseInt(relative, 10))
+        : new Date(endDate.getTime() - ms(relative));
+    }
+    setActivePreset("");
+    setDateRange((current) => ({ startDate, endDate, isUtc: current.isUtc }));
+    setAiDateRange((current) => ({
+      key: (current?.key ?? 0) + 1,
+      value: relative
+        ? { type: DateRangeFilterType.Last, value: relative }
+        : { type: DateRangeFilterType.Fixed, startDate, endDate }
+    }));
+  };
+  const canAskAi = !project || project.type === ProjectType.SecretManager;
+
   const timezone = dateRange.isUtc ? Timezone.UTC : Timezone.Local;
   // An org-scoped product has its own colour, and "primary" would paint its chrome the secrets yellow.
   let dateRangeAccent: DateRangeFilterAccent = project ? "primary" : "secondary";
@@ -165,7 +196,9 @@ const LogsSectionComponent = ({
                   accent={dateRangeAccent}
                 />
                 <DateRangeFilter
-                  defaultValue={defaultCustomValue}
+                  key={aiDateRange?.key}
+                  defaultValue={aiDateRange?.value ?? defaultCustomValue}
+                  defaultIsUtc={dateRange.isUtc}
                   isActive={!activePreset}
                   onChange={(result) => {
                     setActivePreset("");
@@ -182,12 +215,34 @@ const LogsSectionComponent = ({
             <div>
               <AuditSearchFilter
                 filters={searchFilters}
-                onFiltersChange={setSearchFilters}
+                onFiltersChange={(filters) => {
+                  // Applying an AI query sets its question again right after
+                  setAiQuestion(null);
+                  setSearchFilters(filters);
+                }}
                 hasProjectContext={Boolean(project)}
                 projectId={project?.id}
                 projectType={project?.type}
+                ai={
+                  canAskAi
+                    ? {
+                        projectId: project?.id,
+                        question: aiQuestion,
+                        timezone: dateRange.isUtc
+                          ? "UTC"
+                          : Intl.DateTimeFormat().resolvedOptions().timeZone,
+                        onApply: applyAiQuery
+                      }
+                    : undefined
+                }
               />
-              {searchFilters.length > 0 && (
+              {aiQuestion && (
+                <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
+                  <Sparkles className="size-3 shrink-0 text-info" />
+                  <span className="truncate">Generated from &quot;{aiQuestion}&quot;</span>
+                </p>
+              )}
+              {!aiQuestion && searchFilters.length > 0 && (
                 <p className="mt-2 text-xs text-muted">
                   {searchFilters.length} active filter{searchFilters.length !== 1 ? "s" : ""}
                 </p>

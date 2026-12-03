@@ -59,6 +59,7 @@ import { auditLogStreamOutboxQueueFactory } from "@app/ee/services/audit-log-str
 import { auditLogStreamOutboxServiceFactory } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-service";
 import { auditLogStreamDALFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-dal";
 import { auditLogStreamServiceFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-service";
+import { auditLogAiFilterServiceFactory } from "@app/ee/services/audit-log/audit-log-ai-filter-service";
 import { clickhouseAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-clickhouse-dal";
 import { auditLogDALFactory } from "@app/ee/services/audit-log/audit-log-dal";
 import { auditLogQueueServiceFactory } from "@app/ee/services/audit-log/audit-log-queue";
@@ -4130,6 +4131,15 @@ export const registerRoutes = async (
     kmsDataKeyService
   });
 
+  const auditLogAiFilterService = auditLogAiFilterServiceFactory({
+    aiService,
+    orgPermissionService,
+    projectPermissionService,
+    projectEnvDAL,
+    membershipUserDAL,
+    membershipIdentityDAL
+  });
+
   const autoApprovalService = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL,
     appConnectionDAL,
@@ -5302,6 +5312,7 @@ export const registerRoutes = async (
     saml: samlService,
     ldap: ldapService,
     auditLog: auditLogService,
+    auditLogAiFilter: auditLogAiFilterService,
     auditLogRecorderService: domains.auditLog.auditLogRecorderService,
     auditLogStream: auditLogStreamService,
     auditLogSettings: auditLogSettingsService,

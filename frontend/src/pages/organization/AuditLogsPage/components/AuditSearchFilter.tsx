@@ -1,13 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search, TriangleAlert, X } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { format } from "date-fns";
+import { InfoIcon, Loader2Icon, Plus, Search, Sparkles, TriangleAlert, X } from "lucide-react";
 
-import { Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
+import { Button, Kbd, Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
+import { useOrganization } from "@app/context";
+import { useGetOrgAiConfig } from "@app/hooks/api/ai";
 import {
   eventToNameMap,
   projectToEventsMap,
   userAgentTypeToNameMap
 } from "@app/hooks/api/auditLogs/constants";
 import { ActorType, EventType, UserAgentType } from "@app/hooks/api/auditLogs/enums";
+import { useGenerateAuditLogFilter } from "@app/hooks/api/auditLogs/mutations";
+import { TGeneratedAuditLogFilter } from "@app/hooks/api/auditLogs/types";
 import {
   ActorSuggestion,
   useAuditLogActorSuggestions
@@ -23,6 +29,8 @@ export interface AppliedFilter {
   property: string;
   value: string;
   label?: string;
+  // Set on filters the server generated, which it checked against its own, more complete, enums
+  isGenerated?: boolean;
 }
 
 type Suggestion = { value: string; label: string; actorType?: ActorType };
@@ -119,12 +127,76 @@ const getProductFilterProperties = (projectType?: ProjectType) => {
 const getDisplayLabel = (key: string) =>
   FILTER_PROPERTIES.find((prop) => prop.key === key)?.displayLabel || key;
 
+const AI_EXAMPLE_QUESTIONS = {
+  project: [
+    "Who read production secrets in the last 7 days?",
+    "Secrets deleted in the last 30 days",
+    "Secret changes made from the CLI yesterday"
+  ],
+  organization: [
+    "Machine identities created in the last 30 days",
+    "Who was invited to the organization this week?",
+    "Members added to projects yesterday"
+  ]
+};
+
+const RELATIVE_UNITS: Record<string, string> = {
+  m: "minute",
+  h: "hour",
+  d: "day",
+  w: "week",
+  M: "month"
+};
+
+export type AiTimeRange = { relative: string | null; startDate: Date; endDate: Date };
+
+const toAiTimeRange = ({ filter, relativeTimeRange }: TGeneratedAuditLogFilter) =>
+  filter.startDate && filter.endDate
+    ? {
+        relative: relativeTimeRange,
+        startDate: new Date(filter.startDate),
+        endDate: new Date(filter.endDate)
+      }
+    : null;
+
+const formatAiTimeRange = ({ relative, startDate, endDate }: AiTimeRange) => {
+  if (relative) {
+    const amount = parseInt(relative, 10);
+    return `Last ${amount} ${RELATIVE_UNITS[relative.slice(-1)]}${amount === 1 ? "" : "s"}`;
+  }
+  return `${format(startDate, "MMM d, HH:mm")} to ${format(endDate, "MMM d, HH:mm")}`;
+};
+
+const toChips = ({ filter, actorName }: TGeneratedAuditLogFilter): AppliedFilter[] => {
+  const entries: [string, string | null, string?][] = [
+    ...filter.eventType.map((value): [string, string] => ["event", value]),
+    ["actor", filter.actorType],
+    ["actor_id", filter.actor, actorName ?? undefined],
+    ["source", filter.userAgentType],
+    ["environment", filter.environment],
+    ["secret_path", filter.secretPath],
+    ["secret_key", filter.secretKey]
+  ];
+  return entries.flatMap(([property, value, label]) =>
+    value ? [{ property, value, label, isGenerated: true }] : []
+  );
+};
+
+type AiPreview = { chips: AppliedFilter[]; timeRange: AiTimeRange | null; notes: string[] };
+
 type Props = {
   filters: AppliedFilter[];
   onFiltersChange: (filters: AppliedFilter[]) => void;
   hasProjectContext?: boolean;
   projectId?: string;
   projectType?: ProjectType;
+  // Turns on asking in plain English. question is the one the current filters came from
+  ai?: {
+    projectId?: string;
+    question: string | null;
+    timezone: string;
+    onApply: (question: string, timeRange: AiTimeRange | null) => void;
+  };
 };
 
 export const AuditSearchFilter = ({
@@ -132,8 +204,17 @@ export const AuditSearchFilter = ({
   onFiltersChange,
   hasProjectContext,
   projectId,
-  projectType
+  projectType,
+  ai
 }: Props) => {
+  const { currentOrg } = useOrganization();
+  const { data: aiConfig } = useGetOrgAiConfig({ enabled: Boolean(ai) });
+  const generateFilter = useGenerateAuditLogFilter();
+  // undefined while loading or when the member can't read settings: the server then says if AI is off
+  const canAskAi = Boolean(ai) && aiConfig !== null;
+  const [aiRequest, setAiRequest] = useState<{ question: string; preview?: AiPreview } | null>(
+    null
+  );
   const availableProperties = useMemo(() => getProductFilterProperties(projectType), [projectType]);
   const currentActorType = filters.find((f) => f.property === "actor")?.value as
     | ActorType
@@ -157,6 +238,7 @@ export const AuditSearchFilter = ({
     ? availableProperties.some((prop) => prop.key === propertyKey && !prop.suggestions)
     : false;
   const isComposing = isTypingValue && (propertyDef || isFreetext);
+  const isQuestion = Boolean(ai) && !isComposing && query.trim().length > 0;
   const hasProjectFilter =
     hasProjectContext || filters.some((filter) => filter.property === "project");
   const hasActorId = propertyKey === "actor_id" || filters.some((f) => f.property === "actor_id");
@@ -243,6 +325,62 @@ export const AuditSearchFilter = ({
     onFiltersChange(filters.filter((_, filterIndex) => filterIndex !== index));
   };
 
+  const askAi = (question: string) => {
+    if (!ai) return;
+    setQuery(question);
+    setAiRequest({ question });
+    setIsOpen(true);
+    generateFilter.mutate(
+      {
+        prompt: question,
+        projectId: ai.projectId,
+        timezone: ai.timezone,
+        // The server accepts 25 filters of up to 500 characters
+        currentFilters: filters.slice(0, 25).map(({ property, value, label }) => ({
+          property,
+          value: (label || value).slice(0, 500)
+        }))
+      },
+      {
+        // A question that was edited or cancelled while this one ran no longer wants its answer
+        onSuccess: (result) =>
+          setAiRequest((current) =>
+            current?.question === question && !current.preview
+              ? {
+                  question,
+                  preview: {
+                    // The AI can't express these, so a refined search keeps them
+                    chips: [
+                      ...filters.filter(
+                        ({ property }) => property === "class" || property === "project"
+                      ),
+                      ...toChips(result)
+                    ],
+                    timeRange: toAiTimeRange(result),
+                    notes: result.notes
+                  }
+                }
+              : current
+          ),
+        onError: () => setAiRequest((current) => (current?.question === question ? null : current))
+      }
+    );
+  };
+
+  const applyAiPreview = () => {
+    if (!aiRequest?.preview) return;
+    const { chips, timeRange } = aiRequest.preview;
+    onFiltersChange(chips);
+    ai?.onApply(aiRequest.question, timeRange);
+    setAiRequest(null);
+    resetQuery();
+  };
+
+  const updateAiPreview = (update: Partial<AiPreview>) =>
+    setAiRequest((current) =>
+      current?.preview ? { ...current, preview: { ...current.preview, ...update } } : current
+    );
+
   const editFilter = (index: number) => {
     const target = filters[index];
     setEditingIndex(index);
@@ -295,9 +433,15 @@ export const AuditSearchFilter = ({
     switch (keyEvent.key) {
       case "Enter":
         keyEvent.preventDefault();
-        if (highlightedIndex >= 0 && highlightedIndex < navigableItems.length) {
+        if (aiRequest?.preview) {
+          applyAiPreview();
+        } else if (aiRequest) {
+          break;
+        } else if (highlightedIndex >= 0 && highlightedIndex < navigableItems.length) {
           if (isTypingValue) selectSuggestion(navigableItems[highlightedIndex]);
           else selectProperty(navigableItems[highlightedIndex].value);
+        } else if (isQuestion && canAskAi) {
+          askAi(query.trim());
         } else {
           handleSubmit();
         }
@@ -310,9 +454,15 @@ export const AuditSearchFilter = ({
       case "ArrowUp":
         keyEvent.preventDefault();
         isKeyboardNav.current = true;
-        setHighlightedIndex((prev) => (prev > 0 ? prev - 1 : navigableItems.length - 1));
+        setHighlightedIndex((prev) => {
+          if (prev > 0) return prev - 1;
+          // The Ask AI row sits above the list at -1
+          if (prev === 0 && isQuestion && canAskAi) return -1;
+          return navigableItems.length - 1;
+        });
         break;
       case "Escape":
+        setAiRequest(null);
         setIsOpen(false);
         setHighlightedIndex(-1);
         break;
@@ -324,7 +474,8 @@ export const AuditSearchFilter = ({
     }
   };
 
-  const showPropertyDropdown = isOpen && !isTypingValue;
+  const showAiPanel = isOpen && Boolean(aiRequest);
+  const showPropertyDropdown = isOpen && (!isTypingValue || isQuestion) && !aiRequest;
   const showSuggestionDropdown =
     isOpen &&
     isTypingValue &&
@@ -385,7 +536,7 @@ export const AuditSearchFilter = ({
     // Warn when no actor type is set — backend defaults to userId key
     if (!currentActorType) return "An actor type filter is required for accurate results";
     // Warn if a suggestion-picked value doesn't match the current actor type's list
-    if (!actorIdFilter.label) return null;
+    if (!actorIdFilter.label || actorIdFilter.isGenerated) return null;
     if (!actorIdSuggestions.some((s) => s.value === actorIdFilter.value)) {
       return "This ID does not match the selected actor type and may not return results";
     }
@@ -449,6 +600,31 @@ export const AuditSearchFilter = ({
     return chip;
   };
 
+  const renderPreviewChip = (label: string, value: string, onRemove: () => void) => (
+    <span
+      key={`${label}-${value}`}
+      className="inline-flex items-center gap-1 rounded-md border border-border bg-container py-1 pr-1.5 pl-2.5 font-mono text-xs"
+    >
+      <span className="text-muted">{label}:</span>
+      {value}
+      <button
+        type="button"
+        aria-label={`Remove ${label} filter`}
+        onClick={onRemove}
+        className="ml-0.5 text-muted transition-colors hover:text-foreground"
+      >
+        <X className="size-2.5" />
+      </button>
+    </span>
+  );
+
+  let placeholder = filters.length > 0 ? "Add filter..." : "Search audit logs...";
+  if (canAskAi) {
+    placeholder = filters.length ? "Add a filter, or ask AI..." : "Search audit logs, or ask AI...";
+    if (ai?.question) placeholder = "Refine your query, or add a filter...";
+  }
+  const aiPreview = aiRequest?.preview;
+
   return (
     <div ref={containerRef} className="relative w-full">
       <div
@@ -460,7 +636,11 @@ export const AuditSearchFilter = ({
           if (wrapperEvent.key === "Enter" || wrapperEvent.key === " ") inputRef.current?.focus();
         }}
       >
-        <Search className="size-3.5 shrink-0 text-muted" />
+        {ai?.question ? (
+          <Sparkles className="size-3.5 shrink-0 text-info" />
+        ) : (
+          <Search className="size-3.5 shrink-0 text-muted" />
+        )}
 
         {filters.map((filter, index) =>
           isComposing && editingIndex === index ? composingInput : renderChip(filter, index)
@@ -472,11 +652,13 @@ export const AuditSearchFilter = ({
           <input
             ref={inputRef}
             type="text"
-            placeholder={filters.length > 0 ? "Add filter..." : "Search audit logs..."}
+            placeholder={placeholder}
+            maxLength={500}
             className="min-w-[120px] flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted"
             value={query}
             onChange={(inputEvent) => {
               setQuery(inputEvent.target.value);
+              setAiRequest(null);
               setIsOpen(true);
               setHighlightedIndex(-1);
             }}
@@ -484,12 +666,78 @@ export const AuditSearchFilter = ({
             onKeyDown={handleKeyDown}
           />
         )}
+
+        {filters.length > 0 && (
+          <button
+            type="button"
+            aria-label="Clear filters"
+            onClick={(clickEvent) => {
+              clickEvent.stopPropagation();
+              setAiRequest(null);
+              resetQuery();
+              onFiltersChange([]);
+            }}
+            className="text-muted transition-colors hover:text-foreground"
+          >
+            <X className="size-3.5" />
+          </button>
+        )}
       </div>
 
       {showPropertyDropdown && (
         <div className="absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-md border border-border bg-popover shadow-md">
           <div className="p-1">
-            <div className={dropdownHeadingClass}>Add a filter</div>
+            {canAskAi && !query && (
+              <>
+                <div className={dropdownHeadingClass}>Ask in plain English</div>
+                {AI_EXAMPLE_QUESTIONS[ai?.projectId ? "project" : "organization"].map(
+                  (question) => (
+                    <button
+                      key={question}
+                      type="button"
+                      className={dropdownRowClass(false)}
+                      onClick={() => askAi(question)}
+                    >
+                      <Sparkles className="size-3 shrink-0 text-info" />
+                      <span className="truncate text-foreground">{question}</span>
+                    </button>
+                  )
+                )}
+              </>
+            )}
+            {isQuestion &&
+              (canAskAi ? (
+                <button
+                  type="button"
+                  className={dropdownRowClass(highlightedIndex === -1)}
+                  onClick={() => askAi(query.trim())}
+                  onMouseMove={handleMouseMove}
+                  onMouseEnter={() => handleMouseEnter(-1)}
+                >
+                  <Sparkles className="size-3 shrink-0 text-info" />
+                  <span className="shrink-0 font-medium text-foreground">Ask AI</span>
+                  <span className="truncate text-muted">&quot;{query.trim()}&quot;</span>
+                  {highlightedIndex === -1 && <Kbd className="ml-auto">enter</Kbd>}
+                </button>
+              ) : (
+                <div className="flex items-center gap-3 px-2 py-1.5 text-xs text-muted">
+                  <Sparkles className="size-3 shrink-0" />
+                  <span>
+                    To ask in plain English, choose an AI model in{" "}
+                    <Link
+                      to="/organizations/$orgId/settings"
+                      params={{ orgId: currentOrg.id }}
+                      className="underline underline-offset-2 hover:text-foreground"
+                    >
+                      Organization Settings
+                    </Link>
+                    .
+                  </span>
+                </div>
+              ))}
+            {(filteredProperties.length > 0 || !isQuestion) && (
+              <div className={dropdownHeadingClass}>Add a filter</div>
+            )}
             {filteredProperties.map((prop, index) => (
               <button
                 key={prop.key}
@@ -513,7 +761,7 @@ export const AuditSearchFilter = ({
               <kbd className="rounded border border-border bg-container px-1.5 py-0.5 font-mono text-[10px] text-foreground">
                 enter
               </kbd>{" "}
-              to select
+              {isQuestion && canAskAi && highlightedIndex === -1 ? "to ask AI" : "to select"}
             </span>
             <span className="text-xs text-muted">
               <kbd className="rounded border border-border bg-container px-1 py-0.5 font-mono text-[10px] text-foreground">
@@ -524,6 +772,77 @@ export const AuditSearchFilter = ({
               </kbd>{" "}
               to navigate
             </span>
+          </div>
+        </div>
+      )}
+
+      {showAiPanel && aiRequest && (
+        <div className="absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-md border border-border bg-popover shadow-md">
+          <div className="space-y-3 p-3">
+            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <Sparkles className="size-3.5 shrink-0 text-info" />
+              {aiRequest.question}
+            </div>
+            {aiPreview ? (
+              <>
+                <div className="space-y-1.5">
+                  <div className="text-xs text-muted">Generated query</div>
+                  <div className="flex flex-wrap gap-2">
+                    {aiPreview.chips.map((chip, index) =>
+                      renderPreviewChip(
+                        getDisplayLabel(chip.property),
+                        chip.label || chip.value,
+                        () =>
+                          updateAiPreview({
+                            chips: aiPreview.chips.filter((_, chipIndex) => chipIndex !== index)
+                          })
+                      )
+                    )}
+                    {aiPreview.timeRange &&
+                      renderPreviewChip("time", formatAiTimeRange(aiPreview.timeRange), () =>
+                        updateAiPreview({ timeRange: null })
+                      )}
+                    {!aiPreview.chips.length && !aiPreview.timeRange && (
+                      <span className="text-xs text-muted">
+                        No filters. The search matches every event in the time range.
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {aiPreview.notes.map((note) => (
+                  <p key={note} className="flex items-start gap-1.5 text-xs text-muted">
+                    <InfoIcon className="mt-0.5 size-3 shrink-0 text-info" />
+                    {note}
+                  </p>
+                ))}
+              </>
+            ) : (
+              <div className="flex items-center gap-2 text-xs text-muted">
+                <Loader2Icon className="size-3 animate-spin" />
+                Writing the query...
+              </div>
+            )}
+          </div>
+          <div className="flex items-center justify-end gap-2 border-t border-border px-3 py-2">
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => {
+                setAiRequest(null);
+                focusInput();
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="xs"
+              variant={ai?.projectId ? "project" : "org"}
+              isDisabled={!aiPreview}
+              onClick={applyAiPreview}
+            >
+              Apply Query
+              <Kbd>enter</Kbd>
+            </Button>
           </div>
         </div>
       )}
@@ -637,10 +956,10 @@ export const appliedFiltersToLogFilter = (
 } => {
   const result: ReturnType<typeof appliedFiltersToLogFilter> = { eventType: [], eventClass: [] };
 
-  filters.forEach(({ property, value }) => {
+  filters.forEach(({ property, value, isGenerated }) => {
     switch (property) {
       case "event":
-        if (Object.values(EventType).includes(value as EventType)) {
+        if (isGenerated || Object.values(EventType).includes(value as EventType)) {
           result.eventType.push(value as EventType);
         }
         break;
@@ -655,7 +974,7 @@ export const appliedFiltersToLogFilter = (
         }
         break;
       case "actor":
-        if (Object.values(ActorType).includes(value as ActorType)) {
+        if (isGenerated || Object.values(ActorType).includes(value as ActorType)) {
           result.actorType = value as ActorType;
         }
         break;

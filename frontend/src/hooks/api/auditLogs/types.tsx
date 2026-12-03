@@ -1273,3 +1273,27 @@ export type AuditLog = {
   projectName?: string;
   projectId?: string;
 };
+
+export type TGenerateAuditLogFilterDTO = {
+  prompt: string;
+  projectId?: string;
+  timezone: string;
+  currentFilters: { property: string; value: string }[];
+};
+
+export type TGeneratedAuditLogFilter = {
+  filter: {
+    eventType: EventType[];
+    actorType: ActorType | null;
+    actor: string | null;
+    userAgentType: UserAgentType | null;
+    environment: string | null;
+    secretPath: string | null;
+    secretKey: string | null;
+    startDate: string | null;
+    endDate: string | null;
+  };
+  actorName: string | null;
+  relativeTimeRange: string | null;
+  notes: string[];
+};

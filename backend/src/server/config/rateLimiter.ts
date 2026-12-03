@@ -279,6 +279,14 @@ export const invalidateCacheLimit: RateLimitOptions = {
   keyGenerator: (req) => req.realIp
 };
 
+// Each request calls the organization's AI model, which bills the organization's own AI account
+export const aiPromptLimit: RateLimitOptions = {
+  timeWindow: 60 * 1000,
+  hook: "preValidation",
+  max: 20,
+  keyGenerator: (req) => req.realIp
+};
+
 // Makes spamming "request access" harder, preventing email DDoS
 export const requestAccessLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
