@@ -6,6 +6,7 @@ import { KeyStoreTtls } from "@app/keystore/keystore";
 import { getOriginalConfig, TEnvConfig } from "@app/lib/config/env";
 import { startLocalRefresh } from "@app/lib/cron/local-refresh";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { getGatewayLoadTracker } from "@app/lib/gateway-v2/gateway-load-tracker";
 
 import { AgentVaultEeModule, AgentVaultProjectRoles } from "./agent-vault/agent-vault/ee/module";
 import { CertManagerModule } from "./certificates/cert-manager/ce/module";
@@ -22,6 +23,7 @@ import { AuditLogEeModule } from "./platform/audit-log/ee/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
 import { BlocklistEeModule } from "./platform/blocklist/ee/module";
 import { EventsModule } from "./platform/events/ce/module";
+import { GatewayEeModule } from "./platform/gateway/ee/module";
 import { InAppNotificationsModule } from "./platform/in-app-notifications/ce/module";
 import { InstanceConfigCoreModule } from "./platform/instance-config-core/ce/module";
 import { KmsCoreModule } from "./platform/kms-core/ce/module";
@@ -400,6 +402,26 @@ export const createDomains = async (deps: TDomainDeps) => {
     pylonApiKey: deps.envConfig.PYLON_API_KEY
   });
   // Built on User Accounts, which reads from it only through what it registers there.
+  const gatewayEe = new GatewayEeModule({
+    db: deps.db,
+    cronJob: deps.cronJob,
+    mailer: deps.mailer,
+    isCloud: deps.envConfig.isCloud,
+    isSecondaryInstance: deps.envConfig.isSecondaryInstance,
+    getLoadTracker: getGatewayLoadTracker,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    kmsRootKeyService: kmsCore.kmsRootKeyService,
+    orgPermissionService: organizations.orgPermissionService,
+    organizationsService,
+    licenseService: license.licenseService,
+    eventEmitterService: events.eventEmitterService,
+    inAppNotificationService: inAppNotifications.inAppNotificationService,
+    serverAdminService: userAccounts.serverAdminService,
+    resourceAuthMethodService: resourceAuthEe.resourceAuthMethodService,
+    resourceLoginService: resourceAuthEe.resourceLoginService,
+    resourceTokenService: resourceAuthEe.resourceTokenService
+  });
+
   const userFederation = new UserFederationModule({
     db: deps.db,
     orgPermissionService: organizations.orgPermissionService,
@@ -608,7 +630,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     codeSigning,
     kms,
     agentVault,
-    resourceAuthEe
+    resourceAuthEe,
+    gatewayEe
   };
 };
 
