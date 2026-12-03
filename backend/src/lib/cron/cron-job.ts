@@ -48,6 +48,7 @@ export const CronJobName = {
   LicenseUsageFlush: "license-usage-flush",
   OrgAccessReconcileSweep: "org-access-reconcile-sweep",
   UserOrphanSweep: "user-orphan-sweep",
+  GroupExitCleanupSweep: "group-exit-cleanup-sweep",
   PamCredentialRotationQueueRotations: "pam-credential-rotation-queue-rotations",
   PamHeartbeatQueueChecks: "pam-heartbeat-queue-checks",
   MonthlyNativeIntegrationDeprecationNotice: "monthly-native-integration-deprecation-notice",

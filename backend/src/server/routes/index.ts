@@ -92,6 +92,16 @@ import { gatewayV2ServiceFactory, TGatewayV2ServiceFactory } from "@app/ee/servi
 import { orgGatewayConfigV2DalFactory } from "@app/ee/services/gateway-v2/org-gateway-config-v2-dal";
 import { githubOrgSyncDALFactory } from "@app/ee/services/github-org-sync/github-org-sync-dal";
 import { githubOrgSyncServiceFactory } from "@app/ee/services/github-org-sync/github-org-sync-service";
+import {
+  groupExitAgentVaultCleanupConsumerFactory,
+  groupExitAlertRecipientCleanupConsumerFactory,
+  groupExitPamSessionCleanupConsumerFactory,
+  groupExitPrivilegeCleanupConsumerFactory,
+  groupExitProjectKeyCleanupConsumerFactory
+} from "@app/ee/services/group-membership-cleanup/group-exit-cleanup-consumers";
+import { groupExitSweepQueueFactory } from "@app/ee/services/group-membership-cleanup/group-exit-sweep-queue";
+import { groupJoinProjectKeyShareConsumerFactory } from "@app/ee/services/group-membership-cleanup/group-join-project-key-consumer";
+import { groupMembershipCleanupDALFactory } from "@app/ee/services/group-membership-cleanup/group-membership-cleanup-dal";
 import { groupDALFactory } from "@app/ee/services/group/group-dal";
 import { groupServiceFactory } from "@app/ee/services/group/group-service";
 import { identityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
@@ -3053,6 +3063,50 @@ export const registerRoutes = async (
     eventEmitter
   });
 
+  const groupMembershipCleanupDAL = groupMembershipCleanupDALFactory(db);
+  const groupExitLockDeps = { orgDAL, membershipService: domains.accessControl.membershipService };
+  domains.events.registerConsumer(groupExitPrivilegeCleanupConsumerFactory(groupExitLockDeps));
+  domains.events.registerConsumer(
+    groupExitProjectKeyCleanupConsumerFactory({ ...groupExitLockDeps, groupMembershipCleanupDAL })
+  );
+  domains.events.registerConsumer(
+    groupExitAgentVaultCleanupConsumerFactory({
+      ...groupExitLockDeps,
+      agentVaultPersonalValueDAL,
+      userGroupMembershipDAL,
+      identityGroupMembershipDAL
+    })
+  );
+  domains.events.registerConsumer(
+    groupExitAlertRecipientCleanupConsumerFactory({ ...groupExitLockDeps, alertChannelRecipientDAL })
+  );
+  domains.events.registerConsumer(
+    groupExitPamSessionCleanupConsumerFactory({
+      ...groupExitLockDeps,
+      pamPermissionService,
+      pamAccountDAL,
+      pamSessionDAL,
+      userDAL,
+      gatewayV2Service
+    })
+  );
+  domains.events.registerConsumer(
+    groupJoinProjectKeyShareConsumerFactory({
+      ...groupExitLockDeps,
+      groupMembershipCleanupDAL,
+      userDAL,
+      projectDAL,
+      projectKeyDAL,
+      projectBotDAL
+    })
+  );
+  const groupExitSweepQueue = groupExitSweepQueueFactory({
+    cronJob,
+    groupMembershipCleanupDAL,
+    alertChannelRecipientDAL,
+    eventEmitter
+  });
+
   const integrationDeprecationQueue = integrationDeprecationQueueFactory({
     integrationDAL,
     orgDAL,
@@ -4883,6 +4937,7 @@ export const registerRoutes = async (
   alertQueue.init();
   domains.events.start();
   orgAccessSweepQueue.init();
+  groupExitSweepQueue.init();
   auditLogStreamOutboxQueue.init();
   pkiSyncCleanup.init();
   pkiSyncHealthCheckQueue.init();
