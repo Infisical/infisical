@@ -632,7 +632,9 @@ export const AuditSearchFilter = ({
 
   let placeholder = filters.length > 0 ? "Add filter..." : "Search audit logs...";
   if (canAskAi) {
-    placeholder = filters.length ? "Add a filter, or ask AI..." : "Search audit logs, or ask AI...";
+    placeholder = filters.length
+      ? "Search audit logs..."
+      : "Who fetched secrets from a production environment in the last 30 days?";
     if (ai?.question) placeholder = "Refine your query, or add a filter...";
   }
   const aiPreview = aiRequest?.preview;
@@ -703,7 +705,13 @@ export const AuditSearchFilter = ({
           <div className="p-1">
             {canAskAi && !query && (
               <>
-                <div className={dropdownHeadingClass}>Ask in plain English</div>
+                <div className={twMerge(dropdownHeadingClass, "flex items-center gap-2")}>
+                  <Sparkles className="size-3 shrink-0" />
+                  Ask AI
+                  <p className="text-2xs font-normal text-muted opacity-70">
+                    Or write your own prompt
+                  </p>
+                </div>
                 {AI_EXAMPLE_QUESTIONS[ai?.projectId ? "project" : "organization"].map(
                   (question) => (
                     <button
@@ -724,38 +732,22 @@ export const AuditSearchFilter = ({
                 )}
               </>
             )}
-            {isQuestion &&
-              (canAskAi ? (
-                <button
-                  type="button"
-                  className={dropdownRowClass(highlightedIndex === -1)}
-                  onClick={() => askAi(query.trim())}
-                  onMouseMove={handleMouseMove}
-                  onMouseEnter={() => handleMouseEnter(-1)}
-                >
-                  <Sparkles
-                    className={twMerge("size-3 shrink-0", projectId ? "text-project" : "text-org")}
-                  />
-                  <span className="shrink-0 font-medium text-foreground">Ask AI</span>
-                  <span className="truncate text-muted">&quot;{query.trim()}&quot;</span>
-                  {highlightedIndex === -1 && <Kbd className="ml-auto">enter</Kbd>}
-                </button>
-              ) : (
-                <div className="flex items-center gap-3 px-2 py-1.5 text-xs text-muted">
-                  <Sparkles className="size-3 shrink-0" />
-                  <span>
-                    To ask in plain English, choose an AI model in{" "}
-                    <Link
-                      to="/organizations/$orgId/settings"
-                      params={{ orgId: currentOrg.id }}
-                      className="underline underline-offset-2 hover:text-foreground"
-                    >
-                      Organization Settings
-                    </Link>
-                    .
-                  </span>
-                </div>
-              ))}
+            {isQuestion && canAskAi && (
+              <button
+                type="button"
+                className={dropdownRowClass(highlightedIndex === -1)}
+                onClick={() => askAi(query.trim())}
+                onMouseMove={handleMouseMove}
+                onMouseEnter={() => handleMouseEnter(-1)}
+              >
+                <Sparkles
+                  className={twMerge("size-3 shrink-0", projectId ? "text-project" : "text-org")}
+                />
+                <span className="shrink-0 font-medium text-foreground">Ask AI</span>
+                <span className="truncate text-muted">&quot;{query.trim()}&quot;</span>
+                {highlightedIndex === -1 && <Kbd className="ml-auto">enter</Kbd>}
+              </button>
+            )}
             {(filteredProperties.length > 0 || !isQuestion) && (
               <div className={dropdownHeadingClass}>Add a filter</div>
             )}
@@ -777,6 +769,22 @@ export const AuditSearchFilter = ({
             ))}
           </div>
           <div className="flex items-center justify-end gap-4 border-t border-border px-3 py-2">
+            {ai && !canAskAi && (
+              <div className="mr-auto flex min-w-0 items-center gap-2 text-xs text-muted">
+                <Sparkles className="size-3 shrink-0" />
+                <span>
+                  To use the AI query builder, enable it in{" "}
+                  <Link
+                    to="/organizations/$orgId/settings"
+                    params={{ orgId: currentOrg.id }}
+                    className="underline underline-offset-2 hover:text-foreground"
+                  >
+                    Organization Settings
+                  </Link>
+                  .
+                </span>
+              </div>
+            )}
             <span className="text-xs text-muted">
               Press{" "}
               <kbd className="rounded border border-border bg-container px-1.5 py-0.5 font-mono text-[10px] text-foreground">
