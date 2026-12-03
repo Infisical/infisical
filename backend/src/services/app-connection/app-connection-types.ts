@@ -497,6 +497,12 @@ import {
   TValidateSalesforceConnectionCredentialsSchema
 } from "./salesforce";
 import {
+  TSentinelOneConnection,
+  TSentinelOneConnectionConfig,
+  TSentinelOneConnectionInput,
+  TValidateSentinelOneConnectionCredentialsSchema
+} from "./sentinelone";
+import {
   TServiceNowConnection,
   TServiceNowConnectionConfig,
   TServiceNowConnectionInput,
@@ -708,6 +714,7 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TJiraConnection
   | TClickHouseConnection
   | TIncidentIoConnection
+  | TSentinelOneConnection
   | TLinearConnection
   | TRfc2136Connection
 );
@@ -821,6 +828,7 @@ export type TAppConnectionInput = { id: string } & (
   | TJiraConnectionInput
   | TClickHouseConnectionInput
   | TIncidentIoConnectionInput
+  | TSentinelOneConnectionInput
   | TLinearConnectionInput
   | TRfc2136ConnectionInput
 );
@@ -968,6 +976,7 @@ export type TAppConnectionConfig =
   | TJiraConnectionConfig
   | TClickHouseConnectionConfig
   | TIncidentIoConnectionConfig
+  | TSentinelOneConnectionConfig
   | TLinearConnectionConfig
   | TRfc2136ConnectionConfig;
 
@@ -1072,6 +1081,7 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidateJiraConnectionCredentialsSchema
   | TValidateClickHouseConnectionCredentialsSchema
   | TValidateIncidentIoConnectionCredentialsSchema
+  | TValidateSentinelOneConnectionCredentialsSchema
   | TValidateLinearConnectionCredentialsSchema
   | TValidateRfc2136ConnectionCredentialsSchema;
 

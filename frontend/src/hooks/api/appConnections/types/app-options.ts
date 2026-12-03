@@ -315,6 +315,10 @@ export type TDevinConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.Devin;
 };
 
+export type TSentinelOneConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.SentinelOne;
+};
+
 export type TOnaConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.Ona;
 };
@@ -496,6 +500,7 @@ export type TAppConnectionOption =
   | TAnthropicConnectionOption
   | TOvhConnectionOption
   | TDevinConnectionOption
+  | TSentinelOneConnectionOption
   | TOnaConnectionOption
   | TDigiCertConnectionOption
   | TGoDaddyConnectionOption
@@ -600,6 +605,7 @@ export type TAppConnectionOptionMap = {
   [AppConnection.Anthropic]: TAnthropicConnectionOption;
   [AppConnection.OVH]: TOvhConnectionOption;
   [AppConnection.Devin]: TDevinConnectionOption;
+  [AppConnection.SentinelOne]: TSentinelOneConnectionOption;
   [AppConnection.Ona]: TOnaConnectionOption;
   [AppConnection.DigiCert]: TDigiCertConnectionOption;
   [AppConnection.GoDaddy]: TGoDaddyConnectionOption;

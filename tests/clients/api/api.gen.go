@@ -2415,12 +2415,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections127App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections127AppLinear ListAppConnections200JSONResponseBodyAppConnections127App = "linear"
+	ListAppConnections200JSONResponseBodyAppConnections127AppSentinelone ListAppConnections200JSONResponseBodyAppConnections127App = "sentinelone"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections127Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections127MethodApiKey ListAppConnections200JSONResponseBodyAppConnections127Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections127MethodApiToken ListAppConnections200JSONResponseBodyAppConnections127Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatus.
@@ -2431,27 +2431,43 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections128App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections128AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections128App = "rfc2136"
-)
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm = "hmac-sha1"
-	ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm = "hmac-sha224"
-	ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm = "hmac-sha256"
-	ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm = "hmac-sha384"
-	ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm = "hmac-sha512"
+	ListAppConnections200JSONResponseBodyAppConnections128AppLinear ListAppConnections200JSONResponseBodyAppConnections128App = "linear"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections128Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections128MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections128Method = "tsig-key"
+	ListAppConnections200JSONResponseBodyAppConnections128MethodApiKey ListAppConnections200JSONResponseBodyAppConnections128Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus.
 const (
 	ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus = "failed"
 	ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus = "success"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections129App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections129AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections129App = "rfc2136"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm = "hmac-sha1"
+	ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm = "hmac-sha224"
+	ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm = "hmac-sha256"
+	ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm = "hmac-sha384"
+	ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm = "hmac-sha512"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections129Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections129MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections129Method = "tsig-key"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus = "success"
 )
 
 // Defines values for ListAwsAppConnections200JSONResponseBodyAppConnections0App.
@@ -9450,6 +9466,7 @@ const (
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppRundeck               ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "rundeck"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppS3Compatible          ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "s3-compatible"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppSalesforce            ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "salesforce"
+	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppSentinelone           ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "sentinelone"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppServicenow            ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "servicenow"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppSmb                   ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "smb"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppSnowflake             ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "snowflake"
@@ -9572,6 +9589,7 @@ const (
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppRundeck               GetPkiDiscovery200JSONResponseBodyConnectionsApp = "rundeck"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppS3Compatible          GetPkiDiscovery200JSONResponseBodyConnectionsApp = "s3-compatible"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppSalesforce            GetPkiDiscovery200JSONResponseBodyConnectionsApp = "salesforce"
+	GetPkiDiscovery200JSONResponseBodyConnectionsAppSentinelone           GetPkiDiscovery200JSONResponseBodyConnectionsApp = "sentinelone"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppServicenow            GetPkiDiscovery200JSONResponseBodyConnectionsApp = "servicenow"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppSmb                   GetPkiDiscovery200JSONResponseBodyConnectionsApp = "smb"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppSnowflake             GetPkiDiscovery200JSONResponseBodyConnectionsApp = "snowflake"
@@ -10831,6 +10849,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsRundeck               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "rundeck"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsS3Compatible          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "s3-compatible"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsSalesforce            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "salesforce"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsSentinelone           ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "sentinelone"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsServicenow            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "servicenow"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsSmb                   ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "smb"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsSnowflake             ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "snowflake"
@@ -10937,6 +10956,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionRundeck               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "rundeck"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionS3Compatible          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "s3-compatible"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionSalesforce            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "salesforce"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionSentinelone           ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "sentinelone"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionServicenow            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "servicenow"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionSmb                   ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "smb"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionSnowflake             ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "snowflake"
@@ -25259,9 +25279,12 @@ type ListAppConnections200JSONResponseBodyAppConnections126RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections127 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections127 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections127App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections127App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// InstanceUrl The URL of your SentinelOne management console (e.g., 'https://usea1-acme.sentinelone.net').
+		InstanceUrl string `json:"instanceUrl"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -25318,21 +25341,9 @@ type ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections128 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections128 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections128App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
-		Host string `json:"host"`
-
-		// Port The TCP port the DNS server listens on, usually 53.
-		Port int `json:"port"`
-
-		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
-		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
-
-		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
-		TsigKeyName string `json:"tsigKeyName"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections128App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -25381,14 +25392,85 @@ type ListAppConnections200JSONResponseBodyAppConnections128 struct {
 // ListAppConnections200JSONResponseBodyAppConnections128App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections128App string
 
-// ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm string
-
 // ListAppConnections200JSONResponseBodyAppConnections128Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections128Method string
 
 // ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus string
+
+// ListAppConnections200JSONResponseBodyAppConnections129 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections129 struct {
+	App         ListAppConnections200JSONResponseBodyAppConnections129App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
+		Host string `json:"host"`
+
+		// Port The TCP port the DNS server listens on, usually 53.
+		Port int `json:"port"`
+
+		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
+		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
+
+		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
+		TsigKeyName string `json:"tsigKeyName"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections129Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections129App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections129App string
+
+// ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm string
+
+// ListAppConnections200JSONResponseBodyAppConnections129Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections129Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus string
 
 // ListAppConnections200JSONResponseBody_AppConnections_Item defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBody_AppConnections_Item struct {
@@ -32348,7 +32430,7 @@ type CreateCertRequestApprovalPolicyJSONBody struct {
 				// Prompt For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.
 				Prompt *string `json:"prompt,omitempty"`
 
-				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
+				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request, or 'device-posture' to check the requester's device (PAM access policies only).
 				Subject string `json:"subject"`
 
 				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
@@ -32692,7 +32774,7 @@ type UpdateCertRequestApprovalPolicyJSONBody struct {
 				// Prompt For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.
 				Prompt *string `json:"prompt,omitempty"`
 
-				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
+				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request, or 'device-posture' to check the requester's device (PAM access policies only).
 				Subject string `json:"subject"`
 
 				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
@@ -37534,8 +37616,8 @@ type UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConf
 
 // ListCertificateProfileCertificatesParams defines parameters for ListCertificateProfileCertificates.
 type ListCertificateProfileCertificatesParams struct {
-	Offset *float32                                        `form:"offset,omitempty" json:"offset,omitempty"`
-	Limit  *float32                                        `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int                                            `form:"offset,omitempty" json:"offset,omitempty"`
+	Limit  *int                                            `form:"limit,omitempty" json:"limit,omitempty"`
 	Status *ListCertificateProfileCertificatesParamsStatus `form:"status,omitempty" json:"status,omitempty"`
 	Search *string                                         `form:"search,omitempty" json:"search,omitempty"`
 }
@@ -37601,10 +37683,10 @@ type CreateCertificateJSONBody struct {
 		// Locality The subject locality (L), up to 255 characters.
 		Locality *string `json:"locality,omitempty"`
 
-		// NotAfter When the certificate expires, as an ISO 8601 date and time such as 2027-01-01T00:00:00Z. Must be after notBefore. Can't be combined with ttl.
+		// NotAfter When the certificate expires, as an ISO 8601 date and time such as 2027-01-01T00:00:00Z. Must be after notBefore. Can't be combined with ttl. Without ttl, the certificate is valid from notBefore, or from issuance, until this date. Only an internal certificate authority or a self-signed profile accepts it; an external certificate authority sets the validity dates itself.
 		NotAfter *string `json:"notAfter,omitempty"`
 
-		// NotBefore When the certificate becomes valid, as an ISO 8601 date and time such as 2026-01-01T00:00:00Z. Can't be combined with ttl.
+		// NotBefore When the certificate becomes valid, as an ISO 8601 date and time such as 2026-01-01T00:00:00Z. Can't be combined with ttl. Without notAfter, the certificate profile needs a default TTL, and the certificate ends that long after issuance. Only an internal certificate authority or a self-signed profile accepts it; an external certificate authority sets the validity dates itself.
 		NotBefore *string `json:"notBefore,omitempty"`
 
 		// Organization The subject organization (O), up to 255 characters.
@@ -58382,6 +58464,32 @@ func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppC
 
 // MergeListAppConnections200JSONResponseBodyAppConnections128 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections128
 func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections128(v ListAppConnections200JSONResponseBodyAppConnections128) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListAppConnections200JSONResponseBodyAppConnections129 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections129
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections129() (ListAppConnections200JSONResponseBodyAppConnections129, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections129
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections129 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections129
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections129(v ListAppConnections200JSONResponseBodyAppConnections129) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections129 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections129
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections129(v ListAppConnections200JSONResponseBodyAppConnections129) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err

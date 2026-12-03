@@ -1,0 +1,51 @@
+## Step 3: Verify it works
+
+To check that the proxy attaches credentials, call an authenticated endpoint of a service in your access bundle, such as an endpoint that returns your account. Make the call one of two ways:
+
+<Tabs>
+  <Tab title="With your agent">
+    In your agent's session, ask it to make the call. For example:
+
+    > Run `curl -sS <endpoint-url>` and show me the output.
+
+    The API responds, even though the agent has no API key for it. If you run the same command outside the agent, it fails with an authentication error.
+  </Tab>
+  <Tab title="With `curl`">
+    Run `curl` through the proxy in place of your agent's command:
+
+    ```bash
+    infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- curl -sS <endpoint-url>
+    ```
+
+    The API responds, and the proxy logs the request as `brokered`.
+  </Tab>
+</Tabs>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Authentication error from the upstream API">
+    The credential wasn't applied. Open your access bundle and confirm a service covers the host you called. If one does, the stored token is likely wrong.
+  </Accordion>
+  <Accordion title="407 from the proxy">
+    The session token was missing from the request. Confirm you passed `--session-token`, or that the token appears as the userinfo in your `HTTPS_PROXY` URL (like `http://x-agent-vault:<session-token>@<proxy-address>`).
+  </Accordion>
+  <Accordion title="403 from the proxy">
+    This could be for a few reasons:
+
+    - The session was revoked or has expired (check the **Sessions** page in Infisical, and create a new one if needed)
+    - Under the proxy's [strict traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), no service in the bundle covers the host you called (add a service that does, or use a pass-through service)
+    - The service covers the host, but doesn't allow the request's method or path (check the service's [methods and paths](/documentation/platform/agent-vault/http-apis#methods-and-paths))
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Create a session" icon="plus" href="/documentation/platform/agent-vault/create-a-session">
+    Create a session and start an agent with its token.
+  </Card>
+  <Card title="Skills" icon="book-open-text" href="/documentation/platform/agent-vault/skills">
+    Give your agent your team's instructions each time it starts.
+  </Card>
+</CardGroup>

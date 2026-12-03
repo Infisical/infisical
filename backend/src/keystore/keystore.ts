@@ -39,6 +39,9 @@ export const PgSqlLock = {
   AgentVaultServiceNames: (projectId: string) => pgAdvisoryLockHashText(`agent-vault-service-names:${projectId}`),
   CreateAgentVaultPersonalVariable: (projectId: string, ownerId: string) =>
     pgAdvisoryLockHashText(`create-agent-vault-personal-variable:${projectId}:${ownerId}`),
+  // Taken while a session log chunk's counts and LLM usage are added, so a chunk counts once and the usage row caps hold.
+  AgentVaultSessionChunkCounts: (sessionId: string) =>
+    pgAdvisoryLockHashText(`agent-vault-session-chunk-counts:${sessionId}`),
   ClearAgentVaultPersonalValues: (projectId: string) =>
     pgAdvisoryLockHashText(`clear-agent-vault-personal-values:${projectId}`),
   AccessSharedSecret: (sharedSecretId: string) => pgAdvisoryLockHashText(`access-shared-secret:${sharedSecretId}`),
@@ -56,7 +59,9 @@ export const PgSqlLock = {
   OrgAgentProxyConfigInit: (orgId: string) => pgAdvisoryLockHashText(`org-agent-proxy-config-init:${orgId}`),
   ExternalGroupOrgRoleMappingUpdate: (orgId: string) =>
     pgAdvisoryLockHashText(`external-group-org-role-mapping-update:${orgId}`),
-  AuditLogSettingsUpdate: (scopeId: string) => pgAdvisoryLockHashText(`audit-log-settings-update:${scopeId}`)
+  AuditLogSettingsUpdate: (scopeId: string) => pgAdvisoryLockHashText(`audit-log-settings-update:${scopeId}`),
+  // Serializes application deletes in a project, so each one's alert reaping sees the deletes committed before it.
+  DeletePkiApplication: (projectId: string) => pgAdvisoryLockHashText(`delete-pki-application:${projectId}`)
 } as const;
 
 // Shared by the secret list cache keys and the pattern the admin cache wipe deletes, so they cannot drift apart.

@@ -711,6 +711,7 @@
                   "documentation/platform/pam/concepts/access-control",
                   "documentation/platform/pam/folders/overview",
                   "documentation/platform/pam/templates/overview",
+                  "documentation/platform/pam/templates/device-posture",
                   "documentation/platform/pam/access-requests/overview",
                   "documentation/platform/pam/access-requests/auto-approval",
                   "documentation/platform/pam/access-requests/break-glass"
@@ -774,20 +775,64 @@
               {
                 "group": "Guides",
                 "pages": [
-                  "documentation/platform/agent-vault/guides/modal",
-                  "documentation/platform/agent-vault/guides/daytona",
-                  "documentation/platform/agent-vault/guides/e2b",
-                  "documentation/platform/agent-vault/guides/aws-nitro-sandboxes",
+                  "documentation/platform/agent-vault/guides/overview",
                   {
-                    "group": "Kubernetes",
-                    "icon": "/images/stack/kubernetes.png",
-                    "root": "documentation/platform/agent-vault/guides/kubernetes",
+                    "group": "Agents",
+                    "icon": "/images/agent-vault-agents/stack-agents.svg",
                     "pages": [
-                      "documentation/platform/agent-vault/guides/kubernetes-setup"
+                      "documentation/platform/agent-vault/guides/claude-code",
+                      "documentation/platform/agent-vault/guides/codex",
+                      "documentation/platform/agent-vault/guides/opencode",
+                      {
+                        "group": "OpenClaw",
+                        "icon": "/images/agent-vault-agents/openclaw.svg",
+                        "root": "documentation/platform/agent-vault/guides/openclaw",
+                        "pages": [
+                          "documentation/platform/agent-vault/guides/openclaw-gateway",
+                          "documentation/platform/agent-vault/guides/openclaw-droplet"
+                        ]
+                      },
+                      {
+                        "group": "Hermes Agent",
+                        "icon": "/images/agent-vault-agents/hermes.png",
+                        "root": "documentation/platform/agent-vault/guides/hermes",
+                        "pages": [
+                          "documentation/platform/agent-vault/guides/hermes-gateway",
+                          "documentation/platform/agent-vault/guides/hermes-droplet"
+                        ]
+                      },
+                      "documentation/platform/agent-vault/guides/cursor"
                     ]
                   },
-                  "documentation/platform/agent-vault/guides/docker",
-                  "documentation/platform/agent-vault/guides/cursor"
+                  {
+                    "group": "Compute",
+                    "icon": "/images/agent-vault-agents/stack-compute.svg",
+                    "pages": [
+                      "documentation/platform/agent-vault/guides/docker",
+                      {
+                        "group": "Kubernetes",
+                        "icon": "/images/stack/kubernetes.png",
+                        "root": "documentation/platform/agent-vault/guides/kubernetes",
+                        "pages": [
+                          "documentation/platform/agent-vault/guides/kubernetes-setup"
+                        ]
+                      },
+                      "documentation/platform/agent-vault/guides/aws-nitro-sandboxes",
+                      "documentation/platform/agent-vault/guides/modal",
+                      "documentation/platform/agent-vault/guides/daytona",
+                      "documentation/platform/agent-vault/guides/e2b"
+                    ]
+                  },
+                  {
+                    "group": "Use cases",
+                    "icon": "/images/agent-vault-agents/stack-use-cases.svg",
+                    "pages": [
+                      "documentation/platform/agent-vault/guides/team-assistant",
+                      "documentation/platform/agent-vault/guides/on-call-slack-agent",
+                      "documentation/platform/agent-vault/guides/coding-slack-agent",
+                      "documentation/platform/agent-vault/guides/recruiting-slack-agent"
+                    ]
+                  }
                 ]
               },
               {
@@ -1239,6 +1284,7 @@
                   "integrations/app-connections/railway",
                   "integrations/app-connections/redis",
                   "integrations/app-connections/render",
+                  "integrations/app-connections/sentinelone",
                   "integrations/app-connections/rundeck",
                   "integrations/app-connections/salesforce",
                   "integrations/app-connections/servicenow",
@@ -2699,6 +2745,18 @@
                           "api-reference/endpoints/app-connections/render/create",
                           "api-reference/endpoints/app-connections/render/update",
                           "api-reference/endpoints/app-connections/render/delete"
+                        ]
+                      },
+                      {
+                        "group": "SentinelOne",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/sentinelone/list",
+                          "api-reference/endpoints/app-connections/sentinelone/available",
+                          "api-reference/endpoints/app-connections/sentinelone/get-by-id",
+                          "api-reference/endpoints/app-connections/sentinelone/get-by-name",
+                          "api-reference/endpoints/app-connections/sentinelone/create",
+                          "api-reference/endpoints/app-connections/sentinelone/update",
+                          "api-reference/endpoints/app-connections/sentinelone/delete"
                         ]
                       },
                       {

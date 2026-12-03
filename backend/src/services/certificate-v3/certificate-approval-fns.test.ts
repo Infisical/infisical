@@ -1,5 +1,5 @@
 import * as x509 from "@peculiar/x509";
-import { beforeEach, describe, expect, it, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
 
 import { CaType } from "../certificate-authority/certificate-authority-enums";
 import { encodeCustomExtensionValue, resolveCustomExtensions } from "../certificate-common/certificate-extension-fns";
@@ -90,6 +90,9 @@ describe("certificateApprovalService issuing an approved request", () => {
     deps.internalCaService.signCertFromCa.mock.calls[0][0] as {
       subjectOverride?: string;
       altNames?: string;
+      ttl: string;
+      notBefore?: string;
+      notAfter?: string;
       customExtensions: { oid: string; value: string }[];
     };
 
@@ -113,7 +116,7 @@ describe("certificateApprovalService issuing an approved request", () => {
     };
   });
 
-  const validatedRequest = () =>
+  const policyCheckedRequest = () =>
     deps.certificatePolicyService.validateCertificateRequest.mock.calls[0][1] as TCertificateRequest;
 
   const issue = async (request: Record<string, unknown>, renewalOfCertificateId?: string) => {
@@ -231,12 +234,133 @@ describe("certificateApprovalService issuing an approved request", () => {
 
       await service.issueCertificate("request-id");
 
-      expect(validatedRequest().validity?.ttl).toBe(checkedTtl);
+      expect(policyCheckedRequest().validity?.ttl).toBe(checkedTtl);
       expect(deps.certificateIssuanceQueue.queueCertificateIssuance).toHaveBeenCalledWith(
         expect.objectContaining({ ttl: "1y" })
       );
     }
   );
+
+  describe("an approved request with validity dates", () => {
+    const approvedAt = new Date("2027-01-01T00:00:00Z");
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: approvedAt, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    test("signs with a TTL worked out from the dates, not one stored at submission", async () => {
+      await issue(
+        storedRequest({
+          csr: await buildCsrPem("service.example.com"),
+          ttl: "7d",
+          notBefore: approvedAt,
+          notAfter: new Date("2027-01-31T00:00:00Z")
+        })
+      );
+
+      expect(signInput().ttl).toBe("30d");
+    });
+
+    test("measures a request with only notAfter from approval, since that is when it is signed", async () => {
+      await issue(
+        storedRequest({
+          csr: await buildCsrPem("service.example.com"),
+          ttl: null,
+          notAfter: new Date("2027-01-10T00:00:00Z")
+        })
+      );
+
+      expect(signInput().ttl).toBe("9d");
+    });
+
+    test.each([
+      ["with notBefore", { notBefore: new Date("2026-12-01T00:00:00Z") }],
+      ["without notBefore", {}]
+    ])("refuses a request whose notAfter passed while it waited for approval, %s", async (_label, dates) => {
+      deps.certificateRequestDAL.findById.mockResolvedValue(
+        storedRequest({
+          csr: await buildCsrPem("service.example.com"),
+          ttl: null,
+          notAfter: new Date("2026-12-31T00:00:00Z"),
+          ...dates
+        })
+      );
+      const service = certificateApprovalServiceFactory(deps as unknown as TIssueCertificateFromApprovedRequestDeps);
+
+      await expect(service.issueCertificate("request-id")).rejects.toThrow(
+        "passed while the request was waiting for approval"
+      );
+      expect(deps.internalCaService.signCertFromCa).not.toHaveBeenCalled();
+      expect(deps.certificateRequestDAL.updateById).toHaveBeenCalledWith(
+        "request-id",
+        expect.objectContaining({ status: CertificateRequestStatus.FAILED })
+      );
+    });
+
+    test("checks and signs a CSR with only notBefore over the same span, from notBefore to now plus the TTL", async () => {
+      const notBefore = new Date("2026-12-30T00:00:00Z");
+      await issue(storedRequest({ csr: await buildCsrPem("service.example.com"), ttl: "30d", notBefore }));
+
+      const validated = deps.certificatePolicyService.validateCertificateRequest.mock
+        .calls[0][1] as TCertificateRequest;
+      expect(validated.validity).toBeUndefined();
+      expect(validated.notBefore).toEqual(notBefore);
+      expect(validated.notAfter).toEqual(new Date("2027-01-31T00:00:00Z"));
+      expect(signInput().notBefore).toBe("2026-12-30T00:00:00.000Z");
+      expect(signInput().notAfter).toBe("2027-01-31T00:00:00.000Z");
+    });
+  });
+
+  describe("checking a request without a CSR against the policy", () => {
+    const validatedRequest = async (overrides: Record<string, unknown>) => {
+      deps.certificateRequestDAL.findById.mockResolvedValue(
+        storedRequest({ commonName: "app.example.com", ttl: "240h", ...overrides })
+      );
+      deps.internalCaService.issueCertFromCa.mockRejectedValue(SIGNING_STOPPED);
+      const service = certificateApprovalServiceFactory(deps as unknown as TIssueCertificateFromApprovedRequestDeps);
+      await expect(service.issueCertificate("request-id")).rejects.toThrow(SIGNING_STOPPED);
+      return deps.certificatePolicyService.validateCertificateRequest.mock.calls[0][1] as TCertificateRequest;
+    };
+
+    test("checks the stored dates alone, since the policy refuses a TTL alongside them", async () => {
+      const notAfter = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+      const request = await validatedRequest({ ttl: null, notAfter });
+
+      expect(request.validity).toBeUndefined();
+      expect(request.notAfter).toEqual(notAfter);
+    });
+
+    test("checks and signs a request with only notBefore from notBefore to now plus the TTL", async () => {
+      vi.useFakeTimers({ now: new Date("2027-01-01T00:00:00Z"), toFake: ["Date"] });
+      try {
+        const notBefore = new Date("2027-01-01T01:00:00Z");
+        const request = await validatedRequest({ notBefore });
+
+        expect(request.validity).toBeUndefined();
+        expect(request.notBefore).toEqual(notBefore);
+        expect(request.notAfter).toEqual(new Date("2027-01-11T00:00:00Z"));
+        const signed = deps.internalCaService.issueCertFromCa.mock.calls[0][0] as {
+          notBefore?: unknown;
+          notAfter?: unknown;
+        };
+        expect(new Date(signed.notBefore as string)).toEqual(notBefore);
+        expect(new Date(signed.notAfter as string)).toEqual(new Date("2027-01-11T00:00:00Z"));
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    test("checks the TTL when the request has no dates", async () => {
+      const request = await validatedRequest({});
+
+      expect(request.validity).toEqual({ ttl: "240h" });
+      expect(request.notAfter).toBeUndefined();
+    });
+  });
 
   describe("persisting the issued certificate", () => {
     const issuanceTx = { isTransaction: true };
@@ -389,7 +513,7 @@ describe("certificateApprovalService issuing an approved request", () => {
   });
 
   describe("signature algorithm checked against the policy", () => {
-    const validatedSignatureAlgorithm = () => validatedRequest().signatureAlgorithm;
+    const validatedSignatureAlgorithm = () => policyCheckedRequest().signatureAlgorithm;
 
     test("checks the signature algorithm resolved for the CA when the request was submitted, as direct signing does", async () => {
       await issue(

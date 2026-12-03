@@ -170,6 +170,44 @@ tables:
       - createdAt
       - updatedAt
 
+  - name: agent_vault_session_llm_usage
+    source: public.agent_vault_session_llm_usage
+    columns:
+      - id
+      - sessionId
+      - provider
+      - model
+      - speed
+      - serviceTier
+      - inferenceGeo
+      - promptBand
+      - requests
+      - inputTokens
+      - outputTokens
+      - cacheReadInputTokens
+      - cacheWrite5mInputTokens
+      - cacheWrite1hInputTokens
+      - cacheWrite30mInputTokens
+      - cacheWrite12hInputTokens
+      - calls
+      - unpricedCalls
+      - webSearchRequests
+      - estimatedCostNanoUsd
+      - unpricedRequests
+      - createdAt
+      - updatedAt
+
+  - name: agent_vault_session_llm_unknown_usage
+    source: public.agent_vault_session_llm_unknown_usage
+    columns:
+      - id
+      - sessionId
+      - provider
+      - reason
+      - requests
+      - createdAt
+      - updatedAt
+
   - name: agent_vault_variables
     source: public.agent_vault_variables
     columns:
