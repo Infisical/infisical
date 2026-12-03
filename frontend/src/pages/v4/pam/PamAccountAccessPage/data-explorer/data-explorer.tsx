@@ -5,7 +5,7 @@ import { Button } from "@infisical/cipher/ui/button";
 import type { CodeEditorDialect } from "@infisical/cipher/ui/code-editor";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Tabs } from "@infisical/cipher/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
 import { TableIcon, TerminalSquareIcon } from "lucide-react";
 
 import { PamAccountType, type TPamAccount } from "@app/hooks/api/pam";
@@ -285,39 +285,51 @@ export const DataExplorer = ({
           >
             <div style={{ flex: "0 1 auto", minWidth: 0, overflowX: "auto" }}>
               {tabs.tabs.length > 0 && (
-                <Tabs
-                  label="Open tabs"
-                  value={tabs.activeTabId ?? undefined}
-                  onChange={tabs.setActiveTab}
-                  tabs={tabs.tabs.map((tab) => ({
-                    value: tab.id,
-                    label: (
-                      <span
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "var(--cipher-space-6)",
-                          color: tab.isDead ? "var(--cipher-bad)" : undefined
-                        }}
+                <Tabs value={tabs.activeTabId ?? undefined} onChange={tabs.setActiveTab}>
+                  <TabsList aria-label="Open tabs">
+                    {tabs.tabs.map((tab) => (
+                      <div
+                        key={tab.id}
+                        style={{ display: "inline-flex", alignItems: "center", flex: "0 0 auto" }}
                       >
-                        <Icon icon={tab.kind === "browse" ? TableIcon : TerminalSquareIcon} />
-                        {tab.title}
-                      </span>
-                    )
-                  }))}
-                />
+                        <TabsTrigger
+                          value={tab.id}
+                          aria-keyshortcuts="Delete"
+                          style={{
+                            paddingInlineEnd: "var(--cipher-space-4)",
+                            color: tab.isDead ? "var(--cipher-bad)" : undefined
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key !== "Delete") return;
+                            event.preventDefault();
+                            requestCloseTab(tab);
+                          }}
+                          onMouseDown={(event) => {
+                            if (event.button === 1) event.preventDefault();
+                          }}
+                          onAuxClick={(event) => {
+                            if (event.button === 1) requestCloseTab(tab);
+                          }}
+                        >
+                          <Icon icon={tab.kind === "browse" ? TableIcon : TerminalSquareIcon} />
+                          {tab.title}
+                        </TabsTrigger>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          iconOnly
+                          icon="x"
+                          tabIndex={-1}
+                          aria-hidden
+                          aria-label={`Close ${tab.title}`}
+                          onClick={() => requestCloseTab(tab)}
+                        />
+                      </div>
+                    ))}
+                  </TabsList>
+                </Tabs>
               )}
             </div>
-            {active && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                iconOnly
-                icon="x"
-                aria-label={`Close ${active.title}`}
-                onClick={() => requestCloseTab(active)}
-              />
-            )}
             <Button
               variant="outline"
               size="sm"
