@@ -4,7 +4,6 @@ import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 
-import { Membership } from "../../../ce/models/membership";
 import {
   TGroupManagementService,
   TGroupManagementTransaction,
@@ -12,39 +11,7 @@ import {
   TOrgGroup
 } from "../../../ce/services/dependencies";
 import { TGroupStore, TGroupStores } from "../dependencies";
-
-const asRoles = ({ slug }: TGroupRoleInput) => [{ role: slug, isTemporary: false as const }];
-
-const customRoleIdsOf = ({ slug, customRoleId }: TGroupRoleInput) =>
-  new Map(customRoleId ? [[slug, customRoleId]] : []);
-
-const createGroup = async (
-  stores: TGroupStores,
-  { orgId, name, slug, role }: { orgId: string; name: string; slug: string; role: TGroupRoleInput }
-): Promise<TGroups> => {
-  const group = await stores.groupStore.insert({ orgId, name, slug });
-  await stores.membershipStore.insert(
-    Membership.create({
-      scope: { scope: AccessScope.Organization, orgId },
-      actor: Actor.group(group.id),
-      roles: asRoles(role),
-      customRoleIds: customRoleIdsOf(role)
-    })
-  );
-  return group;
-};
-
-class GroupManagementTransaction implements TGroupManagementTransaction {
-  constructor(private readonly transactionRunner: TTransactionRunner<TGroupStores>) {}
-
-  createGroup(input: { orgId: string; name: string; slug: string; role: TGroupRoleInput }): Promise<TGroups> {
-    return this.transactionRunner.run(({ stores }) => createGroup(stores, input));
-  }
-
-  renameGroup({ groupId, name }: { groupId: string; name: string }): Promise<TGroups> {
-    return this.transactionRunner.run(({ stores }) => stores.groupStore.rename(groupId, { name }));
-  }
-}
+import { asRoles, createGroup, customRoleIdsOf, GroupManagementTransaction } from "./group-management-transaction";
 
 export class GroupManagementService implements TGroupManagementService {
   constructor(
