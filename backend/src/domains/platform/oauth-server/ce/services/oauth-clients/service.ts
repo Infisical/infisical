@@ -65,9 +65,9 @@ export class OauthClientService implements TOauthClientService {
     private readonly oauthClientStore: TOauthClientStore,
     private readonly transactionRunner: TTransactionRunner<TOauthServerStores>,
     private readonly orgPermissionService: TOrgPermissionService,
-    private readonly organizationsService: Pick<TOrganizationsService, "findOrganizationSettings">,
+    private readonly organizationsService: TOrganizationsService,
     private readonly subjectTokenVerifier: Pick<TSubjectTokenVerifier, "findSubjectTokenVerificationBlocker">,
-    private readonly sessionService: Pick<TSessionService, "revokeSessionsByUserAgent">,
+    private readonly sessionService: TSessionService,
     private readonly config: TOauthClientServiceConfig
   ) {}
 

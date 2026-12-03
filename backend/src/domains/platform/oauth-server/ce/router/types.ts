@@ -22,5 +22,5 @@ export type TMcpConnectionRouterDeps = {
 };
 
 export type TOauthServerMetadataRouterDeps = {
-  oauthAuthorizationService: Pick<TOauthAuthorizationService, "getServerUrls">;
+  oauthAuthorizationService: TOauthAuthorizationService;
 };

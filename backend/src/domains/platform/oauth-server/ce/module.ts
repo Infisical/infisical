@@ -72,12 +72,12 @@ export type { TOauthClientService, TOauthClientWithSecret } from "./services/oau
 export type TOauthServerDeps = {
   db: TDbClient;
   keyStore: TDomainKeyStore;
-  organizationsService: Pick<TOrganizationsService, "findOrganizationSettings">;
-  actorContextService: Pick<TActorContextService<TActorContextBase>, "forSession">;
+  organizationsService: TOrganizationsService;
+  actorContextService: TActorContextService<TActorContextBase>;
   orgPermissionService: TOrgPermissionService;
-  membershipService: Pick<TMembershipService, "findEffectiveOrgMembership">;
-  userService: Pick<TUserService, "findUser">;
-  federatedAccountService: Pick<TFederatedAccountService, "findAlias">;
+  membershipService: TMembershipService;
+  userService: TUserService;
+  federatedAccountService: TFederatedAccountService;
   sessionService: TSessionService;
   // User Federation EE's OIDC service; the OIDC config is EE.
   subjectTokenVerifier: TSubjectTokenVerifier;
