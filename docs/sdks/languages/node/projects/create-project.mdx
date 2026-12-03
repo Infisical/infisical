@@ -3,7 +3,7 @@ title: "Create a project"
 description: "Create a project with the Node.js SDK."
 ---
 
-`client.projects().create()` creates a project. The machine identity needs an [organization role](/documentation/platform/access-controls/role-based-access-controls#organization-level-access-controls) that allows it to create projects, such as **Admin**.
+`client.projects().create()` creates a project. The machine identity needs an [organization role](/documentation/platform/access-controls/role-based-access-controls#organization-level-access-controls) that allows it to create projects, such as **Member**.
 
 ## Parameters
 
@@ -25,7 +25,7 @@ description: "Create a project with the Node.js SDK."
       The name of the [project template](/documentation/platform/project-templates) to create the project from.
     </ResponseField>
     <ResponseField name="kmsKeyId" type="string">
-      The ID of the [KMS key](/documentation/platform/kms-configuration/overview) that encrypts the project's data. Defaults to Infisical's own KMS.
+      The ID of the [KMS key](/documentation/platform/kms-configuration/overview) that encrypts the project's data. Defaults to Infisical's own KMS. To pass a KMS key, the machine identity needs an organization role that can read KMS keys, such as **Admin**.
     </ResponseField>
   </Expandable>
 </ResponseField>
