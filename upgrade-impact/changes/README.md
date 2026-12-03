@@ -47,8 +47,10 @@ action: Set REDIS_URL to your Redis connection string before upgrading.
 - `title`: what changed, in a few words.
 - `description`: what is different for a running instance, written for an operator, not an implementer.
 - `action`: the exact step to take, or "No action required" with what to expect.
-- `impactLevel`: `high` when the upgrade fails or loses data without the action, `medium` when
-  something stops working until the action is taken, `low` when it is only worth knowing.
+- `impactLevel`: `high` when, without the action, the upgrade fails, loses data, or leaves the
+  instance less protected with no error to show it (an auth check, token or enforcement setting that
+  silently stops applying). `medium` when something stops working until the action is taken, `low`
+  when it is only worth knowing.
 
 Do not name the version the change ships in. The author cannot know it, and the release adds it.
 Write "the previous version" for the one being upgraded from.
