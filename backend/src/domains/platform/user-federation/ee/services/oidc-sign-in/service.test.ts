@@ -195,7 +195,7 @@ describe("OidcSignInService.buildLoginClient", () => {
     expect(oidcClient.discoverIssuer).not.toHaveBeenCalled();
     expect(oidcClient.secureIssuer).toHaveBeenCalledWith(
       expect.objectContaining({
-        metadata: expect.objectContaining({ token_endpoint: "https://idp.example.com/token" })
+        metadata: expect.objectContaining({ token_endpoint: "https://idp.example.com/token" }) as unknown
       })
     );
   });

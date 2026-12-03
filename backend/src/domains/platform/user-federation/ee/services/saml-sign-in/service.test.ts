@@ -269,7 +269,7 @@ describe("SamlSignInService.consumeAssertion", () => {
 
     // Assert
     expect(replayCache.claims).toEqual([
-      { samlConfigId: "config-1", assertionId: "assertion-1", ttlSeconds: expect.any(Number) }
+      { samlConfigId: "config-1", assertionId: "assertion-1", ttlSeconds: expect.any(Number) as number }
     ]);
     expect(replayCache.claims[0].ttlSeconds).toBeGreaterThan(5 * 60);
   });
@@ -559,7 +559,7 @@ describe("SamlSignInService.signIn", () => {
       expect(groupManagementService.createGroup).toHaveBeenCalledWith({
         orgId: ORG_ID,
         name: "New Team",
-        slug: expect.stringMatching(/^new-team-\d+$/),
+        slug: expect.stringMatching(/^new-team-\d+$/) as string,
         role: { slug: OrgMembershipRole.NoAccess, customRoleId: null }
       });
       expect(memberships.added.map(({ change }) => change.group.id)).toEqual(["new-New Team", "new-ops"]);
