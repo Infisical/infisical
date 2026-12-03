@@ -147,7 +147,7 @@ export type TLdapClient = {
   // True when the service account binds. A host that does not resolve is false; a URL the instance refuses to
   // connect to, or TLS material that does not parse, is a RuleViolationError.
   testConnection(server: TLdapServer): Promise<boolean>;
-  // Every group under `base` matching `filter`, as its DN and CN. Rejects with the server's own error.
+  // Every group under `base` matching `filter`, as its DN and CN. Rejects with the server's own error, or a RuleViolationError for a refused address.
   searchGroups(server: TLdapServer, query: { filter: string; base: string }): Promise<TLdapGroup[]>;
   // The TLS options for the PEM material on the server, or undefined when it has none.
   buildTlsOptions(

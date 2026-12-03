@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
+import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib/errors";
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 
@@ -117,10 +117,8 @@ export class AuthorizationCode {
     clientRequiresPkce: boolean;
   }): void {
     if (this.record.clientId !== clientId) {
-      throw new OauthGrantRefusedError(
-        OauthGrantRefusalCode.InvalidGrant,
-        "Authorization code was not issued to this client"
-      );
+      // Legacy answers this one with a plain 401, not an RFC 6749 body; clients may match on it.
+      throw new AuthenticationRefusedError({ message: "Authorization code was not issued to this client" });
     }
 
     if (!redirectUri || redirectUri !== this.record.redirectUri) {

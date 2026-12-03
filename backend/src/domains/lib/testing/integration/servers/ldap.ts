@@ -15,9 +15,9 @@ const ADMIN_PASSWORD = "admin";
 const READY_LOG = "slapd starting";
 const READY_ATTEMPTS = 60;
 
-export type TLdapServer = { host: string; port: number; containerId: string };
+export type TLdapTestServer = { host: string; port: number; containerId: string };
 
-const startLdapServer = async (): Promise<TLdapServer> => {
+const startLdapServer = async (): Promise<TLdapTestServer> => {
   const started = await container(LDAP_IMAGE)
     .withEnvironment({
       LDAP_ORGANISATION: "it",
@@ -52,7 +52,7 @@ const startLdapServer = async (): Promise<TLdapServer> => {
 
 type TConnection = ldapjs.Client;
 
-const connect = async (server: TLdapServer): Promise<TConnection> => {
+const connect = async (server: TLdapTestServer): Promise<TConnection> => {
   const client = ldapjs.createClient({ url: `ldap://${server.host}:${server.port}` });
   client.on("error", () => {});
   await new Promise<void>((resolve, reject) => {
@@ -84,7 +84,7 @@ const listSubtree = (client: TConnection, base: string) =>
   });
 
 // LDAP deletes only leaves, so children go before their parent: the deepest entries first.
-const removeSubtree = async (server: TLdapServer, base: string) => {
+const removeSubtree = async (server: TLdapTestServer, base: string) => {
   const client = await connect(server);
   try {
     const dns = await listSubtree(client, base);
@@ -124,7 +124,7 @@ export type TLdapDirectory = {
 // A real OpenLDAP for tests of code that talks to a directory over the wire, with plain LDAP (no TLS). Each test
 // gets a subtree no other test touches, so entries never collide, removed when the test finishes.
 export const setupLdap = () => {
-  let server: TLdapServer | undefined;
+  let server: TLdapTestServer | undefined;
   beforeAll(async () => {
     server = await startOnce("ldap", startLdapServer);
   });

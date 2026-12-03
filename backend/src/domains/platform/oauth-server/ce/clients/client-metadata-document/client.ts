@@ -37,6 +37,9 @@ const ClientMetadataDocumentSchema = z
 export class ClientMetadataDocumentClient implements TClientMetadataDocumentClient {
   // eslint-disable-next-line class-methods-use-this
   async fetch(clientId: string): Promise<PublicOauthClient> {
+    if (!PublicOauthClient.isMetadataDocumentUrl(clientId)) {
+      throw new RuleViolationError({ message: "The client_id is not a client metadata document URL." });
+    }
     const { hostname } = new URL(clientId);
 
     let document: unknown;

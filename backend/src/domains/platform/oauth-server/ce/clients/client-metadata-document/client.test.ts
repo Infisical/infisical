@@ -85,6 +85,18 @@ describe("ClientMetadataDocumentClient.fetch", () => {
     });
   });
 
+  test.each(["oauth_client_1", "http://claude.ai/client.json"])(
+    "should refuse a client id that is not a metadata document URL (%s) without fetching",
+    async (clientId) => {
+      // Action
+      const error = await refusal(new ClientMetadataDocumentClient().fetch(clientId));
+
+      // Assert
+      expect(error).toBeInstanceOf(RuleViolationError);
+      expect(safeRequest.get).not.toHaveBeenCalled();
+    }
+  );
+
   test("should refuse a document that names another client", async () => {
     // Setup
     serving({ ...document, client_id: "https://evil.example.com/client.json" });

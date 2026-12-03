@@ -141,7 +141,10 @@ const attachWithTemplate = (service: ReturnType<typeof createService>["service"]
   } as unknown as Parameters<typeof service.attachLdapAuth>[0]);
 
 describe("identityLdapAuthServiceFactory template lock", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    ldapClient.testConnection.mockReset().mockResolvedValue(true);
+  });
 
   it("tests the LDAP connection before the transaction opens and locks the template before inserting", async () => {
     const { service, identityLdapAuthDAL, identityAuthTemplateDAL, templateRow } = createService();

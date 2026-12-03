@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
+import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib/errors";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
 import { AuthorizationCode, TAuthorizationCodeIssue } from "./authorization-code";
@@ -103,7 +103,7 @@ describe("AuthorizationCode.assertRedeemableBy", () => {
     expect(() => redeem(AuthorizationCode.issue(grant()))).not.toThrow();
   });
 
-  test("should refuse a different client as an invalid grant", () => {
+  test("should refuse a different client as an authentication refusal", () => {
     // Setup
     const code = AuthorizationCode.issue(grant());
 
@@ -111,11 +111,8 @@ describe("AuthorizationCode.assertRedeemableBy", () => {
     const error = refusal(() => redeem(code, { clientId: "oauth_client_2" }));
 
     // Assert
-    expect(error).toBeInstanceOf(OauthGrantRefusedError);
-    expect(error).toMatchObject({
-      code: OauthGrantRefusalCode.InvalidGrant,
-      message: "Authorization code was not issued to this client"
-    });
+    expect(error).toBeInstanceOf(AuthenticationRefusedError);
+    expect(error).toMatchObject({ message: "Authorization code was not issued to this client" });
   });
 
   test.each([
