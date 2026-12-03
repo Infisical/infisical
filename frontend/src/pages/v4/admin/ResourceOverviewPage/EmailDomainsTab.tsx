@@ -16,11 +16,11 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { StatusText } from "@infisical/cipher/ui/text";
 
 import type { AdminEmailDomain } from "@app/hooks/api/admin/types";
 import { useDebounce } from "@app/hooks/useDebounce";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";

@@ -21,6 +21,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { WrenchIcon } from "lucide-react";
@@ -34,7 +35,6 @@ import {
 import { isCustomProjectRole } from "@app/helpers/roles";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../data/adapters";
 import { UpgradeGate } from "../../license";

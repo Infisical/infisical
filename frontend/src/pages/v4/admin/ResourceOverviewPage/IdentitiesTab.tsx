@@ -7,11 +7,11 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { UserCogIcon } from "lucide-react";
 
 import type { Identity } from "@app/hooks/api/identities/types";
 import { useDebounce } from "@app/hooks/useDebounce";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";

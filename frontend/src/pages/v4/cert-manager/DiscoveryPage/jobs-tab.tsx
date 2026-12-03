@@ -6,6 +6,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 
@@ -21,7 +22,6 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { useOrgId } from "../../access/permissions";
 import { failed } from "../../access/toast";
 import { RESTRICTED } from "../../access/ui";
-import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";

@@ -37,6 +37,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { DetailLayout, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { CopyValue } from "@infisical/cipher/ui/sensitive-editor";
@@ -50,7 +51,6 @@ import {
 } from "@app/context/OrgPermissionContext/types";
 import type { TGroupWithProjectMemberships } from "@app/hooks/api/groups/types";
 import type { OrgUser } from "@app/hooks/api/users/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { OrgAccessControlTabSections } from "@app/types/org";
 
 import { copyText } from "../../clipboard";

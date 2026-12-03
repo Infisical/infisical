@@ -9,6 +9,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Popover, PopoverContent, PopoverTrigger } from "@infisical/cipher/ui/popover";
 
 import { SecretApprovalPoliciesUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
@@ -25,7 +26,6 @@ import type { TWorkspaceUser } from "@app/hooks/api/users/types";
 
 import { useOrgId, useProjectPermission } from "../../../access/permissions";
 import { usePagedList } from "../../../access/ui";
-import { NoResultsState } from "../../../components/no-results-state";
 import { useV4Adapter } from "../../../data/adapters";
 import { useUpgradeGate } from "../../../license";
 import { PolicySheet, type PolicyRecord } from "./policy-sheet";

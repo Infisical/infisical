@@ -15,6 +15,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dr
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
@@ -30,7 +31,6 @@ import { InfisicalProjectTemplate, type TProjectTemplate } from "@app/hooks/api/
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
 import { failed, saved } from "../../../access/toast";
 import { ListToolbar, RESTRICTED, usePagedList } from "../../../access/ui";
-import { NoResultsState } from "../../../components/no-results-state";
 import { useV4Adapter } from "../../../data/adapters";
 import { useUpgradeGate } from "../../../license";
 import { useGo } from "../../../links";

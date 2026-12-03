@@ -22,6 +22,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { useQueryClient } from "@tanstack/react-query";
@@ -34,7 +35,6 @@ import { UNIVERSAL_AUTH_DEFAULTS } from "@app/hooks/api/identities/constants";
 import { SearchIdentitiesScope } from "@app/hooks/api/identities/types";
 import { pamKeys, type TPamIdentityMember } from "@app/hooks/api/pam";
 import { ProjectMembershipRole } from "@app/hooks/api/roles/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../../data/adapters";
 import { accessLinks } from "../../links";

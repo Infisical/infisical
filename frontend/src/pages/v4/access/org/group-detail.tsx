@@ -38,6 +38,7 @@ import { DetailLayout, Stack, Inline } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { CopyValue } from "@infisical/cipher/ui/sensitive-editor";
@@ -56,7 +57,6 @@ import {
   type TGroupMember
 } from "@app/hooks/api/groups/types";
 import { SearchIdentitiesScope } from "@app/hooks/api/identities/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { OrgAccessControlTabSections } from "@app/types/org";
 
 import { copyText } from "../../clipboard";

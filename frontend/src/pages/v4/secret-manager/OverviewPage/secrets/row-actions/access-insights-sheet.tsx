@@ -11,6 +11,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import {
   Sheet,
   SheetBody,
@@ -37,7 +38,6 @@ import {
 import { accessLinks } from "../../../../access/links";
 import { useOrgPermission, useProjectPermission } from "../../../../access/permissions";
 import { useProjectScope } from "../../../../access/project/scope";
-import { NoResultsState } from "../../../../components/no-results-state";
 import { useV4Adapter } from "../../../../data/adapters";
 import type { TSecretAccessList } from "../../../../data/secrets/contract-flows";
 import { useV4Session } from "../../../../data/session/contract";

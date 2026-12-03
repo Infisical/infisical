@@ -18,6 +18,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
@@ -27,7 +28,6 @@ import { PageTitle } from "@app/components/PageTitle";
 import type { TPamDiscoverySource } from "@app/hooks/api/pam";
 import { useDebounce } from "@app/hooks/useDebounce";
 import { PamSheetTab, usePamSheetState } from "@app/hooks/usePamSheetState";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { failed, saved } from "../../access/toast";

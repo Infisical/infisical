@@ -29,6 +29,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { DetailLayout, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { CopyValue } from "@infisical/cipher/ui/sensitive-editor";
@@ -49,7 +50,6 @@ import {
   GroupMemberType,
   type TGroup
 } from "@app/hooks/api/groups/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { copyText } from "../../clipboard";

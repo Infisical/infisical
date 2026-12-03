@@ -28,6 +28,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon, type IconName } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, InlineItem, Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Tabs } from "@infisical/cipher/ui/tabs";
@@ -47,7 +48,6 @@ import {
 } from "@app/hooks/api/identities/types";
 import { OrgIdentityOrderBy } from "@app/hooks/api/organization/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { ProviderLabel } from "../../components/provider-label";

@@ -7,6 +7,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
@@ -16,7 +17,6 @@ import { PkiSync, PkiSyncStatus } from "@app/hooks/api/pkiSyncs/enums";
 import type { TPkiSync } from "@app/hooks/api/pkiSyncs/types";
 
 import { RESTRICTED, type Sort } from "../../../access/ui";
-import { NoResultsState } from "../../../components/no-results-state";
 import { ProviderIcon } from "../../../components/provider-icon";
 import { providerMedia } from "../../../components/provider-label";
 import { usePageSize } from "../../../components/use-page-size";

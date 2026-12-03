@@ -13,6 +13,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { NameLine } from "@infisical/cipher/ui/name-line";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Tabs } from "@infisical/cipher/ui/tabs";
@@ -34,7 +35,6 @@ import type {
 import { CertKeySource } from "@app/hooks/api/signers/types";
 
 import { AccessRestricted, ListToolbar } from "../../access/ui";
-import { NoResultsState } from "../../components/no-results-state";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";

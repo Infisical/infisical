@@ -12,13 +12,13 @@ import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { useBlocker } from "@tanstack/react-router";
 
 import type { TGetEnvOverrides } from "@app/hooks/api/admin/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { failed, toast } from "../../access/toast";
 import { ListToolbar } from "../../access/ui";

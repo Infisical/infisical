@@ -29,6 +29,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Popover, PopoverContent, PopoverTrigger } from "@infisical/cipher/ui/popover";
 import { Select } from "@infisical/cipher/ui/select";
 import { Separator } from "@infisical/cipher/ui/separator";
@@ -55,7 +56,6 @@ import {
 } from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
 
 import { NoExpiry } from "../../../../components/no-expiry";
-import { NoResultsState } from "../../../../components/no-results-state";
 import { Gate } from "../flows/shared";
 import {
   type AccessMember,

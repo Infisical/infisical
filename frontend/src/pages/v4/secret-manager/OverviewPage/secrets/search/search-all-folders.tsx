@@ -10,6 +10,7 @@ import { Field, FieldSet } from "@infisical/cipher/ui/field";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@infisical/cipher/ui/hover-card";
 import { Input } from "@infisical/cipher/ui/input";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Popover, PopoverAnchor, PopoverContent } from "@infisical/cipher/ui/popover";
 import { RowLink } from "@infisical/cipher/ui/row-link";
@@ -37,7 +38,6 @@ import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 
 import { errorMessage, failed, toast } from "../../../../access/toast";
 import { copyText } from "../../../../clipboard";
-import { NoResultsState } from "../../../../components/no-results-state";
 import { usePageSize } from "../../../../components/use-page-size";
 import { useV4Adapter } from "../../../../data/adapters";
 import { v4Path } from "../../../../links";
