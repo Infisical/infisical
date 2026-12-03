@@ -2454,6 +2454,38 @@ const (
 	ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus = "success"
 )
 
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections129App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections129AppKubernetes ListAppConnections200JSONResponseBodyAppConnections129App = "kubernetes"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections129Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections129MethodGatewayServiceAccount ListAppConnections200JSONResponseBodyAppConnections129Method = "gateway-service-account"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus = "success"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections130App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections130AppKubernetes ListAppConnections200JSONResponseBodyAppConnections130App = "kubernetes"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections130Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections130MethodServiceAccountToken ListAppConnections200JSONResponseBodyAppConnections130Method = "service-account-token"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus = "success"
+)
+
 // Defines values for ListAwsAppConnections200JSONResponseBodyAppConnections0App.
 const (
 	ListAwsAppConnections200JSONResponseBodyAppConnections0AppAws ListAwsAppConnections200JSONResponseBodyAppConnections0App = "aws"
@@ -9411,6 +9443,7 @@ const (
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppJira                  ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "jira"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppKeeper                ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "keeper"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppKempLoadmaster        ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "kemp-loadmaster"
+	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppKubernetes            ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "kubernetes"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLaravelForge          ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "laravel-forge"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLdap                  ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "ldap"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLinear                ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "linear"
@@ -9467,6 +9500,7 @@ const (
 
 // Defines values for CreatePkiDiscoveryJSONBodyDiscoveryType.
 const (
+	CreatePkiDiscoveryJSONBodyDiscoveryTypeKubernetes    CreatePkiDiscoveryJSONBodyDiscoveryType = "kubernetes"
 	CreatePkiDiscoveryJSONBodyDiscoveryTypeLinuxServer   CreatePkiDiscoveryJSONBodyDiscoveryType = "linux-server"
 	CreatePkiDiscoveryJSONBodyDiscoveryTypeNetwork       CreatePkiDiscoveryJSONBodyDiscoveryType = "network"
 	CreatePkiDiscoveryJSONBodyDiscoveryTypeWindowsServer CreatePkiDiscoveryJSONBodyDiscoveryType = "windows-server"
@@ -9533,6 +9567,7 @@ const (
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppJira                  GetPkiDiscovery200JSONResponseBodyConnectionsApp = "jira"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppKeeper                GetPkiDiscovery200JSONResponseBodyConnectionsApp = "keeper"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppKempLoadmaster        GetPkiDiscovery200JSONResponseBodyConnectionsApp = "kemp-loadmaster"
+	GetPkiDiscovery200JSONResponseBodyConnectionsAppKubernetes            GetPkiDiscovery200JSONResponseBodyConnectionsApp = "kubernetes"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppLaravelForge          GetPkiDiscovery200JSONResponseBodyConnectionsApp = "laravel-forge"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppLdap                  GetPkiDiscovery200JSONResponseBodyConnectionsApp = "ldap"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppLinear                GetPkiDiscovery200JSONResponseBodyConnectionsApp = "linear"
@@ -10792,6 +10827,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsJira                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "jira"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsKeeper                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "keeper"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsKempLoadmaster        ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "kemp-loadmaster"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsKubernetes            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "kubernetes"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLaravelForge          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "laravel-forge"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLdap                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "ldap"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLinear                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "linear"
@@ -10898,6 +10934,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionJira                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "jira"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionKeeper                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "keeper"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionKempLoadmaster        ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "kemp-loadmaster"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionKubernetes            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "kubernetes"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLaravelForge          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "laravel-forge"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLdap                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "ldap"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLinear                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "linear"
@@ -25385,6 +25422,133 @@ type ListAppConnections200JSONResponseBodyAppConnections128Method string
 // ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus string
 
+// ListAppConnections200JSONResponseBodyAppConnections129 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections129 struct {
+	App                          ListAppConnections200JSONResponseBodyAppConnections129App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections129Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections129App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections129App string
+
+// ListAppConnections200JSONResponseBodyAppConnections129Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections129Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus string
+
+// ListAppConnections200JSONResponseBodyAppConnections130 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections130 struct {
+	App         ListAppConnections200JSONResponseBodyAppConnections130App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// SslCertificate The cluster's CA certificate (PEM), used to verify an API server certificate from a private CA.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Verify the API server's TLS certificate.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+
+		// Url The URL of the cluster's Kubernetes API server, for example https://k8s.example.com:6443.
+		Url string `json:"url"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections130Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections130App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections130App string
+
+// ListAppConnections200JSONResponseBodyAppConnections130Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections130Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus string
+
 // ListAppConnections200JSONResponseBody_AppConnections_Item defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBody_AppConnections_Item struct {
 	union json.RawMessage
@@ -38142,12 +38306,12 @@ type CreatePkiDiscoveryJSONBody struct {
 	// ScanIntervalDays Interval in days between automatic scans
 	ScanIntervalDays *float32 `json:"scanIntervalDays,omitempty"`
 
-	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates.
+	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates. Kubernetes jobs use connectionIds and namespaces.
 	TargetConfig struct {
 		// CertificateStores LocalMachine certificate stores to read. CA and Root can be selected only when importStandaloneCaCertificates is true.
 		CertificateStores *[]CreatePkiDiscoveryJSONBodyTargetConfigCertificateStores `json:"certificateStores,omitempty"`
 
-		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server.
+		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster.
 		ConnectionIds *[]openapi_types.UUID `json:"connectionIds,omitempty"`
 
 		// Domains Domains to scan (Network jobs).
@@ -38164,6 +38328,9 @@ type CreatePkiDiscoveryJSONBody struct {
 
 		// MaxFolderDepth How many levels below each search folder to go.
 		MaxFolderDepth *int `json:"maxFolderDepth,omitempty"`
+
+		// Namespaces Namespaces to scan. Leave empty to scan every namespace in each cluster.
+		Namespaces *[]string `json:"namespaces,omitempty"`
 
 		// Ports Comma-separated ports or ranges (Network jobs).
 		Ports *string `json:"ports,omitempty"`
@@ -38208,12 +38375,12 @@ type UpdatePkiDiscoveryJSONBody struct {
 	// ScanIntervalDays Interval in days between automatic scans
 	ScanIntervalDays *float32 `json:"scanIntervalDays,omitempty"`
 
-	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates.
+	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates. Kubernetes jobs use connectionIds and namespaces.
 	TargetConfig *struct {
 		// CertificateStores LocalMachine certificate stores to read. CA and Root can be selected only when importStandaloneCaCertificates is true.
 		CertificateStores *[]UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStores `json:"certificateStores,omitempty"`
 
-		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server.
+		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster.
 		ConnectionIds *[]openapi_types.UUID `json:"connectionIds,omitempty"`
 
 		// Domains Domains to scan (Network jobs).
@@ -38230,6 +38397,9 @@ type UpdatePkiDiscoveryJSONBody struct {
 
 		// MaxFolderDepth How many levels below each search folder to go.
 		MaxFolderDepth *int `json:"maxFolderDepth,omitempty"`
+
+		// Namespaces Namespaces to scan. Leave empty to scan every namespace in each cluster.
+		Namespaces *[]string `json:"namespaces,omitempty"`
 
 		// Ports Comma-separated ports or ranges (Network jobs).
 		Ports *string `json:"ports,omitempty"`
@@ -50898,6 +51068,7 @@ type GatewayHeartbeatJSONBody1 struct {
 		AzureBlobRecording                *bool     `json:"azureBlobRecording,omitempty"`
 		CertificateScan                   *bool     `json:"certificateScan,omitempty"`
 		ClickhouseNativeProtocol          *bool     `json:"clickhouseNativeProtocol,omitempty"`
+		KubernetesCertificateScan         *bool     `json:"kubernetesCertificateScan,omitempty"`
 		OutputMasking                     *bool     `json:"outputMasking,omitempty"`
 		Pkcs11                            *bool     `json:"pkcs11,omitempty"`
 		Pkcs11MlDsa                       *bool     `json:"pkcs11MlDsa,omitempty"`
@@ -58374,6 +58545,58 @@ func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppC
 
 // MergeListAppConnections200JSONResponseBodyAppConnections128 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections128
 func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections128(v ListAppConnections200JSONResponseBodyAppConnections128) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListAppConnections200JSONResponseBodyAppConnections129 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections129
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections129() (ListAppConnections200JSONResponseBodyAppConnections129, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections129
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections129 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections129
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections129(v ListAppConnections200JSONResponseBodyAppConnections129) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections129 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections129
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections129(v ListAppConnections200JSONResponseBodyAppConnections129) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListAppConnections200JSONResponseBodyAppConnections130 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections130
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections130() (ListAppConnections200JSONResponseBodyAppConnections130, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections130
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections130 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections130
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections130(v ListAppConnections200JSONResponseBodyAppConnections130) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections130 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections130
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections130(v ListAppConnections200JSONResponseBodyAppConnections130) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
