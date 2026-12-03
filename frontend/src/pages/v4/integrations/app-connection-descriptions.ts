@@ -1,10 +1,10 @@
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 
 export const APP_CONNECTION_DESCRIPTIONS: Record<AppConnection, string> = {
-  [AppConnection.AWS]: "Sync to Secrets Manager and SSM",
+  [AppConnection.AWS]: "Sync secrets and rotate IAM user keys",
   [AppConnection.GitHub]: "Sync secrets to repos and orgs",
   [AppConnection.GitHubRadar]: "Scan repositories for leaked secrets",
-  [AppConnection.GCP]: "Sync secrets to Secret Manager",
+  [AppConnection.GCP]: "Sync secrets and rotate account keys",
   [AppConnection.AzureKeyVault]: "Sync secrets and certificates",
   [AppConnection.AzureAppConfiguration]: "Sync secrets to App Configuration",
   [AppConnection.AzureClientSecrets]: "Rotate app registration client secrets",
@@ -34,7 +34,7 @@ export const APP_CONNECTION_DESCRIPTIONS: Record<AppConnection, string> = {
   [AppConnection.Render]: "Sync secrets to environment variables",
   [AppConnection.Flyio]: "Sync secrets to Fly.io apps",
   [AppConnection.GitLab]: "Sync CI/CD variables and scan repos",
-  [AppConnection.Cloudflare]: "Sync secrets to Pages and Workers",
+  [AppConnection.Cloudflare]: "Sync secrets and rotate API tokens",
   [AppConnection.DNSMadeEasy]: "Answer ACME DNS challenges",
   [AppConnection.UltraDNS]: "Answer ACME DNS challenges",
   [AppConnection.Bitbucket]: "Sync pipeline variables and scan repos",
