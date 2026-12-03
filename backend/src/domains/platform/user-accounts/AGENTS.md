@@ -61,11 +61,12 @@ email change. Sign-in, signup and invites move here in later phases; until then 
   before a one-time token or recovery token is spent, so a refused password leaves the link usable, and a recovery
   token is claimed in `AccountRecoveryTokenCache` for as long as the JWT lives. `sendRecoveryEmail` sends the mail
   without awaiting it, so timing never reveals whether the account exists; keep it that way. Every password write
-  signs the user out everywhere through `sessionService.revokeAllSessions`. A mail the caller waits on (the password setup code, the email change codes) goes through `sendMailOrThrow`, so a failed send is an `ExternalSystemError` named `SmtpError` with the legacy wording. The legacy code never touched the TOTP
-  config on a password change, so this domain has no dependency on it.
+  signs the user out everywhere through `sessionService.revokeAllSessions`. A mail the caller waits on (the password
+  setup code, the email change codes) goes through `sendMailOrThrow`, so a failed send is an `ExternalSystemError`
+  named `SmtpError` rather than a silent success.
 - **`emailChangeService`** is the three-step change (`requestChange`, `verifyCurrentEmail`, `updateEmail`, under
-  `/api/v2/users/me/email-change/*` and `PATCH /me/email`). Each step takes at least two seconds, so timing cannot
-  disclose whether an address has an account. The final step changes the user row and deletes the aliases in one
+  `/api/v2/users/me/email-change/*` and `PATCH /me/email`). The first two steps take at least two seconds each, so
+  timing cannot disclose whether an address has an account. The final step changes the user row and deletes the aliases in one
   transaction (`TEmailChangeStores`), and mail and session revocation stay outside it. Whether the address is managed
   elsewhere is the declared `TManagedEmailPolicy`, satisfied by Organizations EE's
   `emailDomainService.findManagedEmailReason` (SCIM or an enforcing org's verified domain); the domain never reads
@@ -73,7 +74,8 @@ email change. Sign-in, signup and invites move here in later phases; until then 
 - **`emailDispatchService`** holds the abuse throttles for mail to a caller-chosen address (cooldown, per-mailbox send
   cap, traffic probes), keyed on HMACs of the normalized mailbox, never the address or the IP. Legacy signup calls it
   too, until signup moves. **`captchaService`** gates login after repeated failures and the public email endpoints;
-  it is inert without `CAPTCHA_SECRET` and `CAPTCHA_SITE_KEY`, and the provider call lives in `clients/captcha`.
+  the login gate is inert without `CAPTCHA_SECRET`, the public email gate without `CAPTCHA_SECRET` and
+  `CAPTCHA_SITE_KEY`, and the provider call lives in `clients/captcha`.
 - **Caches:** `RefreshGraceCache`, `EmailSignupOtpCache`, `MfaSessionCache`, `MfaChallengeCache`, `MfaLockoutCache`,
   `EmailDispatchCache` and `AccountRecoveryTokenCache` use
   `KeyStorePrefixes` / `KeyStoreTtls` verbatim; pods of the previous release read the same entries during a rolling

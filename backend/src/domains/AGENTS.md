@@ -50,7 +50,7 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 | `lib/transactions/` | `TransactionRunner`, `TTransaction`, `TTransactionRunner`, `TStoreLocks`, `sealKnexTransaction`, `unsealTransaction` | `InMemoryTransactionRunner` |
 | `lib/key-store/` | `TDomainKeyStore` | `InMemoryKeyStore` |
 | `lib/jobs/` | `TDomainQueue`, `TDomainCron` | `FakeQueue` |
-| `lib/mail/` | `TDomainMailer`, `SmtpTemplates` | `FakeMailer` |
+| `lib/mail/` | `TDomainMailer`, `SmtpTemplates`, `sendMailOrThrow` | `FakeMailer` |
 | `lib/actor-context/` | `TActorContext`, `ActorContextMemo`, and `Actor<K>` (the one reference to whoever holds access in memberships, grants and privileges; see "Actors" below), `TActorKind`, the capability kinds `TPrincipalActorKind`, `TPrivilegeHolderKind`, `TGroupMemberKind`, and `TPrincipalActor` | |
 | `lib/data-access/` | `ReadFrom`, `TReadOptions`, `TStoreConnection`, `poolStoreConnection`, `singleStoreConnection`, `findOnReplicaThenPrimary`, `toCount` and other row helpers every store needs | |
 | `lib/testing/integration/` | The integration harness: Postgres (`setupIntegration`) and Redis (`setupRedis`, a fresh logical database per test) | |
@@ -439,7 +439,8 @@ in-memory stores and lets EE plug in without `ce/` importing it.
   `TDomainKeyStore` from `lib/`, never a fresh `Pick<>` of the legacy factory.
 - Mail goes through `TDomainMailer` (`lib/mail/`), with `SmtpTemplates` from the same folder. The SMTP service renders
   React templates, so a domain never imports `@app/services/smtp/smtp-service` at runtime. Add a template's enum value
-  in `services/smtp/smtp-templates.ts`, which `lib/mail/` re-exports.
+  in `services/smtp/smtp-templates.ts`, which `lib/mail/` re-exports. A mail the caller waits on (a code the user must
+  type next) goes through `sendMailOrThrow`, so a failed send is an `ExternalSystemError` instead of a silent success.
 - No HTTP error classes from `@app/lib/errors` in a domain; see Errors.
 - A domain never takes a legacy service or DAL (`src/services/**`, `src/ee/services/**`), and legacy code never
   feeds one in. If a module needs one, migrate that dependency first. That includes authorization: a module checks permissions through

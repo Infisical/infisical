@@ -161,7 +161,8 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   );
   await server.register(registerPasswordRouter, {
     prefix: "/password",
-    credentialService: domains.userAccounts.credentialService
+    credentialService: domains.userAccounts.credentialService,
+    secureCookies: getConfig().HTTPS_ENABLED
   });
   await server.register(registerAccountRecoveryRouter, {
     prefix: "/account-recovery",

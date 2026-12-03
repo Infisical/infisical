@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
-import { getConfig } from "@app/lib/config/env";
 import { normalizeEmail } from "@app/lib/validator";
 import { PasswordPolicySchema } from "@app/lib/validator/password-policy";
 import { authRateLimit, smtpRateLimit } from "@app/server/config/rateLimiter";
@@ -13,6 +12,8 @@ import { TCredentialService } from "../services/credentials/service";
 
 export type TCredentialRouterDeps = {
   credentialService: TCredentialService;
+  // HTTPS_ENABLED: the cookies a password change clears or sets are sent over HTTPS only.
+  secureCookies: boolean;
 };
 
 const recoveryRateLimit = () =>
@@ -26,7 +27,7 @@ const recoveryRateLimit = () =>
 // /api/v1/password
 export const registerPasswordRouter = async (
   server: FastifyZodProvider,
-  { credentialService }: TCredentialRouterDeps
+  { credentialService, secureCookies }: TCredentialRouterDeps
 ) => {
   server.route({
     method: "POST",
@@ -80,12 +81,11 @@ export const registerPasswordRouter = async (
         token: req.body.token
       });
 
-      const appCfg = getConfig();
       void res.cookie("jid", "", {
         httpOnly: true,
         path: "/api",
         sameSite: "strict",
-        secure: appCfg.HTTPS_ENABLED
+        secure: secureCookies
       });
 
       return { message: "Successfully setup password" };
@@ -96,7 +96,7 @@ export const registerPasswordRouter = async (
 // /api/v2/password
 export const registerPasswordV2Router = async (
   server: FastifyZodProvider,
-  { credentialService }: TCredentialRouterDeps
+  { credentialService, secureCookies }: TCredentialRouterDeps
 ) => {
   server.route({
     method: "POST",
@@ -133,8 +133,6 @@ export const registerPasswordV2Router = async (
     },
     onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
     handler: async (req, res) => {
-      const appCfg = getConfig();
-
       await credentialService.changePassword({
         userId: req.actor.id,
         currentPassword: req.body.oldPassword,
@@ -145,14 +143,14 @@ export const registerPasswordV2Router = async (
         httpOnly: true,
         path: "/api",
         sameSite: "strict",
-        secure: appCfg.HTTPS_ENABLED
+        secure: secureCookies
       });
 
       void res.cookie("infisical-project-assume-privileges", "", {
         httpOnly: true,
         path: "/api",
         sameSite: "strict",
-        secure: appCfg.HTTPS_ENABLED,
+        secure: secureCookies,
         maxAge: 0
       });
 
@@ -160,7 +158,7 @@ export const registerPasswordV2Router = async (
         httpOnly: false,
         path: "/api",
         sameSite: "lax",
-        secure: appCfg.HTTPS_ENABLED,
+        secure: secureCookies,
         maxAge: 0
       });
     }
@@ -170,7 +168,7 @@ export const registerPasswordV2Router = async (
 // /api/v1/account-recovery
 export const registerAccountRecoveryRouter = async (
   server: FastifyZodProvider,
-  { credentialService }: TCredentialRouterDeps
+  { credentialService }: Pick<TCredentialRouterDeps, "credentialService">
 ) => {
   server.route({
     method: "POST",

@@ -101,7 +101,8 @@ permission from what Access Control returns.
   approval tables, until Approvals owns both.
 - **Project favorites** live on the user's own org membership row (`projectFavorites`). `membershipService`
   `getProjectFavorites` / `setProjectFavorites` refuse a non-member, and a group-only member on set, and keep only
-  projects the user is a direct member of. `groupService.findUserGroupsInOrg` lists the groups a user is in that hold a
+  projects the user is a direct member of. `membershipService.listUserOrgMemberships` lists a user's direct org
+  memberships (User Accounts' account recovery reads it). `groupService.findUserGroupsInOrg` lists the groups a user is in that hold a
   membership in the org.
 - **Deferred legacy writers.** These still write membership rows through DALs and take the frozen locks themselves,
   until their own domain moves:

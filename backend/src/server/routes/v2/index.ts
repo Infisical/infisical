@@ -10,6 +10,7 @@ import {
   registerUserMfaV2Router,
   registerUserV2Router
 } from "@app/domains/platform/user-accounts/ce/module";
+import { getConfig } from "@app/lib/config/env";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
 
 import { registerProjectsEeV2Routers } from "../v1/projects-ee-routers";
@@ -67,7 +68,8 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(registerServiceTokenRouter, { prefix: "/service-token" });
   await server.register(registerPasswordV2Router, {
     prefix: "/password",
-    credentialService: domains.userAccounts.credentialService
+    credentialService: domains.userAccounts.credentialService,
+    secureCookies: getConfig().HTTPS_ENABLED
   });
 
   await server.register(

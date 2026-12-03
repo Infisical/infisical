@@ -72,7 +72,9 @@ What every request and every domain needs about orgs.
   built-in roles from `OrgRoles.builtInRoles` with their fixed placeholder ids; Access Control stores custom roles. It
   also answers `GET /api/v1/organization/permissions`.
 - **EE half (`ee/module.ts`, `OrganizationsEeModule`):**
-  - `emailDomainService`: claim, verify over DNS (`clients/dns/`), list, delete. Claims and verifications take the
+  - `emailDomainService`: claim, verify over DNS (`clients/dns/`), list, delete, and `findManagedEmailReason` (User
+    Accounts' `TManagedEmailPolicy`: SCIM on in any of the user's orgs, or the address on a domain an SSO-enforcing
+    org verified). Claims and verifications take the
     frozen `PgSqlLock.EmailDomainCreationLock` key (`data-access/email-domain-locks.ts`), which the admin console's
     legacy assignment still takes. `EmailDomainVerificationError` names are matched by clients; never rename them. SSO
     login still reads `email_domains` through the legacy DAL (`email-domain-fns`) until User Federation moves.
