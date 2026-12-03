@@ -231,7 +231,7 @@ const RequestsTable = ({
         empty={
           filtered && requests.length ? (
             <NoResultsState
-              filters={!onlyPending}
+              filters={statuses.length > 0}
               onClear={() => {
                 setQuery("");
                 setFilters(pendingOnly);

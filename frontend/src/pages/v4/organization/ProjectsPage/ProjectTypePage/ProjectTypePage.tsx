@@ -476,7 +476,7 @@ const MyProjects = ({
       </Grid>
     );
   } else if (!filtered.length) {
-    body = <NoResultsState onClear={() => setSearch("")} />;
+    body = <Grid columns={3} gap={16} empty={<NoResultsState onClear={() => setSearch("")} />} />;
   } else {
     body = (
       <Stack gap={16}>
