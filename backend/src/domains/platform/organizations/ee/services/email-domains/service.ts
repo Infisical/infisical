@@ -1,4 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
@@ -32,6 +33,7 @@ export type TEmailDomainService = {
   findManagedEmailReason(input: { userId: string; username: string }): Promise<string | null>;
   // Whether the org has verified the address's domain, which is what lets it manage the address through SSO.
   isEmailDomainOwnedBy(input: { email: string; orgId: string }): Promise<boolean>;
+  hasVerifiedDomain(orgId: string): Promise<boolean>;
 };
 
 export const toEmailDomainView = (domain: EmailDomain): TEmailDomainView => {
@@ -62,6 +64,11 @@ export class EmailDomainService implements TEmailDomainService {
     private readonly dnsClient: TDnsClient,
     private readonly membershipService: TMembershipService
   ) {}
+
+  // From the primary: an admin adds an SSO config right after verifying the domain.
+  async hasVerifiedDomain(orgId: string): Promise<boolean> {
+    return (await this.emailDomainStore.countVerifiedInOrg(orgId, { readFrom: ReadFrom.Primary })) > 0;
+  }
 
   async findManagedEmailReason({ userId, username }: { userId: string; username: string }): Promise<string | null> {
     const memberships = await this.membershipService.listUserOrgMemberships(userId);

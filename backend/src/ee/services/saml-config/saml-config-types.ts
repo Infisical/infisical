@@ -1,4 +1,3 @@
-import { TSamlConfigs } from "@app/db/schemas";
 import type { TProviderSession } from "@app/domains/platform/user-accounts/ce/module";
 import { TActorInput } from "@app/lib/types";
 import { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
@@ -38,25 +37,7 @@ export type TCreateSamlCfgDTO = {
   mfaAttributeValues?: string[] | null;
 } & TActorInput;
 
-export type TUpdateSamlCfgDTO = Partial<{
-  authProvider: SamlProviders;
-  isActive: boolean;
-  entryPoint: string;
-  issuer: string;
-  idpCert: string;
-  enableGroupSync?: boolean;
-  mfaSignalAttribute?: string | null;
-  mfaAuthnContexts?: string[] | null;
-  mfaAttributeValues?: string[] | null;
-}> &
-  TActorInput;
-
-export type TDeleteSamlCfgDTO = TActorInput;
-
 export type TGetSamlCfgDTO =
-  | ({
-      type: "org";
-    } & TActorInput)
   | {
       type: "domain";
       domain: string;
@@ -86,11 +67,6 @@ export type TSamlLoginDTO = {
 };
 
 export type TSamlConfigServiceFactory = {
-  createSamlCfg: (arg: TCreateSamlCfgDTO) => Promise<TSamlConfigs & { organizationName: string }>;
-  updateSamlCfg: (
-    arg: TUpdateSamlCfgDTO
-  ) => Promise<TSamlConfigs & { organizationName: string; ssoEnforcementDisabled: boolean }>;
-  deleteSamlCfg: (arg: TDeleteSamlCfgDTO) => Promise<TSamlConfigs & { organizationName: string }>;
   getSaml: (arg: TGetSamlCfgDTO) => Promise<{
     id: string;
     organization: string;

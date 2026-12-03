@@ -1,4 +1,3 @@
-import { TActorInput } from "@app/lib/types";
 import { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
 export const OIDC_CONFIG_AUDIT_FIELDS = [
@@ -43,50 +42,7 @@ export type TOidcLoginDTO = {
   idpMfa?: TIdpMfaSignal;
 };
 
-export type TGetOidcCfgDTO =
-  | ({
-      type: "external";
-    } & TActorInput)
-  | {
-      type: "internal";
-      organizationId: string;
-    };
-
-export type TCreateOidcCfgDTO = {
-  issuer?: string;
-  authorizationEndpoint?: string;
-  discoveryURL?: string;
-  configurationType: OIDCConfigurationType;
-  allowedEmailDomains?: string;
-  jwksUri?: string;
-  tokenEndpoint?: string;
-  userinfoEndpoint?: string;
-  clientId: string;
-  clientSecret: string;
-  isActive: boolean;
-  manageGroupMemberships: boolean;
-  jwtSignatureAlgorithm: OIDCJWTSignatureAlgorithm;
-  mfaClaimName?: string;
-  mfaAmrValues?: string[] | null;
-} & TActorInput;
-
-export type TUpdateOidcCfgDTO = Partial<{
-  issuer: string;
-  authorizationEndpoint: string;
-  allowedEmailDomains: string;
-  discoveryURL: string;
-  jwksUri: string;
-  configurationType: OIDCConfigurationType;
-  tokenEndpoint: string;
-  userinfoEndpoint: string;
-  clientId: string;
-  clientSecret: string;
-  isActive: boolean;
-  manageGroupMemberships: boolean;
-  jwtSignatureAlgorithm: OIDCJWTSignatureAlgorithm;
-  mfaClaimName: string;
-  mfaAmrValues: string[] | null;
-}> &
-  TActorInput;
-
-export type TDeleteOidcCfgDTO = TActorInput;
+export type TGetOidcCfgDTO = {
+  type: "internal";
+  organizationId: string;
+};

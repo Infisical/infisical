@@ -1483,10 +1483,7 @@ export const registerRoutes = async (
   const { signInService } = domains.userAccounts;
   const samlService = samlConfigServiceFactory({
     federatedAccountService: domains.userAccounts.federatedAccountService,
-    orgPermissionService,
     instanceConfigService,
-    oidcConfigDAL,
-    ldapConfigDAL,
     additionalPrivilegeDAL,
     orgDAL,
     userDAL,
@@ -3147,14 +3144,10 @@ export const registerRoutes = async (
     },
     orgPermissionService,
     instanceConfigService,
-    samlConfigDAL,
-    ldapConfigDAL,
     additionalPrivilegeDAL,
     orgDAL,
     userDAL,
-    licenseService,
     usageMeteringService,
-    smtpService,
     kmsDataKeyService,
     oidcConfigDAL,
     projectBotDAL,
@@ -5179,6 +5172,8 @@ export const registerRoutes = async (
   if (process.env.NODE_ENV === "test") {
     // @ts-expect-error type - expose for e2e test access
     globalThis.testServices = server.services;
+    // @ts-expect-error type - expose for e2e test access
+    globalThis.testDomains = domains;
   }
 
   // Not gated by run mode, unlike the cron manager above: these refresh this process's own state

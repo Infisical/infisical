@@ -13,6 +13,7 @@ import { stripIpv6Brackets } from "@app/lib/tls";
 import { PRIVATE_ADDRESS_REFUSED_MESSAGE, ssrfSafeLookup, validateAndPinUrl } from "@app/lib/validator";
 
 import { TOidcClient } from "../../services/dependencies";
+import { assertUrlAllowed } from "../ldap/errors";
 
 export type TOidcClientEnv = Pick<TEnvConfig, "isDevelopmentMode" | "ALLOW_INTERNAL_IP_CONNECTIONS">;
 
@@ -53,6 +54,11 @@ export class OidcClient implements TOidcClient {
       agent: url.protocol === "https:" ? this.httpsAgent : this.httpAgent,
       lookup: ssrfSafeLookup
     };
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  assertUrlAllowed(url: string): Promise<void> {
+    return assertUrlAllowed(url);
   }
 
   // Issuer.discover builds the well-known URL with the legacy url.parse, which can read a host differently from

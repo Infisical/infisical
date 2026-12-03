@@ -504,3 +504,35 @@ describe("EmailDomainService.isEmailDomainOwnedBy", () => {
     expect(results).toEqual([false, false, false]);
   });
 });
+
+describe("EmailDomainService.hasVerifiedDomain", () => {
+  const addDomain = (store: InMemoryEmailDomainStore, orgId: string, domain: string, status: EmailDomainStatus) => {
+    const record = { ...EmailDomain.create({ orgId, domain }).toJSON(), status };
+    store.rows.set(record.id, record);
+  };
+
+  test("should be true once the org has a verified domain", async () => {
+    // Setup
+    const { service, store, org } = await arrange();
+    addDomain(store, org.id, "corp.com", EmailDomainStatus.Verified);
+
+    // Action
+    const result = await service.hasVerifiedDomain(org.id);
+
+    // Assert
+    expect(result).toBe(true);
+  });
+
+  test("should be false while the org's domains are only pending, or verified by another org", async () => {
+    // Setup
+    const { service, store, org, otherOrgDomain } = await arrange();
+    addDomain(store, org.id, "corp.com", EmailDomainStatus.Pending);
+    otherOrgDomain("other.com", EmailDomainStatus.Verified);
+
+    // Action
+    const result = await service.hasVerifiedDomain(org.id);
+
+    // Assert
+    expect(result).toBe(false);
+  });
+});

@@ -1,0 +1,18 @@
+import { TTelemetryRecorder } from "@app/domains/lib/telemetry";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+
+import { TOidcService } from "../services/oidc/service";
+import { TSamlService } from "../services/saml/service";
+
+// What the EE routes need, handed in where the routers are mounted. Routes never read from server.services.
+export type TUserFederationEeRouterDeps = {
+  auditLogRecorderService: TAuditLogRecorderService;
+  telemetry: TTelemetryRecorder;
+};
+
+export type TSamlConfigRouterDeps = TUserFederationEeRouterDeps & {
+  samlService: TSamlService;
+  isLegacyPath?: boolean;
+};
+
+export type TOidcConfigRouterDeps = TUserFederationEeRouterDeps & { oidcService: TOidcService };

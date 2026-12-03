@@ -4,6 +4,7 @@ import type { Client, ClientMetadata, Issuer } from "openid-client";
 
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
+import { SsoProvider } from "@app/lib/types";
 
 import { GithubOrgSyncConfig } from "../models/github-org-sync-config";
 import { LdapConfig } from "../models/ldap-config";
@@ -144,6 +145,9 @@ export type TLdapTlsOptions = Pick<ConnectionOptions, "ca" | "cert" | "key" | "s
 export type TLdapGroup = { dn: string; cn: string };
 
 export type TLdapClient = {
+  // Refuses a URL with credentials in it or one resolving to an internal address, unless the instance allows them,
+  // with a RuleViolationError. A host that does not resolve rejects with the resolver's error.
+  assertUrlAllowed(url: string): Promise<void>;
   // True when the service account binds. A host that does not resolve is false; a URL the instance refuses to
   // connect to, or TLS material that does not parse, is a RuleViolationError.
   testConnection(server: TLdapServer): Promise<boolean>;
@@ -164,6 +168,9 @@ export type TLdapClient = {
 // Everything that calls an identity provider on an admin's behalf goes through an issuer or client from here, so
 // every request is checked against internal addresses when it is made, not only when the config is saved.
 export type TOidcClient = {
+  // Refuses a URL with credentials in it or one resolving to an internal address, unless the instance allows them,
+  // with a RuleViolationError. A host that does not resolve rejects with the resolver's error.
+  assertUrlAllowed(url: string): Promise<void>;
   // Fetches the provider's discovery document. `discoveryUrl` may name the document or its base.
   discoverIssuer(discoveryUrl: string): Promise<Issuer>;
   // Checks the endpoints the issuer names (keys, token, user info) and makes its later requests checked.
@@ -213,4 +220,24 @@ export type TGithubClient = {
   listTeams(input: TGithubAccess): Promise<TGithubTeam[]>;
   // The teams of the organization the token's owner belongs to. Rejects when the owner is not a member.
   listUserTeams(input: TGithubAccess): Promise<TGithubUserTeams>;
+};
+
+export enum SsoConfigChange {
+  Create = "create",
+  Update = "update",
+  Delete = "delete"
+}
+
+export type TSsoConfigMetrics = {
+  recordConfigChange(input: { provider: SsoProvider; action: SsoConfigChange; orgId: string }): void;
+};
+
+// An SSO config may only be added once the org owns a verified email domain (Organizations' EE email domains).
+export type TVerifiedEmailDomains = {
+  hasVerifiedDomain(orgId: string): Promise<boolean>;
+};
+
+// Whether the instance's SMTP server answers; an active OIDC config sends mail to members it provisions.
+export type TSmtpHealth = {
+  verify(): Promise<boolean>;
 };

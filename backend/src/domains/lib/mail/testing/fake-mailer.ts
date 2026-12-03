@@ -8,6 +8,10 @@ export class FakeMailer implements TDomainMailer {
 
   failWith: Error | null = null;
 
+  isConnected = true;
+
+  verify = async () => this.isConnected;
+
   sendMail = async (mail: TSmtpSendMail) => {
     if (this.failWith) throw this.failWith;
     this.sent.push(mail);

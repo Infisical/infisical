@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { sanitizeOidcConfigAuditUrls } from "./helpers";
+import { sanitizeOidcConfigAuditUrls } from "./oidc-config-audit";
 
 describe("sanitizeOidcConfigAuditUrls", () => {
   test("drops the userinfo, path, query values and fragment of every URL field", () => {

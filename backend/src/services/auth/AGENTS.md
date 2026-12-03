@@ -37,7 +37,7 @@ through `MfaPolicy.trustsIdp` (User Accounts domain), the only reader of the set
   the login prompt is not refused when authorizing an application.
 - Updating a SAML or OIDC config resets the org's `authEnforced` and `scimEnabled` (and the config's
   `lastUsed`) only when a field that can break a login actually changes, compared with the stored value
-  (decrypted for encrypted fields): `isConnectionChanged` in `updateSamlCfg` and `updateOidcCfg`. The MFA
+  (decrypted for encrypted fields): `reconfigure` on User Federation's `SamlConfig` and `OidcConfig`. The MFA
   signal fields (`mfaSignalAttribute`, `mfaAuthnContexts`, `mfaAttributeValues`, `mfaClaimName`,
   `mfaAmrValues`) never count, and neither does resending the stored values, so a Terraform apply or an
   allowlist tweak on a live, enforced setup does not turn enforcement off.

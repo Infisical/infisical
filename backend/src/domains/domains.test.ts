@@ -31,7 +31,7 @@ const buildDeps = () =>
   ({
     db: {},
     keyStore: {},
-    mailer: { sendMail: vi.fn() },
+    mailer: { sendMail: vi.fn(), verify: vi.fn() },
     queueService: { queue: vi.fn(), start: vi.fn() },
     cronJob: { register: vi.fn() },
     envConfig: { isCloud: false, isProductionMode: false }

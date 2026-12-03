@@ -5,8 +5,11 @@ import { Knex } from "knex";
 
 import { AccessScope, OrgMembershipRole, TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
+import type { TDomains } from "@app/domains/domains";
+import { TActorContext } from "@app/domains/lib/actor-context";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { OIDCConfigurationType, OIDCJWTSignatureAlgorithm } from "@app/ee/services/oidc/oidc-config-types";
+import { SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
 import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
@@ -21,6 +24,7 @@ const TEST_DOMAIN = "testdomain.local";
 const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getServices = () => (globalThis as any).testServices;
+const getDomains = () => (globalThis as unknown as { testDomains: TDomains }).testDomains;
 
 describe("Auth IdP Service-Level Tests", () => {
   const createdUserIds: string[] = [];
@@ -141,7 +145,7 @@ describe("Auth IdP Service-Level Tests", () => {
           isSuperAdmin: false
         },
         org: { id: TEST_ORG_ID, rootOrgId: TEST_ORG_ID, parentOrgId: TEST_ORG_ID, shouldUseNewPrivilegeSystem: true }
-      }
+      } as unknown as TActorContext
     };
 
     const enforceSsoAndScim = () =>
@@ -180,9 +184,8 @@ describe("Auth IdP Service-Level Tests", () => {
       });
       await enforceSsoAndScim();
 
-      await getServices().saml.updateSamlCfg({
+      await getDomains().userFederationEe.samlService.updateConfig({
         ...actor,
-        orgId: TEST_ORG_ID,
         mfaSignalAttribute: "session_amr",
         mfaAuthnContexts: ["urn:example:mfa"]
       });
@@ -192,16 +195,15 @@ describe("Auth IdP Service-Level Tests", () => {
       expect(cfg).toMatchObject({ isActive: true, mfaSignalAttribute: "session_amr" });
       expect(cfg?.lastUsed).not.toBeNull();
 
-      await getServices().saml.updateSamlCfg({ ...actor, orgId: TEST_ORG_ID, isActive: false });
+      await getDomains().userFederationEe.samlService.updateConfig({ ...actor, isActive: false });
 
       expect(await orgFlags()).toEqual({ authEnforced: false, scimEnabled: false });
     });
 
     test("a saved SAML MFA attribute value decides the login verdict, and adding or removing it keeps SSO enforcement and SCIM", async () => {
-      await getServices().saml.createSamlCfg({
+      await getDomains().userFederationEe.samlService.createConfig({
         ...actor,
-        orgId: TEST_ORG_ID,
-        authProvider: AuthMethod.OKTA_SAML,
+        authProvider: SamlProviders.OKTA_SAML,
         isActive: true,
         entryPoint: "https://idp.example.com/sso/saml",
         issuer: "https://idp.example.com",
@@ -211,7 +213,7 @@ describe("Auth IdP Service-Level Tests", () => {
       await enforceSsoAndScim();
 
       const isPasskeyLoginTrusted = async () => {
-        const config = await getServices().saml.getSaml({ ...actor, type: "org", orgId: TEST_ORG_ID });
+        const config = await getDomains().userFederationEe.samlService.getConfig(actor.actor);
         return matchIdpMfaSignal({
           kind: "saml",
           authnContextClassRefs: ["urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport"],
@@ -222,11 +224,11 @@ describe("Auth IdP Service-Level Tests", () => {
 
       expect(await isPasskeyLoginTrusted()).toBe(true);
 
-      await getServices().saml.updateSamlCfg({ ...actor, orgId: TEST_ORG_ID, mfaAttributeValues: null });
+      await getDomains().userFederationEe.samlService.updateConfig({ ...actor, mfaAttributeValues: null });
       expect(await isPasskeyLoginTrusted()).toBe(false);
       expect(await orgFlags()).toEqual({ authEnforced: true, scimEnabled: true });
 
-      await getServices().saml.updateSamlCfg({ ...actor, orgId: TEST_ORG_ID, mfaAttributeValues: ["swk"] });
+      await getDomains().userFederationEe.samlService.updateConfig({ ...actor, mfaAttributeValues: ["swk"] });
       expect(await isPasskeyLoginTrusted()).toBe(true);
       expect(await orgFlags()).toEqual({ authEnforced: true, scimEnabled: true });
     });
@@ -243,9 +245,8 @@ describe("Auth IdP Service-Level Tests", () => {
       });
       await enforceSsoAndScim();
 
-      await getServices().oidc.updateOidcCfg({
+      await getDomains().userFederationEe.oidcService.updateConfig({
         ...actor,
-        organizationId: TEST_ORG_ID,
         mfaClaimName: "acr",
         mfaAmrValues: ["phr"]
       });
@@ -255,9 +256,8 @@ describe("Auth IdP Service-Level Tests", () => {
       expect(cfg).toMatchObject({ isActive: true, mfaClaimName: "acr", mfaAmrValues: ["phr"] });
       expect(cfg?.lastUsed).not.toBeNull();
 
-      await getServices().oidc.updateOidcCfg({
+      await getDomains().userFederationEe.oidcService.updateConfig({
         ...actor,
-        organizationId: TEST_ORG_ID,
         allowedEmailDomains: "example.com"
       });
 
@@ -281,9 +281,8 @@ describe("Auth IdP Service-Level Tests", () => {
       });
       await enforceSsoAndScim();
 
-      const result = await getServices().oidc.updateOidcCfg({
+      const result = await getDomains().userFederationEe.oidcService.updateConfig({
         ...actor,
-        organizationId: TEST_ORG_ID,
         configurationType: OIDCConfigurationType.CUSTOM,
         issuer: "https://idp.example.com",
         allowedEmailDomains: "example.org, example.com",

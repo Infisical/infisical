@@ -1,0 +1,47 @@
+import { ReadFrom } from "@app/domains/lib/data-access";
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
+import { SsoEmailDomainError } from "@app/ee/services/email-domain/email-domain-types";
+import { SsoProvider } from "@app/lib/types";
+
+import { TOrgSsoSettingsStore } from "../../../ce/services/dependencies";
+import { TVerifiedEmailDomains } from "../dependencies";
+import { TSsoMethodService } from "../sso-methods/service";
+
+export type TSsoConfigOrg = { name: string; isGoogleSsoEnforced: boolean };
+
+// The checks the SAML, OIDC and LDAP config services share before they write a config.
+export class SsoConfigGuards {
+  constructor(
+    private readonly organizationsService: Pick<TOrganizationsService, "findOrganization">,
+    private readonly orgSsoSettingsStore: Pick<TOrgSsoSettingsStore, "findByOrgId">,
+    private readonly verifiedEmailDomains: TVerifiedEmailDomains,
+    private readonly ssoMethodService: Pick<TSsoMethodService, "getSelection">
+  ) {}
+
+  // Null when the org doesn't exist. From the primary, as legacy read it: the Google enforcement check must see an
+  // admin's change made just before.
+  async findOrg(orgId: string): Promise<TSsoConfigOrg | null> {
+    const [organization, settings] = await Promise.all([
+      this.organizationsService.findOrganization(orgId),
+      this.orgSsoSettingsStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary })
+    ]);
+    if (!organization || !settings) return null;
+    return { name: organization.name, isGoogleSsoEnforced: settings.isGoogleSsoEnforced };
+  }
+
+  // Signing in through SSO makes the identity provider authoritative for addresses on the org's verified domains,
+  // so a config is only added once the org has one.
+  async assertVerifiedEmailDomain(orgId: string): Promise<void> {
+    if (!(await this.verifiedEmailDomains.hasVerifiedDomain(orgId))) {
+      throw new RuleViolationError({
+        name: SsoEmailDomainError.NotVerified,
+        message: "Verify an email domain for this organization before adding an SSO configuration."
+      });
+    }
+  }
+
+  async assertCanActivate(orgId: string, method: SsoProvider): Promise<void> {
+    (await this.ssoMethodService.getSelection(orgId, { readFrom: ReadFrom.Primary })).assertCanActivate(method);
+  }
+}

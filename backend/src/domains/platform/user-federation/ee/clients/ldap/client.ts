@@ -10,13 +10,18 @@ import { stripIpv6Brackets } from "@app/lib/tls";
 import { buildSsrfSafeUrl, PRIVATE_ADDRESS_REFUSED_MESSAGE } from "@app/lib/validator";
 
 import { TLdapClient, TLdapGroup, TLdapServer, TLdapTlsOptions } from "../../services/dependencies";
-import { isRefusedRequest } from "./errors";
+import { assertUrlAllowed, isRefusedRequest } from "./errors";
 import { extractCnFromDn } from "./helpers";
 
 export type TLdapClientEnv = Pick<TEnvConfig, "isCloud">;
 
 export class LdapClient implements TLdapClient {
   constructor(private readonly envConfig: TLdapClientEnv) {}
+
+  // eslint-disable-next-line class-methods-use-this
+  assertUrlAllowed(url: string): Promise<void> {
+    return assertUrlAllowed(url);
+  }
 
   // eslint-disable-next-line class-methods-use-this
   buildTlsOptions(
