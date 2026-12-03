@@ -487,7 +487,6 @@ export const alertServiceFactory = ({
     return { plan, provider, cipher };
   };
 
-  // Everything that can be refused was checked while preparing, so this only writes.
   // Counted under a lock in the insert's transaction, since the unique index doesn't cover these resources and two
   // creates that each counted before the other committed would both get through.
   const $assertAlertCapacity = async (
