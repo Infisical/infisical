@@ -235,7 +235,9 @@ export class PasskeyService implements TPasskeyService {
     }
 
     credential.recordUse({ counter: verification.authenticationInfo.newCounter, at: new Date() });
-    await this.webAuthnCredentialStore.save(credential);
+    if (!(await this.webAuthnCredentialStore.saveUse(credential))) {
+      throw new EntityNotFoundError({ message: "Credential not found" });
+    }
     await this.challengeCache.deleteWebAuthnChallenge(userId);
 
     const sessionToken = await this.oneTimeTokenService.issue({ type: TokenType.TOKEN_WEBAUTHN_SESSION, userId });
@@ -292,7 +294,8 @@ export class PasskeyService implements TPasskeyService {
     credential.assertOwnedBy(userId);
 
     credential.rename(name);
-    const saved = await this.webAuthnCredentialStore.save(credential);
+    const saved = await this.webAuthnCredentialStore.saveName(credential);
+    if (!saved) throw new EntityNotFoundError({ message: "Credential not found" });
     return { id: saved.id, credentialId: saved.credentialId, name: saved.name };
   }
 }

@@ -368,8 +368,9 @@ export type TWebAuthnCredentialStore = {
   // Oldest first.
   listByUser(userId: string, options?: TReadOptions): Promise<WebAuthnCredential[]>;
   insert(credential: TNewWebAuthnCredential): Promise<WebAuthnCredential>;
-  // Writes name, counter and lastUsedAt.
-  save(credential: WebAuthnCredential): Promise<WebAuthnCredential>;
+  // Each save writes only its own columns, so a rename and a sign-in never undo each other. Null when the row is gone.
+  saveName(credential: WebAuthnCredential): Promise<WebAuthnCredential | null>;
+  saveUse(credential: WebAuthnCredential): Promise<WebAuthnCredential | null>;
   delete(credential: WebAuthnCredential): Promise<void>;
 };
 

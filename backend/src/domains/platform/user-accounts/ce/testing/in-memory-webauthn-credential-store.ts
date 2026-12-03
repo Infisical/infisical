@@ -32,9 +32,23 @@ export class InMemoryWebAuthnCredentialStore implements TWebAuthnCredentialStore
     return WebAuthnCredential.restore(row);
   }
 
-  async save(credential: WebAuthnCredential): Promise<WebAuthnCredential> {
-    const { id, name, counter, lastUsedAt } = credential.toJSON();
-    const row = { ...(this.rows.get(id) as TWebAuthnCredentialRecord), name, counter, lastUsedAt };
+  async saveName(credential: WebAuthnCredential): Promise<WebAuthnCredential | null> {
+    const { id, name } = credential.toJSON();
+    return this.update(id, { name });
+  }
+
+  async saveUse(credential: WebAuthnCredential): Promise<WebAuthnCredential | null> {
+    const { id, counter, lastUsedAt } = credential.toJSON();
+    return this.update(id, { counter, lastUsedAt });
+  }
+
+  private update(
+    id: string,
+    patch: Partial<Pick<TWebAuthnCredentialRecord, "name" | "counter" | "lastUsedAt">>
+  ): WebAuthnCredential | null {
+    const current = this.rows.get(id);
+    if (!current) return null;
+    const row = { ...current, ...patch };
     this.rows.set(id, row);
     return WebAuthnCredential.restore(row);
   }
