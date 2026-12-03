@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 
 import { OrgMembershipRole } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
 
 import { ExternalGroupRoleMappings, TExternalGroupRoleMapping } from "../models/external-group-role-mappings";
 import { TExternalGroupRoleMappingStore } from "../services/dependencies";
 import { InMemoryExternalGroupRoleMappingStore } from "./in-memory-external-group-role-mapping-store";
+
+const PRIMARY = { readFrom: ReadFrom.Primary };
 
 // roleId references roles, so each backend makes the custom role a mapping names.
 export type TExternalGroupRoleMappingStoreFixture = {
@@ -34,7 +37,7 @@ export const describeExternalGroupRoleMappingStoreContract = (
       const orgId = await newOrg();
 
       // Action
-      const mappings = await externalGroupRoleMappingStore.findByOrgId(orgId);
+      const mappings = await externalGroupRoleMappingStore.findByOrgId(orgId, PRIMARY);
 
       // Assert
       expect(mappings.orgId).toBe(orgId);
@@ -47,7 +50,7 @@ export const describeExternalGroupRoleMappingStoreContract = (
       const orgId = await newOrg();
       const otherOrgId = await newOrg();
       const customRoleId = await newCustomRole(orgId);
-      const empty = await externalGroupRoleMappingStore.findByOrgId(orgId);
+      const empty = await externalGroupRoleMappingStore.findByOrgId(orgId, PRIMARY);
       await externalGroupRoleMappingStore.replace({
         current: empty,
         next: ExternalGroupRoleMappings.create({
@@ -59,13 +62,13 @@ export const describeExternalGroupRoleMappingStoreContract = (
         })
       });
       await externalGroupRoleMappingStore.replace({
-        current: await externalGroupRoleMappingStore.findByOrgId(otherOrgId),
+        current: await externalGroupRoleMappingStore.findByOrgId(otherOrgId, PRIMARY),
         next: ExternalGroupRoleMappings.create({
           orgId: otherOrgId,
           mappings: [{ groupName: "engineering", role: OrgMembershipRole.Admin, roleId: null }]
         })
       });
-      const current = await externalGroupRoleMappingStore.findByOrgId(orgId);
+      const current = await externalGroupRoleMappingStore.findByOrgId(orgId, PRIMARY);
       const next = ExternalGroupRoleMappings.create({
         orgId,
         mappings: [
@@ -83,8 +86,8 @@ export const describeExternalGroupRoleMappingStoreContract = (
         { groupName: "engineering", role: OrgMembershipRole.Custom, roleId: customRoleId }
       ]);
       expect(byGroupName(saved.mappings)).toEqual(expected);
-      expect(byGroupName((await externalGroupRoleMappingStore.findByOrgId(orgId)).mappings)).toEqual(expected);
-      expect((await externalGroupRoleMappingStore.findByOrgId(otherOrgId)).mappings).toEqual([
+      expect(byGroupName((await externalGroupRoleMappingStore.findByOrgId(orgId, PRIMARY)).mappings)).toEqual(expected);
+      expect((await externalGroupRoleMappingStore.findByOrgId(otherOrgId, PRIMARY)).mappings).toEqual([
         { groupName: "engineering", role: OrgMembershipRole.Admin, roleId: null }
       ]);
     });
@@ -94,13 +97,13 @@ export const describeExternalGroupRoleMappingStoreContract = (
       const { externalGroupRoleMappingStore, newOrg } = await setup();
       const orgId = await newOrg();
       await externalGroupRoleMappingStore.replace({
-        current: await externalGroupRoleMappingStore.findByOrgId(orgId),
+        current: await externalGroupRoleMappingStore.findByOrgId(orgId, PRIMARY),
         next: ExternalGroupRoleMappings.create({
           orgId,
           mappings: [{ groupName: "engineering", role: OrgMembershipRole.Member, roleId: null }]
         })
       });
-      const current = await externalGroupRoleMappingStore.findByOrgId(orgId);
+      const current = await externalGroupRoleMappingStore.findByOrgId(orgId, PRIMARY);
       const [{ id }] = current.toJSON().mappings;
 
       // Action
@@ -113,7 +116,7 @@ export const describeExternalGroupRoleMappingStoreContract = (
       });
 
       // Assert
-      const [row] = (await externalGroupRoleMappingStore.findByOrgId(orgId)).toJSON().mappings;
+      const [row] = (await externalGroupRoleMappingStore.findByOrgId(orgId, PRIMARY)).toJSON().mappings;
       expect(row).toMatchObject({ id, role: OrgMembershipRole.Admin });
     });
 
@@ -122,7 +125,7 @@ export const describeExternalGroupRoleMappingStoreContract = (
       const { externalGroupRoleMappingStore, newOrg } = await setup();
       const orgId = await newOrg();
       await externalGroupRoleMappingStore.replace({
-        current: await externalGroupRoleMappingStore.findByOrgId(orgId),
+        current: await externalGroupRoleMappingStore.findByOrgId(orgId, PRIMARY),
         next: ExternalGroupRoleMappings.create({
           orgId,
           mappings: [{ groupName: "engineering", role: OrgMembershipRole.Admin, roleId: null }]
@@ -133,7 +136,7 @@ export const describeExternalGroupRoleMappingStoreContract = (
       await externalGroupRoleMappingStore.renameGroup({ orgId, from: "engineering", to: "platform" });
 
       // Assert
-      const mappings = await externalGroupRoleMappingStore.findByOrgId(orgId);
+      const mappings = await externalGroupRoleMappingStore.findByOrgId(orgId, PRIMARY);
       expect(mappings.roleFor("platform")).toEqual({
         groupName: "platform",
         role: OrgMembershipRole.Admin,

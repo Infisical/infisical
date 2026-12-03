@@ -8,6 +8,24 @@ import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { LdapConfig } from "../models/ldap-config";
 import { TLdapConfigStore } from "../services/dependencies";
 
+export const ldapConfigurationChanges = (config: LdapConfig): Partial<TLdapConfigs> => {
+  const record = config.toJSON();
+  return {
+    isActive: record.isActive,
+    url: record.url,
+    searchBase: record.searchBase,
+    searchFilter: record.searchFilter,
+    groupSearchBase: record.groupSearchBase,
+    groupSearchFilter: record.groupSearchFilter,
+    uniqueUserAttribute: record.uniqueUserAttribute,
+    encryptedLdapBindDN: record.encryptedLdapBindDN,
+    encryptedLdapBindPass: record.encryptedLdapBindPass,
+    encryptedLdapCaCertificate: record.encryptedLdapCaCertificate,
+    encryptedLdapClientCertificate: record.encryptedLdapClientCertificate,
+    encryptedLdapClientKeyCertificate: record.encryptedLdapClientKeyCertificate
+  };
+};
+
 export class LdapConfigStore implements TLdapConfigStore {
   constructor(private readonly connection: TStoreConnection) {}
 
@@ -47,20 +65,7 @@ export class LdapConfigStore implements TLdapConfigStore {
       const [row] = await this.connection
         .writer()<TLdapConfigs>(TableName.LdapConfig)
         .where({ id: record.id })
-        .update({
-          isActive: record.isActive,
-          url: record.url,
-          searchBase: record.searchBase,
-          searchFilter: record.searchFilter,
-          groupSearchBase: record.groupSearchBase,
-          groupSearchFilter: record.groupSearchFilter,
-          uniqueUserAttribute: record.uniqueUserAttribute,
-          encryptedLdapBindDN: record.encryptedLdapBindDN,
-          encryptedLdapBindPass: record.encryptedLdapBindPass,
-          encryptedLdapCaCertificate: record.encryptedLdapCaCertificate,
-          encryptedLdapClientCertificate: record.encryptedLdapClientCertificate,
-          encryptedLdapClientKeyCertificate: record.encryptedLdapClientKeyCertificate
-        })
+        .update(ldapConfigurationChanges(config))
         .returning("*");
       return row ? LdapConfig.restore(row) : null;
     } catch (error) {

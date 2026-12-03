@@ -8,6 +8,22 @@ import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { SamlConfig } from "../models/saml-config";
 import { TSamlConfigStore } from "../services/dependencies";
 
+export const samlConfigurationChanges = (config: SamlConfig): Partial<TSamlConfigs> => {
+  const record = config.toJSON();
+  return {
+    authProvider: record.authProvider,
+    isActive: record.isActive,
+    enableGroupSync: record.enableGroupSync,
+    mfaSignalAttribute: record.mfaSignalAttribute,
+    mfaAuthnContexts: record.mfaAuthnContexts,
+    mfaAttributeValues: record.mfaAttributeValues,
+    encryptedSamlEntryPoint: record.encryptedSamlEntryPoint,
+    encryptedSamlIssuer: record.encryptedSamlIssuer,
+    encryptedSamlCertificate: record.encryptedSamlCertificate,
+    ...(config.isLastUsedReset ? { lastUsed: null } : {})
+  };
+};
+
 export class SamlConfigStore implements TSamlConfigStore {
   constructor(private readonly connection: TStoreConnection) {}
 
@@ -47,18 +63,7 @@ export class SamlConfigStore implements TSamlConfigStore {
       const [row] = await this.connection
         .writer()<TSamlConfigs>(TableName.SamlConfig)
         .where({ id: record.id })
-        .update({
-          authProvider: record.authProvider,
-          isActive: record.isActive,
-          enableGroupSync: record.enableGroupSync,
-          mfaSignalAttribute: record.mfaSignalAttribute,
-          mfaAuthnContexts: record.mfaAuthnContexts,
-          mfaAttributeValues: record.mfaAttributeValues,
-          encryptedSamlEntryPoint: record.encryptedSamlEntryPoint,
-          encryptedSamlIssuer: record.encryptedSamlIssuer,
-          encryptedSamlCertificate: record.encryptedSamlCertificate,
-          ...(config.isLastUsedReset ? { lastUsed: null } : {})
-        })
+        .update(samlConfigurationChanges(config))
         .returning("*");
       return row ? SamlConfig.restore(row) : null;
     } catch (error) {

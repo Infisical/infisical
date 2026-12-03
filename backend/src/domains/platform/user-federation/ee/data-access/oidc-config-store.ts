@@ -8,6 +8,28 @@ import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { OidcConfig } from "../models/oidc-config";
 import { TOidcConfigStore } from "../services/dependencies";
 
+export const oidcConfigurationChanges = (config: OidcConfig): Partial<TOidcConfigs> => {
+  const record = config.toJSON();
+  return {
+    configurationType: record.configurationType,
+    discoveryURL: record.discoveryURL,
+    issuer: record.issuer,
+    authorizationEndpoint: record.authorizationEndpoint,
+    tokenEndpoint: record.tokenEndpoint,
+    userinfoEndpoint: record.userinfoEndpoint,
+    jwksUri: record.jwksUri,
+    allowedEmailDomains: record.allowedEmailDomains,
+    isActive: record.isActive,
+    manageGroupMemberships: record.manageGroupMemberships,
+    jwtSignatureAlgorithm: record.jwtSignatureAlgorithm,
+    mfaClaimName: record.mfaClaimName,
+    mfaAmrValues: record.mfaAmrValues,
+    encryptedOidcClientId: record.encryptedOidcClientId,
+    encryptedOidcClientSecret: record.encryptedOidcClientSecret,
+    ...(config.isLastUsedReset ? { lastUsed: null } : {})
+  };
+};
+
 export class OidcConfigStore implements TOidcConfigStore {
   constructor(private readonly connection: TStoreConnection) {}
 
@@ -43,24 +65,7 @@ export class OidcConfigStore implements TOidcConfigStore {
       const [row] = await this.connection
         .writer()<TOidcConfigs>(TableName.OidcConfig)
         .where({ id: record.id })
-        .update({
-          configurationType: record.configurationType,
-          discoveryURL: record.discoveryURL,
-          issuer: record.issuer,
-          authorizationEndpoint: record.authorizationEndpoint,
-          tokenEndpoint: record.tokenEndpoint,
-          userinfoEndpoint: record.userinfoEndpoint,
-          jwksUri: record.jwksUri,
-          allowedEmailDomains: record.allowedEmailDomains,
-          isActive: record.isActive,
-          manageGroupMemberships: record.manageGroupMemberships,
-          jwtSignatureAlgorithm: record.jwtSignatureAlgorithm,
-          mfaClaimName: record.mfaClaimName,
-          mfaAmrValues: record.mfaAmrValues,
-          encryptedOidcClientId: record.encryptedOidcClientId,
-          encryptedOidcClientSecret: record.encryptedOidcClientSecret,
-          ...(config.isLastUsedReset ? { lastUsed: null } : {})
-        })
+        .update(oidcConfigurationChanges(config))
         .returning("*");
       return row ? OidcConfig.restore(row) : null;
     } catch (error) {

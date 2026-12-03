@@ -8,7 +8,7 @@ import { TExternalGroupRoleMappingStore } from "../services/dependencies";
 export class ExternalGroupRoleMappingStore implements TExternalGroupRoleMappingStore {
   constructor(private readonly connection: TStoreConnection) {}
 
-  async findByOrgId(orgId: string, options?: TReadOptions): Promise<ExternalGroupRoleMappings> {
+  async findByOrgId(orgId: string, options: TReadOptions): Promise<ExternalGroupRoleMappings> {
     try {
       const rows = (await this.connection
         .reader(options)(TableName.ExternalGroupOrgRoleMapping)

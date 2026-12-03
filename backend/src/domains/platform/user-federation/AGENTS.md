@@ -55,6 +55,12 @@ table below; they move here phase by phase, each with its callers.
 - **Database node, for when callers move:** legacy reads these tables from the replica (ormify `find`, `findOne`,
   `findById`), except `scimEventsDAL.findEventsByOrgId` and the mapping pre-read (primary), and the LDAP group maps read
   during LDAP login (in the login's transaction). Stores read the replica unless the caller passes
-  `readFrom: ReadFrom.Primary` or runs them in a transaction.
+  `readFrom: ReadFrom.Primary` or runs them in a transaction; `ScimEventStore.listSince` and
+  `ExternalGroupRoleMappingStore.findByOrgId` take their read options as a required argument so the primary reads
+  can't be dropped by accident. `ExternalGroupRoleMappingStore.replace` writes several statements: run it in a
+  transaction under the mapping lock, after comparing the primary read with `assertUnchangedSince`.
+- **Duplicates:** the SAML, OIDC and LDAP config stores refuse a second config with `StateConflictError` (the legacy
+  409), `GithubOrgSyncConfigStore.insert` with `RuleViolationError` (the legacy 400), and `LdapGroupMapStore.insert`
+  returns null so its caller can name the group in the legacy `ConflictError` message.
 - Tests: each store has a contract suite in `testing/` run in memory (`*.test.ts`) and on Postgres
   (`*.integration-test.ts`).

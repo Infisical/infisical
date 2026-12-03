@@ -1,6 +1,7 @@
 import { TOidcConfigs } from "@app/db/schemas";
 import { StateConflictError } from "@app/domains/lib/errors";
 
+import { oidcConfigurationChanges } from "../data-access/oidc-config-store";
 import { OidcConfig } from "../models/oidc-config";
 import { TOidcConfigStore } from "../services/dependencies";
 
@@ -30,12 +31,7 @@ export class InMemoryOidcConfigStore implements TOidcConfigStore {
   async saveConfiguration(config: OidcConfig): Promise<OidcConfig | null> {
     const row = this.rows.find((candidate) => candidate.id === config.id);
     if (!row) return null;
-    Object.assign(row, {
-      ...config.toJSON(),
-      lastUsed: config.isLastUsedReset ? null : row.lastUsed,
-      createdAt: row.createdAt,
-      updatedAt: new Date()
-    });
+    Object.assign(row, { ...oidcConfigurationChanges(config), updatedAt: new Date() });
     return OidcConfig.restore(row);
   }
 

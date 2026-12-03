@@ -17,8 +17,9 @@ export type TOrgSsoSettingsStore = {
 };
 
 export type TExternalGroupRoleMappingStore = {
-  // An org without mappings has an empty set.
-  findByOrgId(orgId: string, options?: TReadOptions): Promise<ExternalGroupRoleMappings>;
+  // An org without mappings has an empty set. The caller always says where to read: the set a save compares against
+  // in `replace` must come from the primary.
+  findByOrgId(orgId: string, options: TReadOptions): Promise<ExternalGroupRoleMappings>;
   // Writes the difference by group name: deletes what `next` drops, changes the role of what both hold, inserts the
   // rest. Run it under lockOrgMappings, with `current` read in the same transaction.
   replace(input: {

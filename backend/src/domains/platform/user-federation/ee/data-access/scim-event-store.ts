@@ -24,7 +24,7 @@ export class ScimEventStore implements TScimEventStore {
 
   async listSince(
     { orgId, since, limit, offset }: { orgId: string; since: Date; limit: number; offset: number },
-    options?: TReadOptions
+    options: TReadOptions
   ): Promise<ScimEvent[]> {
     try {
       const rows = (await this.connection

@@ -1,8 +1,12 @@
 import { randomUUID } from "node:crypto";
 
+import { ReadFrom } from "@app/domains/lib/data-access";
+
 import { ScimEvent, ScimEventType } from "../models/scim-event";
 import { TScimEventStore } from "../services/dependencies";
 import { InMemoryScimEventStore } from "./in-memory-scim-event-store";
+
+const PRIMARY = { readFrom: ReadFrom.Primary };
 
 // An event hangs off an org, so each backend creates its own.
 export type TScimEventStoreFixture = { scimEventStore: TScimEventStore; newOrg: () => Promise<string> };
@@ -30,7 +34,7 @@ export const describeScimEventStoreContract = (name: string, setup: () => Promis
       );
 
       // Action
-      const listed = await scimEventStore.listSince({ orgId, since: before, limit: 10, offset: 0 });
+      const listed = await scimEventStore.listSince({ orgId, since: before, limit: 10, offset: 0 }, PRIMARY);
 
       // Assert
       expect(listed.map((event) => event.id).sort()).toEqual([first.id, second.id].sort());
@@ -50,13 +54,16 @@ export const describeScimEventStoreContract = (name: string, setup: () => Promis
       await scimEventStore.insert(ScimEvent.create({ orgId, eventType: ScimEventType.GET_USER, event: {} }));
 
       // Action
-      const future = await scimEventStore.listSince({
-        orgId,
-        since: new Date(Date.now() + 60 * 1000),
-        limit: 10,
-        offset: 0
-      });
-      const page = await scimEventStore.listSince({ orgId, since: new Date(0), limit: 1, offset: 1 });
+      const future = await scimEventStore.listSince(
+        {
+          orgId,
+          since: new Date(Date.now() + 60 * 1000),
+          limit: 10,
+          offset: 0
+        },
+        PRIMARY
+      );
+      const page = await scimEventStore.listSince({ orgId, since: new Date(0), limit: 1, offset: 1 }, PRIMARY);
 
       // Assert
       expect(future).toEqual([]);

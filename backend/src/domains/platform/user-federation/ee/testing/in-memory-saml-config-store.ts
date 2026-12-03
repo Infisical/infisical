@@ -1,6 +1,7 @@
 import { TSamlConfigs } from "@app/db/schemas";
 import { StateConflictError } from "@app/domains/lib/errors";
 
+import { samlConfigurationChanges } from "../data-access/saml-config-store";
 import { SamlConfig } from "../models/saml-config";
 import { TSamlConfigStore } from "../services/dependencies";
 
@@ -32,12 +33,7 @@ export class InMemorySamlConfigStore implements TSamlConfigStore {
   async saveConfiguration(config: SamlConfig): Promise<SamlConfig | null> {
     const row = this.rows.find((candidate) => candidate.id === config.id);
     if (!row) return null;
-    Object.assign(row, {
-      ...config.toJSON(),
-      lastUsed: config.isLastUsedReset ? null : row.lastUsed,
-      createdAt: row.createdAt,
-      updatedAt: new Date()
-    });
+    Object.assign(row, { ...samlConfigurationChanges(config), updatedAt: new Date() });
     return SamlConfig.restore(row);
   }
 

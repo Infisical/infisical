@@ -1,6 +1,7 @@
 import { TLdapConfigs } from "@app/db/schemas";
 import { StateConflictError } from "@app/domains/lib/errors";
 
+import { ldapConfigurationChanges } from "../data-access/ldap-config-store";
 import { LdapConfig } from "../models/ldap-config";
 import { TLdapConfigStore } from "../services/dependencies";
 
@@ -32,7 +33,7 @@ export class InMemoryLdapConfigStore implements TLdapConfigStore {
   async saveConfiguration(config: LdapConfig): Promise<LdapConfig | null> {
     const row = this.rows.find((candidate) => candidate.id === config.id);
     if (!row) return null;
-    Object.assign(row, { ...config.toJSON(), createdAt: row.createdAt, updatedAt: new Date() });
+    Object.assign(row, { ...ldapConfigurationChanges(config), updatedAt: new Date() });
     return LdapConfig.restore(row);
   }
 

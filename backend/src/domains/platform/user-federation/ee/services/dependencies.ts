@@ -81,10 +81,11 @@ export type TScimTokenStore = {
 
 export type TScimEventStore = {
   insert(event: ScimEvent): Promise<ScimEvent>;
-  // Newest first, from `since` up to now.
+  // Newest first, from `since` up to now. The admin reads events right after SCIM writes them, and legacy read the
+  // primary, so the caller always says where to read.
   listSince(
     query: { orgId: string; since: Date; limit: number; offset: number },
-    options?: TReadOptions
+    options: TReadOptions
   ): Promise<ScimEvent[]>;
 };
 
