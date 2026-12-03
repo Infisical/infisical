@@ -10,8 +10,16 @@ import { orgAdminPermissions } from "@app/domains/platform/organizations/ce/modu
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 
 import { buildUserFederation } from "../../ce/testing/build-user-federation";
-import { SsoConfigChange, TOidcClient, TUserFederationEeStores } from "../services/dependencies";
+import {
+  SsoConfigChange,
+  TLdapClient,
+  TLdapGroup,
+  TLdapServer,
+  TOidcClient,
+  TUserFederationEeStores
+} from "../services/dependencies";
 import { SsoConfigGuards } from "../services/helpers/sso-config-guards";
+import { LdapService } from "../services/ldap/service";
 import { OidcService } from "../services/oidc/service";
 import { SamlService } from "../services/saml/service";
 import { SsoMethodService } from "../services/sso-methods/service";
@@ -26,15 +34,21 @@ import { InMemoryScimTokenStore } from "./in-memory-scim-token-store";
 
 export const SITE_URL = "https://app.example.com";
 
-// Refuses the URLs a test lists, as the instance refuses internal addresses.
+// Refuses the URLs a test lists, as the instance refuses internal addresses, and fails to resolve the hosts it lists.
 class FakeUrlPolicy implements Pick<TOidcClient, "assertUrlAllowed"> {
   refused = new Set<string>();
+
+  unresolvable = new Set<string>();
 
   checked: string[] = [];
 
   assertUrlAllowed = async (url: string) => {
     this.checked.push(url);
     if (this.refused.has(url)) throw new RuleViolationError({ message: "Local IPs not allowed as URL" });
+    const { hostname } = new URL(url);
+    if (this.unresolvable.has(hostname)) {
+      throw Object.assign(new Error(`getaddrinfo ENOTFOUND ${hostname}`), { code: "ENOTFOUND" });
+    }
   };
 }
 
@@ -99,6 +113,27 @@ export const buildUserFederationEe = () => {
     verifiedEmailDomains,
     ssoMethodService
   );
+  // What listOrgGroups answers; a test adds a group of another org to stand for one a sub-org links from its root.
+  const orgGroups: { id: string; orgId: string; slug: string; name: string }[] = [];
+  const groupManagementService = { listOrgGroups: async () => orgGroups.map((group) => ({ ...group })) as never };
+  // Binds while `connects` is true and finds the groups a test lists, recording each server and search.
+  const directory = {
+    connects: true,
+    connections: [] as TLdapServer[],
+    groups: [] as TLdapGroup[],
+    searches: [] as { filter: string; base: string }[]
+  };
+  const ldapClient = Object.assign(directory, {
+    assertUrlAllowed: urlPolicy.assertUrlAllowed,
+    testConnection: async (server: TLdapServer) => {
+      directory.connections.push(server);
+      return directory.connects;
+    },
+    searchGroups: async (_server: TLdapServer, query: { filter: string; base: string }) => {
+      directory.searches.push(query);
+      return directory.groups;
+    }
+  } satisfies Pick<TLdapClient, "assertUrlAllowed" | "testConnection" | "searchGroups">);
   const recorder = { recordConfigChange: (change: (typeof metrics)[number]) => metrics.push(change) };
 
   const encryptFor = async (orgId: string, value: string) => {
@@ -128,6 +163,8 @@ export const buildUserFederationEe = () => {
     setAbility,
     encryptFor,
     ssoMethodService,
+    orgGroups,
+    ldapClient,
     samlService: new SamlService(
       samlConfigStore,
       transactionRunner,
@@ -150,6 +187,18 @@ export const buildUserFederationEe = () => {
       recorder,
       urlPolicy,
       smtpHealth
+    ),
+    ldapService: new LdapService(
+      ldapConfigStore,
+      ldapGroupMapStore,
+      transactionRunner,
+      orgPermissionService,
+      licenseService,
+      kmsCore.kmsDataKeyService,
+      groupManagementService,
+      guards,
+      recorder,
+      ldapClient
     )
   };
 };

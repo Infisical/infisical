@@ -61,7 +61,7 @@ export type TSamlService = {
   deleteConfig(actor: TActorContext): Promise<TSamlConfigResult>;
 };
 
-// Legacy read the configs from the primary: an admin reads or changes a config right after writing it.
+// An update or delete writes from what it read, so it reads the primary, not a replica that may lag the last write.
 const PRIMARY = { readFrom: ReadFrom.Primary };
 
 const configNotFound = (orgId: string) =>
@@ -94,7 +94,7 @@ export class SamlService implements TSamlService {
 
   async getConfig(actor: TActorContext): Promise<TSamlConfigView> {
     const orgId = actor.org.id;
-    const config = await this.samlConfigStore.findByOrgId(orgId, PRIMARY);
+    const config = await this.samlConfigStore.findByOrgId(orgId);
     if (!config) throw configNotFound(orgId);
 
     const permission = await this.orgPermissionService.getOrgPermission({

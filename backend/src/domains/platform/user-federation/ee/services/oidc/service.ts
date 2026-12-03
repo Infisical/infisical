@@ -64,7 +64,7 @@ export type TOidcService = {
   deleteConfig(actor: TActorContext): Promise<TOidcConfigResult>;
 };
 
-// Legacy read the configs from the primary: an admin reads or changes a config right after writing it.
+// An update or delete writes from what it read, so it reads the primary, not a replica that may lag the last write.
 const PRIMARY = { readFrom: ReadFrom.Primary };
 
 const configNotFound = (orgId: string) =>
@@ -97,7 +97,7 @@ export class OidcService implements TOidcService {
 
   async getConfig(actor: TActorContext): Promise<TOidcConfigView> {
     const orgId = actor.org.id;
-    const config = await this.oidcConfigStore.findByOrgId(orgId, PRIMARY);
+    const config = await this.oidcConfigStore.findByOrgId(orgId);
     if (!config) throw new EntityNotFoundError({ message: "Failed to find OIDC SSO data" });
 
     const permission = await this.orgPermissionService.getOrgPermission({

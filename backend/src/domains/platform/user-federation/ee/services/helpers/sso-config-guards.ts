@@ -19,8 +19,8 @@ export class SsoConfigGuards {
     private readonly ssoMethodService: Pick<TSsoMethodService, "getSelection">
   ) {}
 
-  // Null when the org doesn't exist. From the primary, as legacy read it: the Google enforcement check must see an
-  // admin's change made just before.
+  // Null when the org doesn't exist. The checks below guard a config write, so they read the primary: a replica that
+  // lags could miss Google enforcement or another method just turned on.
   async findOrg(orgId: string): Promise<TSsoConfigOrg | null> {
     const [organization, settings] = await Promise.all([
       this.organizationsService.findOrganization(orgId),

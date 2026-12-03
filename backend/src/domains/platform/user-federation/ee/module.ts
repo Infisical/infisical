@@ -1,6 +1,7 @@
 import { TDbClient } from "@app/db";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import { TransactionRunner } from "@app/domains/lib/transactions";
+import { TGroupManagementService } from "@app/domains/platform/access-control/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrganizationsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
@@ -29,11 +30,12 @@ import type {
   TVerifiedEmailDomains
 } from "./services/dependencies";
 import { SsoConfigGuards } from "./services/helpers/sso-config-guards";
+import { LdapService, TLdapService } from "./services/ldap/service";
 import { OidcService, TOidcService } from "./services/oidc/service";
 import { SamlService, TSamlService } from "./services/saml/service";
 import { SsoMethodService, TSsoMethodService } from "./services/sso-methods/service";
 
-export { isValidLdapFilter, sanitizeLdapConfigAuditFields } from "./clients/ldap/helpers";
+export { isValidLdapFilter } from "./clients/ldap/helpers";
 export * from "./models/github-org-sync-config";
 export * from "./models/ldap-config";
 export * from "./models/ldap-group-map";
@@ -43,10 +45,18 @@ export * from "./models/saml-config";
 export * from "./models/scim-event";
 export * from "./models/scim-token";
 export * from "./models/sso-method-selection";
+export { registerLdapConfigRouter } from "./router/ldap-config-router";
 export { registerOidcConfigRouter } from "./router/oidc-config-router";
 export { registerSamlConfigRouter } from "./router/saml-config-router";
-export type { TOidcConfigRouterDeps, TSamlConfigRouterDeps, TUserFederationEeRouterDeps } from "./router/types";
+export type {
+  TLdapConfigRouterDeps,
+  TOidcConfigRouterDeps,
+  TSamlConfigRouterDeps,
+  TUserFederationEeRouterDeps
+} from "./router/types";
+export { sanitizeLdapConfigAuditFields } from "./services/helpers/ldap-config-audit";
 export { sanitizeOidcConfigAuditUrls } from "./services/helpers/oidc-config-audit";
+export type { TLdapService } from "./services/ldap/service";
 export type { TOidcService } from "./services/oidc/service";
 export type { TSamlService } from "./services/saml/service";
 export type { TSsoMethodService } from "./services/sso-methods/service";
@@ -75,12 +85,15 @@ export type TUserFederationEeDeps = {
   orgSsoSettingsService: Pick<TOrgSsoSettingsService, "within">;
   verifiedEmailDomains: TVerifiedEmailDomains;
   smtpHealth: TSmtpHealth;
+  groupManagementService: Pick<TGroupManagementService, "listOrgGroups">;
 };
 
 export class UserFederationEeModule {
   readonly samlService: TSamlService;
 
   readonly oidcService: TOidcService;
+
+  readonly ldapService: TLdapService;
 
   readonly ssoMethodService: TSsoMethodService;
 
@@ -100,7 +113,8 @@ export class UserFederationEeModule {
     organizationsService,
     orgSsoSettingsService,
     verifiedEmailDomains,
-    smtpHealth
+    smtpHealth,
+    groupManagementService
   }: TUserFederationEeDeps) {
     const connection = poolStoreConnection(db);
     const samlConfigStore = new SamlConfigStore(connection);
@@ -154,6 +168,18 @@ export class UserFederationEeModule {
       metrics,
       this.oidcClient,
       smtpHealth
+    );
+    this.ldapService = new LdapService(
+      ldapConfigStore,
+      new LdapGroupMapStore(connection),
+      transactionRunner,
+      orgPermissionService,
+      licenseService,
+      kmsDataKeyService,
+      groupManagementService,
+      guards,
+      metrics,
+      this.ldapClient
     );
   }
 }

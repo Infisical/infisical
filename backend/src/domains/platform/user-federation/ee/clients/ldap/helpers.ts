@@ -1,7 +1,6 @@
 import ldapjs from "@infisical/ldapjs";
 
 import { logger } from "@app/lib/logger";
-import { sanitizeUrlForLog } from "@app/lib/logger/sanitize-url";
 
 export const isValidLdapFilter = (filter: string) => {
   try {
@@ -12,10 +11,6 @@ export const isValidLdapFilter = (filter: string) => {
     return false;
   }
 };
-
-// The server URL can carry credentials in its userinfo or query
-export const sanitizeLdapConfigAuditFields = <T extends object & { url?: string }>(fields: T): T =>
-  fields.url ? { ...fields, url: sanitizeUrlForLog(fields.url) } : fields;
 
 /**
  * Extract the value of the first CN RDN from an LDAP DN string.

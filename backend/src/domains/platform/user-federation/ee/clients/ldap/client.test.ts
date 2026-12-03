@@ -1,13 +1,18 @@
+import dns from "node:dns/promises";
 import { describe, expect, test, vi } from "vitest";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { createSelfSignedCert } from "@app/lib/validator/dns-rebinding.test-utils";
 
 import { LdapClient } from "./client";
-import { isValidLdapFilter, sanitizeLdapConfigAuditFields } from "./helpers";
+import { isValidLdapFilter } from "./helpers";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+}));
+
+vi.mock("@app/lib/config/env", () => ({
+  getConfig: () => ({ isDevelopmentMode: false, ALLOW_INTERNAL_IP_CONNECTIONS: false })
 }));
 
 const ldapClient = new LdapClient({ isCloud: false });
@@ -82,6 +87,39 @@ describe("LdapClient.buildTlsOptions", () => {
   });
 });
 
+// Literal IPs keep these hermetic: the validator skips the DNS lookup for them.
+describe("LdapClient.assertUrlAllowed", () => {
+  test("should refuse a private address", async () => {
+    // Action
+    const result = ldapClient.assertUrlAllowed("ldap://127.0.0.1:389");
+
+    // Assert
+    await expect(result).rejects.toThrow(new RuleViolationError({ message: "Local IPs not allowed as URL" }));
+  });
+
+  test("should reject with the resolver's error when the hostname does not resolve", async () => {
+    // Setup
+    vi.spyOn(dns, "lookup").mockRejectedValueOnce(
+      Object.assign(new Error("getaddrinfo ENOTFOUND ldap.example.com"), { code: "ENOTFOUND" })
+    );
+
+    // Action
+    const result = ldapClient.assertUrlAllowed("ldap://ldap.example.com:389");
+
+    // Assert
+    await expect(result).rejects.toMatchObject({ code: "ENOTFOUND" });
+    await expect(result).rejects.not.toBeInstanceOf(RuleViolationError);
+  });
+
+  test("should allow a public address", async () => {
+    // Action
+    const result = ldapClient.assertUrlAllowed("ldap://8.8.8.8:389");
+
+    // Assert
+    await expect(result).resolves.toBeUndefined();
+  });
+});
+
 describe("isValidLdapFilter", () => {
   test("should accept a well-formed filter", () => {
     expect(isValidLdapFilter("(|(memberUid=jane)(member=cn=jane,dc=example,dc=com))")).toBe(true);
@@ -89,32 +127,5 @@ describe("isValidLdapFilter", () => {
 
   test("should refuse a filter with unbalanced parentheses", () => {
     expect(isValidLdapFilter("(cn=jane")).toBe(false);
-  });
-});
-
-describe("sanitizeLdapConfigAuditFields", () => {
-  test("should drop the credentials, path and query values of the server URL", () => {
-    // Action
-    const sanitized = sanitizeLdapConfigAuditFields({
-      isActive: true,
-      url: "ldaps://admin:secret@ldap.example.com/dc=example?token=abc"
-    });
-
-    // Assert
-    expect(sanitized.isActive).toBe(true);
-    expect(sanitized.url).not.toContain("secret");
-    expect(sanitized.url).not.toContain("abc");
-    expect(sanitized.url).toContain("ldap.example.com");
-  });
-
-  test("should leave fields without a URL as they are", () => {
-    // Setup
-    const fields = { isActive: false, searchBase: "dc=example" };
-
-    // Action
-    const sanitized = sanitizeLdapConfigAuditFields(fields);
-
-    // Assert
-    expect(sanitized).toBe(fields);
   });
 });

@@ -1,6 +1,7 @@
 import { TTelemetryRecorder } from "@app/domains/lib/telemetry";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 
+import { TLdapService } from "../services/ldap/service";
 import { TOidcService } from "../services/oidc/service";
 import { TSamlService } from "../services/saml/service";
 
@@ -16,3 +17,8 @@ export type TSamlConfigRouterDeps = TUserFederationEeRouterDeps & {
 };
 
 export type TOidcConfigRouterDeps = TUserFederationEeRouterDeps & { oidcService: TOidcService };
+
+export type TLdapConfigRouterDeps = TUserFederationEeRouterDeps & {
+  ldapService: TLdapService;
+  isLegacyPath?: boolean;
+};

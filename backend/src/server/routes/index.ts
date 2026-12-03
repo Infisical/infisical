@@ -1514,10 +1514,7 @@ export const registerRoutes = async (
   const ldapService = ldapConfigServiceFactory({
     ldapClient: domains.userFederationEe.ldapClient,
     federatedAccountService: domains.userAccounts.federatedAccountService,
-    orgPermissionService,
     instanceConfigService,
-    samlConfigDAL,
-    oidcConfigDAL,
     additionalPrivilegeDAL,
     ldapConfigDAL,
     ldapGroupMapDAL,
@@ -1528,7 +1525,6 @@ export const registerRoutes = async (
     projectBotDAL,
     userGroupMembershipDAL,
     userDAL,
-    licenseService,
     usageMeteringService,
     kmsDataKeyService,
     membershipGroupDAL,

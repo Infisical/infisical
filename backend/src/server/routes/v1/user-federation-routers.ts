@@ -1,4 +1,9 @@
-import { registerOidcConfigRouter, registerSamlConfigRouter, TDomains } from "@app/domains/domains";
+import {
+  registerLdapConfigRouter,
+  registerOidcConfigRouter,
+  registerSamlConfigRouter,
+  TDomains
+} from "@app/domains/domains";
 import {
   registerExternalGroupRoleMappingRouter,
   registerOrgSsoSettingsRouter
@@ -9,7 +14,7 @@ import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 export const registerUserFederationRouters = async (server: FastifyZodProvider, domains: TDomains) => {
   const { auditLogRecorderService } = domains.auditLog;
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
-  const { samlService, oidcService } = domains.userFederationEe;
+  const { samlService, oidcService, ldapService } = domains.userFederationEe;
 
   await server.register(registerOrgSsoSettingsRouter, {
     prefix: "/organization",
@@ -41,5 +46,18 @@ export const registerUserFederationRouters = async (server: FastifyZodProvider, 
     oidcService,
     auditLogRecorderService,
     telemetry
+  });
+  await server.register(registerLdapConfigRouter, {
+    prefix: "/sso/ldap",
+    ldapService,
+    auditLogRecorderService,
+    telemetry
+  });
+  await server.register(registerLdapConfigRouter, {
+    prefix: "/ldap",
+    ldapService,
+    auditLogRecorderService,
+    telemetry,
+    isLegacyPath: true
   });
 };

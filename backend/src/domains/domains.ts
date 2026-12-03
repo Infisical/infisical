@@ -192,7 +192,11 @@ export {
   sanitizeOidcConfigAuditUrls
 } from "./platform/user-federation/ee/module";
 // User Federation's EE routers, for the same reason as Organizations'.
-export { registerOidcConfigRouter, registerSamlConfigRouter } from "./platform/user-federation/ee/module";
+export {
+  registerLdapConfigRouter,
+  registerOidcConfigRouter,
+  registerSamlConfigRouter
+} from "./platform/user-federation/ee/module";
 export type {
   TGithubClient,
   TGithubTeam,
@@ -372,7 +376,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     organizationsService,
     orgSsoSettingsService: userFederation.orgSsoSettingsService,
     verifiedEmailDomains: organizationsEe.emailDomainService,
-    smtpHealth: deps.mailer
+    smtpHealth: deps.mailer,
+    groupManagementService: accessControlEe.groupManagementService
   });
   userFederation.register({ ssoMethodDirectory: userFederationEe.ssoMethodService });
   userAccounts.register({ ssoDirectory: userFederationEe.oidcService });

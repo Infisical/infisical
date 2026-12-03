@@ -16,11 +16,6 @@ export type TLDAPConfig = {
   clientKeyCertificate?: string;
 };
 
-export type TTestLDAPConfigDTO = Omit<
-  TLDAPConfig,
-  "organization" | "id" | "groupSearchBase" | "groupSearchFilter" | "isActive" | "uniqueUserAttribute" | "searchBase"
->;
-
 export const LDAP_CONFIG_AUDIT_FIELDS = [
   "isActive",
   "url",
@@ -49,26 +44,6 @@ export type TCreateLdapCfgDTO = {
   clientKeyCertificate: string;
 } & TActorInput;
 
-export type TUpdateLdapCfgDTO = Partial<{
-  isActive: boolean;
-  url: string;
-  bindDN: string;
-  bindPass: string;
-  uniqueUserAttribute: string;
-  searchBase: string;
-  searchFilter: string;
-  groupSearchBase: string;
-  groupSearchFilter: string;
-  caCert: string;
-  clientCertificate: string;
-  clientKeyCertificate: string;
-}> &
-  TActorInput;
-
-export type TGetLdapCfgDTO = TActorInput;
-
-export type TDeleteLdapCfgDTO = TActorInput;
-
 export type TLdapLoginDTO = {
   ldapConfigId: string;
   externalId: string;
@@ -85,20 +60,3 @@ export type TLdapLoginDTO = {
   }[];
   callbackPort?: number;
 };
-
-export type TGetLdapGroupMapsDTO = {
-  ldapConfigId: string;
-} & TActorInput;
-
-export type TCreateLdapGroupMapDTO = {
-  ldapConfigId: string;
-  ldapGroupCN: string;
-  groupSlug: string;
-} & TActorInput;
-
-export type TDeleteLdapGroupMapDTO = {
-  ldapConfigId: string;
-  ldapGroupMapId: string;
-} & TActorInput;
-
-export type TTestLdapConnectionDTO = TActorInput & TTestLDAPConfigDTO;
