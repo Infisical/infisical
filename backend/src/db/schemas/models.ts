@@ -76,6 +76,7 @@ export enum TableName {
   UserAction = "user_actions",
   UserSecretActivation = "user_secret_activation",
   SignupOnboardingResponse = "signup_onboarding_responses",
+  SmtpOAuthRefreshToken = "smtp_oauth_refresh_tokens",
   SuperAdmin = "super_admin",
   // dropped with the SSH product; member kept for historical migrations
   ProjectSshConfig = "project_ssh_configs",
@@ -295,6 +296,9 @@ export enum TableName {
   AgentVaultSessionService = "agent_vault_session_services",
   AgentVaultSessionSkill = "agent_vault_session_skills",
   AgentVaultSessionStats = "agent_vault_session_stats",
+  AgentVaultSessionLlmUsage = "agent_vault_session_llm_usage",
+  AgentVaultSessionLlmUnknownUsage = "agent_vault_session_llm_unknown_usage",
+  AgentVaultSessionCountedChunk = "agent_vault_session_counted_chunks",
   AgentVaultDelegation = "agent_vault_delegations",
   AgentVaultDelegationSubject = "agent_vault_delegation_subjects",
   AgentVaultProxy = "agent_vault_proxies",

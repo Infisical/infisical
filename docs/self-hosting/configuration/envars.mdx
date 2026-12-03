@@ -12,12 +12,15 @@ However, you can configure additional settings to activate more features as need
 Used to configure platform-specific security and operational settings.
 
 <ParamField query="ENCRYPTION_KEY" type="string" default="none" required>
-  Must be a random 16-byte hex string. Can be generated with `openssl rand -hex
-  16`.
+  For a new deployment, generate a random 256-bit key with
+  `openssl rand -base64 32`. This format requires Infisical v0.167.18 or later.
+
+  Existing deployments keep their current key. To change it, follow
+  [Rotating the encryption key](/self-hosting/guides/rotating-the-encryption-key).
+  Replacing the value any other way stops Infisical from starting.
 
   <Warning>
-    For FIPS-enabled deployments, `ENCRYPTION_KEY` must be a 256-bit
-    base64-encoded key instead. Generate it with `openssl rand -base64 32`.
+    FIPS-enabled deployments have always required a 256-bit base64-encoded key.
   </Warning>
 </ParamField>
 
@@ -224,6 +227,11 @@ Example values:
   <Warning>
     If your deployment sits behind a reverse proxy (e.g. NGINX, AWS ALB, Cloudflare), you should set this to the CIDR range of your proxy to prevent clients from spoofing their source IP. Leaving this unset is only safe when Infisical isn't reachable directly from the internet.
   </Warning>
+</ParamField>
+
+
+<ParamField query="MAX_SECRETS_PER_BATCH_REQUEST" type="int" optional>
+  Maximum number of secrets in one batch create or batch update request. Infisical rejects a batch create or update that includes more secrets than this. Split the secrets into multiple requests. When unset, batch creates and updates have no limit. Batch deletes aren't limited.
 </ParamField>
 
 ## CORS
@@ -652,6 +660,28 @@ Without email configuration, Infisical's core functions like sign-up/login and s
     - `SMTP_TLS_REJECT_UNAUTHORIZED=true`
 
 </ParamField>
+
+<ParamField query="SMTP_OAUTH_TOKEN_URL" type="string" default="none" optional>
+  The `https://` URL of your identity provider's OAuth 2.0 token endpoint. If you set this variable, Infisical signs in to the SMTP server with an OAuth access token (XOAUTH2) instead of `SMTP_PASSWORD`, and you can't set `SMTP_PASSWORD`. `SMTP_USERNAME` is the mailbox that Infisical sends email from.
+</ParamField>
+
+<ParamField query="SMTP_OAUTH_CLIENT_ID" type="string" default="none" optional>
+  The client ID of the OAuth application. Required if `SMTP_OAUTH_TOKEN_URL` is set.
+</ParamField>
+
+<ParamField query="SMTP_OAUTH_CLIENT_SECRET" type="string" default="none" optional>
+  The client secret of the OAuth application. Required unless you set `SMTP_OAUTH_REFRESH_TOKEN`.
+</ParamField>
+
+<ParamField query="SMTP_OAUTH_SCOPE" type="string" default="none" optional>
+  The scope that Infisical requests for the access token, if your identity provider requires one.
+</ParamField>
+
+<ParamField query="SMTP_OAUTH_REFRESH_TOKEN" type="string" default="none" optional>
+  A refresh token for the `SMTP_USERNAME` mailbox. If you set this variable, Infisical requests access tokens with the refresh token grant. Otherwise, Infisical uses the client credentials grant.
+
+  If your identity provider issues a new refresh token together with an access token, Infisical encrypts the new refresh token, stores it in the database, and uses it from then on, including after a restart. To make Infisical use a different refresh token, set this variable to the new value.
+</ParamField>
 </Accordion>
 
 <Accordion title="Twilio SendGrid">
@@ -828,18 +858,61 @@ Put differently, the SMTP configuration is only possible with business (not pers
 </Accordion>
 
 <Accordion title="Office365">
-  1. Create an account and configure [Office365](https://www.office.com/) to send emails.
+  Microsoft is retiring password (Basic) authentication for SMTP in Exchange Online, so use OAuth for new setups.
 
-2. With your login credentials, you can now set up your SMTP environment variables:
+  <Tabs>
+    <Tab title="OAuth">
+      <Steps>
+        <Step>
+          In the [Microsoft Entra admin center](https://entra.microsoft.com), register an application and create a client secret for it.
+        </Step>
+        <Step>
+          In the application's **API permissions**, select **Add a permission** > **APIs my organization uses** > **Office 365 Exchange Online** > **Application permissions**, add `SMTP.SendAsApp`, and grant admin consent.
+        </Step>
+        <Step>
+          In Exchange Online PowerShell, register the application's service principal and give it access to the mailbox that sends email. For `-ObjectId`, use the object ID from **Enterprise applications**, not the one from **App registrations**. For `-User`, use the identity that `Get-ServicePrincipal` shows for the service principal.
 
-```
-SMTP_HOST=smtp.office365.com
-SMTP_USERNAME=username@yourdomain.com # your username
-SMTP_PASSWORD=password # your password
-SMTP_PORT=587
-SMTP_FROM_ADDRESS=username@yourdomain.com
-SMTP_FROM_NAME=Infisical
-```
+          ```powershell
+          New-ServicePrincipal -AppId <application-id> -ObjectId <enterprise-application-object-id>
+          Add-MailboxPermission -Identity "<mailbox-address>" -User <service-principal-identity> -AccessRights FullAccess
+          ```
+
+          For the full procedure, see Microsoft's guide to [authenticating SMTP connections with OAuth](https://learn.microsoft.com/en-us/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth#use-client-credentials-grant-flow-to-authenticate-smtp-imap-and-pop-connections).
+        </Step>
+        <Step>
+          Set your SMTP environment variables, then restart Infisical.
+
+          ```
+          SMTP_HOST=smtp.office365.com
+          SMTP_PORT=587
+          SMTP_USERNAME=<mailbox-address>
+          SMTP_FROM_ADDRESS=<mailbox-address>
+          SMTP_FROM_NAME=Infisical
+          SMTP_OAUTH_TOKEN_URL=https://login.microsoftonline.com/<tenant-id>/oauth2/v2.0/token
+          SMTP_OAUTH_CLIENT_ID=<application-id>
+          SMTP_OAUTH_CLIENT_SECRET=<client-secret>
+          SMTP_OAUTH_SCOPE=https://outlook.office365.com/.default
+          ```
+        </Step>
+      </Steps>
+
+      <Note>
+        If sign-in fails with `535 5.7.3 Authentication unsuccessful`, check that [SMTP AUTH is enabled](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/authenticated-client-smtp-submission) for the mailbox.
+      </Note>
+    </Tab>
+    <Tab title="Password">
+      With your login credentials, set your SMTP environment variables:
+
+      ```
+      SMTP_HOST=smtp.office365.com
+      SMTP_USERNAME=username@yourdomain.com # your username
+      SMTP_PASSWORD=password # your password
+      SMTP_PORT=587
+      SMTP_FROM_ADDRESS=username@yourdomain.com
+      SMTP_FROM_NAME=Infisical
+      ```
+    </Tab>
+  </Tabs>
 
 </Accordion>
 
@@ -867,7 +940,7 @@ SMTP_FROM_NAME=Infisical
 </Note>
 
   <Info>
-    Remember that you will need to restart Infisical for this to work properly.
+    Remember that you'll need to restart Infisical for this to work properly.
   </Info>
 </Accordion>
 
@@ -1098,7 +1171,7 @@ You can configure third-party app connections for re-use across Infisical Projec
   The limits apply from the release that introduces them, on existing instances too. A repository
   above `SECRET_SCANNING_MAX_REPO_SIZE_MB` that scanned before the upgrade is now rejected: before
   cloning when the provider reports a size, otherwise once the clone is measured on disk. The
-  scanner also runs under a memory ceiling it previously did not have. If you scan repositories
+  scanner also runs under a memory ceiling it previously didn't have. If you scan repositories
   larger than the defaults, raise both values or set them to `0` for the previous unbounded
   behaviour.
 </Note>
@@ -1106,7 +1179,7 @@ You can configure third-party app connections for re-use across Infisical Projec
 {" "}
 
 <ParamField query="SECRET_SCANNING_SCAN_TIMEOUT" type="string" default="10m" optional>
-  How long a single scan may run before it is cancelled and the scan is marked
+  How long a single scan may run before it's cancelled and the scan is marked
   failed. Takes a duration string such as `90s`, `10m`, or `2h`. Defaults to
   `10m`.
 </ParamField>
@@ -1114,7 +1187,7 @@ You can configure third-party app connections for re-use across Infisical Projec
 {" "}
 
 <ParamField query="SECRET_SCANNING_CLONE_TIMEOUT" type="string" default="10m" optional>
-  How long cloning a repository may take before it is cancelled and the scan is
+  How long cloning a repository may take before it's cancelled and the scan is
   marked failed. Takes a duration string such as `90s`, `10m`, or `2h`. Defaults
   to `10m`.
 </ParamField>
@@ -1177,7 +1250,7 @@ You can configure Infisical to collect and expose telemetry data for analytics a
 
 If the export type is set to `prometheus`, metric data will be exposed on port 9464 at the `/metrics` path.
 
-If the export type is set to `otlp`, you will have to configure a value for `OTEL_EXPORT_OTLP_ENDPOINT`.
+If the export type is set to `otlp`, you'll have to configure a value for `OTEL_EXPORT_OTLP_ENDPOINT`.
 
 </ParamField>
 

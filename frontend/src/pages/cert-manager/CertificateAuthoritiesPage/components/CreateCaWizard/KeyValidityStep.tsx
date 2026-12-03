@@ -113,7 +113,7 @@ export const KeyValidityStep = ({
                       form.getValues("keyAlgorithm")
                     )
                   ) {
-                    form.setValue("keyAlgorithm", CertKeyAlgorithm.ECDSA_P256, {
+                    form.setValue("keyAlgorithm", CertKeyAlgorithm.ECDSA_P384, {
                       shouldValidate: true
                     });
                   }

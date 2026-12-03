@@ -2692,7 +2692,13 @@ export const CERTIFICATES = {
   },
   DELETE: {
     id: "The ID of the certificate to delete.",
-    serialNumber: "The serial number of the certificate to delete."
+    serialNumber: "The serial number of the certificate to delete.",
+    serialNumberRes: "The serial number of the certificate.",
+    message:
+      "A readable explanation that the certificate's Application requires approval to delete it, so it isn't deleted yet.",
+    status:
+      "pending_approval when a deletion approval policy covers the certificate's profile. An approval request was created, and the certificate isn't deleted until the request is approved. A certificate that was deleted right away returns HTTP 200 with the deleted certificate instead.",
+    approvalRequestId: "The ID of the approval request created for the deletion."
   },
   GET_CERT: {
     id: "The ID of the certificate to get the certificate body and certificate chain for.",
@@ -4843,7 +4849,7 @@ export const OidcSSo = {
 export const ORG_SSO_SETTINGS = {
   orgId: "The ID of the organization the settings belong to.",
   authEnforced:
-    "Whether members must sign in through the organization's SAML or OIDC provider. Can only be turned on after someone has signed in through the active SAML or OIDC configuration.",
+    "Whether members must sign in through the organization's SAML, OIDC or LDAP provider. Can only be turned on after someone has signed in through the active SAML, OIDC or LDAP configuration.",
   googleSsoAuthEnforced:
     "Whether members must sign in with Google. Cannot be on at the same time as authEnforced, or while a SAML, OIDC or LDAP configuration is active.",
   bypassOrgAuthEnabled:
@@ -5839,6 +5845,31 @@ export const AGENT_VAULT = {
       "The SHA-256 digest of the encrypted chunk, including its IV, as base64 without padding. The bucket refuses an upload with a different digest.",
     recordCount: "The number of requests recorded in the chunk.",
     decisionCounts: "How many of the chunk's requests had each outcome. Sent only by CLI versions that count them.",
+    llmUsage:
+      "The tokens of the chunk's requests to LLM providers (Anthropic and OpenAI), read by the proxy from each provider's response. Sent only by CLI versions that count them. Usage that fails validation is dropped; the chunk is still accepted.",
+    llmCalls:
+      "The chunk's LLM calls, summed per provider, model, speed, service tier, inference region and prompt band. A request counts once, under the model that answered it; a model that only ran an earlier step (a fallback or compaction step) carries tokens and no requests.",
+    llmCallCount:
+      "The calls summed into this entry, one for each step a provider ran. Sent only by CLI versions that count them; defaults to the entry's requests.",
+    llmUnknown: "The chunk's LLM requests whose tokens the proxy couldn't read, counted per provider and reason.",
+    llmProvider: "The LLM provider: `anthropic` or `openai`.",
+    llmModel: "The model, as the provider named it in its response.",
+    llmSpeed: "The speed the provider reported, such as `standard` or `fast`.",
+    llmServiceTier: "The service tier the provider reported, such as `standard`, `default` or `flex`.",
+    llmInferenceGeo: "The inference region the provider reported, such as `global` or `us`.",
+    llmPromptBand:
+      "The size of each request's prompt (input, cached and cache-write tokens together): `up_to_100k`, `up_to_200k`, `up_to_272k` or `over_272k`. Some models charge more per token above a prompt size.",
+    llmRequests: "How many requests this entry counts.",
+    llmInputTokens: "Input tokens that were not read from or written to a cache.",
+    llmOutputTokens: "Output tokens, including thinking or reasoning tokens.",
+    llmCacheReadInputTokens: "Input tokens read from the provider's prompt cache.",
+    llmCacheWrite5mInputTokens: "Input tokens written to the provider's prompt cache for 5 minutes.",
+    llmCacheWrite1hInputTokens: "Input tokens written to the provider's prompt cache for 1 hour.",
+    llmCacheWrite30mInputTokens: "Input tokens written to OpenAI's prompt cache for 30 minutes.",
+    llmCacheWrite12hInputTokens: "Input tokens written to OpenAI's prompt cache for 12 hours.",
+    llmWebSearchRequests: "Web searches the provider ran for these requests.",
+    llmUnknownReason:
+      "Why the proxy couldn't read the tokens: `stream_without_usage` (an OpenAI Chat Completions stream sent without `stream_options.include_usage`), `incomplete` (the response ended before the provider reported usage), `compressed` (the response was compressed in a format the proxy can't read) or `unrecognized` (the response had no usage the proxy recognizes).",
     brokeredCount: "The number of requests in the chunk the proxy added a credential, header or substituted value to.",
     passthroughCount: "The number of requests in the chunk the proxy forwarded without changing them.",
     blockedCount: "The number of requests in the chunk the proxy refused.",
@@ -5924,6 +5955,34 @@ export const AGENT_VAULT = {
     statsRequests: "Every request the proxy recorded for this session, whatever its decision.",
     statsBrokered:
       "The requests the proxy sent with a credential attached. Null when a proxy didn't report it for any of the session's logs.",
+    llmUsage:
+      "The session's requests to LLM providers (Anthropic and OpenAI) and their estimated cost, as counted by the proxy when it uploads session logs. Null when no LLM requests were recorded, for example while session logs are off or with a CLI version that doesn't count them.",
+    llmEstimatedCostUsd:
+      "The estimated cost in US dollars, at the providers' list API prices when the proxy uploaded each log. It doesn't include negotiated discounts or credits, and for a subscription such as Claude Pro or Max it is what the same usage would cost on the API. Requests with unknown usage or no list price are left out.",
+    llmModelEstimatedCostUsd:
+      "The estimated cost of this model's requests in US dollars, at list API prices. Requests with no list price are left out.",
+    llmRequests: "The number of LLM requests.",
+    llmInputTokens: "Input tokens that were not read from or written to a cache.",
+    llmOutputTokens: "Output tokens, including thinking or reasoning tokens.",
+    llmCacheReadInputTokens: "Input tokens read from the provider's prompt cache.",
+    llmCacheWriteInputTokens: "Input tokens written to the provider's prompt cache.",
+    llmWebSearchRequests: "Web searches the provider ran.",
+    llmUnpricedRequests:
+      "Requests whose model, speed, service tier or region has no list price in Infisical, so they are left out of the estimated cost. Their tokens are still counted.",
+    llmCalls:
+      "Calls this model ran, one for each step of a request. More than requests when the model ran an earlier step, such as a declined attempt before a fallback.",
+    llmUnpricedCalls:
+      "Calls this model ran whose model, speed, service tier or region has no list price in Infisical, so their tokens are left out of the estimated cost.",
+    llmUnknownRequests:
+      "Requests whose tokens the proxy couldn't read, so they are left out of the token counts and the estimated cost.",
+    llmModels: "Usage per provider and model, most expensive first.",
+    llmProvider:
+      "The LLM provider, such as `anthropic` or `openai`. `other` holds the usage past the session's limits (100 usage entries, 16 reasons).",
+    llmModel:
+      "The model, as the provider named it. Null when the provider's response didn't name one, and for the `other` entry, which holds the usage past the session's limit.",
+    llmUnknown: "Requests whose tokens the proxy couldn't read, per provider and reason.",
+    llmUnknownReason:
+      "Why the proxy couldn't read the tokens: `stream_without_usage` (an OpenAI Chat Completions stream sent without `stream_options.include_usage`), `incomplete` (the response ended before the provider reported usage), `compressed` (the response was compressed in a format the proxy can't read) or `unrecognized` (the response had no usage the proxy recognizes).",
     inlineServices:
       "A service sent with this session, alongside its access bundle's services and the services from the project. Agent Vault admins only, up to 30. Each takes the same fields as a service in an access bundle, with three differences: the name is optional, every value is sent exactly as given because variables aren't available, and no field can be left to members. They belong to this session only and can't be edited. Their credentials, custom header values and substitution values are deleted when the session is revoked, or within an hour after it expires.",
     inlineServiceName:

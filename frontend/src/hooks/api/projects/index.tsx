@@ -17,12 +17,10 @@ export {
   useGetDeletedProjects,
   useGetMembershipPermissionAudit,
   useGetMyPendingProjectAccessRequests,
-  useGetUpgradeProjectStatus,
   useGetUserProjects,
   useGetUserProjectsByType,
   useGetUserWorkspaceMemberships,
   useGetWorkspaceById,
-  useGetWorkspaceIndexStatus,
   useGetWorkspaceIntegrations,
   useGetWorkspaceUserDetails,
   useGetWorkspaceUsers,
@@ -40,7 +38,6 @@ export {
   useSearchProjects,
   useUpdateProject,
   useUpdateUserWorkspaceRole,
-  useUpdateWsEnvironment,
-  useUpgradeProject
+  useUpdateWsEnvironment
 } from "./queries";
 export { projectKeys } from "./query-keys";

@@ -24,6 +24,7 @@ infisical/
 ├── e2e/                   # External Playwright suite — gates prod deploys against gamma (see e2e/AGENTS.md)
 ├── tests/                 # Go blackbox suite — real containers, HTTP only (see tests/AGENTS.md)
 ├── docs/                  # Documentation site (Mintlify-based)
+├── upgrade-impact/        # Self-hosted upgrade notes: per-PR fragments and the release aggregator
 ├── build-versions.env            # Versions pinned across several Dockerfiles (see Dependency Policy)
 ├── docker-compose.dev.yml        # Local dev (PostgreSQL, Redis, backend, frontend, Nginx)
 ├── docker-compose.prod.yml       # Production deployment stack
@@ -51,6 +52,28 @@ Infisical supports self-hosted deployment via Docker. Key considerations:
 - **`Dockerfile.fips.standalone-infisical`** — FIPS 140-2 compliant variant for regulated environments. Be strict about not introducing dependencies that break FIPS compliance.
 - **`docker-compose.prod.yml`** — production compose with backend, PostgreSQL, and Redis.
 - New backend dependencies should be evaluated carefully — they affect container size, FIPS compliance, and the encryption boundary. Check `docs/` for self-hosted deployment documentation when in doubt.
+
+### Self-Hosted Upgrade Impact
+
+**When your change means a self-hosted operator has to do or know something to upgrade, add a fragment in the same change, without being asked.** Create `upgrade-impact/changes/<short-kebab-case-name>.yaml`, fill it in for an operator (what is different for a running instance and the exact step to take), and tell the user you added it. Each release collects the fragments added since the previous one into the upgrade notes operators read, and nobody reviews the whole release for impact afterwards, so a change with no fragment ships unannounced.
+
+Decide by effect, not by the kind of change: **would an instance that works today, or a script calling its API, behave differently after the upgrade with nobody changing anything?** A `fix` or `feat` counts when the answer is yes. Most past notes came from those: a new limit or validation that refuses input the API used to accept, an endpoint or response field that moved, a feature that now needs a license, a notification that reaches different people.
+
+Write one when the change:
+- removes or changes an API, CLI flag, default or behavior that existing setups rely on, including a new limit, validation or status code on an existing route (`breaking`);
+- removes, renames or newly requires an environment variable, or changes its default (`config`; check every edit to `backend/src/lib/config/env.ts`);
+- changes the Docker image, entrypoint, ports, startup order, or the Postgres or Redis version required (`deployment`);
+- adds a migration that rewrites or backfills a large table, deletes or merges data, or cannot be rolled back (`database`);
+- makes rolling back unsafe, or misbehaves while pods of the previous version still run during a rolling deploy (`known-issue`);
+- leaves anything else an operator should check before or after upgrading (`known-issue`).
+
+Write none when the answer is no: new features and endpoints, fixes to behavior nobody could rely on, refactors, docs, changes that only affect Infisical Cloud, and ordinary additive migrations (a table, a nullable column, an index, built concurrently or not), which the release lists by itself. A fragment on every change would bury the ones that matter.
+
+A change with several separate effects gets one fragment per effect, each a thing an operator acts on by itself. Keep `description` and `action` to one or two sentences each: a release prints the fragment as a single bullet in a list operators read before upgrading, and a long one gets skimmed along with its neighbors. Say what changes and what to do, name the endpoint, variable or limit involved, and leave out how the code works, why the change was made, and cases that need no action. When you touch `env.ts`, a migration, a Dockerfile, or the request or response schema of an existing route and decide no fragment is needed, say so and why in your final message, so the author can overrule it.
+
+Read [`upgrade-impact/changes/README.md`](upgrade-impact/changes/README.md) before writing one or deciding a borderline case: it has the format, the meaning of each `impactLevel`, an example per category, and the changes that look like they need a fragment but do not. Start the file with `make new-upgrade-impact-fragment NAME=<short-kebab-case-name>` and check it with `make validate-upgrade-impact-fragments`. Never edit, rename or delete a fragment that is already on `main`: the release pull request deletes the ones it collected, and until it merges a moved file is counted again and an edit never ships.
+
+In the pull request description, tick exactly one box under "Self-hosted upgrade impact": **Yes** when the PR adds a fragment, **None** otherwise. `validate-pr-description.yml` fails when the box and the files disagree, when a PR marked `Breaking` (or titled with `!`) adds no fragment, or when a PR edits or renames a fragment already on its base branch. It only comments, without failing, when a PR that ticks None touches env, Docker or migration files, or when a PR deletes a fragment.
 
 ### Dependency Policy
 
@@ -152,7 +175,7 @@ All user-facing "notify me when X happens" features share one module: `backend/s
 All "someone has to approve this before it happens" features share one module:
 `backend/src/services/approval-policy/`, which owns policies, requests, steps, grants, break-glass, and
 the generic `/v1/<policy-type>/approval-policies` endpoints. Current types: PAM access, certificate
-requests, certificate revocation, code signing.
+requests, certificate revocation, certificate deletion, code signing.
 
 A policy type plugs in through **one** extension point, a `TApprovalResource` (see its doc comment),
 constructed with its own dependencies and registered in the `approvalResources` map in
@@ -350,7 +373,8 @@ When a section in a package file grows past about 30 lines of internals, move th
 1. **Backend**: Create service module, migration, wire DI, add routes — see checklist in `backend/AGENTS.md`
 2. **Frontend**: Add API hooks in `src/hooks/api/<domain>/`, create page/view, wire route — see `frontend/AGENTS.md` for routing and component patterns
 3. Check the backend work against [`backend/CODE_QUALITY.md`](backend/CODE_QUALITY.md)
-4. Run `make reviewable-api` and `make reviewable-ui` before submitting
+4. Add an upgrade impact fragment if self-hosted operators are affected (see Self-Hosted Upgrade Impact)
+5. Run `make reviewable-api` and `make reviewable-ui` before submitting
 
 ## Backend Development
 

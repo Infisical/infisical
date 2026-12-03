@@ -37,6 +37,8 @@ const buildService = (opts?: {
   createError?: Error;
   resolvedProjectId?: string;
   supportsScopeWideAlerts?: boolean;
+  supportsMultipleAlertsPerEvent?: boolean;
+  existingAlertCount?: number;
   atOrgScope?: boolean;
 }) => {
   const permissionCalls: TAlertPermissionInput[] = [];
@@ -80,6 +82,7 @@ const buildService = (opts?: {
     },
     ...(opts?.resolvedProjectId ? { resolveProjectId: async () => opts.resolvedProjectId as string } : {}),
     supportsScopeWideAlerts: opts?.supportsScopeWideAlerts,
+    supportsMultipleAlertsPerEvent: opts?.supportsMultipleAlertsPerEvent,
     assertConditionInScope: async ({ projectId, resourceId, condition, previousCondition }) => {
       conditionScopeCalls.push({ projectId, resourceId, condition, previousCondition });
     }
@@ -112,7 +115,7 @@ const buildService = (opts?: {
   const service = alertServiceFactory({
     alertHistoryDAL: { findLatestByAlertIds: async () => [] },
     alertDAL: {
-      transaction: async (cb: (tx: unknown) => unknown) => cb({}),
+      transaction: async (cb: (tx: unknown) => unknown) => cb({ raw: async () => undefined }),
       create: async (data: Record<string, unknown>) => {
         if (opts?.createError) throw opts.createError;
         const row = {
@@ -152,6 +155,7 @@ const buildService = (opts?: {
         return [...alerts.values()].filter((row) => matches(row, filter));
       },
       findScopedDuplicate: async () => (opts?.duplicateExists ? { id: "dup" } : undefined),
+      countForResource: async () => opts?.existingAlertCount ?? 0,
       updateById: async (id: string, data: Record<string, unknown>) => {
         // Mirror knex, which throws "Empty .update() call detected!" on an empty patch.
         if (Object.keys(data).length === 0) throw new Error("Empty .update() call detected!");
@@ -410,6 +414,18 @@ describe("alert service", () => {
   test("rejects a duplicate alert in the same scope", async () => {
     const { service } = buildService({ duplicateExists: true });
     await expect(service.createAlert(validCreate)).rejects.toThrow(/already exists/);
+  });
+
+  test("accepts another alert of the same event when the provider allows several", async () => {
+    const { service, alerts } = buildService({ duplicateExists: true, supportsMultipleAlertsPerEvent: true });
+    await service.createAlert(validCreate);
+    expect(alerts.size).toBe(1);
+  });
+
+  test("refuses another alert once the resource has the maximum when the provider allows several", async () => {
+    const { service, alerts } = buildService({ supportsMultipleAlertsPerEvent: true, existingAlertCount: 20 });
+    await expect(service.createAlert(validCreate)).rejects.toThrow("can have at most 20 alerts");
+    expect(alerts.size).toBe(0);
   });
 
   test("runs the provider resource-scope check when resourceId is set", async () => {

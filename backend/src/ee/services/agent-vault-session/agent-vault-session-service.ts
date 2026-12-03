@@ -31,6 +31,8 @@ import {
   NO_SERVICE_HOOK,
   toServiceHookColumns
 } from "../agent-vault-hook/agent-vault-hook-fns";
+import { TAgentVaultLlmUsageDALFactory } from "../agent-vault-llm-usage/agent-vault-llm-usage-dal";
+import { toSessionLlmUsageView } from "../agent-vault-llm-usage/agent-vault-llm-usage-fns";
 import { TAgentVaultResolveDALFactory } from "../agent-vault-proxy/agent-vault-resolve-dal";
 import { generateSessionLogKey, wrapSessionLogKey } from "../agent-vault-session-log/agent-vault-session-log-secrets";
 import { TAgentVaultSkillBundleDALFactory } from "../agent-vault-skill/agent-vault-skill-bundle-dal";
@@ -119,6 +121,7 @@ type TAgentVaultSessionServiceFactoryDep = {
   actorContextService: Pick<TActorContextService, "forPrincipal">;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: Pick<TLicenseService, "getPlan">;
+  agentVaultLlmUsageDAL: Pick<TAgentVaultLlmUsageDALFactory, "findBySessionIds">;
 };
 
 export type TAgentVaultSessionServiceFactory = ReturnType<typeof agentVaultSessionServiceFactory>;
@@ -147,7 +150,8 @@ export const agentVaultSessionServiceFactory = ({
   accessBundlePermissionService,
   actorContextService,
   kmsDataKeyService,
-  licenseService
+  licenseService,
+  agentVaultLlmUsageDAL
 }: TAgentVaultSessionServiceFactoryDep) => {
   const requireSessionActor = (ctx: TMintSessionDTO["ctx"]) => {
     if (ctx.principal.type !== ActorType.USER && ctx.principal.type !== ActorType.IDENTITY) {
@@ -337,16 +341,39 @@ export const agentVaultSessionServiceFactory = ({
     return sessions.map((session) => ({ ...session, services: servicesOf(session.id), skills: skillsOf(session.id) }));
   };
 
+  const findLlmUsage = async (sessionIds: string[]) => {
+    const { rows, unknownRows } = await agentVaultLlmUsageDAL.findBySessionIds(sessionIds);
+    const group = <T extends { sessionId: string }>(entries: T[]) => {
+      const bySession = new Map<string, T[]>();
+      for (const entry of entries) {
+        const list = bySession.get(entry.sessionId);
+        if (list) list.push(entry);
+        else bySession.set(entry.sessionId, [entry]);
+      }
+      return bySession;
+    };
+    const rowsBySession = group(rows);
+    const unknownBySession = group(unknownRows);
+    return (sessionId: string) =>
+      toSessionLlmUsageView(rowsBySession.get(sessionId) ?? [], unknownBySession.get(sessionId) ?? []);
+  };
+
   const withServicesSkillsAndMetadata = async <T extends { id: string }>(
     sessions: T[],
     readerAccessBundleIds: string[] | null,
     permission: ProjectPermission
   ) => {
-    const [withServices, metadataBySession] = await Promise.all([
+    const sessionIds = sessions.map((session) => session.id);
+    const [withServices, metadataBySession, llmUsageOf] = await Promise.all([
       withSessionServicesAndSkills(sessions, readerAccessBundleIds, permission),
-      findSessionMetadata(sessions.map((session) => session.id))
+      findSessionMetadata(sessionIds),
+      findLlmUsage(sessionIds)
     ]);
-    return withServices.map((session) => ({ ...session, metadata: metadataBySession.get(session.id) ?? {} }));
+    return withServices.map((session) => ({
+      ...session,
+      metadata: metadataBySession.get(session.id) ?? {},
+      llmUsage: llmUsageOf(session.id)
+    }));
   };
 
   const resolveSessionTtl = (ttl: string | undefined, isOnBehalfOf: boolean) =>
@@ -1141,13 +1168,12 @@ export const agentVaultSessionServiceFactory = ({
 
     const { previousLabel } = result.written;
     const currentLabel = label === undefined ? previousLabel : label;
-    const [view] = await withSessionServicesAndSkills(
-      [toSessionView({ ...session, label: currentLabel })],
-      accessBundleIds,
-      permission
-    );
+    const [[view], llmUsageOf] = await Promise.all([
+      withSessionServicesAndSkills([toSessionView({ ...session, label: currentLabel })], accessBundleIds, permission),
+      findLlmUsage([session.id])
+    ]);
     return {
-      session: { ...view, metadata: result.currentMetadata },
+      session: { ...view, metadata: result.currentMetadata, llmUsage: llmUsageOf(session.id) },
       previousLabel,
       isChanged: currentLabel !== previousLabel || result.metadataChanged
     };

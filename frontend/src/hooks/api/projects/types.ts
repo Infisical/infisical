@@ -75,21 +75,6 @@ export type ProjectDeletedEnv = ProjectEnv & {
 
 export type ProjectTag = { id: string; name: string; slug: string };
 
-export type NameWorkspaceSecretsDTO = {
-  projectId: string;
-  secretsToUpdate: {
-    secretName: string;
-    secretId: string;
-  }[];
-};
-
-export type TGetUpgradeProjectStatusDTO = {
-  projectId: string;
-  onSuccess?: (data?: { status: string }) => void;
-  enabled?: boolean;
-  refetchInterval?: number;
-};
-
 // mutation dto
 export type CreateWorkspaceDTO = {
   projectName: string;

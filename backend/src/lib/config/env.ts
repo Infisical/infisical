@@ -210,6 +210,55 @@ export const checkObjectStorageEnv = (data: z.infer<typeof objectStorageEnvSchem
   requireWith("OBJECT_STORAGE_S3_SECRET_ACCESS_KEY", "OBJECT_STORAGE_S3_ACCESS_KEY_ID");
 };
 
+// setting any of these switches SMTP from password auth to OAuth 2.0 (XOAUTH2)
+export const smtpOAuthEnvSchema = z.object({
+  SMTP_OAUTH_TOKEN_URL: zpStr(
+    z
+      .string()
+      .max(2048)
+      .url()
+      .refine((url) => url.startsWith("https://"), "Must be an https:// URL")
+      .optional()
+      .describe("OAuth 2.0 token endpoint that issues the access token used to sign in to the SMTP server")
+  ),
+  SMTP_OAUTH_CLIENT_ID: zpStr(z.string().max(512).optional()),
+  SMTP_OAUTH_CLIENT_SECRET: zpStr(z.string().max(4096).optional()),
+  SMTP_OAUTH_SCOPE: zpStr(z.string().max(2048).optional()),
+  SMTP_OAUTH_REFRESH_TOKEN: zpStr(
+    z
+      .string()
+      .max(8192)
+      .optional()
+      .describe("Selects the refresh token grant. Without it, the client credentials grant is used.")
+  )
+});
+
+const SMTP_OAUTH_ENV_KEYS = Object.keys(smtpOAuthEnvSchema.shape) as (keyof z.infer<typeof smtpOAuthEnvSchema>)[];
+
+// fail at boot on a half-set group, otherwise a typo only shows up as emails that never send
+export const checkSmtpOAuthEnv = (
+  data: z.infer<typeof smtpOAuthEnvSchema> & { SMTP_USERNAME?: string; SMTP_PASSWORD?: string },
+  ctx: z.RefinementCtx
+) => {
+  if (!SMTP_OAUTH_ENV_KEYS.some((key) => data[key])) return;
+
+  const addIssue = (path: string, message: string) =>
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+
+  (["SMTP_OAUTH_TOKEN_URL", "SMTP_OAUTH_CLIENT_ID", "SMTP_USERNAME"] as const).forEach((key) => {
+    if (!data[key]) addIssue(key, `${key} must be set to use OAuth for SMTP.`);
+  });
+  if (!data.SMTP_OAUTH_REFRESH_TOKEN && !data.SMTP_OAUTH_CLIENT_SECRET) {
+    addIssue(
+      "SMTP_OAUTH_CLIENT_SECRET",
+      "SMTP_OAUTH_CLIENT_SECRET must be set when SMTP_OAUTH_REFRESH_TOKEN is not, because the client credentials grant requires it."
+    );
+  }
+  if (data.SMTP_PASSWORD) {
+    addIssue("SMTP_PASSWORD", "SMTP_PASSWORD must not be set together with the SMTP_OAUTH_* variables. Remove one.");
+  }
+};
+
 const databaseReadReplicaSchema = z
   .object({
     DB_CONNECTION_URI: z.string().describe("Postgres read replica database connection string"),
@@ -323,6 +372,72 @@ const envSchema = z
       z.string().describe("PostgreSQL role to grant read access to the sanitized schema").optional()
     ),
     MAX_LEASE_LIMIT: z.coerce.number().default(10000),
+    SECRET_READ_CONCURRENCY_LIMIT_MODE: z
+      .enum(["off", "observe", "enforce"])
+      .default("off")
+      .describe(
+        "How the limit on the secrets that API requests to list secrets hold in memory at once per instance is applied: off, observe (count them and report the requests that would be refused) or enforce (refuse a request when the instance has no room for it)"
+      ),
+    SECRET_READ_HEAP_BASELINE_BYTES: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .default(536_870_912)
+      .describe("Memory an idle, warmed-up instance uses, in bytes. Requests to list secrets can't use it"),
+    SECRET_READ_HEAP_RESERVE_BYTES: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .default(536_870_912)
+      .describe(
+        "Memory, in bytes, kept free for other requests and garbage collection while requests to list secrets are at their limit"
+      ),
+    SECRET_READ_PEAK_BYTES_PER_SECRET: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(16_384)
+      .describe(
+        "Peak memory one secret takes during a request to list secrets, including decryption and the response, in bytes"
+      ),
+    SECRET_READ_DEFAULT_SECRET_WEIGHT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(100)
+      .describe(
+        "Secrets a request to list secrets is assumed to return when this instance hasn't seen that request before"
+      ),
+    SECRET_READ_ORG_BUDGET_MODE: z
+      .enum(["off", "observe", "enforce"])
+      .default("off")
+      .describe(
+        "How the per-organization secret read budget is applied: off, observe (count and report what would be refused) or enforce (refuse reads once the budget is spent)"
+      ),
+    SECRET_READ_ORG_BUDGET: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(1000)
+      .describe(
+        "Credits an organization may spend on reading secrets per minute. A read costs one credit per SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT secrets it returns, rounded up; a read of a single secret that has to search the folder's imports costs one credit per SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT imported secrets it loads"
+      ),
+    SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(100)
+      .describe(
+        "Secrets one credit of the per-organization secret read budget covers; a read costs its secret count divided by this, rounded up"
+      ),
+    MAX_SECRETS_PER_BATCH_REQUEST: zpStr(
+      z.coerce
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe("Most secrets one batch create or update request may include. Unset, they have no limit")
+    ),
     DB_ROOT_CERT: zpStr(z.string().describe("Postgres database base64-encoded CA cert").optional()),
     DB_HOST: zpStr(z.string().describe("Postgres database host").optional()),
     DB_PORT: zpStr(z.string().describe("Postgres database port").optional()).default("5432"),
@@ -420,6 +535,7 @@ const envSchema = z
     SMTP_CUSTOM_CA_CERT: zpStr(
       z.string().optional().describe("Base64 encoded custom CA certificate PEM(s) for the SMTP server")
     ),
+    ...smtpOAuthEnvSchema.shape,
     COOKIE_SECRET_SIGN_KEY: zpStr(z.string().min(32).optional()),
 
     // Ensure that the SITE_URL never ends with a trailing slash
@@ -709,6 +825,7 @@ const envSchema = z
   )
   .superRefine((data, ctx) => {
     checkObjectStorageEnv(data, ctx);
+    checkSmtpOAuthEnv(data, ctx);
     (
       [
         ["DB_POOL_MIN", "DB_POOL_MAX"],
@@ -878,6 +995,28 @@ export const getDatabaseCredentials = (logger?: CustomLogger) => {
   };
 };
 
+export const formatSmtpOAuthConfig = () => {
+  if (!envCfg.SMTP_OAUTH_TOKEN_URL || !envCfg.SMTP_OAUTH_CLIENT_ID) return undefined;
+
+  return {
+    tokenUrl: envCfg.SMTP_OAUTH_TOKEN_URL,
+    clientId: envCfg.SMTP_OAUTH_CLIENT_ID,
+    clientSecret: envCfg.SMTP_OAUTH_CLIENT_SECRET,
+    scope: envCfg.SMTP_OAUTH_SCOPE,
+    refreshToken: envCfg.SMTP_OAUTH_REFRESH_TOKEN
+  };
+};
+
+const formatSmtpAuth = () => {
+  if (!envCfg.SMTP_USERNAME) return undefined;
+
+  // no credential here: route wiring attaches the token source (useOAuthAccessTokens), so a transport built
+  // from this config alone can't sign in
+  if (formatSmtpOAuthConfig()) return { type: "OAuth2" as const, user: envCfg.SMTP_USERNAME };
+
+  return envCfg.SMTP_PASSWORD ? { user: envCfg.SMTP_USERNAME, pass: envCfg.SMTP_PASSWORD } : undefined;
+};
+
 export const formatSmtpConfig = () => {
   const tlsOptions: {
     rejectUnauthorized: boolean;
@@ -894,10 +1033,7 @@ export const formatSmtpConfig = () => {
     host: envCfg.SMTP_HOST,
     port: envCfg.SMTP_PORT,
     name: envCfg.SMTP_HELO_HOST,
-    auth:
-      envCfg.SMTP_USERNAME && envCfg.SMTP_PASSWORD
-        ? { user: envCfg.SMTP_USERNAME, pass: envCfg.SMTP_PASSWORD }
-        : undefined,
+    auth: formatSmtpAuth(),
     secure: envCfg.SMTP_PORT === 465,
     from: `"${envCfg.SMTP_FROM_NAME}" <${envCfg.SMTP_FROM_ADDRESS}>`,
     ignoreTLS: envCfg.SMTP_IGNORE_TLS,
