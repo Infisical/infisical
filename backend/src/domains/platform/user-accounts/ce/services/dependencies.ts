@@ -2,8 +2,8 @@ import { TUserActions, TUsers } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 
-import { MfaSession } from "../models/mfa-session";
 import { EmailDispatchPurpose } from "../models/email-dispatch";
+import { MfaSession } from "../models/mfa-session";
 import { OneTimeToken, TokenType } from "../models/one-time-token";
 import { RecoveryCodeSet } from "../models/recovery-code-set";
 import { SecretsActivation } from "../models/secrets-activation";

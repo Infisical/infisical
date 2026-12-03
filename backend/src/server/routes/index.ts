@@ -858,8 +858,14 @@ export const registerRoutes = async (
     projectEnvDAL
   });
 
-  const { sessionService, oneTimeTokenService, mfaFactorService, mfaLockoutService, mfaSessionService, captchaService } =
-    domains.userAccounts;
+  const {
+    sessionService,
+    oneTimeTokenService,
+    mfaFactorService,
+    mfaLockoutService,
+    mfaSessionService,
+    captchaService
+  } = domains.userAccounts;
   const emailDispatchGuard = domains.userAccounts.emailDispatchService;
 
   const agentVaultPersonalValueDAL = agentVaultPersonalValueDALFactory(db);

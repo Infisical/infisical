@@ -44,11 +44,11 @@ import {
   TSessionStores,
   TUserActionStores
 } from "./services/dependencies";
+import { EmailChangeService, TEmailChangeService } from "./services/email-change/service";
+import { EmailDispatchService, TEmailDispatchConfig, TEmailDispatchService } from "./services/email-dispatch/service";
 import { MfaFactorService, TMfaFactorConfig, TMfaFactorService } from "./services/mfa-factors/service";
 import { MfaLockoutService, TMfaLockoutService } from "./services/mfa-lockout/service";
 import { MfaSessionService, TMfaSessionService } from "./services/mfa-session/service";
-import { EmailChangeService, TEmailChangeService } from "./services/email-change/service";
-import { EmailDispatchService, TEmailDispatchConfig, TEmailDispatchService } from "./services/email-dispatch/service";
 import { OneTimeTokenService, TOneTimeTokenConfig, TOneTimeTokenService } from "./services/one-time-tokens/service";
 import { PasskeyService, TPasskeyConfig, TPasskeyService } from "./services/passkeys/service";
 import {
