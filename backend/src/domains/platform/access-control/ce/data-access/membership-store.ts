@@ -286,9 +286,8 @@ export class MembershipStore implements TMembershipStore {
     if (!ids.length) return;
     try {
       const knex = this.connection.writer();
-      await knex(TableName.MembershipRole)
-        .where(inList(knex, "membershipId", ids, "uuid"))
-        .delete();
+      // membership_roles cascade. Deleting them first would lock children before parents, the reverse of save(),
+      // and deadlock against a concurrent role edit.
       await knex(TableName.Membership)
         .where(inList(knex, "id", ids, "uuid"))
         .delete();
