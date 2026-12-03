@@ -1,3 +1,4 @@
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -30,6 +31,7 @@ const githubClient = {
 
 const ORG_ID = "org-1";
 const TX = { sentinel: "tx" };
+const PRIMARY = { readFrom: ReadFrom.Primary };
 
 const createService = () => {
   const addUsers = vi.fn().mockResolvedValue([]);
@@ -166,6 +168,8 @@ describe("GitHub org sync membership changes", () => {
         }
       ]
     ]);
+    expect(groupService.findUserGroupsInOrg).toHaveBeenCalledWith({ orgId: ORG_ID, userId: "user-1" }, PRIMARY);
+    expect(groupManagementService.listOrgGroups).toHaveBeenCalledWith(ORG_ID, PRIMARY);
     expect(report?.changes.map(({ action, groupName }) => [action, groupName])).toEqual([
       ["add", "brand-new"],
       ["add", "existing"],
@@ -185,6 +189,13 @@ describe("GitHub org sync membership changes", () => {
     expect(setup.addUsers.mock.calls).toEqual([
       [{ group: { id: "g-team", orgId: ORG_ID, rootOrgId: ORG_ID, slug: "team" }, userIds: ["user-3"], strict: false }]
     ]);
+    expect(setup.membershipService.listMembers).toHaveBeenCalledWith(expect.anything(), expect.anything(), PRIMARY);
+    expect(setup.federatedAccountService.listLinkedAccounts).toHaveBeenCalledWith(expect.anything(), PRIMARY);
+    expect(setup.groupManagementService.listOrgGroups).toHaveBeenCalledWith(ORG_ID, PRIMARY);
+    expect(setup.groupMemberService.findMembers).toHaveBeenCalledTimes(3);
+    [1, 2, 3].forEach((n) =>
+      expect(setup.groupMemberService.findMembers).toHaveBeenNthCalledWith(n, expect.anything(), PRIMARY)
+    );
     expect(result).toMatchObject({
       totalUsers: 3,
       errors: [],

@@ -6,8 +6,8 @@ Accounts; lint bans importing it from any domain (see "Wiring" in `../../AGENTS.
 
 It holds the settings, the configuration, the sign-in and the GitHub team sync: the services and routers below. The
 SCIM protocol is still in the legacy `ee/services/scim` and moves here next, with its callers. The SSO configs' enums
-and audit fields are `ee/models/sso-config-fields.ts`, which has no imports because a migration and the SAML seed
-read it.
+and audit fields are `ee/models/sso-config-fields.ts`, which has no imports because a migration, the e2e tests and
+the gamma seed script import it directly.
 
 - **Services, each with its router in `{ce,ee}/router/`, mounted by `server/routes/v1/user-federation-routers.ts` with
   the legacy URLs, operationIds and audit events.** Routers record the audit log (Audit Log's recorder) and telemetry
