@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const adminRevokesWhy = `Revoked by the Product Admin: an application operator is refused revocation
-	today, which TestApplicationAccess_KnownIssues covers.`
+const adminRevokesWhy = `Revoked by the Product Admin: an application operator only requests
+	revocation, which TestApplicationAccess_Operator covers.`
 
 func TestCertificate_Revoke(t *testing.T) {
 	t.Parallel()

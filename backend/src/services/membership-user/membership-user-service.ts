@@ -17,6 +17,7 @@ import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
+import { TLdapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-dal";
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { TSamlConfigDALFactory } from "@app/ee/services/saml-config/saml-config-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -100,6 +101,7 @@ type TMembershipUserServiceFactoryDep = {
   emailDomainDAL: Pick<TEmailDomainDALFactory, "find">;
   oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
   samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
+  ldapConfigDAL: Pick<TLdapConfigDALFactory, "findOne">;
   keyStore: Pick<TKeyStoreFactory, "incrementSeededWithExpiry">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
   eventEmitter: TEventEmitter;
@@ -133,6 +135,7 @@ export const membershipUserServiceFactory = ({
   emailDomainDAL,
   oidcConfigDAL,
   samlConfigDAL,
+  ldapConfigDAL,
   keyStore,
   alertChannelRecipientDAL,
   eventEmitter,
@@ -152,6 +155,7 @@ export const membershipUserServiceFactory = ({
       emailDomainDAL,
       oidcConfigDAL,
       samlConfigDAL,
+      ldapConfigDAL,
       orgInviteQuota
     }),
     [AccessScope.Project]: newProjectMembershipUserFactory({

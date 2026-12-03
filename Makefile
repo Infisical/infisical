@@ -146,9 +146,32 @@ seed-dev-saml:
 
 validate-upgrade-impact:
 	cd upgrade-impact && \
+	([ -d node_modules ] || npm ci) && \
 	npm run type:check && \
 	npm test && \
 	npm run validate
+
+# Checks the fragments and release data only, without the tooling's own type check and tests.
+validate-upgrade-impact-fragments:
+	cd upgrade-impact && \
+	([ -d node_modules ] || npm ci) && \
+	npm run validate
+
+# The fields start empty on purpose: validation fails until each one is filled in.
+new-upgrade-impact-fragment:
+ifndef NAME
+	$(error NAME is required. Usage: make new-upgrade-impact-fragment NAME=redis-url-required)
+endif
+	@case "$(NAME)" in *[!a-z0-9-]*|-*|"") echo "NAME must be lowercase kebab-case, e.g. redis-url-required"; exit 1;; esac
+	@[ ! -e upgrade-impact/changes/$(NAME).yaml ] || { echo "upgrade-impact/changes/$(NAME).yaml already exists"; exit 1; }
+	@printf '%s\n' \
+		'category: # breaking | config | deployment | database | known-issue' \
+		'impactLevel: # low | medium | high' \
+		'title: # what changed, in a few words' \
+		'description: # what is different for a running instance' \
+		'action: # the exact step to take, and when' \
+		> upgrade-impact/changes/$(NAME).yaml
+	@echo "Created upgrade-impact/changes/$(NAME).yaml. Fill it in, then run: make validate-upgrade-impact-fragments"
 
 generate-upgrade-impact:
 ifndef TAG

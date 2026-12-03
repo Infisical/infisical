@@ -2415,12 +2415,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections127App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections127AppLinear ListAppConnections200JSONResponseBodyAppConnections127App = "linear"
+	ListAppConnections200JSONResponseBodyAppConnections127AppSentinelone ListAppConnections200JSONResponseBodyAppConnections127App = "sentinelone"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections127Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections127MethodApiKey ListAppConnections200JSONResponseBodyAppConnections127Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections127MethodApiToken ListAppConnections200JSONResponseBodyAppConnections127Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatus.
@@ -2431,27 +2431,43 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections128App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections128AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections128App = "rfc2136"
-)
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm = "hmac-sha1"
-	ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm = "hmac-sha224"
-	ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm = "hmac-sha256"
-	ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm = "hmac-sha384"
-	ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm = "hmac-sha512"
+	ListAppConnections200JSONResponseBodyAppConnections128AppLinear ListAppConnections200JSONResponseBodyAppConnections128App = "linear"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections128Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections128MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections128Method = "tsig-key"
+	ListAppConnections200JSONResponseBodyAppConnections128MethodApiKey ListAppConnections200JSONResponseBodyAppConnections128Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus.
 const (
 	ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus = "failed"
 	ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus = "success"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections129App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections129AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections129App = "rfc2136"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm = "hmac-sha1"
+	ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm = "hmac-sha224"
+	ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm = "hmac-sha256"
+	ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm = "hmac-sha384"
+	ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm = "hmac-sha512"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections129Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections129MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections129Method = "tsig-key"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus = "success"
 )
 
 // Defines values for ListAwsAppConnections200JSONResponseBodyAppConnections0App.
@@ -5155,6 +5171,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsRundeck               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "rundeck"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsS3Compatible          GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "s3-compatible"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsSalesforce            GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "salesforce"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsSentinelone           GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "sentinelone"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsServicenow            GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "servicenow"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsSmb                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "smb"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsSnowflake             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "snowflake"
@@ -5261,6 +5278,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsRundeck               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "rundeck"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsS3Compatible          GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "s3-compatible"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsSalesforce            GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "salesforce"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsSentinelone           GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "sentinelone"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsServicenow            GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "servicenow"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsSmb                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "smb"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsSnowflake             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "snowflake"
@@ -5374,6 +5392,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsRundeck               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "rundeck"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsS3Compatible          GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "s3-compatible"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsSalesforce            GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "salesforce"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsSentinelone           GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "sentinelone"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsServicenow            GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "servicenow"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsSmb                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "smb"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsSnowflake             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "snowflake"
@@ -5480,6 +5499,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsRundeck               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "rundeck"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsS3Compatible          GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "s3-compatible"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsSalesforce            GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "salesforce"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsSentinelone           GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "sentinelone"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsServicenow            GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "servicenow"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsSmb                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "smb"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsSnowflake             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "snowflake"
@@ -9964,6 +9984,11 @@ const (
 	SearchCertificates200JSONResponseBodyCertificatesStatusRevoked SearchCertificates200JSONResponseBodyCertificatesStatus = "revoked"
 )
 
+// Defines values for DeleteCertificate202JSONResponseBodyStatus.
+const (
+	DeleteCertificate202JSONResponseBodyStatusPendingApproval DeleteCertificate202JSONResponseBodyStatus = "pending_approval"
+)
+
 // Defines values for GetCertificate200JSONResponseBodyCertificateCaType.
 const (
 	GetCertificate200JSONResponseBodyCertificateCaTypeExternal GetCertificate200JSONResponseBodyCertificateCaType = "external"
@@ -10253,6 +10278,7 @@ const (
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppRundeck               ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "rundeck"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppS3Compatible          ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "s3-compatible"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppSalesforce            ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "salesforce"
+	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppSentinelone           ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "sentinelone"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppServicenow            ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "servicenow"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppSmb                   ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "smb"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppSnowflake             ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "snowflake"
@@ -10375,6 +10401,7 @@ const (
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppRundeck               GetPkiDiscovery200JSONResponseBodyConnectionsApp = "rundeck"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppS3Compatible          GetPkiDiscovery200JSONResponseBodyConnectionsApp = "s3-compatible"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppSalesforce            GetPkiDiscovery200JSONResponseBodyConnectionsApp = "salesforce"
+	GetPkiDiscovery200JSONResponseBodyConnectionsAppSentinelone           GetPkiDiscovery200JSONResponseBodyConnectionsApp = "sentinelone"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppServicenow            GetPkiDiscovery200JSONResponseBodyConnectionsApp = "servicenow"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppSmb                   GetPkiDiscovery200JSONResponseBodyConnectionsApp = "smb"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppSnowflake             GetPkiDiscovery200JSONResponseBodyConnectionsApp = "snowflake"
@@ -11634,6 +11661,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsRundeck               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "rundeck"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsS3Compatible          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "s3-compatible"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsSalesforce            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "salesforce"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsSentinelone           ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "sentinelone"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsServicenow            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "servicenow"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsSmb                   ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "smb"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsSnowflake             ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "snowflake"
@@ -11740,6 +11768,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionRundeck               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "rundeck"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionS3Compatible          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "s3-compatible"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionSalesforce            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "salesforce"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionSentinelone           ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "sentinelone"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionServicenow            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "servicenow"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionSmb                   ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "smb"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionSnowflake             ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "snowflake"
@@ -15275,6 +15304,7 @@ const (
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyAllowAutoApproval  ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "allow-auto-approval"
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyAllowBreakGlass    ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "allow-break-glass"
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyCommandBlocking    ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "command-blocking"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyDevicePosture      ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "device-posture"
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyMaxAccessDuration  ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "max-access-duration"
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyMaxSessionDuration ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "max-session-duration"
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyOutputMasking      ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "output-masking"
@@ -29029,9 +29059,12 @@ type ListAppConnections200JSONResponseBodyAppConnections126RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections127 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections127 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections127App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections127App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// InstanceUrl The URL of your SentinelOne management console (e.g., 'https://usea1-acme.sentinelone.net').
+		InstanceUrl string `json:"instanceUrl"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -29088,21 +29121,9 @@ type ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections128 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections128 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections128App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
-		Host string `json:"host"`
-
-		// Port The TCP port the DNS server listens on, usually 53.
-		Port int `json:"port"`
-
-		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
-		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
-
-		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
-		TsigKeyName string `json:"tsigKeyName"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections128App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -29151,14 +29172,85 @@ type ListAppConnections200JSONResponseBodyAppConnections128 struct {
 // ListAppConnections200JSONResponseBodyAppConnections128App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections128App string
 
-// ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections128CredentialsTsigAlgorithm string
-
 // ListAppConnections200JSONResponseBodyAppConnections128Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections128Method string
 
 // ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus string
+
+// ListAppConnections200JSONResponseBodyAppConnections129 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections129 struct {
+	App         ListAppConnections200JSONResponseBodyAppConnections129App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
+		Host string `json:"host"`
+
+		// Port The TCP port the DNS server listens on, usually 53.
+		Port int `json:"port"`
+
+		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
+		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
+
+		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
+		TsigKeyName string `json:"tsigKeyName"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections129Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections129App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections129App string
+
+// ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm string
+
+// ListAppConnections200JSONResponseBodyAppConnections129Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections129Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus string
 
 // ListAppConnections200JSONResponseBody_AppConnections_Item defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBody_AppConnections_Item struct {
@@ -36118,7 +36210,7 @@ type CreateCertRequestApprovalPolicyJSONBody struct {
 				// Prompt For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.
 				Prompt *string `json:"prompt,omitempty"`
 
-				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
+				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request, or 'device-posture' to check the requester's device (PAM access policies only).
 				Subject string `json:"subject"`
 
 				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
@@ -36462,7 +36554,7 @@ type UpdateCertRequestApprovalPolicyJSONBody struct {
 				// Prompt For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.
 				Prompt *string `json:"prompt,omitempty"`
 
-				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
+				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request, or 'device-posture' to check the requester's device (PAM access policies only).
 				Subject string `json:"subject"`
 
 				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
@@ -36639,7 +36731,7 @@ type CreatePamAccessApprovalPolicyJSONBody struct {
 				// Prompt For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.
 				Prompt *string `json:"prompt,omitempty"`
 
-				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
+				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request, or 'device-posture' to check the requester's device (PAM access policies only).
 				Subject string `json:"subject"`
 
 				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
@@ -36868,11 +36960,12 @@ type CreatePamAccessApprovalRequestJSONBody struct {
 	} `json:"autoApprovalInputs,omitempty"`
 	Justification *string `json:"justification,omitempty"`
 	RequestData   struct {
-		AccessType *CreatePamAccessApprovalRequestJSONBodyRequestDataAccessType `json:"accessType,omitempty"`
-		AccountId  openapi_types.UUID                                           `json:"accountId"`
-		Duration   string                                                       `json:"duration"`
-		FolderId   openapi_types.UUID                                           `json:"folderId"`
-		Reason     *string                                                      `json:"reason,omitempty"`
+		AccessType           *CreatePamAccessApprovalRequestJSONBodyRequestDataAccessType `json:"accessType,omitempty"`
+		AccountId            openapi_types.UUID                                           `json:"accountId"`
+		DeviceVerificationId *openapi_types.UUID                                          `json:"deviceVerificationId,omitempty"`
+		Duration             string                                                       `json:"duration"`
+		FolderId             openapi_types.UUID                                           `json:"folderId"`
+		Reason               *string                                                      `json:"reason,omitempty"`
 	} `json:"requestData"`
 	RequestDuration *string                                     `json:"requestDuration,omitempty"`
 	Scope           CreatePamAccessApprovalRequestJSONBodyScope `json:"scope"`
@@ -37018,7 +37111,7 @@ type UpdatePamAccessApprovalPolicyJSONBody struct {
 				// Prompt For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.
 				Prompt *string `json:"prompt,omitempty"`
 
-				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
+				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request, or 'device-posture' to check the requester's device (PAM access policies only).
 				Subject string `json:"subject"`
 
 				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
@@ -41854,8 +41947,8 @@ type UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConf
 
 // ListCertificateProfileCertificatesParams defines parameters for ListCertificateProfileCertificates.
 type ListCertificateProfileCertificatesParams struct {
-	Offset *float32                                        `form:"offset,omitempty" json:"offset,omitempty"`
-	Limit  *float32                                        `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int                                            `form:"offset,omitempty" json:"offset,omitempty"`
+	Limit  *int                                            `form:"limit,omitempty" json:"limit,omitempty"`
 	Status *ListCertificateProfileCertificatesParamsStatus `form:"status,omitempty" json:"status,omitempty"`
 	Search *string                                         `form:"search,omitempty" json:"search,omitempty"`
 }
@@ -42188,6 +42281,9 @@ type SearchCertificatesJSONBodyStatus string
 
 // SearchCertificates200JSONResponseBodyCertificatesStatus defines parameters for SearchCertificates.
 type SearchCertificates200JSONResponseBodyCertificatesStatus string
+
+// DeleteCertificate202JSONResponseBodyStatus defines parameters for DeleteCertificate.
+type DeleteCertificate202JSONResponseBodyStatus string
 
 // GetCertificateParams defines parameters for GetCertificate.
 type GetCertificateParams struct {
@@ -49829,7 +49925,7 @@ type GetOrganizationSsoSettings200JSONResponseBodySsoSettingsSsoMfaTrust string
 
 // UpdateOrganizationSsoSettingsJSONBody defines parameters for UpdateOrganizationSsoSettings.
 type UpdateOrganizationSsoSettingsJSONBody struct {
-	// AuthEnforced Whether members must sign in through the organization's SAML or OIDC provider. Can only be turned on after someone has signed in through the active SAML or OIDC configuration.
+	// AuthEnforced Whether members must sign in through the organization's SAML, OIDC or LDAP provider. Can only be turned on after someone has signed in through the active SAML, OIDC or LDAP configuration.
 	AuthEnforced *bool `json:"authEnforced,omitempty"`
 
 	// BypassOrgAuthEnabled Whether organization admins can still sign in with a password at /login/admin while SSO is enforced.
@@ -50166,8 +50262,11 @@ type CreatePamAccessRequestJSONBody struct {
 	} `json:"autoApprovalInputs,omitempty"`
 
 	// BreakGlass Self-approve the request immediately instead of waiting for an approver. Requires break-glass eligibility and a reason of at least 10 characters, which is reused as the bypass reason.
-	BreakGlass *bool  `json:"breakGlass,omitempty"`
-	Duration   string `json:"duration"`
+	BreakGlass *bool `json:"breakGlass,omitempty"`
+
+	// DeviceVerificationId A passed device check from POST /api/v1/pam/device-verifications. Required when the account's template requires device posture, and lets the folder's device auto-approval rules approve the request.
+	DeviceVerificationId *openapi_types.UUID `json:"deviceVerificationId,omitempty"`
+	Duration             string              `json:"duration"`
 
 	// Path Account path in the format 'folderName/accountName'
 	Path   *string `json:"path,omitempty"`
@@ -50405,6 +50504,9 @@ type ListPamAccounts200JSONResponseBodyAccountsWarnings string
 type PamAccountAccessJSONBody struct {
 	// AccessMethod Access method (cli or web)
 	AccessMethod *PamAccountAccessJSONBodyAccessMethod `json:"accessMethod,omitempty"`
+
+	// DeviceVerificationId A passed device check from POST /api/v1/pam/device-verifications. Required when the account's template requires device posture, or the access was approved for one device.
+	DeviceVerificationId *openapi_types.UUID `json:"deviceVerificationId,omitempty"`
 
 	// Duration Session duration (e.g. '1h', '30m'). Capped at the account's max session duration.
 	Duration *string `json:"duration,omitempty"`
@@ -54145,6 +54247,9 @@ type GetPamAccount200JSONResponseBody_Account struct {
 
 // GetPamAccountCredentialsJSONBody defines parameters for GetPamAccountCredentials.
 type GetPamAccountCredentialsJSONBody struct {
+	// DeviceVerificationId A passed device check from POST /api/v1/pam/device-verifications. Required when the account's template requires device posture, or the access was approved for one device.
+	DeviceVerificationId *openapi_types.UUID `json:"deviceVerificationId,omitempty"`
+
 	// MfaSessionId A verified MFA session ID. Required when the template requires MFA.
 	MfaSessionId *string `json:"mfaSessionId,omitempty"`
 
@@ -54474,6 +54579,9 @@ type PamSessionWebAccessParams struct {
 
 // PamSessionWebAccessTicketJSONBody defines parameters for PamSessionWebAccessTicket.
 type PamSessionWebAccessTicketJSONBody struct {
+	// DeviceVerificationId A passed device check from POST /api/v1/pam/device-verifications. Required when the account's template requires device posture, or the access was approved for one device.
+	DeviceVerificationId *openapi_types.UUID `json:"deviceVerificationId,omitempty"`
+
 	// MfaSessionId MFA session ID from a completed MFA verification
 	MfaSessionId *string `json:"mfaSessionId,omitempty"`
 
@@ -54815,7 +54923,7 @@ type UpdatePamFolderApprovalConfigurationJSONBody struct {
 				// Prompt For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.
 				Prompt *string `json:"prompt,omitempty"`
 
-				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
+				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request, or 'device-posture' to check the requester's device (PAM access policies only).
 				Subject string `json:"subject"`
 
 				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
@@ -67864,6 +67972,32 @@ func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppC
 
 // MergeListAppConnections200JSONResponseBodyAppConnections128 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections128
 func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections128(v ListAppConnections200JSONResponseBodyAppConnections128) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListAppConnections200JSONResponseBodyAppConnections129 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections129
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections129() (ListAppConnections200JSONResponseBodyAppConnections129, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections129
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections129 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections129
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections129(v ListAppConnections200JSONResponseBodyAppConnections129) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections129 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections129
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections129(v ListAppConnections200JSONResponseBodyAppConnections129) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -100996,6 +101130,7 @@ type GetAdminConfigResponse struct {
 			IsSecretScanningDisabled               *bool               `json:"isSecretScanningDisabled,omitempty"`
 			KubernetesAutoFetchServiceAccountToken *bool               `json:"kubernetesAutoFetchServiceAccountToken,omitempty"`
 			LatestAvailableVersion                 *string             `json:"latestAvailableVersion,omitempty"`
+			MaxSecretsPerBatchRequest              *int                `json:"maxSecretsPerBatchRequest,omitempty"`
 			OnboardingCompleted                    *bool               `json:"onboardingCompleted,omitempty"`
 			PageFrameContent                       *string             `json:"pageFrameContent,omitempty"`
 			ParamsFolderSecretDetectionEnabled     *bool               `json:"paramsFolderSecretDetectionEnabled,omitempty"`
@@ -101063,6 +101198,7 @@ type UpdateAdminConfigResponse struct {
 			IsSecretScanningDisabled               *bool               `json:"isSecretScanningDisabled,omitempty"`
 			KubernetesAutoFetchServiceAccountToken *bool               `json:"kubernetesAutoFetchServiceAccountToken,omitempty"`
 			LatestAvailableVersion                 *string             `json:"latestAvailableVersion,omitempty"`
+			MaxSecretsPerBatchRequest              *int                `json:"maxSecretsPerBatchRequest,omitempty"`
 			OnboardingCompleted                    *bool               `json:"onboardingCompleted,omitempty"`
 			PageFrameContent                       *string             `json:"pageFrameContent,omitempty"`
 			ParamsFolderSecretDetectionEnabled     *bool               `json:"paramsFolderSecretDetectionEnabled,omitempty"`
@@ -104200,9 +104336,10 @@ type ListPamAccessApprovalGrantsResponse struct {
 	JSON200 *struct {
 		Grants []struct {
 			Attributes struct {
-				AccessType *ListPamAccessApprovalGrants200JSONResponseBodyGrantsAttributesAccessType `json:"accessType,omitempty"`
-				AccountId  openapi_types.UUID                                                        `json:"accountId"`
-				FolderId   *openapi_types.UUID                                                       `json:"folderId,omitempty"`
+				AccessType         *ListPamAccessApprovalGrants200JSONResponseBodyGrantsAttributesAccessType `json:"accessType,omitempty"`
+				AccountId          openapi_types.UUID                                                        `json:"accountId"`
+				DeviceSerialNumber *string                                                                   `json:"deviceSerialNumber,omitempty"`
+				FolderId           *openapi_types.UUID                                                       `json:"folderId,omitempty"`
 			} `json:"attributes"`
 			BypassReason             *string             `json:"bypassReason,omitempty"`
 			CreatedAt                *time.Time          `json:"createdAt,omitempty"`
@@ -104239,9 +104376,10 @@ type GetPamAccessApprovalGrantResponse struct {
 	JSON200 *struct {
 		Grant struct {
 			Attributes struct {
-				AccessType *GetPamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType `json:"accessType,omitempty"`
-				AccountId  openapi_types.UUID                                                     `json:"accountId"`
-				FolderId   *openapi_types.UUID                                                    `json:"folderId,omitempty"`
+				AccessType         *GetPamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType `json:"accessType,omitempty"`
+				AccountId          openapi_types.UUID                                                     `json:"accountId"`
+				DeviceSerialNumber *string                                                                `json:"deviceSerialNumber,omitempty"`
+				FolderId           *openapi_types.UUID                                                    `json:"folderId,omitempty"`
 			} `json:"attributes"`
 			BypassReason             *string             `json:"bypassReason,omitempty"`
 			CreatedAt                *time.Time          `json:"createdAt,omitempty"`
@@ -104275,9 +104413,10 @@ type RevokePamAccessApprovalGrantResponse struct {
 	JSON200 *struct {
 		Grant struct {
 			Attributes struct {
-				AccessType *RevokePamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType `json:"accessType,omitempty"`
-				AccountId  openapi_types.UUID                                                        `json:"accountId"`
-				FolderId   *openapi_types.UUID                                                       `json:"folderId,omitempty"`
+				AccessType         *RevokePamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType `json:"accessType,omitempty"`
+				AccountId          openapi_types.UUID                                                        `json:"accountId"`
+				DeviceSerialNumber *string                                                                   `json:"deviceSerialNumber,omitempty"`
+				FolderId           *openapi_types.UUID                                                       `json:"folderId,omitempty"`
 			} `json:"attributes"`
 			BypassReason             *string             `json:"bypassReason,omitempty"`
 			CreatedAt                *time.Time          `json:"createdAt,omitempty"`
@@ -104368,11 +104507,12 @@ type ListPamAccessApprovalRequestsResponse struct {
 			ProjectId         string              `json:"projectId"`
 			RequestData       struct {
 				RequestData struct {
-					AccessType *ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataAccessType `json:"accessType,omitempty"`
-					AccountId  openapi_types.UUID                                                                        `json:"accountId"`
-					Duration   string                                                                                    `json:"duration"`
-					FolderId   openapi_types.UUID                                                                        `json:"folderId"`
-					Reason     *string                                                                                   `json:"reason,omitempty"`
+					AccessType           *ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataAccessType `json:"accessType,omitempty"`
+					AccountId            openapi_types.UUID                                                                        `json:"accountId"`
+					DeviceVerificationId *openapi_types.UUID                                                                       `json:"deviceVerificationId,omitempty"`
+					Duration             string                                                                                    `json:"duration"`
+					FolderId             openapi_types.UUID                                                                        `json:"folderId"`
+					Reason               *string                                                                                   `json:"reason,omitempty"`
 				} `json:"requestData"`
 				Version ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -104479,11 +104619,12 @@ type CreatePamAccessApprovalRequestResponse struct {
 			ProjectId         string              `json:"projectId"`
 			RequestData       struct {
 				RequestData struct {
-					AccessType *CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
-					AccountId  openapi_types.UUID                                                                        `json:"accountId"`
-					Duration   string                                                                                    `json:"duration"`
-					FolderId   openapi_types.UUID                                                                        `json:"folderId"`
-					Reason     *string                                                                                   `json:"reason,omitempty"`
+					AccessType           *CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
+					AccountId            openapi_types.UUID                                                                        `json:"accountId"`
+					DeviceVerificationId *openapi_types.UUID                                                                       `json:"deviceVerificationId,omitempty"`
+					Duration             string                                                                                    `json:"duration"`
+					FolderId             openapi_types.UUID                                                                        `json:"folderId"`
+					Reason               *string                                                                                   `json:"reason,omitempty"`
 				} `json:"requestData"`
 				Version CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -104592,11 +104733,12 @@ type GetPamAccessApprovalRequestResponse struct {
 			ProjectId         string              `json:"projectId"`
 			RequestData       struct {
 				RequestData struct {
-					AccessType *GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
-					AccountId  openapi_types.UUID                                                                     `json:"accountId"`
-					Duration   string                                                                                 `json:"duration"`
-					FolderId   openapi_types.UUID                                                                     `json:"folderId"`
-					Reason     *string                                                                                `json:"reason,omitempty"`
+					AccessType           *GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
+					AccountId            openapi_types.UUID                                                                     `json:"accountId"`
+					DeviceVerificationId *openapi_types.UUID                                                                    `json:"deviceVerificationId,omitempty"`
+					Duration             string                                                                                 `json:"duration"`
+					FolderId             openapi_types.UUID                                                                     `json:"folderId"`
+					Reason               *string                                                                                `json:"reason,omitempty"`
 				} `json:"requestData"`
 				Version GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -104700,11 +104842,12 @@ type ApprovePamAccessApprovalRequestResponse struct {
 			ProjectId         string              `json:"projectId"`
 			RequestData       struct {
 				RequestData struct {
-					AccessType *ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
-					AccountId  openapi_types.UUID                                                                         `json:"accountId"`
-					Duration   string                                                                                     `json:"duration"`
-					FolderId   openapi_types.UUID                                                                         `json:"folderId"`
-					Reason     *string                                                                                    `json:"reason,omitempty"`
+					AccessType           *ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
+					AccountId            openapi_types.UUID                                                                         `json:"accountId"`
+					DeviceVerificationId *openapi_types.UUID                                                                        `json:"deviceVerificationId,omitempty"`
+					Duration             string                                                                                     `json:"duration"`
+					FolderId             openapi_types.UUID                                                                         `json:"folderId"`
+					Reason               *string                                                                                    `json:"reason,omitempty"`
 				} `json:"requestData"`
 				Version ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -104814,11 +104957,12 @@ type BreakGlassPamAccessApprovalRequestResponse struct {
 			ProjectId         string              `json:"projectId"`
 			RequestData       struct {
 				RequestData struct {
-					AccessType *BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
-					AccountId  openapi_types.UUID                                                                            `json:"accountId"`
-					Duration   string                                                                                        `json:"duration"`
-					FolderId   openapi_types.UUID                                                                            `json:"folderId"`
-					Reason     *string                                                                                       `json:"reason,omitempty"`
+					AccessType           *BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
+					AccountId            openapi_types.UUID                                                                            `json:"accountId"`
+					DeviceVerificationId *openapi_types.UUID                                                                           `json:"deviceVerificationId,omitempty"`
+					Duration             string                                                                                        `json:"duration"`
+					FolderId             openapi_types.UUID                                                                            `json:"folderId"`
+					Reason               *string                                                                                       `json:"reason,omitempty"`
 				} `json:"requestData"`
 				Version BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -104928,11 +105072,12 @@ type CancelPamAccessApprovalRequestResponse struct {
 			ProjectId         string              `json:"projectId"`
 			RequestData       struct {
 				RequestData struct {
-					AccessType *CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
-					AccountId  openapi_types.UUID                                                                        `json:"accountId"`
-					Duration   string                                                                                    `json:"duration"`
-					FolderId   openapi_types.UUID                                                                        `json:"folderId"`
-					Reason     *string                                                                                   `json:"reason,omitempty"`
+					AccessType           *CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
+					AccountId            openapi_types.UUID                                                                        `json:"accountId"`
+					DeviceVerificationId *openapi_types.UUID                                                                       `json:"deviceVerificationId,omitempty"`
+					Duration             string                                                                                    `json:"duration"`
+					FolderId             openapi_types.UUID                                                                        `json:"folderId"`
+					Reason               *string                                                                                   `json:"reason,omitempty"`
 				} `json:"requestData"`
 				Version CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -105036,11 +105181,12 @@ type RejectPamAccessApprovalRequestResponse struct {
 			ProjectId         string              `json:"projectId"`
 			RequestData       struct {
 				RequestData struct {
-					AccessType *RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
-					AccountId  openapi_types.UUID                                                                        `json:"accountId"`
-					Duration   string                                                                                    `json:"duration"`
-					FolderId   openapi_types.UUID                                                                        `json:"folderId"`
-					Reason     *string                                                                                   `json:"reason,omitempty"`
+					AccessType           *RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
+					AccountId            openapi_types.UUID                                                                        `json:"accountId"`
+					DeviceVerificationId *openapi_types.UUID                                                                       `json:"deviceVerificationId,omitempty"`
+					Duration             string                                                                                    `json:"duration"`
+					FolderId             openapi_types.UUID                                                                        `json:"folderId"`
+					Reason               *string                                                                                   `json:"reason,omitempty"`
 				} `json:"requestData"`
 				Version RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -112383,6 +112529,19 @@ type DeleteCertificateResponse struct {
 			UpdatedAt                 time.Time           `json:"updatedAt"`
 		} `json:"certificate"`
 	}
+	JSON202 *struct {
+		// ApprovalRequestId The ID of the approval request created for the deletion.
+		ApprovalRequestId openapi_types.UUID `json:"approvalRequestId"`
+
+		// Message A readable explanation that the certificate's Application requires approval to delete it, so it isn't deleted yet.
+		Message string `json:"message"`
+
+		// SerialNumber The serial number of the certificate.
+		SerialNumber string `json:"serialNumber"`
+
+		// Status pending_approval when a deletion approval policy covers the certificate's profile. An approval request was created, and the certificate isn't deleted until the request is approved. A certificate that was deleted right away returns HTTP 200 with the deleted certificate instead.
+		Status DeleteCertificate202JSONResponseBodyStatus `json:"status"`
+	}
 }
 
 // DeleteCertificateWithResponse calls DELETE /api/v1/cert-manager/certificates/{id}.
@@ -112390,7 +112549,7 @@ func (c *ClientWithResponses) DeleteCertificateWithResponse(ctx context.Context,
 	req := c.newRequest(http.MethodDelete, "/api/v1/cert-manager/certificates/{id}")
 	req.pathParam("id", id)
 	res := new(DeleteCertificateResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200), decodeJSON("202", &res.JSON202))
 }
 
 // GetCertificateResponse is the answer to GetCertificate.
@@ -120889,7 +121048,7 @@ type GetOrganizationSsoSettingsResponse struct {
 	Response
 	JSON200 *struct {
 		SsoSettings struct {
-			// AuthEnforced Whether members must sign in through the organization's SAML or OIDC provider. Can only be turned on after someone has signed in through the active SAML or OIDC configuration.
+			// AuthEnforced Whether members must sign in through the organization's SAML, OIDC or LDAP provider. Can only be turned on after someone has signed in through the active SAML, OIDC or LDAP configuration.
 			AuthEnforced bool `json:"authEnforced"`
 
 			// BypassOrgAuthEnabled Whether organization admins can still sign in with a password at /login/admin while SSO is enforced.
@@ -120919,7 +121078,7 @@ type UpdateOrganizationSsoSettingsResponse struct {
 	Response
 	JSON200 *struct {
 		SsoSettings struct {
-			// AuthEnforced Whether members must sign in through the organization's SAML or OIDC provider. Can only be turned on after someone has signed in through the active SAML or OIDC configuration.
+			// AuthEnforced Whether members must sign in through the organization's SAML, OIDC or LDAP provider. Can only be turned on after someone has signed in through the active SAML, OIDC or LDAP configuration.
 			AuthEnforced bool `json:"authEnforced"`
 
 			// BypassOrgAuthEnabled Whether organization admins can still sign in with a password at /login/admin while SSO is enforced.
@@ -122349,6 +122508,9 @@ type ListPamAccountsResponse struct {
 			Permissions           []interface{}       `json:"permissions"`
 			RecordingConnectionId *openapi_types.UUID `json:"recordingConnectionId,omitempty"`
 
+			// RequireDevicePosture Whether the account's template requires a device check (Require Device Posture). Users check their device with the Infisical CLI; machine identities cannot.
+			RequireDevicePosture bool `json:"requireDevicePosture"`
+
 			// RequireReason Whether the account's template requires a reason for access
 			RequireReason bool `json:"requireReason"`
 
@@ -122469,6 +122631,9 @@ type ListAccessiblePamAccountsResponse struct {
 
 			// PendingRequestId The caller's pending access request for this account, if any
 			PendingRequestId *string `json:"pendingRequestId"`
+
+			// RequireDevicePosture Whether the account's template requires a device check (Require Device Posture). Users check their device with the Infisical CLI; machine identities cannot.
+			RequireDevicePosture bool `json:"requireDevicePosture"`
 
 			// RequireMfa Whether launching a session for this account requires MFA verification. Machine identities cannot satisfy MFA, so launch is rejected for them when this is true.
 			RequireMfa bool `json:"requireMfa"`

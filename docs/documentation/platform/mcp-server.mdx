@@ -1,6 +1,7 @@
 ---
 title: "Infisical MCP server"
 sidebarTitle: "MCP server"
+icon: "/images/integrations/logos/mcp.png"
 description: "Let AI agents in Claude, Codex, VS Code, and other MCP clients read and manage your secrets as you."
 ---
 
@@ -122,9 +123,11 @@ On the **Authorize Application** page, choose one of these access levels:
 
 | Access level | What the agent can do | Tools |
 | --- | --- | --- |
-| **Describe Only** | See projects, environments, folders, and secret names, without secret values | `list-projects`, `list-folders`, `list-secrets`, `get-secret` |
+| **Describe Only** | See projects, environments, folders, secret imports, secret names, and insights, without secret values | `list-projects`, `list-folders`, `list-secrets`, `get-secret`, `list-secret-imports`, `list-stale-secrets` |
 | **Read Only** | Everything in Describe Only, plus read secret values | The same tools, with secret values |
-| **Full Access** | Everything in Read Only, plus create, change, and delete secrets, create folders, and create projects | Also `create-project`, `create-folder`, `create-secret`, `update-secret`, `delete-secret` |
+| **Full Access** | Everything in Read Only, plus create projects and folders, and create, change, and delete secrets, environments, and secret imports | Also `create-project`, `create-environment`, `update-environment`, `delete-environment`, `create-folder`, `create-secret`, `update-secret`, `delete-secret`, `create-secret-import`, `update-secret-import`, `delete-secret-import` |
+
+`list-stale-secrets` lists a project's [stale secrets](/documentation/platform/insights#stale-secrets), the secrets that haven't changed in more than 90 days. To use it, your plan has to include [secret insights](/documentation/platform/insights), and your role needs the **Read** action on **Insights**.
 
 The access level only limits what your role already allows. For example, if your role can't read secrets in the production environment, an agent with Full Access can't read them either.
 

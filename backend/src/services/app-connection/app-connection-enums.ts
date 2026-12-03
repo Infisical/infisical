@@ -97,6 +97,7 @@ export enum AppConnection {
   Jira = "jira",
   ClickHouse = "clickhouse",
   IncidentIo = "incident-io",
+  SentinelOne = "sentinelone",
   Linear = "linear",
   Jenkins = "jenkins",
   Coolify = "coolify",

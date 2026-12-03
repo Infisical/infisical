@@ -146,7 +146,7 @@ export const isGitHubPullRequestScanPayload = (
 // A commit's files are paginated; one response alone holds only the first page of them.
 const listCommitFiles = async (
   octokit: TGitHubOctokit,
-  { owner, repo, sha }: { owner: string; repo: string; sha: string }
+  { owner, repo, sha, skipMergeCommits }: { owner: string; repo: string; sha: string; skipMergeCommits?: boolean }
 ) => {
   const files: NonNullable<Awaited<ReturnType<TGitHubOctokit["repos"]["getCommit"]>>["data"]["files"]> = [];
   let parentSha: string | null = null;
@@ -156,15 +156,22 @@ const listCommitFiles = async (
     const { data } = await octokit.repos.getCommit({ owner, repo, ref: sha, per_page: COMMIT_FILES_PER_PAGE, page });
     const pageFiles = data.files ?? [];
 
-    // GitHub diffs a merge commit's files against its first parent.
-    if (page === 1) parentSha = data.parents?.length ? data.parents[0].sha : null;
+    if (page === 1) {
+      // A push payload doesn't say which commits are merges, so the first page is the earliest a skip can be decided.
+      if (skipMergeCommits && (data.parents?.length ?? 0) > 1) {
+        return { files: [], parentSha: null, isComplete: true, isSkippedMergeCommit: true };
+      }
+
+      // GitHub diffs a merge commit's files against its first parent.
+      parentSha = data.parents?.length ? data.parents[0].sha : null;
+    }
 
     files.push(...pageFiles);
 
     if (pageFiles.length < COMMIT_FILES_PER_PAGE) break;
   }
 
-  return { files, parentSha, isComplete: files.length < COMMIT_MAX_LISTED_FILES };
+  return { files, parentSha, isComplete: files.length < COMMIT_MAX_LISTED_FILES, isSkippedMergeCommit: false };
 };
 
 class MissingPatchFileTooLargeError extends Error {}
@@ -319,7 +326,8 @@ export const scanGitHubCommitsAndGetFindings = async ({
   resourceName,
   commits,
   configPath,
-  failOnUnreadableFiles
+  failOnUnreadableFiles,
+  skipMergeCommits
 }: {
   octokit: TGitHubOctokit;
   repositoryFullName: string;
@@ -327,17 +335,31 @@ export const scanGitHubCommitsAndGetFindings = async ({
   commits: TGitHubCommitToScan[];
   configPath?: string;
   failOnUnreadableFiles?: boolean;
-}): Promise<{ findings: TFindingsPayload; oversizedFiles: TGitHubOversizedFile[]; truncatedCommitShas: string[] }> => {
+  skipMergeCommits?: boolean;
+}): Promise<{
+  findings: TFindingsPayload;
+  oversizedFiles: TGitHubOversizedFile[];
+  truncatedCommitShas: string[];
+  skippedMergeCommitShas: string[];
+}> => {
   const { owner, repo } = splitRepositoryFullName(repositoryFullName);
 
   const filesToScan: TGitHubFileToScan[] = [];
   const findings: TFindingsPayload = [];
   const oversizedFiles: TGitHubOversizedFile[] = [];
   const truncatedCommitShas: string[] = [];
+  const skippedMergeCommitShas: string[] = [];
 
   for (const commit of commits) {
     // eslint-disable-next-line no-await-in-loop
-    const { files, parentSha, isComplete } = await listCommitFiles(octokit, { owner, repo, sha: commit.sha });
+    const { files, parentSha, isComplete, isSkippedMergeCommit } = await listCommitFiles(octokit, {
+      owner,
+      repo,
+      sha: commit.sha,
+      skipMergeCommits
+    });
+
+    if (isSkippedMergeCommit) skippedMergeCommitShas.push(commit.sha);
 
     if (!isComplete) {
       truncatedCommitShas.push(commit.sha);
@@ -394,7 +416,7 @@ export const scanGitHubCommitsAndGetFindings = async ({
 
   findings.push(...(await scanGitHubFilesAndGetFindings(filesToScan, resourceName, configPath)));
 
-  return { findings, oversizedFiles, truncatedCommitShas };
+  return { findings, oversizedFiles, truncatedCommitShas, skippedMergeCommitShas };
 };
 
 // Compares against the exact head the check was created for, so commits pushed after it are left to their own check.
@@ -404,7 +426,7 @@ const listPullRequestCommits = async (
 ) => {
   const { owner, repo } = splitRepositoryFullName(repositoryFullName);
 
-  const commits: TGitHubCommitToScan[] = [];
+  const commits: (TGitHubCommitToScan & { isMergeCommit: boolean })[] = [];
   let totalCommits = 0;
 
   for (let page = 1; page <= COMPARE_COMMITS_MAX_PAGES; page += 1) {
@@ -425,7 +447,8 @@ const listPullRequestCommits = async (
         authorName: commit.commit.author?.name ?? "",
         authorEmail: commit.commit.author?.email ?? "",
         date: commit.commit.author?.date ?? "",
-        message: commit.commit.message
+        message: commit.commit.message,
+        isMergeCommit: commit.parents.length > 1
       }))
     );
 
@@ -445,20 +468,24 @@ export const scanGitHubPullRequest = async ({
   payload,
   resourceName,
   configPath,
+  skipMergeCommits,
   instanceConfigService
 }: {
   payload: TGitHubPullRequestScanPayload;
   resourceName: string;
   configPath?: string;
+  skipMergeCommits: boolean;
   instanceConfigService: TInstanceConfigService;
 }): Promise<TSecretScanningRealtimeScanFindings> => {
   const octokit = await getGitHubRadarInstallationOctokit(payload.installationId, instanceConfigService);
 
-  const { commits, totalCommits } = await listPullRequestCommits(octokit, {
+  const { commits: listedCommits, totalCommits } = await listPullRequestCommits(octokit, {
     repositoryFullName: payload.repository.full_name,
     baseSha: payload.pullRequest.baseSha,
     headSha: payload.pullRequest.headSha
   });
+
+  const commits = skipMergeCommits ? listedCommits.filter(({ isMergeCommit }) => !isMergeCommit) : listedCommits;
 
   const { findings, oversizedFiles, truncatedCommitShas } = await scanGitHubCommitsAndGetFindings({
     octokit,
@@ -471,7 +498,13 @@ export const scanGitHubPullRequest = async ({
 
   return {
     findings,
-    details: { scannedCommitCount: commits.length, totalCommitCount: totalCommits, oversizedFiles, truncatedCommitShas }
+    details: {
+      scannedCommitCount: commits.length,
+      totalCommitCount: totalCommits,
+      skippedMergeCommitCount: listedCommits.length - commits.length,
+      oversizedFiles,
+      truncatedCommitShas
+    }
   };
 };
 
@@ -667,6 +700,7 @@ export const getPullRequestScanCheckRunResult = ({
   findings: allFindings,
   scannedCommitCount,
   totalCommitCount,
+  skippedMergeCommitCount = 0,
   oversizedFiles = [],
   truncatedCommitShas = [],
   findingsUrl
@@ -674,13 +708,19 @@ export const getPullRequestScanCheckRunResult = ({
   findings: (TCheckRunFinding & { id?: string; status?: string | null })[];
   scannedCommitCount: number;
   totalCommitCount: number;
+  skippedMergeCommitCount?: number;
   oversizedFiles?: TGitHubOversizedFile[];
   truncatedCommitShas?: string[];
   findingsUrl?: string;
 }): TPullRequestCheckRunResult => {
+  const listedCommitCount = scannedCommitCount + skippedMergeCommitCount;
+  // A skipped merge commit is the data source's setting, not a limit, so it never makes the check neutral.
+  const mergeCommitNote = skippedMergeCommitCount
+    ? `Skipped ${skippedMergeCommitCount} merge commit(s), as this data source is set not to scan merge commits.`
+    : "";
   const truncationNote = [
-    scannedCommitCount < totalCommitCount
-      ? `This pull request has ${totalCommitCount} commits. Infisical scanned the first ${scannedCommitCount}; later commits were not scanned.`
+    listedCommitCount < totalCommitCount
+      ? `This pull request has ${totalCommitCount} commits, and GitHub lists only the first ${listedCommitCount}, so later commits were not scanned.`
       : "",
     truncatedCommitShas.length
       ? `${truncatedCommitShas.length} commit(s) change more than ${COMMIT_MAX_LISTED_FILES.toLocaleString("en-US")} files, more than GitHub lists. Infisical scanned the first ${COMMIT_MAX_LISTED_FILES.toLocaleString("en-US")} files of each: ${truncatedCommitShas.map((sha) => sha.slice(0, 7)).join(", ")}.`
@@ -709,6 +749,7 @@ export const getPullRequestScanCheckRunResult = ({
       title: `${skippedCount} secret(s) skipped`,
       summary: [
         `Found ${skippedCount} secret(s) in the commits of this pull request, all marked as false positives or ignored in Infisical.`,
+        mergeCommitNote,
         truncationAlert
       ]
         .filter(Boolean)
@@ -724,7 +765,9 @@ export const getPullRequestScanCheckRunResult = ({
         title: oversizedFiles.length
           ? `No secrets found, ${oversizedFiles.length} file(s) not scanned`
           : "Scan incomplete",
-        summary: `No secrets found in the scanned commits.\n\n${truncationAlert}`,
+        summary: ["No secrets found in the scanned commits.", mergeCommitNote, truncationAlert]
+          .filter(Boolean)
+          .join("\n\n"),
         oversizedFiles
       };
     }
@@ -732,7 +775,9 @@ export const getPullRequestScanCheckRunResult = ({
     return {
       conclusion: "success",
       title: "No secrets found",
-      summary: `Scanned ${scannedCommitCount} commit(s) in this pull request. No secrets found.`
+      summary: [`Scanned ${scannedCommitCount} commit(s) in this pull request. No secrets found.`, mergeCommitNote]
+        .filter(Boolean)
+        .join("\n\n")
     };
   }
 
@@ -740,6 +785,7 @@ export const getPullRequestScanCheckRunResult = ({
     `Found ${secretCount} secret(s) in the commits of this pull request. Rotate each secret, then remove it from the pull request's history.`,
     "If the findings are false positives or safe to ignore, use Skip: False positive or Skip: Ignore above to mark them in Infisical and re-run this check. To stop a value from being reported anywhere, add it to the allowlist in your Infisical secret scanning configuration.",
     skippedCount ? `${skippedCount} more secret(s) were marked as false positives or ignored in Infisical.` : "",
+    mergeCommitNote,
     truncationAlert
   ]
     .filter(Boolean)
@@ -928,6 +974,7 @@ export const createPullRequestScanReport = ({
           findings,
           scannedCommitCount: details?.scannedCommitCount ?? 0,
           totalCommitCount: details?.totalCommitCount ?? 0,
+          skippedMergeCommitCount: details?.skippedMergeCommitCount,
           oversizedFiles: details?.oversizedFiles,
           truncatedCommitShas: details?.truncatedCommitShas,
           findingsUrl
