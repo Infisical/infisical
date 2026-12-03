@@ -34,12 +34,11 @@ import { TSyncMetadata } from "../certificate-sync/certificate-sync-schemas";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { getCertificateDisplayName } from "../certificate/certificate-fns";
 import { CertStatus } from "../certificate/certificate-types";
-import { decryptPkiSyncCredentials, encryptPkiSyncCredentials } from "./pki-sync-credentials-fns";
+import { encryptPkiSyncCredentials } from "./pki-sync-credentials-fns";
 import { TPkiSyncDALFactory } from "./pki-sync-dal";
 import { HEALTH_CHECK_COMMAND_OPTION_KEY, PkiSync, PkiSyncStatus } from "./pki-sync-enums";
 import {
   EXPORT_PASSWORD_BLANK_MESSAGE,
-  getPkcs12PasswordUpdateError,
   getUnusedKeystoreOptionMessage,
   isBlankExportPassword,
   isExportFormatBlockedByFips,
@@ -1012,26 +1011,6 @@ export const pkiSyncServiceFactory = ({
       isBlankExportPassword(credentials?.exportPassword)
     ) {
       throw new BadRequestError({ message: EXPORT_PASSWORD_BLANK_MESSAGE });
-    }
-
-    const pkcs12PasswordError = await getPkcs12PasswordUpdateError({
-      exportFormat: effectiveSyncOptions?.exportFormat,
-      storedExportFormat: storedSyncOptions?.exportFormat,
-      newPassword: credentials?.exportPassword,
-      readStoredPassword: async () =>
-        pkiSync.encryptedCredentials
-          ? (
-              await decryptPkiSyncCredentials({
-                orgId: actor.org.id,
-                projectId: pkiSync.projectId,
-                encryptedCredentials: pkiSync.encryptedCredentials,
-                kmsDataKeyService
-              })
-            ).exportPassword
-          : undefined
-    });
-    if (pkcs12PasswordError) {
-      throw new BadRequestError({ message: pkcs12PasswordError });
     }
 
     const encryptedCredentials =

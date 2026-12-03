@@ -10,7 +10,6 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { toArrayBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
-import { doesPasswordMeetRequirement, PKCS12_ASCII_REQUIREMENT } from "@app/lib/validator/password-policy";
 import { SUPPORTED_GENERAL_NAME_TYPES } from "@app/services/certificate-common/certificate-constants";
 import {
   parseExternallyIssuedCustomExtensions,
@@ -253,9 +252,6 @@ export const generatePkcs12FromCertificate = async ({
   try {
     if (!password || password.trim() === "") {
       throw new BadRequestError({ message: "Password is required for PKCS12 keystore generation" });
-    }
-    if (!doesPasswordMeetRequirement(password, PKCS12_ASCII_REQUIREMENT)) {
-      throw new BadRequestError({ message: PKCS12_ASCII_REQUIREMENT.validationMessage });
     }
 
     let keyObject: KeyObject | undefined;

@@ -1,17 +1,14 @@
 import forge from "node-forge";
 
 import { crypto } from "@app/lib/crypto/cryptography";
-import { PKCS12_ASCII_REQUIREMENT } from "@app/lib/validator/password-policy";
 
 import {
   exportCertificateForSync,
   getExportedCertificateFileSuffixes,
-  getPkcs12PasswordUpdateError,
   getUnusedKeystoreOptionMessage,
   isExportFormatBlockedByFips,
   PemCertificateExtension,
   PkiSyncExportFormat,
-  STORED_PKCS12_PASSWORD_NOT_ASCII_MESSAGE,
   TExportedCertificateFile
 } from "./pki-sync-export-fns";
 
@@ -255,70 +252,5 @@ describe("isExportFormatBlockedByFips", () => {
   test("allows JKS when FIPS mode is off", () => {
     vi.spyOn(crypto, "isFipsModeEnabled").mockReturnValue(false);
     expect(isExportFormatBlockedByFips(PkiSyncExportFormat.Jks)).toBe(false);
-  });
-});
-
-describe("getPkcs12PasswordUpdateError", () => {
-  const NON_ASCII = "P\u00e4ssw\u00f6rd-12345!";
-  const ASCII = "Password-12345!";
-
-  test.each([PkiSyncExportFormat.Jks, PkiSyncExportFormat.Pem])(
-    "refuses a switch from %s to PKCS#12 that keeps a stored non-ASCII password",
-    async (storedExportFormat) => {
-      await expect(
-        getPkcs12PasswordUpdateError({
-          exportFormat: PkiSyncExportFormat.Pkcs12,
-          storedExportFormat,
-          newPassword: undefined,
-          readStoredPassword: async () => NON_ASCII
-        })
-      ).resolves.toBe(STORED_PKCS12_PASSWORD_NOT_ASCII_MESSAGE);
-    }
-  );
-
-  test("accepts a switch to PKCS#12 that keeps a stored ASCII password, or has none stored", async () => {
-    for (const storedPassword of [ASCII, undefined]) {
-      // eslint-disable-next-line no-await-in-loop
-      const error = await getPkcs12PasswordUpdateError({
-        exportFormat: PkiSyncExportFormat.Pkcs12,
-        storedExportFormat: PkiSyncExportFormat.Jks,
-        newPassword: undefined,
-        readStoredPassword: async () => storedPassword
-      });
-      expect(error).toBeUndefined();
-    }
-  });
-
-  test("checks a new password instead of the stored one", async () => {
-    const readStoredPassword = vi.fn(async () => NON_ASCII);
-    const update = { exportFormat: PkiSyncExportFormat.Pkcs12, storedExportFormat: PkiSyncExportFormat.Jks };
-
-    await expect(getPkcs12PasswordUpdateError({ ...update, newPassword: ASCII, readStoredPassword })).resolves.toBe(
-      undefined
-    );
-    await expect(getPkcs12PasswordUpdateError({ ...update, newPassword: NON_ASCII, readStoredPassword })).resolves.toBe(
-      PKCS12_ASCII_REQUIREMENT.validationMessage
-    );
-    expect(readStoredPassword).not.toHaveBeenCalled();
-  });
-
-  test("doesn't read the stored password when the sync stays PKCS#12 or isn't PKCS#12", async () => {
-    const readStoredPassword = vi.fn(async () => NON_ASCII);
-
-    for (const [exportFormat, storedExportFormat] of [
-      [PkiSyncExportFormat.Pkcs12, PkiSyncExportFormat.Pkcs12],
-      [PkiSyncExportFormat.Jks, PkiSyncExportFormat.Pkcs12],
-      [PkiSyncExportFormat.Pem, PkiSyncExportFormat.Jks]
-    ]) {
-      // eslint-disable-next-line no-await-in-loop
-      const error = await getPkcs12PasswordUpdateError({
-        exportFormat,
-        storedExportFormat,
-        newPassword: undefined,
-        readStoredPassword
-      });
-      expect(error).toBeUndefined();
-    }
-    expect(readStoredPassword).not.toHaveBeenCalled();
   });
 });

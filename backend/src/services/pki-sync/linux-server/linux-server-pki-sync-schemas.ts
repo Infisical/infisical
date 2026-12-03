@@ -1,7 +1,6 @@
 import RE2 from "re2";
 import { z } from "zod";
 
-import { PKCS12_ASCII_REQUIREMENT } from "@app/lib/validator/password-policy";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import {
   assertKnownHostKeysAreNegotiable,
@@ -14,7 +13,6 @@ import {
   EXPORT_PASSWORD_BLANK_MESSAGE,
   isBlankExportPassword,
   isKeystoreExportFormat,
-  isNonAsciiPkcs12Password,
   KEYSTORE_PASSWORD_REQUIRED_MESSAGE,
   PemCertificateExtension,
   PkiSyncExportFormat
@@ -161,12 +159,6 @@ export const CreateLinuxServerPkiSyncSchema = z
         code: z.ZodIssueCode.custom,
         path: ["credentials", "exportPassword"],
         message: EXPORT_PASSWORD_BLANK_MESSAGE
-      });
-    } else if (isNonAsciiPkcs12Password(data.syncOptions.exportFormat, data.credentials.exportPassword)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["credentials", "exportPassword"],
-        message: PKCS12_ASCII_REQUIREMENT.validationMessage
       });
     }
   });

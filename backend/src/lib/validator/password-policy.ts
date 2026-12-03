@@ -78,17 +78,6 @@ const ESCAPE_CHARACTERS_REQUIREMENT = {
   isPrimary: false
 } as const satisfies TPasswordPolicyRequirement;
 
-// Java refuses other characters, and readers turn them into different keys (Infisical's .p12 import, which uses
-// node-forge, doesn't match OpenSSL or Windows), so only an ASCII password opens everywhere
-export const PKCS12_ASCII_REQUIREMENT = {
-  code: "ascii",
-  patterns: [String.raw`[^\x20-\x7E]`],
-  shouldMatch: false,
-  message: "Only ASCII characters (no ä, é or €)",
-  validationMessage: "PKCS#12 (.p12/.pfx) keystores need an ASCII-only password, with no characters like ä, é or €",
-  isPrimary: false
-} as const satisfies TPasswordPolicyRequirement;
-
 export const PASSWORD_POLICY = {
   requirements: [
     MINIMUM_LENGTH_REQUIREMENT,
@@ -124,8 +113,7 @@ export const PKCS12_PASSWORD_POLICY = {
       isPrimary: true
     },
     REPEATED_CHARACTERS_REQUIREMENT,
-    ESCAPE_CHARACTERS_REQUIREMENT,
-    PKCS12_ASCII_REQUIREMENT
+    ESCAPE_CHARACTERS_REQUIREMENT
   ]
 } as const satisfies TPasswordPolicyConfig;
 
