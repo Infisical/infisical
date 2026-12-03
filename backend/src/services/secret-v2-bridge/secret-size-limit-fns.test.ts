@@ -101,13 +101,25 @@ describe("assertFolderSizeWithinLimit", () => {
 
   test("refuses growth past the cap, naming the folder and environment", () => {
     expect(() => assertFolderSizeWithinLimit({ used: 900, adding: 101, scope })).toThrow(
-      "folder '/snapshots' of environment 'dev' to 1001 bytes, over the 1000 bytes limit"
+      "folder '/snapshots' of environment 'dev' over the 1000 bytes limit"
     );
   });
 
   test("lets a folder already over the cap shrink or stay the same", () => {
     expect(() => assertFolderSizeWithinLimit({ used: 5000, adding: -10, scope })).not.toThrow();
     expect(() => assertFolderSizeWithinLimit({ used: 5000, adding: 0, scope })).not.toThrow();
+  });
+
+  test("does not reveal the folder's size, only the limit", () => {
+    let message = "";
+    try {
+      assertFolderSizeWithinLimit({ used: 4321, adding: 10, scope });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain("over the 1000 bytes limit for one folder");
+    expect(message).not.toContain("4331");
+    expect(message).not.toContain("4.2 KB");
   });
 
   test("refuses any growth of a folder already over the cap", () => {
@@ -209,7 +221,7 @@ describe("fnSecretBulkUpdate size limits", () => {
         ...deps,
         inputSecrets: [updateInput({ encryptedValue: encryptedOfSize(60), references: [], blindIndexes: null })]
       } as never)
-    ).rejects.toThrow("to 1010 bytes, over the 1000 bytes limit");
+    ).rejects.toThrow("over the 1000 bytes limit for one folder");
     // The version row is written before the check and undone by the caller's rollback; nothing is committed or announced.
     expect(deps.commitChanges).toEqual([]);
     expect(deps.folderCommitService.createCommit).not.toHaveBeenCalled();
@@ -315,7 +327,7 @@ describe("metadata counts toward the folder", () => {
         ...deps,
         inputSecrets: [updateInput({ secretMetadata: [{ key: "blob", value: "x".repeat(20) }] })]
       } as never)
-    ).rejects.toThrow("to 1010 bytes, over the 1000 bytes limit");
+    ).rejects.toThrow("over the 1000 bytes limit for one folder");
   });
 });
 
@@ -348,7 +360,7 @@ describe("deferFolderSizeCheck (multi-step operations check the folder once at t
   test("the final check refuses an operation that ends over the cap and bigger than it started", async () => {
     const sizes = [990, 1010];
     const finish = await startDeferredFolderSizeCheck(async () => sizes.shift() as number, scope);
-    await expect(finish()).rejects.toThrow("to 1010 bytes, over the 1000 bytes limit");
+    await expect(finish()).rejects.toThrow("over the 1000 bytes limit for one folder");
   });
 });
 

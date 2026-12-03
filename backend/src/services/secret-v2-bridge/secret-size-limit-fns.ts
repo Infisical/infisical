@@ -110,7 +110,7 @@ export const assertFolderSizeWithinLimit = ({
   if (used + adding <= max) return;
   throw new BadRequestError({
     name: "ResourceLimitExceeded",
-    message: `This change would bring the secrets in folder '${scope.secretPath}' of environment '${scope.environment}' to ${formatByteSize(used + adding)}, over the ${formatByteSize(max)} limit for one folder. Move some secrets to another folder or delete ones you no longer need.`
+    message: `This change would bring the secrets in folder '${scope.secretPath}' of environment '${scope.environment}' over the ${formatByteSize(max)} limit for one folder. Move some secrets to another folder or delete ones you no longer need.`
   });
 };
 
