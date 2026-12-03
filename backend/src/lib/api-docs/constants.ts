@@ -4726,6 +4726,10 @@ export const SecretScanningDataSources = {
       "The ID of the resource to remove. Its scans, and the places its findings were found, are deleted with it. A finding found only there is deleted too."
   }),
   CONFIG: {
+    SHARED: {
+      isScanMergeCommitsEnabled:
+        "Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true."
+    },
     GITLAB: {
       scope:
         "Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).",
