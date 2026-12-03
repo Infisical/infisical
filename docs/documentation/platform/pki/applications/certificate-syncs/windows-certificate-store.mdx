@@ -132,7 +132,7 @@ This sync writes no files, so the only variable available is `{{commonName}}`, t
 
 <AccordionGroup>
   <Accordion title="A binding is bound to a certificate this sync does not manage">
-    The binding already serves a certificate that Infisical didn't install, and Infisical won't replace it. Remove the certificate from the binding in IIS Manager, then sync again.
+    The binding already has an SSL certificate that this sync doesn't manage, and Infisical won't replace it. Remove the certificate from the binding in IIS Manager, then sync again.
   </Accordion>
   <Accordion title="A binding served nothing after the swap">
     Infisical couldn't connect to the binding after switching it, so it put the bindings back. The error names any binding it couldn't put back. Check that the binding's IP address is one the server has and that nothing blocks the port on the server itself.

@@ -161,7 +161,7 @@ export const WindowsCertificateStorePkiSyncOptionsSchema = z.object({
       });
     })
     .describe(
-      "IIS HTTPS bindings to serve the certificate on. A sync with bindings holds exactly one certificate. A binding taken out of this list is released on the next sync: the certificate is taken off it, and the binding is deleted if this sync created it. Leave empty to import into the store without listing bindings; on renewal, IIS bindings that served the old certificate still switch."
+      "IIS HTTPS bindings to serve the certificate on. A sync with bindings holds exactly one certificate. A binding removed from this list is released on the next sync: its SSL certificate is cleared, and the binding is removed from the site if this sync added it. Leave empty to import into the store without listing bindings; on renewal, IIS bindings that served the old certificate still switch."
     ),
   healthCheckCommand: StoreHostCommandSchema,
   postSyncCommand: StoreHostCommandSchema,
