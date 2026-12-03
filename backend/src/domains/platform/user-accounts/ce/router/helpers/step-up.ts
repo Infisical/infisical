@@ -13,16 +13,7 @@ export type { TMfaStepUpResource };
 
 export type TStepUpDeps = {
   mfaFactorService: TMfaFactorService;
-  mfaSessionService: Pick<
-    TMfaSessionService,
-    | "getStepUpMethod"
-    | "getFactorEnrollmentStepUpMethods"
-    | "isMfaSessionActive"
-    | "hasRecentMfaAuth"
-    | "enforceStepUpMfaLockout"
-    | "createMfaSession"
-    | "sendMfaCode"
-  >;
+  mfaSessionService: TMfaSessionService;
   userService: TUserService;
 };
 
