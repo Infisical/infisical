@@ -111,12 +111,12 @@ describe("OrgPermission.fromGrants", () => {
     const permission = OrgPermission.fromGrants({ grants, principal, usesNewPrivilegeSystem: false });
 
     // Assert
-    expect(
-      permission.can({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Workspace })
-    ).toBe(true);
-    expect(
-      permission.can({ action: OrgPermissionProjectActions.Create, subject: OrgPermissionSubjects.Project })
-    ).toBe(true);
+    expect(permission.can({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Workspace })).toBe(
+      true
+    );
+    expect(permission.can({ action: OrgPermissionProjectActions.Create, subject: OrgPermissionSubjects.Project })).toBe(
+      true
+    );
     expect(permission.can(createMember)).toBe(false);
   });
 

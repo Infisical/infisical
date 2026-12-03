@@ -1,6 +1,7 @@
 import jwt from "jsonwebtoken";
 
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { OauthGrantRefusalCode, OauthGrantRefusedError } from "@app/domains/platform/oauth-server/ce/module";
 import {
   BadRequestError,
   ForbiddenRequestError,
@@ -25,6 +26,27 @@ describe("OauthTokenError", () => {
 });
 
 describe("toOauthTokenError", () => {
+  test.each([
+    [OauthGrantRefusalCode.InvalidGrant, OauthTokenErrorCode.InvalidGrant, 400],
+    [OauthGrantRefusalCode.UnauthorizedClient, OauthTokenErrorCode.UnauthorizedClient, 400],
+    [OauthGrantRefusalCode.InvalidRequest, OauthTokenErrorCode.InvalidRequest, 400],
+    [OauthGrantRefusalCode.InvalidClient, OauthTokenErrorCode.InvalidClient, 401],
+    [OauthGrantRefusalCode.InvalidScope, OauthTokenErrorCode.InvalidScope, 400],
+    [OauthGrantRefusalCode.InvalidTarget, OauthTokenErrorCode.InvalidTarget, 400]
+  ])("answers a domain refusal carrying %s with its own code, on every grant", (refusalCode, code, statusCode) => {
+    const refusal = new OauthGrantRefusedError(refusalCode, "Redirect URI mismatch.");
+
+    [OauthGrantType.AuthorizationCode, OauthGrantType.RefreshToken, OauthGrantType.TokenExchange, undefined].forEach(
+      (grantType) => {
+        const mapped = toOauthTokenError(refusal, grantType);
+
+        expect(mapped.oauthErrorCode).toBe(code);
+        expect(mapped.statusCode).toBe(statusCode);
+        expect(mapped.message).toBe("Redirect URI mismatch.");
+      }
+    );
+  });
+
   test("passes an already-mapped error through untouched", () => {
     const error = new OauthTokenError({ code: OauthTokenErrorCode.InvalidClient, message: "bad secret" });
 

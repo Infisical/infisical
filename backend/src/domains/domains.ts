@@ -29,6 +29,7 @@ import { ExternalKmsEeModule } from "./platform/kms-core/ee/external-kms-module"
 import { KmsCoreEeModule } from "./platform/kms-core/ee/module";
 import { InstanceFeature, LicenseModule, PlanFeature } from "./platform/license/ce/module";
 import { LicenseEeModule } from "./platform/license/ee/module";
+import { OauthServerModule } from "./platform/oauth-server/ce/module";
 import { OrganizationsModule } from "./platform/organizations/ce/module";
 import { OrganizationsEeModule } from "./platform/organizations/ee/module";
 import { ProjectManagementModule } from "./platform/project-management/ce/module";
@@ -421,6 +422,9 @@ export const createDomains = async (deps: TDomainDeps) => {
     config: { isCloud: deps.envConfig.isCloud, siteUrl: deps.envConfig.SITE_URL }
   });
 
+  // Infisical as an OAuth provider. Nothing depends on it.
+  const oauthServer = new OauthServerModule({ db: deps.db, keyStore: deps.keyStore });
+
   // What License needs from the domains built after it, in one call. Name every meter instead of spreading a
   // product's counters: a missing key fails to compile either way, but only named keys also refuse a duplicate or a
   // counter for a meter that isn't the product's. License counts the seat meters itself from the org directory.
@@ -460,6 +464,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     inAppNotifications,
     license,
     billing,
+    oauthServer,
     blocklist,
     kmsCoreEe,
     kmsCore,

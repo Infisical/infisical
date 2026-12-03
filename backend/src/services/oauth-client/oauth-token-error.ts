@@ -1,6 +1,7 @@
 import jwt from "jsonwebtoken";
 
 import { AuthenticationRefusedError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { OauthGrantRefusalCode, OauthGrantRefusedError } from "@app/domains/platform/oauth-server/ce/module";
 import { BadRequestError, ForbiddenRequestError, UnauthorizedError } from "@app/lib/errors";
 
 import { OauthGrantType } from "./oauth-client-types";
@@ -66,6 +67,16 @@ export class OauthTokenError extends Error {
   }
 }
 
+// A refusal a domain model raised names its own code.
+const CODE_BY_REFUSAL: Record<OauthGrantRefusalCode, OauthTokenErrorCode> = {
+  [OauthGrantRefusalCode.InvalidRequest]: OauthTokenErrorCode.InvalidRequest,
+  [OauthGrantRefusalCode.InvalidClient]: OauthTokenErrorCode.InvalidClient,
+  [OauthGrantRefusalCode.InvalidGrant]: OauthTokenErrorCode.InvalidGrant,
+  [OauthGrantRefusalCode.UnauthorizedClient]: OauthTokenErrorCode.UnauthorizedClient,
+  [OauthGrantRefusalCode.InvalidScope]: OauthTokenErrorCode.InvalidScope,
+  [OauthGrantRefusalCode.InvalidTarget]: OauthTokenErrorCode.InvalidTarget
+};
+
 // RFC 8693 §2.2.2 overrides RFC 6749 for token exchange: a `subject_token` "invalid for any reason, or
 // unacceptable based on policy" MUST be answered with `invalid_request`, where the same failure on the
 // redirect and refresh grants is `invalid_grant`. So a rejected grant's code depends on the grant.
@@ -109,6 +120,10 @@ export const toOauthTokenError = (error: unknown, grantType?: OauthGrantType): O
       message: "The token presented with this grant is expired or invalid. Obtain a new one.",
       error
     });
+  }
+
+  if (error instanceof OauthGrantRefusedError) {
+    return new OauthTokenError({ code: CODE_BY_REFUSAL[error.code], message: error.message, error });
   }
 
   if (error instanceof BadRequestError || error instanceof RuleViolationError) {
