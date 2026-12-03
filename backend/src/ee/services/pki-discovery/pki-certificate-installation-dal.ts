@@ -334,7 +334,8 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
     }
   };
 
-  const deleteByIds = async (projectId: string, ids: string[]) => {
+  // lastSeenBefore skips a row that a later scan saw, checked against the row at delete time.
+  const deleteByIds = async (projectId: string, ids: string[], { lastSeenBefore }: { lastSeenBefore?: Date } = {}) => {
     try {
       let deleted = 0;
       for (let start = 0; start < ids.length; start += DELETE_BATCH_SIZE) {
@@ -342,6 +343,9 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
         deleted += await db(TableName.PkiCertificateInstallation)
           .where({ projectId })
           .whereIn("id", ids.slice(start, start + DELETE_BATCH_SIZE))
+          .modify((query) => {
+            if (lastSeenBefore) void query.where("lastSeenAt", "<", lastSeenBefore);
+          })
           .delete();
       }
       return deleted;

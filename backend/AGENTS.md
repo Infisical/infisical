@@ -1182,6 +1182,10 @@ Only exempt a mode that refuses pools outright, the way gateway Kubernetes auth 
 `app-connection-service.ts`: that check is what refuses to create the connection without a gateway or pool,
 refuses to remove it, and validates again when it changes, because a different gateway is a different
 credential. Have the method's validator return `{}`, so nothing the caller sent as credentials is stored.
+If a method's stored credentials are sent to the gateway itself (Kubernetes `service-account-token` sends its token
+in the scan request), list it in `requiresCredentialsOnGatewayChange` in the same file: an update that moves the
+connection to another gateway or pool must carry the credentials again, or anyone who can edit the connection and
+attach a gateway they control could read credentials the API never returns.
 
 ### Recording Audit Logs
 

@@ -189,7 +189,13 @@ const KubernetesSchema = BaseSchema.extend({
   connections: hostConnectionsSchema("Kubernetes"),
   namespaces: z
     .array(z.string())
-    .max(MAX_KUBERNETES_NAMESPACES, `Add up to ${MAX_KUBERNETES_NAMESPACES} namespaces`)
+    .max(MAX_KUBERNETES_NAMESPACES, `Add up to ${MAX_KUBERNETES_NAMESPACES} namespaces`),
+  // Text left in the namespaces field that was not added. Continuing would drop it, and with no namespaces listed
+  // the job would scan every namespace instead of the one the user typed.
+  namespaceDraft: z
+    .string()
+    .optional()
+    .refine((draft) => !draft?.trim(), "Press Enter to add this namespace, or clear the field")
 });
 
 export const CA_CERTIFICATE_STORES = [

@@ -501,3 +501,65 @@ describe("a connection that authenticates as its gateway", () => {
     expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
   });
 });
+
+describe("a connection whose credentials go to its gateway", () => {
+  const canEditAndAttach = Permission.fromRules({
+    rules: [
+      { action: OrgPermissionAppConnectionActions.Edit, subject: OrgPermissionSubjects.AppConnections },
+      { action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway }
+    ]
+  });
+
+  const buildTokenService = () => {
+    const getPlatformConnectionDetailsByGatewayId = vi.fn(async () => undefined);
+    const built = buildService(
+      {
+        orgId: ACTOR_ORG_ID,
+        projectId: null,
+        app: AppConnection.Kubernetes,
+        method: KubernetesConnectionMethod.ServiceAccountToken,
+        name: "staging-cluster",
+        gatewayId: "gw-1",
+        gatewayPoolId: null
+      } as Parameters<typeof buildService>[0],
+      { org: canEditAndAttach },
+      {
+        licenseService: new FakeLicenseService().setPlan(ACTOR_ORG_ID, { gateway: true }),
+        gatewayV2DAL: { find: vi.fn(async () => [{ id: "gw-2" }]) },
+        orgDAL: { findById: vi.fn(async () => ({ requireGatewayPools: false })) },
+        gatewayV2Service: { getPlatformConnectionDetailsByGatewayId }
+      }
+    );
+    return { ...built, getPlatformConnectionDetailsByGatewayId };
+  };
+
+  test("needs the credentials again to move to another gateway", async () => {
+    const { service, getPlatformConnectionDetailsByGatewayId } = buildTokenService();
+
+    const result = service.updateAppConnection(
+      AppConnection.Kubernetes,
+      { connectionId: CONNECTION_ID, gatewayId: "gw-2" },
+      actor
+    );
+    await expect(result).rejects.toBeInstanceOf(BadRequestError);
+    await expect(result).rejects.toThrow(
+      "Kubernetes Connection 'staging-cluster' hands its credentials to its gateway, so moving it to another gateway or gateway pool needs them again"
+    );
+    expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["keeps the gateway", { description: "staging" }],
+    ["removes the gateway", { gatewayId: null }]
+  ])("does not ask for the credentials for an update that %s", async (_, change) => {
+    const { service } = buildTokenService();
+
+    const outcome = await service
+      .updateAppConnection(AppConnection.Kubernetes, { connectionId: CONNECTION_ID, ...change }, actor)
+      .then(
+        () => null,
+        (error: Error) => error
+      );
+    expect(outcome?.message ?? "").not.toContain("hands its credentials");
+  });
+});

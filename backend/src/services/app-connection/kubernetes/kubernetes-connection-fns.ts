@@ -73,6 +73,11 @@ export const getKubernetesConnectionListItem = () => ({
 export const isGatewayAuthenticatedConnectionMethod = (app: string, method: string) =>
   app === AppConnection.Kubernetes && method === KubernetesConnectionMethod.GatewayServiceAccount;
 
+// Methods whose stored credentials are handed to the gateway itself, such as the token a scan sends to it. Moving
+// such a connection to another gateway would hand that gateway the stored credentials, so the move needs them again.
+export const requiresCredentialsOnGatewayChange = (app: string, method: string) =>
+  app === AppConnection.Kubernetes && method === KubernetesConnectionMethod.ServiceAccountToken;
+
 export const getKubernetesClusterTarget = (url: string) => {
   const parsed = new URL(url);
   const { hostname } = parsed;

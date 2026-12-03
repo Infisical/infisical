@@ -4,10 +4,13 @@ import { KubernetesScanFailureKind } from "@app/lib/gateway-v2/kubernetes-certif
 import { KubernetesConnectionMethod } from "@app/services/app-connection/kubernetes";
 
 import {
+  buildKubernetesInstallationName,
   computeKubernetesSecretFingerprint,
   describeKubernetesScanFailure,
+  isGeneratedKubernetesInstallationName,
   KubernetesCertificateScanResponseSchema,
   MAX_KUBERNETES_SCAN_SECRETS,
+  removeMissingKubernetesSecrets,
   selectKubernetesSecretsToRemove,
   summarizeKubernetesScanIssues,
   TKubernetesCertificateScanResponse
@@ -189,6 +192,79 @@ describe("selectKubernetesSecretsToRemove", () => {
     expect(
       selectKubernetesSecretsToRemove([installation("a", null, "web-tls"), installation("b", "prod", null)], scan)
     ).toEqual([]);
+  });
+
+  test("removes nothing after a scan that stopped early, even from namespaces it listed completely", () => {
+    const scan = response({
+      scopes: [{ namespace: "prod", status: KubernetesScanScopeStatus.Ok }],
+      secrets: [secret("prod", "web-tls")],
+      truncatedReason: HostScanTruncationReason.MaxFiles
+    });
+    expect(selectKubernetesSecretsToRemove(existing, scan)).toEqual([]);
+  });
+});
+
+describe("removeMissingKubernetesSecrets", () => {
+  const scanTime = new Date("2026-12-02T00:00:00Z");
+  const installationDAL = () => ({
+    findKubernetesSecretsByCluster: vi.fn().mockResolvedValue([installation("deleted", "prod", "old-tls")]),
+    deleteByIds: vi.fn().mockResolvedValue(1),
+    primaryNode: vi.fn().mockReturnValue("primary")
+  });
+  const remove = (scan: TKubernetesCertificateScanResponse, dal: ReturnType<typeof installationDAL>) =>
+    removeMissingKubernetesSecrets("project-1", CLUSTER_ID, scan, scanTime, {
+      pkiCertificateInstallationDAL: dal
+    } as unknown as Parameters<typeof removeMissingKubernetesSecrets>[4]);
+
+  test("deletes only installations that no other scan saw after this one started", async () => {
+    const dal = installationDAL();
+    const scan = response({ scopes: [{ namespace: "prod", status: KubernetesScanScopeStatus.Ok }] });
+
+    await expect(remove(scan, dal)).resolves.toBe(1);
+    expect(dal.deleteByIds).toHaveBeenCalledWith("project-1", ["deleted"], { lastSeenBefore: scanTime });
+  });
+
+  test("does not look for installations to remove after a scan that stopped early", async () => {
+    const dal = installationDAL();
+    const scan = response({
+      scopes: [{ namespace: "prod", status: KubernetesScanScopeStatus.Ok }],
+      truncatedReason: HostScanTruncationReason.TimeLimit
+    });
+
+    await expect(remove(scan, dal)).resolves.toBe(0);
+    expect(dal.findKubernetesSecretsByCluster).not.toHaveBeenCalled();
+    expect(dal.deleteByIds).not.toHaveBeenCalled();
+  });
+});
+
+describe("isGeneratedKubernetesInstallationName", () => {
+  const stored = (name: string | null, clusterName?: string) => ({
+    name,
+    locationDetails: clusterName ? { clusterName } : null
+  });
+
+  test("treats a name built from the stored cluster label as generated, so it follows a connection rename", () => {
+    expect(isGeneratedKubernetesInstallationName(stored("prod:ingress/web-tls", "prod"), "ingress", "web-tls")).toBe(
+      true
+    );
+    expect(isGeneratedKubernetesInstallationName(stored(null), "ingress", "web-tls")).toBe(true);
+  });
+
+  test("keeps a name the user set, even one shaped like a generated name", () => {
+    expect(isGeneratedKubernetesInstallationName(stored("public:ingress/web-tls", "prod"), "ingress", "web-tls")).toBe(
+      false
+    );
+    expect(isGeneratedKubernetesInstallationName(stored("Storefront certificate", "prod"), "ingress", "web-tls")).toBe(
+      false
+    );
+    expect(isGeneratedKubernetesInstallationName(stored("prod:ingress/web-tls"), "ingress", "web-tls")).toBe(false);
+  });
+
+  test("recognizes a generated name that was cut to the column length", () => {
+    const secretName = "s".repeat(253);
+    const generated = buildKubernetesInstallationName({ clusterName: "prod", namespace: "ingress", secretName }) ?? "";
+    expect(generated.length).toBeLessThan(`prod:ingress/${secretName}`.length);
+    expect(isGeneratedKubernetesInstallationName(stored(generated, "prod"), "ingress", secretName)).toBe(true);
   });
 });
 

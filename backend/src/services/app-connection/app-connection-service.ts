@@ -163,6 +163,7 @@ import { kempLoadMasterConnectionService } from "./kemp-loadmaster/kemp-loadmast
 import {
   GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE,
   isGatewayAuthenticatedConnectionMethod,
+  requiresCredentialsOnGatewayChange,
   ValidateKubernetesConnectionCredentialsSchema
 } from "./kubernetes";
 import { ValidateLaravelForgeConnectionCredentialsSchema } from "./laravel-forge";
@@ -939,6 +940,10 @@ export const appConnectionServiceFactory = ({
     const { method } = appConnection as DiscriminativePick<TAppConnectionConfig, "app" | "method">;
     let validationGatewayIdForUpdate: string | null | undefined = effectiveGatewayIdForUpdate;
 
+    const isGatewayChanging =
+      (effectiveGatewayIdForUpdate ?? null) !== (appConnection.gatewayId ?? null) ||
+      (effectiveGatewayPoolIdForUpdate ?? null) !== (appConnection.gatewayPoolId ?? null);
+
     let credentialsInput = credentials;
     if (isGatewayAuthenticatedConnectionMethod(app, method)) {
       if (!effectiveGatewayIdForUpdate && !effectiveGatewayPoolIdForUpdate) {
@@ -947,10 +952,17 @@ export const appConnectionServiceFactory = ({
         });
       }
       // The gateway is this connection's credential, so a different one has to pass validation like new credentials.
-      const isGatewayChanging =
-        (effectiveGatewayIdForUpdate ?? null) !== (appConnection.gatewayId ?? null) ||
-        (effectiveGatewayPoolIdForUpdate ?? null) !== (appConnection.gatewayPoolId ?? null);
       if (!credentialsInput && isGatewayChanging) credentialsInput = {} as TUpdateAppConnectionDTO["credentials"];
+    }
+    if (
+      requiresCredentialsOnGatewayChange(app, method) &&
+      isGatewayChanging &&
+      (effectiveGatewayIdForUpdate || effectiveGatewayPoolIdForUpdate) &&
+      !credentials
+    ) {
+      throw new BadRequestError({
+        message: `${APP_CONNECTION_NAME_MAP[app]} Connection '${appConnection.name}' hands its credentials to its gateway, so moving it to another gateway or gateway pool needs them again. Send the credentials in the same request.`
+      });
     }
 
     if (credentialsInput) {

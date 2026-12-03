@@ -5,8 +5,18 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { GatewayTransportError, NotFoundError } from "@app/lib/errors";
 
 import { computeCertFingerprint, parseCertificateDer } from "./pki-discovery-fns";
-import { scanHost, THostScanDeps, toHostScanErrorMessage, writeHostFile } from "./pki-discovery-host-scan-fns";
-import { HostCertificateChainKind, HostCertificateFileStatus } from "./pki-discovery-types";
+import {
+  scanHost,
+  THostScanDeps,
+  toHostScanErrorMessage,
+  upsertInstallationWithLinks,
+  writeHostFile
+} from "./pki-discovery-host-scan-fns";
+import {
+  HostCertificateChainKind,
+  HostCertificateFileStatus,
+  PkiInstallationLocationType
+} from "./pki-discovery-types";
 
 vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
 vi.mock("@app/lib/delay", () => ({ delay: vi.fn().mockResolvedValue(undefined) }));
@@ -117,6 +127,82 @@ test("writeHostFile names a new installation after the hostname and links its ce
 
   expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: "web-01:/etc/ssl/a.pem" }), savepoint);
   expect(upsertCertLink).toHaveBeenCalledWith("installation-1", "cert-1", { lastSeenAt: ctx.scanTime }, tx);
+});
+
+describe("upsertInstallationWithLinks", () => {
+  const scanTime = new Date("2026-10-07T00:00:00Z");
+
+  const writeOver = async (storedLastSeenAt: Date) => {
+    const tx = { transaction: (callback: (trx: unknown) => unknown) => callback({}) };
+    const updateById = vi.fn().mockResolvedValue(undefined);
+    const upsertCertLink = vi.fn().mockResolvedValue(undefined);
+    const deleteLinksNotIn = vi.fn().mockResolvedValue(undefined);
+    const upsertLink = vi.fn().mockResolvedValue({ id: "link-1" });
+    const deps = {
+      pkiDiscoveryConfigDAL: { transaction: (callback: (trx: unknown) => unknown) => callback(tx) },
+      pkiCertificateInstallationDAL: {
+        findByFingerprint: vi.fn().mockResolvedValue({
+          id: "installation-1",
+          name: "prod:payments/api-tls",
+          lastSeenAt: storedLastSeenAt,
+          metadata: null,
+          locationDetails: { clusterName: "prod" }
+        }),
+        updateById
+      },
+      pkiCertificateInstallationCertDAL: { upsertCertLink, deleteLinksNotIn },
+      pkiDiscoveryInstallationDAL: { upsertLink }
+    } as unknown as THostScanDeps;
+    const ctx = {
+      projectId: "c2a1f0e9-8d7c-4b6a-9f5e-4d3c2b1a0f9e",
+      discoveryId: "job-1",
+      scanTime,
+      certificateIdsByFingerprint: new Map()
+    } as unknown as Parameters<typeof upsertInstallationWithLinks>[1];
+
+    const installationId = await upsertInstallationWithLinks(
+      {
+        fingerprint: "fingerprint-1",
+        locationType: PkiInstallationLocationType.KubernetesSecret,
+        locationDetails: { clusterName: "prod" },
+        name: "prod:payments/api-tls",
+        certificateIds: ["cert-from-this-scan"],
+        refreshOnly: false,
+        replaceCertificateLinks: true
+      },
+      ctx,
+      deps
+    );
+    return { installationId, tx, updateById, upsertCertLink, deleteLinksNotIn, upsertLink };
+  };
+
+  test("leaves an installation that a newer scan wrote as it is, and only links the job to it", async () => {
+    const result = await writeOver(new Date("2026-10-07T00:05:00Z"));
+
+    expect(result.installationId).toBe("installation-1");
+    expect(result.updateById).not.toHaveBeenCalled();
+    expect(result.upsertCertLink).not.toHaveBeenCalled();
+    expect(result.deleteLinksNotIn).not.toHaveBeenCalled();
+    expect(result.upsertLink).toHaveBeenCalledWith("job-1", "installation-1", scanTime, result.tx);
+  });
+
+  test("writes over an installation that an older scan wrote", async () => {
+    const result = await writeOver(new Date("2026-10-06T00:00:00Z"));
+
+    expect(result.installationId).toBe("installation-1");
+    expect(result.updateById).toHaveBeenCalledWith(
+      "installation-1",
+      expect.objectContaining({ lastSeenAt: scanTime }),
+      result.tx
+    );
+    expect(result.upsertCertLink).toHaveBeenCalledWith(
+      "installation-1",
+      "cert-from-this-scan",
+      { lastSeenAt: scanTime },
+      result.tx
+    );
+    expect(result.deleteLinksNotIn).toHaveBeenCalledWith("installation-1", ["cert-from-this-scan"], result.tx);
+  });
 });
 
 test("parseCertificateDer reads subject and issuer fields without escaping", async () => {

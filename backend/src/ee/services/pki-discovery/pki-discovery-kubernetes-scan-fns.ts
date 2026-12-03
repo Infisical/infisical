@@ -241,6 +241,18 @@ export const buildKubernetesInstallationName = ({
 }: Pick<TPkiInstallationLocationDetails, "clusterName" | "namespace" | "secretName">) =>
   truncateString(`${clusterName}:${kubernetesSecretPath(namespace ?? "", secretName ?? "")}`, DB_SHORT_VARCHAR_LIMIT);
 
+// A scan built the stored name if rebuilding it from the stored cluster label gives the same text, so it follows the
+// connection's current name. Any other name was set by a user and is kept.
+export const isGeneratedKubernetesInstallationName = (
+  stored: { name: string | null; locationDetails: TPkiInstallationLocationDetails | null },
+  namespace: string,
+  secretName: string
+) =>
+  stored.name === null ||
+  (Boolean(stored.locationDetails?.clusterName) &&
+    stored.name ===
+      buildKubernetesInstallationName({ clusterName: stored.locationDetails?.clusterName, namespace, secretName }));
+
 const buildSecretLocationDetails = (
   cluster: TScannedCluster,
   secret: TKubernetesSecretScan
@@ -289,10 +301,7 @@ export const writeKubernetesSecret = async (
       locationType: PkiInstallationLocationType.KubernetesSecret,
       locationDetails,
       name: buildKubernetesInstallationName(locationDetails),
-      // The cluster is labelled with its connection's name, which can change. A generated name always ends with
-      // the secret's path, and a name the user set is left alone.
-      isGeneratedName: (storedName) =>
-        storedName === null || storedName.endsWith(`:${kubernetesSecretPath(secret.namespace, secret.name)}`),
+      isGeneratedName: (stored) => isGeneratedKubernetesInstallationName(stored, secret.namespace, secret.name),
       installationType: PkiInstallationType.Container,
       certificateIds,
       refreshOnly: false,
@@ -323,6 +332,8 @@ export const selectKubernetesSecretsToRemove = (
   existing: { id: string; namespace: string | null; secretName: string | null }[],
   response: TKubernetesCertificateScanResponse
 ): string[] => {
+  // A scan that stopped early removes nothing, even from namespaces it reports as listed completely.
+  if (response.truncatedReason) return [];
   const kept = new Set(
     (response.secrets ?? [])
       .filter((secret) => KEPT_SECRET_STATUSES.includes(secret.status))
@@ -342,9 +353,12 @@ export const removeMissingKubernetesSecrets = async (
   projectId: string,
   clusterId: string,
   response: TKubernetesCertificateScanResponse,
+  scanTime: Date,
   deps: Pick<THostScanDeps, "pkiCertificateInstallationDAL">
 ): Promise<number> => {
-  if (!response.scopes.some((scope) => scope.status === KubernetesScanScopeStatus.Ok)) return 0;
+  if (response.truncatedReason || !response.scopes.some((scope) => scope.status === KubernetesScanScopeStatus.Ok)) {
+    return 0;
+  }
   const existing = await deps.pkiCertificateInstallationDAL.findKubernetesSecretsByCluster(
     projectId,
     clusterId,
@@ -352,7 +366,9 @@ export const removeMissingKubernetesSecrets = async (
   );
   const idsToRemove = selectKubernetesSecretsToRemove(existing, response);
   if (idsToRemove.length === 0) return 0;
-  return deps.pkiCertificateInstallationDAL.deleteByIds(projectId, idsToRemove);
+  // Another scan of the same cluster can finish first. An installation it saw after this scan started is newer than
+  // this listing, so the check runs in the delete itself, against the row as it is then.
+  return deps.pkiCertificateInstallationDAL.deleteByIds(projectId, idsToRemove, { lastSeenBefore: scanTime });
 };
 
 const listItems = (items: string[]) => {
@@ -461,7 +477,13 @@ const scanKubernetesConnection = async (
       }
 
       try {
-        const removed = await removeMissingKubernetesSecrets(run.projectId, scannedCluster.clusterId, response, deps);
+        const removed = await removeMissingKubernetesSecrets(
+          run.projectId,
+          scannedCluster.clusterId,
+          response,
+          run.ctx.scanTime,
+          deps
+        );
         if (removed > 0) {
           logger.info(
             `Kubernetes discovery removed secrets that no longer hold a certificate [discoveryId=${run.discoveryId}] [clusterId=${scannedCluster.clusterId}] [removed=${removed}]`

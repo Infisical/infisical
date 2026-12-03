@@ -140,7 +140,7 @@ After each scan, the installations match the namespaces the scan listed:
 - If a secret was renewed, its installation shows only the current certificate (the previous certificate stays in your certificate inventory)
 - If a secret was deleted or no longer holds a certificate, its installation is removed
 
-If the scan can't list a namespace, or stops before it finishes one, the installations in that namespace stay as they are.
+If the scan can't list a namespace, the installations in that namespace stay as they are. If the scan stops early, such as at the limit of 5,000 secrets, it doesn't remove any installations.
 
 ## Create a Kubernetes discovery job
 

@@ -498,18 +498,35 @@ export const upsertInstallationWithLinks = async (
     // For a location read whole, where certificateIds is everything it holds now.
     replaceCertificateLinks?: boolean;
     // Says whether a stored name is one a scan generated, so it is replaced with `name` instead of kept.
-    isGeneratedName?: (storedName: string | null) => boolean;
+    isGeneratedName?: (stored: {
+      name: string | null;
+      locationDetails: TPkiInstallationLocationDetails | null;
+    }) => boolean;
   },
   ctx: TWriteContext,
   deps: THostScanDeps
 ) =>
   deps.pkiDiscoveryConfigDAL.transaction(async (tx) => {
+    // Returns false when the job is gone, so the caller reports no installation.
+    const linkToJob = async (installationId: string) =>
+      !ctx.discoveryId ||
+      Boolean(await deps.pkiDiscoveryInstallationDAL.upsertLink(ctx.discoveryId, installationId, ctx.scanTime, tx));
+    // A scan that started later already wrote this location, and its read is the newer one. Writing this read over it
+    // would move lastSeenAt back and link certificates the newer scan no longer found, so only the job link is kept.
+    const isBehindNewerScan = (existing: { lastSeenAt: Date }) => new Date(existing.lastSeenAt) > ctx.scanTime;
+
     let installation = await findTargetInstallation(ctx, fingerprint, deps, tx);
     if (!installation && refreshOnly) return undefined;
-    // A scan that started later has already written this location, and its read is the newer one.
-    const isBehindNewerScan = Boolean(installation && new Date(installation.lastSeenAt) > ctx.scanTime);
+    if (installation && isBehindNewerScan(installation)) {
+      return (await linkToJob(installation.id)) ? installation.id : undefined;
+    }
     const refreshedName = (existing: NonNullable<typeof installation>) =>
-      isGeneratedName?.(existing.name ?? null) ? { name } : {};
+      isGeneratedName?.({
+        name: existing.name ?? null,
+        locationDetails: (existing.locationDetails as TPkiInstallationLocationDetails | null) ?? null
+      })
+        ? { name }
+        : {};
     const previousMetadata = (installation?.metadata as TPkiInstallationMetadata | null) ?? {};
     const previousReadAt = previousMetadata.lastReadAt ? new Date(previousMetadata.lastReadAt) : null;
     const supersededByNewerRead = previousReadAt !== null && previousReadAt > ctx.scanTime;
@@ -544,6 +561,9 @@ export const upsertInstallationWithLinks = async (
         if (!hasPostgresErrorCode(error, DatabaseErrorCode.UniqueViolation)) throw error;
         installation = await findTargetInstallation(ctx, fingerprint, deps, tx);
         if (!installation) throw error;
+        if (isBehindNewerScan(installation)) {
+          return (await linkToJob(installation.id)) ? installation.id : undefined;
+        }
         await deps.pkiCertificateInstallationDAL.updateById(
           installation.id,
           { lastSeenAt: ctx.scanTime, locationDetails, locationType, metadata, ...refreshedName(installation) },
@@ -558,15 +578,7 @@ export const upsertInstallationWithLinks = async (
       );
     }
 
-    if (ctx.discoveryId) {
-      const link = await deps.pkiDiscoveryInstallationDAL.upsertLink(
-        ctx.discoveryId,
-        installation.id,
-        ctx.scanTime,
-        tx
-      );
-      if (!link) return undefined;
-    }
+    if (!(await linkToJob(installation.id))) return undefined;
 
     for (const certificateId of certificateIds) {
       // eslint-disable-next-line no-await-in-loop
@@ -577,7 +589,7 @@ export const upsertInstallationWithLinks = async (
         tx
       );
     }
-    if (replaceCertificateLinks && !isBehindNewerScan) {
+    if (replaceCertificateLinks) {
       await deps.pkiCertificateInstallationCertDAL.deleteLinksNotIn(installation.id, certificateIds, tx);
     }
     return installation.id;
