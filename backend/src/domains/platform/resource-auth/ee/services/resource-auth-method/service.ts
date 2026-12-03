@@ -12,6 +12,7 @@ import {
 import { RESOURCE_LABEL, TResourceRef } from "../../../ce/models/resource-ref";
 import {
   TAuthMethodView,
+  TKubernetesProxyOf,
   TBindAuthMethodInput,
   TEncryptedKubernetesSecrets,
   TKubernetesDestinationInput,
@@ -121,11 +122,13 @@ export class ResourceAuthMethodService implements TResourceAuthMethodService {
   async getView({
     resource,
     orgId,
-    legacyIdentityId
+    legacyIdentityId,
+    readFrom
   }: {
     resource: TResourceRef;
     orgId: string;
     legacyIdentityId: string | null;
+    readFrom?: ReadFrom;
   }): Promise<TAuthMethodView | null> {
     // The identity is the authoritative legacy-state signal and overrides any binding.
     if (legacyIdentityId) {
@@ -136,7 +139,7 @@ export class ResourceAuthMethodService implements TResourceAuthMethodService {
       };
     }
 
-    const binding = await this.resourceAuthBindingStore.findByResource(resource);
+    const binding = await this.resourceAuthBindingStore.findByResource(resource, { readFrom });
     if (!binding) return null;
     return this.$toView(binding, orgId);
   }
@@ -304,13 +307,15 @@ export class ResourceAuthMethodService implements TResourceAuthMethodService {
     return bindings.map((binding) => binding.resource);
   }
 
-  async findKubernetesProxyOf(
-    resource: TResourceRef
-  ): Promise<{ gatewayV2Id: string | null; gatewayPoolId: string | null } | null> {
-    const binding = await this.resourceAuthBindingStore.findByResource(resource);
+  async findKubernetesProxyOf(resource: TResourceRef): Promise<TKubernetesProxyOf | null> {
+    const binding = await this.resourceAuthBindingStore.findByResource(resource, { readFrom: ReadFrom.Primary });
     const config = binding?.kubernetesConfig;
     if (!config) return null;
-    return { gatewayV2Id: config.gatewayV2Id, gatewayPoolId: config.gatewayPoolId };
+    return {
+      gatewayV2Id: config.gatewayV2Id,
+      gatewayPoolId: config.gatewayPoolId,
+      tokenReviewMode: config.tokenReviewMode
+    };
   }
 
   within(tx: TTransaction): TResourceAuthTransaction {

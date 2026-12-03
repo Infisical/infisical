@@ -1,3 +1,4 @@
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { TTransaction } from "@app/domains/lib/transactions";
 
 import { GcpAuthType, KubernetesTokenReviewMode, ResourceAuthMethodType } from "../models/auth-method";
@@ -139,12 +140,20 @@ export type TResourceAuthTransaction = {
   dropPendingTokens(resource: TResourceRef): Promise<void>;
 };
 
+export type TKubernetesProxyOf = {
+  gatewayV2Id: string | null;
+  gatewayPoolId: string | null;
+  tokenReviewMode: KubernetesTokenReviewMode;
+};
+
 export type TResourceAuthMethodService = {
   // Null when nothing is configured. A legacy identity-bound resource returns the identity view with the identity's name.
+  // readFrom Primary right after the caller committed a bind, where a lagging replica would miss it.
   getView(input: {
     resource: TResourceRef;
     orgId: string;
     legacyIdentityId: string | null;
+    readFrom?: ReadFrom;
   }): Promise<TAuthMethodView | null>;
   // Does not bump the resource's tokenVersion: running resources keep their JWT until they next enroll.
   setMethod(input: {
@@ -169,9 +178,8 @@ export type TResourceAuthMethodService = {
   canRevoke(input: { resource: TResourceRef; tokenVersion: number; legacyIdentityId: string | null }): Promise<boolean>;
   // For Gateway's delete guard and chain walk.
   listKubernetesReviewers(through: { gatewayId: string } | { gatewayPoolId: string }): Promise<TResourceRef[]>;
-  findKubernetesProxyOf(
-    resource: TResourceRef
-  ): Promise<{ gatewayV2Id: string | null; gatewayPoolId: string | null } | null>;
+  // Reads the primary: owners compare it with an edit they are about to save.
+  findKubernetesProxyOf(resource: TResourceRef): Promise<TKubernetesProxyOf | null>;
   within(tx: TTransaction): TResourceAuthTransaction;
 };
 
