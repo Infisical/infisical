@@ -2798,7 +2798,9 @@ describe("CertificateV3Service", () => {
       });
 
       it.each([CaType.DIGICERT, CaType.AWS_PCA])("still refuses a %s order", async (caType) => {
-        await expect(orderFromExternalCa(caType)).rejects.toThrow("Certificate issuance requires a valid TTL");
+        await expect(orderFromExternalCa(caType)).rejects.toThrow(
+          "Certificate issuance requires a validity period. Pass ttl, or set a default TTL on the certificate profile."
+        );
         expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
       });
     });
