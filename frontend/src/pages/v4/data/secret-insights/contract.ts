@@ -28,7 +28,8 @@ import type {
   TOrgProjectsInsights,
   TOrgSecretAccessVolume,
   TOrgSecretsSummary,
-  TOrgStaticSecretUsage
+  TOrgStaticSecretUsage,
+  TSearchSecretsByValueResponse
 } from "@app/hooks/api/secretInsights/types";
 import type { SubscriptionPlan } from "@app/hooks/api/types";
 
@@ -92,6 +93,8 @@ export type SecretInsightsAdapter = {
     options?: Enabled
   ) => V4QueryResult<TGetOrgSecretValueTrackingStatusResponse>;
   useEnableOrgValueTracking: V4Mutation<{ orgId: string }>;
+  /** Every secret in the organization holding the value, capped at 1000 by the server. Each call is audited. */
+  useSearchByValue: V4Mutation<{ secretValue: string }, TSearchSecretsByValueResponse>;
   /** Polls while a report is still generating. */
   useOrgAuditReports: (
     dto: TGetOrgAuditReportsDTO,

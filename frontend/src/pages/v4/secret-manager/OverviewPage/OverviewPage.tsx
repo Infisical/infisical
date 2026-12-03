@@ -867,6 +867,12 @@ export const OverviewPage = () => {
     setDebounced(kept);
     resetView();
   }
+  const [shownSearch, setShownSearch] = useState(search.search);
+  if (shownSearch !== search.search) {
+    setShownSearch(search.search);
+    setQuery(search.search);
+    setDebounced(search.search);
+  }
   const navigate = (nextPath: string) => updateSearch({ secretPath: nextPath, search: "" });
   const pendingHere = single
     ? pendingIn(pending, { project, environment: activeEnvironment, path })

@@ -26,7 +26,8 @@ import {
   useGetSecretBlindIndexStatus,
   useGetSecretsDuplication,
   useGetUnusedAccess,
-  useGetUnusedAccessActor
+  useGetUnusedAccessActor,
+  useSearchSecretsByValue
 } from "@app/hooks/api/secretInsights";
 import { secretInsightsKeys, useGetInsightsCounts } from "@app/hooks/api/secretInsights/queries";
 import { useGetOrgSubscription } from "@app/hooks/api/subscriptions/queries";
@@ -122,6 +123,7 @@ export const secretInsightsLive: SecretInsightsAdapter = {
   useOrgDuplication: useGetOrgSecretsDuplication,
   useOrgValueTrackingStatus: useGetOrgSecretValueTrackingStatus,
   useEnableOrgValueTracking: useEnableOrgSecretValueTracking,
+  useSearchByValue: useSearchSecretsByValue,
   useOrgAuditReports: (dto, options) => useGetOrgAuditReports(dto, options),
   useRequestOrgAuditReport
 };

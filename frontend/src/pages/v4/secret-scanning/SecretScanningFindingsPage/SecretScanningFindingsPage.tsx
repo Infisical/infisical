@@ -1,4 +1,5 @@
 import { Badge } from "@infisical/cipher/ui/badge";
+import { Button } from "@infisical/cipher/ui/button";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Loader } from "@infisical/cipher/ui/loader";
@@ -13,6 +14,7 @@ import { SecretScanningFindingStatus } from "@app/hooks/api/secretScanningV2/enu
 
 import { useProjectPermission } from "../../access/permissions";
 import { AccessRestricted } from "../../access/ui";
+import { useValueSearch } from "../../components/secret-value-search/use-value-search";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { FindingsTable } from "../components/findings";
@@ -25,25 +27,37 @@ const Findings = ({ projectId }: { projectId: string }) => {
   const { data: unresolved = 0 } =
     useV4Adapter("secretScanning").useUnresolvedFindingCount(projectId);
   const { permission, isPending } = useProjectPermission(projectId);
+  const valueSearch = useValueSearch();
 
   const header = (
-    <PageHeader
-      title="Findings"
-      description="Secrets detected across every data source."
-      badges={
-        <Inline gap={8} align="center">
-          <DocumentationLink
-            href="https://infisical.com/docs/documentation/platform/secret-scanning/findings"
-            subject="findings"
-          />
-          {unresolved > 0 && (
-            <Badge tone="warn" dot>
-              {unresolved} need attention
-            </Badge>
-          )}
-        </Inline>
-      }
-    />
+    <>
+      <PageHeader
+        title="Findings"
+        description="Secrets detected across every data source."
+        actions={
+          valueSearch.canSearch &&
+          valueSearch.hasPlan && (
+            <Button variant="outline" icon="search" onClick={valueSearch.open}>
+              Check where a value is stored
+            </Button>
+          )
+        }
+        badges={
+          <Inline gap={8} align="center">
+            <DocumentationLink
+              href="https://infisical.com/docs/documentation/platform/secret-scanning/findings"
+              subject="findings"
+            />
+            {unresolved > 0 && (
+              <Badge tone="warn" dot>
+                {unresolved} need attention
+              </Badge>
+            )}
+          </Inline>
+        }
+      />
+      {valueSearch.element}
+    </>
   );
 
   if (isPending) return <Loader size="page" label="Loading findings" />;

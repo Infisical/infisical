@@ -13,6 +13,7 @@ import {
 } from "@app/context/OrgPermissionContext/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { useValueSearch } from "../components/secret-value-search/use-value-search";
 import { useV4Adapter } from "../data/adapters";
 import { useV4Session } from "../data/session/contract";
 import { orgHref } from "../links";
@@ -73,6 +74,9 @@ export const CommandPalette = ({
   const base = orgHref(orgId);
   const project = session.projects.find((entry) => entry.id === projectId);
   const blocked = useBlockedProducts(orgId);
+  const valueSearch = useValueSearch();
+  const showValueSearch = valueSearch.canSearch && !blocked.has(ProjectType.SecretManager);
+  const openValueSearch = valueSearch.open;
 
   const groups = useMemo(() => {
     const go = (path: string, search?: Record<string, string>) =>
@@ -209,6 +213,21 @@ export const CommandPalette = ({
         limit: 8
       });
     }
+    if (showValueSearch)
+      result.push({
+        label: "Secrets Management",
+        items: [
+          {
+            id: "secrets:search-by-value",
+            label: "Search secrets by value",
+            icon: "search",
+            kind: "action",
+            description: "Every project in the organization",
+            keywords: ["value", "leaked", "compromised", "locate", "where", "used"],
+            onSelect: openValueSearch
+          }
+        ]
+      });
     const pickTheme = (theme: string) => () => setTheme(theme);
     result.push({
       label: "Commands",
@@ -241,16 +260,21 @@ export const CommandPalette = ({
     orgId,
     navigate,
     resolve,
-    setTheme
+    setTheme,
+    showValueSearch,
+    openValueSearch
   ]);
 
   return (
-    <CommandMenu
-      open={open}
-      onOpenChange={onOpenChange}
-      label="Search Infisical"
-      groups={groups}
-      onQueryChange={(query) => setGroupSearch(query)}
-    />
+    <>
+      <CommandMenu
+        open={open}
+        onOpenChange={onOpenChange}
+        label="Search Infisical"
+        groups={groups}
+        onQueryChange={(query) => setGroupSearch(query)}
+      />
+      {valueSearch.element}
+    </>
   );
 };
