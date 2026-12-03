@@ -160,7 +160,7 @@ export class UserService implements TUserService {
   }
 
   async authorizeAdminDeletion(input: { userId: string } | { userIds: string[] }): Promise<void> {
-    const serverAdmins = ServerAdmins.of(await this.userStore.listServerAdminIds());
+    const serverAdmins = ServerAdmins.of(await this.userStore.listServerAdminIds({ readFrom: ReadFrom.Primary }));
     if ("userId" in input) serverAdmins.assertCanDeleteUser(input.userId);
     else serverAdmins.assertCanDeleteUsers(input.userIds);
   }
@@ -185,9 +185,10 @@ export class UserService implements TUserService {
     }
   }
 
-  // The org lists read the primary: they pick orgs to delete, and replica lag could hide someone who just joined.
+  // Everything here reads the primary: the org lists pick orgs to delete, and replica lag could hide someone who just
+  // joined or a server admin who was just granted or revoked.
   private async assessDeletion(userId: string): Promise<AccountDeletion> {
-    const serverAdmins = ServerAdmins.of(await this.userStore.listServerAdminIds());
+    const serverAdmins = ServerAdmins.of(await this.userStore.listServerAdminIds({ readFrom: ReadFrom.Primary }));
     const lastMemberOrgs = await this.organizationsService.listOrgsWhereUserIsLastMember(userId);
     const lastAdminOrgs = await this.organizationsService.listOrgsWhereUserIsLastAdmin(userId);
     return AccountDeletion.assess({ isOnlyServerAdmin: serverAdmins.isOnly(userId), lastMemberOrgs, lastAdminOrgs });

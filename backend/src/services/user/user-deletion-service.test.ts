@@ -96,7 +96,7 @@ describe("userDeletionService.deleteUser", () => {
     );
 
     // Action
-    const result = service.deleteUser(USER_ID, { actor: deleteActor });
+    const result = service.deleteUser({ actor: deleteActor });
 
     // Assert
     await expect(result).rejects.toBeInstanceOf(RuleViolationError);
@@ -122,7 +122,7 @@ describe("userDeletionService.deleteUser", () => {
     membershipUserDAL.find.mockResolvedValue([{ scopeOrgId: "org-3" }]);
 
     // Action
-    const deleted = await service.deleteUser(USER_ID, {
+    const deleted = await service.deleteUser({
       actor: deleteActor,
       lastMemberOrganizationIds: ["org-2", "org-1"]
     });
@@ -164,7 +164,7 @@ describe("userDeletionService.deleteUser", () => {
       .mockResolvedValueOnce([]);
 
     // Action
-    const result = service.deleteUser(USER_ID, { actor: deleteActor, lastMemberOrganizationIds: ["org-1"] });
+    const result = service.deleteUser({ actor: deleteActor, lastMemberOrganizationIds: ["org-1"] });
 
     // Assert
     await expect(result).rejects.toBeInstanceOf(RuleViolationError);
@@ -180,7 +180,7 @@ describe("userDeletionService.deleteUser", () => {
     orgDeletionService.deleteOrganization.mockRejectedValueOnce(new Error("boom"));
 
     // Action
-    const result = service.deleteUser(USER_ID, { actor: deleteActor, lastMemberOrganizationIds: ["org-1"] });
+    const result = service.deleteUser({ actor: deleteActor, lastMemberOrganizationIds: ["org-1"] });
 
     // Assert
     await expect(result).rejects.toThrow("boom");
@@ -194,7 +194,7 @@ describe("userDeletionService.deleteUser", () => {
     membershipUserDAL.findOrgsWhereUserIsLastAdmin.mockResolvedValue([{ id: "org-a", name: "Acme", rootOrgId: null }]);
 
     // Action
-    const result = service.deleteUser(USER_ID, { actor: deleteActor });
+    const result = service.deleteUser({ actor: deleteActor });
 
     // Assert
     await expect(result).rejects.toBeInstanceOf(RuleViolationError);

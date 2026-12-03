@@ -33,7 +33,7 @@ export const registerUserRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const user = await server.services.userDeletion.deleteUser(req.actor.id, {
+      const user = await server.services.userDeletion.deleteUser({
         actor: req.actor,
         lastMemberOrganizationIds: req.query.lastMemberOrganizationIds
       });

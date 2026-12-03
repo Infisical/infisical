@@ -58,10 +58,15 @@ export const userDeletionServiceFactory = ({
     });
   };
 
-  const deleteUser = async (
-    userId: string,
-    { actor, lastMemberOrganizationIds }: { actor: TActorContext; lastMemberOrganizationIds?: string[] }
-  ) => {
+  // The account is always the actor's own: the authorization below is evaluated for the actor's login.
+  const deleteUser = async ({
+    actor,
+    lastMemberOrganizationIds
+  }: {
+    actor: TActorContext;
+    lastMemberOrganizationIds?: string[];
+  }) => {
+    const userId = actor.principal.id;
     const lastMemberOrgs = await userService.authorizeSelfDeletion({ actor, lastMemberOrganizationIds });
 
     // Orgs first, one tx each. If one fails the account sticks around so a retry can finish the job.
