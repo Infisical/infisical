@@ -5160,25 +5160,562 @@
           {
             "item": "SDKs",
             "icon": "boxes",
-            "pages": [
-              "sdks/overview",
+            "dropdowns": [
               {
-                "group": "Overview",
-                "pages": []
+                "dropdown": "Choose an SDK",
+                "icon": "boxes",
+                "pages": [
+                  "sdks/overview"
+                ]
               },
               {
-                "group": "SDK's",
-                "pages": [
-                  "sdks/languages/node",
-                  "sdks/languages/python",
-                  "sdks/languages/java",
-                  "sdks/languages/dotnet",
-                  "sdks/languages/cpp",
-                  "sdks/languages/rust",
-                  "sdks/languages/go",
-                  "sdks/languages/php",
-                  "sdks/languages/ruby",
-                  "sdks/languages/perl"
+                "dropdown": "Python",
+                "icon": "/images/sdks/languages/python.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/python",
+                      "sdks/languages/python/client",
+                      "sdks/languages/python/errors-and-retries"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/python/secrets/list-secrets",
+                      "sdks/languages/python/secrets/get-secret",
+                      "sdks/languages/python/secrets/create-secret",
+                      "sdks/languages/python/secrets/update-secret",
+                      "sdks/languages/python/secrets/delete-secret"
+                    ]
+                  },
+                  {
+                    "group": "Folders",
+                    "pages": [
+                      "sdks/languages/python/folders/list-folders",
+                      "sdks/languages/python/folders/get-folder",
+                      "sdks/languages/python/folders/create-folder",
+                      "sdks/languages/python/folders/update-folder",
+                      "sdks/languages/python/folders/delete-folder"
+                    ]
+                  },
+                  {
+                    "group": "Dynamic secrets",
+                    "pages": [
+                      "sdks/languages/python/dynamic-secrets/create-lease",
+                      "sdks/languages/python/dynamic-secrets/get-lease",
+                      "sdks/languages/python/dynamic-secrets/renew-lease",
+                      "sdks/languages/python/dynamic-secrets/revoke-lease",
+                      "sdks/languages/python/dynamic-secrets/create-dynamic-secret",
+                      "sdks/languages/python/dynamic-secrets/get-dynamic-secret",
+                      "sdks/languages/python/dynamic-secrets/update-dynamic-secret",
+                      "sdks/languages/python/dynamic-secrets/delete-dynamic-secret"
+                    ]
+                  },
+                  {
+                    "group": "KMS",
+                    "pages": [
+                      "sdks/languages/python/kms/list-keys",
+                      "sdks/languages/python/kms/get-key",
+                      "sdks/languages/python/kms/get-key-by-name",
+                      "sdks/languages/python/kms/create-key",
+                      "sdks/languages/python/kms/update-key",
+                      "sdks/languages/python/kms/delete-key",
+                      "sdks/languages/python/kms/encrypt",
+                      "sdks/languages/python/kms/decrypt"
+                    ]
+                  },
+                  {
+                    "group": "Agent Vault",
+                    "pages": [
+                      "sdks/languages/python/agent-vault/overview",
+                      {
+                        "group": "Sessions",
+                        "pages": [
+                          "sdks/languages/python/agent-vault/list-sessions",
+                          "sdks/languages/python/agent-vault/get-session",
+                          "sdks/languages/python/agent-vault/create-session",
+                          "sdks/languages/python/agent-vault/update-session",
+                          "sdks/languages/python/agent-vault/revoke-session"
+                        ]
+                      },
+                      {
+                        "group": "Proxies",
+                        "pages": [
+                          "sdks/languages/python/agent-vault/list-proxies",
+                          "sdks/languages/python/agent-vault/create-proxy",
+                          "sdks/languages/python/agent-vault/update-proxy",
+                          "sdks/languages/python/agent-vault/delete-proxy",
+                          "sdks/languages/python/agent-vault/rotate-proxy-token",
+                          "sdks/languages/python/agent-vault/revoke-proxy"
+                        ]
+                      },
+                      {
+                        "group": "Access bundles",
+                        "pages": [
+                          "sdks/languages/python/agent-vault/list-access-bundles",
+                          "sdks/languages/python/agent-vault/get-access-bundle",
+                          "sdks/languages/python/agent-vault/create-access-bundle",
+                          "sdks/languages/python/agent-vault/update-access-bundle",
+                          "sdks/languages/python/agent-vault/delete-access-bundle",
+                          "sdks/languages/python/agent-vault/list-grantees",
+                          "sdks/languages/python/agent-vault/list-available-grantees",
+                          "sdks/languages/python/agent-vault/grant-access",
+                          "sdks/languages/python/agent-vault/revoke-access"
+                        ]
+                      },
+                      {
+                        "group": "Delegations",
+                        "pages": [
+                          "sdks/languages/python/agent-vault/list-delegations",
+                          "sdks/languages/python/agent-vault/get-delegation",
+                          "sdks/languages/python/agent-vault/set-delegation",
+                          "sdks/languages/python/agent-vault/list-available-subjects",
+                          "sdks/languages/python/agent-vault/add-subjects",
+                          "sdks/languages/python/agent-vault/remove-subjects",
+                          "sdks/languages/python/agent-vault/delete-delegation"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "Node.js",
+                "icon": "/images/sdks/languages/node.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/node",
+                      "sdks/languages/node/client",
+                      "sdks/languages/node/errors-and-retries"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/node/secrets/list-secrets",
+                      "sdks/languages/node/secrets/list-secrets-with-imports",
+                      "sdks/languages/node/secrets/get-secret",
+                      "sdks/languages/node/secrets/create-secret",
+                      "sdks/languages/node/secrets/update-secret",
+                      "sdks/languages/node/secrets/delete-secret"
+                    ]
+                  },
+                  {
+                    "group": "Folders",
+                    "pages": [
+                      "sdks/languages/node/folders/list-folders",
+                      "sdks/languages/node/folders/create-folder"
+                    ]
+                  },
+                  {
+                    "group": "Projects",
+                    "pages": [
+                      "sdks/languages/node/projects/create-project",
+                      "sdks/languages/node/projects/invite-members",
+                      "sdks/languages/node/projects/create-environment"
+                    ]
+                  },
+                  {
+                    "group": "Dynamic secrets",
+                    "pages": [
+                      "sdks/languages/node/dynamic-secrets/create-lease",
+                      "sdks/languages/node/dynamic-secrets/renew-lease",
+                      "sdks/languages/node/dynamic-secrets/delete-lease",
+                      "sdks/languages/node/dynamic-secrets/create-dynamic-secret",
+                      "sdks/languages/node/dynamic-secrets/delete-dynamic-secret"
+                    ]
+                  },
+                  {
+                    "group": "KMS",
+                    "pages": [
+                      "sdks/languages/node/kms/create-key",
+                      "sdks/languages/node/kms/get-key-by-name",
+                      "sdks/languages/node/kms/delete-key",
+                      "sdks/languages/node/kms/encrypt",
+                      "sdks/languages/node/kms/decrypt",
+                      "sdks/languages/node/kms/sign",
+                      "sdks/languages/node/kms/verify",
+                      "sdks/languages/node/kms/list-signing-algorithms",
+                      "sdks/languages/node/kms/get-public-key"
+                    ]
+                  },
+                  {
+                    "group": "Agent Vault",
+                    "pages": [
+                      "sdks/languages/node/agent-vault/overview",
+                      {
+                        "group": "Sessions",
+                        "pages": [
+                          "sdks/languages/node/agent-vault/list-sessions",
+                          "sdks/languages/node/agent-vault/get-session",
+                          "sdks/languages/node/agent-vault/create-session",
+                          "sdks/languages/node/agent-vault/update-session",
+                          "sdks/languages/node/agent-vault/revoke-session"
+                        ]
+                      },
+                      {
+                        "group": "Proxies",
+                        "pages": [
+                          "sdks/languages/node/agent-vault/list-proxies",
+                          "sdks/languages/node/agent-vault/create-proxy",
+                          "sdks/languages/node/agent-vault/update-proxy",
+                          "sdks/languages/node/agent-vault/delete-proxy",
+                          "sdks/languages/node/agent-vault/rotate-proxy-token",
+                          "sdks/languages/node/agent-vault/revoke-proxy"
+                        ]
+                      },
+                      {
+                        "group": "Access bundles",
+                        "pages": [
+                          "sdks/languages/node/agent-vault/list-access-bundles",
+                          "sdks/languages/node/agent-vault/get-access-bundle",
+                          "sdks/languages/node/agent-vault/create-access-bundle",
+                          "sdks/languages/node/agent-vault/update-access-bundle",
+                          "sdks/languages/node/agent-vault/delete-access-bundle",
+                          "sdks/languages/node/agent-vault/list-grantees",
+                          "sdks/languages/node/agent-vault/list-available-grantees",
+                          "sdks/languages/node/agent-vault/grant-access",
+                          "sdks/languages/node/agent-vault/revoke-access"
+                        ]
+                      },
+                      {
+                        "group": "Delegations",
+                        "pages": [
+                          "sdks/languages/node/agent-vault/list-delegations",
+                          "sdks/languages/node/agent-vault/get-delegation",
+                          "sdks/languages/node/agent-vault/set-delegation",
+                          "sdks/languages/node/agent-vault/list-available-subjects",
+                          "sdks/languages/node/agent-vault/add-subjects",
+                          "sdks/languages/node/agent-vault/remove-subjects",
+                          "sdks/languages/node/agent-vault/delete-delegation"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "Go",
+                "icon": "/images/sdks/languages/go.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/go",
+                      "sdks/languages/go/client",
+                      "sdks/languages/go/errors-and-retries"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/go/secrets/list-secrets",
+                      "sdks/languages/go/secrets/get-secret",
+                      "sdks/languages/go/secrets/create-secret",
+                      "sdks/languages/go/secrets/create-secrets",
+                      "sdks/languages/go/secrets/update-secret",
+                      "sdks/languages/go/secrets/delete-secret"
+                    ]
+                  },
+                  {
+                    "group": "Folders",
+                    "pages": [
+                      "sdks/languages/go/folders/list-folders",
+                      "sdks/languages/go/folders/create-folder",
+                      "sdks/languages/go/folders/update-folder",
+                      "sdks/languages/go/folders/delete-folder"
+                    ]
+                  },
+                  {
+                    "group": "Dynamic secrets",
+                    "pages": [
+                      "sdks/languages/go/dynamic-secrets/create-lease",
+                      "sdks/languages/go/dynamic-secrets/list-leases",
+                      "sdks/languages/go/dynamic-secrets/get-lease",
+                      "sdks/languages/go/dynamic-secrets/renew-lease",
+                      "sdks/languages/go/dynamic-secrets/delete-lease",
+                      "sdks/languages/go/dynamic-secrets/list-dynamic-secrets",
+                      "sdks/languages/go/dynamic-secrets/get-dynamic-secret"
+                    ]
+                  },
+                  {
+                    "group": "KMS",
+                    "pages": [
+                      "sdks/languages/go/kms/create-key",
+                      "sdks/languages/go/kms/get-key-by-name",
+                      "sdks/languages/go/kms/delete-key",
+                      "sdks/languages/go/kms/encrypt",
+                      "sdks/languages/go/kms/decrypt",
+                      "sdks/languages/go/kms/sign",
+                      "sdks/languages/go/kms/verify",
+                      "sdks/languages/go/kms/list-signing-algorithms",
+                      "sdks/languages/go/kms/get-public-key"
+                    ]
+                  },
+                  {
+                    "group": "Agent Vault",
+                    "pages": [
+                      "sdks/languages/go/agent-vault/overview",
+                      {
+                        "group": "Sessions",
+                        "pages": [
+                          "sdks/languages/go/agent-vault/list-sessions",
+                          "sdks/languages/go/agent-vault/get-session",
+                          "sdks/languages/go/agent-vault/create-session",
+                          "sdks/languages/go/agent-vault/update-session",
+                          "sdks/languages/go/agent-vault/revoke-session"
+                        ]
+                      },
+                      {
+                        "group": "Proxies",
+                        "pages": [
+                          "sdks/languages/go/agent-vault/list-proxies",
+                          "sdks/languages/go/agent-vault/create-proxy",
+                          "sdks/languages/go/agent-vault/update-proxy",
+                          "sdks/languages/go/agent-vault/delete-proxy",
+                          "sdks/languages/go/agent-vault/rotate-proxy-token",
+                          "sdks/languages/go/agent-vault/revoke-proxy"
+                        ]
+                      },
+                      {
+                        "group": "Access bundles",
+                        "pages": [
+                          "sdks/languages/go/agent-vault/list-access-bundles",
+                          "sdks/languages/go/agent-vault/get-access-bundle",
+                          "sdks/languages/go/agent-vault/create-access-bundle",
+                          "sdks/languages/go/agent-vault/update-access-bundle",
+                          "sdks/languages/go/agent-vault/delete-access-bundle",
+                          "sdks/languages/go/agent-vault/list-grantees",
+                          "sdks/languages/go/agent-vault/list-available-grantees",
+                          "sdks/languages/go/agent-vault/grant-access",
+                          "sdks/languages/go/agent-vault/revoke-access"
+                        ]
+                      },
+                      {
+                        "group": "Delegations",
+                        "pages": [
+                          "sdks/languages/go/agent-vault/list-delegations",
+                          "sdks/languages/go/agent-vault/get-delegation",
+                          "sdks/languages/go/agent-vault/set-delegation",
+                          "sdks/languages/go/agent-vault/list-available-subjects",
+                          "sdks/languages/go/agent-vault/add-subjects",
+                          "sdks/languages/go/agent-vault/remove-subjects",
+                          "sdks/languages/go/agent-vault/delete-delegation"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": ".NET",
+                "icon": "/images/sdks/languages/dotnet.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/dotnet",
+                      "sdks/languages/dotnet/client",
+                      "sdks/languages/dotnet/errors-and-retries"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/dotnet/secrets/list-secrets",
+                      "sdks/languages/dotnet/secrets/get-secret",
+                      "sdks/languages/dotnet/secrets/create-secret",
+                      "sdks/languages/dotnet/secrets/update-secret",
+                      "sdks/languages/dotnet/secrets/delete-secret"
+                    ]
+                  },
+                  {
+                    "group": "PKI subscribers",
+                    "pages": [
+                      "sdks/languages/dotnet/pki/issue-certificate",
+                      "sdks/languages/dotnet/pki/get-latest-certificate-bundle"
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "Rust",
+                "icon": "/images/sdks/languages/rust.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/rust",
+                      "sdks/languages/rust/client",
+                      "sdks/languages/rust/errors"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/rust/secrets/list-secrets",
+                      "sdks/languages/rust/secrets/get-secret",
+                      "sdks/languages/rust/secrets/create-secret",
+                      "sdks/languages/rust/secrets/update-secret",
+                      "sdks/languages/rust/secrets/delete-secret"
+                    ]
+                  },
+                  {
+                    "group": "KMS",
+                    "pages": [
+                      "sdks/languages/rust/kms/list-keys",
+                      "sdks/languages/rust/kms/get-key",
+                      "sdks/languages/rust/kms/create-key",
+                      "sdks/languages/rust/kms/update-key",
+                      "sdks/languages/rust/kms/delete-key",
+                      "sdks/languages/rust/kms/encrypt",
+                      "sdks/languages/rust/kms/decrypt",
+                      "sdks/languages/rust/kms/sign",
+                      "sdks/languages/rust/kms/verify",
+                      "sdks/languages/rust/kms/list-signing-algorithms",
+                      "sdks/languages/rust/kms/get-public-key"
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "Java",
+                "icon": "/images/sdks/languages/java.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/java",
+                      "sdks/languages/java/client",
+                      "sdks/languages/java/errors"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/java/secrets/list-secrets",
+                      "sdks/languages/java/secrets/get-secret",
+                      "sdks/languages/java/secrets/create-secret",
+                      "sdks/languages/java/secrets/update-secret",
+                      "sdks/languages/java/secrets/delete-secret"
+                    ]
+                  },
+                  {
+                    "group": "Folders",
+                    "pages": [
+                      "sdks/languages/java/folders/list-folders",
+                      "sdks/languages/java/folders/get-folder",
+                      "sdks/languages/java/folders/create-folder",
+                      "sdks/languages/java/folders/update-folder",
+                      "sdks/languages/java/folders/delete-folder"
+                    ]
+                  },
+                  {
+                    "group": "Projects",
+                    "pages": [
+                      "sdks/languages/java/projects/get-project-by-slug"
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "C++",
+                "icon": "/images/sdks/languages/cpp.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/cpp",
+                      "sdks/languages/cpp/client",
+                      "sdks/languages/cpp/errors"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/cpp/secrets/list-secrets",
+                      "sdks/languages/cpp/secrets/get-secret",
+                      "sdks/languages/cpp/secrets/create-secret",
+                      "sdks/languages/cpp/secrets/update-secret",
+                      "sdks/languages/cpp/secrets/delete-secret"
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "PHP",
+                "icon": "/images/sdks/languages/php.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/php",
+                      "sdks/languages/php/client",
+                      "sdks/languages/php/errors"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/php/secrets/list-secrets",
+                      "sdks/languages/php/secrets/get-secret",
+                      "sdks/languages/php/secrets/create-secret",
+                      "sdks/languages/php/secrets/update-secret",
+                      "sdks/languages/php/secrets/delete-secret"
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "Ruby",
+                "icon": "/images/sdks/languages/ruby.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/ruby",
+                      "sdks/languages/ruby/client",
+                      "sdks/languages/ruby/errors-and-retries"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/ruby/secrets/list-secrets",
+                      "sdks/languages/ruby/secrets/get-secret",
+                      "sdks/languages/ruby/secrets/create-secret",
+                      "sdks/languages/ruby/secrets/update-secret",
+                      "sdks/languages/ruby/secrets/delete-secret"
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "Perl",
+                "icon": "/images/sdks/languages/perl.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/perl",
+                      "sdks/languages/perl/client",
+                      "sdks/languages/perl/errors-and-retries"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/perl/secrets/list-secrets",
+                      "sdks/languages/perl/secrets/get-secret",
+                      "sdks/languages/perl/secrets/create-secret",
+                      "sdks/languages/perl/secrets/update-secret",
+                      "sdks/languages/perl/secrets/delete-secret"
+                    ]
+                  }
                 ]
               }
             ]
