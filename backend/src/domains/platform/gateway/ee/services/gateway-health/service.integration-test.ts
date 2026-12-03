@@ -124,7 +124,7 @@ describe("GatewayHealthService on Postgres", () => {
       expect(alerted).toEqual([...ids].sort());
       const bells = inAppNotificationService.sentTo("admin-1");
       expect(
-        bells.flatMap((bell) => gateways.filter((gateway) => bell.body.includes(`"${gateway.name}"`)))
+        bells.flatMap((bell) => gateways.filter((gateway) => (bell.body ?? "").includes(`"${gateway.name}"`)))
       ).toHaveLength(gateways.length);
     });
   });
