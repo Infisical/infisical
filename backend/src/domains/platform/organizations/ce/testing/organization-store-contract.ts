@@ -400,7 +400,8 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
         userTokenExpiration: "7d",
         enforceMfa: true,
         allowedMfaMethods: ["totp"],
-        ssoMfaTrust: "signal"
+        ssoMfaTrust: "signal",
+        requireGatewayPools: false
       });
       expect(sub).toEqual({
         id: subId,
@@ -410,7 +411,8 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
         userTokenExpiration: null,
         enforceMfa: false,
         allowedMfaMethods: null,
-        ssoMfaTrust: "none"
+        ssoMfaTrust: "none",
+        requireGatewayPools: false
       });
       expect(missing).toBeNull();
     });
