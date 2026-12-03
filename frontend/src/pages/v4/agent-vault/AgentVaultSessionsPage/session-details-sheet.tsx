@@ -23,7 +23,6 @@ import {
   SheetBody,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
@@ -614,7 +613,10 @@ const TabPanels = ({
   inputRef: React.Ref<HTMLInputElement>;
 }) => (
   <>
-    <div hidden={tab !== "logs"}>
+    <div
+      hidden={tab !== "logs"}
+      style={{ display: tab === "logs" ? "flex" : undefined, flex: 1, flexDirection: "column" }}
+    >
       <SessionLogsPanel key={session.id} orgId={orgId} projectId={projectId} session={session} />
     </div>
     {tab === "details" && (
@@ -623,25 +625,18 @@ const TabPanels = ({
   </>
 );
 
-const RevokeFooter = ({
-  projectId,
-  session,
-  onRevoke
-}: {
-  projectId: string;
-  session: TAgentVaultSession;
-  onRevoke: (session: TAgentVaultSession) => void;
-}) => {
+const useRevokeAction = (
+  projectId: string,
+  session: TAgentVaultSession | undefined,
+  onRevoke: (session: TAgentVaultSession) => void
+) => {
   const canActOn = useCanActOnSession(projectId);
-  if (!canActOn(session, "revoke")) return null;
+  if (session?.status !== AgentVaultSessionStatus.Active || !canActOn(session, "revoke"))
+    return undefined;
   return (
-    <SheetFooter>
-      <Inline gap={8} justify="end">
-        <Button variant="destructive" icon="x" onClick={() => onRevoke(session)}>
-          Revoke session
-        </Button>
-      </Inline>
-    </SheetFooter>
+    <Button variant="outline" icon="x" onClick={() => onRevoke(session)}>
+      Revoke session
+    </Button>
   );
 };
 
@@ -668,6 +663,7 @@ export const SessionDetailsSheet = ({
     sessionId
   );
   const session = fetched ?? loaded;
+  const revokeAction = useRevokeAction(projectId, session, onRevoke);
   const labelRef = useRef<HTMLInputElement>(null);
   const tabsId = useId();
   const [tab, setTab] = useState<"logs" | "details">("logs");
@@ -680,13 +676,14 @@ export const SessionDetailsSheet = ({
   return (
     <Sheet open={Boolean(sessionId)} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
-        size="lg"
+        size="xl"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           if (focusLabel) labelRef.current?.focus();
         }}
       >
         <SheetHeader
+          actions={revokeAction}
           tabs={
             session && (
               <Tabs value={tab} onValueChange={(value) => setTab(value as "logs" | "details")}>
@@ -710,6 +707,7 @@ export const SessionDetailsSheet = ({
           {session && <SessionSummary session={session} />}
         </SheetHeader>
         <SheetBody
+          style={{ display: "flex", flexDirection: "column" }}
           {...(session && {
             role: "tabpanel",
             id: `${tabsId}-panel`,
@@ -736,9 +734,6 @@ export const SessionDetailsSheet = ({
             />
           )}
         </SheetBody>
-        {session?.status === AgentVaultSessionStatus.Active && (
-          <RevokeFooter projectId={projectId} session={session} onRevoke={onRevoke} />
-        )}
       </SheetContent>
     </Sheet>
   );
