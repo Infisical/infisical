@@ -97,6 +97,7 @@ import {
   TAutoApprovalConfig,
   TAutoApprovalEvidence
 } from "./auto-approval/auto-approval-types";
+import { TApprovalSlackDmStores } from "./slack-direct-message/approval-slack-dm-fns";
 
 type TApprovalPolicyServiceFactoryDep = {
   approvalPolicyDAL: TApprovalPolicyDALFactory;
@@ -111,6 +112,7 @@ type TApprovalPolicyServiceFactoryDep = {
   userGroupMembershipDAL: TUserGroupMembershipDALFactory;
   slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
   kmsDataKeyService: TKmsDataKeyService;
+  slackDirectMessageStores: TApprovalSlackDmStores;
   inAppNotificationService: TInAppNotificationService;
   orgPermissionService: TOrgPermissionService;
   projectPermissionService: TProjectPermissionService;
@@ -169,6 +171,7 @@ export const approvalPolicyServiceFactory = ({
   userGroupMembershipDAL,
   slackIntegrationDAL,
   kmsDataKeyService,
+  slackDirectMessageStores,
   inAppNotificationService,
   orgPermissionService,
   projectPermissionService,
@@ -198,7 +201,9 @@ export const approvalPolicyServiceFactory = ({
     inAppNotificationService,
     smtpService,
     slackIntegrationDAL,
-    kmsDataKeyService
+    kmsDataKeyService,
+    slackDirectMessageStores,
+    eventEmitter
   };
 
   const $notify = (args: {
@@ -762,9 +767,13 @@ export const approvalPolicyServiceFactory = ({
       policyType
     );
 
-    // Certificate issuance and revocation only: code signing follows pkiCodeSigning and PAM has its own
+    // Certificate issuance, revocation and deletion only: code signing follows pkiCodeSigning and PAM has its own
     // product entitlement.
-    if (policyType === ApprovalPolicyType.CertRequest || policyType === ApprovalPolicyType.CertRevocation) {
+    if (
+      policyType === ApprovalPolicyType.CertRequest ||
+      policyType === ApprovalPolicyType.CertRevocation ||
+      policyType === ApprovalPolicyType.CertDeletion
+    ) {
       const plan = await licenseService.getPlan(actor.orgId);
       if (!plan.has(PlanFeature.PkiApprovals)) {
         throw new BadRequestError({

@@ -5,9 +5,7 @@ import { CounterRegistry, seatUsageCounters } from "./usage-counters";
 const NEVER_REGISTERED =
   "License's dependents were never registered. Call license.register in createDomains before license.start.";
 
-// What License needs from the domains built after it, filled once from createDomains (LicenseModule.register).
-// The services hold the two views below from construction and read through them only when a request or job runs,
-// which is always after register.
+// Filled once by LicenseModule.register. Services only read it when a request or job runs, which is after register.
 export class LicenseDependents {
   private registered: { orgDirectory: TLicenseOrgDirectory; counters: CounterRegistry } | null = null;
 

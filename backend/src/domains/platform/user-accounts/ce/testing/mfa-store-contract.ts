@@ -284,23 +284,61 @@ export const describeMfaStoreContract = (name: string, setup: () => Promise<TMfa
       await expect(duplicate).rejects.toThrow();
     });
 
-    test("should save the name, counter and last use", async () => {
+    test("should save a rename without undoing a use saved since the read", async () => {
+      // Setup
+      const { webAuthnCredentialStore, newUser } = await setup();
+      const userId = await newUser();
+      const inserted = await webAuthnCredentialStore.insert(passkey(userId));
+      const renaming = (await webAuthnCredentialStore.findById(inserted.id))!;
+      const signingIn = (await webAuthnCredentialStore.findById(inserted.id))!;
+      const usedAt = new Date("2026-07-12T00:00:00.000Z");
+      signingIn.recordUse({ counter: 9, at: usedAt });
+      await webAuthnCredentialStore.saveUse(signingIn);
+      renaming.rename("Renamed");
+
+      // Action
+      const saved = await webAuthnCredentialStore.saveName(renaming);
+
+      // Assert
+      expect(saved!.toJSON()).toMatchObject({ name: "Renamed", counter: 9 });
+      expect(saved!.lastUsedAt?.getTime()).toBe(usedAt.getTime());
+      expect(saved!.credentialId).toBe(inserted.credentialId);
+    });
+
+    test("should save a use without undoing a rename saved since the read", async () => {
+      // Setup
+      const { webAuthnCredentialStore, newUser } = await setup();
+      const userId = await newUser();
+      const inserted = await webAuthnCredentialStore.insert(passkey(userId));
+      const renaming = (await webAuthnCredentialStore.findById(inserted.id))!;
+      const signingIn = (await webAuthnCredentialStore.findById(inserted.id))!;
+      renaming.rename("Renamed");
+      await webAuthnCredentialStore.saveName(renaming);
+      signingIn.recordUse({ counter: 4, at: new Date("2026-07-12T00:00:00.000Z") });
+
+      // Action
+      const saved = await webAuthnCredentialStore.saveUse(signingIn);
+
+      // Assert
+      expect(saved!.toJSON()).toMatchObject({ name: "Renamed", counter: 4 });
+    });
+
+    test("should report a saved credential that is gone", async () => {
       // Setup
       const { webAuthnCredentialStore, newUser } = await setup();
       const userId = await newUser();
       const credential = await webAuthnCredentialStore.insert(passkey(userId));
-      const usedAt = new Date("2026-07-12T00:00:00.000Z");
+      await webAuthnCredentialStore.delete(credential);
       credential.rename("Renamed");
-      credential.recordUse({ counter: 9, at: usedAt });
 
       // Action
-      const saved = await webAuthnCredentialStore.save(credential);
+      const results = [
+        await webAuthnCredentialStore.saveName(credential),
+        await webAuthnCredentialStore.saveUse(credential)
+      ];
 
       // Assert
-      expect(saved.toJSON()).toMatchObject({ name: "Renamed", counter: 9 });
-      const reread = await webAuthnCredentialStore.findById(credential.id);
-      expect(reread!.lastUsedAt?.getTime()).toBe(usedAt.getTime());
-      expect(reread!.credentialId).toBe(credential.credentialId);
+      expect(results).toEqual([null, null]);
     });
 
     test("should delete the credential", async () => {

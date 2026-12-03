@@ -3,7 +3,7 @@ import { FakeAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/
 
 import type { TProjectRoleService } from "../../ce/services/project-roles/service";
 import type { TProjectTemplateService } from "../services/project-templates/service";
-import { registerProjectRoleRouter, TProjectRoleRouterDeps } from "./project-role-router";
+import { registerProjectRoleRouter } from "./project-role-router";
 import { registerProjectTemplateRouter, TProjectTemplateRouterDeps } from "./project-template-router";
 
 type THandler = (req: unknown) => Promise<unknown>;
@@ -33,7 +33,7 @@ describe("Project Management audit events name what they act on", () => {
       projectRoleService,
       auditLogRecorderService,
       telemetry: noTelemetry
-    } as unknown as TProjectRoleRouterDeps);
+    });
 
     // Action
     await routes.get("PATCH /:projectId/roles/:roleId")!({

@@ -550,8 +550,7 @@ export const orgServiceFactory = ({
 
     const organization = await orgDeletionService.deleteOrganization(orgId);
 
-    // After commit: a new session needs nothing from the deleted org, and minting it inside the delete would hold the
-    // delete's connection while the session is written.
+    // After commit: minting the session inside the delete would hold the delete's connection while it is written.
     const user = await userDAL.findById(userId);
     const { access: accessToken, refresh: refreshToken } = await signInService.issueUserTokens({
       userId: user.id,
@@ -715,7 +714,6 @@ export const orgServiceFactory = ({
     findAllWorkspaces,
     addGhostUser,
     updateOrgMembership,
-    // incident contacts
     getOrgGroups,
     listProjectMembershipsByOrgMembershipId,
     findOrgBySlug,

@@ -5,14 +5,12 @@ import { DatabaseError } from "@app/lib/errors";
 
 import { TAccessControlLocks } from "../services/dependencies";
 
-// Above this many actors one transaction takes the tenant lock exclusively instead of one lock per actor: each key is
-// a slot in Postgres's shared lock table (about 6,400 on default settings), so a SCIM sync adding thousands would
-// otherwise fill it and fail unrelated transactions instance-wide.
+// Past this many actors, take the tenant lock exclusively instead of one lock per actor. Each lock uses a slot in
+// Postgres's shared lock table (about 6,400 by default), and a big SCIM sync would fill it for the whole instance.
 export const ORG_ACCESS_LOCK_ESCALATION_THRESHOLD = 500;
 
-// Frozen: these are the keys PgSqlLock in @app/keystore/keystore computes, which legacy writers still take. Changing a
-// key or the hash (generic domain locks use hashtextextended) would let a legacy writer and Access Control pass the
-// same check at once.
+// Frozen: same keys and hash as PgSqlLock in @app/keystore/keystore (not hashtextextended like other domain locks).
+// Legacy writers still take them, so a change would let both sides pass the same check at once.
 export const ACCESS_CONTROL_LOCK_IDS = {
   orgAccessReconcile: (actorId: string) => pgAdvisoryLockHashText(`org-access-reconcile:${actorId}`),
   orgAccessReconcileScope: (rootOrgId: string) => pgAdvisoryLockHashText(`org-access-reconcile-scope:${rootOrgId}`),
@@ -20,8 +18,7 @@ export const ACCESS_CONTROL_LOCK_IDS = {
     pgAdvisoryLockHashText(`last-admin-guard:${scope}:${scopeId}`)
 };
 
-// Postgres compares uuids case-insensitively but the key hashes the text, so two spellings of one id would take two
-// locks.
+// The key hashes the text, so two spellings of one uuid would take two locks.
 const canonicalUuid = (id: string) => id.trim().toLowerCase();
 
 export class PostgresAccessControlLocks implements TAccessControlLocks {
@@ -35,8 +32,7 @@ export class PostgresAccessControlLocks implements TAccessControlLocks {
     }
   }
 
-  // Tenant first, then the sorted actors in one statement, so two callers can't deadlock. The tenant is the root org
-  // because access never crosses one.
+  // Tenant (the root org) first, then the sorted actors in one statement, so two callers can't deadlock.
   async orgAccess({ rootOrgId, actorIds }: { rootOrgId: string; actorIds: string[] }): Promise<void> {
     const actorKeys = [...new Set(actorIds.map(canonicalUuid))]
       .sort()

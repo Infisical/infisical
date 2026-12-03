@@ -68,7 +68,7 @@ export class OrgSsoSettings {
     const willEnforceGoogleSso = googleSsoAuthEnforced ?? this.record.googleSsoAuthEnforced;
     if (willEnforceSso && willEnforceGoogleSso && (authEnforced || googleSsoAuthEnforced)) {
       throw new RuleViolationError({
-        message: "SAML/OIDC auth enforcement and Google SSO auth enforcement cannot be enabled at the same time."
+        message: "SSO enforcement and Google SSO enforcement cannot be enabled at the same time."
       });
     }
 
@@ -77,9 +77,9 @@ export class OrgSsoSettings {
     const ldap = activeMethods.find(({ method }) => method === SsoProvider.Ldap);
 
     if (authEnforced) {
-      if (!saml && !oidc) {
+      if (!saml && !oidc && !ldap) {
         throw new RuleViolationError({
-          message: "Cannot enforce SSO because the organization has no active SAML or OIDC configuration."
+          message: "Cannot enforce SSO because the organization has no active SAML, OIDC or LDAP configuration."
         });
       }
       if (saml && !saml.lastUsed) {
@@ -92,6 +92,12 @@ export class OrgSsoSettings {
         throw new RuleViolationError({
           message:
             "To apply the new OIDC auth enforcement, please log in via OIDC at least once. This step is required to enforce OIDC-based authentication."
+        });
+      }
+      if (ldap && !ldap.lastUsed) {
+        throw new RuleViolationError({
+          message:
+            "To apply the new LDAP auth enforcement, please log in via LDAP at least once. This step is required to enforce LDAP-based authentication."
         });
       }
     }

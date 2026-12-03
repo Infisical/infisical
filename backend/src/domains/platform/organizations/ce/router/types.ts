@@ -2,7 +2,7 @@ import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/c
 
 import { TOrgMembershipService } from "../services/org-membership/service";
 
-// What the routes need, handed in where the router is mounted. Routes never read from server.services.
+// Passed in at mount. Routes never read from server.services.
 export type TOrganizationsRouterDeps = {
   orgMembershipService: TOrgMembershipService;
   auditLogRecorderService: TAuditLogRecorderService;

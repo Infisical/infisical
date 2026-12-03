@@ -743,6 +743,14 @@ export const registerSocialSignInRouter = async (server: FastifyZodProvider, dep
         );
       }
 
+      if (org.orgAuthMethod === OrgAuthMethod.LDAP) {
+        return res.redirect(
+          `${appCfg.SITE_URL}/login/ldap?organizationSlug=${encodeURIComponent(org.slug)}${
+            req.query.callback_port ? `&callback_port=${encodeURIComponent(req.query.callback_port)}` : ""
+          }`
+        );
+      }
+
       throw new RuleViolationError({
         message: "The organization does not have any SSO configured."
       });

@@ -28,7 +28,7 @@ export class SsoMethodSelection {
     const active: TActiveSsoMethod[] = [];
     if (saml?.isActive) active.push({ method: SsoProvider.Saml, lastUsed: saml.lastUsed });
     if (oidc?.isActive) active.push({ method: SsoProvider.Oidc, lastUsed: oidc.lastUsed });
-    if (ldap?.isActive) active.push({ method: SsoProvider.Ldap, lastUsed: null });
+    if (ldap?.isActive) active.push({ method: SsoProvider.Ldap, lastUsed: ldap.lastUsed });
     return new SsoMethodSelection(active);
   }
 

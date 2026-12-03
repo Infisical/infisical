@@ -43,13 +43,7 @@ export * from "./models/rule-identity";
 export * from "./models/rule-set";
 export * from "./models/temporary-access";
 export type { TActorGrantsService, TActorGrantsTransaction } from "./services/actor-grants/service";
-export type {
-  TActorMembership,
-  TGrantScope,
-  TGroup,
-  TReachableProjectsPage,
-  TRoleOwner
-} from "./services/dependencies";
+export type { TActorMembership, TGrantScope, TGroup, TReachableProjectsPage } from "./services/dependencies";
 export { GroupMembershipOrderBy } from "./services/dependencies";
 export type {
   TGroupMembershipFilter,
@@ -73,7 +67,7 @@ export type {
   TMembershipService,
   TResolveMembershipRolesInput
 } from "./services/memberships/service";
-export type { TMembershipsTransaction, TOrgAccessCheckInput } from "./services/memberships/memberships-transaction";
+export type { TMembershipsTransaction } from "./services/memberships/memberships-transaction";
 export type {
   TAddMembersInput,
   TAddMembersResult,
@@ -109,8 +103,7 @@ export type TAccessControlDeps = {
   cacheMarkerTtlSeconds?: number;
 };
 
-// Who holds what (memberships, roles, privileges, groups, attributes). Base domain: depends only on Events, doesn't
-// know what roles mean (scope owners do) and does no permission checks.
+// Base domain: depends only on Events, doesn't know what roles mean (scope owners do), does no permission checks.
 export class AccessControlModule {
   readonly actorGrantsService: TActorGrantsService;
 

@@ -19,8 +19,7 @@ import {
   SanitizedIdentityPrivilegeSchema
 } from "@app/server/routes/sanitizedSchemas";
 
-// Deprecated v1 routes, mounted at /api/v1/additional-privilege/identity. They stay outside the Projects domain only
-// because a request without permissions answers 401, which a domain error can't express.
+// Outside the Projects domain because a request without permissions answers 401, which a domain error can't express.
 export const registerIdentityProjectAdditionalPrivilegeRouter = async (
   server: FastifyZodProvider,
   { projectPrivilegeService }: { projectPrivilegeService: TProjectPrivilegeService }
@@ -265,7 +264,7 @@ export const registerIdentityProjectAdditionalPrivilegeRouter = async (
         projectId
       });
 
-      // privilegeDetails.slug has never renamed the privilege on this route.
+      // privilegeDetails.slug is ignored on purpose: this route doesn't rename the privilege.
       const privilege = await projectPrivilegeService.updatePrivilege({
         actor: req.actor,
         projectId,

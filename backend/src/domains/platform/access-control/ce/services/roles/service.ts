@@ -27,8 +27,7 @@ export type TCreateRoleInput = {
 
 export type TUpdateRoleInput = { owner: TRoleOwner; roleId: string; changes: TRoleChanges };
 
-// Custom roles of an org or a project. The scope owner checks who may manage them and what its plan allows; these
-// only keep the rules every custom role follows.
+// The scope owner checks who may manage roles and what its plan allows. This only keeps the rules every role follows.
 export type TRoleService = {
   // Keeps slug order. Throws on a custom slug with no role unless ignoreUnresolvedRoles is set.
   resolveRoles(input: TResolveRolesInput): Promise<TResolvedRole[]>;
@@ -41,7 +40,7 @@ export type TRoleService = {
   listProjectRoles(projectIds: string[]): Promise<Role[]>;
   findRoleById(owner: TRoleOwner, roleId: string): Promise<Role | null>;
   findRoleBySlug(owner: TRoleOwner, slug: string): Promise<Role | null>;
-  // A project's custom role by id alone; the caller checks the project is one the actor may read.
+  // By id alone: the caller checks the actor may read that project.
   findProjectRole(roleId: string): Promise<Role | null>;
 };
 

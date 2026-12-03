@@ -36,8 +36,10 @@ import it directly.
   - ee sign-in, each beside its config service and sharing its prefix: `SamlSignInService` (`/sso/saml2/...`,
     `/sso/redirect/saml2/...`), `OidcSignInService` (`/sso/oidc/login`, `/callback`, `/login/error`,
     `/manage-group-memberships`), `LdapSignInService` (`/sso/ldap/login` and deprecated `/ldap/login`).
-  - SAML and OIDC turn enforcement and SCIM off through `orgSsoSettingsService.within(tx)` in the config write's
-    transaction when the model says the connection changed. LDAP never did, and still doesn't.
+  - SAML, OIDC and LDAP turn enforcement and SCIM off through `orgSsoSettingsService.within(tx)` in the config write's
+    transaction when the model's `reconfigure` says the active config's connection changed, and on deleting an active
+    config. SAML and OIDC are guarded by Sso Edit already; LDAP's own permission is on the Ldap subject, so
+    `LdapService.assertSsoEditAllowed` also asks for Sso Edit when the org enforces SSO.
   - The checks the config services share (org lookup with the Google SSO flag, a verified email domain, one active
     method) are `SsoConfigGuards`. The Google SSO flag and the active methods are read from the primary because they
     guard a write; the org row itself (only its existence and name) comes from Organizations' replica read.

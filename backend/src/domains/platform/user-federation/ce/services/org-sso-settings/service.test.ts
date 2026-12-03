@@ -167,6 +167,18 @@ describe("OrgSsoSettingsService.updateSignInSettings", () => {
     await expect(result).rejects.toThrow(new RuleViolationError({ message }));
   });
 
+  test("lets an org whose plan has only LDAP enforce SSO", async () => {
+    // Setup
+    const { orgSsoSettingsService, activeMethods } = setup({ plan: { ldap: true } });
+    activeMethods.set(ORG_ID, [{ method: SsoProvider.Ldap, lastUsed: usedAt }]);
+
+    // Action
+    const settings = await orgSsoSettingsService.updateSignInSettings({ actor, change: { authEnforced: true } });
+
+    // Assert
+    expect(settings).toMatchObject({ authEnforced: true });
+  });
+
   test("lets a downgraded org turn its settings off", async () => {
     // Setup
     const { orgSsoSettingsService } = setup({

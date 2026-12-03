@@ -2,14 +2,21 @@ import { TApprovalRequests } from "@app/db/schemas";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { sendSlackNotification } from "@app/services/slack/slack-fns";
 import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { ApprovalNotificationEvent, ApprovalPolicyType, ApproverType } from "./approval-policy-enums";
+import {
+  ApprovalNotificationEvent,
+  ApprovalPolicyType,
+  ApprovalRequestClosure,
+  ApproverType
+} from "./approval-policy-enums";
 import { TApprovalNotification, TApprovalResource } from "./approval-policy-types";
+import { sendApprovalSlackDirectMessages, TApprovalSlackDmStores } from "./slack-direct-message/approval-slack-dm-fns";
 
 const SELF_APPROVAL_BLOCKED_TYPES = new Set([ApprovalPolicyType.PamAccess, ApprovalPolicyType.CertCodeSigning]);
 
@@ -20,6 +27,8 @@ export type TApprovalNotificationDeps = {
   smtpService: Pick<TSmtpService, "sendMail">;
   slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
   kmsDataKeyService: TKmsDataKeyService;
+  slackDirectMessageStores?: TApprovalSlackDmStores;
+  eventEmitter?: Pick<TEventEmitter, "emit">;
 };
 
 export const expandApproversToUserIds = async (
@@ -144,6 +153,24 @@ export const dispatchApprovalNotification = async (
     if (!content) return;
 
     const recipientIds = await resolveRecipients(event, request, eligibleApprovers, actorId, deps);
+    if (event === ApprovalNotificationEvent.Requested && content.slackDirectMessage) {
+      // Not awaited: Slack calls run one approver at a time and must not hold up the request that triggered them.
+      void sendApprovalSlackDirectMessages(
+        {
+          request,
+          recipientUserIds: recipientIds,
+          directMessage: content.slackDirectMessage,
+          // The consumers re-read the request, so the closure named here does not decide the outcome shown.
+          requestCloseRewrite: async () => {
+            const closeEvent = resource.buildEvent?.({ event: ApprovalRequestClosure.Cancelled, request });
+            if (closeEvent && deps.eventEmitter) await deps.eventEmitter.emit([closeEvent]);
+          }
+        },
+        deps
+      ).catch((err: unknown) =>
+        logger.error({ err, requestId: request.id }, `Failed to send Slack approver DMs [requestId=${request.id}]`)
+      );
+    }
     await deliverToUsers(content, recipientIds, request, deps);
     await deliverToChat(content, request, deps);
   } catch (err) {

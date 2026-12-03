@@ -16,8 +16,7 @@ const GroupWithRoleSchema = GroupsSchema.extend({
   roleId: z.string().nullish()
 });
 
-// Mounted at /api/v1/groups, beside the legacy router that still serves group deletion and group members, which run
-// legacy cleanup and the SCIM/LDAP member writers.
+// Mounted at /api/v1/groups. Delete and members stay in the legacy router (legacy cleanup, SCIM/LDAP writers).
 export const registerOrgGroupRouter = async (
   server: FastifyZodProvider,
   { orgGroupService, auditLogRecorderService, telemetry }: TGroupRouterDeps

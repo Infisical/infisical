@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { TLdapConfigs } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { asDate } from "@app/lib/fn/dates";
+import { isPatchValueChanged } from "@app/lib/fn/undefined";
 
 export type TLdapConfigRecord = TLdapConfigs;
 
@@ -33,9 +34,11 @@ const assertMtlsPaired = (
   }
 };
 
-// An org's LDAP sign-in. One per org; at most one SSO method of an org is active at a time. Unlike SAML and OIDC it
-// records no last use, so it never blocks enforcing SSO.
+// An org's LDAP sign-in. One per org; at most one SSO method of an org is active at a time. Like SAML and OIDC it
+// records its last sign-in, which enforcing SSO through it requires.
 export class LdapConfig {
+  private lastUsedReset = false;
+
   private constructor(private record: TLdapConfigRecord) {}
 
   static create({ orgId, ...settings }: { orgId: string } & TLdapConfigSettings, now: Date = new Date()): LdapConfig {
@@ -63,6 +66,7 @@ export class LdapConfig {
       encryptedCACert: null,
       caCertIV: null,
       caCertTag: null,
+      lastUsed: null,
       createdAt: now,
       updatedAt: now
     };
@@ -71,7 +75,12 @@ export class LdapConfig {
   }
 
   static restore(record: TLdapConfigRecord): LdapConfig {
-    return new LdapConfig({ ...record, createdAt: asDate(record.createdAt), updatedAt: asDate(record.updatedAt) });
+    return new LdapConfig({
+      ...record,
+      lastUsed: record.lastUsed ? asDate(record.lastUsed) : null,
+      createdAt: asDate(record.createdAt),
+      updatedAt: asDate(record.updatedAt)
+    });
   }
 
   get id(): string {
@@ -84,6 +93,14 @@ export class LdapConfig {
 
   get isActive(): boolean {
     return this.record.isActive;
+  }
+
+  get lastUsed(): Date | null {
+    return this.record.lastUsed ?? null;
+  }
+
+  get isLastUsedReset(): boolean {
+    return this.lastUsedReset;
   }
 
   get url(): string {
@@ -124,11 +141,37 @@ export class LdapConfig {
   }
 
   // Unset fields keep their value; null removes a client certificate or key. The result must still pair them.
-  reconfigure(patch: Partial<TLdapConfigSettings>): void {
+  // credentialsChanged says whether the bind DN, bind password or a certificate differ from the stored ones, which only
+  // the caller can tell after decrypting. A changed connection must be signed in through again before SSO can be
+  // enforced, and enforcement already on has to be turned off so nobody is locked out by a broken config. Group search
+  // fields change which groups sync, not whether anyone can sign in, so they never count.
+  reconfigure(
+    patch: Partial<TLdapConfigSettings>,
+    { credentialsChanged }: { credentialsChanged: boolean }
+  ): { connectionChanged: boolean; enforcementMustBeDisabled: boolean } {
+    const current = this.record;
+    const connectionChanged =
+      credentialsChanged ||
+      (
+        [
+          [patch.isActive, current.isActive],
+          [patch.url, current.url],
+          [patch.searchBase, current.searchBase],
+          [patch.searchFilter, current.searchFilter],
+          [patch.uniqueUserAttribute, current.uniqueUserAttribute]
+        ] as [unknown, unknown][]
+      ).some(([next, now]) => isPatchValueChanged(next, now));
+
     const defined = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
-    const next = { ...this.record, ...defined };
+    const next = { ...current, ...defined, ...(connectionChanged ? { lastUsed: null } : {}) };
     assertMtlsPaired(next);
     this.record = next;
+    this.lastUsedReset = this.lastUsedReset || connectionChanged;
+    return { connectionChanged, enforcementMustBeDisabled: connectionChanged && current.isActive };
+  }
+
+  recordUse(now: Date = new Date()): void {
+    this.record = { ...this.record, lastUsed: now };
   }
 
   toJSON(): TLdapConfigRecord {

@@ -1,3 +1,19 @@
+## 1.12.11
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.20` to `v0.167.21`.
+
+Upgrade notes:
+* Approved certificate revocations recheck the requester (`v0.167.21`): When a certificate revocation request is approved, Infisical now revokes the certificate only if the user or machine identity that requested it still exists, can still access the organization, and still has a role in the certificate's Application that can revoke or request revocation. The previous version revoked the certificate whatever had happened to the requester. When the check fails the request still shows as approved and the certificate stays active, a `cert-revocation-failed` audit event is recorded, and the requester and approvers get a Certificate Revocation Failed notification. This also applies to requests that were pending before the upgrade. If you use certificate revocation approval policies, check pending revocation requests whose requester has since been removed from the Application or the organization, including deleted machine identities, and after upgrading have someone who can still request revocation request it again. Automation that requests revocations has to keep its identity and its Application role until the request is approved.
+* Redfish app connections created on the previous version need a manual fix (`v0.167.21`): A startup migration rewrites stored HPE iLO app connections from `hpe-ilo` to `redfish`, and this version no longer reads the old value. Pods of the previous version still store new Redfish connections as `hpe-ilo`, so a Redfish connection created on one of them after the migration has run, during a rolling deploy or after a rollback, cannot be read once every pod is upgraded. Versions from before the HPE iLO to Redfish rename cannot read the migrated connections at all. Existing connections and HP iLO Local Account rotations keep working through a normal upgrade. Do not create Redfish app connections while pods of the previous version are still running. If one was created in that window, or after you roll back and upgrade again, run `UPDATE app_connections SET app = 'redfish' WHERE app = 'hpe-ilo';` against the database. Before rolling back to a version from before the rename, run `UPDATE app_connections SET app = 'hpe-ilo' WHERE app = 'redfish';`.
+
+## 1.12.10
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.19` to `v0.167.20`.
+
+Upgrade notes:
+* HPE iLO app connection renamed to Redfish (`v0.167.20`): the `/api/v1/app-connections/hpe-ilo` endpoints are now `/api/v1/app-connections/redfish`, and API responses report `app` as `redfish` instead of `hpe-ilo`. Existing connections and HP iLO Local Account rotations keep working. Update API scripts that call the `hpe-ilo` endpoints or match `app: "hpe-ilo"` to use `redfish`.
+* Secret scanning findings merge (`v0.167.20`): a startup migration merges findings for the same secret value across a project's repositories into one finding. Do not remove repositories or data sources from secret scanning while any pod still runs `v0.167.19`, including after a rollback to it: `v0.167.19` deletes a merged finding with the repository it names, along with its locations in other repositories. If the migration fails, retry the upgrade rather than staying on `v0.167.19`.
+
 ## 1.12.9
 Changes:
 * Updated the default Infisical image (`appVersion`) from `v0.167.18` to `v0.167.19`.

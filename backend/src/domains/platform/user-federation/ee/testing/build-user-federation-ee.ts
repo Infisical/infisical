@@ -254,7 +254,9 @@ export const buildUserFederationEe = () => {
       groupManagementService,
       guards,
       recorder,
-      ldapClient
+      ldapClient,
+      transactionRunner,
+      federation.orgSsoSettingsService
     ),
     scimService: new ScimService(
       scimTokenStore,

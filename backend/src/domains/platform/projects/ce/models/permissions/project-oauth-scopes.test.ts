@@ -4,7 +4,12 @@ import { RuleSet, TRuleLike } from "@app/domains/platform/access-control/ce/modu
 import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 import { narrowToProjectOauthScopes } from "./project-oauth-scopes";
-import { ProjectPermissionSecretActions, ProjectPermissionSub } from "./project-permission-set";
+import {
+  ProjectPermissionActions,
+  ProjectPermissionInsightsActions,
+  ProjectPermissionSecretActions,
+  ProjectPermissionSub
+} from "./project-permission-set";
 
 const narrow = <T extends TRuleLike>(rules: T[], scopes: OauthScope[]) =>
   narrowToProjectOauthScopes(RuleSet.of(rules), scopes).rules;
@@ -184,6 +189,62 @@ describe("narrowToProjectOauthScopes", () => {
       ProjectPermissionSecretActions.Delete
     ]);
   });
+
+  test.each([ProjectPermissionSub.Environments, ProjectPermissionSub.SecretImports])(
+    "should let secrets:write create, edit and delete %s",
+    (permissionSubject) => {
+      // Setup
+      const rules = [{ action: "manage", subject: permissionSubject }];
+
+      // Action
+      const scoped = narrow(rules, [OauthScope.SecretsWrite]);
+
+      // Assert
+      expect(scoped[0].action).toEqual([
+        ProjectPermissionActions.Create,
+        ProjectPermissionActions.Edit,
+        ProjectPermissionActions.Delete
+      ]);
+    }
+  );
+
+  test("should let secrets:describe read environments without changing them", () => {
+    // Setup
+    const rules = [{ action: "manage", subject: ProjectPermissionSub.Environments }];
+
+    // Action
+    const scoped = narrow(rules, [OauthScope.SecretsDescribe]);
+
+    // Assert
+    expect(scoped[0].action).toEqual([ProjectPermissionActions.Read]);
+  });
+
+  // OAuth applications on the REST API are granted secrets:read, so it must not grow with the MCP tools.
+  test("should grant nothing on environments for secrets:read", () => {
+    // Setup
+    const rules = [{ action: "manage", subject: ProjectPermissionSub.Environments }];
+
+    // Action
+    const scoped = narrow(rules, [OauthScope.SecretsRead]);
+
+    // Assert
+    expect(scoped).toEqual([]);
+  });
+
+  test.each([OauthScope.SecretsDescribe, OauthScope.SecretsRead])(
+    "should let %s read insights without generating reports",
+    (scope) => {
+      // Setup
+      const rules = [{ action: "manage", subject: "all" }];
+
+      // Action
+      const ability = createMongoAbility(narrow(rules, [scope]));
+
+      // Assert
+      expect(ability.can(ProjectPermissionInsightsActions.Read, ProjectPermissionSub.Insights)).toBe(true);
+      expect(ability.can(ProjectPermissionInsightsActions.GenerateReport, ProjectPermissionSub.Insights)).toBe(false);
+    }
+  );
 
   test("should deny everything for an empty scope list", () => {
     // Setup

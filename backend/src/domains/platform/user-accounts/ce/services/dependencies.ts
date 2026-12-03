@@ -109,6 +109,11 @@ export type TUserStore = {
   insert(user: User): Promise<User>;
   // isAccepted and isEmailVerified.
   saveVerification(user: User): Promise<User>;
+  // Only isEmailVerified: an invitation or signup code proves the mailbox, and must not undo an acceptance that
+  // committed since the account was read.
+  saveEmailVerified(user: User): Promise<User>;
+  // Stamps updatedAt, which keeps the orphan sweep off an account about to get a membership; false when it is gone.
+  touch(userId: string): Promise<boolean>;
   saveDevices(user: User): Promise<User>;
   // The auth methods, the name and the provider verification flags, written when a sign-in links a provider.
   saveProviderLink(user: User): Promise<User>;
@@ -247,7 +252,8 @@ export type TSessionDevice = { userId: string; ip: string; userAgent: string };
 
 export type TSessionStore = {
   findById(key: TSessionKey, options?: TReadOptions): Promise<Session | null>;
-  findByDevice(device: TSessionDevice, options?: TReadOptions): Promise<Session | null>;
+  // `skipMcpSessions` passes over sessions the OAuth Server recorded as an MCP connection in `oauth_authorizations`.
+  findByDevice(query: TSessionDevice & { skipMcpSessions?: boolean }, options?: TReadOptions): Promise<Session | null>;
   // Most recently used first.
   listByUser(userId: string, options?: TReadOptions): Promise<Session[]>;
   insert(device: TSessionDevice): Promise<Session>;
@@ -262,6 +268,13 @@ export type TSessionStore = {
   // One session when id is given, else all of the user's.
   delete(input: { userId: string; id?: string }): Promise<Session[]>;
   deleteByUserAgent(userAgent: string): Promise<Session[]>;
+  // Sets lastUsed to now, only if it is still before `staleBefore`.
+  markUsed(id: string, staleBefore: Date): Promise<void>;
+};
+
+export type TSessionStores = {
+  sessionStore: TSessionStore;
+  locks: TStoreLocks;
 };
 
 // Keeps the access version a rotated-away refresh version was issued under, for a short grace window, so tabs racing
@@ -356,8 +369,9 @@ export type TWebAuthnCredentialStore = {
   // Oldest first.
   listByUser(userId: string, options?: TReadOptions): Promise<WebAuthnCredential[]>;
   insert(credential: TNewWebAuthnCredential): Promise<WebAuthnCredential>;
-  // Writes name, counter and lastUsedAt.
-  save(credential: WebAuthnCredential): Promise<WebAuthnCredential>;
+  // Each save writes only its own columns, so a rename and a sign-in never undo each other. Null when the row is gone.
+  saveName(credential: WebAuthnCredential): Promise<WebAuthnCredential | null>;
+  saveUse(credential: WebAuthnCredential): Promise<WebAuthnCredential | null>;
   delete(credential: WebAuthnCredential): Promise<void>;
 };
 

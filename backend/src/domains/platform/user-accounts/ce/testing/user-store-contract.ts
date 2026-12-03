@@ -172,6 +172,23 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       });
     });
 
+    test("should save the email verification without undoing an acceptance saved since the read", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const userId = await newUser({ isAccepted: false, isEmailVerified: false });
+      const stale = (await userStore.findById(userId))!;
+      const fresh = (await userStore.findById(userId))!;
+      fresh.markVerified();
+      await userStore.saveVerification(fresh);
+      stale.markEmailVerified();
+
+      // Action
+      await userStore.saveEmailVerified(stale);
+
+      // Assert
+      expect((await userStore.findById(userId))!.toJSON()).toMatchObject({ isAccepted: true, isEmailVerified: true });
+    });
+
     test("should save a password setup with the auth methods it turned on", async () => {
       // Setup
       const { userStore, newUser } = await setup();
@@ -313,6 +330,35 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       });
     });
 
+    test("should refuse to save an email, username or provider email another account holds as its username", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const held = `held-${randomUUID()}@example.com`;
+      const userId = await newUser({ email: held.toUpperCase(), hashedPassword: "hash" });
+      await newUser({ username: held, email: held });
+      const before = (await userStore.findById(userId))!.toJSON();
+      const changingEmail = (await userStore.findById(userId))!;
+      changingEmail.changeEmail(EmailAddress.parse(held));
+      const takingEmail = (await userStore.findById(userId))!;
+      takingEmail.takeEmailAsUsername();
+      const providerEmail = (await userStore.findById(userId))!;
+      providerEmail.applyIdentity({ email: held });
+
+      // Action
+      const refusals = await Promise.allSettled([
+        userStore.saveEmail(changingEmail),
+        userStore.saveUsername(takingEmail),
+        userStore.saveProviderEmail(providerEmail)
+      ]);
+
+      // Assert
+      for (const refusal of refusals) {
+        expect(refusal.status).toBe("rejected");
+        expect((refusal as PromiseRejectedResult).reason).toBeInstanceOf(StateConflictError);
+      }
+      expect((await userStore.findById(userId))!.username).toBe(before.username);
+    });
+
     test("should count failed password attempts and reset them", async () => {
       // Setup
       const { userStore, newUser } = await setup();
@@ -377,6 +423,22 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       expect(inserted).toMatchObject({ username: email, email, isAccepted: false, isEmailVerified: false });
       expect(reused.id).toBe(inserted.id);
       expect(new Date(reused.toJSON().updatedAt).getTime()).toBeGreaterThan(new Date(before).getTime());
+    });
+
+    test("should keep a touched account from the orphan sweep and report one that is gone", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const userId = await newUser({ isAccepted: false, hashedPassword: null, updatedAt: old });
+
+      // Action
+      const touched = await userStore.touch(userId);
+      await userStore.deleteOrphans({ updatedBefore: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000), limit: 1000 });
+
+      // Assert
+      expect(touched).toBe(true);
+      expect(await userStore.findById(userId)).not.toBeNull();
+      expect(await userStore.touch(randomUUID())).toBe(false);
     });
 
     test("should delete only the accounts a provisioning step left behind", async () => {

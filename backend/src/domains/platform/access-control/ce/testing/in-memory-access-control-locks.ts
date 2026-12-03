@@ -2,12 +2,12 @@ import { TStoreLocks } from "@app/domains/lib/transactions";
 
 import { TAccessControlLocks } from "../services/dependencies";
 
-// Keys each transaction holds, by its locks object (a joined run shares its parent's), so taking a key again in the same
-// transaction passes like a Postgres advisory transaction lock does instead of waiting on itself.
+// Keys each transaction holds, so retaking one in the same transaction passes (like Postgres) instead of deadlocking.
+// A joined run shares its parent's locks object.
 const heldByTransaction = new WeakMap<TStoreLocks, Set<string>>();
 
-// Same keys and order as the Postgres locks, on the in-memory runner's per-key mutexes. The in-memory runner has no
-// shared locks, so the tenant lock is skipped; tests of the escalation run on Postgres.
+// Same keys and order as Postgres. No shared locks in memory, so the tenant lock is skipped: escalation tests run on
+// Postgres.
 export class InMemoryAccessControlLocks implements TAccessControlLocks {
   // Every key taken, in order, so a test can check what a write locked.
   readonly taken: string[] = [];

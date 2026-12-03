@@ -9,10 +9,11 @@ permission from what Access Control returns.
   `additional_privileges`, `groups`, `user_group_membership`, `identity_group_membership` and `identity_metadata`,
   so a check costs the round trips it always has. An identity's attribute read starts from `identities`, which
   brings back its current name (`ActorGrants.actorName`, for `{{identity.username}}` conditions) in the same
-  round trip; nothing reads the name per request, so don't add that read to the auth plugin. New code reads them only through `actorGrantsService`,
-  `roleService`, `groupService` and `membershipService`. Listings that join a group's name and filter, sort and page
-  by it (`groupService.listGroupMemberships` / `findGroupMembership`) read through `MembershipStore`, a
-  read-only shape (`TGroupMembershipView`) rather than a model; scope owners authorize before calling them.
+  round trip; nothing reads the name per request, so don't add that read to the auth plugin. New code reads them
+  only through `actorGrantsService`, `roleService`, `groupService` and `membershipService`. Listings that join a
+  group's name and filter, sort and page by it (`groupService.listGroupMemberships` / `findGroupMembership`) read
+  through `MembershipStore`, a read-only shape (`TGroupMembershipView`) rather than a model; scope
+  owners authorize before calling them.
 - **`ActorGrants` is what an actor holds at one scope**, groups expanded. `active(now)` gives the `Grant`s in force
   (expired temporary roles and privileges dropped on every read, whatever a cache holds); `distinctActiveGrants`
   is what a privilege boundary compares against (each role once by slug, no-access left out, then privileges).
@@ -33,12 +34,13 @@ permission from what Access Control returns.
 - **Role slugs resolve through `roleService.resolveRoles`**: the owner passes its built-in slugs, every other slug
   is read as one of its custom roles, and a missing one is refused unless `ignoreUnresolvedRoles` is set.
 - **Custom roles are managed through `roleService`** (`createRole`, `updateRole`, `deleteRole`, `listRoles`,
-  `findRoleById`, `findRoleBySlug`, `findProjectRole`, over `RoleStore`) for any owner. It keeps only the rules every custom role
-  follows: a slug unique per owner, rules that template only `{{identity.*}}` (checked on the packed rules exactly as
-  legacy did, so stored roles stay valid), and no delete while a membership role uses it (the assignment foreign key
-  catches one added after the count). Who may manage roles, the RBAC plan and built-in roles belong to the owner
-  (Organizations' `OrgRoleService`, Projects' `ProjectRoleService`). A new project copies its template's roles as
-  stored with `Role.copyStored` and `within(tx).createRoles`, skipping the template check they passed when saved.
+  `findRoleById`, `findRoleBySlug`, `findProjectRole`, over `RoleStore`) for any owner. It keeps only the rules every
+  custom role follows: a slug unique per owner, rules that template only `{{identity.*}}` (checked on the packed rules
+  JSON-encoded twice, the form stored roles were checked in, so don't change the encoding), and no delete
+  while a membership role uses it (the assignment foreign key catches one added after the count). Who may manage
+  roles, the RBAC plan and built-in roles belong to the owner (Organizations' `OrgRoleService`, Projects'
+  `ProjectRoleService`). A new project copies its template's roles as stored with `Role.copyStored` and
+  `within(tx).createRoles`, skipping the template check they passed when saved.
 - **Groups are EE.** `ee/` `GroupManagementService` creates a group with its org membership in one transaction,
   renames it and replaces its org role, and reads an org's groups. Other domains take `TGroupManagementService`
   (defined in `ce/services/dependencies.ts`, wired in `domains.ts` from `AccessControlEeModule`); tests use
@@ -57,14 +59,17 @@ permission from what Access Control returns.
   data 10 min) while their fingerprint (memberships at the org, project and its resources, role assignments, custom
   roles, project privileges, attributes, an identity's name) is unchanged, so a membership or role change needs no invalidation call.
   Org and resource grants are read on every call.
-- **Actors:** memberships, grants and privileges name their holder with `Actor` (`domains/lib/actor-context`); permission reads take `TPrincipalActor`, privilege writes `Actor<TPrivilegeHolderKind>`. Every kind-to-column mapping lives in `ce/data-access/actor-columns.ts` (exhaustive records), so adding a kind is a compile error until each store maps it. The steps for a new kind are in `src/domains/AGENTS.md` (Actors).
+- **Actors:** memberships, grants and privileges name their holder with `Actor` (`domains/lib/actor-context`);
+  permission reads take `TPrincipalActor`, privilege writes `Actor<TPrivilegeHolderKind>`. Every kind-to-column mapping
+  lives in `ce/data-access/actor-columns.ts` (exhaustive records), so adding a kind is a compile error until each store
+  maps it. The steps for a new kind are in `src/domains/AGENTS.md` (Actors).
 - **Writes go through `membershipService`** (`MembershipStore` over `memberships` + `membership_roles`,
   including the counts and access checks a write depends on, and `PrivilegeStore`). It stores rows
   and enforces only rules about the rows: at least one permanent role, temporary roles need a start and a range,
   custom role slugs resolve to the scope's roles, an actor added to a project must still reach its org
   (`parentAccess`), and a role the owner names in `mustRetainRole` stays held. What a role means, who may change a
   membership and the plan (passed in as `plan` flags, never read here) belong to the scope owner, which calls in after
-  its own checks. Messages are the legacy ones callers already see.
+  its own checks. Don't reword its refusal messages: API callers already see them.
 - **Reads for project listings:** `membershipService.pageReachableProjects({ actor, orgIds, type, limit, offset })` (a
   page of the live projects in the orgs the actor holds a project membership in, directly or through one of its groups,
   whatever the row's state, by lower(name) then id, with the total) and `findOrgsWithActiveMembership({ actor, orgIds })`
@@ -84,12 +89,12 @@ permission from what Access Control returns.
   or delete their attributes; the org-access lock, with or without the recheck, or `assertActiveOrgAccess` to refuse
   with the project-add message; `findMember` read in the transaction; `removeAllInScope` for a scope being deleted,
   which emits nothing because the scope's own event covers it; `removeResourceMembershipsInProjects` for the
-  resource rows of actors leaving projects, also without an event), the third deliberate join after KMS
-  Core and Events. It exists so a scope owner can write a membership
-  atomically with its own write (an org and its creator's admin membership) and so legacy orchestrators that keep their
-  transaction (`deleteOrgMembershipsFn`, `removeIdentityFromOrg`, the org-access reconcile,
-  `projectAccessRevokeService.revokeActorsInOrgs`, `applicationMembershipCleanupService`, `detachGroupFromOrg`, the
-  super-admin bootstrap, org create and join, and the ghost user's org and project admin rows) stay atomic with the legacy deletes they make beside it. Resolve
+  resource rows of actors leaving projects, also without an event), a deliberate join like KMS Core's and Events'. It
+  exists so a scope owner can write a membership atomically with its own write (an org and its creator's admin
+  membership) and so legacy orchestrators that keep their transaction (`deleteOrgMembershipsFn`,
+  `removeIdentityFromOrg`, the org-access reconcile, `projectAccessRevokeService.revokeActorsInOrgs`,
+  `applicationMembershipCleanupService`, `detachGroupFromOrg`, the super-admin bootstrap, org create and join, and the
+  ghost user's org and project admin rows) stay atomic with the legacy deletes they make beside it. Resolve
   custom roles with `resolveRoles` before the transaction; nothing in it calls the network or a cache.
   `changeMembership` locks the row (after the last-admin lock when a role must stay held) and returns what it read
   under that lock, so a caller deciding on the previous state (identity token revocation) reads committed state.
@@ -144,6 +149,7 @@ permission from what Access Control returns.
     `projectMembershipService.within(tx).removeMembers` takes the group's row, until group membership moves here.
 - **Depends only on Events** and does no permission checks: callers authorize first.
 - Tests: `testing/build-access-control.ts` builds the services on `InMemoryGrantStore`, seeded through
-  `testing/grant-fixture.ts`, with the writer stores on the same rows and a rollback-restoring runner; the grant store
-  and membership store contracts (`testing/*-store-contract.ts`) run in memory and on Postgres. Domains that write
-  memberships use `FakeMembershipService`. Other domains' tests use `FakeActorGrantsService` or `testing/access-control-services.ts` (Postgres).
+  `testing/grant-fixture.ts`, with the writer stores on the same rows and a rollback-restoring runner; the grant,
+  membership and privilege store contracts (`testing/*-store-contract.ts`) run in memory and on Postgres. Domains that
+  write memberships use `FakeMembershipService`. Other domains' tests use `FakeActorGrantsService` or
+  `testing/access-control-services.ts` (Postgres).

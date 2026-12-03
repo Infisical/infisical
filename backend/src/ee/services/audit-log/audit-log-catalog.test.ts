@@ -13,7 +13,6 @@ import type { AcmeChallengeType, AcmeIdentifierType } from "@app/ee/services/pki
 import type { CertificateSource, PkiKeystorePasswordChange } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import type { ScepChallengeType } from "@app/ee/services/pki-scep/challenge";
 import type { ScepEnrollmentStatus } from "@app/ee/services/pki-scep/pki-scep-types";
-import type { TCreateProjectTemplateDTO } from "@app/ee/services/project-template/project-template-types";
 import type {
   ResourceAuthMethodType,
   TSettableAuthMethod
@@ -155,7 +154,6 @@ describe("audit log catalog", () => {
     expectTypeOf<TApprovalRequestSubjectMetadata>().toExtend<Catalog.TAuditLogApprovalRequestSubject>();
     expectTypeOf<TDuplicateSecretAttributes>().toExtend<Catalog.TAuditLogDuplicateSecretAttributes>();
     expectTypeOf<TWebhookPayloads>().toExtend<Catalog.TAuditLogWebhookPayload>();
-    expectTypeOf<TCreateProjectTemplateDTO>().toExtend<Catalog.TAuditLogProjectTemplate>();
     expectTypeOf<TCreateAppConnectionDTO>().toExtend<Catalog.TAuditLogAppConnectionCreate>();
     expectTypeOf<TUpdateAppConnectionDTO>().toExtend<Catalog.TAuditLogAppConnectionUpdate>();
     expectTypeOf<TCreateSecretSyncDTO>().toExtend<Catalog.TAuditLogSecretSyncCreate>();

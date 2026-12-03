@@ -49,9 +49,7 @@ export const projectWithEnv = SanitizedProjectSchema.merge(
 
 export type TProjectRouterDeps = Pick<TProjectsRouterDeps, "projectManagementService">;
 
-// The project listings, project reads and the org's deleted projects. Mounted at /api/v1/projects beside the legacy
-// router, which still serves create, update, delete, restore and permanent delete: those hold the cross-pod delete
-// lock and change other domains' rows.
+// Mounted at /api/v1/projects. Writes stay on the legacy router (cross-pod delete lock, other domains' rows).
 export const registerProjectRouter = async (
   server: FastifyZodProvider,
   { projectManagementService }: TProjectRouterDeps

@@ -23,8 +23,7 @@ type TOrgDeletionServiceFactoryDep = {
 
 export type TOrgDeletionServiceFactory = ReturnType<typeof orgDeletionServiceFactory>;
 
-// Cleans up what other domains keep outside the org's cascade, then has Organizations delete the org, which emits the
-// event in the delete's transaction.
+// Cleans up what the org's cascade misses, then Organizations deletes the org and emits the event in the same tx.
 export const orgDeletionServiceFactory = ({
   orgDAL,
   organizationsService,
@@ -34,8 +33,7 @@ export const orgDeletionServiceFactory = ({
   reminderService,
   honeyTokenCleanupService
 }: TOrgDeletionServiceFactoryDep) => {
-  // assertDeletable runs twice: before the cleanup, which can't be undone, and again in the delete's tx, where it can
-  // take locks that hold until the delete commits.
+  // assertDeletable runs twice: before the cleanup, which can't be undone, and in the delete's tx, so its locks hold.
   const deleteOrganization = async (
     orgId: string,
     assertDeletable?: (tx?: Knex) => Promise<void>

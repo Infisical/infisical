@@ -144,7 +144,7 @@ describe("Auth IdP Attack Vector Tests", () => {
 
     test("SCIM createUser with cross-org domain email throws", async () => {
       const db = getDb();
-      // SCIM requires an SSO config to exist (orgAuthMethod is derived from saml_configs/oidc_configs join)
+      // SCIM requires an active SAML or OIDC config (orgAuthMethod is derived from the active SSO config)
       await db(TableName.SamlConfig)
         .insert({
           orgId: ORG_A_ID,

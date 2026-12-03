@@ -63,27 +63,20 @@ export const buildProjects = ({
   const notModeled = async () => {
     throw new Error("Project identity counts are not modeled in memory");
   };
+  const projectIdentityStore = {
+    countProjectIdentities: notModeled,
+    countProjectIdentitiesByKind: notModeled,
+    getProjectIdentityOwnershipBreakdown: notModeled
+  };
   const transactionRunner = new InMemoryTransactionRunner<TProjectsStores>(
     { snapshot: () => projectStore.snapshot(), restore: (s) => projectStore.restoreSnapshot(s) },
     (locks) => ({
       projectStore,
-      projectIdentityStore: {
-        countProjectIdentities: notModeled,
-        countProjectIdentitiesByKind: notModeled,
-        getProjectIdentityOwnershipBreakdown: notModeled
-      },
+      projectIdentityStore,
       locks
     })
   );
-  const projectsService = new ProjectsService(
-    projectStore,
-    {
-      countProjectIdentities: notModeled,
-      countProjectIdentitiesByKind: notModeled,
-      getProjectIdentityOwnershipBreakdown: notModeled
-    },
-    transactionRunner
-  );
+  const projectsService = new ProjectsService(projectStore, projectIdentityStore, transactionRunner);
   return {
     ...accessControl,
     projectsService,

@@ -13,8 +13,7 @@ import { ACCESS_CONTROL_LOCK_IDS } from "../../data-access/access-control-locks"
 import { accessControlServices } from "../../testing/access-control-services";
 import { ORG_MEMBERSHIP_EVENTS, OrgMembershipEventPayloadSchema } from "../helpers/membership-events";
 
-// Polls pg_locks until a session waits on the advisory key, so the test knows the write is blocked on it rather than
-// guessing with a sleep. Fails when nothing waits within the attempts.
+// Polls pg_locks until a session waits on the advisory key, instead of guessing with a sleep.
 const waitForAdvisoryWaiter = async (db: Knex, key: number) => {
   for (let attempt = 0; attempt < 5000; attempt += 1) {
     // eslint-disable-next-line no-await-in-loop
@@ -213,8 +212,7 @@ describe("MembershipService on Postgres", () => {
   });
 });
 
-// An org exit as legacy runs it: its own Knex transaction, Access Control joined through within(tx), and a legacy row
-// (the user's alias) removed beside it.
+// Org exit the way legacy runs it: its own Knex transaction, within(tx), and a legacy row removed beside it.
 describe("Org exit through MembershipsTransaction on Postgres", () => {
   const h = setupIntegration();
 

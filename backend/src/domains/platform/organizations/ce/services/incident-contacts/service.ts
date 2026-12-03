@@ -15,7 +15,7 @@ export type TIncidentContactsService = {
   delete(input: TIncidentContactsInput & { incidentContactId: string }): Promise<IncidentContact>;
 };
 
-// Each write is one statement, so no transaction. Only the root org manages them; a sub-org can read its own.
+// One statement per write, so no transaction. Only the root org manages them. A sub-org can read its own.
 export class IncidentContactsService implements TIncidentContactsService {
   constructor(
     private readonly orgPermissionService: TOrgPermissionService,

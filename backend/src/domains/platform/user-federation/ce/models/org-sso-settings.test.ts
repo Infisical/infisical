@@ -20,6 +20,17 @@ const settings = (overrides: Partial<TOrgSsoSettingsRecord> = {}) =>
 
 describe("OrgSsoSettings", () => {
   describe("changeSignInSettings", () => {
+    test("should enforce SSO once the active LDAP config has been signed in through", () => {
+      // Setup
+      const orgSettings = settings();
+
+      // Action
+      orgSettings.changeSignInSettings({ authEnforced: true }, [{ method: SsoProvider.Ldap, lastUsed: used }]);
+
+      // Assert
+      expect(orgSettings.isSsoEnforced).toBe(true);
+    });
+
     test("should enforce SSO once the active SAML config has been signed in through", () => {
       // Setup
       const orgSettings = settings();
@@ -38,9 +49,14 @@ describe("OrgSsoSettings", () => {
 
     test.each([
       [
-        "no active SAML or OIDC config",
-        [{ method: SsoProvider.Ldap, lastUsed: used }],
-        "Cannot enforce SSO because the organization has no active SAML or OIDC configuration."
+        "no active SSO config",
+        [],
+        "Cannot enforce SSO because the organization has no active SAML, OIDC or LDAP configuration."
+      ],
+      [
+        "an LDAP config never signed in through",
+        [{ method: SsoProvider.Ldap, lastUsed: null }],
+        "To apply the new LDAP auth enforcement, please log in via LDAP at least once. This step is required to enforce LDAP-based authentication."
       ],
       [
         "a SAML config never signed in through",
@@ -74,9 +90,7 @@ describe("OrgSsoSettings", () => {
         orgSettings.changeSignInSettings({ authEnforced: true }, [{ method: SsoProvider.Saml, lastUsed: used }]);
 
       // Assert
-      expect(enforce).toThrow(
-        "SAML/OIDC auth enforcement and Google SSO auth enforcement cannot be enabled at the same time."
-      );
+      expect(enforce).toThrow("SSO enforcement and Google SSO enforcement cannot be enabled at the same time.");
     });
 
     test("should let a change that enforces neither through while both are already on", () => {

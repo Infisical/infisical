@@ -572,8 +572,7 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Every project of the orgs (pending deletion included), selected in the query: org exit can't bind a large org's
-  // project ids.
+  // Selected in the query (pending deletion included): org exit can't bind a large org's project ids.
   const orgProjectIds = (conn: Knex, orgIds: string[]) =>
     conn(TableName.Project).whereRaw(`?? = ANY(?::uuid[])`, ["orgId", orgIds]).select("id");
 

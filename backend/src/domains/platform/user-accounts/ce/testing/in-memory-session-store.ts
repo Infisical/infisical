@@ -8,6 +8,10 @@ import { TSessionDevice, TSessionKey, TSessionStore } from "../services/dependen
 export class InMemorySessionStore implements TSessionStore {
   private rows: TAuthTokenSessions[] = [];
 
+  // Whether the OAuth Server recorded the session as an MCP connection. Postgres reads its table; here a test or
+  // buildOauthServer links its store.
+  private isMcpSession: ((sessionId: string) => boolean) | null = null;
+
   private static matches(row: TAuthTokenSessions, { id, userId }: TSessionKey) {
     return row.id === id && row.userId === userId;
   }
@@ -17,9 +21,18 @@ export class InMemorySessionStore implements TSessionStore {
     return row ? Session.restore(row) : null;
   }
 
-  async findByDevice({ userId, ip, userAgent }: TSessionDevice): Promise<Session | null> {
+  async findByDevice({
+    userId,
+    ip,
+    userAgent,
+    skipMcpSessions = false
+  }: TSessionDevice & { skipMcpSessions?: boolean }): Promise<Session | null> {
     const row = this.rows.find(
-      (candidate) => candidate.userId === userId && candidate.ip === ip && candidate.userAgent === userAgent
+      (candidate) =>
+        candidate.userId === userId &&
+        candidate.ip === ip &&
+        candidate.userAgent === userAgent &&
+        !(skipMcpSessions && this.isMcpSession?.(candidate.id))
     );
     return row ? Session.restore(row) : null;
   }
@@ -77,6 +90,21 @@ export class InMemorySessionStore implements TSessionStore {
     const removed = this.rows.filter((row) => row.userAgent === userAgent);
     this.rows = this.rows.filter((row) => !removed.includes(row));
     return removed.map((row) => Session.restore(row));
+  }
+
+  async markUsed(id: string, staleBefore: Date): Promise<void> {
+    const row = this.rows.find((candidate) => candidate.id === id);
+    if (row && row.lastUsed < staleBefore) row.lastUsed = new Date();
+  }
+
+  linkMcpSessions(isMcpSession: (sessionId: string) => boolean): void {
+    this.isMcpSession = isMcpSession;
+  }
+
+  // The session's row as Postgres holds it, for stores in other domains' tests that join auth_token_sessions.
+  findRow(id: string): TAuthTokenSessions | null {
+    const row = this.rows.find((candidate) => candidate.id === id);
+    return row ? { ...row } : null;
   }
 
   // A session used at this time, for ordering tests.

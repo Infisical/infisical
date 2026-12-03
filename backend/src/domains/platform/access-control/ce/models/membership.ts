@@ -13,7 +13,7 @@ export type TMembershipScope =
   | { scope: AccessScope.Project; orgId: string; projectId: string }
   | { scope: typeof RESOURCE_SCOPE; orgId: string; projectId: string; resourceType: string; resourceId: string };
 
-// Custom role slugs a scope resolved to their ids. A slug not in it is a built-in role.
+// Custom role slug to id. A slug not in it is a built-in role.
 export type TCustomRoleIds = ReadonlyMap<string, string>;
 
 export type TNewMembership = {
@@ -21,14 +21,14 @@ export type TNewMembership = {
   actor: Actor;
   roles: TRoleInput[];
   customRoleIds: TCustomRoleIds;
-  // Org memberships only: invited until the user accepts, or accepted at once.
+  // Org memberships only.
   status?: OrgMembershipStatus | null;
   inviteEmail?: string | null;
   // False provisions the member deactivated (SCIM creates a user the identity provider marks inactive).
   isActive?: boolean;
 };
 
-export const scopeColumns = (scope: TMembershipScope) => ({
+const scopeColumns = (scope: TMembershipScope) => ({
   scope: scope.scope,
   scopeOrgId: scope.orgId,
   scopeProjectId: scope.scope === AccessScope.Organization ? null : scope.projectId,
@@ -38,7 +38,7 @@ export const scopeColumns = (scope: TMembershipScope) => ({
 
 export type TMembershipRecord = TMemberships & { roles: TRoleAssignmentRecord[] };
 
-// The column of `memberships` that names each kind of actor. Exactly one is set per row.
+// Exactly one is set per `memberships` row.
 export const MEMBERSHIP_ACTOR_COLUMNS: Readonly<
   Record<TActorKind, "actorUserId" | "actorIdentityId" | "actorGroupId">
 > = {
@@ -64,8 +64,7 @@ export class Membership {
     private roleAssignments: RoleAssignment[]
   ) {}
 
-  // The rules every new or changed set of roles has to meet, checked before the caller resolves custom roles so the
-  // refusals come in the order callers have always seen them.
+  // Runs before custom roles resolve. Keep it there: callers rely on which refusal comes first.
   static assertValidRoles(actor: Actor, roles: TRoleInput[]): void {
     if (roles.every((role) => role.isTemporary)) {
       throw new RuleViolationError({ message: `${actor.label} must have at least one permanent role` });
@@ -75,8 +74,7 @@ export class Membership {
     }
   }
 
-  // Custom roles need the plan's RBAC. Updates check this before assertValidRoles, creates after it: the order legacy
-  // callers have always answered in.
+  // Updates call this before assertValidRoles, creates after. Keep that order: it picks the refusal a caller gets.
   static assertPlanAllowsRoles(
     actor: Actor,
     roles: TRoleInput[],
@@ -184,8 +182,7 @@ export class Membership {
     return this.record.inviteEmail ?? null;
   }
 
-  // Of these org memberships of one actor (its own and its groups'), the orgs where it is active: its own row decides
-  // on its own; without one, any active group row does.
+  // Which orgs the actor is active in. Its own row wins over its groups'.
   static activeOrgIds(memberships: Membership[], actor: TPrincipalActor): Set<string> {
     const direct = new Map<string, boolean>();
     const viaGroup = new Set<string>();
@@ -200,7 +197,7 @@ export class Membership {
     return active;
   }
 
-  // Replaces every role assignment. Same rules as a new membership.
+  // Replaces every role assignment.
   changeRoles(roles: TRoleInput[], customRoleIds: TCustomRoleIds, now: Date = new Date()): void {
     Membership.assertValidRoles(this.actor, roles);
     this.roleAssignments = roles.map((role) => RoleAssignment.create(role, customRoleIds.get(role.role) ?? null, now));
@@ -214,7 +211,7 @@ export class Membership {
     this.record = { ...this.record, isActive: false };
   }
 
-  // An invited org member who accepted. Accepting again changes nothing.
+  // Accepting twice is a no-op.
   accept(): void {
     if (this.record.scope !== AccessScope.Organization) {
       throw new RuleViolationError({ message: "Only an organization membership can be accepted" });
@@ -235,7 +232,7 @@ export class Membership {
     return this.record.projectFavorites ?? [];
   }
 
-  // Whether it holds the built-in role permanently while active: what keeps a scope administered after a change.
+  // A custom role with the same slug doesn't count.
   holdsPermanently(builtInSlug: string): boolean {
     return (
       this.isActive &&

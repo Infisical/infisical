@@ -14,6 +14,9 @@ export abstract class AuthorizationClient {
   // The longest client ID whose session label still fits auth_token_sessions.userAgent (varchar 255).
   static readonly MAX_CLIENT_ID_LENGTH = 255 - SESSION_USER_AGENT_PREFIX.length;
 
+  // What every OAuth client's session label starts with, so a search can be anchored after it.
+  static readonly SESSION_USER_AGENT_PREFIX = SESSION_USER_AGENT_PREFIX;
+
   // The redirect flow. A registered client created without naming its grants gets these, so callers written before
   // grants could be chosen keep registering redirect-flow applications; a public client always has them.
   static readonly DEFAULT_GRANT_TYPES: readonly OauthGrantType[] = [
@@ -42,6 +45,11 @@ export abstract class AuthorizationClient {
   // sync between session creation and revocation.
   get sessionUserAgent(): string {
     return `${SESSION_USER_AGENT_PREFIX}${this.clientId}`;
+  }
+
+  // The client a session was issued to, read back from its label. Null for a session no OAuth client holds.
+  static clientIdFromSessionUserAgent(userAgent?: string | null): string | null {
+    return userAgent?.startsWith(SESSION_USER_AGENT_PREFIX) ? userAgent.slice(SESSION_USER_AGENT_PREFIX.length) : null;
   }
 
   get issuesRefreshTokens(): boolean {

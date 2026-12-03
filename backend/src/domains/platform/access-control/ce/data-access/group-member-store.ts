@@ -34,7 +34,6 @@ const memberColumns = (knex: Knex, kind: TGroupMemberKind) => [
 const toMember = (kind: TGroupMemberKind, { id, groupId, actorId, isPending }: TMemberRow) =>
   GroupMember.restore({ id, groupId, actor: { type: kind, id: actorId }, isPending });
 
-// Writes user_group_membership and identity_group_membership.
 export class GroupMemberStore implements TGroupMemberStore {
   constructor(private readonly connection: TStoreConnection) {}
 

@@ -16,6 +16,11 @@ export type TOauthRouterDeps = {
   actorContextService: Pick<TActorContextService<TActorContext>, "forPrincipal">;
 };
 
+export type TMcpConnectionRouterDeps = {
+  oauthAuthorizationService: TOauthAuthorizationService;
+  auditLogRecorderService: TAuditLogRecorderService;
+};
+
 export type TOauthServerMetadataRouterDeps = {
-  oauthAuthorizationService: Pick<TOauthAuthorizationService, "getServerUrls">;
+  oauthAuthorizationService: TOauthAuthorizationService;
 };

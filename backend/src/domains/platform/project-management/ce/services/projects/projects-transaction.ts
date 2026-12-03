@@ -9,25 +9,23 @@ import { ProjectDeletedEventV1 } from "../helpers/project-events";
 
 export type TProjectTemplateRole = { slug: string; name: string; permissions: unknown[] };
 
-// Role slugs are built-in project roles or slugs of the template's roles.
+// Slugs are built-in roles or the template's.
 export type TInitialProjectMember = { actor: Actor; roles: string[] };
 
 export type TCreateProjectInput = {
   project: TNewProjectInput;
-  // What a project template copies: its roles as stored (packed) and its members.
+  // Template roles as stored (packed), plus its members.
   template?: { roles: TProjectTemplateRole[]; members: TInitialProjectMember[] } | null;
-  // Made the project's admin. Leave it out when the template already added it with the roles it gives.
+  // Becomes the project's admin. Omit when the template already added it.
   creator?: Actor | null;
 };
 
 export type TProjectManagementTransaction = {
-  // The project row, the template's roles and members, and the creator's admin membership. The caller holds the
-  // project-creation lock and checks the plan's limit first, in the same transaction.
+  // Caller holds the project-creation lock and checks the plan's limit first, in this same tx.
   createProject(input: TCreateProjectInput): Promise<TProjects>;
-  // Refuses once the grace period has ended, also when it ended after the caller last looked.
+  // Refuses once the grace period ended, even if it ended after the caller looked.
   restoreProject(projectId: string): Promise<TProjects>;
-  // The cleanup worker's last step: the project's memberships and row, and ProjectDeletedEventV1 in the same
-  // transaction. Null when a concurrent worker already removed it.
+  // Deletes memberships and the row and emits ProjectDeletedEventV1 in the same tx. Null if another worker won.
   hardDeleteProject(projectId: string): Promise<TProjects | null>;
 };
 
@@ -53,8 +51,7 @@ export class ProjectManagementTransaction implements TProjectManagementTransacti
       );
       const customRoleIds = new Map(roles.map((role) => [role.slug, role.id]));
       for (const member of template.members) {
-        // A slug that is neither built in nor one of the template's roles is skipped, as are members left
-        // without a role.
+        // Skips unknown slugs, and members left with no role.
         const memberRoles: TRoleInput[] = member.roles
           .filter((slug) => BUILT_IN_ROLES.has(slug) || customRoleIds.has(slug))
           .map((slug) => ({ role: slug, isTemporary: false }));

@@ -13,8 +13,7 @@ const toRecord = (row: ReturnType<InMemoryOrganizationStore["subOrgRows"]>[numbe
   updatedAt: row.updatedAt
 });
 
-// Reads the sub-orgs the in-memory org store holds, which is where they are written. `accessibleTo` filtering is left
-// to the Postgres tests: it needs the membership tables.
+// Reads from the in-memory org store. No `accessibleTo` filtering: it needs the membership tables (Postgres tests).
 export class InMemorySubOrgStore implements TSubOrgStore {
   constructor(private readonly organizationStore: InMemoryOrganizationStore) {}
 

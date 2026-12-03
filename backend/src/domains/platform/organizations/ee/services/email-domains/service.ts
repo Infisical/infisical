@@ -13,7 +13,7 @@ import {
 import { EmailDomain, EmailDomainVerificationError, TEmailDomainRecord } from "../../models/email-domain";
 import { TDnsClient, TEmailDomainStore, TEmailDomainStores } from "../dependencies";
 
-// What an org admin sees of a domain: the record to publish in DNS instead of the stored verification fields.
+// Shows the DNS record to publish instead of the stored verification fields.
 export type TEmailDomainView = Omit<
   TEmailDomainRecord,
   "verificationMethod" | "verificationCode" | "verificationRecordName"
@@ -56,7 +56,7 @@ const SSO_MANAGED_REASON =
 
 const notFound = () => new EntityNotFoundError({ message: "Email domain not found." });
 
-// Email domains are open only to plans with an SSO method, the only thing a verified domain is for.
+// Needs a plan with an SSO method: SSO is all a verified domain is for.
 const hasSso = (plan: Awaited<ReturnType<TLicenseService["getPlan"]>>) =>
   plan.has(PlanFeature.SamlSso) || plan.has(PlanFeature.Ldap) || plan.has(PlanFeature.OidcSso);
 
@@ -193,7 +193,7 @@ export class EmailDomainService implements TEmailDomainService {
     const emailDomain = await this.emailDomainStore.findInOrg({ id: emailDomainId, orgId: actor.org.id });
     if (!emailDomain) throw notFound();
 
-    // With SSO enforced, members can only sign in with an email on a verified domain.
+    // With SSO enforced, members sign in only with an email on a verified domain, so keep the last one.
     if (
       emailDomain.isVerified &&
       (await this.emailDomainStore.isOrgAuthEnforced(actor.org.id)) &&

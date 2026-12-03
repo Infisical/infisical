@@ -789,7 +789,6 @@ export const projectDALFactory = (db: TDbClient) => {
     countProjectEnvironments,
     countActiveByTypeInOrgTree,
     findUserProjects,
-    findActorProjects,
     findIdentityProjects,
     findActorAccessibleProjectIds,
     findEffectiveProjectSubjectsMembership,

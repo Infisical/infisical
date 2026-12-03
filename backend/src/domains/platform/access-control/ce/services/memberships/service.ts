@@ -30,14 +30,14 @@ import {
 } from "./membership-writes";
 import { MembershipsTransaction, TMembershipsTransaction } from "./memberships-transaction";
 
-// What the scope owner's plan allows. Passed as values: Access Control never reads the plan.
+// Passed in by the scope owner: Access Control never reads the plan.
 export type TMembershipPlanFlags = { customRoles: boolean; temporaryAccess: boolean };
 
 export type TResolveMembershipRolesInput = {
   scope: TMembershipScope;
   actor: Actor;
   roles: TRoleInput[];
-  // Slugs the owner treats as its own built-in roles; any other slug is a custom role of the scope.
+  // Any slug not listed is read as a custom role of the scope.
   builtInRoles: readonly string[];
   plan: TMembershipPlanFlags;
 };
@@ -54,15 +54,14 @@ export type TChangeMembershipRequest = Omit<TChangeMembershipInput, "roles"> & {
 };
 
 export type TMembershipService = {
-  // Checks the roles against the membership rules and the plan, then resolves custom role slugs to their ids. Call it
-  // before a transaction that writes through within(tx).
+  // Validates roles against the plan and resolves custom slugs. Call it before a within(tx) transaction.
   resolveRoles(input: TResolveMembershipRolesInput): Promise<TCustomRoleIds>;
   addMembers(input: TAddMembersRequest): Promise<TAddMembersResult>;
   changeMembership(input: TChangeMembershipRequest): Promise<TChangeMembershipResult>;
   getMemberById(membershipId: string): Promise<Membership | null>;
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
   getMember(scope: TMembershipScope, actor: Actor): Promise<Membership | null>;
-  // Whether the actor itself holds any membership carrying the project: project or resource scope, active or not.
+  // Project or resource scope, active or not. Groups don't count.
   hasDirectMembershipInProject(input: { orgId: string; projectId: string; actor: Actor }): Promise<boolean>;
   listMembers(
     scope: TMembershipScope,
@@ -74,7 +73,7 @@ export type TMembershipService = {
     ids: string[],
     filter?: { actorType?: Actor["type"] }
   ): Promise<Membership[]>;
-  // Every project the actor is a member of, directly or through a group. Read from the replica.
+  // Direct or through a group. Reads the replica.
   pageReachableProjects(input: TReachableProjectsPage): Promise<{ projectIds: string[]; totalCount: number }>;
   // The actor's own org membership or, without one, a group's. Accepted or unset unless anyStatus. For the session
   // check on every request, so it reads one row and no roles.
@@ -83,7 +82,7 @@ export type TMembershipService = {
     orgId: string;
     anyStatus?: boolean;
   }): Promise<TEffectiveOrgMembership | null>;
-  // Of these orgs, those where the actor's effective org membership is accepted and active.
+  // The orgs where the actor's membership is accepted and active (see Membership.activeOrgIds).
   findOrgsWithActiveMembership(input: { actor: TPrincipalActor; orgIds: string[] }): Promise<Set<string>>;
   // The user's own org-scope memberships, root and sub-orgs, whatever their status. Groups are not followed.
   listUserOrgMemberships(userId: string): Promise<TUserOrgMembership[]>;

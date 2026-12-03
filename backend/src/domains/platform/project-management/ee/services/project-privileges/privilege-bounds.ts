@@ -111,7 +111,7 @@ const checkChange = (
   });
 };
 
-// Each subject and subject:action pair the new rules name must be within what the actor may grant.
+// Every subject and subject:action pair in the new rules must be something the actor may grant.
 const assertRulesGrantable = (
   usesNewPrivilegeSystem: boolean,
   action: TPrivilegeAction,
@@ -200,16 +200,14 @@ export type TPrivilegeBoundsCheck = {
   actorPermission: ProjectPermission;
   targetPermission: ProjectPermission;
   usesNewPrivilegeSystem: boolean;
-  // The target's email (user) or id (identity), matched by conditions on the actor's grant rules. Set only under the
-  // new privilege system.
+  // Target's email (user) or id (identity), matched by the actor's grant conditions. New privilege system only.
   targetIdentifier: string | undefined;
   // What was refused; the reason gets appended.
   message: string;
 };
 
-// Whether the actor may give the target these rules: the actor needs AssignAdditionalPrivileges (or the older
-// GrantPrivileges) on the target, and under the new privilege system each rule's subject and action must be within
-// what the actor's grant conditions allow.
+// The actor needs AssignAdditionalPrivileges (or the older GrantPrivileges) on the target. Under the new privilege
+// system, each rule's subject and action must also fit the actor's grant conditions.
 export const assertPrivilegeWithinBounds = ({
   targetType,
   rules,

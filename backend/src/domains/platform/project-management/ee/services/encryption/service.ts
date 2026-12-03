@@ -21,8 +21,7 @@ export type TProjectEncryptionService = {
   loadKmsBackup(input: TProjectInput & { backup: string }): Promise<{ secretManagerKmsKey: TProjectKmsKeyView }>;
 };
 
-// The key that encrypts a project's secrets, and its backup. Backups need External KMS on the plan, because a backup
-// only matters once the key can live outside Infisical.
+// Backups need External KMS on the plan: a backup only matters once the key can live outside Infisical.
 export class ProjectEncryptionService implements TProjectEncryptionService {
   constructor(
     private readonly projectPermissionService: TProjectPermissionService,

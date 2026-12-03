@@ -33,12 +33,23 @@ export class SessionStore implements TSessionStore {
     }
   }
 
-  async findByDevice({ userId, ip, userAgent }: TSessionDevice, options?: TReadOptions): Promise<Session | null> {
+  async findByDevice(
+    { userId, ip, userAgent, skipMcpSessions = false }: TSessionDevice & { skipMcpSessions?: boolean },
+    options?: TReadOptions
+  ): Promise<Session | null> {
     try {
-      const row = (await this.connection
-        .reader(options)(TableName.AuthTokenSession)
-        .where({ userId, ip, userAgent })
-        .first()) as TAuthTokenSessions | undefined;
+      const reader = this.connection.reader(options);
+      const query = reader(TableName.AuthTokenSession).where({ userId, ip, userAgent });
+      // An MCP connection keeps its session to itself, so revoking the connection can't also end another grant that
+      // reused it.
+      if (skipMcpSessions) {
+        void query.whereNotExists(
+          reader(TableName.OauthAuthorization)
+            .select(reader.raw("1"))
+            .whereRaw("?? = ??", [`${TableName.OauthAuthorization}.sessionId`, `${TableName.AuthTokenSession}.id`])
+        );
+      }
+      const row = (await query.first()) as TAuthTokenSessions | undefined;
       return row ? Session.restore(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "FindOneTokenSession" });
@@ -125,6 +136,18 @@ export class SessionStore implements TSessionStore {
       return rows.map((row) => Session.restore(row));
     } catch (error) {
       throw new DatabaseError({ name: "Delete token session", error });
+    }
+  }
+
+  async markUsed(id: string, staleBefore: Date): Promise<void> {
+    try {
+      await this.connection
+        .writer()(TableName.AuthTokenSession)
+        .where({ id })
+        .where("lastUsed", "<", staleBefore)
+        .update({ lastUsed: new Date() });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "UpdateTokenSessionLastUsed" });
     }
   }
 

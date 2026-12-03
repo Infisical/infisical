@@ -11,7 +11,7 @@ import { ProjectMembershipService } from "../services/project-membership/service
 import { ProjectRoleService } from "../services/project-roles/service";
 import { ProjectManagementService } from "../services/projects/service";
 
-// Projects Core and Access Control in memory (see buildProjects), plus Project Management's services on top of them.
+// In-memory Projects Core and Access Control (see buildProjects) with Project Management on top.
 export const buildProjectManagement = ({
   projectRoles = [],
   onProjectAccess,

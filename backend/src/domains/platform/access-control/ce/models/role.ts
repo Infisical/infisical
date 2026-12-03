@@ -12,11 +12,10 @@ import { Grant } from "./grant";
 
 export type TRoleRecord = TRoles;
 
-// Who a custom role belongs to.
-export type TRoleOwnerRef = { orgId: string } | { projectId: string };
+export type TRoleOwner = { orgId: string } | { projectId: string };
 
 export type TNewRole = {
-  owner: TRoleOwnerRef;
+  owner: TRoleOwner;
   name: string;
   slug: string;
   description?: string | null;
@@ -33,8 +32,8 @@ export type TRoleChanges = Partial<{
 
 const packed = (rules: unknown[]) => packRules(rules as Parameters<typeof packRules>[0]);
 
-// Rules may template only the identity's own attributes ({{identity.*}}), escaped, so a role can't render anything
-// else into a condition. Checked on the JSON-encoded packed rules, encoded once more, as they have always been.
+// Rules may template only {{identity.*}}, escaped. The double JSON encoding is on purpose: stored roles were checked
+// that way.
 const assertSafeTemplates = (templateName: string, packedRules: unknown[] | undefined) => {
   const template = JSON.stringify(packedRules ? JSON.stringify(packedRules) : []);
   const isSafe = isValidHandleBarTemplate(template, {
@@ -65,9 +64,9 @@ export class Role {
     });
   }
 
-  // A role whose rules were checked when first stored (a project template's), copied to a new owner as stored.
+  // Copies an already-checked role (a project template's) to a new owner, skipping the template check.
   static copyStored(
-    { owner, name, slug, permissions }: { owner: TRoleOwnerRef; name: string; slug: string; permissions: unknown[] },
+    { owner, name, slug, permissions }: { owner: TRoleOwner; name: string; slug: string; permissions: unknown[] },
     now: Date = new Date()
   ): Role {
     return new Role({
@@ -116,7 +115,6 @@ export class Role {
     };
   }
 
-  // The rules unpacked, as the API returns them.
   unpackedRules() {
     return unpackPermissions(this.record.permissions);
   }

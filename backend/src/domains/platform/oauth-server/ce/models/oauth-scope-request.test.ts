@@ -104,8 +104,11 @@ describe("OauthScopeRequest.describe", () => {
 
     // Assert
     expect(request.describe()).toEqual([
-      { scope: OauthScope.SecretsRead, description: "Read secrets, folders, and imports" },
-      { scope: OauthScope.SecretsDescribe, description: "See projects, folders and secrets, without their values" }
+      { scope: OauthScope.SecretsRead, description: "Read secrets, folders, imports, and insights" },
+      {
+        scope: OauthScope.SecretsDescribe,
+        description: "See projects, environments, folders, secret imports, secrets and insights, without secret values"
+      }
     ]);
   });
 });

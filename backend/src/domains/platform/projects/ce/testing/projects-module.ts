@@ -8,7 +8,7 @@ import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce
 import { TProjectRoles } from "../models/standard-project-roles";
 import { ProjectsModule } from "../module";
 
-// Postgres-backed, caches off, standard roles unless a test passes others, events recorded unless a real emitter is given.
+// Postgres-backed, caches off. Standard roles and a recording event emitter unless a test passes its own.
 export const buildProjectsModule = (
   db: TDbClient,
   {

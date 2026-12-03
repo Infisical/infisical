@@ -23,22 +23,20 @@ import {
 
 export type TOrgAccessCheckInput = { orgId: string; rootOrgId: string; userIds: string[]; identityIds: string[] };
 
-// What a scope owner may do inside its own transaction: write membership rows atomically with its own write (an org
-// and its creator's membership, an org exit and the legacy cleanup it does in the same transaction). No network, no
-// cache. Custom role slugs must already be resolved (customRoleIds), since resolving reads outside the transaction.
+// What a scope owner can do inside its own transaction. No network, no cache. Resolve custom role slugs first
+// (customRoleIds): resolving reads outside the transaction.
 export type TMembershipsTransaction = {
-  // Read in the transaction, so it sees what the caller wrote moments ago.
+  // Reads in the transaction, so it sees the caller's own writes.
   findMember(scope: TMembershipScope, actor: Actor): Promise<Membership | null>;
   addMembers(input: TAddMembersInput): Promise<TAddMembersResult>;
-  // Custom roles of a scope created in the same transaction (a project and its template's roles). Returns them stored.
+  // For a scope created in the same transaction (a new project's template roles).
   createRoles(roles: Role[]): Promise<Role[]>;
   changeMembership(input: TChangeMembershipInput): Promise<TChangeMembershipResult>;
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
   revokeProjectAccessInOrgs(input: TRevokeProjectAccessInput): Promise<TRemoveMembersResult>;
-  // Resource memberships (applications, signers, PAM folders) under these projects, for actors leaving them. No event:
-  // the project-level removal the caller makes is the one consumers hear about.
+  // No event: the caller's project-level removal is the one consumers hear about.
   removeResourceMembershipsInProjects(input: TProjectResourceActors): Promise<TRemoveMembersResult>;
-  // The actors' resource memberships anywhere in the orgs' projects, emitting nothing (like the projects variant).
+  // No event either.
   removeResourceMembershipsInOrgs(input: TOrgActors): Promise<TRemoveMembersResult>;
   removeFromOrgOwnedGroups(input: TOrgActors): Promise<void>;
   replaceAttributes(input: {
@@ -50,13 +48,11 @@ export type TMembershipsTransaction = {
   lockAndFindActorsWithOrgAccess(
     input: TOrgAccessCheckInput
   ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
-  // Every membership of the scope, whatever the actor, with no event: for a scope that is itself being deleted, whose
-  // own event covers it.
+  // For a scope being deleted. No event: the scope's own event covers it.
   removeAllInScope(scope: TMembershipScope): Promise<void>;
-  // Takes the org-access locks, then refuses users and identities that no longer hold active access to the scope's org,
-  // with the message a project add gives.
+  // Takes the org-access locks, then refuses actors without active org access, with the project-add message.
   assertActiveOrgAccess(input: { scope: TMembershipScope; actors: Actor[]; rootOrgId: string }): Promise<void>;
-  // The same locks without the recheck, for a removal that takes the actors out whatever they reach.
+  // Same locks, no recheck. For removals.
   lockOrgAccess(input: { rootOrgId: string; actorIds: string[] }): Promise<void>;
   // Deletes the actors' privileges in the orgs' projects they no longer reach, for a member who left a group. Hold the
   // actors' org-access locks first, so a project or group add at the same time commits before the check or after it.

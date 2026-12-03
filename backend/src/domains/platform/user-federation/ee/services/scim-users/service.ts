@@ -12,6 +12,7 @@ import { TOrganizationsService } from "@app/domains/platform/organizations/ce/mo
 import { TFederatedAccountService, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
+import { isScimCapableOrgAuthMethod } from "@app/services/org/org-types";
 
 import { ScimEventType } from "../../models/scim-event";
 import { TScimDirectoryStore, TScimMember, TVerifiedEmailDomains } from "../dependencies";
@@ -167,7 +168,7 @@ export class ScimUserService implements TScimUserService {
     }
 
     const org = await this.findScimOrg(orgId);
-    if (!org.orgAuthMethod) {
+    if (!isScimCapableOrgAuthMethod(org.orgAuthMethod)) {
       throw new RuleViolationError({ message: "Neither SAML or OIDC SSO is configured", details: scimDetails() });
     }
 

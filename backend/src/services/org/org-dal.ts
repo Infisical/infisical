@@ -30,7 +30,6 @@ import {
   TFindOpt,
   withTransaction
 } from "@app/lib/knex";
-import { OrderByDirection } from "@app/lib/types";
 
 import { OrgAuthMethod } from "./org-types";
 
@@ -178,90 +177,6 @@ export const orgDALFactory = (db: TDbClient) => {
     }
   };
 
-  const listSubOrganizations = async (dto: {
-    actorId: string;
-    actorType: ActorType;
-    orgId: string;
-    isAccessible?: boolean;
-    search?: string;
-    orderBy?: string;
-    orderDirection?: OrderByDirection;
-    limit?: number;
-    offset?: number;
-  }) => {
-    try {
-      const conn = db.replicaNode();
-      const orderBy = dto.orderBy ?? "name";
-      const orderDirection = dto.orderDirection ?? "asc";
-
-      const buildBaseQuery = () => {
-        if (dto.isAccessible) {
-          const subOrgIdsSubquery = conn(TableName.Organization)
-            .where(`${TableName.Organization}.rootOrgId`, dto.orgId)
-            .select(db.ref("id").withSchema(TableName.Organization));
-
-          const userGroupIdsSubquery = conn(TableName.Groups)
-            .join(TableName.UserGroupMembership, `${TableName.UserGroupMembership}.groupId`, `${TableName.Groups}.id`)
-            .where(`${TableName.UserGroupMembership}.userId`, dto.actorId)
-            .select(db.ref("id").withSchema(TableName.Groups));
-
-          const identityGroupIdsSubquery = conn(TableName.Groups)
-            .join(
-              TableName.IdentityGroupMembership,
-              `${TableName.IdentityGroupMembership}.groupId`,
-              `${TableName.Groups}.id`
-            )
-            .where(`${TableName.IdentityGroupMembership}.identityId`, dto.actorId)
-            .select(db.ref("id").withSchema(TableName.Groups));
-
-          const accessibleSubOrgIdsSubquery = conn(TableName.Membership)
-            .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-            .whereIn(`${TableName.Membership}.scopeOrgId`, subOrgIdsSubquery)
-            .andWhere((qb) => {
-              if (dto.actorType === ActorType.USER) {
-                void qb
-                  .where(`${TableName.Membership}.actorUserId`, dto.actorId)
-                  .orWhereIn(`${TableName.Membership}.actorGroupId`, userGroupIdsSubquery);
-              } else {
-                void qb
-                  .where(`${TableName.Membership}.actorIdentityId`, dto.actorId)
-                  .orWhereIn(`${TableName.Membership}.actorGroupId`, identityGroupIdsSubquery);
-              }
-            })
-            .select(db.ref("scopeOrgId").withSchema(TableName.Membership));
-
-          return conn(TableName.Organization)
-            .where(`${TableName.Organization}.rootOrgId`, dto.orgId)
-            .whereIn(`${TableName.Organization}.id`, accessibleSubOrgIdsSubquery);
-        }
-
-        return conn(TableName.Organization).where(`${TableName.Organization}.rootOrgId`, dto.orgId);
-      };
-
-      const baseQuery = buildBaseQuery();
-      if (dto.search)
-        void baseQuery.whereILike(`${TableName.Organization}.name`, `%${sanitizeSqlLikeString(dto.search)}%`);
-
-      const [totalResult, orgs] = await Promise.all([
-        baseQuery.clone().count({ count: "*" }).first(),
-        baseQuery
-          .clone()
-          .select(selectAllTableCols(TableName.Organization))
-          .orderBy(`${TableName.Organization}.${orderBy}`, orderDirection)
-          .limit(dto.limit ?? 25)
-          .offset(dto.offset ?? 0)
-      ]);
-
-      return { orgs, totalCount: Number(totalResult?.count ?? 0) };
-    } catch (error) {
-      throw new DatabaseError({ error, name: "List sub organization" });
-    }
-  };
-
-  /**
-   * Returns all root orgs the actor can see (has membership, direct or via group),
-   * each with its sub-organizations. Basic org fields and suborg id/name/slug only.
-   */
   const findOrgById = async (orgId: string) => {
     try {
       const org = (await db
@@ -282,12 +197,20 @@ export const orgDALFactory = (db: TDbClient) => {
             db.raw("true")
           );
         })
+        .leftJoin(TableName.LdapConfig, (qb) => {
+          qb.on(`${TableName.LdapConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
+            `${TableName.LdapConfig}.isActive`,
+            "=",
+            db.raw("true")
+          );
+        })
         .select(selectAllTableCols(TableName.Organization))
         .select(
           db.raw(`
             CASE
               WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.SAML}'
               WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.OIDC}'
+              WHEN ${TableName.LdapConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.LDAP}'
               ELSE ''
             END as "orgAuthMethod"
         `)
@@ -320,12 +243,20 @@ export const orgDALFactory = (db: TDbClient) => {
             db.raw("true")
           );
         })
+        .leftJoin(TableName.LdapConfig, (qb) => {
+          qb.on(`${TableName.LdapConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
+            `${TableName.LdapConfig}.isActive`,
+            "=",
+            db.raw("true")
+          );
+        })
         .select(selectAllTableCols(TableName.Organization))
         .select(
           db.raw(`
             CASE
               WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.SAML}'
               WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.OIDC}'
+              WHEN ${TableName.LdapConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.LDAP}'
               ELSE ''
             END as "orgAuthMethod"
         `)
@@ -367,6 +298,13 @@ export const orgDALFactory = (db: TDbClient) => {
             db.raw("true")
           );
         })
+        .leftJoin(TableName.LdapConfig, (qb) => {
+          qb.on(`${TableName.LdapConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
+            `${TableName.LdapConfig}.isActive`,
+            "=",
+            db.raw("true")
+          );
+        })
         .select(selectAllTableCols(TableName.Organization))
         .select(db.ref("role").withSchema(TableName.MembershipRole).as("userRole"))
         .select(db.ref("status").withSchema(TableName.Membership).as("userStatus"))
@@ -376,6 +314,7 @@ export const orgDALFactory = (db: TDbClient) => {
             CASE
               WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN 'saml'
               WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN 'oidc'
+              WHEN ${TableName.LdapConfig}."orgId" IS NOT NULL THEN 'ldap'
               ELSE ''
             END as "orgAuthMethod"
         `)
@@ -1201,7 +1140,6 @@ export const orgDALFactory = (db: TDbClient) => {
     findAllOrgGroupUserAccess,
     countAllOrgMembers,
     countSecretManagerProjectMembers,
-    listSubOrganizations,
     findOrgById,
     findOrgBySlug,
     findAllOrgsByUserId,

@@ -26,7 +26,6 @@ export const registerUserProjectPrivilegeRouter = async (
   server: FastifyZodProvider,
   { projectPrivilegeService }: TUserProjectPrivilegeRouterDeps
 ) => {
-  // The privilege as the routes name it: a user's, with no approval behind it when it is about to change.
   const findUserPrivilege = async (privilegeId: string) => {
     const privilege = await projectPrivilegeService.findPrivilegeById(privilegeId);
     if (!privilege.actorUserId)

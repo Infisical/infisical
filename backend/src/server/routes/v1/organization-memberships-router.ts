@@ -7,8 +7,7 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 import { writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-// Unlinking a group from an organization. Listing, linking, reading and updating are served by the Organizations
-// domain (registerOrgGroupMembershipRouter); the unlink stays here because it runs legacy cleanup in its transaction.
+// Only the unlink is here: it runs legacy cleanup in its tx. The rest is in registerOrgGroupMembershipRouter.
 export const registerOrganizationMembershipsRouter = async (server: FastifyZodProvider) => {
   server.route({
     method: "DELETE",

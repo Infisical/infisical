@@ -69,17 +69,30 @@ export class WebAuthnCredentialStore implements TWebAuthnCredentialStore {
     }
   }
 
-  async save(credential: WebAuthnCredential): Promise<WebAuthnCredential> {
-    const { id, name, counter, lastUsedAt } = credential.toJSON();
+  async saveName(credential: WebAuthnCredential): Promise<WebAuthnCredential | null> {
+    const { id, name } = credential.toJSON();
+    return this.update(id, { name }, "Save passkey name");
+  }
+
+  async saveUse(credential: WebAuthnCredential): Promise<WebAuthnCredential | null> {
+    const { id, counter, lastUsedAt } = credential.toJSON();
+    return this.update(id, { counter, lastUsedAt }, "Save passkey use");
+  }
+
+  private async update(
+    id: string,
+    patch: Partial<Pick<TWebauthnCredentials, "name" | "counter" | "lastUsedAt">>,
+    name: string
+  ): Promise<WebAuthnCredential | null> {
     try {
       const [row] = (await this.connection
         .writer()(TableName.WebAuthnCredential)
         .where({ id })
-        .update({ name, counter, lastUsedAt })
+        .update(patch)
         .returning("*")) as TWebauthnCredentials[];
-      return toModel(row);
+      return row ? toModel(row) : null;
     } catch (error) {
-      throw new DatabaseError({ error, name: "Save passkey" });
+      throw new DatabaseError({ error, name });
     }
   }
 

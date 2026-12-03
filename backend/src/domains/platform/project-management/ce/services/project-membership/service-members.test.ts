@@ -332,6 +332,34 @@ describe("ProjectMembershipService changing members", () => {
     expect(await t.rolesOf(Actor.user(target))).toEqual([ProjectMembershipRole.NoAccess]);
   });
 
+  test.each([ProjectType.PAM, ProjectType.AgentVault])(
+    "should refuse changing a member to any role but admin or member in %s",
+    async (type) => {
+      // Setup
+      const t = await arrange({ type });
+      const target = await t.addOrgUser();
+      await t.addProjectMember({ userId: target }, [ProjectMembershipRole.Member]);
+      const authorize = async (role: string) =>
+        t.service.authorizeUpdate({
+          actor: t.actor(),
+          projectId: t.project.id,
+          kind: ProjectMemberKind.User,
+          member: Actor.user(target),
+          roles: [permanent(role)],
+          checkTarget: async () => ({})
+        });
+
+      // Action
+      const viewer = authorize(ProjectMembershipRole.Viewer);
+      const custom = authorize("my-custom-role");
+
+      // Assert
+      await expect(viewer).rejects.toThrow("only supports Admin and Member roles.");
+      await expect(custom).rejects.toThrow("only supports Admin and Member roles.");
+      expect(await t.rolesOf(Actor.user(target))).toEqual([ProjectMembershipRole.Member]);
+    }
+  );
+
   test("should refuse changing an actor that isn't a member, with the kind in the message", async () => {
     // Setup
     const t = await arrange();

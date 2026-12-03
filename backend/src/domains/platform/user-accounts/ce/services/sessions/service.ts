@@ -1,7 +1,8 @@
 import { TUsers } from "@app/db/schemas";
 import { Actor, TActorContextBase, TActorOrg } from "@app/domains/lib/actor-context";
-import { ReadFrom } from "@app/domains/lib/data-access";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { AuthenticationRefusedError, EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TActorContextService, TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { ActorType, AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
@@ -12,7 +13,14 @@ import { logger } from "@app/lib/logger";
 import type { AuthModeJwtTokenPayload, AuthModeRefreshJwtTokenPayload } from "@app/services/auth/auth-type";
 
 import { Session } from "../../models/session";
-import { TRefreshGraceCache, TSessionDevice, TSessionKey, TSessionStore, TUserStore } from "../dependencies";
+import {
+  TRefreshGraceCache,
+  TSessionDevice,
+  TSessionKey,
+  TSessionStore,
+  TSessionStores,
+  TUserStore
+} from "../dependencies";
 
 export type TSessionConfig = {
   // AUTH_SECRET: signs and verifies session tokens.
@@ -32,7 +40,12 @@ export type TSessionOrgScope = {
   org: TActorOrg | null;
 };
 
-export type TAuthenticatedSession = TSessionOrgScope & { user: TUsers; tokenVersionId: string };
+export type TAuthenticatedSession = TSessionOrgScope & {
+  user: TUsers;
+  tokenVersionId: string;
+  // When the session was last used, as the check read it, so marking it used costs no query while it is fresh.
+  sessionLastUsed: Date;
+};
 
 export type TVerifiedRefreshToken = {
   decodedToken: AuthModeRefreshJwtTokenPayload;
@@ -74,6 +87,12 @@ export type TDelegatedTokenClaims = {
 // A token is checked against its session's version for its type (accessVersion or refreshVersion).
 export type TDelegatedTokenSigning = { version: number; expiresIn: string | number };
 
+// Creating a session on the caller's transaction, for the OAuth Server, which records an MCP connection with the session
+// it creates: finding sessions to reuse skips MCP connections by that record, so the two must commit together.
+export type TSessionTransaction = {
+  createSession(device: TSessionDevice): Promise<Session>;
+};
+
 export type TSessionService = {
   // The per-request check of a user access token: the session, the user and the org it is scoped to.
   authenticateAccessToken(token: AuthModeJwtTokenPayload): Promise<TAuthenticatedSession>;
@@ -93,17 +112,22 @@ export type TSessionService = {
   rotateRefreshToken(decodedToken: AuthModeRefreshJwtTokenPayload, session: Session): Promise<TRefreshRotation>;
   // A new access token for a verified refresh token, rotating it unless it was a grace hit.
   refreshAccessToken(input: TVerifiedRefreshToken & { user: TUsers }): Promise<TRefreshedAccessToken>;
-  findOrCreateSession(device: TSessionDevice): Promise<Session>;
+  // `skipMcpSessions` never reuses a session the OAuth Server recorded as an MCP connection.
+  findOrCreateSession(device: TSessionDevice, options?: { skipMcpSessions?: boolean }): Promise<Session>;
   createSession(device: TSessionDevice): Promise<Session>;
-  findSession(key: TSessionKey): Promise<Session | null>;
+  findSession(key: TSessionKey, options?: TReadOptions): Promise<Session | null>;
   listSessions(userId: string): Promise<Session[]>;
   // Every token of the session stops working; the row stays.
   signOutSession(key: TSessionKey): Promise<void>;
   // Signs out the session the refresh token belongs to.
   logout(refreshToken: string | undefined): Promise<void>;
-  revokeSession(key: TSessionKey): Promise<void>;
+  // Whether a session was deleted.
+  revokeSession(key: TSessionKey): Promise<boolean>;
   revokeAllSessions(userId: string): Promise<void>;
   revokeSessionsByUserAgent(userAgent: string): Promise<void>;
+  // Moves lastUsed to now when it is more than SESSION_LAST_USED_RESOLUTION_MS old. `lastUsed` is what the caller
+  // already read (authenticateAccessToken's `sessionLastUsed`), so a fresh session costs no query.
+  markSessionUsed(sessionId: string, lastUsed: Date): Promise<void>;
   // Signs the tokens of an OAuth application's grant on a session the caller already found or created. The caller
   // decides the lifetimes; a refresh token is signed only when `refresh` is given.
   issueDelegatedTokens(input: {
@@ -111,6 +135,7 @@ export type TSessionService = {
     access: TDelegatedTokenSigning;
     refresh?: TDelegatedTokenSigning;
   }): { accessToken: string; refreshToken?: string };
+  within(tx: TTransaction): TSessionTransaction;
 };
 
 const INVALID_TOKEN = "InvalidToken";
@@ -123,9 +148,14 @@ const sessionNoLongerValid = () =>
 
 const accountLocked = () => new AuthenticationRefusedError({ message: "Account is locked" });
 
+// A session's lastUsed otherwise moves only when its refresh token rotates, which an MCP client does about once an
+// access token lifetime.
+const SESSION_LAST_USED_RESOLUTION_MS = 5 * 60 * 1000;
+
 export class SessionService implements TSessionService {
   constructor(
     private readonly sessionStore: TSessionStore,
+    private readonly transactionRunner: TTransactionRunner<TSessionStores>,
     private readonly userStore: TUserStore,
     private readonly refreshGraceCache: TRefreshGraceCache,
     private readonly membershipService: TMembershipService,
@@ -135,7 +165,7 @@ export class SessionService implements TSessionService {
   ) {}
 
   async authenticateAccessToken(token: AuthModeJwtTokenPayload): Promise<TAuthenticatedSession> {
-    const { user } = await this.assertSessionFresh({
+    const { user, session } = await this.findFreshSession({
       userId: token.userId,
       tokenVersionId: token.tokenVersionId,
       accessVersion: token.accessVersion
@@ -145,7 +175,7 @@ export class SessionService implements TSessionService {
       organizationId: token.organizationId,
       subOrganizationId: token.subOrganizationId
     });
-    return { user, tokenVersionId: token.tokenVersionId, ...scope };
+    return { user, tokenVersionId: token.tokenVersionId, sessionLastUsed: session.lastUsed, ...scope };
   }
 
   async assertSessionFresh({
@@ -159,13 +189,8 @@ export class SessionService implements TSessionService {
     accessVersion: number;
     readFrom?: ReadFrom;
   }): Promise<{ user: TUsers }> {
-    const session = await this.sessionStore.findById({ id: tokenVersionId, userId }, { readFrom });
-    if (!session || !session.acceptsAccessVersion(accessVersion)) throw sessionNoLongerValid();
-
-    const user = await this.userStore.findById(session.userId);
-    if (!user || !user.isAccepted) throw sessionNoLongerValid();
-    if (user.isLocked()) throw accountLocked();
-    return { user: user.toJSON() };
+    const { user } = await this.findFreshSession({ userId, tokenVersionId, accessVersion, readFrom });
+    return { user };
   }
 
   async verifyRefreshToken(
@@ -356,16 +381,19 @@ export class SessionService implements TSessionService {
     };
   }
 
-  async findOrCreateSession(device: TSessionDevice): Promise<Session> {
-    return (await this.sessionStore.findByDevice(device)) ?? this.sessionStore.insert(device);
+  async findOrCreateSession(
+    device: TSessionDevice,
+    { skipMcpSessions = false }: { skipMcpSessions?: boolean } = {}
+  ): Promise<Session> {
+    return (await this.sessionStore.findByDevice({ ...device, skipMcpSessions })) ?? this.sessionStore.insert(device);
   }
 
   createSession(device: TSessionDevice): Promise<Session> {
     return this.sessionStore.insert(device);
   }
 
-  findSession(key: TSessionKey): Promise<Session | null> {
-    return this.sessionStore.findById(key);
+  findSession(key: TSessionKey, options?: TReadOptions): Promise<Session | null> {
+    return this.sessionStore.findById(key, options);
   }
 
   listSessions(userId: string): Promise<Session[]> {
@@ -381,8 +409,8 @@ export class SessionService implements TSessionService {
     await this.signOutSession({ id: decodedToken.tokenVersionId, userId: decodedToken.userId });
   }
 
-  async revokeSession(key: TSessionKey): Promise<void> {
-    await this.sessionStore.delete(key);
+  async revokeSession(key: TSessionKey): Promise<boolean> {
+    return (await this.sessionStore.delete(key)).length > 0;
   }
 
   async revokeAllSessions(userId: string): Promise<void> {
@@ -391,6 +419,19 @@ export class SessionService implements TSessionService {
 
   async revokeSessionsByUserAgent(userAgent: string): Promise<void> {
     await this.sessionStore.deleteByUserAgent(userAgent);
+  }
+
+  async markSessionUsed(sessionId: string, lastUsed: Date): Promise<void> {
+    const staleBefore = new Date(Date.now() - SESSION_LAST_USED_RESOLUTION_MS);
+    if (lastUsed >= staleBefore) return;
+    await this.sessionStore.markUsed(sessionId, staleBefore);
+  }
+
+  within(tx: TTransaction): TSessionTransaction {
+    const runner = this.transactionRunner.within(tx);
+    return {
+      createSession: (device) => runner.run(({ stores }) => stores.sessionStore.insert(device))
+    };
   }
 
   issueDelegatedTokens({
@@ -431,6 +472,26 @@ export class SessionService implements TSessionService {
       this.config.authSecret,
       { expiresIn }
     );
+  }
+
+  private async findFreshSession({
+    userId,
+    tokenVersionId,
+    accessVersion,
+    readFrom
+  }: {
+    userId: string;
+    tokenVersionId: string;
+    accessVersion: number;
+    readFrom?: ReadFrom;
+  }): Promise<{ user: TUsers; session: Session }> {
+    const session = await this.sessionStore.findById({ id: tokenVersionId, userId }, { readFrom });
+    if (!session || !session.acceptsAccessVersion(accessVersion)) throw sessionNoLongerValid();
+
+    const user = await this.userStore.findById(session.userId);
+    if (!user || !user.isAccepted) throw sessionNoLongerValid();
+    if (user.isLocked()) throw accountLocked();
+    return { user: user.toJSON(), session };
   }
 
   private async assertActiveOrgMembership(userId: string, orgId: string, anyStatus = false): Promise<void> {

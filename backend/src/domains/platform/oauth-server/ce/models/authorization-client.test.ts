@@ -103,6 +103,20 @@ describe("AuthorizationClient.MAX_CLIENT_ID_LENGTH", () => {
   });
 });
 
+describe("AuthorizationClient.clientIdFromSessionUserAgent", () => {
+  test("should read back the client ID a session was labelled with", () => {
+    // Setup
+    const client = registered({ clientId: "oauth_client_stored" });
+
+    // Assert
+    expect(AuthorizationClient.clientIdFromSessionUserAgent(client.sessionUserAgent)).toBe("oauth_client_stored");
+  });
+
+  test.each([null, undefined, "Mozilla/5.0"])("should find no client ID in %s", (userAgent) => {
+    expect(AuthorizationClient.clientIdFromSessionUserAgent(userAgent)).toBeNull();
+  });
+});
+
 describe("AuthorizationClient.assertCodeChallengeSupplied", () => {
   test("should refuse a missing challenge from a client that requires PKCE", () => {
     // Setup

@@ -335,7 +335,7 @@ export class InMemoryMembershipStore implements TMembershipStore {
     return { projectIds: page.map(({ id }) => id), totalCount: page.length || offset ? matching.length : 0 };
   }
 
-  // Projects live in Projects Core's store; tests and builders hand them in, as Postgres joins them.
+  // Projects aren't stored here: tests hand them in (Postgres joins them).
   useProjects(rows: () => TInMemoryProjectRow[]): void {
     this.projectLookup = rows;
   }

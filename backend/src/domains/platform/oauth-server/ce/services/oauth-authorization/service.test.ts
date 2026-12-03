@@ -1,4 +1,5 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import {
   AuthenticationRefusedError,
   EntityNotFoundError,
@@ -6,6 +7,7 @@ import {
   PermissionDeniedError,
   RuleViolationError
 } from "@app/domains/lib/errors";
+import { OrgPermissionActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import { actorContext, userPrincipal } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { TEST_AUTH_SECRET } from "@app/domains/platform/user-accounts/ce/testing/build-user-accounts";
@@ -13,6 +15,7 @@ import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
 import { computePkceChallenge, OauthDelegationMode, OauthGrantType } from "@app/lib/auth/oauth";
 import { crypto } from "@app/lib/crypto/cryptography";
 
+import { OauthAuthorization, OauthAuthorizationResource } from "../../models/oauth-authorization";
 import { OauthGrantRefusalCode, OauthGrantRefusedError } from "../../models/oauth-grant-refused-error";
 import { OauthIssuanceFailedError } from "../../models/oauth-issuance-failed-error";
 import { buildOauthServer } from "../../testing/build-oauth-server";
@@ -293,7 +296,7 @@ describe("OauthAuthorizationService.authorizeConsent", () => {
   });
 
   // A shared session would have one connection's refresh rotate the other's token, which then reads as reuse.
-  test("should give every consent to a public client its own session, and share one for a registered client", async () => {
+  test("should give every MCP consent its own session, and share one for a REST consent", async () => {
     // Setup
     const { oauthAuthorizationService, consent, publicConsent, sessionStore, user } = await arrange();
 
@@ -694,6 +697,33 @@ describe("OauthAuthorizationService.exchangeSubjectToken", () => {
     });
     expect(await sessionStore.listByUser(user.id)).toEqual([]);
   });
+  test("should reuse its application's session, but never one recorded as an MCP connection", async () => {
+    // Setup
+    const { exchange, exchangeClient, sessionService, oauthAuthorizationStore, user, org } = await arrangeExchange();
+    const mcpSession = await sessionService.createSession({
+      userId: user.id,
+      ip: "203.0.113.1",
+      userAgent: `Infisical OAuth - ${exchangeClient.clientId}`
+    });
+    await oauthAuthorizationStore.insert(
+      OauthAuthorization.create({
+        sessionId: mcpSession.id,
+        orgId: org.id,
+        clientName: "Acme Federation",
+        scopes: ["secrets:describe"],
+        resource: OauthAuthorizationResource.Mcp
+      })
+    );
+
+    // Action
+    const first = await exchange();
+    const second = await exchange();
+
+    // Assert
+    const sessionOf = (token: string) => (decode(token) as { tokenVersionId: string }).tokenVersionId;
+    expect(sessionOf(first.accessToken)).not.toBe(mcpSession.id);
+    expect(sessionOf(second.accessToken)).toBe(sessionOf(first.accessToken));
+  });
 });
 
 describe("OauthAuthorizationService.assertOrgMcpAccess", () => {
@@ -768,5 +798,361 @@ describe("OauthAuthorizationService.getServerUrls", () => {
 
     // Assert
     expect(read).toThrow(RuleViolationError);
+  });
+});
+
+describe("OauthAuthorizationService recording MCP connections", () => {
+  const recordedFor = async (context: Awaited<ReturnType<typeof arrange>>, orgId = context.org.id) =>
+    (
+      await context.oauthAuthorizationStore.findByOrg({
+        orgId,
+        resource: OauthAuthorizationResource.Mcp,
+        offset: 0,
+        limit: 100
+      })
+    ).authorizations;
+
+  test("should give every MCP consent its own session, recorded as a connection with it", async () => {
+    // Setup
+    const context = await arrange();
+    const { oauthAuthorizationService, publicConsent, sessionStore, user, org } = context;
+
+    // Action
+    await oauthAuthorizationService.authorizeConsent(publicConsent());
+    await oauthAuthorizationService.authorizeConsent(publicConsent({ scope: "secrets:read" }));
+
+    // Assert
+    const sessions = await sessionStore.listByUser(user.id);
+    const recorded = await recordedFor(context);
+    expect(sessions).toHaveLength(2);
+    expect(recorded.map(({ id }) => id).sort()).toEqual(sessions.map(({ id }) => id).sort());
+    expect(recorded.map(({ scopes }) => scopes).sort()).toEqual([["secrets:describe"], ["secrets:read"]]);
+    expect(recorded[0]).toMatchObject({ clientName: "Claude", userId: user.id, isOrgMember: true });
+    expect(
+      await context.oauthAuthorizationStore.findOneInOrg({
+        orgId: org.id,
+        sessionId: sessions[0].id,
+        resource: OauthAuthorizationResource.Mcp
+      })
+    ).not.toBeNull();
+  });
+
+  test("should let a REST consent to an org's own application reuse its session, but never an MCP one", async () => {
+    // Setup
+    const context = await arrange();
+    const { oauthAuthorizationService, consent, sessionStore, user } = context;
+    await oauthAuthorizationService.authorizeConsent(consent({ scope: "secrets:describe", resource: MCP_RESOURCE }));
+    const [mcpSession] = await sessionStore.listByUser(user.id);
+
+    // Action
+    await oauthAuthorizationService.authorizeConsent(consent());
+    await oauthAuthorizationService.authorizeConsent(consent());
+
+    // Assert
+    const sessions = await sessionStore.listByUser(user.id);
+    expect(sessions).toHaveLength(2);
+    expect((await recordedFor(context)).map(({ id }) => id)).toEqual([mcpSession.id]);
+  });
+
+  test("should record nothing more when an MCP code is exchanged, since its consent already did", async () => {
+    // Setup
+    const context = await arrange();
+    const { oauthAuthorizationService, publicConsent, codeFrom } = context;
+    const { callbackUrl } = await oauthAuthorizationService.authorizeConsent(publicConsent());
+
+    // Action
+    await oauthAuthorizationService.redeemAuthorizationCode({
+      clientId: PUBLIC_CLIENT_ID,
+      code: codeFrom(callbackUrl),
+      redirectUri: REDIRECT_URI,
+      codeVerifier: CODE_VERIFIER
+    });
+
+    // Assert
+    expect(await recordedFor(context)).toHaveLength(1);
+  });
+
+  // Consent may have created the session moments ago, and a replica that hasn't caught up would end the sign-in.
+  test("should read a code's session from the primary", async () => {
+    // Setup
+    const { oauthAuthorizationService, publicConsent, codeFrom, sessionService, user } = await arrange();
+    const { callbackUrl } = await oauthAuthorizationService.authorizeConsent(publicConsent());
+    const findSession = vi.spyOn(sessionService, "findSession");
+
+    // Action
+    await oauthAuthorizationService.redeemAuthorizationCode({
+      clientId: PUBLIC_CLIENT_ID,
+      code: codeFrom(callbackUrl),
+      redirectUri: REDIRECT_URI,
+      codeVerifier: CODE_VERIFIER
+    });
+
+    // Assert
+    expect(findSession).toHaveBeenCalledWith(
+      { id: expect.any(String) as unknown, userId: user.id },
+      { readFrom: ReadFrom.Primary }
+    );
+  });
+
+  // A session issued before oauth_authorizations existed, with a refresh token bound to the MCP server or not.
+  const legacyRefreshToken = async (
+    context: Awaited<ReturnType<typeof arrange>>,
+    { oauthClientId, resource }: { oauthClientId: string; resource?: string }
+  ) => {
+    const session = await context.sessionService.createSession({
+      userId: context.user.id,
+      ip: "203.0.113.1",
+      userAgent: `Infisical OAuth - ${oauthClientId}`
+    });
+    const { refreshToken } = context.sessionService.issueDelegatedTokens({
+      claims: {
+        oauthClientId,
+        authMethod: AuthMethod.EMAIL,
+        userId: context.user.id,
+        tokenVersionId: session.id,
+        organizationId: context.org.id,
+        scopes: ["secrets:describe"],
+        resource
+      },
+      access: { version: session.accessVersion, expiresIn: 600 },
+      refresh: { version: session.refreshVersion, expiresIn: "1d" }
+    });
+    return { session, refreshToken: refreshToken as string };
+  };
+
+  test("should record a connection made before connections were recorded at its next refresh, named after its host", async () => {
+    // Setup
+    const context = await arrange();
+    const { session, refreshToken } = await legacyRefreshToken(context, {
+      oauthClientId: PUBLIC_CLIENT_ID,
+      resource: MCP_RESOURCE
+    });
+
+    // Action
+    await context.oauthAuthorizationService.refreshTokens({ clientId: PUBLIC_CLIENT_ID, refreshToken });
+
+    // Assert
+    expect(await recordedFor(context)).toEqual([
+      expect.objectContaining({ id: session.id, clientName: "claude.example.com", scopes: ["secrets:describe"] })
+    ]);
+  });
+
+  test("should record an org's own application at its next refresh, named after the application", async () => {
+    // Setup
+    const context = await arrange();
+    const { session, refreshToken } = await legacyRefreshToken(context, {
+      oauthClientId: context.client.clientId,
+      resource: MCP_RESOURCE
+    });
+
+    // Action
+    const tokens = await context.oauthAuthorizationService.refreshTokens({
+      clientId: context.client.clientId,
+      clientSecret: context.clientSecret,
+      refreshToken
+    });
+
+    // Assert
+    expect(tokens.accessToken).toBeTruthy();
+    expect(await recordedFor(context)).toEqual([
+      expect.objectContaining({ id: session.id, clientName: "Acme Agent", scopes: ["secrets:describe"] })
+    ]);
+  });
+
+  test("should record nothing when a REST API token is refreshed", async () => {
+    // Setup
+    const context = await arrange();
+    const { refreshToken } = await legacyRefreshToken(context, { oauthClientId: context.client.clientId });
+
+    // Action
+    await context.oauthAuthorizationService.refreshTokens({
+      clientId: context.client.clientId,
+      clientSecret: context.clientSecret,
+      refreshToken
+    });
+
+    // Assert
+    expect(await recordedFor(context)).toEqual([]);
+  });
+
+  // The session or org was deleted between reading the token and recording its connection.
+  test("should refuse a refresh whose connection can no longer be recorded, so the client signs in again", async () => {
+    // Setup
+    const context = await arrange();
+    const { refreshToken } = await legacyRefreshToken(context, {
+      oauthClientId: PUBLIC_CLIENT_ID,
+      resource: MCP_RESOURCE
+    });
+    vi.spyOn(context.oauthAuthorizationStore, "insertIfMissing").mockResolvedValue(false);
+
+    // Action
+    const result = context.oauthAuthorizationService.refreshTokens({ clientId: PUBLIC_CLIENT_ID, refreshToken });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new AuthenticationRefusedError({
+        name: "InvalidToken",
+        message: "This session is no longer valid. Sign in again."
+      })
+    );
+    await expect(result).rejects.toMatchObject({ name: "InvalidToken" });
+  });
+});
+
+describe("OauthAuthorizationService.listMcpConnections", () => {
+  test("should list the org's MCP connections, with the member and the client each was issued to", async () => {
+    // Setup
+    const { oauthAuthorizationService, publicConsent, adminActor, user, userStore, sessionStore } = await arrange();
+    await oauthAuthorizationService.authorizeConsent(publicConsent());
+    const [session] = await sessionStore.listByUser(user.id);
+    const member = (await userStore.findById(user.id))?.toJSON();
+
+    // Action
+    const result = await oauthAuthorizationService.listMcpConnections({
+      actor: adminActor,
+      offset: 0,
+      limit: 20,
+      search: "claude"
+    });
+
+    // Assert
+    expect(result).toEqual({
+      totalCount: 1,
+      connections: [
+        {
+          id: session.id,
+          clientId: PUBLIC_CLIENT_ID,
+          clientName: "Claude",
+          scopes: ["secrets:describe"],
+          createdAt: expect.any(Date) as unknown,
+          lastUsedAt: expect.any(Date) as unknown,
+          isOrgMember: true,
+          user: {
+            id: user.id,
+            email: member?.email ?? null,
+            username: member?.username,
+            firstName: member?.firstName ?? null,
+            lastName: member?.lastName ?? null
+          }
+        }
+      ]
+    });
+  });
+
+  test("should leave out another org's connections", async () => {
+    // Setup
+    const { oauthAuthorizationService, publicConsent, adminActor, addOrg, addMember, user } = await arrange();
+    const { org: otherOrg } = addOrg({ name: "Other Corp" });
+    await addMember(otherOrg.id, user.id);
+    await oauthAuthorizationService.authorizeConsent(publicConsent({ orgId: otherOrg.id }));
+
+    // Action
+    const result = await oauthAuthorizationService.listMcpConnections({ actor: adminActor, offset: 0, limit: 20 });
+
+    // Assert
+    expect(result).toEqual({ connections: [], totalCount: 0 });
+  });
+
+  test("should refuse a member who cannot edit the org's settings", async () => {
+    // Setup
+    const { oauthAuthorizationService, user, org } = await arrange();
+    const memberActor = actorContext({ principal: userPrincipal({ id: user.id }), org });
+
+    // Action
+    const result = oauthAuthorizationService.listMcpConnections({ actor: memberActor, offset: 0, limit: 20 });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
+    await expect(result).rejects.toMatchObject({
+      denial: { action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.Settings }
+    });
+  });
+});
+
+describe("OauthAuthorizationService.revokeMcpConnection", () => {
+  const connect = async () => {
+    const context = await arrange();
+    const { callbackUrl } = await context.oauthAuthorizationService.authorizeConsent(context.publicConsent());
+    const tokens = await context.oauthAuthorizationService.redeemAuthorizationCode({
+      clientId: PUBLIC_CLIENT_ID,
+      code: context.codeFrom(callbackUrl),
+      redirectUri: REDIRECT_URI,
+      codeVerifier: CODE_VERIFIER
+    });
+    const [session] = await context.sessionStore.listByUser(context.user.id);
+    return { ...context, tokens, connectionId: session.id };
+  };
+
+  test("should delete the connection's session, so its refresh token stops working and it leaves the list", async () => {
+    // Setup
+    const { oauthAuthorizationService, adminActor, connectionId, tokens, user } = await connect();
+
+    // Action
+    const connection = await oauthAuthorizationService.revokeMcpConnection({ actor: adminActor, connectionId });
+
+    // Assert
+    expect(connection).toMatchObject({ id: connectionId, clientName: "Claude", user: { id: user.id } });
+    await expect(
+      oauthAuthorizationService.refreshTokens({
+        clientId: PUBLIC_CLIENT_ID,
+        refreshToken: tokens.refreshToken as string
+      })
+    ).rejects.toBeInstanceOf(AuthenticationRefusedError);
+    expect(
+      (await oauthAuthorizationService.listMcpConnections({ actor: adminActor, offset: 0, limit: 20 })).totalCount
+    ).toBe(0);
+  });
+
+  test("should refuse a member who cannot edit the org's settings, leaving the connection", async () => {
+    // Setup
+    const { oauthAuthorizationService, adminActor, connectionId, user, org } = await connect();
+    const memberActor = actorContext({ principal: userPrincipal({ id: user.id }), org });
+
+    // Action
+    const result = oauthAuthorizationService.revokeMcpConnection({ actor: memberActor, connectionId });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
+    expect(
+      (await oauthAuthorizationService.listMcpConnections({ actor: adminActor, offset: 0, limit: 20 })).totalCount
+    ).toBe(1);
+  });
+
+  test.each([
+    { case: "is in another org", otherOrg: true, raced: false },
+    { case: "was revoked a moment ago", otherOrg: false, raced: true }
+  ])("should not find a connection that $case", async ({ otherOrg, raced }) => {
+    // Setup
+    const context = await connect();
+    const { oauthAuthorizationService, adminActor, connectionId, sessionService, addOrg, addMember, admin } = context;
+    let actor = adminActor;
+    if (otherOrg) {
+      const { org } = addOrg({ name: "Other Corp" });
+      await addMember(org.id, admin.id, { role: "admin" });
+      actor = actorContext({ principal: adminActor.principal, org });
+    }
+    if (raced) vi.spyOn(sessionService, "revokeSession").mockResolvedValue(false);
+
+    // Action
+    const result = oauthAuthorizationService.revokeMcpConnection({ actor, connectionId });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new EntityNotFoundError({ message: `MCP connection with ID '${connectionId}' not found` })
+    );
+  });
+
+  test("should not find a connection revoked twice, so the second revoke records nothing", async () => {
+    // Setup
+    const { oauthAuthorizationService, adminActor, connectionId } = await connect();
+    await oauthAuthorizationService.revokeMcpConnection({ actor: adminActor, connectionId });
+
+    // Action
+    const again = oauthAuthorizationService.revokeMcpConnection({ actor: adminActor, connectionId });
+
+    // Assert
+    await expect(again).rejects.toThrow(
+      new EntityNotFoundError({ message: `MCP connection with ID '${connectionId}' not found` })
+    );
   });
 });

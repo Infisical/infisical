@@ -13,13 +13,13 @@ export type TPrivilegeService = {
   deletePrivilege(input: TActorPrivilegeScope & { privilegeId: string }): Promise<Privilege>;
   getPrivilege(input: TActorPrivilegeScope & { privilegeId: string }): Promise<Privilege>;
   getPrivilegeByName(input: TActorPrivilegeScope & { name: string }): Promise<Privilege>;
-  // Null when the actor has no such privilege, for callers that answer that case themselves.
+  // Null when not found, for callers that handle that themselves.
   findPrivilege(input: TActorPrivilegeScope & { privilegeId: string }): Promise<Privilege | null>;
   listPrivileges(input: TActorPrivilegeScope): Promise<Privilege[]>;
   listPrivilegesWithApprovalStatus(
     input: TActorPrivilegeScope
   ): Promise<{ privilege: Privilege; approval: TPrivilegeApprovalStatus }[]>;
-  // Lookups by what a caller names it with, whoever holds it.
+  // Any holder.
   findPrivilegeById(privilegeId: string): Promise<Privilege | null>;
   findPrivilegeByNameInProject(input: { projectId: string; name: string }): Promise<Privilege | null>;
   isLinkedToAccessApproval(privilegeId: string): Promise<boolean>;
@@ -28,8 +28,7 @@ export type TPrivilegeService = {
 const notFoundById = (privilegeId: string) =>
   new EntityNotFoundError({ message: `Additional privilege with id ${privilegeId} doesn't exist` });
 
-// A user's or identity's additional privileges in a project. No permission checks: the scope owner decides who may
-// change them and calls this after.
+// No permission checks: the scope owner authorizes, then calls this.
 export class PrivilegeService implements TPrivilegeService {
   constructor(
     private readonly privilegeStore: TPrivilegeStore,

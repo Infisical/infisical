@@ -7,13 +7,13 @@ import { TGrantSeeder } from "./grant-fixture";
 
 export type TPrivilegeStoreFixture = {
   store: TPrivilegeStore;
-  // A project (in a new org unless one is given), and a user and an identity that can hold privileges in it.
+  // In a new org unless one is given.
   newProject: (input?: {
     orgId?: string;
     deleteAfter?: Date;
   }) => Promise<{ orgId: string; projectId: string; userId: string; identityId: string }>;
   newUser: () => Promise<string>;
-  // A folder grant the actor holds in the project, written the way the folder-permission service writes one.
+  // Written the way the folder-permission service writes one.
   addFolderGrant: (input: { projectId: string; actor: Actor; name: string }) => Promise<string>;
   // Memberships and groups that decide whether a privilege's holder still reaches its project.
   seed: TGrantSeeder;
@@ -21,7 +21,7 @@ export type TPrivilegeStoreFixture = {
 
 const readSecrets = [{ subject: "secrets", action: ["read"] }];
 
-// What every TPrivilegeStore must do, run on the in-memory store and on Postgres.
+// Runs on the in-memory store and on Postgres.
 export const privilegeStoreContract = (name: string, makeFixture: () => Promise<TPrivilegeStoreFixture>) => {
   describe(`${name} (privilege store contract)`, () => {
     test("should store the rules packed and hand them back unpacked", async () => {

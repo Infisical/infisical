@@ -47,7 +47,7 @@ export class FakeProjectsService implements TProjectsService {
 
   listOrgProjects: TProjectsService["listOrgProjects"] = async () => ({ projects: [], count: 0 });
 
-  listProjectsByIds: TProjectsService["listProjectsByIds"] = async () => ({ projects: [], totalCount: 0 });
+  listProjectsByIds: TProjectsService["listProjectsByIds"] = async () => [];
 
   searchProjects: TProjectsService["searchProjects"] = async () => ({ projects: [], totalCount: 0 });
 

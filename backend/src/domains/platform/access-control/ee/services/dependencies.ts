@@ -4,8 +4,7 @@ import { TStoreLocks } from "@app/domains/lib/transactions";
 
 import { TMembershipStore, TOrgGroup } from "../../ce/services/dependencies";
 
-// Writes and org-scoped reads of `groups`. Group member rows stay with their legacy writers (SCIM, LDAP, the group
-// member routes) until User Accounts and Machine Identities move.
+// Doesn't write group member rows: SCIM, LDAP and the group member routes do.
 export type TGroupStore = {
   // Both refuse a name or slug another group of the org uses.
   insert(group: { orgId: string; name: string; slug: string }): Promise<TGroups>;

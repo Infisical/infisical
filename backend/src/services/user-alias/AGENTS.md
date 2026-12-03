@@ -9,7 +9,7 @@ account port; its rules are in
 
 Invite and removal paths resolve a person by `users.username` (always equal to their email). An IdP may only know them
 by another identifier (a UPN), which SSO login stores as `user_aliases.externalId`.
-`federatedAccountService.queryOrgMemberAccounts` is the one place that maps it. It is wired into `$getUsers`
+`federatedAccountService.queryOrgMemberAccounts` is the one place that maps it. It is wired into `$resolveUsers`
 (`membership-user-service.ts`), `project-membership-service.ts`, PAM's `addProductUserMembers` and Agent Vault's member
 adds.
 

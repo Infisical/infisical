@@ -5,7 +5,7 @@ import { TOrganizationSettings, TOrganizationsService } from "@app/domains/platf
 // OIDC user aliases. Asserted rather than assumed, because if sub-orgs are ever allowed to own clients, an exchange would
 // verify subject tokens against the sub-org's own OIDC config and look up aliases in the wrong org.
 export const assertOauthOrg = async (
-  organizationsService: Pick<TOrganizationsService, "findOrganizationSettings">,
+  organizationsService: TOrganizationsService,
   orgId: string
 ): Promise<TOrganizationSettings> => {
   const org = await organizationsService.findOrganizationSettings(orgId);

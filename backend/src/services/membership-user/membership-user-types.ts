@@ -1,8 +1,8 @@
 import { AccessScopeData, TemporaryPermissionMode } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 
-// What every scope answers. Project writes are decided by Projects (projectMembershipService) and org invitations by
-// User Accounts (InvitationService), so only org updates and removals have write guards here.
+// Only org updates and removals have write guards: project writes are decided by Projects (projectMembershipService)
+// and org invitations by User Accounts (InvitationService).
 export interface TMembershipUserScopeReadFactory {
   onListMembershipUserGuard: (arg: TListMembershipUserDTO) => Promise<void>;
   onGetMembershipUserByUserIdGuard: (arg: TGetMembershipUserByUserIdDTO) => Promise<void>;

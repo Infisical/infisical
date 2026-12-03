@@ -22,6 +22,7 @@ export type TProjectRoles = {
   rulesFor(grant: Grant): TProjectRule[];
 };
 
+// Agent Vault treats every non-admin slug as member, so Viewer and No Access would promise less than they grant.
 const NARROWED_ROLE_PROJECT_TYPES = new Set<string>([ProjectType.AgentVault]);
 const NARROWED_ROLE_SLUGS = new Set<string>([ProjectMembershipRole.Admin, ProjectMembershipRole.Member]);
 
@@ -50,15 +51,7 @@ export class StandardProjectRoles implements TProjectRoles {
     return new StandardProjectRoles(projectType, genericProjectRoles);
   }
 
-  static predefinedFor({
-    projectId,
-    projectType,
-    roleFilter
-  }: {
-    projectId: string;
-    projectType: ProjectType;
-    roleFilter?: ProjectMembershipRole;
-  }) {
+  static predefinedFor({ projectId, projectType }: { projectId: string; projectType: ProjectType }) {
     const isNarrowed = NARROWED_ROLE_PROJECT_TYPES.has(projectType);
     const roleDescriptions = ROLE_DESCRIPTIONS_BY_PROJECT_TYPE[projectType];
     return [
@@ -115,10 +108,7 @@ export class StandardProjectRoles implements TProjectRoles {
       }
     ]
       .filter(
-        ({ slug, type }) =>
-          (type ? type === projectType : true) &&
-          (!roleFilter || roleFilter === slug) &&
-          (!isNarrowed || NARROWED_ROLE_SLUGS.has(slug))
+        ({ slug, type }) => (type ? type === projectType : true) && (!isNarrowed || NARROWED_ROLE_SLUGS.has(slug))
       )
       .map((role) => (roleDescriptions?.[role.slug] ? { ...role, description: roleDescriptions[role.slug] } : role));
   }

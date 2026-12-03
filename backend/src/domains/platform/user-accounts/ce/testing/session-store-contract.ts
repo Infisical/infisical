@@ -11,14 +11,26 @@ export type TSessionStoreFixture = {
   oneTimeTokenStore: TOneTimeTokenStore;
   newUser: () => Promise<string>;
   newOrg: () => Promise<string>;
+  // What the OAuth Server writes for an MCP connection's session (an `oauth_authorizations` row).
+  recordMcpSession: (sessionId: string) => Promise<void>;
+  setLastUsed: (sessionId: string, lastUsed: Date) => Promise<void>;
 };
 
-export const inMemorySessionStoreFixture = async (): Promise<TSessionStoreFixture> => ({
-  sessionStore: new InMemorySessionStore(),
-  oneTimeTokenStore: new InMemoryOneTimeTokenStore(),
-  newUser: async () => randomUUID(),
-  newOrg: async () => randomUUID()
-});
+export const inMemorySessionStoreFixture = async (): Promise<TSessionStoreFixture> => {
+  const sessionStore = new InMemorySessionStore();
+  const mcpSessionIds = new Set<string>();
+  sessionStore.linkMcpSessions((sessionId) => mcpSessionIds.has(sessionId));
+  return {
+    sessionStore,
+    oneTimeTokenStore: new InMemoryOneTimeTokenStore(),
+    newUser: async () => randomUUID(),
+    newOrg: async () => randomUUID(),
+    recordMcpSession: async (sessionId) => {
+      mcpSessionIds.add(sessionId);
+    },
+    setLastUsed: async (sessionId, lastUsed) => sessionStore.touch(sessionId, lastUsed)
+  };
+};
 
 const device = (userId: string, userAgent = "agent") => ({ userId, ip: "127.0.0.1", userAgent });
 
@@ -50,6 +62,45 @@ export const describeSessionStoreContract = (name: string, setup: () => Promise<
       expect(byId?.id).toBe(inserted.id);
       expect(byDevice?.id).toBe(inserted.id);
       expect(otherUser).toBeNull();
+    });
+
+    test("should pass over a session recorded as an MCP connection only when asked to skip them", async () => {
+      // Setup
+      const { sessionStore, newUser, recordMcpSession } = await setup();
+      const userId = await newUser();
+      const session = await sessionStore.insert(device(userId));
+      await recordMcpSession(session.id);
+
+      // Action
+      const skipping = await sessionStore.findByDevice({ ...device(userId), skipMcpSessions: true });
+      const notSkipping = await sessionStore.findByDevice(device(userId));
+
+      // Assert
+      expect(skipping).toBeNull();
+      expect(notSkipping?.id).toBe(session.id);
+    });
+
+    test("should mark a session used only when it was last used before the cutoff", async () => {
+      // Setup
+      const { sessionStore, newUser, setLastUsed } = await setup();
+      const userId = await newUser();
+      const stale = await sessionStore.insert(device(userId, "stale"));
+      const fresh = await sessionStore.insert(device(userId, "fresh"));
+      const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
+      const oneMinuteAgo = new Date(Date.now() - 60 * 1000);
+      await setLastUsed(stale.id, tenMinutesAgo);
+      await setLastUsed(fresh.id, oneMinuteAgo);
+      const cutoff = new Date(Date.now() - 5 * 60 * 1000);
+
+      // Action
+      await sessionStore.markUsed(stale.id, cutoff);
+      await sessionStore.markUsed(fresh.id, cutoff);
+
+      // Assert
+      expect((await sessionStore.findById({ id: stale.id, userId }))?.lastUsed.getTime()).toBeGreaterThan(
+        cutoff.getTime()
+      );
+      expect((await sessionStore.findById({ id: fresh.id, userId }))?.lastUsed.getTime()).toBe(oneMinuteAgo.getTime());
     });
 
     test("should bump both versions when signing a session out", async () => {

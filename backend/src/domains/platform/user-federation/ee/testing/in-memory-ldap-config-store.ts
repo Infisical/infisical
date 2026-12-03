@@ -37,6 +37,11 @@ export class InMemoryLdapConfigStore implements TLdapConfigStore {
     return LdapConfig.restore(row);
   }
 
+  async saveLastUsed(config: LdapConfig): Promise<void> {
+    const row = this.rows.find((candidate) => candidate.id === config.id);
+    if (row) row.lastUsed = config.lastUsed;
+  }
+
   async delete(id: string): Promise<LdapConfig | null> {
     const row = this.rows.find((candidate) => candidate.id === id);
     this.rows = this.rows.filter((candidate) => candidate.id !== id);

@@ -107,6 +107,9 @@ import {
   TAlertSlackMessages,
   TAlertSlackMessagesInsert,
   TAlertSlackMessagesUpdate,
+  TApprovalRequestSlackMessages,
+  TApprovalRequestSlackMessagesInsert,
+  TApprovalRequestSlackMessagesUpdate,
   TAlerts,
   TAlertsInsert,
   TAlertsUpdate,
@@ -422,6 +425,9 @@ import {
   TMemberships,
   TMembershipsInsert,
   TMembershipsUpdate,
+  TOauthAuthorizations,
+  TOauthAuthorizationsInsert,
+  TOauthAuthorizationsUpdate,
   TOauthClients,
   TOauthClientsInsert,
   TOauthClientsUpdate,
@@ -755,6 +761,9 @@ import {
   TSlackIntegrations,
   TSlackIntegrationsInsert,
   TSlackIntegrationsUpdate,
+  TSmtpOauthRefreshTokens,
+  TSmtpOauthRefreshTokensInsert,
+  TSmtpOauthRefreshTokensUpdate,
   TSuperAdmin,
   TSuperAdminInsert,
   TSuperAdminUpdate,
@@ -1205,6 +1214,11 @@ declare module "knex/types/tables" {
       TSignupOnboardingResponsesInsert,
       TSignupOnboardingResponsesUpdate
     >;
+    [TableName.SmtpOAuthRefreshToken]: KnexOriginal.CompositeTableType<
+      TSmtpOauthRefreshTokens,
+      TSmtpOauthRefreshTokensInsert,
+      TSmtpOauthRefreshTokensUpdate
+    >;
     [TableName.SuperAdmin]: KnexOriginal.CompositeTableType<TSuperAdmin, TSuperAdminInsert, TSuperAdminUpdate>;
     [TableName.Project]: KnexOriginal.CompositeTableType<TProjects, TProjectsInsert, TProjectsUpdate>;
     [TableName.Environment]: KnexOriginal.CompositeTableType<
@@ -1451,6 +1465,11 @@ declare module "knex/types/tables" {
     [TableName.EmailDomains]: KnexOriginal.CompositeTableType<TEmailDomains, TEmailDomainsInsert, TEmailDomainsUpdate>;
     [TableName.SamlConfig]: KnexOriginal.CompositeTableType<TSamlConfigs, TSamlConfigsInsert, TSamlConfigsUpdate>;
     [TableName.OauthClient]: KnexOriginal.CompositeTableType<TOauthClients, TOauthClientsInsert, TOauthClientsUpdate>;
+    [TableName.OauthAuthorization]: KnexOriginal.CompositeTableType<
+      TOauthAuthorizations,
+      TOauthAuthorizationsInsert,
+      TOauthAuthorizationsUpdate
+    >;
     [TableName.OidcConfig]: KnexOriginal.CompositeTableType<TOidcConfigs, TOidcConfigsInsert, TOidcConfigsUpdate>;
     [TableName.LdapConfig]: KnexOriginal.CompositeTableType<TLdapConfigs, TLdapConfigsInsert, TLdapConfigsUpdate>;
     [TableName.LdapGroupMap]: KnexOriginal.CompositeTableType<
@@ -1636,6 +1655,11 @@ declare module "knex/types/tables" {
       TAlertSlackMessages,
       TAlertSlackMessagesInsert,
       TAlertSlackMessagesUpdate
+    >;
+    [TableName.ApprovalRequestSlackMessage]: KnexOriginal.CompositeTableType<
+      TApprovalRequestSlackMessages,
+      TApprovalRequestSlackMessagesInsert,
+      TApprovalRequestSlackMessagesUpdate
     >;
     [TableName.AppConnection]: KnexOriginal.CompositeTableType<
       TAppConnections,

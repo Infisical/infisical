@@ -7,6 +7,7 @@ import {
   PermissionDeniedError
 } from "@app/domains/lib/errors";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
+import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { actorOrg } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
@@ -750,6 +751,128 @@ describe("SessionService sessions", () => {
     expect(listed).toHaveLength(2);
     expect(afterOne.map((session) => session.id)).toEqual([first.id]);
     expect(await sessionService.listSessions(user.id)).toEqual([]);
+  });
+});
+
+describe("SessionService.authenticateAccessToken last used", () => {
+  test("should return when the session was last used, as the check read it", async () => {
+    // Setup
+    const { sessionService, sessionStore, accessToken } = arrange();
+    const token = await accessToken();
+    const lastUsed = new Date("2026-11-30T09:00:00Z");
+    sessionStore.touch(token.tokenVersionId, lastUsed);
+
+    // Action
+    const result = await sessionService.authenticateAccessToken(token);
+
+    // Assert
+    expect(result.sessionLastUsed).toEqual(lastUsed);
+  });
+});
+
+describe("SessionService.markSessionUsed", () => {
+  const arrangeSession = async (lastUsed: Date) => {
+    const context = arrange();
+    const session = await context.sessionService.createSession({
+      userId: context.user.id,
+      ip: "203.0.113.1",
+      userAgent: "Infisical OAuth - registered-client"
+    });
+    context.sessionStore.touch(session.id, lastUsed);
+    return { ...context, session };
+  };
+
+  // The point is the query it saves: every MCP tool call reaches this.
+  test("should not query for a session used in the last 5 minutes", async () => {
+    // Setup
+    const lastUsed = new Date(Date.now() - 60 * 1000);
+    const { sessionService, sessionStore, user, session } = await arrangeSession(lastUsed);
+    const markUsed = vi.spyOn(sessionStore, "markUsed");
+
+    // Action
+    await sessionService.markSessionUsed(session.id, lastUsed);
+
+    // Assert
+    expect(markUsed).not.toHaveBeenCalled();
+    expect((await sessionService.findSession({ id: session.id, userId: user.id }))?.lastUsed).toEqual(lastUsed);
+  });
+
+  test("should write a session last used more than 5 minutes ago", async () => {
+    // Setup
+    const lastUsed = new Date(Date.now() - 10 * 60 * 1000);
+    const { sessionService, user, session } = await arrangeSession(lastUsed);
+
+    // Action
+    await sessionService.markSessionUsed(session.id, lastUsed);
+
+    // Assert
+    const found = await sessionService.findSession({ id: session.id, userId: user.id });
+    expect(found?.lastUsed.getTime()).toBeGreaterThan(Date.now() - 5 * 60 * 1000);
+  });
+});
+
+describe("SessionService reusing a session", () => {
+  const device = (userId: string) => ({ userId, ip: "203.0.113.1", userAgent: "Infisical OAuth - registered-client" });
+
+  test("should skip a session recorded as an MCP connection when told to", async () => {
+    // Setup
+    const { sessionService, sessionStore, user } = arrange();
+    const mcpSession = await sessionService.createSession(device(user.id));
+    sessionStore.linkMcpSessions((sessionId) => sessionId === mcpSession.id);
+
+    // Action
+    const skipping = await sessionService.findOrCreateSession(device(user.id), { skipMcpSessions: true });
+
+    // Assert
+    expect(skipping.id).not.toBe(mcpSession.id);
+    expect(await sessionService.listSessions(user.id)).toHaveLength(2);
+  });
+
+  test("should look sessions up as before for every other login", async () => {
+    // Setup
+    const { sessionService, sessionStore, user } = arrange();
+    const mcpSession = await sessionService.createSession(device(user.id));
+    sessionStore.linkMcpSessions((sessionId) => sessionId === mcpSession.id);
+
+    // Action
+    const found = await sessionService.findOrCreateSession(device(user.id));
+
+    // Assert
+    expect(found.id).toBe(mcpSession.id);
+  });
+});
+
+describe("SessionService.within", () => {
+  test("should create a session on the caller's transaction, which a rollback undoes", async () => {
+    // Setup
+    const { sessionService, sessionStore, user } = arrange();
+    const caller = new InMemoryTransactionRunner(sessionStore, (locks) => ({ locks }));
+
+    // Action
+    const result = caller.run(async ({ tx }) => {
+      await sessionService.within(tx).createSession({ userId: user.id, ip: "127.0.0.1", userAgent: "mcp" });
+      throw new Error("the caller's next write failed");
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("the caller's next write failed");
+    expect(await sessionService.listSessions(user.id)).toEqual([]);
+  });
+});
+
+describe("SessionService.revokeSession", () => {
+  test("should report whether a session was deleted", async () => {
+    // Setup
+    const { sessionService, user } = arrange();
+    const session = await sessionService.createSession({ userId: user.id, ip: "127.0.0.1", userAgent: "browser" });
+
+    // Action
+    const first = await sessionService.revokeSession({ id: session.id, userId: user.id });
+    const again = await sessionService.revokeSession({ id: session.id, userId: user.id });
+
+    // Assert
+    expect(first).toBe(true);
+    expect(again).toBe(false);
   });
 });
 

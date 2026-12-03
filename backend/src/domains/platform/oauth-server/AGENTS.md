@@ -17,8 +17,9 @@ outside `src/domains` reach it.
     `saveConfiguration` writes every configuration column.
   - `oauthAuthorizationService`: `getAuthorizeInfo` and `assertAuthorizationRedirect` (the authorize step),
     `authorizeConsent`, the grants (`redeemAuthorizationCode`, `refreshTokens`, `exchangeSubjectToken`),
-    `assertOrgMcpAccess` (every MCP tool call; memoized per actor context through `ActorContextMemo`) and
-    `getServerUrls`. Tokens are signed by Accounts' `sessionService.issueDelegatedTokens` with the legacy claims, on a
+    `assertOrgMcpAccess` (every MCP tool call; memoized per actor context through `ActorContextMemo`),
+    `getServerUrls`, and an org's MCP connections (`listMcpConnections`, `revokeMcpConnection`, both requiring org
+    Settings edit). Tokens are signed by Accounts' `sessionService.issueDelegatedTokens` with the legacy claims, on a
     session this service found or created; users and aliases are read through `userService.findUser` and
     `federatedAccountService.findAlias`. Never sign a token here or read `users` / `user_aliases` directly.
   - `exchangeSubjectToken` verifies the subject token through `TSubjectTokenVerifier` (`services/dependencies.ts`),
@@ -30,10 +31,20 @@ outside `src/domains` reach it.
     `hasLostAuthority`, revoking and refusing when it changed). A withdrawal revokes only sessions that exist when its
     sweep runs, and the sweep runs after the withdrawal commits, so an exchange either created its session before the
     sweep (reaped) or re-reads the committed withdrawal. Keep both halves.
+  - **MCP connections are recorded in `oauth_authorizations`** (see "Recording connections" in `backend/AGENTS.md`).
+    An MCP consent creates its own session and the row in one transaction: the service's `run` hands `tx` to
+    Accounts' `sessionService.within(tx).createSession`, the one place a session joins another domain's transaction,
+    because the shared session lookup (`findOrCreateSession` with `skipMcpSessions`) finds MCP sessions by this row, so
+    a committed session without its row would be reused by a REST grant. A REST consent and the token exchange pass
+    `skipMcpSessions: true`. A refresh of an MCP token (`aud` set) backfills the row with `insertIfMissing`, naming a
+    public client by its host, and refuses with `InvalidToken` when the session or org is gone. Revoking deletes the
+    session through `sessionService.revokeSession` (the row cascades) and answers a 404 when nothing was deleted.
   - A service never records audit: `exchangeSubjectToken` returns what the token exchange audit event records, and the
     router records it once the token is issued.
 - **Routers** (`router/`): `registerOauthRouter` (`/api/v1/oauth/*`, registered in `server/routes/v1/index.ts`) and
-  `registerOauthServerMetadataRouter` (RFC 8414 metadata, in `server/routes/api-routes.ts`). URLs, operationIds,
+  `registerOauthServerMetadataRouter` (RFC 8414 metadata, in `server/routes/api-routes.ts`), and
+  `registerMcpConnectionRouter` (`GET` and `DELETE /api/v1/organization/mcp-connections`, registered in the org router
+  of `server/routes/v1/index.ts`; the revoke audit is recorded here through `auditLogRecorderService`). URLs, operationIds,
   schemas, rate limits, status codes, cookies, redirects, and audit event types and metadata are the legacy ones; keep
   them verbatim. CRUD and consent audits are recorded on `req.actor` (or, for consent granting another org, on
   `actorContextService.forPrincipal`); the token exchange audit has no request actor and is recorded with an explicit
@@ -46,10 +57,18 @@ outside `src/domains` reach it.
   own `code`, `RuleViolationError` `invalid_request`, `OauthIssuanceFailedError` `server_error` with its message, and
   anything else an opaque `server_error`. A new way to refuse a subject throws one of those domain kinds; never an HTTP
   error class. Every `return` in the handler's `try` must be awaited.
-- **Owned tables:** `oauth_clients`, through `OauthClientStore`. A save writes only the columns its change touches
-  (`saveConfiguration`, `saveSecret`): an admin rotating a secret while another edits the redirect URIs must not undo
-  each other, and a contract case proves each. Never add a whole-row save. The table cascades from `organizations`, so
-  deleting an org deletes its clients without this domain running.
+- **Owned tables:** `oauth_clients`, through `OauthClientStore`, and `oauth_authorizations`, through
+  `OauthAuthorizationStore` (`insert`; `insertIfMissing`, which returns false when the session or org is gone;
+  `findByOrg`; `findOneInOrg`). The rows cascade from `auth_token_sessions` and `organizations`. Its reads are a
+  declared read of Accounts' `auth_token_sessions` and `users` (the connection's user, client ID and last use) and of
+  Access Control's `memberships` and `user_group_membership` (`isOrgMember`, direct or through a group, active and
+  accepted), so the list is one query; keep the `isOrgMember` expression in step with Access Control's membership
+  rule. In memory, `InMemoryOauthAuthorizationStore` reads those through the `TOauthAuthorizationJoins` lookups that
+  `build-oauth-server.ts` wires to the other domains' in-memory stores.
+  A client save writes only the columns its change touches (`saveConfiguration`, `saveSecret`): an admin rotating a
+  secret while another edits the redirect URIs must not undo each other, and a contract case proves each. Never add a
+  whole-row save. `oauth_clients` cascades from `organizations`, so deleting an org deletes its clients without this
+  domain running.
 - **Owned cache key:** `KeyStorePrefixes.OauthAuthorizationCode(code)` with `KeyStoreTtls.OauthAuthorizationCodeInSeconds`,
   through `AuthorizationCodeCache`. The key, the TTL and the JSON field names are frozen: pods of the previous release
   issue and redeem the same codes during a rolling deploy, and a cache test pins each. The code is the key, never a
@@ -83,8 +102,10 @@ outside `src/domains` reach it.
   `forceDirectEgress`: anyone can name the URL without signing in, and a proxy would resolve the host again and undo
   the address check. A failed fetch and an invalid document are both 400s (`RuleViolationError`), as they have always
   been.
-- **Database node:** legacy reads these rows from the replica (`find`, `findOne`) and the stores do the same. The one
-  exception is `findForUpdate`, which reads the primary.
+- **Database node:** legacy reads these rows from the replica (`find`, `findOne`) and the stores do the same. The
+  exceptions read the primary: `findForUpdate`, the MCP connection list and lookup (a connection revoked or made a
+  moment ago must show as such), and redeeming a code, which reads its session from the primary because consent may
+  have created it moments before.
 - **Shared vocabulary** (`OauthGrantType`, `OauthTokenType`, `OauthDelegationMode`, `MCP_ENDPOINT_PATH`,
   `computePkceChallenge`) is in `@app/lib/auth/oauth` and the scope catalog in `@app/lib/auth/oauth-scopes`, because
   Agent Vault, the MCP routes and the auth plugins use them and may not import this domain.

@@ -22,7 +22,8 @@ export const ldapConfigurationChanges = (config: LdapConfig): Partial<TLdapConfi
     encryptedLdapBindPass: record.encryptedLdapBindPass,
     encryptedLdapCaCertificate: record.encryptedLdapCaCertificate,
     encryptedLdapClientCertificate: record.encryptedLdapClientCertificate,
-    encryptedLdapClientKeyCertificate: record.encryptedLdapClientKeyCertificate
+    encryptedLdapClientKeyCertificate: record.encryptedLdapClientKeyCertificate,
+    ...(config.isLastUsedReset ? { lastUsed: null } : {})
   };
 };
 
@@ -70,6 +71,17 @@ export class LdapConfigStore implements TLdapConfigStore {
       return row ? LdapConfig.restore(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "UpdateLdapConfig" });
+    }
+  }
+
+  async saveLastUsed(config: LdapConfig): Promise<void> {
+    try {
+      await this.connection
+        .writer()<TLdapConfigs>(TableName.LdapConfig)
+        .where({ id: config.id })
+        .update({ lastUsed: config.lastUsed });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "UpdateLdapConfigLastUsed" });
     }
   }
 

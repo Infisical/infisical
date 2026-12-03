@@ -227,6 +227,17 @@ export class InMemoryUserStore implements TUserStore {
     return this.update(id, { isAccepted, isEmailVerified });
   }
 
+  async touch(userId: string): Promise<boolean> {
+    if (!this.rows.has(userId)) return false;
+    this.update(userId, {});
+    return true;
+  }
+
+  async saveEmailVerified(user: User): Promise<User> {
+    const { id, isEmailVerified } = user.toJSON();
+    return this.update(id, { isEmailVerified });
+  }
+
   async saveSignupCompletion(user: User): Promise<User> {
     const { id, firstName, lastName, hashedPassword, isAccepted } = user.toJSON();
     return this.update(id, { firstName, lastName, hashedPassword, isAccepted });
@@ -285,12 +296,14 @@ export class InMemoryUserStore implements TUserStore {
     adminsOnly: boolean;
   }): Promise<{ users: TUsers[]; total: number }> {
     const term = searchTerm.toLowerCase();
+    // Postgres compares lower("username") with the term as typed, so an upper-case term never matches the username.
     const matches = [...this.rows.values()]
       .filter((row) => !row.isGhost && (!adminsOnly || row.superAdmin))
       .filter(
         (row) =>
           !term ||
-          [row.email, row.firstName, row.lastName, row.username].some((field) => field?.toLowerCase().includes(term))
+          [row.email, row.firstName, row.lastName].some((field) => field?.toLowerCase().includes(term)) ||
+          row.username.toLowerCase().includes(searchTerm)
       )
       .sort((a, b) => a.username.localeCompare(b.username));
     return { users: matches.slice(offset, offset + limit).map((row) => ({ ...row })), total: matches.length };
@@ -369,6 +382,13 @@ export class InMemoryUserStore implements TUserStore {
   }
 
   private update(id: string, changes: Partial<TUsers>): User {
+    const { username } = changes;
+    if (
+      username !== undefined &&
+      [...this.rows.values()].some((other) => other.id !== id && other.username === username)
+    ) {
+      throw usernameTaken();
+    }
     const row = { ...(this.rows.get(id) as TUsers), ...changes, updatedAt: new Date() };
     this.rows.set(id, row);
     return User.restore(row);

@@ -13,7 +13,7 @@ export type TProjectPermissionsView = {
 };
 
 export type TProjectPermissionsService = {
-  // The actor's own permission in the project, folder grants included, for the frontend to decide what to show.
+  // Folder grants included. The frontend uses it to decide what to show.
   getMyPermissions(input: { actor: TActorContext; projectId: string }): Promise<TProjectPermissionsView>;
 };
 
@@ -26,8 +26,7 @@ const membershipRows = (memberships: Membership[]) =>
     roles: membership.activeRoles().map((role) => ({ role: role.role }))
   }));
 
-// The only place in Project Management that reads folder grants: the frontend renders Secret Manager screens from this
-// permission. Member, role and privilege checks use Projects Core's permission.
+// The only place in Project Management that reads folder grants. Every other check uses Projects Core's permission.
 export class ProjectPermissionsService implements TProjectPermissionsService {
   constructor(
     private readonly secretsPermissionService: TSecretsPermissionService,

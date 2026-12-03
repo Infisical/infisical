@@ -1,10 +1,9 @@
 import { AbilityTuple } from "@casl/ability";
 import { Knex } from "knex";
 
-import { AccessScope, OrgMembershipRole, ProjectMembershipRole, ProjectType, TableName } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, ProjectMembershipRole, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { Permission, TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
-import { PlanProduct, TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import { projectProductPolicy } from "@app/domains/platform/project-management/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
@@ -14,48 +13,7 @@ import { BadRequestError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
-import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
-
-// secretsTemporaryAccess gates temporary (time-bound) role assignment in Secret Management projects.
-// It is ignored when null (no restriction); an explicit boolean enforces it, blocking temporary role
-// assignment when false. No-op for org scope, non-Secret-Management projects, or permanent-only roles.
-export const assertSecretsTemporaryAccessAllowed = async ({
-  licenseService,
-  projectDAL,
-  scope,
-  projectId,
-  orgId,
-  roles
-}: {
-  licenseService: TLicenseService;
-  projectDAL: Pick<TProjectDALFactory, "findById">;
-  scope: AccessScope;
-  projectId?: string;
-  orgId: string;
-  roles: { isTemporary?: boolean }[];
-}) => {
-  if (scope !== AccessScope.Project || !projectId) {
-    return;
-  }
-  if (!roles.some((role) => role.isTemporary)) {
-    return;
-  }
-
-  const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
-    projectDAL.findById(projectId)
-  );
-  if (project?.type !== ProjectType.SecretManager) {
-    return;
-  }
-
-  const plan = await licenseService.getPlan(orgId);
-  if (!plan.allows(PlanProduct.SecretsTemporaryAccess)) {
-    throw new BadRequestError({
-      message: "Temporary access is not available on your current plan. Please upgrade to continue."
-    });
-  }
-};
 
 type TMembershipRole = {
   role: string;

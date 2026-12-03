@@ -365,7 +365,9 @@ describe("UserService.authorizeSelfDeletion", () => {
 
     // Assert
     await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
-    await expect(result).rejects.toThrow(/cannot delete the organization 'Beta'.*SAML SSO.*nothing was deleted/);
+    await expect(result).rejects.toThrow(
+      /cannot delete the organization 'Beta'.*your organization's SSO.*nothing was deleted/
+    );
   });
 
   test("should refuse an org the login holds no permission in, with the permission's message", async () => {

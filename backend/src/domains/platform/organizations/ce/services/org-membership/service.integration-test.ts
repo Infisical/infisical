@@ -8,8 +8,7 @@ import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce
 
 const ROLLBACK = new Error("rollback");
 
-// Legacy callers (group unlink, super-admin, ghost users) hold a Knex transaction and write org memberships through
-// orgMembershipService.within(tx); these pin that the writes share it.
+// Legacy callers (group unlink, super-admin, ghost users) write through within(tx). The writes must share their tx.
 describe("OrgMembershipService.within on Postgres", () => {
   const h = setupIntegration();
 

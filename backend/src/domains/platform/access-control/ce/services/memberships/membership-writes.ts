@@ -9,8 +9,7 @@ import { TRoleInput } from "../../models/role-assignment";
 import { TAccessControlStores, TAdminCountScope, TOrgActors } from "../dependencies";
 import { buildOrgMembershipRemovedEvents, ScopedMembershipRemovedEvent } from "../helpers/membership-events";
 
-// A role the scope must keep held after the change, and the refusal when it wouldn't. The owner decides what the
-// role means (an org's or a product's admin); Access Control counts it under the last-admin lock.
+// A role the scope must keep a holder for, and the refusal if it wouldn't. Counted under the last-admin lock.
 export type TRetainRole = { role: string; scope: TAdminCountScope; refusal: string };
 
 export type TAddMembersInput = {
@@ -24,10 +23,10 @@ export type TAddMembersInput = {
   inviteEmails?: ReadonlyMap<string, string>;
   // False adds the new memberships deactivated. Existing ones are left as they are.
   isActive?: boolean;
-  // What to do with an actor that already has a membership in the scope. Defaults to skipping it.
+  // For an actor already in the scope. Defaults to skip.
   ifAlreadyMember?: "skip" | "refuse";
-  // Project and resource scopes: users and identities must still hold active org access, checked under the
-  // org-access locks so a removal at the same time is caught here or by the reconcile, never neither.
+  // Project and resource scopes: rechecks active org access under the org-access locks, so a concurrent removal is
+  // caught here or by the reconcile.
   parentAccess?: { rootOrgId: string };
 };
 
@@ -46,12 +45,11 @@ export type TChangeMembershipResult = { wasActive: boolean; membership: Membersh
 export type TRemoveMembersInput = {
   scope: TMembershipScope;
   mustRetainRole?: TRetainRole;
-  // False when the caller emits an event that already covers this removal: an org exit's event covers its sub-orgs,
-  // which the reconcile consumer expands.
+  // False when the caller's own event already covers this removal (an org exit's event covers its sub-orgs).
   emitRemovalEvent?: boolean;
 } & ({ actors: Actor[]; membershipIds?: never } | { membershipIds: string[]; actors?: never });
 
-// Every project of the orgs, those pending deletion included, so restoring one can't bring an actor's grants back.
+// Includes projects pending deletion, so a restore can't bring the grants back.
 export type TRevokeProjectAccessInput = TOrgActors;
 
 export type TRemoveMembersResult = { removed: Membership[] };
@@ -84,8 +82,8 @@ export const assertParentAccess = async (
   if (lost.length) throw new RuleViolationError({ message: lostAccessMessage(lost) });
 };
 
-// Org: the scope must keep at least one holder. Project: a change that touches no live holder passes even in a scope
-// that already has none, the rule assertWillRetainProjectAdmin has always applied.
+// Org: must keep at least one holder. Project: a change that touches no live holder passes even if the scope already
+// has none, same as assertWillRetainProjectAdmin.
 const assertWillRetainRole = async (
   stores: TAccessControlStores,
   { role, scope, refusal }: TRetainRole,
@@ -153,8 +151,8 @@ export const addMembers = async (
   return { added, alreadyMembers };
 };
 
-// Locks the row first (after the last-admin lock when a role must stay held, the order every writer takes), so the
-// state it reports and changes is the committed one, not what a caller read before.
+// Lock order every writer takes: last-admin lock (when a role must stay held), then the row. What it returns is the
+// committed state, not what the caller read earlier.
 export const changeMembership = async (
   stores: TAccessControlStores,
   { membershipId, roles, isActive, accept, mustRetainRole }: TChangeMembershipInput
@@ -215,7 +213,7 @@ export const removeMembers = async (
 
   if (mustRetainRole) await assertWillRetainRole(stores, mustRetainRole, ids);
 
-  // A row gone since the read was removed by someone else, or re-added under a new id: leave its privileges alone.
+  // A row gone since the read was removed by someone else: leave its privileges alone.
   const present = new Set(await stores.membershipStore.lockByIds(ids));
   const removed = memberships.filter((membership) => present.has(membership.id));
   for (const membership of removed) {
@@ -229,8 +227,7 @@ export const removeMembers = async (
   return { removed };
 };
 
-// What leaving the orgs' projects takes from Access Control: the actors' project memberships and their privileges in
-// those projects. Resource memberships and the rows other domains hang off them stay with the caller.
+// Removes project memberships and privileges only. Resource memberships and other domains' rows are the caller's job.
 export const revokeProjectAccessInOrgs = async (
   stores: TAccessControlStores,
   { orgIds, userIds, identityIds }: TRevokeProjectAccessInput
@@ -240,8 +237,8 @@ export const revokeProjectAccessInOrgs = async (
   return { removed };
 };
 
-// Takes the org-access locks (tenant, then each actor), then answers which actors still reach the org, so a grant at
-// the same time is caught here or by its own check, never neither.
+// Takes the org-access locks, then returns who still reaches the org. A concurrent grant is caught here or by its own
+// check.
 export const lockAndFindActorsWithOrgAccess = async (
   stores: TAccessControlStores,
   {

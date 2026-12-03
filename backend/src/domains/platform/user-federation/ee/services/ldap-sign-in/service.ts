@@ -213,6 +213,12 @@ export class LdapSignInService implements TLdapSignInService {
     try {
       await this.usageMeteringService.syncSeats(organization.id);
 
+      const config = await this.ldapConfigStore.findInOrg({ id: ldapConfigId, orgId }, PRIMARY);
+      if (config) {
+        config.recordUse();
+        await this.ldapConfigStore.saveLastUsed(config);
+      }
+
       if (groups && !resolution.isStale) {
         await this.syncUserGroups({ ldapConfigId, userId: resolution.user.id, orgId, groups });
       }

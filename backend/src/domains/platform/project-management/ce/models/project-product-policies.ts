@@ -33,8 +33,6 @@ export type TProjectProductPolicyRecord = {
   gracePeriod: boolean;
 };
 
-export type TProjectProductPolicy = TProjectProductPolicyRecord;
-
 const ordinary = (label: string): TProjectProductPolicyRecord => ({
   label,
   create: {
@@ -51,8 +49,7 @@ const ordinary = (label: string): TProjectProductPolicyRecord => ({
   gracePeriod: false
 });
 
-// What sets one product's projects apart from the others. Immutable value object per ProjectType so a new product type
-// must declare its rules at compile time. Messages are the ones callers have always seen.
+// byType is keyed by ProjectType, so a new type won't compile without its rules. Refusal messages are API contract.
 export class ProjectProductPolicy {
   private constructor(
     readonly label: string,
@@ -127,16 +124,12 @@ export class ProjectProductPolicy {
     })
   };
 
-  // A type not in the enum (an old row) gets none of the products' rules, as before.
+  // An unknown type (an old row) gets no product rules.
   static forType(projectType: string | null | undefined): ProjectProductPolicy {
     return (
       (projectType && ProjectProductPolicy.byType[projectType as ProjectType]) ||
       ProjectProductPolicy.of(ordinary(projectType ?? "Project"))
     );
-  }
-
-  get delete(): TProjectDeletePolicy {
-    return this.deletePolicy;
   }
 
   assertCanDelete(): void {

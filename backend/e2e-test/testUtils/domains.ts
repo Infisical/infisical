@@ -16,7 +16,7 @@ import { SecretsModule } from "@app/domains/secrets-manager/secrets/ce/module";
 // Permission domains on the test server's DB and key store, wired like createDomains but with cache markers off,
 // so specs can check permissions without booting License, KMS or queues.
 export const buildPermissionDomains = (db: Knex, keyStore: TDomainKeyStore) => {
-  // These specs only read permissions, so nothing they build emits.
+  // These specs only read permissions, so the event emitter and the license are fakes.
   const accessControl = new AccessControlModule({
     db,
     keyStore,
@@ -29,7 +29,6 @@ export const buildPermissionDomains = (db: Knex, keyStore: TDomainKeyStore) => {
     roleService: accessControl.roleService,
     groupService: accessControl.groupService,
     membershipService: accessControl.membershipService,
-    // These specs only read permissions, so the plan is never read.
     licenseService: new FakeLicenseService(),
     eventEmitterService: new FakeEventEmitterService(),
     defaultUserTokenExpiration: "90d"

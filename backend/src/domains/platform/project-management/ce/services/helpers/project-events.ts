@@ -2,15 +2,14 @@ import { z } from "zod";
 
 import { EventDefinition } from "@app/domains/platform/events/ce/module";
 
-// Emitted in the transaction that removes the project's row, so consumers hear about it even if the pod dies right
-// after commit. The row is gone by the time they run, so the event carries what they need.
+// Emitted in the tx that deletes the row, so a crash after commit can't lose it. Consumers can't read the row anymore.
 export const ProjectDeletedEventV1 = EventDefinition.define({
   domain: "project",
   entity: "project",
   action: "deleted",
   version: 1,
   data: z.object({
-    // Projects created before the Postgres migration keep 24-character Mongo ids.
+    // Not a uuid: pre-Postgres projects keep 24-char Mongo ids.
     projectId: z.string(),
     orgId: z.string().uuid(),
     type: z.string()

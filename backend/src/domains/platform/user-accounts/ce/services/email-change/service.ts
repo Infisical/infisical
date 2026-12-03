@@ -1,5 +1,5 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
-import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { sendMailOrThrow, SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 
@@ -153,16 +153,21 @@ export class EmailChangeService implements TEmailChangeService {
     const tokenEmail = await this.consumePayload(TokenType.TOKEN_EMAIL_CHANGE_OTP, userId, otpCode, STEP_UPDATE);
     if (tokenEmail !== address.value) throw invalidCode(STEP_UPDATE);
 
+    const unavailable = () => new RuleViolationError({ message: "Email is no longer available", name: STEP_UPDATE });
     const changed = await this.transactionRunner.run(async ({ stores }) => {
-      if (await stores.userStore.findByUsername(address.value)) {
-        throw new RuleViolationError({ message: "Email is no longer available", name: STEP_UPDATE });
-      }
+      if (await stores.userStore.findByUsername(address.value)) throw unavailable();
 
       const user = await stores.userStore.findById(userId);
       if (!user) throw this.notFound(userId, STEP_UPDATE);
       user.changeEmail(address);
       await stores.userAliasStore.deleteByUserId(userId);
-      return stores.userStore.saveEmail(user);
+      try {
+        return await stores.userStore.saveEmail(user);
+      } catch (error) {
+        // Another account can take the address after the check above; answer as the check would have.
+        if (error instanceof StateConflictError) throw unavailable();
+        throw error;
+      }
     });
 
     await this.sessionService.revokeAllSessions(userId);

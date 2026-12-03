@@ -2,6 +2,7 @@ import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 
 import { AuthorizationCode } from "../models/authorization-code";
+import { OauthAuthorization, OauthAuthorizationResource } from "../models/oauth-authorization";
 import { OauthClient } from "../models/oauth-client";
 import { PublicOauthClient } from "../models/public-oauth-client";
 
@@ -39,8 +40,47 @@ export type TClientMetadataDocumentClient = {
   fetch(clientId: string): Promise<PublicOauthClient>;
 };
 
+// A recorded grant with the session and user it belongs to, as the org's MCP connections list shows it. `id` is the
+// session's.
+export type TOauthAuthorizationRow = {
+  id: string;
+  clientName: string;
+  scopes: string[] | null;
+  sessionUserAgent: string | null;
+  createdAt: Date;
+  lastUsedAt: Date;
+  userId: string;
+  email: string | null;
+  username: string;
+  firstName: string | null;
+  lastName: string | null;
+  // An accepted, active membership in the row's org, direct or through a group, where a direct one decides over the
+  // groups: the rule every token's membership check applies. A removed member's row is still listed.
+  isOrgMember: boolean;
+};
+
+// Over `oauth_authorizations`, one row per session, which cascades with the session and the org. Reads join
+// `auth_token_sessions` and `users` (User Accounts') and `memberships` and `user_group_membership` (Access Control's).
+export type TOauthAuthorizationStore = {
+  insert(authorization: OauthAuthorization): Promise<void>;
+  // Leaves a session's existing row alone. False when the session or org is gone, so the caller can refuse instead of
+  // failing with a server error.
+  insertIfMissing(authorization: OauthAuthorization): Promise<boolean>;
+  // Most recently used first, then by session id. `search` matches the user's email, username or full name, the
+  // client's name, or its client ID.
+  findByOrg(
+    query: { orgId: string; resource: OauthAuthorizationResource; search?: string; offset: number; limit: number },
+    options?: TReadOptions
+  ): Promise<{ authorizations: TOauthAuthorizationRow[]; totalCount: number }>;
+  findOneInOrg(
+    query: { orgId: string; sessionId: string; resource: OauthAuthorizationResource },
+    options?: TReadOptions
+  ): Promise<TOauthAuthorizationRow | null>;
+};
+
 export type TOauthServerStores = {
   oauthClientStore: TOauthClientStore;
+  oauthAuthorizationStore: TOauthAuthorizationStore;
   locks: TStoreLocks;
 };
 

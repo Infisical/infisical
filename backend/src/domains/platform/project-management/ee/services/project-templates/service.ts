@@ -3,7 +3,7 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
-import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { Plan, PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionSubjects,
@@ -38,7 +38,7 @@ export type TCreateProjectTemplateInput = {
 // For members, undefined keeps them and null removes them all.
 export type TUpdateProjectTemplateInput = Partial<Omit<TCreateProjectTemplateInput, "type">>;
 
-// What project create copies from a template: the view plus the roles as stored, permissions packed.
+// The view plus packed roles, for project create to copy.
 export type TProjectTemplateForProject = TProjectTemplateView & {
   packedRoles: { slug: string; name: string; permissions: unknown[] }[];
 };
@@ -57,24 +57,21 @@ export type TProjectTemplateService = {
   deleteTemplate(input: { actor: TActorContext; templateId: string }): Promise<TProjectTemplateView>;
 };
 
-const planRefusal = (verb: string, noun = "project template") =>
-  `Failed to ${verb} ${noun} due to plan restriction. Upgrade plan to access project templates.`;
+const planRefusal = (verb: string) =>
+  `Failed to ${verb} project template due to plan restriction. Upgrade plan to access project templates.`;
 
-type TPlan = Awaited<ReturnType<TLicenseService["getPlan"]>>;
-
-const environmentLimitOf = (plan: TPlan): TProjectTemplateEnvironmentLimit => ({
+const environmentLimitOf = (plan: Plan): TProjectTemplateEnvironmentLimit => ({
   exceeds: (count) => plan.exceeds(PlanLimit.Environments, count, 0),
   limit: plan.limit(PlanLimit.Environments) ?? null
 });
 
-// Templates an org offers when creating a project: roles, environments and members a new project starts with.
 export class ProjectTemplateService implements TProjectTemplateService {
   constructor(
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
     private readonly projectTemplateStore: TProjectTemplateStore,
     private readonly transactionRunner: TTransactionRunner<TProjectManagementEeStores>,
-    // Infisical Cloud caps how many Secrets Management templates an org tree holds; self-hosted has no cap.
+    // Cloud caps Secrets Management templates per org tree. Self-hosted has no cap.
     private readonly isCloud: boolean
   ) {}
 
@@ -98,7 +95,7 @@ export class ProjectTemplateService implements TProjectTemplateService {
     return this.readForProject(actor, template);
   }
 
-  // Applying a template to a new project uses it, so unlike reads and deletes it still needs the plan.
+  // Using a template needs the plan, unlike reads and deletes.
   async getTemplateByName({ actor, name }: { actor: TActorContext; name: string }) {
     await this.assertPlan(actor, planRefusal("access"));
     const template = await this.projectTemplateStore.findByName({ orgId: actor.org.id, name });
@@ -155,7 +152,7 @@ export class ProjectTemplateService implements TProjectTemplateService {
     changes: TUpdateProjectTemplateInput;
   }) {
     const plan = await this.assertPlan(actor, planRefusal("update"));
-    // From the primary: save writes back every field, so a lagging replica's copy would undo a change just made.
+    // Primary read: save writes every field back, so a lagging replica would undo a recent change.
     const template = await this.projectTemplateStore.findById(templateId, { readFrom: ReadFrom.Primary });
     if (!template) throw new EntityNotFoundError({ message: `Could not find project template with ID ${templateId}` });
     const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId: template.orgId });
@@ -206,7 +203,7 @@ export class ProjectTemplateService implements TProjectTemplateService {
     return deleted.toView(members);
   }
 
-  private async assertPlan(actor: TActorContext, message: string): Promise<TPlan> {
+  private async assertPlan(actor: TActorContext, message: string): Promise<Plan> {
     const plan = await this.licenseService.getPlan(actor.org.id);
     if (!plan.has(PlanFeature.ProjectTemplates)) throw new RuleViolationError({ message });
     return plan;
@@ -219,8 +216,7 @@ export class ProjectTemplateService implements TProjectTemplateService {
     return { ...view, packedRoles: template.packedRoles };
   }
 
-  // Resolves each member kind given to the org's own records, refusing anyone outside the org and any role the
-  // template doesn't offer. A kind left undefined stays as it is; null clears it.
+  // Refuses anyone outside the org and roles the template lacks. undefined keeps a kind, null clears it.
   private async resolveMembers(
     orgId: string,
     {

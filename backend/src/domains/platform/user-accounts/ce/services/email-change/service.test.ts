@@ -282,6 +282,24 @@ describe("EmailChangeService.updateEmail", () => {
     expect(revoked).toEqual([]);
   });
 
+  test("should refuse when the address is taken between the check and the save, changing nothing", async () => {
+    // Setup
+    const { emailChangeService, oneTimeTokenService, userStore, userAliasStore, revoked, me } = arrange();
+    userAliasStore.add(me.id);
+    const otpCode = await issueNewAddressCode(oneTimeTokenService, me.id);
+    userStore.add({ username: "alice@newcorp.com", email: "alice@newcorp.com" });
+    vi.spyOn(userStore, "findByUsername").mockResolvedValueOnce(null);
+
+    // Action
+    const result = emailChangeService.updateEmail({ userId: me.id, newEmail: "alice@newcorp.com", otpCode });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({ message: "Email is no longer available", name: "UpdateUserEmail" });
+    expect(userStore.row(me.id)?.email).toBe("alice@corp.com");
+    expect(userAliasStore.count(me.id)).toBe(1);
+    expect(revoked).toEqual([]);
+  });
+
   test("should refuse a managed account", async () => {
     // Setup
     const { emailChangeService, oneTimeTokenService, managedEmailPolicy, me } = arrange();

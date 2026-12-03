@@ -249,6 +249,22 @@ describe("InvitationService.inviteToOrg", () => {
     });
   });
 
+  test("should send invitees of an org enforcing LDAP to its LDAP login form", async () => {
+    // Setup
+    const { service, inRoot, root, emailDomainOwnership, organizationStore } = await arrange({
+      authEnforced: true,
+      invitations: { isSmtpConfigured: false }
+    });
+    emailDomainOwnership.own(root.id, "corp.com");
+    organizationStore.authMethods.set(root.id, "ldap");
+
+    // Action
+    const { signUpTokens } = await service.inviteToOrg({ actor: inRoot(), usernames: ["bob@corp.com"] });
+
+    // Assert
+    expect(signUpTokens).toEqual([{ email: "bob@corp.com", link: `${SITE}/login/ldap?organizationSlug=corp` }]);
+  });
+
   test("should mail the SSO login link of an org enforcing SSO, and return it without SMTP", async () => {
     // Setup
     const { service, inRoot, root, emailDomainOwnership, organizationStore, mailer } = await arrange({

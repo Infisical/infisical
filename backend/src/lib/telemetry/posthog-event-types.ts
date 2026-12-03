@@ -1,4 +1,4 @@
-// The product analytics events PostHog receives. Pure values, so domains and legacy code can share them.
+// Pure values, so domains and legacy code can share them.
 export enum PostHogEventTypes {
   SecretPush = "secrets pushed",
   SecretPulled = "secrets pulled",

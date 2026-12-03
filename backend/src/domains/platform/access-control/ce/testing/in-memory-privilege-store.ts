@@ -11,13 +11,9 @@ const ownedBy = (scope: TActorPrivilegeScope, row: TAdditionalPrivileges) =>
   row.projectId === scope.projectId &&
   (scope.actor.type === ActorType.IDENTITY ? row.actorIdentityId : row.actorUserId) === scope.actor.id;
 
-// PrivilegeStore over the in-memory grant rows, so privileges it writes show up in grants.
 export class InMemoryPrivilegeStore implements TPrivilegeStore {
-  // Secret access approval behind a privilege, standing in for the approval tables. Keyed by privilege id.
+  // Stands in for the approval tables. Keyed by privilege id.
   readonly approvals = new Map<string, TPrivilegeApprovalStatus>();
-
-  // Approval grants a delete revoked, standing in for approval_request_grants.
-  readonly revokedGrantIds: string[] = [];
 
   private projectLookup: (() => { id: string; orgId: string }[]) | null = null;
 
@@ -89,7 +85,6 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     const row = this.rows.get(id);
     if (!row) return null;
     this.rows.delete(id);
-    if (row.grantId) this.revokedGrantIds.push(row.grantId);
     return Privilege.restore(structuredClone(row));
   }
 
@@ -104,7 +99,6 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     });
     deleted.forEach((privilege) => {
       this.rows.delete(privilege.id);
-      if (privilege.grantId) this.revokedGrantIds.push(privilege.grantId);
     });
     return deleted.length;
   }
@@ -131,7 +125,6 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     );
     deleted.forEach((privilege) => {
       this.rows.delete(privilege.id);
-      if (privilege.grantId) this.revokedGrantIds.push(privilege.grantId);
     });
     return deleted.length;
   }
@@ -170,12 +163,11 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     });
     deleted.forEach((privilege) => {
       this.rows.delete(privilege.id);
-      if (privilege.grantId) this.revokedGrantIds.push(privilege.grantId);
     });
     return deleted.length;
   }
 
-  // Projects live in Projects Core's store; tests and builders hand them in, as Postgres joins them.
+  // Projects aren't stored here: tests hand them in (Postgres joins them).
   useProjects(rows: () => { id: string; orgId: string }[]): void {
     this.projectLookup = rows;
   }

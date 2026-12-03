@@ -98,7 +98,7 @@ export type TOrganizationsDeps = {
   membershipService: TMembershipService;
   licenseService: TLicenseService;
   eventEmitterService: TEventEmitterService;
-  // JWT_REFRESH_LIFETIME: the session lifetime of an org without its own.
+  // JWT_REFRESH_LIFETIME. Used when the org sets no session lifetime.
   defaultUserTokenExpiration: string;
   // Tests pass 0 so an org change shows up on the next request.
   actorOrgCacheTtlSeconds?: number;

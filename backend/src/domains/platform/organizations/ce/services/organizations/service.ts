@@ -74,17 +74,17 @@ export type TOrganizationsService = {
   // Org members in a Secret Manager/KMS project or in none. Null orgId = whole instance.
   countBillableOrgActors(orgId: string | null): Promise<{ users: number; identities: number }>;
   getBillableIdentityOwnershipBreakdown(orgId: string | null): Promise<TIdentityOwnership[]>;
-  // A sub-org's name and slug, in one statement. Null when it doesn't exist.
+  // Name and slug in one statement. Null when it doesn't exist.
   renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<TOrganizationRow | null>;
-  // The request's org: the root org, or the sub-org when the actor is in one. orgId only picks the permission.
+  // The actor's org (root or sub-org). orgId only picks the permission.
   getOrganization(input: { actor: TActorContext; orgId: string }): Promise<TOrganizationDetails>;
-  // Root orgs the user has accepted a membership in.
+  // Root orgs only. Invitations are left out.
   listUserOrganizations(userId: string): Promise<TUserOrganization[]>;
   listUserOrganizationsWithSubOrgs(userId: string): Promise<TOrganizationWithSubOrgs[]>;
   // One-way: denials are only recorded on the new privilege system.
   upgradePrivilegeSystem(input: { actor: TActorContext; orgId: string }): Promise<TOrganizationRow>;
-  // Joins the caller's transaction: a limit check that must be atomic with the write it guards, and org create and
-  // delete while their orchestrators (product bootstraps, the cleanup of other domains' rows) still own the transaction.
+  // For a limit check that must be atomic with its write, and for org create and delete, whose legacy orchestrators
+  // (product bootstraps, other domains' cleanup) still own the transaction.
   within(tx: TTransaction): TOrganizationsTransaction;
 };
 
@@ -98,7 +98,7 @@ export class OrganizationsService implements TOrganizationsService {
     private readonly membershipService: TMembershipService,
     private readonly eventEmitterService: TEventEmitterService,
     private readonly orgPermissionService: TOrgPermissionService,
-    // The session lifetime an org without its own setting gets (JWT_REFRESH_LIFETIME).
+    // JWT_REFRESH_LIFETIME. Used when the org sets no session lifetime.
     private readonly defaultUserTokenExpiration: string
   ) {}
 

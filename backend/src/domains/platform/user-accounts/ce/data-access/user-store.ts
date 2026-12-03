@@ -269,6 +269,25 @@ export class UserStore implements TUserStore {
     return this.update(id, { isAccepted, isEmailVerified }, "Save user verification");
   }
 
+  async touch(userId: string): Promise<boolean> {
+    try {
+      const knex = this.connection.writer();
+      // Rewrites the username it already holds, as findOrInsertInvited does: the update trigger stamps updatedAt.
+      const rows = await knex(TableName.Users)
+        .where("id", userId)
+        .update("username", knex.raw("??", ["username"]))
+        .returning("id");
+      return rows.length > 0;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Touch user" });
+    }
+  }
+
+  async saveEmailVerified(user: User): Promise<User> {
+    const { id, isEmailVerified } = user.toJSON();
+    return this.update(id, { isEmailVerified }, "Save user email verification");
+  }
+
   async saveSignupCompletion(user: User): Promise<User> {
     const { id, firstName, lastName, hashedPassword, isAccepted } = user.toJSON();
     return this.update(id, { firstName, lastName, hashedPassword, isAccepted }, "Save user signup completion");
@@ -496,6 +515,8 @@ export class UserStore implements TUserStore {
         .returning("*")) as TUsers[];
       return User.restore(row);
     } catch (error) {
+      // username is the only unique index on users besides the key.
+      if (isUniqueViolation(error)) throw usernameTaken();
       throw new DatabaseError({ error, name });
     }
   }

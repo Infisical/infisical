@@ -11,7 +11,7 @@ import {
 
 export type TGroupService = {
   findGroupsByIds(input: { ids: string[] }): Promise<TGroup[]>;
-  // Groups' memberships in a scope, with each group's name and roles. Read-only: callers authorize first.
+  // Callers authorize first.
   listGroupMemberships(
     scope: TGroupMembershipScope,
     filter: TGroupMembershipFilter

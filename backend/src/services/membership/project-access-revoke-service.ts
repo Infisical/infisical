@@ -59,8 +59,7 @@ const toRevoked = (rows: TRevokedRow[]) => ({
 
 // The one list of what leaving an org's projects takes away: project and resource rows, keys, privileges,
 // approver and alert recipient slots, live PAM sessions. Actor + project stuff is reaped across every
-// project in the orgs, since it can exist in group-only projects. Access Control removes the project memberships and
-// privileges in the caller's transaction; the rest is legacy cleanup that stays in it.
+// project in the orgs, since it can exist in group-only projects. Everything runs in the caller's tx.
 export const projectAccessRevokeServiceFactory = ({
   membershipService,
   projectKeyDAL,

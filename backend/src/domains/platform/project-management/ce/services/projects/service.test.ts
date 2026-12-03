@@ -31,7 +31,7 @@ const arrange = ({ type = ProjectType.SecretManager }: { type?: ProjectType } = 
     });
   const addOrgRole = (role: string) =>
     projects.seed.membership({ scope: AccessScope.Organization, orgId: org.id, actor: { userId }, roles: [{ role }] });
-  // A project of the org deleted `ago` ms ago with the grace period it would have had.
+  // A deleted project of the org with a day of grace period left, unless overridden.
   const deleted = (overrides: { deleteAfter?: Date; orgId?: string; type?: ProjectType; name?: string } = {}) =>
     projects.projectStore
       .add({

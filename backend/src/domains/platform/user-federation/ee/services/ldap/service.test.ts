@@ -7,7 +7,11 @@ import {
   RuleViolationError,
   StateConflictError
 } from "@app/domains/lib/errors";
-import { OrgPermissionActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
+import {
+  OrgPermissionActions,
+  OrgPermissionSsoActions,
+  OrgPermissionSubjects
+} from "@app/domains/platform/organizations/ce/module";
 import { SsoEmailDomainError } from "@app/ee/services/email-domain/email-domain-types";
 import { SsoProvider } from "@app/lib/types";
 
@@ -82,6 +86,17 @@ const seedConfig = async (
 
 const ability = (actions: OrgPermissionActions[]) =>
   createMongoAbility<MongoAbility>([{ action: actions, subject: OrgPermissionSubjects.Ldap }]);
+
+const ldapEditOnly = () =>
+  createMongoAbility<MongoAbility>([
+    { action: [OrgPermissionActions.Edit, OrgPermissionActions.Delete], subject: OrgPermissionSubjects.Ldap }
+  ]);
+
+const ldapAndSsoEdit = () =>
+  createMongoAbility<MongoAbility>([
+    { action: [OrgPermissionActions.Edit, OrgPermissionActions.Delete], subject: OrgPermissionSubjects.Ldap },
+    { action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso }
+  ]);
 
 const connection = {
   url: input.url,
@@ -432,6 +447,129 @@ describe("LdapService.updateConfig", () => {
     await expect(result).rejects.toThrow(/OIDC SSO is active/);
   });
 
+  test("clears the last use and turns enforcement off when the active config's connection changes", async () => {
+    // Setup
+    const federation = setup({ org: { authEnforced: true } });
+    const config = await seedConfig(federation);
+    config.recordUse(new Date("2026-01-01T00:00:00Z"));
+    await federation.ldapConfigStore.saveLastUsed(config);
+
+    // Action
+    const updated = await federation.ldapService.updateConfig({ actor, url: "ldaps://other.example.com:636" });
+
+    // Assert
+    expect(updated).toMatchObject({ ssoEnforcementDisabled: true, lastUsed: null });
+    expect((await federation.orgSsoSettingsStore.findByOrgId(ORG_ID))?.isSsoEnforced).toBe(false);
+  });
+
+  test("turns enforcement off when the bind password changes", async () => {
+    // Setup
+    const federation = setup({ org: { authEnforced: true } });
+    await seedConfig(federation);
+
+    // Action
+    const updated = await federation.ldapService.updateConfig({ actor, bindPass: "rotated" });
+
+    // Assert
+    expect(updated).toMatchObject({ ssoEnforcementDisabled: true });
+    expect((await federation.orgSsoSettingsStore.findByOrgId(ORG_ID))?.isSsoEnforced).toBe(false);
+  });
+
+  test("leaves enforcement and the last use when the credentials are resent unchanged", async () => {
+    // Setup
+    const federation = setup({ org: { authEnforced: true } });
+    const config = await seedConfig(federation);
+    const usedAt = new Date("2026-01-01T00:00:00Z");
+    config.recordUse(usedAt);
+    await federation.ldapConfigStore.saveLastUsed(config);
+
+    // Action
+    const updated = await federation.ldapService.updateConfig({
+      actor,
+      url: input.url,
+      bindDN: input.bindDN,
+      bindPass: input.bindPass,
+      caCert: input.caCert,
+      groupSearchBase: "ou=teams,dc=example,dc=com"
+    });
+
+    // Assert
+    expect(updated).toMatchObject({ ssoEnforcementDisabled: false, lastUsed: usedAt });
+    expect((await federation.orgSsoSettingsStore.findByOrgId(ORG_ID))?.isSsoEnforced).toBe(true);
+  });
+
+  test("leaves enforcement on when the client certificate and key are resent unchanged", async () => {
+    // Setup
+    const federation = setup({ org: { authEnforced: true } });
+    await seedConfig(federation, { clientKeyCertificate: "client-key" });
+
+    // Action
+    const updated = await federation.ldapService.updateConfig({
+      actor,
+      clientCertificate: "client-cert",
+      clientKeyCertificate: "client-key"
+    });
+
+    // Assert
+    expect(updated).toMatchObject({ ssoEnforcementDisabled: false });
+    expect((await federation.orgSsoSettingsStore.findByOrgId(ORG_ID))?.isSsoEnforced).toBe(true);
+  });
+
+  test("requires SSO edit to change the connection of an org that enforces SSO", async () => {
+    // Setup
+    const federation = setup({ org: { authEnforced: true } });
+    await seedConfig(federation);
+    federation.setAbility(ldapEditOnly());
+
+    // Action
+    const result = federation.ldapService.updateConfig({ actor, url: "ldaps://other.example.com:636" });
+
+    // Assert
+    await expect(result).rejects.toThrow(PermissionDeniedError);
+    expect(federation.ldapClient.connections).toEqual([]);
+    expect((await federation.orgSsoSettingsStore.findByOrgId(ORG_ID))?.isSsoEnforced).toBe(true);
+  });
+
+  test("changes the connection of an org that enforces SSO for an actor with SSO edit", async () => {
+    // Setup
+    const federation = setup({ org: { authEnforced: true } });
+    await seedConfig(federation);
+    federation.setAbility(ldapAndSsoEdit());
+
+    // Action
+    const updated = await federation.ldapService.updateConfig({ actor, url: "ldaps://other.example.com:636" });
+
+    // Assert
+    expect(updated).toMatchObject({ ssoEnforcementDisabled: true });
+  });
+
+  test("changes the connection without SSO edit when the org does not enforce SSO", async () => {
+    // Setup
+    const federation = setup();
+    await seedConfig(federation);
+    federation.setAbility(ldapEditOnly());
+
+    // Action
+    const updated = await federation.ldapService.updateConfig({ actor, url: "ldaps://other.example.com:636" });
+
+    // Assert
+    expect(updated).toMatchObject({ ssoEnforcementDisabled: false, lastUsed: null });
+  });
+
+  test("leaves enforcement on when the connection fails to bind", async () => {
+    // Setup
+    const federation = setup({ org: { authEnforced: true } });
+    await seedConfig(federation);
+    federation.ldapClient.connects = false;
+
+    // Action
+    const result = federation.ldapService.updateConfig({ actor, url: "ldaps://other.example.com:636" });
+
+    // Assert
+    await expect(result).rejects.toThrow(RuleViolationError);
+    expect((await federation.orgSsoSettingsStore.findByOrgId(ORG_ID))?.isSsoEnforced).toBe(true);
+  });
+
   test("refuses a new server URL the instance will not connect to", async () => {
     // Setup
     const federation = setup();
@@ -460,6 +598,45 @@ describe("LdapService.deleteConfig", () => {
     expect(deleted).toMatchObject({ id: config.id, organizationName: `org ${ORG_ID}` });
     expect(await federation.ldapConfigStore.findByOrgId(ORG_ID)).toBeNull();
     expect(federation.metrics).toEqual([{ provider: SsoProvider.Ldap, action: SsoConfigChange.Delete, orgId: ORG_ID }]);
+  });
+
+  test("turns enforcement off when the deleted config was active", async () => {
+    // Setup
+    const federation = setup({ org: { authEnforced: true } });
+    await seedConfig(federation);
+
+    // Action
+    await federation.ldapService.deleteConfig(actor);
+
+    // Assert
+    expect((await federation.orgSsoSettingsStore.findByOrgId(ORG_ID))?.isSsoEnforced).toBe(false);
+  });
+
+  test("leaves another method's enforcement when the deleted config was inactive", async () => {
+    // Setup
+    const federation = setup({ org: { authEnforced: true } });
+    await seedConfig(federation, { isActive: false });
+    federation.setAbility(ldapEditOnly());
+
+    // Action
+    await federation.ldapService.deleteConfig(actor);
+
+    // Assert
+    expect((await federation.orgSsoSettingsStore.findByOrgId(ORG_ID))?.isSsoEnforced).toBe(true);
+  });
+
+  test("requires SSO edit to delete the active config of an org that enforces SSO", async () => {
+    // Setup
+    const federation = setup({ org: { authEnforced: true } });
+    await seedConfig(federation);
+    federation.setAbility(ldapEditOnly());
+
+    // Action
+    const result = federation.ldapService.deleteConfig(actor);
+
+    // Assert
+    await expect(result).rejects.toThrow(PermissionDeniedError);
+    expect(await federation.ldapConfigStore.findByOrgId(ORG_ID)).not.toBeNull();
   });
 
   test("answers not found when the org has no config", async () => {

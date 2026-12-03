@@ -4,7 +4,7 @@ import { TProjectAccessNotifier } from "../services/dependencies";
 import { TProjectMembershipService } from "../services/project-membership/service";
 import { TProjectManagementService } from "../services/projects/service";
 
-// What the routes need, handed in where the router is mounted. Routes never read from server.services.
+// Routes get these at mount, never from server.services.
 export type TProjectsRouterDeps = {
   projectMembershipService: TProjectMembershipService;
   projectManagementService: TProjectManagementService;

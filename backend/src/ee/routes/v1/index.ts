@@ -42,7 +42,6 @@ import { registerSubOrgRouter } from "./sub-org-router";
 import { registerTrustedIpRouter } from "./trusted-ip-router";
 
 export const registerV1EERoutes = async (server: FastifyZodProvider) => {
-  // org role starts with organization
   await server.register(registerSubOrgRouter, { prefix: "/sub-organizations" });
 
   // depreciated in favour of infisical workspace

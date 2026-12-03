@@ -1,6 +1,6 @@
 import { Knex } from "knex";
 
-import { ProjectType, SortDirection, TProjectKeys } from "@app/db/schemas";
+import { ProjectType, TProjectKeys } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { Plan } from "@app/domains/platform/license/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -54,10 +54,6 @@ export type TDeleteProjectBySlugDTO = {
   actorOrgId: string | undefined;
 };
 
-export type TGetProjectDTO = {
-  filter: Filter;
-} & TActorInput;
-
 export type TEnableSecretBlindIndexDTO = TProjectActorInput;
 
 export type TUpdateAuditLogsRetentionDTO = {
@@ -86,17 +82,6 @@ export type TUpdateProjectDTO = {
 export type TDeleteProjectDTO = {
   filter: Filter;
   hardDelete?: boolean;
-} & TActorInput;
-
-export type TListDeletedProjectsDTO = {
-  type?: ProjectType;
-} & TActorInput;
-
-export type TListProjectsDTO = {
-  includeRoles: boolean;
-  type?: ProjectType;
-  limit?: number;
-  offset?: number;
 } & TActorInput;
 
 export type TUpgradeProjectDTO = {
@@ -206,17 +191,6 @@ export enum SearchProjectSortBy {
   DESCRIPTION = "description",
   CREATED_AT = "createdAt"
 }
-
-export type TSearchProjectsDTO = {
-  actor: TActorContext;
-  name?: string;
-  type?: ProjectType;
-  limit?: number;
-  offset?: number;
-  orderBy?: SearchProjectSortBy;
-  projectIds?: string[];
-  orderDirection?: SortDirection;
-};
 
 export type TProjectAccessRequestDTO = {
   actor: TActorContext;
