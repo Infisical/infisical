@@ -34,7 +34,7 @@ import { failed, saved, toast } from "../../../access/toast";
 import { usePageSize } from "../../../components/use-page-size";
 import { ExportMenu } from "./export-menu";
 import { FilterPopover } from "./filter-popover";
-import type { QueryResult, TableDetail } from "./protocol";
+import type { ColumnInfo, QueryResult, TableDetail } from "./protocol";
 import {
   buildCountQuery,
   buildDeleteQuery,
@@ -69,6 +69,8 @@ const sameValue = (left: unknown, right: unknown) => {
     return (left ?? null) === (right ?? null);
   return String(left) === String(right);
 };
+
+const isGeneratedAlways = (column: ColumnInfo) => column.identityGeneration === "ALWAYS";
 
 const keyMatch = (values: Values, primaryKeys: string[]) =>
   Object.fromEntries(primaryKeys.map((column) => [column, values[column]]));
@@ -141,6 +143,9 @@ export const BrowseGrid = ({
   const hasMaskedKeys = original.some((row) => hasMaskedKey(row.values, primaryKeys));
   const canEditRows = primaryKeys.length > 0 && supportsRowEditing(dialect) && !hasMaskedKeys;
   const columnNames = tableColumns.map(({ name }) => name);
+  const writableColumns = tableColumns
+    .filter((column) => !isGeneratedAlways(column))
+    .map(({ name }) => name);
 
   const load = useCallback(
     async (next: {
@@ -224,14 +229,14 @@ export const BrowseGrid = ({
       }
       const before = originalByKey.get(row.key);
       if (!before) return;
-      const changed = columnNames.filter(
+      const changed = writableColumns.filter(
         (column) => !sameValue(row.values[column], before[column])
       );
       if (changed.length > 0)
         cells[row.key] = Object.fromEntries(changed.map((column) => [column, row.values[column]]));
     });
     return cells;
-  }, [current, originalByKey, columnNames]);
+  }, [current, originalByKey, writableColumns]);
   const changeCount = Object.keys(dirty).length;
   useImperativeHandle(ref, () => ({ hasStagedChanges: () => changeCount > 0 }), [changeCount]);
 
@@ -277,7 +282,7 @@ export const BrowseGrid = ({
         type: column.type,
         nullable: column.nullable,
         primaryKey: keySet.has(column.name),
-        editable: canEditRows,
+        editable: canEditRows && !isGeneratedAlways(column),
         width: columnWidth(column.type, column.name),
         maxWidth: 600,
         getValue: (row) => toCell(row.values[column.name])
@@ -320,7 +325,7 @@ export const BrowseGrid = ({
       const statements = current.flatMap((row) => {
         if (row.isNew) {
           const values = Object.fromEntries(
-            columnNames
+            writableColumns
               .filter((column) => {
                 const value = row.values[column];
                 return value !== null && value !== undefined && String(value) !== "";
