@@ -41,10 +41,10 @@ To write certificate files to a folder instead, for example for the IIS Centrali
             - **Certificate name schema**: The friendly name each certificate gets in the store, using placeholders such as `{{commonName}}`
             - **Auto-sync on change**: Sync automatically when the certificates in the sync change
 
-        6. Configure the **IIS Bindings**, or leave them empty to only import into the store. Select **Add Binding** for each HTTPS binding:
+        6. Configure the **IIS Bindings**, or leave them empty to import the certificate without listing bindings. On renewal, the sync still switches any IIS binding that served the old certificate. Select **Add Binding** for each HTTPS binding:
             - **Site**: The IIS site name, as shown in IIS Manager
             - **Hostname**: The binding's host name (leave it empty for a binding that answers every name)
-            - **IP Address**: `*` for every address on the server, or one IPv4 address
+            - **IP Address**: `*` for every address on the server that no other binding on this port uses (**All Unassigned** in IIS Manager), or one IPv4 address
             - **Port**: The HTTPS port, `443` by default
             - **SNI**: Serve the certificate only for the binding's host name (needs a **Hostname**)
 
@@ -102,7 +102,7 @@ On every sync, Infisical asks the Gateway to run these steps on the server over 
 5. Connect to each binding and confirm it serves the new certificate
 6. Release any binding taken out of the sync's settings, then delete the certificates the new one replaced, unless a binding still uses one
 
-If a binding fails step 4 or 5, every binding goes back to the certificate it served before, and the sync fails with the reason. If step 1 fails, nothing on the server changes.
+If a binding fails step 4 or 5, Infisical puts every binding back to the certificate it served before, and the sync fails with the reason. If a binding can't be put back, the reason names it so you can check it in IIS Manager. If step 1 fails, nothing on the server changes.
 
 Infisical imports only the certificate and its private key. It doesn't add the issuing CA certificates to the server's stores, so if your clients need the intermediate certificates to trust the site, install them on the server.
 
@@ -113,6 +113,8 @@ When a certificate is renewed, or the sync's store changes, Infisical deletes th
 If **Remove certificates from destination** is on, Infisical also deletes a certificate from the store when it's revoked, expires, or is removed from the sync.
 
 Infisical never deletes a certificate that an HTTPS binding still uses. If you select **Remove Certificates**, or a certificate leaves the sync while **Remove certificates from destination** is on, and a binding still uses it, the removal fails and names its thumbprint, and the certificate stays in the store. A later sync deletes it once no binding uses it, for example after the sync switches the binding to another certificate.
+
+If you point the sync at a different server, by changing its host or its Gateway, Infisical doesn't delete what it installed on the previous server. Remove those certificates and bindings on that server yourself.
 
 If Windows refuses to delete a certificate, the sync fails with Windows' reason and tries again on the next sync.
 
@@ -133,7 +135,7 @@ This sync writes no files, so the only variable available is `{{commonName}}`, t
     The binding already serves a certificate that Infisical didn't install, and Infisical won't replace it. Remove the certificate from the binding in IIS Manager, then sync again.
   </Accordion>
   <Accordion title="A binding served nothing after the swap">
-    Infisical couldn't connect to the binding after switching it, so it put every binding back. Check that the binding's IP address is one the server has and that nothing blocks the port on the server itself.
+    Infisical couldn't connect to the binding after switching it, so it put the bindings back. The error names any binding it couldn't put back. Check that the binding's IP address is one the server has and that nothing blocks the port on the server itself.
   </Accordion>
   <Accordion title="This sync needs a newer Gateway">
     The Gateway is running an Infisical CLI version older than v0.43.124. Run `infisical --version` on the Gateway host, and see [Gateway deployment](/documentation/platform/gateways/gateway-deployment) for how to upgrade.
