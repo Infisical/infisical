@@ -719,7 +719,11 @@ export const ldapConfigServiceFactory = ({
       pamCancellations.forEach((send) => send());
 
       // When SSO is enforced or the instance trusts LDAP emails, the account is verified before a session is issued.
-      const { user: _user, alias: _alias, ...session } = await federatedAccountService.signInWithExternalAccount({
+      const {
+        user: _user,
+        alias: _alias,
+        ...session
+      } = await federatedAccountService.signInWithExternalAccount({
         account: resolution,
         email: sanitizedEmail,
         authMethod: AuthMethod.LDAP,

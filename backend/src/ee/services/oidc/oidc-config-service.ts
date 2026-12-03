@@ -412,7 +412,11 @@ export const oidcConfigServiceFactory = ({
 
       // The IdP is authoritative for identity in an org that enforces SSO, so the account is verified and a mailbox or
       // name changed there is carried onto it rather than left to go stale.
-      const { user: signedIn, alias: _alias, ...session } = await federatedAccountService.signInWithExternalAccount({
+      const {
+        user: signedIn,
+        alias: _alias,
+        ...session
+      } = await federatedAccountService.signInWithExternalAccount({
         account: resolution,
         email: sanitizedEmail,
         authMethod: AuthMethod.OIDC,

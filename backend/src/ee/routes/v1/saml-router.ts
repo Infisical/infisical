@@ -13,11 +13,7 @@ import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
 // All the any rules are disabled because passport typesense with fastify is really poor
-import {
-  recordSignInAudits,
-  signInAuditsOf,
-  TProviderSession
-} from "@app/domains/platform/user-accounts/ce/module";
+import { recordSignInAudits, signInAuditsOf, TProviderSession } from "@app/domains/platform/user-accounts/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { extractSamlAuthnContextClassRefs } from "@app/ee/services/saml-config/saml-assertion-fns";
 import {
