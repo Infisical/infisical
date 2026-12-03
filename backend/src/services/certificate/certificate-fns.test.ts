@@ -1,4 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { createHash, createPrivateKey, generateKeyPairSync, webcrypto } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import * as x509 from "@peculiar/x509";
 import * as asn1js from "asn1js";
@@ -747,7 +751,7 @@ describe("generatePkcs12FromCertificate", () => {
     expect(pbkdf2.prf, "PRF left out, which means hmacWithSHA1").toBeUndefined();
     expect(pbkdf2.iterationCount).toBe(2048);
     // The key Windows imported from a .pfx with pkijs's 64-byte salt couldn't be opened
-    expect(pbkdf2.salt.getValue().byteLength).toBe(16);
+    expect((pbkdf2.salt as asn1js.OctetString).valueBlock.valueHexView.byteLength).toBe(16);
     expect(pbes2.encryptionScheme.algorithmId, "aes256-CBC").toBe("2.16.840.1.101.3.4.1.42");
   });
 
@@ -781,6 +785,24 @@ describe("generatePkcs12FromCertificate", () => {
     });
 
     expect((await readWithPkijs(pfx, password)).privateKeyDer).toEqual(leaf.pkcs8);
+
+    // OpenSSL verifies the MAC on its own, so this fails if the MAC encodes the password differently than other readers.
+    const dir = mkdtempSync(path.join(tmpdir(), "pkcs12-"));
+    try {
+      const file = path.join(dir, "cert.p12");
+      writeFileSync(file, pfx);
+      const readCertificates = (pass: string) =>
+        execFileSync("openssl", ["pkcs12", "-in", file, "-nokeys", "-passin", "env:P12_PASSWORD"], {
+          env: { ...process.env, P12_PASSWORD: pass },
+          stdio: ["ignore", "pipe", "pipe"]
+        }).toString();
+      const firstPem = readCertificates(password).match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/);
+      expect(firstPem).not.toBeNull();
+      expect(derOf(firstPem![0])).toEqual(derOf(leaf.pem));
+      expect(() => readCertificates("Wrong-Password-1")).toThrow();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("can be read by node-forge, which Infisical's own .p12 import uses", async () => {
