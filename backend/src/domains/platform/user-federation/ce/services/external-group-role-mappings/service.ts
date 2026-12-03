@@ -33,7 +33,7 @@ export class ExternalGroupRoleMappingsService implements TExternalGroupRoleMappi
     private readonly transactionRunner: TTransactionRunner<TUserFederationStores>,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
-    private readonly roleService: Pick<TRoleService, "listRoles">
+    private readonly roleService: TRoleService
   ) {}
 
   async list(actor: TActorContext): Promise<TExternalGroupOrgRoleMappings[]> {

@@ -121,8 +121,8 @@ export class LdapService implements TLdapService {
     private readonly ldapGroupMapStore: TLdapGroupMapStore,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
-    private readonly kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">,
-    private readonly groupManagementService: Pick<TGroupManagementService, "listOrgGroups">,
+    private readonly kmsDataKeyService: TKmsDataKeyService,
+    private readonly groupManagementService: TGroupManagementService,
     private readonly guards: SsoConfigGuards,
     private readonly metrics: TSsoConfigMetrics,
     private readonly ldapClient: Pick<TLdapClient, "assertUrlAllowed" | "testConnection" | "searchGroups">

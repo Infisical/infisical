@@ -24,6 +24,7 @@ import {
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
+import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { InMemoryUserStore } from "../../../ce/testing/in-memory-user-store";
@@ -54,7 +55,7 @@ const arrange = async ({
     groupManagementService,
     accessControl.groupMemberService,
     usageMeteringService,
-    { resolveRootOrgId: async (orgId: string) => orgId },
+    new FakeOrganizationsService(),
     { managesGroupMemberships: async () => managedByOidc, findEmailsRefusedByOidc: async () => [] }
   );
 

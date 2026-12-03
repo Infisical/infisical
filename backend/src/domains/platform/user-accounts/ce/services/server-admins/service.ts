@@ -23,7 +23,7 @@ export type TServerAdminService = {
 export class ServerAdminService implements TServerAdminService {
   constructor(
     private readonly userStore: TUserStore,
-    private readonly licenseService: Pick<TLicenseService, "getInstanceEntitlements">
+    private readonly licenseService: TLicenseService
   ) {}
 
   async listUsers(input: { limit: number; offset: number; searchTerm: string; adminsOnly: boolean }) {

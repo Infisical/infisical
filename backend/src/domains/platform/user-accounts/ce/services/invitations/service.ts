@@ -109,7 +109,7 @@ export class InvitationService implements TInvitationService {
     private readonly transactionRunner: TTransactionRunner<TInvitationStores>,
     private readonly inviteQuotaCache: TInviteQuotaCache,
     private readonly orgPermissionService: TOrgPermissionService,
-    private readonly orgMembershipService: Pick<TOrgMembershipService, "authorizeUserAdd" | "addUserMember">,
+    private readonly orgMembershipService: TOrgMembershipService,
     private readonly membershipService: Pick<
       TMembershipService,
       | "getMember"
@@ -119,13 +119,13 @@ export class InvitationService implements TInvitationService {
       | "listInvitationsDue"
       | "markInvited"
     >,
-    private readonly organizationsService: Pick<TOrganizationsService, "findOrganizationWithAuthMethod">,
-    private readonly licenseService: Pick<TLicenseService, "getPlan">,
-    private readonly instanceConfigService: Pick<TInstanceConfigService, "getLoginPolicy">,
+    private readonly organizationsService: TOrganizationsService,
+    private readonly licenseService: TLicenseService,
+    private readonly instanceConfigService: TInstanceConfigService,
     private readonly emailDomainOwnership: TEmailDomainOwnership,
     private readonly ssoDirectory: () => TSsoDirectory,
-    private readonly federatedAccountService: Pick<TFederatedAccountService, "queryOrgMemberAccounts">,
-    private readonly oneTimeTokenService: Pick<TOneTimeTokenService, "issue" | "issueMany" | "consume">,
+    private readonly federatedAccountService: TFederatedAccountService,
+    private readonly oneTimeTokenService: TOneTimeTokenService,
     private readonly mailer: TDomainMailer,
     private readonly config: TInvitationConfig
   ) {}

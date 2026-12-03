@@ -66,11 +66,11 @@ export class MfaSessionService implements TMfaSessionService {
     private readonly mfaSessionCache: TMfaSessionCache,
     private readonly challengeCache: TMfaChallengeCache,
     private readonly oneTimeTokenService: TOneTimeTokenService,
-    private readonly sessionService: Pick<TSessionService, "findSession">,
+    private readonly sessionService: TSessionService,
     private readonly mailer: TDomainMailer,
     private readonly mfaFactorService: TMfaFactorService,
     private readonly mfaLockoutService: TMfaLockoutService,
-    private readonly organizationsService: Pick<TOrganizationsService, "findRootMfaSettings">
+    private readonly organizationsService: TOrganizationsService
   ) {}
 
   async getStepUpMethod({

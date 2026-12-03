@@ -82,14 +82,11 @@ export class SignupService implements TSignupService {
     private readonly userAliasStore: TUserAliasStore,
     private readonly transactionRunner: TTransactionRunner<TSignupStores>,
     private readonly onboardingResponseStore: TOnboardingResponseStore,
-    private readonly oneTimeTokenService: Pick<
-      TOneTimeTokenService,
-      "issue" | "issueEmailSignupOtp" | "consumeEmailSignupOtp"
-    >,
+    private readonly oneTimeTokenService: TOneTimeTokenService,
     private readonly emailDispatchService: TEmailDispatchService,
-    private readonly captchaService: Pick<TCaptchaService, "verifyPublicEmailCaptcha">,
+    private readonly captchaService: TCaptchaService,
     private readonly emailDispatchMetrics: TEmailDispatchMetrics,
-    private readonly instanceConfigService: Pick<TInstanceConfigService, "getSignUpPolicy">,
+    private readonly instanceConfigService: TInstanceConfigService,
     private readonly ssoEnforcedDomains: TSsoEnforcedDomains,
     private readonly mailer: TDomainMailer,
     private readonly config: TSignupConfig

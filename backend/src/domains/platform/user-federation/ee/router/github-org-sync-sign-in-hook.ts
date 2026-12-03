@@ -11,7 +11,7 @@ import { githubOrgSyncChangesOf } from "../services/github-org-sync/sync-changes
 import { recordGithubOrgSyncAudits } from "./helpers/github-org-sync-audits";
 
 export type TGithubOrgSyncSignInHookDeps = {
-  githubOrgSyncService: Pick<TGithubOrgSyncService, "syncUserGroups">;
+  githubOrgSyncService: TGithubOrgSyncService;
   auditLogRecorderService: TAuditLogRecorderService;
   // The audit-capable builder, which exists only once the server's services do.
   actorContextService: Pick<TActorContextService<TActorContext>, "forPrincipal">;

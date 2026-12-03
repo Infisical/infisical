@@ -113,21 +113,15 @@ export class SamlSignInService implements TSamlSignInService {
   constructor(
     private readonly samlConfigStore: TSamlConfigStore,
     private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
-    private readonly federatedAccountService: Pick<
-      TFederatedAccountService,
-      "findExternalAccount" | "resolveExternalAccount" | "signInWithExternalAccount"
-    >,
-    private readonly instanceConfigService: Pick<TInstanceConfigService, "getLoginPolicy">,
-    private readonly organizationsService: Pick<
-      TOrganizationsService,
-      "findRootOrganization" | "findRootOrganizationBySlug"
-    >,
+    private readonly federatedAccountService: TFederatedAccountService,
+    private readonly instanceConfigService: TInstanceConfigService,
+    private readonly organizationsService: TOrganizationsService,
     private readonly verifiedEmailDomains: TVerifiedEmailDomains,
-    private readonly licenseService: Pick<TLicenseService, "getPlan">,
-    private readonly usageMeteringService: Pick<TUsageMeteringService, "syncSeats">,
-    private readonly kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">,
-    private readonly groupManagementService: Pick<TGroupManagementService, "createGroup" | "listOrgGroups">,
-    private readonly groupService: Pick<TGroupService, "findUserGroupsInOrg">,
+    private readonly licenseService: TLicenseService,
+    private readonly usageMeteringService: TUsageMeteringService,
+    private readonly kmsDataKeyService: TKmsDataKeyService,
+    private readonly groupManagementService: TGroupManagementService,
+    private readonly groupService: TGroupService,
     private readonly userGroupMemberships: TUserGroupMemberships,
     private readonly replayCache: TSamlAssertionReplayCache,
     // SITE_URL: the identity provider posts assertions back to it.

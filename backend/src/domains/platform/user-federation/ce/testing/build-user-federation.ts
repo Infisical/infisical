@@ -61,7 +61,7 @@ export const buildUserFederation = ({
       transactionRunner,
       orgPermissionService,
       licenseService,
-      roleService
+      roleService as TRoleService
     )
   };
 };

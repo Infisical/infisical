@@ -22,7 +22,7 @@ describe("recordGithubOrgSyncAudits", () => {
       userAgentType: UserAgentType.OTHER
     } as const;
 
-    await recordGithubOrgSyncAudits({ record }, actor, {
+    await recordGithubOrgSyncAudits({ record } as never, actor, {
       syncTrigger: "manual",
       source,
       report: {
@@ -81,7 +81,7 @@ describe("recordGithubOrgSyncAudits", () => {
   test("records nothing for a sync that made no report", async () => {
     const record = vi.fn(async () => undefined);
 
-    await recordGithubOrgSyncAudits({ record }, actor, { report: null, syncTrigger: "login" });
+    await recordGithubOrgSyncAudits({ record } as never, actor, { report: null, syncTrigger: "login" });
 
     expect(record).not.toHaveBeenCalled();
   });

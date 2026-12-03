@@ -19,7 +19,7 @@ export type TGithubOrgSyncAuditSource = Pick<
 
 // One group member add or remove event per change a sync made, recorded in batches.
 export const recordGithubOrgSyncAudits = async (
-  auditLogRecorderService: Pick<TAuditLogRecorderService, "record">,
+  auditLogRecorderService: TAuditLogRecorderService,
   actor: TActorContext,
   {
     report,

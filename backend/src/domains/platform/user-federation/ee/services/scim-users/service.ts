@@ -79,11 +79,11 @@ const toScimUser = (member: TScimMember) =>
 export class ScimUserService implements TScimUserService {
   constructor(
     private readonly scimDirectoryStore: TScimDirectoryStore,
-    private readonly scimService: Pick<TScimService, "recordEvent">,
-    private readonly organizationsService: Pick<TOrganizationsService, "findRootOrganization">,
-    private readonly federatedAccountService: Pick<TFederatedAccountService, "findAlias" | "resolveExternalAccount">,
+    private readonly scimService: TScimService,
+    private readonly organizationsService: TOrganizationsService,
+    private readonly federatedAccountService: TFederatedAccountService,
     private readonly verifiedEmailDomains: Pick<TVerifiedEmailDomains, "isEmailDomainOwnedBy">,
-    private readonly usageMeteringService: Pick<TUsageMeteringService, "syncSeats">,
+    private readonly usageMeteringService: TUsageMeteringService,
     private readonly mailer: Pick<TDomainMailer, "sendMail">,
     private readonly config: TScimUserConfig
   ) {}

@@ -98,14 +98,14 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
     private readonly githubOrgSyncConfigStore: TGithubOrgSyncConfigStore,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
-    private readonly kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">,
+    private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly githubClient: TGithubClient,
     private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
-    private readonly groupManagementService: Pick<TGroupManagementService, "listOrgGroups" | "createGroup">,
-    private readonly groupService: Pick<TGroupService, "findUserGroupsInOrg">,
-    private readonly groupMemberService: Pick<TGroupMemberService, "findMembers">,
-    private readonly membershipService: Pick<TMembershipService, "listMembers">,
-    private readonly federatedAccountService: Pick<TFederatedAccountService, "listLinkedAccounts">,
+    private readonly groupManagementService: TGroupManagementService,
+    private readonly groupService: TGroupService,
+    private readonly groupMemberService: TGroupMemberService,
+    private readonly membershipService: TMembershipService,
+    private readonly federatedAccountService: TFederatedAccountService,
     private readonly userGroupMemberships: TUserGroupMemberships
   ) {}
 

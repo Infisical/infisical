@@ -78,15 +78,9 @@ const refused = (message: string) => new RuleViolationError({ message, name: ERR
 export class SocialSignInService implements TSocialSignInService {
   constructor(
     private readonly federatedAccountService: TFederatedAccountService,
-    private readonly instanceConfigService: Pick<TInstanceConfigService, "getLoginPolicy" | "getSignUpPolicy">,
-    private readonly organizationsService: Pick<
-      TOrganizationsService,
-      "listUserOrganizations" | "findOrganization" | "findOrganizationBySlug"
-    >,
-    private readonly membershipService: Pick<
-      TMembershipService,
-      "listUserOrgMemberships" | "findOrgsWithActiveMembership"
-    >,
+    private readonly instanceConfigService: TInstanceConfigService,
+    private readonly organizationsService: TOrganizationsService,
+    private readonly membershipService: TMembershipService,
     private readonly config: TSocialSignInConfig
   ) {}
 

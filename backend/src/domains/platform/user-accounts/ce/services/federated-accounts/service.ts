@@ -183,12 +183,12 @@ export class FederatedAccountService implements TFederatedAccountService {
     private readonly userStore: TUserStore,
     private readonly userAliasStore: TUserAliasStore,
     private readonly transactionRunner: TTransactionRunner<TFederatedAccountStores>,
-    private readonly orgMembershipService: Pick<TOrgMembershipService, "addUserMember">,
-    private readonly membershipService: Pick<TMembershipService, "listUserOrgMemberships">,
-    private readonly organizationsService: Pick<TOrganizationsService, "resolveRootOrgId">,
+    private readonly orgMembershipService: TOrgMembershipService,
+    private readonly membershipService: TMembershipService,
+    private readonly organizationsService: TOrganizationsService,
     private readonly emailDomainOwnership: TEmailDomainOwnership,
-    private readonly oneTimeTokenService: Pick<TOneTimeTokenService, "issue">,
-    private readonly signInService: Pick<TSignInService, "issueProviderSession">,
+    private readonly oneTimeTokenService: TOneTimeTokenService,
+    private readonly signInService: TSignInService,
     private readonly mailer: TDomainMailer,
     private readonly config: TFederatedAccountConfig
   ) {}

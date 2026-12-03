@@ -86,7 +86,7 @@ const actorContextNotGiven = new Proxy({} as TActorContextService<TActorContextB
   }
 });
 
-const orgMembershipNotGiven = new Proxy({} as Pick<TOrgMembershipService, "addUserMember" | "authorizeUserAdd">, {
+const orgMembershipNotGiven = new Proxy({} as TOrgMembershipService, {
   get: () => {
     throw new Error("buildUserAccounts: pass orgMembershipService to admit federated accounts or invite users");
   }
@@ -173,13 +173,13 @@ export const buildUserAccounts = ({
   organizationsService?: TOrganizationsService;
   instanceConfigService?: TInstanceConfigService;
   inAppNotificationService?: TInAppNotificationService;
-  orgMembershipService?: Pick<TOrgMembershipService, "addUserMember" | "authorizeUserAdd">;
+  orgMembershipService?: TOrgMembershipService;
   emailDomainOwnership?: FakeEmailDomainOwnership;
   secretsActivation?: TSecretsActivationConfig;
   keyStore?: InMemoryKeyStore;
   mailer?: FakeMailer;
   kmsCore?: FakeKmsCore;
-  licenseService?: Pick<TLicenseService, "getPlan" | "getInstanceEntitlements">;
+  licenseService?: TLicenseService;
   ssoDirectory?: FakeSsoDirectory;
   googleSsoLogins?: FakeGoogleSsoLogins;
   invitations?: Partial<TInvitationConfig>;

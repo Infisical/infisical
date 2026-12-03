@@ -12,7 +12,7 @@ export { MfaStepUpResource };
 export type { TMfaStepUpResource };
 
 export type TStepUpDeps = {
-  mfaFactorService: Pick<TMfaFactorService, "isStepUpRequired">;
+  mfaFactorService: TMfaFactorService;
   mfaSessionService: Pick<
     TMfaSessionService,
     | "getStepUpMethod"
@@ -23,7 +23,7 @@ export type TStepUpDeps = {
     | "createMfaSession"
     | "sendMfaCode"
   >;
-  userService: Pick<TUserService, "getProfile">;
+  userService: TUserService;
 };
 
 // The step-up grace is scoped to the current login session (tokenVersionId), never the user, so proving MFA in one

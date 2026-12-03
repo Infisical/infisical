@@ -13,10 +13,10 @@ export type TSsoConfigOrg = { name: string; isGoogleSsoEnforced: boolean };
 // The checks the SAML, OIDC and LDAP config services share before they write a config.
 export class SsoConfigGuards {
   constructor(
-    private readonly organizationsService: Pick<TOrganizationsService, "findOrganization">,
+    private readonly organizationsService: TOrganizationsService,
     private readonly orgSsoSettingsStore: Pick<TOrgSsoSettingsStore, "findByOrgId">,
     private readonly verifiedEmailDomains: Pick<TVerifiedEmailDomains, "hasVerifiedDomain">,
-    private readonly ssoMethodService: Pick<TSsoMethodService, "getSelection">
+    private readonly ssoMethodService: TSsoMethodService
   ) {}
 
   // Null when the org doesn't exist. The SSO settings guard a config write, so they come from the primary: a replica

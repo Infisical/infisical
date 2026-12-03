@@ -64,7 +64,7 @@ const notFaked = () => {
 };
 
 // A collaborator, or the part of one, no service under test reaches: a method nobody assigned fails the test.
-const unused = <T>(): T =>
+export const unused = <T>(): T =>
   new Proxy({} as Record<string | symbol, unknown>, {
     get: (target, property) => (property in target || property === "then" ? target[property] : notFaked)
   }) as T;
@@ -138,7 +138,9 @@ export const buildUserFederationEe = () => {
   );
   // What listOrgGroups answers; a test adds a group of another org to stand for one a sub-org links from its root.
   const orgGroups: { id: string; orgId: string; slug: string; name: string }[] = [];
-  const groupManagementService = { listOrgGroups: async () => orgGroups.map((group) => ({ ...group })) as never };
+  const groupManagementService = Object.assign(unused<TGroupManagementService>(), {
+    listOrgGroups: async () => orgGroups.map((group) => ({ ...group })) as never
+  });
   // Binds while `connects` is true and finds the groups a test lists, recording each server and search.
   const directory = {
     connects: true,
@@ -271,7 +273,7 @@ export const buildUserFederationEe = () => {
       kmsCore.kmsDataKeyService,
       Object.assign(unused<TGithubClient>(), github),
       transactionRunner,
-      Object.assign(unused<Pick<TGroupManagementService, "createGroup">>(), groupManagementService),
+      groupManagementService,
       unused(),
       unused(),
       unused(),

@@ -67,8 +67,8 @@ export class CredentialService implements TCredentialService {
   constructor(
     private readonly userStore: TUserStore,
     private readonly oneTimeTokenService: TOneTimeTokenService,
-    private readonly sessionService: Pick<TSessionService, "revokeAllSessions">,
-    private readonly membershipService: Pick<TMembershipService, "listUserOrgMemberships">,
+    private readonly sessionService: TSessionService,
+    private readonly membershipService: TMembershipService,
     private readonly emailDispatchService: TEmailDispatchService,
     private readonly captchaService: TCaptchaService,
     private readonly accountRecoveryTokenCache: TAccountRecoveryTokenCache,

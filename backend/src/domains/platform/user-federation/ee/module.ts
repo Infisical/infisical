@@ -144,29 +144,19 @@ export type TUserFederationEeDeps = {
   keyStore: Pick<TDomainKeyStore, "setItemWithExpiryNX">;
   orgPermissionService: TOrgPermissionService;
   licenseService: TLicenseService;
-  usageMeteringService: Pick<TUsageMeteringService, "syncSeats">;
-  kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
-  organizationsService: Pick<
-    TOrganizationsService,
-    | "findOrganization"
-    | "findOrganizationBySlug"
-    | "findOrganizationWithAuthMethod"
-    | "findRootOrganization"
-    | "findRootOrganizationBySlug"
-  >;
-  orgSsoSettingsService: Pick<TOrgSsoSettingsService, "within">;
+  usageMeteringService: TUsageMeteringService;
+  kmsDataKeyService: TKmsDataKeyService;
+  organizationsService: TOrganizationsService;
+  orgSsoSettingsService: TOrgSsoSettingsService;
   verifiedEmailDomains: TVerifiedEmailDomains;
   smtpHealth: TSmtpHealth;
   mailer: Pick<TDomainMailer, "sendMail">;
-  groupManagementService: Pick<TGroupManagementService, "listOrgGroups" | "createGroup" | "within">;
-  membershipService: Pick<TMembershipService, "within" | "listMembers">;
-  groupService: Pick<TGroupService, "findUserGroupsInOrg">;
-  groupMemberService: Pick<TGroupMemberService, "findMembers">;
-  instanceConfigService: Pick<TInstanceConfigService, "getLoginPolicy">;
-  federatedAccountService: Pick<
-    TFederatedAccountService,
-    "findAlias" | "findExternalAccount" | "resolveExternalAccount" | "signInWithExternalAccount" | "listLinkedAccounts"
-  >;
+  groupManagementService: TGroupManagementService;
+  membershipService: TMembershipService;
+  groupService: TGroupService;
+  groupMemberService: TGroupMemberService;
+  instanceConfigService: TInstanceConfigService;
+  federatedAccountService: TFederatedAccountService;
   userGroupMemberships: TUserGroupMemberships;
 };
 

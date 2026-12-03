@@ -94,20 +94,14 @@ export class LdapSignInService implements TLdapSignInService {
     private readonly ldapConfigStore: TLdapConfigStore,
     private readonly ldapGroupMapStore: TLdapGroupMapStore,
     private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
-    private readonly federatedAccountService: Pick<
-      TFederatedAccountService,
-      "findExternalAccount" | "resolveExternalAccount" | "signInWithExternalAccount"
-    >,
-    private readonly instanceConfigService: Pick<TInstanceConfigService, "getLoginPolicy">,
-    private readonly organizationsService: Pick<
-      TOrganizationsService,
-      "findOrganizationBySlug" | "findRootOrganization"
-    >,
+    private readonly federatedAccountService: TFederatedAccountService,
+    private readonly instanceConfigService: TInstanceConfigService,
+    private readonly organizationsService: TOrganizationsService,
     private readonly verifiedEmailDomains: TVerifiedEmailDomains,
-    private readonly usageMeteringService: Pick<TUsageMeteringService, "syncSeats">,
-    private readonly kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">,
-    private readonly groupManagementService: Pick<TGroupManagementService, "listOrgGroups">,
-    private readonly groupService: Pick<TGroupService, "findUserGroupsInOrg">,
+    private readonly usageMeteringService: TUsageMeteringService,
+    private readonly kmsDataKeyService: TKmsDataKeyService,
+    private readonly groupManagementService: TGroupManagementService,
+    private readonly groupService: TGroupService,
     private readonly userGroupMemberships: TUserGroupMemberships,
     private readonly ldapClient: Pick<TLdapClient, "pinTarget" | "buildTlsOptions" | "searchGroups" | "isValidFilter">
   ) {}

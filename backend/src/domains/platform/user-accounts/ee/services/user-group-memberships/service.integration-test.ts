@@ -12,6 +12,7 @@ import {
 import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
 import { EventResultStatus, EventsModule, TEvent, TEventConsumer } from "@app/domains/platform/events/ce/module";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
+import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { UserAccountsEeModule } from "../../module";
@@ -24,7 +25,7 @@ const build = (h: TIntegration, eventEmitterService?: EventsModule["eventEmitter
     groupManagementService: {} as never,
     groupMemberService,
     usageMeteringService: new FakeUsageMeteringService(),
-    organizationsService: { resolveRootOrgId: async (orgId: string) => orgId },
+    organizationsService: { resolveRootOrgId: async (orgId: string) => orgId } as unknown as TOrganizationsService,
     ssoDirectory: { managesGroupMemberships: async () => false, findEmailsRefusedByOidc: async () => [] }
   }).userGroupMembershipService;
 };

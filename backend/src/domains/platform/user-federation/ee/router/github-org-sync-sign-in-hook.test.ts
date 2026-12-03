@@ -31,7 +31,7 @@ const createHook = (syncUserGroups: () => Promise<TGithubOrgSyncReport | null>) 
   const record = vi.fn(async () => undefined);
   const forPrincipal = vi.fn(async () => orgActor);
   const hook = githubOrgSyncSignInHook({
-    githubOrgSyncService: { syncUserGroups },
+    githubOrgSyncService: { syncUserGroups } as never,
     auditLogRecorderService: { record } as never,
     actorContextService: { forPrincipal } as never
   });

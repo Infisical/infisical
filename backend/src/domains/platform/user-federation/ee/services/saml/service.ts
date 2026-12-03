@@ -84,8 +84,8 @@ export class SamlService implements TSamlService {
     private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
-    private readonly kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">,
-    private readonly orgSsoSettingsService: Pick<TOrgSsoSettingsService, "within">,
+    private readonly kmsDataKeyService: TKmsDataKeyService,
+    private readonly orgSsoSettingsService: TOrgSsoSettingsService,
     private readonly guards: SsoConfigGuards,
     private readonly metrics: TSsoConfigMetrics,
     // SITE_URL: the identity provider posts assertions back to it.

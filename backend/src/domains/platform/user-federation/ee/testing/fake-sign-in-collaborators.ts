@@ -1,4 +1,4 @@
-/* eslint-disable max-classes-per-file */
+/* eslint-disable max-classes-per-file, class-methods-use-this */
 import { TTransaction } from "@app/domains/lib/transactions";
 import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
 
@@ -36,7 +36,7 @@ export class FakeVerifiedEmailDomains implements TVerifiedEmailDomains {
 
 // Stands in for the federated account port: the test sets what the lookup finds and what the resolution answers, and
 // reads back what the sign-in handed it.
-export class FakeFederatedAccountService implements TFederatedAccountPort {
+export class FakeFederatedAccountService implements TFederatedAccountService {
   account: Awaited<ReturnType<TFederatedAccountPort["findExternalAccount"]>> = {
     user: null,
     alias: null,
@@ -74,6 +74,18 @@ export class FakeFederatedAccountService implements TFederatedAccountPort {
     this.signedIn.push(input);
     if (this.signInFailure) throw this.signInFailure;
     return { user: input.account.user, alias: input.account.alias, audits: [] } as never;
+  };
+
+  findAlias: TFederatedAccountService["findAlias"] = async () => {
+    throw new Error("findAlias is not faked");
+  };
+
+  queryOrgMemberAccounts: TFederatedAccountService["queryOrgMemberAccounts"] = async () => {
+    throw new Error("queryOrgMemberAccounts is not faked");
+  };
+
+  listLinkedAccounts: TFederatedAccountService["listLinkedAccounts"] = async () => {
+    throw new Error("listLinkedAccounts is not faked");
   };
 }
 

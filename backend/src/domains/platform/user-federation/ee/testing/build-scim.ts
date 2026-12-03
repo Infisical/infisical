@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { OrgMembershipStatus, TGroups } from "@app/db/schemas";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { TGroupManagementService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   TFederatedAccountService,
   TResolveExternalAccountInput,
@@ -13,7 +14,7 @@ import { ExternalGroupRoleMappings } from "../../ce/models/external-group-role-m
 import { TUserGroupChange, TUserGroupMemberships, TVerifiedEmailDomains } from "../services/dependencies";
 import { ScimGroupService } from "../services/scim-groups/service";
 import { ScimUserService } from "../services/scim-users/service";
-import { buildUserFederationEe, SITE_URL } from "./build-user-federation-ee";
+import { buildUserFederationEe, SITE_URL, unused } from "./build-user-federation-ee";
 
 export const SCIM_ORG_ID = "4f1d2c7e-6f0a-4c39-9c9e-0d6b8f3a1e21";
 export const SCIM_SUB_ORG_ID = "a2c4e6f8-1b3d-4e5f-8a7b-9c0d1e2f3a4b";
@@ -116,7 +117,7 @@ export const buildScim = () => {
         return { wasActive: membership.isActive, membership };
       }
     })
-  } as unknown as Pick<TMembershipService, "within">;
+  } as unknown as TMembershipService;
 
   // Every resolveExternalAccount input, in order. A test sets `failures.resolve` to have it throw.
   const resolutions: TResolveExternalAccountInput[] = [];
@@ -296,9 +297,9 @@ export const buildScim = () => {
       directory,
       federation.scimService,
       organizationsService,
-      federatedAccountService,
+      Object.assign(unused<TFederatedAccountService>(), federatedAccountService),
       verifiedEmailDomains,
-      usageMeteringService,
+      Object.assign(unused<TUsageMeteringService>(), usageMeteringService),
       federation.mailer,
       { siteUrl: SITE_URL }
     ),
@@ -308,7 +309,7 @@ export const buildScim = () => {
       federation.scimService,
       licenseService,
       organizationsService,
-      groupManagementService,
+      Object.assign(unused<TGroupManagementService>(), groupManagementService),
       userGroupMemberships,
       membershipService
     )

@@ -104,10 +104,10 @@ export class UserGroupMembershipService implements TUserGroupMembershipService {
     private readonly userStore: { findByUsername(username: string): Promise<User | null> },
     private readonly transactionRunner: TTransactionRunner<TUserGroupMembershipStores>,
     private readonly orgPermissionService: TOrgPermissionService,
-    private readonly groupManagementService: Pick<TGroupManagementService, "findOrgGroup">,
+    private readonly groupManagementService: TGroupManagementService,
     private readonly groupMemberService: TGroupMemberService,
     private readonly usageMeteringService: TUsageMeteringService,
-    private readonly organizationsService: Pick<TOrganizationsService, "resolveRootOrgId">,
+    private readonly organizationsService: TOrganizationsService,
     private readonly ssoDirectory: TSsoDirectory
   ) {}
 

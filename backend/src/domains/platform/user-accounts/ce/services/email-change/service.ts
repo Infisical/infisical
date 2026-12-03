@@ -47,7 +47,7 @@ export class EmailChangeService implements TEmailChangeService {
     private readonly userStore: TUserStore,
     private readonly transactionRunner: TTransactionRunner<TEmailChangeStores>,
     private readonly oneTimeTokenService: TOneTimeTokenService,
-    private readonly sessionService: Pick<TSessionService, "revokeAllSessions">,
+    private readonly sessionService: TSessionService,
     private readonly managedEmailPolicy: TManagedEmailPolicy,
     private readonly mailer: TDomainMailer,
     private readonly config: TEmailChangeConfig

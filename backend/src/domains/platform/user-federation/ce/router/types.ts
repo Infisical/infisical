@@ -28,6 +28,6 @@ export type TSocialSignInTelemetry = Pick<
 export type TSocialSignInRouterDeps = TSignInAuditDeps & {
   socialSignInService: TSocialSignInService;
   instanceConfigService: Pick<TInstanceConfigService, "getOverridableEnv" | "getSettings">;
-  organizationsService: Pick<TOrganizationsService, "findRootOrganizationBySlug">;
+  organizationsService: TOrganizationsService;
   telemetry: TSocialSignInTelemetry;
 };

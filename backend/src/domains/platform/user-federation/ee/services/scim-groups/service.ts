@@ -86,12 +86,12 @@ export class ScimGroupService implements TScimGroupService {
   constructor(
     private readonly scimDirectoryStore: TScimDirectoryStore,
     private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
-    private readonly scimService: Pick<TScimService, "recordEvent">,
-    private readonly licenseService: Pick<TLicenseService, "getPlan">,
-    private readonly organizationsService: Pick<TOrganizationsService, "findOrganizationWithAuthMethod">,
-    private readonly groupManagementService: Pick<TGroupManagementService, "within">,
+    private readonly scimService: TScimService,
+    private readonly licenseService: TLicenseService,
+    private readonly organizationsService: TOrganizationsService,
+    private readonly groupManagementService: TGroupManagementService,
     private readonly userGroupMemberships: Pick<TUserGroupMemberships, "within">,
-    private readonly membershipService: Pick<TMembershipService, "within">
+    private readonly membershipService: TMembershipService
   ) {}
 
   async listGroups({

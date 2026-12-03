@@ -22,10 +22,10 @@ export type {
 export type TUserAccountsEeDeps = {
   db: TDbClient;
   orgPermissionService: TOrgPermissionService;
-  groupManagementService: Pick<TGroupManagementService, "findOrgGroup">;
+  groupManagementService: TGroupManagementService;
   groupMemberService: TGroupMemberService;
   usageMeteringService: TUsageMeteringService;
-  organizationsService: Pick<TOrganizationsService, "resolveRootOrgId">;
+  organizationsService: TOrganizationsService;
   ssoDirectory: TSsoDirectory;
 };
 
