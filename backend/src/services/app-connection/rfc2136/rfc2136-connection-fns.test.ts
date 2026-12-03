@@ -18,7 +18,7 @@ import { TRfc2136ConnectionConfig } from "./rfc2136-connection-types";
 const state = vi.hoisted(() => ({ checkedHosts: [] as unknown[], proxyOptions: [] as unknown[], proxyPort: 0 }));
 
 // Resolves every host to loopback, so the tests prove the client dials the checked address, not the hostname.
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: async (args: unknown) => {
     state.checkedHosts.push(args);
     return ["127.0.0.1"];

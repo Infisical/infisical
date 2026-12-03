@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TGatewayV2ConnectionDetails } from "@app/ee/services/gateway-v2/gateway-v2-types";
+import { TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 import { DiscriminativePick } from "@app/lib/types";
 
 import { AppConnection } from "../app-connection-enums";

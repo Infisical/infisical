@@ -1,9 +1,8 @@
 import { TDbClient } from "@app/db";
 import { TableName, TGatewaysV2 } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
+import { buildGatewayReachableSql } from "@app/lib/gateway-v2/gateway-transport-fns";
 import { ormify } from "@app/lib/knex";
-
-import { buildGatewayReachableSql } from "../gateway-v2/gateway-v2-transport-fns";
 
 export type TGatewayPoolMembershipDALFactory = ReturnType<typeof gatewayPoolMembershipDalFactory>;
 

@@ -19,7 +19,7 @@ vi.mock("@app/lib/logger", () => ({
 vi.mock("@app/lib/crypto", () => ({ crypto: {} }));
 vi.mock("@app/lib/gateway-v2/types", () => ({ GatewayProxyProtocol: { Tcp: "tcp", Http: "http" } }));
 vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({ withGatewayV2Proxy: vi.fn() }));
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: vi.fn(async () => ["host"])
 }));
 // Without a key schema every variable on the stack counts as managed by the sync
