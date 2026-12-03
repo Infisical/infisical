@@ -8,6 +8,7 @@ import { SshConnectionMethod } from "./ssh-connection-enums";
 import { getSshConnectionClient } from "./ssh-connection-fns";
 import { TSshConnectionConfig } from "./ssh-connection-types";
 import { describeKeyType } from "./ssh-host-key-fns";
+import { FIPS_SSH_KEX_ALGORITHMS } from "./ssh-kex-fns";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
@@ -17,11 +18,13 @@ vi.mock("@app/lib/validator", () => ({
   blockLocalAndPrivateIpAddresses: vi.fn()
 }));
 
+// Follows the process, because the suite runs under --force-fips in CI and ssh2's defaults fail there.
 vi.mock("@app/lib/crypto/cryptography", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@app/lib/crypto/cryptography")>();
+  const { getFips } = await import("node:crypto");
   return {
     ...actual,
-    crypto: Object.assign(Object.create(actual.crypto) as object, { isFipsModeEnabled: () => false })
+    crypto: Object.assign(Object.create(actual.crypto) as object, { isFipsModeEnabled: () => getFips() === 1 })
   };
 });
 
@@ -76,6 +79,7 @@ describe("ssh host key verification", () => {
         port,
         username: "sniff",
         password: "sniff",
+        algorithms: { kex: FIPS_SSH_KEX_ALGORITHMS },
         hostVerifier: (key: Buffer) => {
           resolve(`${describeKeyType(key)} ${key.toString("base64")}`);
           return true;

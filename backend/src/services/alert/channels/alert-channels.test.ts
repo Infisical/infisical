@@ -3,6 +3,7 @@ import { validateHeaderValue } from "node:http";
 import { render } from "@react-email/components";
 import React from "react";
 
+import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
 import { PRIVATE_ADDRESS_REFUSED_MESSAGE, safeRequest } from "@app/lib/validator";
 import { AlertNotificationTemplate } from "@app/services/smtp/emails/AlertNotificationTemplate";
@@ -574,7 +575,10 @@ describe("sendWebhookNotification", () => {
   };
 
   test("sends the custom headers next to the ones Infisical sets", async () => {
-    const [url, , options] = await send({ signingSecret: "s3cr3t", headers: [{ key: "X-Env", value: "prod" }] });
+    const [url, , options] = await send({
+      signingSecret: "s3cr3t-signing-key",
+      headers: [{ key: "X-Env", value: "prod" }]
+    });
     expect(url).toBe("https://example.com/hook");
     expect(options?.headers).toMatchObject({ "X-Env": "prod", "Content-Type": "application/json" });
     expect(options?.headers?.["x-infisical-signature"]).toMatch(/^t=\d+,v1=[0-9a-f]{64}$/);
@@ -805,5 +809,37 @@ describe("sendEmailNotification (directed)", () => {
     expect(attempts).toBe(1);
     expect(result.success).toBe(false);
     expect(result.error).toBe("connection timeout");
+  });
+});
+
+describe("webhook signing secret in FIPS mode", () => {
+  beforeEach(() => {
+    vi.spyOn(crypto, "isFipsModeEnabled").mockReturnValue(true);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test("refuses a signing secret under 112 bits when the channel is saved", () => {
+    const result = WebhookChannelConfigSchema.safeParse({ url: "https://example.com/hook", signingSecret: "s3cr3t" });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0].message).toMatch(/at least 14 bytes long, because this instance runs in FIPS mode/);
+  });
+
+  test("accepts a 14-byte signing secret and no signing secret", () => {
+    for (const signingSecret of ["0123456789abcd", "", null, undefined]) {
+      expect(WebhookChannelConfigSchema.safeParse({ url: "https://example.com/hook", signingSecret }).success).toBe(
+        true
+      );
+    }
+  });
+
+  test("fails delivery of a channel saved before FIPS with a readable error, without sending", async () => {
+    const post = vi.mocked(safeRequest.post);
+    post.mockClear();
+    await expect(
+      sendWebhookNotification({ ...baseCtx(), config: { url: "https://example.com/hook", signingSecret: "s3cr3t" } })
+    ).rejects.toThrow(/The signing secret must be at least 14 bytes long/);
+    expect(post).not.toHaveBeenCalled();
   });
 });

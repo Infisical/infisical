@@ -240,13 +240,16 @@ RUN ARCH=$(dpkg --print-architecture) && \
 # Configure ODBC in production
 RUN printf "[FreeTDS]\nDescription = FreeTDS Driver\nDriver = /usr/lib/x86_64-linux-gnu/odbc/libtdsodbc.so\nSetup = /usr/lib/x86_64-linux-gnu/odbc/libtdsS.so\nFileUsage = 1\n" > /etc/odbcinst.ini
 
+# OpenSSL FIPS Provider 3.5.9 (FIPS 140-3 certificate #5586), built per Section 11 of its security policy.
+# It must stay the version of the libcrypto Node bundles, and it brings ML-KEM, ML-DSA, SLH-DSA and the
+# hybrid TLS groups into the validated boundary.
 WORKDIR /openssl-build
-RUN wget https://www.openssl.org/source/openssl-3.1.2.tar.gz \
-    && echo "a0ce69b8b97ea6a35b96875235aa453b966ba3cba8af2de23657d8b6767d6539  openssl-3.1.2.tar.gz" | sha256sum -c - \
-    && tar -xf openssl-3.1.2.tar.gz \
-    && cd openssl-3.1.2 \
+RUN wget https://www.openssl.org/source/openssl-3.5.9.tar.gz \
+    && echo "603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a  openssl-3.5.9.tar.gz" | sha256sum -c - \
+    && tar -xf openssl-3.5.9.tar.gz \
+    && cd openssl-3.5.9 \
     && ./Configure enable-fips \
-    && make \
+    && make -j"$(nproc)" \
     && make install_fips \
     && cd / \
     && rm -rf /openssl-build \

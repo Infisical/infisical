@@ -16,6 +16,7 @@ import {
 } from "pkijs";
 import { beforeAll, describe, expect, test } from "vitest";
 
+import { rsaPkcs1Encrypt } from "./pki-scep-crypto";
 import { parseScepMessage } from "./pki-scep-message-parser";
 import { KEY_TRANSPORT_OIDS, SCEP_OIDS, ScepMessageType } from "./pki-scep-types";
 
@@ -47,7 +48,8 @@ const PKCS1_V15: TKeyEncryption = {
     algorithmId: KEY_TRANSPORT_OIDS.rsaEncryption,
     algorithmParams: new asn1js.Null()
   }),
-  wrap: (cek, key) => crypto.publicEncrypt({ key, padding: crypto.constants.RSA_PKCS1_PADDING }, cek)
+  // The production encoder, because the OpenSSL FIPS module refuses PKCS#1 v1.5 encryption.
+  wrap: (cek, key) => rsaPkcs1Encrypt(cek, key.export({ type: "spki", format: "der" }))
 };
 
 const OAEP_DEFAULT_PARAMS: TKeyEncryption = {

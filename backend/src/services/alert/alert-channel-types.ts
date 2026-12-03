@@ -5,6 +5,7 @@ import { TPermissionCheck } from "@app/domains/platform/access-control/ce/module
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { OrgPermissionSet } from "@app/domains/platform/organizations/ce/module";
 import { getConfig } from "@app/lib/config/env";
+import { fipsHmacKeyTooShortMessage, isHmacKeyTooShortForFips } from "@app/lib/crypto/cryptography";
 import { PAGERDUTY_INTEGRATION_KEY_ERROR, pagerDutyIntegrationKeyRegex } from "@app/lib/pagerduty/integration-key";
 import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
@@ -205,7 +206,15 @@ export const WebhookChannelConfigSchema = z
           message: `Webhook URL must use HTTPS.${appCfg.isCloud ? "" : " If you are self-hosting, you can allow HTTP webhook URLs by setting the 'ALERT_WEBHOOK_ALLOW_HTTP' environment variable to 'true' on your instance."}`
         });
       }),
-    signingSecret: z.string().max(256).optional().nullable(),
+    signingSecret: z
+      .string()
+      .max(256)
+      .refine(
+        (secret) => !secret || !isHmacKeyTooShortForFips(secret),
+        fipsHmacKeyTooShortMessage("The signing secret")
+      )
+      .optional()
+      .nullable(),
     authType: z.nativeEnum(WebhookAuthType).optional(),
     authCredentials: headerValueSchema("The token").optional(),
     basicUsername: z

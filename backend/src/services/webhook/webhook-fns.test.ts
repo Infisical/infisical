@@ -1,7 +1,20 @@
+import { TWebhooks } from "@app/db/schemas";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { crypto } from "@app/lib/crypto/cryptography";
+import { safeRequest } from "@app/lib/validator";
 
-import { getWebhookPayload, isWebhookPathSubscribed, TEST_EVENT_PAYLOAD_BUILDERS } from "./webhook-fns";
+import {
+  getWebhookPayload,
+  isWebhookPathSubscribed,
+  TEST_EVENT_PAYLOAD_BUILDERS,
+  triggerWebhookRequest
+} from "./webhook-fns";
 import { AccessRequestWebhookAction, ChangeRequestWebhookAction, WebhookEvents, WebhookType } from "./webhook-types";
+
+vi.mock("@app/lib/validator", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/validator")>()),
+  safeRequest: { post: vi.fn(async () => ({ status: 200, data: {} })) }
+}));
 
 const projectFields = {
   projectId: "proj-1",
@@ -449,5 +462,33 @@ describe("isWebhookPathSubscribed", () => {
     ])("request %s against hook %s still delivers", (requestPath, hookPath) => {
       expect(isWebhookPathSubscribed(WebhookEvents.AccessRequestModified, requestPath, hookPath)).toBe(true);
     });
+  });
+});
+
+describe("triggerWebhookRequest in FIPS mode", () => {
+  const webhook = { encryptedUrl: Buffer.from("https://example.com/hook"), encryptedPassKey: Buffer.from("short") };
+
+  beforeEach(() => {
+    vi.spyOn(crypto, "isFipsModeEnabled").mockReturnValue(true);
+    vi.mocked(safeRequest.post).mockClear();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test("refuses a secret key under 112 bits with a readable error, without sending", async () => {
+    await expect(
+      triggerWebhookRequest(webhook as unknown as TWebhooks, (value) => value.toString(), { event: "test" })
+    ).rejects.toThrow(/The webhook secret key must be at least 14 bytes long/);
+    expect(safeRequest.post).not.toHaveBeenCalled();
+  });
+
+  test("signs with a 14-byte secret key", async () => {
+    await triggerWebhookRequest(
+      { ...webhook, encryptedPassKey: Buffer.from("0123456789abcd") } as unknown as TWebhooks,
+      (value) => value.toString(),
+      { event: "test" }
+    );
+    expect(vi.mocked(safeRequest.post).mock.calls[0][2]?.headers).toHaveProperty("x-infisical-signature");
   });
 });

@@ -1,7 +1,7 @@
 import RE2 from "re2";
 import { z } from "zod";
 
-import { crypto } from "@app/lib/crypto/cryptography";
+import { crypto, fipsHmacKeyTooShortMessage, isHmacKeyTooShortForFips } from "@app/lib/crypto/cryptography";
 import { relabelEncryptionKeyEnv } from "@app/lib/crypto/encryption-key-format";
 import { initializePqcSupport } from "@app/lib/crypto/pqc";
 import { RunMode } from "@app/lib/types";
@@ -878,6 +878,13 @@ export const initEnvConfig = async (
     await initializePqcSupport();
 
     if (fipsEnabled) {
+      // Every session and token is an HS256 JWT keyed by AUTH_SECRET, so a short one would fail every sign-in.
+      if (isHmacKeyTooShortForFips(parsedEnv.data.AUTH_SECRET)) {
+        (logger ?? console).error(
+          `${fipsHmacKeyTooShortMessage("AUTH_SECRET")} Generate one with 'openssl rand -base64 32'.`
+        );
+        process.exit(-1);
+      }
       envCfg = Object.freeze(relabelEncryptionKeyEnv(parsedEnv.data, { fipsEnabled }));
     }
   }

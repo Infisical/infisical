@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { AxiosError } from "axios";
 
 import { getConfig } from "@app/lib/config/env";
+import { fipsHmacKeyTooShortMessage, isHmacKeyTooShortForFips } from "@app/lib/crypto/cryptography";
 import { delay } from "@app/lib/delay";
 import { logger } from "@app/lib/logger";
 import { RETRYABLE_NETWORK_ERRORS } from "@app/lib/retry/network-errors";
@@ -172,6 +173,10 @@ const triggerPkiWebhookWithRetry = async (params: {
 }): Promise<TChannelResult> => {
   const { maxRetries, delayMs } = PKI_ALERT_RETRY_CONFIG;
   let lastError: AxiosError | undefined;
+
+  if (params.signingSecret && isHmacKeyTooShortForFips(params.signingSecret)) {
+    return { success: false, error: fipsHmacKeyTooShortMessage("The webhook signing secret") };
+  }
 
   for (let attempt = 1; attempt <= maxRetries; attempt += 1) {
     try {

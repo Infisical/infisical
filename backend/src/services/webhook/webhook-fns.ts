@@ -5,8 +5,8 @@ import { EventType, TAuditLogServiceFactory, WebhookTriggeredEvent } from "@app/
 import { RequestState } from "@app/ee/services/secret-change-request/secret-change-request-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { haveDisjointLiteralPrefixes } from "@app/lib/casl/glob-subset";
-import { crypto } from "@app/lib/crypto/cryptography";
-import { NotFoundError } from "@app/lib/errors";
+import { crypto, fipsHmacKeyTooShortMessage, isHmacKeyTooShortForFips } from "@app/lib/crypto/cryptography";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
@@ -54,6 +54,11 @@ export const triggerWebhookRequest = async (
   const payload = { ...data, timestamp: Date.now() };
   const { secretKey, url } = decryptWebhookDetails(webhook, decryptor);
   if (secretKey) {
+    if (isHmacKeyTooShortForFips(secretKey)) {
+      throw new BadRequestError({
+        message: `${fipsHmacKeyTooShortMessage("The webhook secret key")} Recreate the webhook with a longer secret key.`
+      });
+    }
     const webhookSign = crypto.nativeCrypto
       .createHmac("sha256", secretKey)
       .update(JSON.stringify(payload))

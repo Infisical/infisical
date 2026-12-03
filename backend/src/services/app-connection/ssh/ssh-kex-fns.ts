@@ -3,7 +3,8 @@ import type { KexAlgorithm } from "ssh2";
 import { crypto } from "@app/lib/crypto/cryptography";
 
 // ssh2 offers curve25519 first whenever node:crypto exposes diffieHellman, without checking that X25519 is usable.
-// X25519 is not FIPS approved, and the OpenSSL 3.5 FIPS module removes it, so leaving ssh2's defaults in FIPS mode
+// X25519 is not FIPS approved, and the OpenSSL 3.5 FIPS module allows it only inside its X25519MLKEM768 TLS hybrid
+// (standalone X25519 key generation fails there), so leaving ssh2's defaults in FIPS mode
 // either negotiates a non-approved exchange or fails every handshake. Group exchange is left out because the server
 // picks the prime, and the FIPS module only accepts the named groups.
 export const FIPS_SSH_KEX_ALGORITHMS: KexAlgorithm[] = [

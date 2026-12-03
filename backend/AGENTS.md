@@ -141,7 +141,7 @@ exist to pin.
 
 CI (`.github/workflows/run-backend-tests.yml`) runs the e2e suite inside a FIPS image built
 from `Dockerfile.dev.fips`. The expensive, rarely-changing parts of that image (SoftHSM2,
-Oracle Instant Client, the FIPS OpenSSL 3.1.2 build and the PQC OpenSSL 3.5.9 build) live in
+Oracle Instant Client, the OpenSSL 3.5.9 FIPS Provider build and the PQC OpenSSL 3.5.9 build) live in
 **`Dockerfile.fips-toolchain`**, which is published to
 `ghcr.io/infisical/backend-fips-toolchain` for amd64 and arm64 by
 `.github/workflows/publish-fips-toolchain.yml` on pushes to `main`.
@@ -959,6 +959,10 @@ Do not hand such a URL to a vendor SDK that makes its own requests; it follows r
 ### SSH clients (ssh2)
 
 **Every ssh2 `Client` sets `algorithms.kex` from `getSshKexAlgorithms()` (`services/app-connection/ssh/ssh-kex-fns.ts`).** ssh2 offers curve25519 whenever `node:crypto` has `diffieHellman`, without checking X25519 is usable, so its defaults negotiate a non-approved exchange in FIPS mode and fail every handshake under the OpenSSL 3.5 FIPS module. Open connections through `getSshConnectionClient` or `withSshConnection` where you can, which already do this.
+
+### HMAC keys in FIPS mode
+
+**Validate every user-supplied HMAC key with `isHmacKeyTooShortForFips` (`lib/crypto/cryptography/fips-hmac-key.ts`) where it is saved, and again before signing with it.** The OpenSSL 3.5 FIPS Provider refuses HMAC keys under 112 bits (14 bytes) with a raw "invalid key length", and a key saved before the instance ran FIPS can still be short. Webhook secret keys and alert signing secrets do this; `AUTH_SECRET` is checked at boot in `initEnvConfig`.
 
 ### Certificate soft delete
 

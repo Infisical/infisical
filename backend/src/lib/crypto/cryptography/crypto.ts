@@ -101,8 +101,25 @@ const cryptographyFactory = () => {
 
   // KMS Core checks the FIPS ENCRYPTION_KEY format when it loads the root key: only it knows if the root key is
   // wrapped with that key at all.
+  // A custom image can still load an older FIPS module, which has no ML-KEM or ML-DSA. Everything keeps working there,
+  // but TLS stays classical and PQC certificates fail, so say so at boot instead of leaving it to the first failure.
+  const $logFipsPqcSupport = () => {
+    try {
+      crypto.generateKeyPairSync("ml-kem-768");
+      crypto.generateKeyPairSync("ml-dsa-44");
+      logger.info("[FIPS]: The FIPS module provides ML-KEM and ML-DSA. TLS offers hybrid post-quantum key exchange.");
+    } catch {
+      logger.warn(
+        "[FIPS]: The loaded FIPS module has no ML-KEM or ML-DSA, so TLS key exchange is classical only and post-quantum certificates cannot be issued. Use the OpenSSL 3.5.9 FIPS Provider that ships in the infisical/infisical-fips image."
+      );
+    }
+  };
+
   const $setFipsModeEnabled = (enabled: boolean) => {
-    if (enabled) crypto.setFips(true);
+    if (enabled) {
+      crypto.setFips(true);
+      $logFipsPqcSupport();
+    }
     $fipsEnabled = enabled;
     $isInitialized = true;
   };

@@ -14,7 +14,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 
 import { assumePrivilegeServiceFactory } from "./assume-privilege-service";
 
-vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ AUTH_SECRET: "test-secret" }) }));
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ AUTH_SECRET: "test-auth-secret" }) }));
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }

@@ -1,6 +1,7 @@
 import RE2 from "re2";
 import { z } from "zod";
 
+import { fipsHmacKeyTooShortMessage, isHmacKeyTooShortForFips } from "@app/lib/crypto/cryptography";
 import { PAGERDUTY_INTEGRATION_KEY_ERROR, pagerDutyIntegrationKeyRegex } from "@app/lib/pagerduty/integration-key";
 import { TActorInput } from "@app/lib/types";
 
@@ -154,7 +155,12 @@ export const WebhookChannelConfigSchema = z.object({
     .string()
     .url()
     .refine((url) => url.startsWith("https://"), "Webhook URL must use HTTPS"),
-  signingSecret: z.string().max(256).optional().nullable()
+  signingSecret: z
+    .string()
+    .max(256)
+    .refine((secret) => !secret || !isHmacKeyTooShortForFips(secret), fipsHmacKeyTooShortMessage("The signing secret"))
+    .optional()
+    .nullable()
 });
 
 // Response type for webhook config - signingSecret is replaced with hasSigningSecret

@@ -107,11 +107,12 @@ RUN rm -fr ${SOFTHSM2_SOURCES}
 COPY --from=oracle /opt/oracle /opt/oracle
 RUN echo /opt/oracle/instantclient_23_26 > /etc/ld.so.conf.d/oracle-instantclient.conf && ldconfig
 
+# Same OpenSSL FIPS Provider as the product image (Dockerfile.fips.standalone-infisical); keep them in step.
 WORKDIR /openssl-build
-RUN wget https://www.openssl.org/source/openssl-3.1.2.tar.gz \
-    && echo "a0ce69b8b97ea6a35b96875235aa453b966ba3cba8af2de23657d8b6767d6539  openssl-3.1.2.tar.gz" | sha256sum -c - \
-    && tar -xf openssl-3.1.2.tar.gz \
-    && cd openssl-3.1.2 \
+RUN wget https://www.openssl.org/source/openssl-3.5.9.tar.gz \
+    && echo "603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a  openssl-3.5.9.tar.gz" | sha256sum -c - \
+    && tar -xf openssl-3.5.9.tar.gz \
+    && cd openssl-3.5.9 \
     && ./Configure enable-fips --libdir=lib \
     && make -j"$(nproc)" \
     && make install_fips \

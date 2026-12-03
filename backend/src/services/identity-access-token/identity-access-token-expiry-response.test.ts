@@ -26,8 +26,8 @@ describe("expired-token response", () => {
       return {};
     });
     server.get("/verify", async () => {
-      const token = jwt.sign({ exp: NOW }, "secret");
-      jwt.verify(token, "secret");
+      const token = jwt.sign({ exp: NOW }, "test-jwt-secret");
+      jwt.verify(token, "test-jwt-secret");
       return {};
     });
     await server.ready();

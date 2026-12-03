@@ -11,7 +11,7 @@ import { CompleteAccountType } from "./auth-signup-type";
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
 vi.mock("@app/lib/config/env", () => ({
-  getConfig: () => ({ AUTH_SECRET: "test-secret", SALT_ROUNDS: 4, BREACHED_PASSWORD_CHECK_ENABLED: true })
+  getConfig: () => ({ AUTH_SECRET: "test-auth-secret", SALT_ROUNDS: 4, BREACHED_PASSWORD_CHECK_ENABLED: true })
 }));
 vi.mock("@app/lib/config/request", () => ({ request: { get: mocks.get } }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
@@ -26,7 +26,7 @@ const completeEmailSignup = (user: { isAccepted: boolean }) => {
   } as never);
   const token = crypto
     .jwt()
-    .sign({ authTokenType: AuthTokenType.SIGNUP_TOKEN, userId: "user-id" }, "test-secret", { expiresIn: "5m" });
+    .sign({ authTokenType: AuthTokenType.SIGNUP_TOKEN, userId: "user-id" }, "test-auth-secret", { expiresIn: "5m" });
 
   const result = service.completeAccount({
     type: CompleteAccountType.Email,

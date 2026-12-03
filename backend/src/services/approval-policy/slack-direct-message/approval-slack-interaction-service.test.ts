@@ -123,7 +123,7 @@ describe("approvalSlackInteractionService.isSignatureValid", () => {
   });
 
   it.each([
-    ["another secret", { timestamp: now, secret: "other-secret" }],
+    ["another secret", { timestamp: now, secret: "another-signing-secret" }],
     ["a timestamp older than five minutes", { timestamp: now - 600, secret: SIGNING_SECRET }]
   ])("should refuse a request signed with %s", async (_, { timestamp, secret }) => {
     // Setup

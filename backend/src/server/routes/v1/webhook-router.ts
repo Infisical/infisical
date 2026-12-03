@@ -3,6 +3,7 @@ import { z } from "zod";
 import { WebhooksSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { fipsHmacKeyTooShortMessage, isHmacKeyTooShortForFips } from "@app/lib/crypto/cryptography";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
@@ -54,7 +55,14 @@ export const registerWebhookRouter = async (server: FastifyZodProvider) => {
           projectId: z.string().trim(),
           environment: z.string().trim(),
           webhookUrl: z.string().url().trim(),
-          webhookSecretKey: z.string().trim().optional(),
+          webhookSecretKey: z
+            .string()
+            .trim()
+            .optional()
+            .refine(
+              (key) => !key || !isHmacKeyTooShortForFips(key),
+              fipsHmacKeyTooShortMessage("The webhook secret key")
+            ),
           secretPath: z.string().trim().default("/").transform(removeTrailingSlash),
           eventsFilter: z
             .array(
