@@ -12,12 +12,15 @@ However, you can configure additional settings to activate more features as need
 Used to configure platform-specific security and operational settings.
 
 <ParamField query="ENCRYPTION_KEY" type="string" default="none" required>
-  Must be a random 256-bit base64-encoded key. Can be generated with `openssl rand
-  -base64 32`. This format requires Infisical v0.167.18 or later. Existing
-  deployments can keep their current key.
+  For a new deployment, generate a random 256-bit key with
+  `openssl rand -base64 32`. This format requires Infisical v0.167.18 or later.
+
+  Existing deployments keep their current key. To change it, follow
+  [Rotating the encryption key](/self-hosting/guides/rotating-the-encryption-key).
+  Replacing the value any other way stops Infisical from starting.
 
   <Warning>
-    For FIPS-enabled deployments, `ENCRYPTION_KEY` must use this format.
+    FIPS-enabled deployments have always required a 256-bit base64-encoded key.
   </Warning>
 </ParamField>
 
