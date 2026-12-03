@@ -8,6 +8,7 @@ import type { IncidentContact } from "@app/hooks/api/incidentContacts/types";
 import { SsoMfaTrust } from "@app/hooks/api/organization/types";
 import type { Organization, TOrgProductStats } from "@app/hooks/api/organization/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
+import { SecretSyncImportBehavior } from "@app/hooks/api/secretSyncs/enums";
 
 import { V4_DEMO_ORG_ID } from "../../mode";
 import { certificatesDemoCounts } from "../certificates/demo";
@@ -292,8 +293,8 @@ const auditLog = (index: number): AuditLog => {
 const syncLog = (
   index: number,
   type: EventType.SECRET_SYNC_SYNC_SECRETS | EventType.SECRET_SYNC_IMPORT_SECRETS,
-  syncStatus: string,
-  syncMessage: string | null
+  status: string,
+  message: string | null
 ): AuditLog => {
   const at = new Date(now - index * 6 * 3600 * 1000 - 42000).toISOString();
   return {
@@ -313,8 +314,13 @@ const syncLog = (
         connectionId: "00000000-0000-4000-9000-000000000001",
         jobRanAt: at,
         jobId: `job-${index}`,
-        syncStatus,
-        syncMessage
+        ...(type === EventType.SECRET_SYNC_IMPORT_SECRETS
+          ? {
+              importStatus: status,
+              importMessage: message,
+              importBehavior: SecretSyncImportBehavior.PrioritizeDestination
+            }
+          : { syncStatus: status, syncMessage: message })
       },
       class: AuditLogEventClass.Management
     } as unknown as AuditLog["event"],
@@ -327,20 +333,22 @@ const syncLog = (
   };
 };
 
-const auditLogs = createFixtureStore<AuditLog[]>([
-  ...Array.from({ length: total }, (_, index) => auditLog(index)),
-  syncLog(0, EventType.SECRET_SYNC_SYNC_SECRETS, "succeeded", null),
-  syncLog(
-    1,
-    EventType.SECRET_SYNC_SYNC_SECRETS,
-    "failed",
-    JSON.stringify({
-      message:
-        "User: arn:aws:sts::123456789012:assumed-role/infisical-sync/session is not authorized to perform: ssm:PutParameter on resource: arn:aws:ssm:us-east-1:123456789012:parameter/payments/dev/STRIPE_SECRET_KEY because no identity-based policy allows the ssm:PutParameter action"
-    })
-  ),
-  syncLog(2, EventType.SECRET_SYNC_IMPORT_SECRETS, "succeeded", null)
-]);
+const auditLogs = createFixtureStore<AuditLog[]>(
+  [
+    ...Array.from({ length: total }, (_, index) => auditLog(index)),
+    syncLog(0, EventType.SECRET_SYNC_SYNC_SECRETS, "succeeded", null),
+    syncLog(
+      1,
+      EventType.SECRET_SYNC_SYNC_SECRETS,
+      "failed",
+      JSON.stringify({
+        message:
+          "User: arn:aws:sts::123456789012:assumed-role/infisical-sync/session is not authorized to perform: ssm:PutParameter on resource: arn:aws:ssm:us-east-1:123456789012:parameter/payments/dev/STRIPE_SECRET_KEY because no identity-based policy allows the ssm:PutParameter action"
+      })
+    ),
+    syncLog(2, EventType.SECRET_SYNC_IMPORT_SECRETS, "succeeded", null)
+  ].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+);
 
 const actorId = (actor: Actor) => {
   if (actor.type === ActorType.USER) return actor.metadata.userId;
