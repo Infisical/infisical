@@ -1232,6 +1232,7 @@ input: nothing it sends may erase or hide its own records, so the proxy logs eve
 - **A chunk's counts and LLM usage are added once, in one transaction.** `agentVaultSessionStatsDAL.claimChunk` takes
   the `AgentVaultSessionChunkCounts` lock and records `(sessionId, proxyId, chunkId)`; it returns false for a chunk
   already counted, because the proxy asks for a new upload link with the same chunk ID when the bucket refuses one.
+  It keeps only a session's latest `AGENT_VAULT_SESSION_COUNTED_CHUNKS_KEPT` claims, so the table stays bounded.
   Write any new per-chunk total inside that transaction, after the claim.
 - **A session keeps at most 100 usage rows and 16 reason rows** (`capSessionLlmUsageRows`, under that lock), since the
   proxy names them and a hostile one could grow them without bound. Past the cap, new rows fold into one `other` row
