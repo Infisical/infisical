@@ -470,21 +470,19 @@ export const scimServiceFactory = ({
           orgMembership = effectiveMembership;
         }
       }
-      await scimEventsDAL.create(
-        {
-          orgId,
-          eventType: ScimEvent.CREATE_USER,
-          event: {
-            username: externalId,
-            email: user.email ?? "",
-            firstName: user.firstName,
-            lastName: user.lastName,
-            active: orgMembership?.isActive
-          }
-        },
-        tx
-      );
       return { user, orgMembership, isNewUser: newUserCreated };
+    });
+
+    await scimEventsDAL.create({
+      orgId,
+      eventType: ScimEvent.CREATE_USER,
+      event: {
+        username: externalId,
+        email: createdUser.email ?? "",
+        firstName: createdUser.firstName,
+        lastName: createdUser.lastName,
+        active: createdOrgMembership?.isActive
+      }
     });
 
     // After the commit: seat sync calls the License Server.
