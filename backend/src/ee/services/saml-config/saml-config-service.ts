@@ -59,7 +59,7 @@ import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-serv
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { ensureSsoAccountVerified, isStaleSsoAlias, syncSsoUserProfile } from "@app/services/user-alias/user-alias-fns";
-import { UserAliasType } from "@app/services/user-alias/user-alias-types";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import {

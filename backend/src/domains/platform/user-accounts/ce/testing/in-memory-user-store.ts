@@ -1,17 +1,30 @@
 import { randomUUID } from "node:crypto";
 
 import { TUserEncryptionKeys, TUsers, TUsersInsert, UsersSchema } from "@app/db/schemas";
+import { StateConflictError } from "@app/domains/lib/errors";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
 import { User } from "../models/user";
-import { TUserAccount, TUserProfile, TUserStore } from "../services/dependencies";
+import { TPasswordHandshakeKeys, TUserAccount, TUserProfile, TUserStore } from "../services/dependencies";
 
 type TKeyMaterial = Partial<
   Pick<
     TUserEncryptionKeys,
-    "publicKey" | "encryptedPrivateKey" | "iv" | "tag" | "salt" | "protectedKey" | "protectedKeyIV" | "protectedKeyTag"
+    | "publicKey"
+    | "encryptedPrivateKey"
+    | "iv"
+    | "tag"
+    | "salt"
+    | "protectedKey"
+    | "protectedKeyIV"
+    | "protectedKeyTag"
+    | "verifier"
+    | "clientPublicKey"
+    | "serverPrivateKey"
   >
 >;
+
+const usernameTaken = () => new StateConflictError({ message: "An account with this username already exists" });
 
 export class InMemoryUserStore implements TUserStore {
   private readonly rows = new Map<string, TUsers>();
@@ -145,6 +158,93 @@ export class InMemoryUserStore implements TUserStore {
   async saveEmail(user: User): Promise<User> {
     const { id, email, username, authMethods } = user.toJSON();
     return this.update(id, { email, username, authMethods });
+  }
+
+  keyMaterial(userId: string): TKeyMaterial | undefined {
+    const keys = this.keys.get(userId);
+    return keys ? { ...keys } : undefined;
+  }
+
+  async listByIds(userIds: string[]): Promise<User[]> {
+    return userIds
+      .map((id) => this.rows.get(id))
+      .filter((row): row is TUsers => Boolean(row && !row.isGhost))
+      .map((row) => User.restore(row));
+  }
+
+  async insert(user: User): Promise<User> {
+    const record = user.toJSON();
+    if ([...this.rows.values()].some((row) => row.username === record.username)) throw usernameTaken();
+    const row = UsersSchema.parse(record);
+    this.rows.set(row.id, row);
+    return User.restore(row);
+  }
+
+  async saveVerification(user: User): Promise<User> {
+    const { id, isAccepted, isEmailVerified } = user.toJSON();
+    return this.update(id, { isAccepted, isEmailVerified });
+  }
+
+  async saveDevices(user: User): Promise<User> {
+    const { id, devices } = user.toJSON();
+    return this.update(id, { devices });
+  }
+
+  async saveProviderLink(user: User): Promise<User> {
+    const { id, authMethods, firstName, lastName, isGoogleVerified, isGitHubVerified, isGitLabVerified } =
+      user.toJSON();
+    return this.update(id, { authMethods, firstName, lastName, isGoogleVerified, isGitHubVerified, isGitLabVerified });
+  }
+
+  async saveProviderEmail(user: User): Promise<User> {
+    const { id, username, email, isGoogleVerified, isGitHubVerified, isGitLabVerified } = user.toJSON();
+    return this.update(id, { username, email, isGoogleVerified, isGitHubVerified, isGitLabVerified });
+  }
+
+  async saveIdentity(user: User): Promise<User> {
+    const { id, firstName, lastName, email, username } = user.toJSON();
+    if ([...this.rows.values()].some((row) => row.username === username && row.id !== id)) throw usernameTaken();
+    return this.update(id, { firstName, lastName, email, username });
+  }
+
+  async incrementFailedPasswordAttempts(userId: string): Promise<void> {
+    const row = this.rows.get(userId);
+    if (row) this.update(userId, { consecutiveFailedPasswordAttempts: (row.consecutiveFailedPasswordAttempts ?? 0) + 1 });
+  }
+
+  async resetFailedPasswordAttempts(userId: string): Promise<void> {
+    if (this.rows.has(userId)) this.update(userId, { consecutiveFailedPasswordAttempts: 0 });
+  }
+
+  async listPasswordHandshakeKeys(username: string): Promise<TPasswordHandshakeKeys[]> {
+    return [...this.rows.values()]
+      .filter((row) => !row.isGhost && row.username.toLowerCase() === username.toLowerCase() && this.keys.has(row.id))
+      .map((row) => {
+        const keys = this.keys.get(row.id) as TKeyMaterial;
+        return {
+          userId: row.id,
+          username: row.username,
+          isAccepted: Boolean(row.isAccepted),
+          authMethods: row.authMethods ?? [],
+          salt: keys.salt ?? null,
+          verifier: keys.verifier ?? null
+        };
+      });
+  }
+
+  async saveSrpHandshake({
+    userId,
+    clientPublicKey,
+    serverPrivateKey
+  }: {
+    userId: string;
+    clientPublicKey: string;
+    serverPrivateKey: string;
+  }): Promise<{ salt: string | null } | null> {
+    const keys = this.keys.get(userId);
+    if (!keys) return null;
+    this.keys.set(userId, { ...keys, clientPublicKey, serverPrivateKey });
+    return { salt: keys.salt ?? null };
   }
 
   snapshot(): unknown {

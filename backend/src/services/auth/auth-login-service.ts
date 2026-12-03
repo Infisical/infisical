@@ -60,7 +60,7 @@ import { getDefaultOrgMembershipRole } from "../org/org-role-fns";
 import { SmtpTemplates, throwIfSmtpError, TSmtpService } from "../smtp/smtp-service";
 import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
 import { ensureSsoAccountVerified, isStaleSsoAlias } from "../user-alias/user-alias-fns";
-import { UserAliasType } from "../user-alias/user-alias-types";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { TUserDALFactory } from "../user/user-dal";
 import {
   assertOAuthLoginMethodEnabled,

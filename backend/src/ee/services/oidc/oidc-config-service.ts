@@ -82,7 +82,7 @@ import {
   resolveAssertedProfileName,
   syncSsoUserProfile
 } from "@app/services/user-alias/user-alias-fns";
-import { UserAliasType } from "@app/services/user-alias/user-alias-types";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TEmailDomainDALFactory } from "../email-domain/email-domain-dal";

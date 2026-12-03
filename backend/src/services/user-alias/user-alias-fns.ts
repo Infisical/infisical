@@ -18,7 +18,7 @@ import { sanitizeEmail } from "@app/lib/validator/validate-email";
 import { TOrgDALFactory } from "../org/org-dal";
 import { TUserDALFactory } from "../user/user-dal";
 import { TUserAliasDALFactory } from "./user-alias-dal";
-import { UserAliasType } from "./user-alias-types";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 
 type TEnsureSsoAccountVerifiedDTO = {
   user: TUsers;

@@ -4,7 +4,7 @@ import { AccessScope, OrgMembershipStatus, TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
 import { AuthMethod } from "@app/lib/auth/actor-types";
-import { UserAliasType } from "@app/services/user-alias/user-alias-types";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 
 // Services live inside the encapsulated route plugin, so e2e reaches them through the harness global
 // that routes/index.ts sets when NODE_ENV=test.

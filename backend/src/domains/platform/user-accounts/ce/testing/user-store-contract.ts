@@ -1,17 +1,20 @@
 import { randomUUID } from "node:crypto";
 
 import { TUsersInsert } from "@app/db/schemas";
+import { StateConflictError } from "@app/domains/lib/errors";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
 import { EmailAddress } from "../models/email-address";
 import { SecretsActivation } from "../models/secrets-activation";
+import { User } from "../models/user";
+import { UserAlias, UserAliasType } from "../models/user-alias";
 import { TSecretsActivationStore, TUserActionStore, TUserAliasStore, TUserStore } from "../services/dependencies";
 import { InMemorySecretsActivationStore } from "./in-memory-secrets-activation-store";
 import { InMemoryUserActionStore } from "./in-memory-user-action-store";
 import { InMemoryUserAliasStore } from "./in-memory-user-alias-store";
 import { InMemoryUserStore } from "./in-memory-user-store";
 
-export type TUserKeyMaterial = { publicKey: string; encryptedPrivateKey: string; salt: string };
+export type TUserKeyMaterial = { publicKey: string; encryptedPrivateKey: string; salt: string; verifier?: string };
 
 // Orgs aren't owned by these stores, so each backend creates its own.
 export type TUserAccountsStoreFixture = {
@@ -37,7 +40,9 @@ export const inMemoryUserAccountsStoreFixture = async (): Promise<TUserAccountsS
     secretsActivationStore: new InMemorySecretsActivationStore(),
     newUser: async (overrides, keyMaterial) => userStore.add(overrides, keyMaterial).id,
     newOrg: async () => randomUUID(),
-    newAlias: async (userId) => userAliasStore.add(userId),
+    newAlias: async (userId) => {
+      userAliasStore.add(userId);
+    },
     aliasCount: async (userId) => userAliasStore.count(userId),
     setPassword: async (userId, hashedPassword) => userStore.setPassword(userId, hashedPassword)
   };
@@ -191,6 +196,161 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       });
       expect(await userStore.findByUsername("new@example.com")).not.toBeNull();
     });
+    test("should insert a new account and refuse a username another account holds", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      await newUser({ username: "taken@example.com", email: "taken@example.com" });
+      const user = User.create({
+        email: "fresh@example.com",
+        firstName: "Ada",
+        lastName: "Lovelace",
+        isVerified: true,
+        authMethods: [AuthMethod.GITHUB],
+        providerVerified: { authMethod: AuthMethod.GITHUB, isVerified: true }
+      });
+      const duplicate = User.create({ email: "taken@example.com", isVerified: false, authMethods: [] });
+
+      // Action
+      const inserted = await userStore.insert(user);
+      const refused = await userStore.insert(duplicate).catch((error: unknown) => error);
+
+      // Assert
+      expect(refused).toBeInstanceOf(StateConflictError);
+      expect((await userStore.findById(inserted.id))!.toJSON()).toMatchObject({
+        username: "fresh@example.com",
+        email: "fresh@example.com",
+        isAccepted: true,
+        isEmailVerified: true,
+        isGitHubVerified: true,
+        isGhost: false
+      });
+    });
+
+    test("should save the verification, the devices and the provider changes each without the other columns", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const userId = await newUser({
+        isAccepted: false,
+        isEmailVerified: false,
+        hashedPassword: "hash",
+        authMethods: [AuthMethod.EMAIL],
+        firstName: "Old"
+      });
+      const user = (await userStore.findById(userId))!;
+      user.markVerified();
+      user.recordDevice({ ip: "10.0.0.1", userAgent: "agent" });
+      user.linkProvider({ authMethod: AuthMethod.GOOGLE, firstName: "Ada", lastName: "L", isVerifiedByProvider: true });
+      user.moveToProviderEmail({ email: "moved@example.com", authMethod: AuthMethod.GOOGLE, isVerifiedByProvider: true });
+
+      // Action
+      await userStore.saveVerification(user);
+      const afterVerification = (await userStore.findById(userId))!.toJSON();
+      await userStore.saveDevices(user);
+      const afterDevices = (await userStore.findById(userId))!.toJSON();
+      await userStore.saveProviderLink(user);
+      const afterLink = (await userStore.findById(userId))!.toJSON();
+      await userStore.saveProviderEmail(user);
+
+      // Assert
+      expect(afterVerification).toMatchObject({ isAccepted: true, isEmailVerified: true, firstName: "Old" });
+      expect(afterVerification.devices ?? null).toBeNull();
+      expect(afterDevices.devices).toEqual([{ ip: "10.0.0.1", userAgent: "agent" }]);
+      expect(afterDevices.authMethods).toEqual([AuthMethod.EMAIL]);
+      expect(afterLink).toMatchObject({
+        authMethods: [AuthMethod.EMAIL, AuthMethod.GOOGLE],
+        firstName: "Ada",
+        lastName: "L",
+        isGoogleVerified: true
+      });
+      expect(afterLink.username).not.toBe("moved@example.com");
+      expect((await userStore.findById(userId))!.toJSON()).toMatchObject({
+        username: "moved@example.com",
+        email: "moved@example.com",
+        hashedPassword: "hash"
+      });
+    });
+
+    test("should save the identity and refuse a username another account holds", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const userId = await newUser({ hashedPassword: "hash" });
+      await newUser({ username: "held@example.com", email: "held@example.com" });
+      const user = (await userStore.findById(userId))!;
+      user.applyIdentity({ email: "renamed@example.com", firstName: "Grace", lastName: "Hopper" });
+      const clash = (await userStore.findById(userId))!;
+      clash.applyIdentity({ email: "held@example.com" });
+
+      // Action
+      await userStore.saveIdentity(user);
+      const refused = userStore.saveIdentity(clash);
+
+      // Assert
+      await expect(refused).rejects.toThrow(StateConflictError);
+      expect((await userStore.findById(userId))!.toJSON()).toMatchObject({
+        username: "renamed@example.com",
+        email: "renamed@example.com",
+        firstName: "Grace",
+        lastName: "Hopper",
+        hashedPassword: "hash"
+      });
+    });
+
+    test("should count failed password attempts and reset them", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const userId = await newUser();
+
+      // Action
+      await Promise.all([
+        userStore.incrementFailedPasswordAttempts(userId),
+        userStore.incrementFailedPasswordAttempts(userId)
+      ]);
+      const counted = (await userStore.findById(userId))!.consecutiveFailedPasswordAttempts;
+      await userStore.resetFailedPasswordAttempts(userId);
+
+      // Assert
+      expect(counted).toBe(2);
+      expect((await userStore.findById(userId))!.consecutiveFailedPasswordAttempts).toBe(0);
+    });
+
+    test("should list users by id without ghosts", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const [real, ghost] = [await newUser(), await newUser({ isGhost: true })];
+
+      // Action
+      const users = await userStore.listByIds([real, ghost, randomUUID()]);
+
+      // Assert
+      expect(users.map((user) => user.id)).toEqual([real]);
+    });
+
+    test("should read the SRP key material by username in any case and save a handshake", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const username = `Srp.${randomUUID()}@example.com`;
+      const userId = await newUser(
+        { username, email: username },
+        { publicKey: "pk", encryptedPrivateKey: "epk", salt: "salt", verifier: "verifier" }
+      );
+      await newUser({ username: `no-keys-${username}` });
+
+      // Action
+      const keys = await userStore.listPasswordHandshakeKeys(username.toLowerCase());
+      const saved = await userStore.saveSrpHandshake({ userId, clientPublicKey: "client", serverPrivateKey: "server" });
+      const missing = await userStore.saveSrpHandshake({
+        userId: randomUUID(),
+        clientPublicKey: "client",
+        serverPrivateKey: "server"
+      });
+
+      // Assert
+      expect(keys).toEqual([
+        { userId, username, isAccepted: true, authMethods: [AuthMethod.EMAIL], salt: "salt", verifier: "verifier" }
+      ]);
+      expect(saved).toEqual({ salt: "salt" });
+      expect(missing).toBeNull();
+    });
   });
 
   describe(`UserAliasStore contract: ${name}`, () => {
@@ -209,6 +369,111 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       // Assert
       expect(await aliasCount(userId)).toBe(0);
       expect(await aliasCount(otherUserId)).toBe(1);
+    });
+    test("should find an alias by its external id, in one org or any, and by its user", async () => {
+      // Setup
+      const { userAliasStore, newUser, newOrg } = await setup();
+      const [userId, orgId, otherOrgId] = [await newUser(), await newOrg(), await newOrg()];
+      const externalId = `subject-${randomUUID()}`;
+      const alias = await userAliasStore.insert(
+        UserAlias.create({
+          userId,
+          aliasType: UserAliasType.OIDC,
+          externalId,
+          emails: ["a@example.com"],
+          orgId,
+          isEmailVerified: false
+        })
+      );
+
+      // Action
+      const inOrg = await userAliasStore.findByExternalId({ externalId, aliasType: UserAliasType.OIDC, orgId });
+      const inOtherOrg = await userAliasStore.findByExternalId({
+        externalId,
+        aliasType: UserAliasType.OIDC,
+        orgId: otherOrgId
+      });
+      const inAnyOrg = await userAliasStore.findByExternalId({ externalId, aliasType: UserAliasType.OIDC });
+      const otherType = await userAliasStore.findByExternalId({ externalId, aliasType: UserAliasType.SAML, orgId });
+      const byUser = await userAliasStore.findAnyByUserId(userId);
+
+      // Assert
+      expect(inOrg?.toJSON()).toMatchObject({ id: alias.id, userId, orgId, emails: ["a@example.com"] });
+      expect(inOtherOrg).toBeNull();
+      expect(inAnyOrg?.id).toBe(alias.id);
+      expect(otherType).toBeNull();
+      expect(byUser?.id).toBe(alias.id);
+      expect(await userAliasStore.findAnyByUserId(await newUser())).toBeNull();
+    });
+
+    test("should refuse a second social alias for one provider account and allow a second SSO alias", async () => {
+      // Setup
+      const { userAliasStore, newUser, newOrg } = await setup();
+      const [userId, otherUserId, orgId] = [await newUser(), await newUser(), await newOrg()];
+      const externalId = `subject-${randomUUID()}`;
+      const alias = (aliasType: UserAliasType, forUserId: string, aliasOrgId: string | null) =>
+        UserAlias.create({ userId: forUserId, aliasType, externalId, emails: [], orgId: aliasOrgId, isEmailVerified: true });
+      await userAliasStore.insert(alias(UserAliasType.GITHUB, userId, null));
+      await userAliasStore.insert(alias(UserAliasType.SAML, userId, orgId));
+
+      // Action
+      const social = userAliasStore.insert(alias(UserAliasType.GITHUB, otherUserId, null));
+      const sso = userAliasStore.insert(alias(UserAliasType.SAML, otherUserId, orgId));
+
+      // Assert
+      await expect(social).rejects.toThrow(StateConflictError);
+      await expect(sso).resolves.toBeDefined();
+    });
+
+    test("should list only SSO aliases in the given orgs with the given external ids", async () => {
+      // Setup
+      const { userAliasStore, newUser, newOrg } = await setup();
+      const [userId, orgId, otherOrgId] = [await newUser(), await newOrg(), await newOrg()];
+      const externalId = `upn-${randomUUID()}`;
+      const insert = (aliasType: UserAliasType, aliasOrgId: string | null, id = externalId) =>
+        userAliasStore.insert(
+          UserAlias.create({ userId, aliasType, externalId: id, emails: [], orgId: aliasOrgId, isEmailVerified: true })
+        );
+      const saml = await insert(UserAliasType.SAML, orgId);
+      await insert(UserAliasType.LDAP, otherOrgId);
+      await insert(UserAliasType.GOOGLE, null);
+      await insert(UserAliasType.OIDC, orgId, `other-${randomUUID()}`);
+
+      // Action
+      const aliases = await userAliasStore.listBySsoExternalIds({ externalIds: [externalId], orgIds: [orgId] });
+
+      // Assert
+      expect(aliases.map((alias) => alias.id)).toEqual([saml.id]);
+    });
+
+    test("should save the verification and the emails of an alias", async () => {
+      // Setup
+      const { userAliasStore, newUser, newOrg } = await setup();
+      const [userId, orgId] = [await newUser(), await newOrg()];
+      const alias = await userAliasStore.insert(
+        UserAlias.create({
+          userId,
+          aliasType: UserAliasType.SAML,
+          externalId: `subject-${randomUUID()}`,
+          emails: ["old@example.com"],
+          orgId,
+          isEmailVerified: false
+        })
+      );
+      alias.markEmailVerified();
+
+      // Action
+      await userAliasStore.saveEmailVerified(alias);
+      const verified = await userAliasStore.findAnyByUserId(userId);
+      alias.replaceEmails(["new@example.com"], false);
+      await userAliasStore.saveEmails(alias);
+
+      // Assert
+      expect(verified?.toJSON()).toMatchObject({ isEmailVerified: true, emails: ["old@example.com"] });
+      expect((await userAliasStore.findAnyByUserId(userId))?.toJSON()).toMatchObject({
+        isEmailVerified: false,
+        emails: ["new@example.com"]
+      });
     });
   });
 

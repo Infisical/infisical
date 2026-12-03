@@ -5,7 +5,7 @@ import { orgDALFactory } from "@app/services/org/org-dal";
 import { userDALFactory } from "@app/services/user/user-dal";
 import { userAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { adoptProvisionedShadowUser, resolveUsersBySsoExternalId } from "@app/services/user-alias/user-alias-fns";
-import { UserAliasType } from "@app/services/user-alias/user-alias-types";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 
 // Drives the resolver against real Postgres so the org scoping, the NULL-orgId semantics of whereIn,
 // and the sub-org widening are all exercised as SQL rather than as reasoning.

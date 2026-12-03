@@ -62,6 +62,7 @@ import { TUserEngagementService, UserEngagementService } from "./services/user-e
 import { TUserService, UserService } from "./services/users/service";
 
 export * from "./models/mfa-policy";
+export { ORG_SCOPED_USER_ALIAS_TYPES, UserAlias, UserAliasType } from "./models/user-alias";
 export * from "./models/mfa-session";
 export * from "./models/email-dispatch";
 export * from "./models/one-time-token";

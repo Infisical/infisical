@@ -10,7 +10,7 @@ import { OIDCConfigurationType, OIDCJWTSignatureAlgorithm } from "@app/ee/servic
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
 import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
-import { UserAliasType } from "@app/services/user-alias/user-alias-types";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 
 import { cleanupEmailDomains, seedVerifiedEmailDomain } from "../../testUtils/email-domains";
 import { addUserMembership } from "../../testUtils/users";

@@ -10,6 +10,7 @@ import { SecretsActivation } from "../models/secrets-activation";
 import { Session } from "../models/session";
 import { TotpFactor } from "../models/totp-factor";
 import { User } from "../models/user";
+import { UserAlias } from "../models/user-alias";
 import { WebAuthnCredential } from "../models/webauthn-credential";
 
 // The account as the user sees it: the row without the password hash, with the user's key material.
@@ -28,6 +29,16 @@ export type TUserProfile = Omit<TUsers, "hashedPassword"> & {
 
 // One user row sharing an email, with the root and sub-orgs it is a member of.
 export type TUserAccount = TUsers & { organizations: { name: string; slug: string }[] };
+
+// What the legacy SRP handshake reads from `user_encryption_keys`.
+export type TPasswordHandshakeKeys = {
+  userId: string;
+  username: string;
+  isAccepted: boolean;
+  authMethods: string[];
+  salt: string | null;
+  verifier: string | null;
+};
 
 export type TUserStore = {
   findById(userId: string, options?: TReadOptions): Promise<User | null>;
@@ -59,11 +70,49 @@ export type TUserStore = {
   savePasswordSetup(user: User): Promise<User>;
   // The email, the username (the same value) and the auth methods.
   saveEmail(user: User): Promise<User>;
+  // Ghost users are left out.
+  listByIds(userIds: string[], options?: TReadOptions): Promise<User[]>;
+  // A username another account holds is a StateConflictError.
+  insert(user: User): Promise<User>;
+  // isAccepted and isEmailVerified.
+  saveVerification(user: User): Promise<User>;
+  saveDevices(user: User): Promise<User>;
+  // The auth methods, the name and the provider verification flags, written when a sign-in links a provider.
+  saveProviderLink(user: User): Promise<User>;
+  // The email, the username and the provider verification flags, written when a provider moved the account.
+  saveProviderEmail(user: User): Promise<User>;
+  // The name, the email and the username. A username another account holds is a StateConflictError.
+  saveIdentity(user: User): Promise<User>;
+  // In SQL, so concurrent failures all count.
+  incrementFailedPasswordAttempts(userId: string): Promise<void>;
+  resetFailedPasswordAttempts(userId: string): Promise<void>;
+  // Non-ghost users whose username matches case-insensitively, with their SRP key material. Read from the replica.
+  listPasswordHandshakeKeys(username: string): Promise<TPasswordHandshakeKeys[]>;
+  // Null when the user has no key row.
+  saveSrpHandshake(input: {
+    userId: string;
+    clientPublicKey: string;
+    serverPrivateKey: string;
+  }): Promise<{ salt: string | null } | null>;
 };
 
 export type TUserAliasStore = {
   // An alias ties the user to an identity provider's address, which stops being theirs when the email changes.
   deleteByUserId(userId: string): Promise<void>;
+  // Without orgId, an alias of any org or none matches, as social sign-in has always looked it up.
+  findByExternalId(
+    input: { externalId: string; aliasType: string; orgId?: string },
+    options?: TReadOptions
+  ): Promise<UserAlias | null>;
+  // Any alias of the user, of any type and org.
+  findAnyByUserId(userId: string, options?: TReadOptions): Promise<UserAlias | null>;
+  // The org-scoped (SSO) aliases with one of these external ids in one of these orgs.
+  listBySsoExternalIds(input: { externalIds: string[]; orgIds: string[] }, options?: TReadOptions): Promise<UserAlias[]>;
+  // A social alias another sign-in inserted first is a StateConflictError (the unique index on social aliases).
+  insert(alias: UserAlias): Promise<UserAlias>;
+  saveEmailVerified(alias: UserAlias): Promise<UserAlias>;
+  // The emails and isEmailVerified.
+  saveEmails(alias: UserAlias): Promise<UserAlias>;
 };
 
 export type TEmailChangeStores = {

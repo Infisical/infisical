@@ -11,7 +11,7 @@ import {
   resolveAssertedProfileName,
   syncSsoUserProfile
 } from "./user-alias-fns";
-import { UserAliasType } from "./user-alias-types";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() }

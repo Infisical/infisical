@@ -1,10 +1,17 @@
 import { AccessScope, TableName, TUsers, UsersSchema } from "@app/db/schemas";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { StateConflictError } from "@app/domains/lib/errors";
+import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { selectAllTableCols, sqlNestRelationships } from "@app/lib/knex";
 
 import { User } from "../models/user";
-import { TUserAccount, TUserProfile, TUserStore } from "../services/dependencies";
+import { TPasswordHandshakeKeys, TUserAccount, TUserProfile, TUserStore } from "../services/dependencies";
+
+const usernameTaken = () => new StateConflictError({ message: "An account with this username already exists" });
+
+const isUniqueViolation = (error: unknown) =>
+  (error as { code?: string } | undefined)?.code === DatabaseErrorCode.UniqueViolation;
 
 export class UserStore implements TUserStore {
   constructor(private readonly connection: TStoreConnection) {}
@@ -157,6 +164,133 @@ export class UserStore implements TUserStore {
   async saveEmail(user: User): Promise<User> {
     const { id, email, username, authMethods } = user.toJSON();
     return this.update(id, { email, username, authMethods }, "Save user email");
+  }
+
+  async listByIds(userIds: string[], options?: TReadOptions): Promise<User[]> {
+    if (!userIds.length) return [];
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.Users)
+        .whereIn("id", userIds)
+        .where({ isGhost: false })) as TUsers[];
+      return rows.map((row) => User.restore(row));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List users by ids" });
+    }
+  }
+
+  async insert(user: User): Promise<User> {
+    try {
+      const { devices, ...record } = user.toJSON();
+      const [row] = (await this.connection
+        .writer()(TableName.Users)
+        .insert({ ...record, ...(devices ? { devices: JSON.stringify(devices) } : {}) })
+        .returning("*")) as TUsers[];
+      return User.restore(row);
+    } catch (error) {
+      if (isUniqueViolation(error)) throw usernameTaken();
+      throw new DatabaseError({ error, name: "Create user" });
+    }
+  }
+
+  async saveVerification(user: User): Promise<User> {
+    const { id, isAccepted, isEmailVerified } = user.toJSON();
+    return this.update(id, { isAccepted, isEmailVerified }, "Save user verification");
+  }
+
+  async saveDevices(user: User): Promise<User> {
+    const { id, devices } = user.toJSON();
+    // A bare array would be sent as a Postgres array, not as JSON.
+    return this.update(id, { devices: JSON.stringify(devices ?? []) }, "Save user devices");
+  }
+
+  async saveProviderLink(user: User): Promise<User> {
+    const { id, authMethods, firstName, lastName, isGoogleVerified, isGitHubVerified, isGitLabVerified } =
+      user.toJSON();
+    return this.update(
+      id,
+      { authMethods, firstName, lastName, isGoogleVerified, isGitHubVerified, isGitLabVerified },
+      "Save user provider link"
+    );
+  }
+
+  async saveProviderEmail(user: User): Promise<User> {
+    const { id, username, email, isGoogleVerified, isGitHubVerified, isGitLabVerified } = user.toJSON();
+    return this.update(
+      id,
+      { username, email, isGoogleVerified, isGitHubVerified, isGitLabVerified },
+      "Save user provider email"
+    );
+  }
+
+  async saveIdentity(user: User): Promise<User> {
+    const { id, firstName, lastName, email, username } = user.toJSON();
+    try {
+      return await this.update(id, { firstName, lastName, email, username }, "Save user identity");
+    } catch (error) {
+      if (isUniqueViolation((error as DatabaseError).error)) throw usernameTaken();
+      throw error;
+    }
+  }
+
+  async incrementFailedPasswordAttempts(userId: string): Promise<void> {
+    try {
+      await this.connection
+        .writer()(TableName.Users)
+        .where("id", userId)
+        .increment("consecutiveFailedPasswordAttempts", 1);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Increment failed password attempts" });
+    }
+  }
+
+  async resetFailedPasswordAttempts(userId: string): Promise<void> {
+    await this.update(userId, { consecutiveFailedPasswordAttempts: 0 }, "Reset failed password attempts");
+  }
+
+  async listPasswordHandshakeKeys(username: string): Promise<TPasswordHandshakeKeys[]> {
+    try {
+      const knex = this.connection.reader();
+      const rows = (await knex(TableName.Users)
+        .whereRaw('lower("username") = :username', { username: username.toLowerCase() })
+        .where({ isGhost: false })
+        .join(TableName.UserEncryptionKey, `${TableName.Users}.id`, `${TableName.UserEncryptionKey}.userId`)
+        .select(
+          knex.ref("userId").withSchema(TableName.UserEncryptionKey),
+          knex.ref("username").withSchema(TableName.Users),
+          knex.ref("isAccepted").withSchema(TableName.Users),
+          knex.ref("authMethods").withSchema(TableName.Users),
+          knex.ref("salt").withSchema(TableName.UserEncryptionKey),
+          knex.ref("verifier").withSchema(TableName.UserEncryptionKey)
+        )) as (Omit<TPasswordHandshakeKeys, "isAccepted" | "authMethods"> & {
+        isAccepted: boolean | null;
+        authMethods: string[] | null;
+      })[];
+      return rows.map((row) => ({ ...row, isAccepted: Boolean(row.isAccepted), authMethods: row.authMethods ?? [] }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find user enc by email" });
+    }
+  }
+
+  async saveSrpHandshake({
+    userId,
+    clientPublicKey,
+    serverPrivateKey
+  }: {
+    userId: string;
+    clientPublicKey: string;
+    serverPrivateKey: string;
+  }): Promise<{ salt: string | null } | null> {
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.UserEncryptionKey)
+        .where({ userId })
+        .update({ clientPublicKey, serverPrivateKey })
+        .returning("salt")) as { salt: string | null }[];
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Update user enc by user id" });
+    }
   }
 
   private async update(id: string, changes: Partial<TUsers>, name: string): Promise<User> {

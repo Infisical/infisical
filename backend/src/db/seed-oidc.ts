@@ -22,7 +22,7 @@ import { AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto, SymmetricKeySize } from "@app/lib/crypto/cryptography";
 import { initLogger, logger } from "@app/lib/logger";
 import { orgDALFactory } from "@app/services/org/org-dal";
-import { UserAliasType } from "@app/services/user-alias/user-alias-types";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/models/user-alias";
 
 import { initDbConnection } from "./instance";
 import { getMigrationEnvConfig } from "./migrations/utils/env-config";
