@@ -228,6 +228,7 @@ const AppPicker = ({
     <>
       <TilePicker
         items={items}
+        mediaSize="lg"
         onSelect={(app) => {
           if (
             APP_CONNECTION_MAP[app as AppConnection].enterprise &&
