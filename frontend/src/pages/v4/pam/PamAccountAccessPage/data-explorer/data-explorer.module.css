@@ -28,9 +28,6 @@
   padding: 0 var(--cipher-space-12);
   border-block-end: var(--cipher-size-control-border) solid var(--cipher-line-soft);
 }
-.tabTrigger {
-  padding-inline-end: var(--cipher-space-4);
-}
 .deadTab {
   color: var(--cipher-bad);
 }

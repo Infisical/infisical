@@ -283,11 +283,7 @@ export const DataExplorer = ({
                         <TabsTrigger
                           value={tab.id}
                           aria-keyshortcuts="Delete"
-                          className={
-                            tab.isDead
-                              ? `${styles.tabTrigger} ${styles.deadTab}`
-                              : styles.tabTrigger
-                          }
+                          className={tab.isDead ? styles.deadTab : undefined}
                           onKeyDown={(event) => {
                             if (event.key !== "Delete") return;
                             event.preventDefault();
