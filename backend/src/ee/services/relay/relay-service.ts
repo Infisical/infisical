@@ -21,6 +21,7 @@ import { createRelayConnection } from "@app/lib/gateway-v2/gateway-v2";
 import { logger } from "@app/lib/logger";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
 import { TActorInput } from "@app/lib/types";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import {
   createSerialNumber,
   getNotAfterWithClockSkew,
@@ -33,7 +34,6 @@ import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { verifyHostInputValidity } from "../dynamic-secret/dynamic-secret-fns";
 import { TGatewayV2DALFactory } from "../gateway-v2/gateway-v2-dal";
 import { TResourceAuthMethodServiceFactory } from "../resource-auth-method/resource-auth-method-service";
 import { TInstanceRelayConfigDALFactory } from "./instance-relay-config-dal";

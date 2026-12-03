@@ -5,12 +5,9 @@ import tls from "node:tls";
 import { isAxiosError } from "axios";
 import https from "https";
 
-import {
-  assertHostNotInfisicalInfrastructure,
-  verifyHostInputValidity
-} from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { GATEWAY_IDENTITY_URI_PREFIX } from "@app/ee/services/gateway-v2/gateway-v2-constants";
-import { TGatewayV2ConnectionDetails } from "@app/ee/services/gateway-v2/gateway-v2-types";
+import { GATEWAY_IDENTITY_URI_PREFIX } from "@app/lib/gateway-v2/gateway-v2-constants";
+import { TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
+import { assertHostNotInfisicalInfrastructure, verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { splitPemChain } from "@app/services/certificate/certificate-fns";
 
 import { getConfig } from "../config/env";

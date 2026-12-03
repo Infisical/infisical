@@ -11,7 +11,6 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import { assertHostNotInfisicalInfrastructure } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getReportedCliVersion } from "@app/lib/cli-version/cli-version-fns";
@@ -21,10 +20,24 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { chunkArray, groupBy } from "@app/lib/fn";
 import { getGatewayLoadTracker } from "@app/lib/gateway-v2/gateway-load-tracker";
+import {
+  parseDirectAddress,
+  rearmsOfflineAlert,
+  resolveClientTransports,
+  resolveTransports
+} from "@app/lib/gateway-v2/gateway-transport-fns";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
+import {
+  DEFAULT_HEARTBEAT_TTL,
+  GATEWAY_ACTOR_OID,
+  GATEWAY_ROUTING_INFO_OID,
+  GatewayTransport,
+  PAM_INFO_OID
+} from "@app/lib/gateway-v2/gateway-v2-constants";
+import { GatewayProxyProtocol,TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
+import { assertHostNotInfisicalInfrastructure } from "@app/lib/validator/validate-host";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import {
   createSerialNumber,
@@ -51,22 +64,8 @@ import {
   TKubernetesAuthMethodConfig
 } from "../resource-auth-method/resource-auth-method-types";
 import { issueGatewayServerCertificate } from "./gateway-v2-certificate-fns";
-import {
-  DEFAULT_HEARTBEAT_TTL,
-  GATEWAY_ACTOR_OID,
-  GATEWAY_ROUTING_INFO_OID,
-  GatewayTransport,
-  PAM_INFO_OID
-} from "./gateway-v2-constants";
 import { TGatewayV2DALFactory, TOfflineGateway } from "./gateway-v2-dal";
 import { emitGatewayOffline, GATEWAY_OFFLINE_BATCH_SIZE } from "./gateway-v2-events";
-import {
-  parseDirectAddress,
-  rearmsOfflineAlert,
-  resolveClientTransports,
-  resolveTransports
-} from "./gateway-v2-transport-fns";
-import { TGatewayV2ConnectionDetails } from "./gateway-v2-types";
 import { TOrgGatewayConfigV2DALFactory } from "./org-gateway-config-v2-dal";
 
 // Temporary limit until gateway limiting is implemented at the relay level

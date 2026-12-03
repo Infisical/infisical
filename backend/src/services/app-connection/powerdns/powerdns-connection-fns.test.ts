@@ -5,7 +5,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { getPowerDnsZoneRrset, patchPowerDnsZoneRrsets, TPowerDnsGatewayDeps } from "./powerdns-connection-fns";
 import { TPowerDnsConnectionConfig } from "./powerdns-connection-types";
 
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: async ({ host }: { host: string }) => [host]
 }));
 

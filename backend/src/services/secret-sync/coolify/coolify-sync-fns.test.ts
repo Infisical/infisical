@@ -20,7 +20,7 @@ vi.mock("@app/lib/logger", () => ({
 vi.mock("@app/lib/crypto", () => ({ crypto: {} }));
 vi.mock("@app/lib/gateway-v2/types", () => ({ GatewayProxyProtocol: { Tcp: "tcp", Http: "http" } }));
 vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({ withGatewayV2Proxy: vi.fn() }));
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: vi.fn(async () => ["host"])
 }));
 // A key schema of "INF_{{secretKey}}" owns every variable starting with "INF_"; without one, every variable

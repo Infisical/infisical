@@ -3,10 +3,13 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import { GatewaysV2Schema, TableName, TGatewaysV2 } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
+import {
+  buildGatewayLastSeenSql,
+  buildGatewayProbedSql,
+  buildGatewayReachableSql
+} from "@app/lib/gateway-v2/gateway-transport-fns";
+import { HEARTBEAT_BUFFER_SECONDS } from "@app/lib/gateway-v2/gateway-v2-constants";
 import { buildFindFilter, ormify, selectAllTableCols, TFindFilter, TFindOpt } from "@app/lib/knex";
-
-import { HEARTBEAT_BUFFER_SECONDS } from "./gateway-v2-constants";
-import { buildGatewayLastSeenSql, buildGatewayProbedSql, buildGatewayReachableSql } from "./gateway-v2-transport-fns";
 
 export type TGatewayV2DALFactory = ReturnType<typeof gatewayV2DalFactory>;
 

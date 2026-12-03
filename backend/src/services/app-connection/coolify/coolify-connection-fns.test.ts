@@ -26,7 +26,7 @@ vi.mock("@app/lib/gateway-v2/types", () => ({ GatewayProxyProtocol: { Tcp: "tcp"
 vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({
   withGatewayV2Proxy: (...args: unknown[]) => (withGatewayV2ProxyMock as any)(...args)
 }));
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: vi.fn(async () => ["host"])
 }));
 

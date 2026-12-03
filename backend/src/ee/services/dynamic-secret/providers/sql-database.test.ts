@@ -6,7 +6,9 @@ import { SqlDatabaseProvider } from "./sql-database";
 
 const server = vi.hoisted(() => ({ versionBanner: "" }));
 
-vi.mock("../dynamic-secret-fns", () => ({ verifyHostInputValidity: vi.fn().mockResolvedValue(["10.0.0.5"]) }));
+vi.mock("@app/lib/validator/validate-host", () => ({
+  verifyHostInputValidity: vi.fn().mockResolvedValue(["10.0.0.5"])
+}));
 
 vi.mock("knex", async (importOriginal) => {
   const { default: realKnex } = await importOriginal<typeof import("knex")>();
