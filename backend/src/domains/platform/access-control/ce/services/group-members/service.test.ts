@@ -183,7 +183,7 @@ describe("GroupMemberService.within.removeMembers", () => {
     expect(event.type).toBe(GROUP_MEMBERSHIP_REMOVED_EVENT);
     expect(event.data).toEqual({
       groupId: groupRef.id,
-      orgIds: expect.arrayContaining([orgId, linkedOrgId]),
+      orgIds: expect.arrayContaining([orgId, linkedOrgId]) as string[],
       members: [
         { actorType: ActorType.USER, actorId: user.id },
         { actorType: ActorType.IDENTITY, actorId: identity.id }
