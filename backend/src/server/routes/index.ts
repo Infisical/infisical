@@ -541,7 +541,6 @@ import { resourceMetadataServiceFactory } from "@app/services/resource-metadata/
 import { roleDALFactory } from "@app/services/role/role-dal";
 import { roleServiceFactory } from "@app/services/role/role-service";
 import { secretBlindIndexDALFactory } from "@app/services/secret-blind-index/secret-blind-index-dal";
-import { secretBlindIndexServiceFactory } from "@app/services/secret-blind-index/secret-blind-index-service";
 import { secretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { secretFolderServiceFactory } from "@app/services/secret-folder/secret-folder-service";
 import { secretFolderVersionDALFactory } from "@app/services/secret-folder/secret-folder-version-dal";
@@ -2706,12 +2705,6 @@ export const registerRoutes = async (
     secretV2BridgeDAL,
     licenseService
   });
-  const secretBlindIndexService = secretBlindIndexServiceFactory({
-    secretsPermissionService,
-    secretDAL,
-    secretBlindIndexDAL
-  });
-
   const secretChangeRequestService = secretChangeRequestServiceFactory({
     secretsPermissionService,
     eventEmitter,
@@ -5384,7 +5377,6 @@ export const registerRoutes = async (
     memberPermissionAudit: memberPermissionAuditService,
     trustedIp: trustedIpService,
     scim: scimService,
-    secretBlindIndex: secretBlindIndexService,
     telemetry: telemetryService,
     updateCheck: updateCheckService,
     secretSharing: secretSharingService,
