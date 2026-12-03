@@ -17,7 +17,7 @@ const refusal = (fn: () => void) => {
 describe("AwsAuthConfig.assertCallerAllowed", () => {
   test("should allow a caller matching both allowlists", () => {
     // Setup
-    const config = new AwsAuthConfig({
+    const config = AwsAuthConfig.create({
       allowedAccountIds: "111111111111, 123456789012",
       allowedPrincipalArns: "arn:aws:iam::123456789012:role/my-role"
     });
@@ -31,7 +31,7 @@ describe("AwsAuthConfig.assertCallerAllowed", () => {
 
   test("should allow a wildcard principal pattern", () => {
     // Setup
-    const config = new AwsAuthConfig({
+    const config = AwsAuthConfig.create({
       allowedAccountIds: "",
       allowedPrincipalArns: "arn:aws:iam::123456789012:role/*"
     });
@@ -45,7 +45,7 @@ describe("AwsAuthConfig.assertCallerAllowed", () => {
 
   test("should refuse a config with no allowlist", () => {
     // Setup
-    const config = new AwsAuthConfig({ allowedAccountIds: " ", allowedPrincipalArns: "" });
+    const config = AwsAuthConfig.create({ allowedAccountIds: " ", allowedPrincipalArns: "" });
 
     // Action
     const error = refusal(() => config.assertCallerAllowed(caller, context));
@@ -58,7 +58,7 @@ describe("AwsAuthConfig.assertCallerAllowed", () => {
 
   test("should refuse an account that is not allowed", () => {
     // Setup
-    const config = new AwsAuthConfig({ allowedAccountIds: "111111111111", allowedPrincipalArns: "" });
+    const config = AwsAuthConfig.create({ allowedAccountIds: "111111111111", allowedPrincipalArns: "" });
 
     // Action
     const error = refusal(() => config.assertCallerAllowed(caller, context));
@@ -75,7 +75,7 @@ describe("AwsAuthConfig.assertCallerAllowed", () => {
 
   test("should refuse a principal that is not allowed and name the normalized ARN", () => {
     // Setup
-    const config = new AwsAuthConfig({
+    const config = AwsAuthConfig.create({
       allowedAccountIds: "",
       allowedPrincipalArns: "arn:aws:iam::123456789012:role/other"
     });

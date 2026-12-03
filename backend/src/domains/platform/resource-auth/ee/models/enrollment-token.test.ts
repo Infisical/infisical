@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
+import { ResourceType } from "../../ce/models/resource-ref";
 import { EnrollmentToken } from "./enrollment-token";
-import { ResourceType } from "./resource-ref";
 
 const now = new Date("2026-01-01T00:00:00Z");
 

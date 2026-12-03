@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 
-import { ResourceAuthMethodType, TSettableAuthMethod } from "./auth-method";
+import { ResourceAuthMethodType, TSettableAuthMethod } from "../../ce/models/auth-method";
+import { TResourceRef } from "../../ce/models/resource-ref";
 import { AwsAuthConfig, TAwsAuthConfigRecord } from "./aws-auth-config";
 import { GcpAuthConfig, TGcpAuthConfigRecord } from "./gcp-auth-config";
 import { KubernetesAuthConfig, TKubernetesAuthConfigRecord } from "./kubernetes-auth-config";
-import { TResourceRef } from "./resource-ref";
 
 export type TAuthConfig = AwsAuthConfig | GcpAuthConfig | KubernetesAuthConfig;
 
@@ -37,66 +37,85 @@ const assertConfigMatches = (method: TSettableAuthMethod, config: TAuthConfig | 
 // How one gateway, relay, KMIP server or Agent Vault proxy proves who it is when it enrolls. Exactly one method is
 // current; switching replaces its config.
 export class ResourceAuthBinding {
-  private constructor(private record: TResourceAuthBindingRecord) {}
+  private constructor(
+    private readonly idValue: string,
+    private readonly resourceValue: TResourceRef,
+    private methodValue: TSettableAuthMethod,
+    private configValue: TAuthConfig | null,
+    private readonly createdAtValue: Date,
+    private updatedAtValue: Date
+  ) {}
 
   static create(
     { resource, method, config }: { resource: TResourceRef; method: TSettableAuthMethod; config: TAuthConfig | null },
     now: Date = new Date()
   ): ResourceAuthBinding {
     assertConfigMatches(method, config);
-    return new ResourceAuthBinding({ id: randomUUID(), resource, method, config, createdAt: now, updatedAt: now });
+    return new ResourceAuthBinding(randomUUID(), { ...resource }, method, config, now, now);
   }
 
-  static restore(record: TResourceAuthBindingRecord): ResourceAuthBinding {
-    return new ResourceAuthBinding({ ...record, resource: { ...record.resource } });
+  static restore({
+    id,
+    resource,
+    method,
+    config,
+    createdAt,
+    updatedAt
+  }: TResourceAuthBindingRecord): ResourceAuthBinding {
+    return new ResourceAuthBinding(id, { ...resource }, method, config, createdAt, updatedAt);
   }
 
   get id(): string {
-    return this.record.id;
+    return this.idValue;
   }
 
   get resource(): TResourceRef {
-    return { ...this.record.resource };
+    return { ...this.resourceValue };
   }
 
   get method(): TSettableAuthMethod {
-    return this.record.method;
+    return this.methodValue;
   }
 
   get config(): TAuthConfig | null {
-    return this.record.config;
+    return this.configValue;
   }
 
   get createdAt(): Date {
-    return this.record.createdAt;
+    return this.createdAtValue;
   }
 
   get updatedAt(): Date {
-    return this.record.updatedAt;
+    return this.updatedAtValue;
   }
 
   get awsConfig(): AwsAuthConfig | null {
-    return this.record.config instanceof AwsAuthConfig ? this.record.config : null;
+    return this.configValue instanceof AwsAuthConfig ? this.configValue : null;
   }
 
   get gcpConfig(): GcpAuthConfig | null {
-    return this.record.config instanceof GcpAuthConfig ? this.record.config : null;
+    return this.configValue instanceof GcpAuthConfig ? this.configValue : null;
   }
 
   get kubernetesConfig(): KubernetesAuthConfig | null {
-    return this.record.config instanceof KubernetesAuthConfig ? this.record.config : null;
+    return this.configValue instanceof KubernetesAuthConfig ? this.configValue : null;
   }
 
   changeMethod(method: TSettableAuthMethod, config: TAuthConfig | null, now: Date = new Date()): void {
     assertConfigMatches(method, config);
-    this.record = { ...this.record, method, config, updatedAt: now };
+    this.methodValue = method;
+    this.configValue = config;
+    this.updatedAtValue = now;
   }
 
   toJSON(): TResourceAuthBindingJSON {
     return {
-      ...this.record,
-      resource: { ...this.record.resource },
-      config: this.record.config ? this.record.config.toJSON() : null
+      id: this.idValue,
+      resource: { ...this.resourceValue },
+      method: this.methodValue,
+      config: this.configValue ? this.configValue.toJSON() : null,
+      createdAt: this.createdAtValue,
+      updatedAt: this.updatedAtValue
     };
   }
 }

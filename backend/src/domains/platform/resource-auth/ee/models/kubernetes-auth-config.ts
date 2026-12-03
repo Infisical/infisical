@@ -1,8 +1,8 @@
 import picomatch from "picomatch";
 
-import { AuthenticationRefusedError } from "@app/domains/lib/errors";
+import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib/errors";
 
-import { KubernetesTokenReviewMode, LoginFailureReason } from "./auth-method";
+import { KubernetesTokenReviewMode, LoginFailureReason } from "../../ce/models/auth-method";
 
 export type TKubernetesAuthConfigRecord = {
   id?: string;
@@ -39,58 +39,127 @@ const matchesAnyPattern = (value: string, csv: string) =>
 // How a Kubernetes cluster's service accounts enroll a resource: where the TokenReview is sent and which namespaces,
 // service account names and audience the reviewed token must match.
 export class KubernetesAuthConfig {
-  readonly id?: string;
+  private constructor(
+    private readonly idValue: string | undefined,
+    private readonly kubernetesHostValue: string | null,
+    private readonly tokenReviewModeValue: KubernetesTokenReviewMode,
+    private readonly gatewayV2IdValue: string | null,
+    private readonly gatewayPoolIdValue: string | null,
+    private readonly allowedNamespacesValue: string,
+    private readonly allowedNamesValue: string,
+    private readonly allowedAudienceValue: string,
+    private readonly verifyTlsCertificateValue: boolean,
+    private readonly encryptedKubernetesCaCertificateValue: Buffer | null,
+    private readonly encryptedKubernetesTokenReviewerJwtValue: Buffer | null,
+    private readonly createdAtValue: Date | undefined,
+    private readonly updatedAtValue: Date | undefined
+  ) {}
 
-  readonly kubernetesHost: string | null;
+  // Empty allowlists and a missing host are accepted here on purpose: the host is checked when the destination is
+  // validated, and assertServiceAccountAllowed refuses an empty allowlist at login.
+  static create(record: TKubernetesAuthConfigRecord): KubernetesAuthConfig {
+    if (!Object.values(KubernetesTokenReviewMode).includes(record.tokenReviewMode)) {
+      throw new RuleViolationError({
+        message: `Unknown Kubernetes token review mode "${String(record.tokenReviewMode)}"`
+      });
+    }
+    return KubernetesAuthConfig.restore(record);
+  }
 
-  readonly tokenReviewMode: KubernetesTokenReviewMode;
+  static restore({
+    id,
+    kubernetesHost,
+    tokenReviewMode,
+    gatewayV2Id,
+    gatewayPoolId,
+    allowedNamespaces,
+    allowedNames,
+    allowedAudience,
+    verifyTlsCertificate,
+    encryptedKubernetesCaCertificate,
+    encryptedKubernetesTokenReviewerJwt,
+    createdAt,
+    updatedAt
+  }: TKubernetesAuthConfigRecord): KubernetesAuthConfig {
+    return new KubernetesAuthConfig(
+      id,
+      kubernetesHost,
+      tokenReviewMode,
+      gatewayV2Id,
+      gatewayPoolId,
+      allowedNamespaces,
+      allowedNames,
+      allowedAudience,
+      verifyTlsCertificate,
+      encryptedKubernetesCaCertificate,
+      encryptedKubernetesTokenReviewerJwt,
+      createdAt,
+      updatedAt
+    );
+  }
 
-  readonly gatewayV2Id: string | null;
+  get id(): string | undefined {
+    return this.idValue;
+  }
 
-  readonly gatewayPoolId: string | null;
+  get kubernetesHost(): string | null {
+    return this.kubernetesHostValue;
+  }
 
-  readonly allowedNamespaces: string;
+  get tokenReviewMode(): KubernetesTokenReviewMode {
+    return this.tokenReviewModeValue;
+  }
 
-  readonly allowedNames: string;
+  get gatewayV2Id(): string | null {
+    return this.gatewayV2IdValue;
+  }
 
-  readonly allowedAudience: string;
+  get gatewayPoolId(): string | null {
+    return this.gatewayPoolIdValue;
+  }
 
-  readonly verifyTlsCertificate: boolean;
+  get allowedNamespaces(): string {
+    return this.allowedNamespacesValue;
+  }
 
-  readonly encryptedKubernetesCaCertificate: Buffer | null;
+  get allowedNames(): string {
+    return this.allowedNamesValue;
+  }
 
-  readonly encryptedKubernetesTokenReviewerJwt: Buffer | null;
+  get allowedAudience(): string {
+    return this.allowedAudienceValue;
+  }
 
-  readonly createdAt?: Date;
+  get verifyTlsCertificate(): boolean {
+    return this.verifyTlsCertificateValue;
+  }
 
-  readonly updatedAt?: Date;
+  get encryptedKubernetesCaCertificate(): Buffer | null {
+    return this.encryptedKubernetesCaCertificateValue;
+  }
 
-  constructor(record: TKubernetesAuthConfigRecord) {
-    this.id = record.id;
-    this.kubernetesHost = record.kubernetesHost;
-    this.tokenReviewMode = record.tokenReviewMode;
-    this.gatewayV2Id = record.gatewayV2Id;
-    this.gatewayPoolId = record.gatewayPoolId;
-    this.allowedNamespaces = record.allowedNamespaces;
-    this.allowedNames = record.allowedNames;
-    this.allowedAudience = record.allowedAudience;
-    this.verifyTlsCertificate = record.verifyTlsCertificate;
-    this.encryptedKubernetesCaCertificate = record.encryptedKubernetesCaCertificate;
-    this.encryptedKubernetesTokenReviewerJwt = record.encryptedKubernetesTokenReviewerJwt;
-    this.createdAt = record.createdAt;
-    this.updatedAt = record.updatedAt;
+  get encryptedKubernetesTokenReviewerJwt(): Buffer | null {
+    return this.encryptedKubernetesTokenReviewerJwtValue;
+  }
+
+  get createdAt(): Date | undefined {
+    return this.createdAtValue;
+  }
+
+  get updatedAt(): Date | undefined {
+    return this.updatedAtValue;
   }
 
   get isProxied(): boolean {
-    return Boolean(this.gatewayV2Id ?? this.gatewayPoolId);
+    return Boolean(this.gatewayV2IdValue ?? this.gatewayPoolIdValue);
   }
 
   get isGatewayReviewer(): boolean {
-    return this.tokenReviewMode === KubernetesTokenReviewMode.Gateway;
+    return this.tokenReviewModeValue === KubernetesTokenReviewMode.Gateway;
   }
 
   get hasTokenReviewerJwt(): boolean {
-    return Boolean(this.encryptedKubernetesTokenReviewerJwt);
+    return Boolean(this.encryptedKubernetesTokenReviewerJwtValue);
   }
 
   assertServiceAccountAllowed(
@@ -102,30 +171,30 @@ export class KubernetesAuthConfig {
     errorContext: Record<string, unknown>
   ): void {
     // The route schema enforces this too, but reaching here with no allowlist would let any pod in the cluster enroll.
-    if (!this.allowedNamespaces.trim() && !this.allowedNames.trim()) {
+    if (!this.allowedNamespacesValue.trim() && !this.allowedNamesValue.trim()) {
       throw new AuthenticationRefusedError({
         message: "Access denied: Kubernetes auth method has no allowlist configured.",
         details: { reasonCode: LoginFailureReason.NoAllowlistConfigured, ...errorContext }
       });
     }
 
-    if (this.allowedNamespaces.trim() && !matchesAnyPattern(namespace, this.allowedNamespaces)) {
+    if (this.allowedNamespacesValue.trim() && !matchesAnyPattern(namespace, this.allowedNamespacesValue)) {
       throw new AuthenticationRefusedError({
         message: `Access denied: Kubernetes namespace '${namespace}' is not allowed.`,
         details: { reasonCode: LoginFailureReason.NamespaceNotAllowed, namespace, serviceAccountName, ...errorContext }
       });
     }
 
-    if (this.allowedNames.trim() && !matchesAnyPattern(serviceAccountName, this.allowedNames)) {
+    if (this.allowedNamesValue.trim() && !matchesAnyPattern(serviceAccountName, this.allowedNamesValue)) {
       throw new AuthenticationRefusedError({
         message: `Access denied: Kubernetes service account '${serviceAccountName}' is not allowed.`,
         details: { reasonCode: LoginFailureReason.NameNotAllowed, namespace, serviceAccountName, ...errorContext }
       });
     }
 
-    if (this.allowedAudience.trim() && !audiences.includes(this.allowedAudience)) {
+    if (this.allowedAudienceValue.trim() && !audiences.includes(this.allowedAudienceValue)) {
       throw new AuthenticationRefusedError({
-        message: `Access denied: the service account token does not carry the required audience '${this.allowedAudience}'.`,
+        message: `Access denied: the service account token does not carry the required audience '${this.allowedAudienceValue}'.`,
         details: { reasonCode: LoginFailureReason.AudienceNotAllowed, namespace, serviceAccountName, ...errorContext }
       });
     }
@@ -136,30 +205,30 @@ export class KubernetesAuthConfig {
   // was never validated against. `this` is the stored config, `storedCa` its decrypted CA.
   destinationChangedFrom(next: TKubernetesDestination, storedCa: string | undefined): boolean {
     return (
-      this.tokenReviewMode !== (next.tokenReviewMode ?? KubernetesTokenReviewMode.Api) ||
-      this.kubernetesHost !== (next.kubernetesHost ?? null) ||
-      this.gatewayV2Id !== (next.gatewayV2Id ?? null) ||
-      this.gatewayPoolId !== (next.gatewayPoolId ?? null) ||
-      this.verifyTlsCertificate !== next.verifyTlsCertificate ||
+      this.tokenReviewModeValue !== (next.tokenReviewMode ?? KubernetesTokenReviewMode.Api) ||
+      this.kubernetesHostValue !== (next.kubernetesHost ?? null) ||
+      this.gatewayV2IdValue !== (next.gatewayV2Id ?? null) ||
+      this.gatewayPoolIdValue !== (next.gatewayPoolId ?? null) ||
+      this.verifyTlsCertificateValue !== next.verifyTlsCertificate ||
       (next.caCertificate !== undefined && next.caCertificate !== (storedCa ?? ""))
     );
   }
 
   toJSON(): TKubernetesAuthConfigRecord {
     return {
-      id: this.id,
-      kubernetesHost: this.kubernetesHost,
-      tokenReviewMode: this.tokenReviewMode,
-      gatewayV2Id: this.gatewayV2Id,
-      gatewayPoolId: this.gatewayPoolId,
-      allowedNamespaces: this.allowedNamespaces,
-      allowedNames: this.allowedNames,
-      allowedAudience: this.allowedAudience,
-      verifyTlsCertificate: this.verifyTlsCertificate,
-      encryptedKubernetesCaCertificate: this.encryptedKubernetesCaCertificate,
-      encryptedKubernetesTokenReviewerJwt: this.encryptedKubernetesTokenReviewerJwt,
-      createdAt: this.createdAt,
-      updatedAt: this.updatedAt
+      id: this.idValue,
+      kubernetesHost: this.kubernetesHostValue,
+      tokenReviewMode: this.tokenReviewModeValue,
+      gatewayV2Id: this.gatewayV2IdValue,
+      gatewayPoolId: this.gatewayPoolIdValue,
+      allowedNamespaces: this.allowedNamespacesValue,
+      allowedNames: this.allowedNamesValue,
+      allowedAudience: this.allowedAudienceValue,
+      verifyTlsCertificate: this.verifyTlsCertificateValue,
+      encryptedKubernetesCaCertificate: this.encryptedKubernetesCaCertificateValue,
+      encryptedKubernetesTokenReviewerJwt: this.encryptedKubernetesTokenReviewerJwtValue,
+      createdAt: this.createdAtValue,
+      updatedAt: this.updatedAtValue
     };
   }
 }
