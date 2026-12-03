@@ -12,7 +12,7 @@ Every account uses one template, and the template's account type must match the 
 
 Infisical creates a template for each account type when your organization first opens PAM. If an account uses a default template, sessions on the account last up to one hour, and Infisical stores the recordings in its internal database. The default templates have no policies turned on, apart from [Output Masking](#output-masking) on the SSH and PostgreSQL templates.
 
-Windows and Windows AD accounts need recordings stored in AWS S3, so before anyone can launch sessions on them, change the default Windows templates to use [external storage](/documentation/platform/pam/sessions/external-storage).
+Windows and Windows AD accounts need recordings stored in an S3 bucket or an Azure Blob Storage container, so before anyone can launch sessions on them, change the default Windows templates to use [external storage](/documentation/platform/pam/sessions/external-storage).
 
 If an account type has no template, such as a type added after your organization started using PAM, the **Account Templates** page shows a message. Select **Add default templates** in the message to create the missing templates.
 
@@ -45,6 +45,7 @@ To use the template, choose it when you [add an account](/documentation/platform
 | **Allow Auto-Approval** | Requests that pass one of the folder's rules are approved as soon as they're submitted (see [Auto-approval](/documentation/platform/pam/access-requests/auto-approval)) |
 | **Allow Break-Glass** | Named responders can approve their own access requests in an emergency (see [Break-glass access](/documentation/platform/pam/access-requests/break-glass)) |
 | **Require MFA** | Users must complete an MFA challenge before they connect |
+| **Require Device Posture** | Users must connect from a company device that passes the checks you choose, such as no active threats in SentinelOne (see [Device posture](/documentation/platform/pam/templates/device-posture)) |
 | **Require Reason** | Users must give a reason before they connect |
 | **Max Session Duration** | Infisical ends each session after this many seconds (60 to 86,400, or 900 to 86,400 for [AWS IAM](/documentation/platform/pam/accounts/aws-iam#session-duration)). It doesn't limit how long approved access lasts |
 | **Max Access Duration** | The longest access a user can request, in seconds (60 to 604,800, or 900 to 604,800 for [AWS IAM](/documentation/platform/pam/accounts/aws-iam#session-duration)). Without it, users can request up to 7 days. Only available with **Require Approval** |
@@ -55,7 +56,7 @@ To use the template, choose it when you [add an account](/documentation/platform
 
 **Max Session Duration** and **Max Access Duration** limit different things. For example, with a **Max Access Duration** of 1 day and a **Max Session Duration** of 1 hour, an approved user can start sessions for 1 day, and each session ends after 1 hour or when the access ends, whichever comes first.
 
-Machine identities can't complete an MFA challenge. They can't connect to accounts whose template has **Require MFA** on. If an [AI agent](/documentation/platform/pam/ai-agents/overview#accounts-that-require-mfa) runs as you, it gives you a link to complete MFA in your browser. If an agent runs as a machine identity and needs an account, use **Require Approval** instead.
+Machine identities can't complete an MFA challenge. They can't connect to accounts whose template has **Require MFA** on. If an [AI agent](/documentation/platform/pam/ai-agents/overview#accounts-that-require-mfa) runs as you, it gives you a link to complete MFA in your browser. If an agent runs as a machine identity and needs an account, use **Require Approval** instead. Machine identities also can't use accounts whose template has **Require Device Posture**, because they have no device.
 
 ### Output masking
 
@@ -75,11 +76,11 @@ In PostgreSQL query results, if a number or another value that isn't text matche
 | Setting | What it does |
 | --- | --- |
 | **Gateway** | The gateway that the accounts connect through |
-| **Storage backend** | Where Infisical stores session recordings: **Internal Database** or **S3 Bucket** (see [External storage](/documentation/platform/pam/sessions/external-storage)) |
+| **Storage backend** | Where Infisical stores session recordings: **Internal Database**, **S3 Bucket**, or **Azure Blob Storage** (see [External storage](/documentation/platform/pam/sessions/external-storage)) |
 | **Session Log Masking** | Hides text that matches these patterns in session recordings |
 
 <Note>
-You can [override the gateway](/documentation/platform/pam/accounts/manage#override-the-template’s-settings) for one account on the account's **Advanced** tab. For Windows and Windows AD accounts, you can also override the recording bucket there.
+You can [override the gateway](/documentation/platform/pam/accounts/manage#override-the-template’s-settings) for one account on the account's **Advanced** tab. For Windows and Windows AD accounts, you can also override the recording bucket or container there.
 </Note>
 
 The **General** tab also has settings for [credential rotation](/documentation/platform/pam/credential-rotation/overview) and [credential health](/documentation/platform/pam/credential-health/overview) checks, for account types that support them.

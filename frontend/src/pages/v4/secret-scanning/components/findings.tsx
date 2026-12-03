@@ -112,8 +112,13 @@ const formatDate = (date: string) => format(new Date(date), "MMM d, yyyy h:mm a"
 const formatRange = (start: number, end: number) =>
   start === end ? `${start}` : `${start}-${end}`;
 const locationsLabel = (count: number) => (count === 1 ? "1 location" : `${count} locations`);
+const resourceSummary = (finding: TSecretScanningFinding) => {
+  const [first, ...rest] = finding.resources;
+  if (!first) return "";
+  return rest.length ? `${first.name} and ${rest.length} more` : first.name;
+};
 const sortable: Record<string, SecretScanningFindingOrderBy> = {
-  resource: SecretScanningFindingOrderBy.ResourceName,
+  resource: SecretScanningFindingOrderBy.LocationCount,
   rule: SecretScanningFindingOrderBy.Rule,
   detected: SecretScanningFindingOrderBy.LastDetectedAt,
   status: SecretScanningFindingOrderBy.Status
@@ -360,13 +365,14 @@ const FindingSheet = ({
   onChangeStatus: (status: SecretScanningFindingStatus) => void;
 }) => {
   const reason = canUpdate ? undefined : NO_UPDATE;
-  const source = finding ? SECRET_SCANNING_DATA_SOURCE_MAP[finding.dataSourceType] : undefined;
+  const primary = finding?.resources[0];
+  const source = primary ? SECRET_SCANNING_DATA_SOURCE_MAP[primary.dataSourceType] : undefined;
   const { data: locations } = useV4Adapter("secretScanning").useFindingLocations(finding?.id ?? "");
   const latestLocation = locations?.locations[0];
   return (
     <Sheet open={Boolean(finding)} onOpenChange={(next) => !next && onClose()}>
       <SheetContent size="lg" onOpenAutoFocus={(event) => event.preventDefault()}>
-        {finding && source && (
+        {finding && primary && source && (
           <>
             <SheetHeader>
               <SheetTitle>
@@ -380,7 +386,7 @@ const FindingSheet = ({
               <Inline gap={8} align="center" justify="between" wrap={false}>
                 <Inline gap={8} align="center" wrap={false}>
                   <ProviderIcon icon={source.image} alt={`${source.name} data source`} size="sm" />
-                  <Meta mono={false}>{finding.dataSourceName}</Meta>
+                  <Meta mono={false}>{primary.dataSourceName}</Meta>
                 </Inline>
                 <Inline gap={4} align="center" wrap={false}>
                   {position && (
@@ -418,8 +424,14 @@ const FindingSheet = ({
                   items={[
                     ["Status", <StatusBadge key="status" status={finding.status} />],
                     [
-                      RESOURCE_DESCRIPTION_HELPER[finding.dataSourceType].singularTitle,
-                      <code key="resource">{finding.resourceName}</code>
+                      finding.resources.length > 1
+                        ? RESOURCE_DESCRIPTION_HELPER[primary.dataSourceType].pluralTitle
+                        : RESOURCE_DESCRIPTION_HELPER[primary.dataSourceType].singularTitle,
+                      <Stack key="resource" gap={4}>
+                        {finding.resources.map((resource) => (
+                          <code key={resource.id}>{resource.name}</code>
+                        ))}
+                      </Stack>
                     ],
                     ["Last detected", formatDate(finding.lastDetectedAt)],
                     ["First detected", formatDate(finding.createdAt)],
@@ -622,20 +634,22 @@ export const FindingsTable = ({
       sortable: true,
       width: 340,
       maxWidth: 340,
-      text: (row) => `${row.resourceName} ${locationsLabel(row.locationCount)}`,
+      text: (row) => `${resourceSummary(row)} ${locationsLabel(row.locationCount)}`,
       render: (row) => {
-        const source = SECRET_SCANNING_DATA_SOURCE_MAP[row.dataSourceType];
+        const primary = row.resources[0];
+        if (!primary) return null;
+        const source = SECRET_SCANNING_DATA_SOURCE_MAP[primary.dataSourceType];
         return (
           <Inline gap={12} align="center" wrap={false}>
             <ProviderIcon
               icon={source.image}
-              alt={`${source.name} data source ${row.dataSourceName}`}
+              alt={`${source.name} data source ${primary.dataSourceName}`}
               size="sm"
             />
             <Stack gap={0} style={{ minWidth: 0 }}>
               <div>
                 <Button variant="link" underline="hover" onClick={() => setOpened(row)}>
-                  <code>{row.resourceName}</code>
+                  <code>{resourceSummary(row)}</code>
                 </Button>
               </div>
               <Meta mono={false}>{locationsLabel(row.locationCount)}</Meta>
@@ -741,7 +755,7 @@ export const FindingsTable = ({
         columns={columns}
         loading={isPending}
         getRowId={(row) => row.id}
-        rowLabel={(row) => `${row.rule} in ${row.resourceName}`}
+        rowLabel={(row) => `${row.rule} in ${resourceSummary(row)}`}
         sort={sort}
         onSortChange={(next) => {
           setSort(next);

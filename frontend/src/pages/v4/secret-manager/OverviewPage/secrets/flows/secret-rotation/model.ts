@@ -30,7 +30,7 @@ export const APP_CONNECTION_NAME: Partial<Record<AppConnection, string>> = {
   [AppConnection.OpenRouter]: "OpenRouter",
   [AppConnection.LiteLLM]: "LiteLLM",
   [AppConnection.OpenAI]: "OpenAI",
-  [AppConnection.HpeIloRedFish]: "HPE iLO",
+  [AppConnection.Redfish]: "Redfish",
   [AppConnection.Supabase]: "Supabase",
   [AppConnection.Salesforce]: "Salesforce",
   [AppConnection.Datadog]: "Datadog",

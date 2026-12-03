@@ -320,7 +320,7 @@ const HP_ILO_DEFAULT_PASSWORD_REQUIREMENTS = {
 
 const useIsSshConnection = () => {
   const { control } = useRotationForm();
-  return useWatch({ control, name: "connection.app" }) !== AppConnection.HpeIloRedFish;
+  return useWatch({ control, name: "connection.app" }) !== AppConnection.Redfish;
 };
 
 function HpIloParameters() {

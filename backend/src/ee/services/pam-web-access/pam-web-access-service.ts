@@ -7,8 +7,14 @@ import { TGrantActor } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
+import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGatewayV2ConnectionDetails } from "@app/ee/services/gateway-v2/gateway-v2-types";
+import {
+  assertGatewaySupportsRecording,
+  combineGatewayOptions,
+  recordingGatewayOptions
+} from "@app/ee/services/pam-session-recording/pam-recording-backends";
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
 import { enforceMfa } from "@app/ee/services/pam/pam-mfa";
 import { outputMaskingGatewayOptions, resolveAccessControls } from "@app/ee/services/pam/pam-policies";
@@ -35,6 +41,7 @@ import {
   resolveSelectedHost,
   webAccessUnavailableReason
 } from "../pam-account/pam-account-schemas";
+import { TPamDevicePostureServiceFactory } from "../pam-device-posture/pam-device-posture-service";
 import { assertUserStillActiveInOrg } from "../pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
 import { reportPamSessionEnded } from "../pam-session/pam-session-fns";
@@ -62,6 +69,7 @@ import {
 } from "./pam-web-access-types";
 
 type TPamWebAccessServiceFactoryDep = {
+  pamDevicePostureService: Pick<TPamDevicePostureServiceFactory, "enforce" | "findActiveGrant">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails">;
   pamAccessRequestService: Pick<TPamAccessRequestServiceFactory, "checkGrant">;
   pamPermissionService: TPamPermissionService;
@@ -80,6 +88,7 @@ type TPamWebAccessServiceFactoryDep = {
   >;
   membershipDAL: Pick<TMembershipDALFactory, "lockOrgMembershipForUser">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">;
   gatewayPoolService: Pick<
     TGatewayPoolServiceFactory,
     "resolveEffectiveGatewayId" | "runWithPoolFailover" | "assertGatewayBindingInOrg"
@@ -115,6 +124,7 @@ type THandleWebSocketConnectionDTO = {
   reason: string | null | undefined;
   maxSessionDurationMs?: number;
   selectedHost?: string | null;
+  grantId?: string | null;
   preAuthMessages: TEarlyBufferedMsg[];
   preAuthHandler: (raw: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => void;
 };
@@ -122,11 +132,13 @@ type THandleWebSocketConnectionDTO = {
 export const pamWebAccessServiceFactory = ({
   pamAccountDAL,
   pamAccessRequestService,
+  pamDevicePostureService,
   pamPermissionService,
   auditLogService,
   tokenService,
   pamSessionDAL,
   gatewayV2Service,
+  gatewayV2DAL,
   gatewayPoolService,
   kmsDataKeyService,
   userDAL,
@@ -191,7 +203,8 @@ export const pamWebAccessServiceFactory = ({
     auditLogInfo,
     reason,
     mfaSessionId,
-    selectedHost
+    selectedHost,
+    deviceVerificationId
   }: TIssueWebSocketTicketDTO) => {
     const account = await pamAccountDAL.findByIdWithDetails(accountId);
     if (!account || account.projectId !== projectId) {
@@ -249,6 +262,11 @@ export const pamWebAccessServiceFactory = ({
 
     enforceRecordingConfig(account);
 
+    const directGatewayId = account.gatewayId ?? account.templateGatewayId;
+    if (directGatewayId) {
+      await assertGatewaySupportsRecording(gatewayV2DAL, directGatewayId, account);
+    }
+
     const connectionDetails = await decrypt(projectId, account.encryptedConnectionDetails);
 
     const webAccessBlocked = webAccessUnavailableReason(account.accountType as PamAccountType, connectionDetails);
@@ -265,6 +283,11 @@ export const pamWebAccessServiceFactory = ({
         name: "PAM_REASON_REQUIRED",
         message: "A reason is required to access this account"
       });
+    }
+
+    const { grant: deviceGrant } = await pamDevicePostureService.enforce({ account, deviceVerificationId, actor });
+    if (deviceGrant) {
+      grantRemainingMs = deviceGrant.expiresAt ? new Date(deviceGrant.expiresAt).getTime() - Date.now() : null;
     }
 
     if (policy.requireMfa) {
@@ -315,7 +338,8 @@ export const pamWebAccessServiceFactory = ({
         auditLogInfo,
         reason: trimmedReason,
         maxSessionDurationMs,
-        selectedHost: resolvedHost
+        selectedHost: resolvedHost,
+        grantId: deviceGrant?.id ?? null
       })
     });
 
@@ -351,6 +375,7 @@ export const pamWebAccessServiceFactory = ({
     reason: accessReason,
     maxSessionDurationMs: policyDurationMs,
     selectedHost,
+    grantId,
     preAuthMessages,
     preAuthHandler
   }: THandleWebSocketConnectionDTO): Promise<void> => {
@@ -496,8 +521,26 @@ export const pamWebAccessServiceFactory = ({
           sendSessionEndAndClose(socket, SessionEndReason.ApprovalRevoked);
           return;
         }
-        if (grant.expiresAt) {
-          const grantRemainingMs = new Date(grant.expiresAt).getTime() - Date.now();
+        // The ticket names the grant that authorized it, so a revoked grant can't fall back to another device's
+        let approvedUntil = grant.expiresAt ? new Date(grant.expiresAt) : null;
+        if (grantId && account.projectId) {
+          const authorizingGrant = await pamDevicePostureService.findActiveGrant({
+            account: { id: account.id, projectId: account.projectId, folderId: account.folderId },
+            userId,
+            grantId
+          });
+          if (!authorizingGrant) {
+            sendMessage(socket, {
+              type: TerminalServerMessageType.Output,
+              data: `${SessionEndReason.ApprovalRevoked}\n`
+            });
+            sendSessionEndAndClose(socket, SessionEndReason.ApprovalRevoked);
+            return;
+          }
+          approvedUntil = authorizingGrant.expiresAt ? new Date(authorizingGrant.expiresAt) : null;
+        }
+        if (approvedUntil) {
+          const grantRemainingMs = approvedUntil.getTime() - Date.now();
           if (grantRemainingMs <= 0) {
             sendMessage(socket, {
               type: TerminalServerMessageType.Output,
@@ -535,7 +578,7 @@ export const pamWebAccessServiceFactory = ({
       const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
         gatewayId: account.gatewayId ?? account.templateGatewayId,
         gatewayPoolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
-        ...outputMaskingGatewayOptions(account)
+        ...combineGatewayOptions(outputMaskingGatewayOptions(account), recordingGatewayOptions(account))
       });
       if (!effectiveGatewayId) {
         throw new BadRequestError({ message: "Gateway not configured for this account" });
@@ -601,7 +644,7 @@ export const pamWebAccessServiceFactory = ({
         {
           gatewayId: account.gatewayId ?? account.templateGatewayId,
           poolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
-          ...outputMaskingGatewayOptions(account)
+          ...combineGatewayOptions(outputMaskingGatewayOptions(account), recordingGatewayOptions(account))
         },
         async (gatewayId) => {
           const attemptGatewayDetails = await gatewayV2Service.getPAMConnectionDetails({

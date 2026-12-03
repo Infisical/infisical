@@ -53,6 +53,7 @@ export const castDbEntryToDigiCertCertificateAuthority = (
     id: ca.id,
     type: CaType.DIGICERT,
     enableDirectIssuance: ca.enableDirectIssuance,
+    hasDeleteProtection: ca.hasDeleteProtection,
     name: ca.name,
     projectId: ca.projectId,
     credentials: ca.externalCa.credentials,

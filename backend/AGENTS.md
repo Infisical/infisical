@@ -350,6 +350,19 @@ read [`src/services/auth/AGENTS.md`](src/services/auth/AGENTS.md).** For code el
 (`auth-fns.ts`) is the only reader of the setting, and an IdP's MFA verdict never sets `isMfaVerified`, which
 still means "proved a factor to Infisical" (step-up and PAM MFA rely on it).
 
+#### One active SSO method per organization
+
+An organization has one active SSO method at a time (SAML, OIDC or LDAP); inactive configs of the other
+methods may exist beside it. `assertNoOtherActiveSsoMethod` (`ee/services/sso-config/sso-config-fns.ts`)
+returns a 409 while another method's config is active, and every path that can turn a config on calls it: a
+create with `isActive: true`, and an update that changes `isActive` from false to true (not one that resends
+true, so a Terraform apply on an active config never fails). A new SSO method must call it from both and be
+added to the other methods' `otherMethods`, or API and Terraform clients can leave an org with two active.
+
+`orgAuthMethod` (computed in `org-dal.ts`, not a column) names that active method: `saml`, `oidc`, `ldap`, or
+empty. Check SCIM preconditions with `isScimCapableOrgAuthMethod` (`services/org/org-types.ts`), never with a
+truthiness test, because SCIM provisions SAML and OIDC aliases only and an LDAP org would otherwise pass.
+
 #### Delegated OAuth tokens
 
 Two grants issue them: the authorization code flow (consented `scopes`) and the RFC 8693 token exchange
@@ -452,12 +465,27 @@ resource as `aud`. That address is `MCP_SERVER_URL` when a proxy serves the endp
 `getMcpOauthUrls()`, never from `SITE_URL`. Scopes marked `mcpOnly` in `OAUTH_SCOPE_DEFINITIONS` are only granted with that resource, so OAuth
 applications using the REST API still only get `secrets:read`. `inject-identity.ts` rejects a token with `aud` everywhere but `MCP_ENDPOINT_PATH`, and
 the MCP route rejects OAuth tokens without it; keep both, or an MCP client becomes a delegated client of the whole API. The MCP route accepts user logins only (`AuthMode.OAUTH`), so a tool may
-only do what a route accepting `AuthMode.OAUTH` does. The tools call services directly, so each does what its REST
+only do what a route accepting `AuthMode.OAUTH` does. The environment tools are the one exception: Full Access names
+environment changes on the consent screen and `delete-environment` only soft deletes, but the environment routes stay
+closed to `AuthMode.OAUTH`, because a token-exchange token carries no scopes and must not change project settings
+(Administration above). The tools call services directly, so each does what its REST
 route does (audit log with `UserAgentType.REMOTE_MCP`, secret read activity, the same PostHog event). Each product's tools
 live in `server/routes/mcp/tools/<product>.ts` and are registered in `PRODUCT_TOOLS` (`mcp-server.ts`) with that
 product's scopes, so a connection only lists the tools of products it was granted; register through the context's
 `registerTool`, which applies the scope check, the organization's MCP access switch (`mcpEnabled`, checked by
 `assertOrgMcpAccess` because turning it off keeps existing connections) and the denial audit every tool needs.
+
+**Recording connections.** Every MCP grant records the session's organization, client name, scopes and resource in
+`oauth_authorizations` (`oauth-authorization-dal.ts`), because the session row holds none of them and the
+organization's MCP connections list reads only this table. MCP consent writes it in the transaction that creates the
+connection's session, and a refresh of an MCP token fills it in for sessions issued before the table existed (an
+organization's own app may share such a session with a REST grant, which revoking it ends too), so a new way to issue MCP
+tokens must write it too or its connections can't be listed or revoked. REST API grants and token exchange aren't recorded yet. Every MCP consent gets its own session (`authorizeConsent`),
+and a REST consent or token exchange that reuses one of an application's sessions skips MCP sessions
+(`skipMcpSessions`), so a connection made since never shares its session with another grant. That skip finds MCP sessions by this row,
+so write the row with the session, never later. Revoke a connection by deleting its session through `tokenService` once
+`findOneInOrg` has found it in the caller's org; the row cascades with it, while deleting the row alone leaves the
+tokens working.
 
 **Token exchange** (`oauth-token-exchange-fns.ts`) trusts the org's OIDC SSO config plus the client's
 `tokenExchangeAudience`. `getOrgPermission` is **not** a membership check (it ignores `isActive` and
@@ -682,8 +710,9 @@ Invariants worth knowing before extending it:
 
 - **The alert module owns no CASL subject.** Each provider reuses its own resource's existing permissions inside `assertPermission`, so authorization stays with the domain that owns the resource.
 - **New delivery mediums are channel definitions**, not providers: add one under `src/services/alert/channels/` and register it in `ALERT_CHANNEL_REGISTRY`. `directed: true` means the channel addresses principals and needs recipients (email); undirected channels carry their destination in config. `secretFields` drives masking on read and merge-from-stored on update. A channel whose config names something else the org owns implements `assertConfigInScope`, which `alert-channel-service.ts` runs on create and whenever that reference changes on update, so an alert can't post through another org's resource. A channel that posts through a workflow integration (`slack-app`) also implements `getWorkflowIntegrationId`, which mirrors the id into `alert_channels.workflowIntegrationId` (FK, `ON DELETE SET NULL`), because the config is encrypted and can't be queried.
+- **A provider's `messageResolver` lets the `slack-app` channel edit a request message once the request closes.** For an `openingEvents` key with one target, the engine sets `resolvableTargetId`, and the channel stores each posted message in `alert_slack_messages` (encrypted with the org KMS key, pruned with alert history). `resolveTargets` reads each target's current state, so `alertMessageResolution.resolveMessages` can run from both sides: the `alert-message-resolution` consumer calls it on a `closingEvents` key (whether or not an alert subscribes), and the engine calls it right after an opening event's messages are stored, for a request that closed first. Closing keys that no alert should offer (PAM's `pam.folder.access-request-cancelled` and `-expired`) stay out of the provider's `events`, or they show up as alertable events.
 - **Channel configs are encrypted** with the org/project KMS cipher (`alert-channel-crypto-fns.ts`) — never store or return them in plaintext.
-- **One alert per `(scope, resource, event)` for resource-bound alerts**, enforced by the partial `alert_unique_scope_resource_event_bound` index. A provider that sets `supportsScopeWideAlerts` also accepts alerts with no `resourceId`: such an alert watches every resource of its type in scope, several can watch the same event because they differ by condition, and `assertConditionInScope` is where the provider checks the IDs inside a condition, on create and on update (newly added IDs only). `findEnabledForEvent` matches exactly: the bound alerts for a `resourceId`, or the resource-less ones when it is null. To let a scope-wide provider hear another provider's events without a second outbox write, an event definition can declare `sourceEvent: { resourceType, eventKey }`; the consumer then runs the source resource's alerts plus the resource-less alerts of every event sourced from it (`alertProviderRegistry.findEventsBySource`), each under its own `eventType`. Certificate Manager-wide (`cert-manager`) and signer (`cert-manager.signer`) alerts are scope-wide providers, and creating or editing either requires the project Admin role, since PKI permissions are admin or member, not granular. **Every provider hook is opt-in, and its absence must reproduce the behaviour identity alerts had before any other provider existed.** `recipientPolicy` decides who can receive: `atOrgScope` validates and resolves user and group recipients against the org instead of the alert's project, and `allowEmailAddresses` accepts plain `EMAIL` recipients and makes test sends validate recipients like create and update do, instead of silently dropping out-of-scope ones (application alerts set both). `includeLastRun` adds `lastRun` to alert responses, and `resourceName` is only returned by providers that implement `getResourceNames`, and `filters` (read-only `{ id, name }` lists for the IDs inside a condition, keyed by kind, such as `applications` and `profiles` on a Certificate Manager-wide alert, with a null name for deleted IDs, matching how approval policies return approvers) only by providers that implement `getFilters`. Resolve such names there rather than adding ID filters to another domain's list endpoint. `assertChannelTypesAllowed` is where a provider gates paid channel types on create and on update (new, retyped, or re-enabled channels only, so a downgraded org can still edit the alert). `getResourceNames` (batched) supplies the resource's display name for alert responses. `resolveProjectId` lets create, list and test sends omit `projectId` when the resource already belongs to one project (`resolveAlertProjectId` in `alert-provider-registry.ts`). `getTelemetryEvent` lets a provider map alert create, update and delete to its own PostHog event, so the shared router never branches on a resource type. Audit logs are not a provider hook: every alert, whatever its resource type, logs the generic `create-alert`, `update-alert`, `delete-alert` and `test-alert-channel` events (`getAuditEvent` in `alert-service.ts`), which carry `resourceType`, `resourceId` and `resourceName` (from `getResourceNames`, so a provider with resource-bound alerts must implement it) so admins can tell them apart. Do not add per-provider audit event types. The deprecated `pki/alerts` and `applications/:applicationId/alerts` routes only serve legacy PKI Alerts V2 rows. Add features to `/api/v1/alerts`, not to them.
+- **One alert per `(scope, resource, event)` for resource-bound alerts**, enforced by the partial `alert_unique_single_per_event` index. A provider that sets `supportsMultipleAlertsPerEvent` allows several, up to `MAX_ALERTS_PER_RESOURCE` alerts per resource, and its `resourceType` must also be listed in that index's `NOT IN`. A provider that sets `supportsScopeWideAlerts` also accepts alerts with no `resourceId`: such an alert watches every resource of its type in scope, several can watch the same event because they differ by condition, and `assertConditionInScope` is where the provider checks the IDs inside a condition, on create and on update (newly added IDs only). `findEnabledForEvent` matches exactly: the bound alerts for a `resourceId`, or the resource-less ones when it is null. To let a scope-wide provider hear another provider's events without a second outbox write, an event definition can declare `sourceEvent: { resourceType, eventKey }`; the consumer then runs the source resource's alerts plus the resource-less alerts of every event sourced from it (`alertProviderRegistry.findEventsBySource`), each under its own `eventType`. Certificate Manager-wide (`cert-manager`) and signer (`cert-manager.signer`) alerts are scope-wide providers, and creating or editing either requires the project Admin role, since PKI permissions are admin or member, not granular. **Every provider hook is opt-in, and its absence must reproduce the behaviour identity alerts had before any other provider existed.** `recipientPolicy` decides who can receive: `atOrgScope` validates and resolves user and group recipients against the org instead of the alert's project, and `allowEmailAddresses` accepts plain `EMAIL` recipients and makes test sends validate recipients like create and update do, instead of silently dropping out-of-scope ones (application alerts set both). `includeLastRun` adds `lastRun` to alert responses, and `resourceName` is only returned by providers that implement `getResourceNames`, and `filters` (read-only `{ id, name }` lists for the IDs inside a condition, keyed by kind, such as `applications` and `profiles` on a Certificate Manager-wide alert, with a null name for deleted IDs, matching how approval policies return approvers) only by providers that implement `getFilters`. Resolve such names there rather than adding ID filters to another domain's list endpoint. `assertChannelTypesAllowed` is where a provider gates paid channel types on create and on update (new, retyped, or re-enabled channels only, so a downgraded org can still edit the alert). `getResourceNames` (batched) supplies the resource's display name for alert responses. `resolveProjectId` lets create, list and test sends omit `projectId` when the resource already belongs to one project (`resolveAlertProjectId` in `alert-provider-registry.ts`). `getTelemetryEvent` lets a provider map alert create, update and delete to its own PostHog event, so the shared router never branches on a resource type. `sendsAlertDescription` puts the alert's description in its notifications and channel tests. Only the Cert Manager providers set it, because other products' alert forms saved descriptions as notes that were never sent. Audit logs are not a provider hook: every alert, whatever its resource type, logs the generic `create-alert`, `update-alert`, `delete-alert` and `test-alert-channel` events (`getAuditEvent` in `alert-service.ts`), which carry `resourceType`, `resourceId` and `resourceName` (from `getResourceNames`, so a provider with resource-bound alerts must implement it) so admins can tell them apart. Do not add per-provider audit event types. The deprecated `pki/alerts` and `applications/:applicationId/alerts` routes only serve legacy PKI Alerts V2 rows. Add features to `/api/v1/alerts`, not to them.
 - **Email channels accept plain addresses as `EMAIL` recipients when the provider opts in** (`recipientPolicy.allowEmailAddresses`), with the address as `principalId`, besides users and groups. Every address must be on one of the org's verified email domains, checked on create, update and test sends (`alert-channel-service.ts`), and again at send time, so an address on a domain the org has since removed stops receiving alerts. The resolver sends to them directly and skips an address that a user recipient on the same channel already covers.
 - **Two recipients name a whole project rather than a principal**, both with the project id as `principalId` and only on project alerts: `project-members` (everyone in the project, directly or through a group) and `project-admins` (direct project members with an unexpired admin role, the audience the rotation failure email had; `findProjectAdminUserIds`, which the in-app rotation notification uses too). Only providers that set `recipientPolicy.allowProjectAdmins` accept `project-admins`, and today those are the machine identity, secret rotation, secret sync, secret reminder, honey token and secret scanning providers. Both resolve at send time, so the audience follows membership changes. Instead of the resolver's direct-org-membership check, which would drop everyone in a sub-org, they use `findUsersWithOrgAccess`: an active, accepted org membership of the user's own, or without one, a finished signup (`users.isAccepted`) and a group linked into the org. A group row's `isPending` is not trusted either way, since nothing clears it after signup. Project memberships outlive a lost org path until the org access reconcile runs, so the member listings alone would still email those users. Users and groups picked by name keep the direct check. `PROJECT_WIDE_PRINCIPAL_TYPES` (`alert-types.ts`) lists them for validation and scope filtering; a new one goes there and gets its own case in `alert-recipient-resolver.ts`.
 - **Secret rotation failures go only through this module.** The `secret.rotation` provider's single event, `secret.rotation.failed`, is emitted by `rotateGeneratedCredentials` in the transaction that marks a rotation Failed, and only on the final attempt of a scheduled rotation (the same trigger the removed admin email had). Admins still get the in-app notification from the `SecretRotationV2SendNotification` job, and the project webhook still fires. Existing rotations were given a "Rotation failure alert" emailing `project-admins` by migration `20261104120000`; new ones get theirs from the frontend, which creates the alert with a second call after the rotation is saved, so a rotation created through the API has no alert unless the caller creates one. Deleting a rotation reaps its alerts in the delete transaction, and `reapOrphanedRotationAlerts` on the daily rotation cron catches rotations removed by folder, environment or project cascades.
@@ -693,10 +722,11 @@ Invariants worth knowing before extending it:
 - **Gateway outages go only through this module.** Emit `networking.gateway.offline` only inside the `gatewayV2DAL.markOfflineAlerted` claim in `healthcheckNotify`, since event alerts are never deduped. Alerts are org-wide only (no `resourceId`), so deleting a gateway has nothing to reap. Read `src/ee/services/gateway-v2/AGENTS.md` before changing when a gateway counts as offline or how reconnects re-arm the alert.
 - **`findScheduledTargets` must return most-urgent-first.** The engine's per-channel `maxTargetsPerRun` cap keeps the head of the list and defers the tail, so ordering is what guarantees the closest-to-expiry targets are never the dropped ones.
 - **A `findScheduledTargets` that caps its own row count must honour `alreadyAlerted`.** The engine passes `{ alertId, channelIds, since }` (the alert's enabled channels and its dedup cutoff), and the provider drops targets every one of those channels already delivered since then, in SQL before the limit. Dedup otherwise runs after the fetch, so once more targets are due than the cap, the same head of the list comes back every run, is deduped, and nothing past it is ever alerted. For dedup windows shorter than the scan interval (daily reminders), also order least-recently-notified first. `scanExpiringCertificates` (`cert-manager-expiring-certificates-fns.ts`) does both.
-- **Deleting an alertable resource does NOT delete its alerts. You have to reap them yourself.** `alerts.resourceId` is a plain string column with **no foreign key** to the resource's table (a provider's `resourceType` can point at anything), so nothing cascades. Skip the reap and the row survives as a dangling alert whose `findScheduledTargets` matches nothing and whose "view" link 404s. Two helpers on `alertService`, and picking the wrong one is the bug:
+- **Deleting an alertable resource does NOT delete its alerts. You have to reap them yourself.** `alerts.resourceId` is a plain string column with **no foreign key** to the resource's table (a provider's `resourceType` can point at anything), so nothing cascades. Skip the reap and the row survives as a dangling alert whose `findScheduledTargets` matches nothing and whose "view" link 404s. Three helpers on `alertService`, and picking the wrong one is the bug:
 
   - **`deleteAlertsForDeletedResource({ resourceType, resourceId })`** when the resource **row is gone**. It has **no scope filter** and reaps across every org and project. This is required, not just tidier: the same resource can be watched from another org (a root-org identity invited into a child org), so an `orgId`-filtered reap leaves those rows orphaned.
   - **`deleteAlertsForResource({ orgId, projectId?, resourceType, resourceId })`** when the resource merely **left a scope** (removed from a project, removed from an org) but still exists. Narrow on purpose: leaving one project must not drop the org-level alert, and leaving one org must not touch another org's alerts. Omitting `projectId` reaps the whole org, which is what org-membership removal wants since it cascades the project memberships.
+  - **`deleteAlertsByIds(alertIds, tx)`** for alerts that name the resource inside their condition instead of `resourceId`, which the two above never see. The shared module never reads a provider's condition, so the owning provider's DAL selects the IDs under a row lock (Certificate Manager's `findAlertIdsTargetingOnlyApplicationForUpdate`, used by Application delete). Select only alerts the resource was the last live target of, ignoring IDs of resources deleted earlier, because removing the last ID leaves an empty list, which widens the alert to the whole scope; an alert that still names other live resources keeps the deleted ID, which matches nothing.
 
   Wire it into **every** path that deletes or detaches the resource, not just the obvious one. A resource usually has several (a hard delete, an org-membership removal, a project-membership removal), and each needs its own reap. Call it **inside the delete transaction** and pass `tx`; the reap is pure DB (no KMS or network), so it is safe there. The `(resourceType, resourceId)` index on `alerts` is what keeps the unscoped reap off a seq scan, so a provider whose resource is deleted in bulk depends on it.
 
@@ -923,6 +953,15 @@ logger.error({ sessionId, err }, "Failed to get connection details");
 
 Note that `logger.ts` also has a `redactedKeys` list applied to structured-object fields up to depth three. It only matches by key name, so it does **not** help with a secret embedded in a `url` field.
 
+### Sending email
+
+Send email only through the `smtpService` built in `main.ts`, and never create a second nodemailer transport from
+`formatSmtpConfig()`. With `SMTP_OAUTH_*` set, that config carries no credential: route wiring attaches the access
+token source (`smtpService.useOAuthAccessTokens`), and it is the only code allowed to call the token endpoint. A
+provider that rotates refresh tokens can revoke the old one on use, so every exchange goes through
+`smtpOAuthRefreshTokenStoreFactory` (`services/smtp/`), which holds a Redis lock across pods and saves the new token
+in `smtp_oauth_refresh_tokens`. A second caller would spend the stored token and lose its replacement.
+
 ### Outbound requests to user-configured URLs
 
 **Fetch a URL a user configured through `safeRequest` (`src/lib/validator/safe-request.ts`), never `blockLocalAndPrivateIpAddresses` followed by `request` or another client.** The check and the connection each resolve DNS, so a name that answers a public address to the check and an internal one to the connection gets through. `safeRequest` connects to the IPs it validated. For a client that does not go through axios, pick by what it accepts:
@@ -938,12 +977,19 @@ Do not hand such a URL to a vendor SDK that makes its own requests; it follows r
 
 **Before changing certificate deletion, the expiry cleanup job, renewal or certificate syncs, read
 [`src/services/certificate/AGENTS.md`](src/services/certificate/AGENTS.md).** For code elsewhere:
-- Delete only through `softDeleteCertificates` (`certificate-fns.ts`); nothing hard deletes certificates, so
-  the row stays.
+- Delete only through `softDeleteCertificates` (`certificate-fns.ts`), so the row stays. The only hard deletes
+  are the `ON DELETE CASCADE` foreign keys `certificates.caId` and `certificates.projectId`, when a CA or a
+  project is deleted.
 - A new query over `certificates` filters `whereNull("deletedAt")` unless it deliberately shows deleted rows.
 - Deletion is not revocation: CRL and OCSP keep deleted certificates, the licence quota still counts an
   issued one until it expires or is revoked, and a deleted certificate is never renewed
   (`assertCertificateNotDeleted`).
+
+**A delete someone asks for goes through `certificateService.deleteCert`**, never straight to
+`softDeleteCertificates`, because `deleteCert` is where an Application's deletion approval policy holds the
+request (`cert-deletion` type). Only an approved request deletes through `deleteApprovedCertificate`. Not
+gated, by decision: the expiry cleanup job (`certificate-cleanup-queue.ts`), and CA and project deletion,
+which remove certificates through those foreign key cascades.
 
 ### PKI error messages
 
@@ -1081,6 +1127,16 @@ for verifiers such as Okta `private_key_jwt`. `kms_keys.isPublicKeyPublished` tu
 - KMS ECDSA signatures are DER, so an ES* JWT signed through the sign API needs its signature re-encoded as raw R||S
   before a JWKS verifier accepts it.
 
+### Resource Limits (everything is bounded)
+
+Every row a tenant can create and every field a tenant can send needs an upper bound.
+
+- **Bound every field in Zod, on every instance.** Every string and array in a request body gets a plain `.max()`, matched to the column width where there is one (see [`CODE_QUALITY.md`](CODE_QUALITY.md)). A `bytea`, `text` or `jsonb` column has no width, so the route is its only bound. Put it on a request schema only: responses are validated too, so a bound on a shared response schema turns rows written before it into 500s (`SecretMetadataInputSchema` is the input-only copy of the metadata schema for this reason).
+- **Cap every count.** A create (or restore) path that adds rows resolves `getResourceLimits(licenseService, orgId)` from `src/lib/resource-limits/` and calls its `assertWithin` with a count per the parent the rows hang off (org, project, folder). Resolve the limits before opening a transaction, since a plan cache miss calls the License Server, and pass them in to code that runs inside one. Count before the insert, on the primary: with the transaction's `tx`, or through `countOnPrimary` when none is open, because a replica can lag behind the caller's own last create. Skip the count when `max(...)` returns null, so self-hosted and orgs whose plan lifts the cap pay no query. Do not take a lock for a cap: a burst of concurrent creates can end a few over, which is accepted. The caps apply on Infisical Cloud only, and to Secrets Management only: where the parent is shared across products (projects per org, project templates per org), check only when the new row is `secret-manager` and count only `secret-manager` rows, so a KMS project or Secret Scanning's lazily created project is never refused. A per-org cap counts the root org and all its sub-orgs together (`actor.org.rootOrgId`, `countActiveByTypeInOrgTree`), or every sub-org would get its own copy of the limit. A new cap needs a `ResourceLimit` member, a `PlanLimit` member and optional plan field, and a `secretManagerMappings` entry in `feature-mapping.ts`, all named with the `secrets` prefix (`secretsWebhooksPerProjectLimit`, License Server key `secrets_webhooks_per_project_limit`). Environments per project use the existing `environment_limit` (`PlanLimit.Environments`), not a `secrets_*` cap.
+- **Check only where the count grows.** Never on read, list, update or delete, so a tenant already over a new cap keeps what it has and can still clean up.
+- **Count caps apply only on Infisical Cloud** (`getConfig().isCloud`, the flag that makes plans come from the License Server) and sit on top of `PlanLimit`, which is null on most paid plans and so does not protect the database. Field bounds and folder depth (`MAX_FOLDER_DEPTH`) apply everywhere.
+- **Rows written as a side effect** (versions, commits, history, events, tokens) need a retention job or a per-parent cap before they ship.
+
 ### Enterprise (EE) Features
 
 Enterprise code lives in `src/ee/`:
@@ -1093,6 +1149,8 @@ EE routes register before community routes so they can override/extend endpoints
 Encryption (the root key, KMS keys, org and project data keys, HSM, external KMS keys, root key rotation) lives in the KMS Core domain (`src/domains/platform/kms-core/`, read its `AGENTS.md` before touching it): take the service you call, named with a `kms` prefix so it reads as KMS in a deps list: `kmsDataKeyService: TKmsDataKeyService` (org and project cipher pairs, key ids, backups), `kmsKeyService: TKmsKeyService` (KMS keys and cryptography with them) or `kmsRootKeyService: TKmsRootKeyService` (root key, cookie signing key, rotation). Inside a transaction you hold, call it through `within(sealKnexTransaction(trx))` (`kmsDataKeyService.within(...).createCipherPairWithDataKey(...)`) so the keys it creates commit or roll back with your rows; outside one, call the service directly.
 
 **PAM**: Before working on any `pam-*` service or router, read [`src/ee/services/pam/AGENTS.md`](src/ee/services/pam/AGENTS.md) for a high-level map of the PAM backend — module layout, permission model, and non-obvious invariants. It is intentionally a concept map, not a spec: read the referenced code for implementation detail. If you add a feature, keep any addition there brief (a concept or invariant, not code mechanics).
+
+**Certificate request failures**: before changing how an issuance job, CA module or approved issuance fails a certificate request, read [`src/services/certificate-request/AGENTS.md`](src/services/certificate-request/AGENTS.md).
 
 **Certificate discovery**: before working on `pki-discovery-*` or `pki-installation-*`, read [`src/ee/services/pki-discovery/AGENTS.md`](src/ee/services/pki-discovery/AGENTS.md). Linux Server discovery splits work between the backend and the gateway's certificate scanner in the CLI repo, and keystore passwords live on installations, not jobs.
 
@@ -1142,11 +1200,18 @@ Only exempt a mode that refuses pools outright, the way gateway Kubernetes auth 
 **Gate gateway features on `capabilities`, never on `cliVersion`.** The version comes from the gateway's
 `User-Agent`, which anyone holding its credential sets, and source builds report `devel`; it is for display.
 
+### Recording Audit Logs
+
+Code in a domain records through `auditLogRecorderService.record(actor, { projectId?, event })` from the audit log
+domain, after its transaction commits, and never reads the plan, the project's retention or the audit settings: the
+actor context's `audit` key supplies them. Legacy code keeps calling `auditLogService.createAuditLog`, which goes
+through the same recorder. Read `src/domains/platform/audit-log/AGENTS.md` before changing either.
+
 ### Audit Log Storage
 
 Audit logs live in **one** store at a time. When a ClickHouse client is configured and
-`CLICKHOUSE_AUDIT_LOG_ENABLED` is on (its default), `insertBatch` in `audit-log-queue.ts` writes only to
-ClickHouse and Postgres `audit_logs` receives nothing new. So **every reader of audit logs has to pick
+`CLICKHOUSE_AUDIT_LOG_ENABLED` is on (its default), the audit log domain's ingestion
+(`domains/platform/audit-log/ee/`) writes only to ClickHouse and Postgres `audit_logs` receives nothing new. So **every reader of audit logs has to pick
 the store the same way** (`CLICKHOUSE_AUDIT_LOG_ENABLED && clickhouseAuditLogDAL`), as `auditLogService`,
 the audit report generators and insights do. A reader that only queries Postgres goes silently empty on
 ClickHouse instances, with no error anywhere; that is how the project insights cards broke. Postgres rows
@@ -1163,6 +1228,26 @@ only at some later merge, so read with `FINAL` when an exact count matters.
 `secret_read_activity` table, not audit logs. Its design is documented in the module's code comments. Two
 rules for code elsewhere: a secret read route calls `recordRead` / `recordBulkRead` with `void` (it never
 throws and must not slow the read), and the table is pruned by dropping partitions, never with `DELETE`.
+
+### Secret Read Limits
+
+Read [`src/server/plugins/AGENTS.md`](src/server/plugins/AGENTS.md) before changing `secrets-org-budget.ts` or
+`secret-read-concurrency-limit.ts`, or adding a route that returns secret values. Rules for code elsewhere:
+
+- A route that lists secret values runs the secret load inside `server.secretReadSlot(req, reply)`, passed to the
+  service as `secretReadSlot`, so permission checks and 304s are never counted. It also takes
+  `server.secretsOrgBudget(req, reply)`, calls `check()` inside the slot before `readSlot(work, opts)`, and
+  `charge(countReturnedSecrets({ secrets, imports }))` after the service returns. Never charge before the read: the
+  cost is unknown until the secrets load.
+- A route that returns one secret by name passes `secretImportSearchSlot(orgBudget, readSlot)` as `secretReadSlot`,
+  so only the import search of `getSecretByName` is checked and charged.
+- An MCP tool that reads secrets follows the same rules, calling both decorators with `req` alone because a tool has
+  no reply: a refusal comes back as a tool error, so `$getToolErrorMessage` must keep passing `RateLimitError` and
+  `ServerBusyError` messages through.
+- A service in the slot calls `reportSize(secretCount)` as soon as the count is known and before decryption, or a
+  large read is admitted at the default weight. A `catch` around it must rethrow `ServerBusyError`, or a refusal
+  turns into a cache miss and a full reload.
+- Never label the secret read metrics with the organization; the warning log carries the `orgId`.
 
 ### Free Text in Audit Events
 
@@ -1269,6 +1354,8 @@ Key plugins in `src/server/plugins/`:
 - `audit-log.ts` — request audit logging to queue
 - `api-metrics.ts` — OpenTelemetry metrics collection
 - `inject-rate-limits.ts` — per-route rate limiting
+- `secrets-org-budget.ts`: decorates `server.secretsOrgBudget(req, reply)`, the per-root-org budget for reading secrets; see `src/server/plugins/AGENTS.md`
+- `secret-read-concurrency-limit.ts`: decorates `server.secretReadSlot(req, reply)`, which counts the secrets list requests hold in memory on the instance, held until the wrapped work finishes even if the client disconnects, and in enforce mode refuses a request the instance has no room for with a 503 and `Retry-After: 1`; see `src/server/plugins/AGENTS.md`
 - `secret-scanner.ts` / `secret-scanner-v2.ts` — secret scanning webhooks
 - `serve-ui.ts` — frontend asset serving
 - `swagger.ts` — Swagger/OpenAPI UI
@@ -1326,5 +1413,7 @@ Migrations in `src/db/migrations/`. Auto-generated Zod schemas in `src/db/schema
 3. Wire in `src/server/routes/index.ts`: instantiate DAL → instantiate service → add to `server.decorate("services", {...})`
 4. Create router in `src/server/routes/v<N>/` (or `src/ee/routes/v<N>/` for EE) and register it
 5. Plan the blackbox tests in the root `tests/` suite (see "Every API change gets a blackbox test plan")
-6. Review the whole change against [`CODE_QUALITY.md`](CODE_QUALITY.md)
-7. Run `make reviewable-api` to verify lint + types
+6. Bound the new resource: a count cap on its create path and a `.max()` on every input field (see "Resource Limits")
+7. Review the whole change against [`CODE_QUALITY.md`](CODE_QUALITY.md)
+8. Add an upgrade impact fragment if a working self-hosted instance or API client would behave differently after upgrading (see "Self-Hosted Upgrade Impact" in the root `AGENTS.md`). This applies to fixes and refactors too, not only new features.
+9. Run `make reviewable-api` to verify lint + types

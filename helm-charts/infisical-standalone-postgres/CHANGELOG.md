@@ -1,3 +1,39 @@
+## 1.12.11
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.20` to `v0.167.21`.
+
+Upgrade notes:
+* Approved certificate revocations recheck the requester (`v0.167.21`): When a certificate revocation request is approved, Infisical now revokes the certificate only if the user or machine identity that requested it still exists, can still access the organization, and still has a role in the certificate's Application that can revoke or request revocation. The previous version revoked the certificate whatever had happened to the requester. When the check fails the request still shows as approved and the certificate stays active, a `cert-revocation-failed` audit event is recorded, and the requester and approvers get a Certificate Revocation Failed notification. This also applies to requests that were pending before the upgrade. If you use certificate revocation approval policies, check pending revocation requests whose requester has since been removed from the Application or the organization, including deleted machine identities, and after upgrading have someone who can still request revocation request it again. Automation that requests revocations has to keep its identity and its Application role until the request is approved.
+* Redfish app connections created on the previous version need a manual fix (`v0.167.21`): A startup migration rewrites stored HPE iLO app connections from `hpe-ilo` to `redfish`, and this version no longer reads the old value. Pods of the previous version still store new Redfish connections as `hpe-ilo`, so a Redfish connection created on one of them after the migration has run, during a rolling deploy or after a rollback, cannot be read once every pod is upgraded. Versions from before the HPE iLO to Redfish rename cannot read the migrated connections at all. Existing connections and HP iLO Local Account rotations keep working through a normal upgrade. Do not create Redfish app connections while pods of the previous version are still running. If one was created in that window, or after you roll back and upgrade again, run `UPDATE app_connections SET app = 'redfish' WHERE app = 'hpe-ilo';` against the database. Before rolling back to a version from before the rename, run `UPDATE app_connections SET app = 'hpe-ilo' WHERE app = 'redfish';`.
+
+## 1.12.10
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.19` to `v0.167.20`.
+
+Upgrade notes:
+* HPE iLO app connection renamed to Redfish (`v0.167.20`): the `/api/v1/app-connections/hpe-ilo` endpoints are now `/api/v1/app-connections/redfish`, and API responses report `app` as `redfish` instead of `hpe-ilo`. Existing connections and HP iLO Local Account rotations keep working. Update API scripts that call the `hpe-ilo` endpoints or match `app: "hpe-ilo"` to use `redfish`.
+* Secret scanning findings merge (`v0.167.20`): a startup migration merges findings for the same secret value across a project's repositories into one finding. Do not remove repositories or data sources from secret scanning while any pod still runs `v0.167.19`, including after a rollback to it: `v0.167.19` deletes a merged finding with the repository it names, along with its locations in other repositories. If the migration fails, retry the upgrade rather than staying on `v0.167.19`.
+
+## 1.12.9
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.18` to `v0.167.19`.
+
+Upgrade notes:
+* Secret reference limits (`v0.167.19`): expanding a secret whose reference tree, counting references inside referenced secrets, exceeds 1,000 references or 10,485,760 characters now fails with a 400 `SecretReferenceExpansionTooLarge`, so reads, imports and syncs that include it fail. A secret sync now fails as a whole and leaves the destination unchanged when any one secret in it cannot be expanded. Creating a secret, or adding references to one, fails once its value holds more than 100 references, counting each repeat. Before upgrading, split secrets that hold or point to many references, and after upgrading, check secret syncs for "could not be expanded" errors.
+* Secret comment and metadata limits (`v0.167.19`): the v3 and v4 secret create and update routes, single and batch, reject a `secretComment` over 10,000 characters and `secretMetadata` with more than 50 entries. Clients that resend an existing secret's unchanged fields are refused too, so shorten those comments and reduce that metadata before upgrading.
+* Duplicate secret imports (`v0.167.19`): creating or repointing a secret import returns 409 when the folder already imports the same source environment and path with the same replication setting, including paths that differ only by a trailing slash. Change automation to reuse the existing import. Existing duplicates can stay.
+* One active SSO method (`v0.167.19`): creating or activating a SAML, OIDC, or LDAP config returns 409 while another of them is active. To switch methods, prepare the replacement as inactive, deactivate the current method, then activate the replacement.
+* LDAP config deletion (`v0.167.19`): `PATCH /api/v1/ldap/config` with empty `url`, `bindDN`, and `bindPass` no longer deletes the configuration and fails its connection test instead. Use `DELETE /api/v1/sso/ldap/config`, which needs the `delete` permission on LDAP. A startup migration grants it to every role that can edit LDAP.
+* Project access justification (`v0.167.19`): `POST /api/v1/projects/:projectId/project-access` returns 400 for a Secrets Management project unless `comment` is a nonblank justification.
+
+## 1.12.8
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.17` to `v0.167.18`.
+
+Upgrade notes:
+* Encryption key rollback (`v0.167.18`): Outside FIPS mode, encryption key rotation now generates a base64 256-bit ENCRYPTION_KEY instead of a 32-character key, and older versions cannot start with it. FIPS deployments are unaffected. If you may roll back to an older version, do not rotate ENCRYPTION_KEY after upgrading until you no longer need that option. After a rotation you can roll back only to a version whose Server Console Encryption page has a Generate New Key button, by setting ENCRYPTION_KEY back to the previous 32-character key while it is still kept. It stops being kept when you remove it, when you rotate again, or at the weekly cleanup after KMS_ROOT_KEY_RETENTION_DAYS (7 by default). Otherwise, rolling back needs a database backup taken before the rotation, restored with the key that was active when the backup was taken.
+* Snowflake dynamic secrets reject PUT and GET (`v0.167.18`): Creation, renewal and revocation statements that start with PUT or GET (after any leading comments) are now refused, so every lease create, renew and revoke on such a dynamic secret fails. Before upgrading, move any PUT or GET file transfer out of your Snowflake dynamic secret statements and run it outside Infisical.
+
 ## 1.12.7
 Changes:
 * Updated the default Infisical image (`appVersion`) from `v0.167.16` to `v0.167.17`.

@@ -22,6 +22,7 @@ import {
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -104,8 +105,6 @@ import { TCertificateServiceFactory } from "../certificate/certificate-service";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertStatus, CrlReason } from "../certificate/certificate-types";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
-import { TNotificationServiceFactory } from "../notification/notification-service";
-import { NotificationType } from "../notification/notification-types";
 import { TProjectDALFactory } from "../project/project-dal";
 import { isBuiltInSignerRole, unknownSignerRoleMessage } from "../signer-membership/signer-membership-service";
 import { TUserDALFactory } from "../user/user-dal";
@@ -125,6 +124,7 @@ import {
   TSignerCertificateRequestStatus,
   TUnsettledSignerRevocationStatus
 } from "./signer-enums";
+import { assertSignerInActorOrg } from "./signer-fns";
 import { formatSignerIssuanceErrorReason } from "./signer-issuance-errors";
 import {
   assertDigiCertCodeSigningKey,
@@ -311,7 +311,7 @@ type TSignerServiceFactoryDep = {
   >;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "delete" | "find">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry">;
   orgDAL: Pick<TOrgDALFactory, "lockActorsForOrgAccess" | "findActorsWithActiveOrgAccess" | "findMembership">;
   userDAL: Pick<TUserDALFactory, "find">;
@@ -501,7 +501,7 @@ export const signerServiceFactory = ({
   orgDAL,
   keyStore,
   userGroupMembershipDAL,
-  notificationService,
+  inAppNotificationService,
   userDAL,
   auditLogService
 }: TSignerServiceFactoryDep) => {
@@ -522,6 +522,9 @@ export const signerServiceFactory = ({
   const $loadSignerResourcePermission = async (signerId: string, projectId: string, actor: TActorContext) =>
     signerPermissionService.getSignerPermission({ actor, projectId, signerId });
 
+  const $findSignerForActor = async (signerId: string, actor: TActorContext) =>
+    assertSignerInActorOrg(await signerDAL.findByIdWithOwnerOrgId(signerId), signerId, actor);
+
   const $readFreshSigner = (signerId: string) =>
     signerDAL.transaction((tx) => signerDAL.findByIdWithCertificate(signerId, tx));
 
@@ -530,8 +533,7 @@ export const signerServiceFactory = ({
     action: SignerPermissionActions,
     fn: (signer: TSignerWithCertificate) => Promise<T>
   ): Promise<T> => {
-    const signer = await signerDAL.findById(dto.signerId);
-    if (!signer) throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
+    const signer = await $findSignerForActor(dto.signerId, dto.actor);
 
     const permission = await $loadSignerResourcePermission(signer.id, signer.projectId, dto.actor);
     permission.assert({ action, subject: SignerPermissionSub.Signer });
@@ -1275,10 +1277,11 @@ export const signerServiceFactory = ({
   };
 
   const getById = async (dto: TGetSignerDTO) => {
-    const signer = await signerDAL.findByIdWithCertificate(dto.signerId);
-    if (!signer) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const signer = assertSignerInActorOrg(
+      await signerDAL.findByIdWithCertificate(dto.signerId),
+      dto.signerId,
+      dto.actor
+    );
 
     const permission = await $loadSignerResourcePermission(signer.id, signer.projectId, dto.actor);
 
@@ -1345,10 +1348,7 @@ export const signerServiceFactory = ({
   };
 
   const checkIssuanceNow = async (dto: TGetSignerDTO) => {
-    const signer = await signerDAL.findById(dto.signerId);
-    if (!signer) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const signer = await $findSignerForActor(dto.signerId, dto.actor);
 
     const permission = await $loadSignerResourcePermission(signer.id, signer.projectId, dto.actor);
 
@@ -1359,10 +1359,7 @@ export const signerServiceFactory = ({
   };
 
   const getMyPermissions = async (dto: TGetSignerDTO) => {
-    const signer = await signerDAL.findById(dto.signerId);
-    if (!signer) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const signer = await $findSignerForActor(dto.signerId, dto.actor);
 
     const permission = await $loadSignerResourcePermission(signer.id, signer.projectId, dto.actor);
 
@@ -1373,10 +1370,7 @@ export const signerServiceFactory = ({
   };
 
   const update = async (dto: TUpdateSignerDTO) => {
-    const existingSigner = await signerDAL.findById(dto.signerId);
-    if (!existingSigner) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const existingSigner = await $findSignerForActor(dto.signerId, dto.actor);
 
     const { projectId } = existingSigner;
 
@@ -1988,7 +1982,7 @@ export const signerServiceFactory = ({
       );
       if (!adminUserIds.size) return;
 
-      await notificationService.createUserNotifications(
+      await inAppNotificationService.createUserNotifications(
         [...adminUserIds].map((userId) => ({
           userId,
           orgId: project.orgId,
@@ -2469,8 +2463,11 @@ export const signerServiceFactory = ({
     );
 
   const exportCertificate = async (dto: TExportCertificateDTO) => {
-    const signer = await signerDAL.findByIdWithCertificate(dto.signerId);
-    if (!signer) throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
+    const signer = assertSignerInActorOrg(
+      await signerDAL.findByIdWithCertificate(dto.signerId),
+      dto.signerId,
+      dto.actor
+    );
 
     const permission = await $loadSignerResourcePermission(signer.id, signer.projectId, dto.actor);
     permission.assert({ action: SignerPermissionActions.ExportCertificate, subject: SignerPermissionSub.Signer });
@@ -2653,10 +2650,11 @@ export const signerServiceFactory = ({
   };
 
   const sign = async (dto: TSignDataDTO) => {
-    const signer = await signerDAL.findByIdWithCertificate(dto.signerId);
-    if (!signer) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const signer = assertSignerInActorOrg(
+      await signerDAL.findByIdWithCertificate(dto.signerId),
+      dto.signerId,
+      dto.actor
+    );
 
     const { projectId } = signer;
 
@@ -2881,10 +2879,7 @@ export const signerServiceFactory = ({
   };
 
   const getPublicKey = async (dto: TGetPublicKeyDTO) => {
-    const signer = await signerDAL.findById(dto.signerId);
-    if (!signer) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const signer = await $findSignerForActor(dto.signerId, dto.actor);
 
     const { projectId } = signer;
 
@@ -2940,7 +2935,12 @@ export const signerServiceFactory = ({
 
     const publicKeyDer = publicKeyObject.export({ format: "der", type: "spki" });
 
-    const keyAlgorithm = getKeyAlgorithmFamily(publicKeyObject);
+    // getKeyAlgorithmFamily answers RSA_4096 for every RSA key because sign keys its signing service on it,
+    // so the size a verifier needs comes from the key itself.
+    const keyAlgorithm =
+      publicKeyObject.asymmetricKeyType === "rsa"
+        ? `RSA_${publicKeyObject.asymmetricKeyDetails?.modulusLength}`
+        : getKeyAlgorithmFamily(publicKeyObject);
 
     return {
       publicKey: publicKeyDer.toString("base64"),
@@ -3132,10 +3132,7 @@ export const signerServiceFactory = ({
   };
 
   const listOperations = async (dto: TListSigningOperationsDTO) => {
-    const signer = await signerDAL.findById(dto.signerId);
-    if (!signer) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const signer = await $findSignerForActor(dto.signerId, dto.actor);
 
     const permission = await $loadSignerResourcePermission(signer.id, signer.projectId, dto.actor);
     permission.assert({ action: SignerPermissionActions.Read, subject: SignerPermissionSub.Signer });
@@ -3152,10 +3149,7 @@ export const signerServiceFactory = ({
   };
 
   const getOperationById = async (dto: TGetSigningOperationDTO) => {
-    const signer = await signerDAL.findById(dto.signerId);
-    if (!signer) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const signer = await $findSignerForActor(dto.signerId, dto.actor);
 
     const permission = await $loadSignerResourcePermission(signer.id, signer.projectId, dto.actor);
     permission.assert({ action: SignerPermissionActions.Read, subject: SignerPermissionSub.Signer });

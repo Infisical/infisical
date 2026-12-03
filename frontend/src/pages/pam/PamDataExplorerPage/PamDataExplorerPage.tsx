@@ -22,6 +22,7 @@ import { DataExplorerGrid } from "./components/DataExplorerGrid";
 import { DataExplorerSidebar } from "./components/DataExplorerSidebar";
 import { QueryPanel } from "./components/QueryPanel";
 import type { SchemaInfo, TableInfo } from "./data-explorer-types";
+import { resolveActiveSchema } from "./data-explorer-utils";
 import type { SqlDialect } from "./sql-generation";
 import { useDataExplorerSession } from "./use-data-explorer-session";
 import { useQueryTabs } from "./use-query-tabs";
@@ -62,7 +63,7 @@ export const PamDataExplorerPage = ({ reason, mfaSessionId }: Props = {}) => {
   } else if (dialect === "clickhouse") {
     defaultSchema = connectionDetails?.database ?? "default";
   } else {
-    defaultSchema = "public";
+    defaultSchema = connectionDetails?.schema ?? "public";
   }
 
   // Sidebar-only view state. Switching schemas in the sidebar does not alter
@@ -197,9 +198,9 @@ export const PamDataExplorerPage = ({ reason, mfaSessionId }: Props = {}) => {
       try {
         const result = await fetchSchemas();
         setSchemas(result);
-        const matched = result.find((s) => s.name.toLowerCase() === selectedSchema.toLowerCase());
-        const activeSchema = matched?.name ?? result[0]?.name ?? defaultSchema;
-        if (!matched && result.length > 0) {
+        const resolved = resolveActiveSchema(result, selectedSchema, dialect);
+        const activeSchema = resolved.name ?? defaultSchema;
+        if (!resolved.matched && result.length > 0) {
           createNotification({
             type: "warning",
             text: `Schema "${selectedSchema}" was not found. Browsing "${activeSchema}" instead.`
@@ -217,7 +218,7 @@ export const PamDataExplorerPage = ({ reason, mfaSessionId }: Props = {}) => {
         setIsLoadingSchemas(false);
       }
     },
-    [fetchSchemas, loadTables, selectedSchema]
+    [fetchSchemas, loadTables, selectedSchema, dialect]
   );
 
   // Keep the active tab visible in the tab bar whenever activation changes

@@ -1,0 +1,82 @@
+---
+title: "List grantees"
+description: "List who an Agent Vault access bundle is granted to with the Node.js SDK."
+---
+
+`client.agentVault().accessBundles.listGrantees()` lists the users, machine identities, and groups that an access bundle is granted to. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+## Parameters
+
+<ResponseField name="accessBundleId" type="string" required>
+  The ID of the access bundle.
+</ResponseField>
+
+<ResponseField name="options" type="object">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="actorType" type="AgentVaultMemberType">
+      `AgentVaultMemberType.User` (`"user"`), `AgentVaultMemberType.MachineIdentity` (`"machineIdentity"`), or `AgentVaultMemberType.Group` (`"group"`), to list only that kind of grantee (defaults to listing all three).
+    </ResponseField>
+    <ResponseField name="search" type="string">
+      Text to find in names, usernames, and email addresses.
+    </ResponseField>
+    <ResponseField name="limit" type="number">
+      The maximum number of grantees to return, from 1 to 100 (defaults to `20`).
+    </ResponseField>
+    <ResponseField name="offset" type="number">
+      The number of grantees to skip (defaults to `0`).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="ListAgentVaultGranteesResponse">
+  The grantees in `members`, and the total number of matching grantees in `totalCount`.
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const { members, totalCount } = await client.agentVault().accessBundles.listGrantees("<access-bundle-id>");
+```
+
+```typescript Users only
+import { AgentVaultMemberType } from "@infisical/sdk";
+
+const { members, totalCount } = await client.agentVault().accessBundles.listGrantees("<access-bundle-id>", {
+  actorType: AgentVaultMemberType.User,
+  search: "jsmith",
+  limit: 20,
+  offset: 0
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "members": [
+    {
+      "type": "user",
+      "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "username": "jsmith@example.com",
+      "email": "jsmith@example.com",
+      "firstName": "Jo",
+      "lastName": "Smith",
+      "isOrgMembershipPending": false,
+      "grantedAt": "2026-11-18T14:30:00.000Z"
+    },
+    {
+      "type": "group",
+      "id": "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a",
+      "name": "platform-team",
+      "grantedAt": "2026-11-19T08:12:45.000Z"
+    }
+  ],
+  "totalCount": 2
+}
+```
+
+</ResponseExample>

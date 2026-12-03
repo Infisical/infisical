@@ -1,6 +1,7 @@
 import {
   ApproverType,
   AUTO_APPROVAL_AI_SUBJECT,
+  AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
   AUTO_APPROVAL_REQUESTER_CONSTRAINT,
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AutoApprovalConstraintValue,
@@ -97,8 +98,11 @@ export const toAutoApprovalConfig = (draft: TAutoApprovalDraft): TAutoApprovalCo
   rules: draft.rules.map((rule) => ({
     name: rule.name.trim(),
     conditions: rule.conditions.map(
-      ({ connectionId, subject, constraint, values, prompt, contextConnectionIds }) =>
-        subject === AUTO_APPROVAL_AI_SUBJECT
+      ({ connectionId, subject, constraint, values, prompt, contextConnectionIds }) => {
+        if (subject === AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT) {
+          return { connectionId: null, subject, constraint, values: [] };
+        }
+        return subject === AUTO_APPROVAL_AI_SUBJECT
           ? {
               connectionId: null,
               subject,
@@ -107,7 +111,8 @@ export const toAutoApprovalConfig = (draft: TAutoApprovalDraft): TAutoApprovalCo
               prompt: prompt?.trim() ?? "",
               contextConnectionIds: contextConnectionIds ?? []
             }
-          : { connectionId: connectionId || null, subject, constraint, values }
+          : { connectionId: connectionId || null, subject, constraint, values };
+      }
     )
   }))
 });
@@ -154,10 +159,14 @@ export const isRequesterCheck = (condition: Pick<TDraftCondition, "subject" | "c
 export const isAiCondition = (condition: Pick<TDraftCondition, "subject">) =>
   condition.subject === AUTO_APPROVAL_AI_SUBJECT;
 
+export const isDevicePostureCondition = (condition: Pick<TDraftCondition, "subject">) =>
+  condition.subject === AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT;
+
 export const getConditionError = (
   condition: TDraftCondition,
   catalog: TAutoApprovalCatalogConnection[] | undefined
 ): string | null => {
+  if (isDevicePostureCondition(condition)) return null;
   if (isAiCondition(condition)) {
     if (!condition.prompt?.trim()) return "Describe when the AI should approve";
     if (condition.prompt.length > AUTO_APPROVAL_LIMITS.aiPromptLength) {
@@ -202,12 +211,37 @@ export const getRuleError = (rule: TDraftRule): string | null => {
   return null;
 };
 
+// Checks that only mean something beside another check on the same record, like who set a status without which status
+export const getMissingRequiredChecks = (
+  rule: TDraftRule,
+  catalog: TAutoApprovalCatalogConnection[] | undefined
+) =>
+  rule.conditions.flatMap((condition) => {
+    if (!condition.subject || isRequesterSubject(condition.subject) || isAiCondition(condition)) {
+      return [];
+    }
+    const { subject } = findSubject(catalog, condition.connectionId, condition.subject);
+    const constraint = subject?.constraints.find(({ id }) => id === condition.constraint);
+    return (constraint?.requires ?? [])
+      .filter(
+        (required) =>
+          !rule.conditions.some(
+            (other) =>
+              other.connectionId === condition.connectionId &&
+              other.subject === condition.subject &&
+              other.constraint === required.constraint
+          )
+      )
+      .map((required) => ({ condition, required }));
+  });
+
 export const isRuleComplete = (
   rule: TDraftRule,
   catalog: TAutoApprovalCatalogConnection[] | undefined
 ) =>
   !getRuleError(rule) &&
-  !rule.conditions.some((condition) => getConditionError(condition, catalog));
+  !rule.conditions.some((condition) => getConditionError(condition, catalog)) &&
+  getMissingRequiredChecks(rule, catalog).length === 0;
 
 // The rule checks a record without this check, like an assignee check or the reuse check
 export const getSubjectsMissingCheck = (

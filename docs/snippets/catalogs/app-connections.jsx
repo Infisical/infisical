@@ -33,6 +33,14 @@ export const appConnections = [
     category: "Cloud Providers",
   },
   {
+    name: "Azure Blob Storage",
+    slug: "azure-blob-storage",
+    path: "/integrations/app-connections/azure-blob-storage",
+    description:
+      "Learn how to connect your Azure storage account to store PAM session recordings.",
+    category: "Cloud Providers",
+  },
+  {
     name: "Azure App Configuration",
     slug: "azure-app-configuration",
     path: "/integrations/app-connections/azure-app-configuration",
@@ -614,11 +622,11 @@ export const appConnections = [
     category: "Networking & DNS",
   },
   {
-    name: "HPE iLO",
-    slug: "hpe-ilo",
-    path: "/integrations/app-connections/hpe-ilo",
+    name: "Redfish",
+    slug: "redfish",
+    path: "/integrations/app-connections/redfish",
     description:
-      "Learn how to connect HPE iLO to manage iLO local accounts with Infisical.",
+      "Learn how to connect a Redfish service, such as HPE iLO, to manage its local accounts with Infisical.",
     category: "Networking & DNS",
   },
   {
@@ -736,6 +744,22 @@ export const appConnections = [
     description:
       "Learn how to connect incident.io so Infisical can check who is on call in your schedules.",
     category: "Monitoring",
+  },
+  {
+    name: "SentinelOne",
+    slug: "sentinelone",
+    path: "/integrations/app-connections/sentinelone",
+    description:
+      "Learn how to connect SentinelOne so Infisical can check device posture before PAM access.",
+    category: "Security",
+  },
+  {
+    name: "Linear",
+    slug: "linear",
+    path: "/integrations/app-connections/linear",
+    description:
+      "Learn how to connect Linear so Infisical can read your Linear issues.",
+    category: "SaaS",
   },
   {
     name: "Jenkins",

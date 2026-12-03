@@ -27,7 +27,7 @@ const ROTATION_CONNECTION_NAMES: [AppConnection, string[]][] = [
   [AppConnection.OpenRouter, ["payments-openrouter"]],
   [AppConnection.LiteLLM, ["internal-litellm"]],
   [AppConnection.OpenAI, ["payments-openai"]],
-  [AppConnection.HpeIloRedFish, ["rack-a-ilo"]],
+  [AppConnection.Redfish, ["rack-a-ilo"]],
   [AppConnection.Supabase, ["web-supabase"]],
   [AppConnection.Salesforce, ["sales-salesforce"]],
   [AppConnection.Datadog, ["observability-datadog"]],

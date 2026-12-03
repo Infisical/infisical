@@ -23,6 +23,7 @@ import { QueueName, TQueueServiceFactory } from "@app/queue";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import {
+  CaOperationFailureStage,
   CertificateIssuanceOperation,
   domainComponentsSchema,
   resolvedCustomExtensionSchema
@@ -41,7 +42,11 @@ import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { TUserDALFactory } from "../user/user-dal";
 import { TCertificateRequestDALFactory } from "./certificate-request-dal";
-import { recordCertificateRequestFailure } from "./certificate-request-fns";
+import {
+  attachIssuedCertificate,
+  recordCertificateRequestFailure,
+  TRecordCertificateRequestFailureDeps
+} from "./certificate-request-fns";
 import {
   CertificateRequestStatus,
   TAttachCertificateToRequestDTO,
@@ -54,7 +59,7 @@ import {
 
 type TCertificateRequestServiceFactoryDep = {
   certificateRequestDAL: TCertificateRequestDALFactory;
-  certificateDAL: Pick<TCertificateDALFactory, "findById">;
+  certificateDAL: Pick<TCertificateDALFactory, "findById" | "primaryNode">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
   certificateService: Pick<TCertificateServiceFactory, "getCertBody" | "getCertPrivateKey">;
   projectPermissionService: TProjectPermissionService;
@@ -65,8 +70,11 @@ type TCertificateRequestServiceFactoryDep = {
   identityDAL: Pick<TIdentityDALFactory, "findById">;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findById">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
-  auditLogService: Pick<TAuditLogServiceFactory, "createCollapsedAuditLog">;
+  auditLogService: Pick<TAuditLogServiceFactory, "createCollapsedAuditLog" | "createAuditLog">;
   digicertFns: Pick<TDigiCertCertificateAuthorityFns, "cancelPendingRequest">;
+  approvalRequestDAL: TRecordCertificateRequestFailureDeps["approvalRequestDAL"];
+  approvalPolicyDAL: TRecordCertificateRequestFailureDeps["approvalPolicyDAL"];
+  approvalPolicyService: TRecordCertificateRequestFailureDeps["approvalPolicyService"];
 };
 
 export type TCertificateRequestServiceFactory = ReturnType<typeof certificateRequestServiceFactory>;
@@ -169,7 +177,10 @@ export const certificateRequestServiceFactory = ({
   certificateProfileDAL,
   certificateAuthorityDAL,
   auditLogService,
-  digicertFns
+  digicertFns,
+  approvalRequestDAL,
+  approvalPolicyDAL,
+  approvalPolicyService
 }: TCertificateRequestServiceFactoryDep) => {
   const $resolveApplicationName = async (applicationId?: string | null) => {
     if (!applicationId) return null;
@@ -350,6 +361,11 @@ export const certificateRequestServiceFactory = ({
       isCA: boolean;
       pathLength?: number;
     } | null;
+    const ownership = {
+      applicationId: certificateRequest.applicationId ?? null,
+      applicationName: await $resolveApplicationName(certificateRequest.applicationId),
+      profileName: certificateRequest.profileName
+    };
 
     // If no certificate is attached, return basic info
     if (!certificateRequest.certificate || certificateRequest.certificate.deletedAt) {
@@ -357,6 +373,7 @@ export const certificateRequestServiceFactory = ({
         certificateRequest: {
           status: certificateRequest.status as CertificateRequestStatus,
           certificate: null,
+          certificateChain: null,
           certificateId: certificateRequest.certificate?.id ?? null,
           privateKey: null,
           serialNumber: certificateRequest.certificate?.serialNumber ?? null,
@@ -373,6 +390,7 @@ export const certificateRequestServiceFactory = ({
           basicConstraints: parsedBasicConstraints,
           customExtensions: parsedCustomExtensions,
           metadata: requestMetadata,
+          ...ownership,
           createdAt: certificateRequest.createdAt,
           updatedAt: certificateRequest.updatedAt
         },
@@ -428,6 +446,7 @@ export const certificateRequestServiceFactory = ({
       certificateRequest: {
         status: certificateRequest.status as CertificateRequestStatus,
         certificate: certBody.certificate,
+        certificateChain: certBody.certificateChain ?? null,
         certificateId: certificateRequest.certificate.id,
         privateKey,
         serialNumber: certificateRequest.certificate.serialNumber,
@@ -443,21 +462,34 @@ export const certificateRequestServiceFactory = ({
         basicConstraints: parsedBasicConstraints,
         customExtensions: parsedCustomExtensions,
         metadata: requestMetadata,
+        ...ownership,
         createdAt: certificateRequest.createdAt,
         updatedAt: certificateRequest.updatedAt
       },
-      projectId: certificateRequest.projectId,
-      applicationId: certificateRequest.applicationId ?? null,
-      applicationName: await $resolveApplicationName(certificateRequest.applicationId)
+      projectId: certificateRequest.projectId
     };
   };
 
   const recordIssuanceFailure = (
     certificateRequest: TCertificateRequests,
-    options: { operation?: CertificateIssuanceOperation; originalCertificateId?: string; error?: unknown } = {}
+    options: {
+      operation?: CertificateIssuanceOperation;
+      originalCertificateId?: string;
+      error?: unknown;
+      failureStage?: CaOperationFailureStage;
+      notifyApprovers?: boolean;
+    } = {}
   ) =>
     recordCertificateRequestFailure(
-      { auditLogService, certificateAuthorityDAL, certificateProfileDAL, pkiApplicationDAL },
+      {
+        auditLogService,
+        certificateAuthorityDAL,
+        certificateProfileDAL,
+        pkiApplicationDAL,
+        approvalRequestDAL,
+        approvalPolicyDAL,
+        approvalPolicyService
+      },
       { certificateRequest, ...options }
     );
 
@@ -467,7 +499,8 @@ export const certificateRequestServiceFactory = ({
     errorMessage,
     operation,
     originalCertificateId,
-    error
+    error,
+    failureStage
   }: TUpdateCertificateRequestStatusDTO) => {
     const certificateRequest = await certificateRequestDAL.findById(certificateRequestId);
     if (!certificateRequest) {
@@ -477,7 +510,14 @@ export const certificateRequestServiceFactory = ({
     const updated = await certificateRequestDAL.transitionFromPending(certificateRequestId, status, errorMessage);
     // A null result means the request already left pending, so its failure was recorded then.
     if (updated && status === CertificateRequestStatus.FAILED) {
-      await recordIssuanceFailure(updated, { operation, originalCertificateId, error });
+      // A background job failed it, so nobody who approved it would hear about it otherwise.
+      await recordIssuanceFailure(updated, {
+        operation,
+        originalCertificateId,
+        error,
+        failureStage,
+        notifyApprovers: true
+      });
     }
     return updated;
   };
@@ -496,7 +536,18 @@ export const certificateRequestServiceFactory = ({
       throw new NotFoundError({ message: "Certificate not found" });
     }
 
-    return certificateRequestDAL.attachCertificate(certificateRequestId, certificateId);
+    return attachIssuedCertificate(
+      {
+        auditLogService,
+        approvalRequestDAL,
+        approvalPolicyDAL,
+        certificateDAL,
+        certificateProfileDAL,
+        pkiApplicationDAL,
+        certificateRequestDAL
+      },
+      { certificateRequestId, certificateId }
+    );
   };
 
   const listCertificateRequests = async ({

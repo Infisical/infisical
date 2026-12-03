@@ -122,5 +122,9 @@ export type TListProjectMembershipsByOrgMembershipIdDTO = {
 
 export enum OrgAuthMethod {
   OIDC = "oidc",
-  SAML = "saml"
+  SAML = "saml",
+  LDAP = "ldap"
 }
+
+export const isScimCapableOrgAuthMethod = (orgAuthMethod?: string | null) =>
+  orgAuthMethod === OrgAuthMethod.SAML || orgAuthMethod === OrgAuthMethod.OIDC;

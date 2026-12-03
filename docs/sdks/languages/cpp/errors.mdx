@@ -1,0 +1,38 @@
+---
+title: "Errors"
+description: "Handle errors in the C++ SDK."
+---
+
+If a call to Infisical fails, the SDK throws an `Infisical::InfisicalError`:
+
+- `what()` returns a description of the error, with Infisical's error message and the request ID to give Infisical support
+- `getStatusCode()` returns the [HTTP status code](/api-reference/overview/errors#common-status-codes), or `0` if the SDK couldn't reach Infisical
+- `getResponse()` returns the body of Infisical's response
+
+If you leave out an option that a builder requires, such as the project ID, the builder's `build()` throws a `std::invalid_argument`.
+
+This example creates a secret if it doesn't exist yet:
+
+```cpp
+try {
+  client.secrets().getSecret(
+      Infisical::Input::GetSecretOptionsBuilder()
+          .withProjectId("<project-id>")
+          .withEnvironment("dev")
+          .withSecretKey("SESSION_KEY")
+          .build());
+} catch (const Infisical::InfisicalError &e) {
+  if (e.getStatusCode() != 404) {
+    throw;
+  }
+  client.secrets().createSecret(
+      Infisical::Input::CreateSecretOptionsBuilder()
+          .withProjectId("<project-id>")
+          .withEnvironment("dev")
+          .withSecretKey("SESSION_KEY")
+          .withSecretValue("<new-session-key>")
+          .build());
+}
+```
+
+The SDK doesn't retry a request that fails, and each request times out after 30 seconds.

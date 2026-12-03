@@ -114,6 +114,7 @@ const createGuard = ({
     emailDomainDAL: {} as never,
     oidcConfigDAL: {} as never,
     samlConfigDAL: {} as never,
+    ldapConfigDAL: {} as never,
     orgInviteQuota: { admit: vi.fn(), getSeatPlan: vi.fn(), assertSeatsForInvites: vi.fn() }
   });
 
@@ -350,6 +351,7 @@ describe("onCreateMembershipUserGuard privilege boundary", () => {
       emailDomainDAL: { find: vi.fn().mockResolvedValue([]) } as never,
       oidcConfigDAL: {} as never,
       samlConfigDAL: {} as never,
+      ldapConfigDAL: {} as never,
       orgInviteQuota: { admit: vi.fn(), getSeatPlan: vi.fn(), assertSeatsForInvites: vi.fn() }
     });
 

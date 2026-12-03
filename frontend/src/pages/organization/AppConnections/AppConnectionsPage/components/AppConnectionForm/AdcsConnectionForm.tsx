@@ -1,10 +1,13 @@
-import { Controller, FormProvider, useForm } from "react-hook-form";
+import { Controller, DefaultValues, FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Info } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Info, TriangleAlertIcon } from "lucide-react";
 import { z } from "zod";
 
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
+  Alert,
+  AlertDescription,
   Field,
   FieldDescription,
   FieldError,
@@ -26,6 +29,8 @@ import { OrgGatewayPermissionActions } from "@app/context/OrgPermissionContext/t
 import { APP_CONNECTION_MAP, getAppConnectionMethodDetails } from "@app/helpers/appConnections";
 import { AdcsConnectionMethod, TAdcsConnection } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import { GatewayCapability } from "@app/hooks/api/gateways-v2/types";
+import { gatewaysQueryKeys } from "@app/hooks/api/gateways/queries";
 import { adcsConnectionFormSchema as formSchema } from "@app/lib/schemas/app-connections";
 
 import { AppConnectionFormFooter } from "./AppConnectionFormFooter";
@@ -38,12 +43,9 @@ type Props = {
 
 type FormData = z.infer<typeof formSchema>;
 
-export const AdcsConnectionForm = ({ appConnection, onSubmit }: Props) => {
-  const isUpdate = Boolean(appConnection);
-
-  const form = useForm<FormData>({
-    resolver: zodResolver(formSchema),
-    defaultValues: appConnection ?? {
+const getDefaultValues = (appConnection?: TAdcsConnection): DefaultValues<FormData> => {
+  if (!appConnection) {
+    return {
       app: AppConnection.ADCS,
       method: AdcsConnectionMethod.UsernamePassword,
       gatewayId: null,
@@ -53,13 +55,75 @@ export const AdcsConnectionForm = ({ appConnection, onSubmit }: Props) => {
         username: "",
         password: ""
       }
-    }
+    };
+  }
+
+  if (appConnection.method === AdcsConnectionMethod.Kerberos) {
+    return {
+      ...appConnection,
+      credentials: {
+        ...appConnection.credentials,
+        kdcAddress: appConnection.credentials.kdcAddress ?? "",
+        spn: appConnection.credentials.spn ?? ""
+      }
+    };
+  }
+
+  return appConnection;
+};
+
+export const AdcsConnectionForm = ({ appConnection, onSubmit }: Props) => {
+  const isUpdate = Boolean(appConnection);
+
+  const form = useForm<FormData>({
+    resolver: zodResolver(formSchema),
+    defaultValues: getDefaultValues(appConnection)
   });
 
   const { handleSubmit, control, setValue, watch } = form;
 
+  const selectedMethod = watch("method");
   const gatewayId = watch("gatewayId");
   const gatewayPoolId = watch("gatewayPoolId");
+  const caHost = watch("credentials.host");
+
+  const isKerberos = selectedMethod === AdcsConnectionMethod.Kerberos;
+  const defaultSpn = `host/${caHost?.trim().replace(/\.$/, "") || "ca01.corp.example.com"}`;
+
+  const { data: gateways } = useQuery({
+    ...gatewaysQueryKeys.list(),
+    enabled: isKerberos && Boolean(gatewayId)
+  });
+  const selectedGateway =
+    isKerberos && gatewayId && !gatewayPoolId
+      ? gateways?.find((gateway) => gateway.id === gatewayId)
+      : undefined;
+  const isGatewayTooOldForKerberos = Boolean(
+    selectedGateway && selectedGateway.capabilities?.[GatewayCapability.AdcsKerberos] !== true
+  );
+
+  const handleMethodChange = (newMethod: AdcsConnectionMethod) => {
+    const currentCredentials = form.getValues("credentials");
+
+    if (newMethod === AdcsConnectionMethod.Kerberos) {
+      setValue("method", AdcsConnectionMethod.Kerberos);
+      setValue("credentials", {
+        host: currentCredentials.host,
+        username: currentCredentials.username,
+        password: currentCredentials.password,
+        realm: "",
+        kdcAddress: "",
+        spn: ""
+      });
+    } else {
+      setValue("method", AdcsConnectionMethod.UsernamePassword);
+      setValue("credentials", {
+        host: currentCredentials.host,
+        username: currentCredentials.username,
+        password: currentCredentials.password
+      });
+    }
+  };
 
   return (
     <FormProvider {...form}>
@@ -68,7 +132,7 @@ export const AdcsConnectionForm = ({ appConnection, onSubmit }: Props) => {
         <Controller
           name="method"
           control={control}
-          render={({ field: { value, onChange }, fieldState: { error } }) => (
+          render={({ field: { value }, fieldState: { error } }) => (
             <Field className="mb-4">
               <FieldLabel>
                 Method
@@ -83,7 +147,11 @@ export const AdcsConnectionForm = ({ appConnection, onSubmit }: Props) => {
                   </TooltipContent>
                 </Tooltip>
               </FieldLabel>
-              <Select disabled={isUpdate} value={value} onValueChange={(val) => onChange(val)}>
+              <Select
+                disabled={isUpdate}
+                value={value}
+                onValueChange={(val) => handleMethodChange(val as AdcsConnectionMethod)}
+              >
                 <SelectTrigger className="w-full" isError={Boolean(error)}>
                   <SelectValue placeholder="Select a method..." />
                 </SelectTrigger>
@@ -91,7 +159,7 @@ export const AdcsConnectionForm = ({ appConnection, onSubmit }: Props) => {
                   {Object.values(AdcsConnectionMethod).map((method) => {
                     return (
                       <SelectItem value={method} key={method}>
-                        {getAppConnectionMethodDetails(method).name}
+                        {getAppConnectionMethodDetails(method, AppConnection.ADCS).name}
                       </SelectItem>
                     );
                   })}
@@ -152,6 +220,14 @@ export const AdcsConnectionForm = ({ appConnection, onSubmit }: Props) => {
                     </Tooltip>
                   )}
                   <FieldError errors={[error]} />
+                  {isGatewayTooOldForKerberos && (
+                    <Alert variant="warning">
+                      <TriangleAlertIcon />
+                      <AlertDescription>
+                        This gateway is too old for Kerberos. Update it to the latest version.
+                      </AlertDescription>
+                    </Alert>
+                  )}
                 </Field>
               )}
             />
@@ -170,7 +246,9 @@ export const AdcsConnectionForm = ({ appConnection, onSubmit }: Props) => {
                 isError={Boolean(error?.message)}
               />
               <FieldDescription>
-                The address the Gateway uses to reach the CA server: an FQDN, hostname, or IP.
+                {isKerberos
+                  ? "The CA server's FQDN, such as ca01.corp.example.com. For an IP address or alias, also set SPN."
+                  : "The address the Gateway uses to reach the CA server: an FQDN, hostname, or IP."}
               </FieldDescription>
               <FieldError errors={[error]} />
             </Field>
@@ -186,9 +264,14 @@ export const AdcsConnectionForm = ({ appConnection, onSubmit }: Props) => {
                 <Input
                   id="username"
                   {...field}
-                  placeholder="DOMAIN\\username or user@domain.com"
+                  placeholder={isKerberos ? "svc-pki" : "DOMAIN\\username or user@domain.com"}
                   isError={Boolean(error?.message)}
                 />
+                {isKerberos && (
+                  <FieldDescription>
+                    The account&apos;s pre-Windows 2000 logon name, such as svc-pki.
+                  </FieldDescription>
+                )}
                 <FieldError errors={[error]} />
               </Field>
             )}
@@ -211,6 +294,73 @@ export const AdcsConnectionForm = ({ appConnection, onSubmit }: Props) => {
             )}
           />
         </div>
+        {isKerberos && (
+          <>
+            <Controller
+              name="credentials.realm"
+              control={control}
+              render={({ field, fieldState: { error } }) => (
+                <Field className="mb-4">
+                  <FieldLabel htmlFor="realm">Realm</FieldLabel>
+                  <Input
+                    id="realm"
+                    {...field}
+                    value={field.value ?? ""}
+                    placeholder="CORP.EXAMPLE.COM"
+                    isError={Boolean(error?.message)}
+                  />
+                  <FieldDescription>
+                    Your Active Directory domain&apos;s DNS name, such as CORP.EXAMPLE.COM. Not the
+                    short name like CORP.
+                  </FieldDescription>
+                  <FieldError errors={[error]} />
+                </Field>
+              )}
+            />
+            <Controller
+              name="credentials.kdcAddress"
+              control={control}
+              render={({ field, fieldState: { error } }) => (
+                <Field className="mb-4">
+                  <FieldLabel htmlFor="kdc-address">
+                    KDC Address <span className="text-muted">(optional)</span>
+                  </FieldLabel>
+                  <Input
+                    id="kdc-address"
+                    {...field}
+                    value={field.value ?? ""}
+                    placeholder="dc01.corp.example.com"
+                    isError={Boolean(error?.message)}
+                  />
+                  <FieldDescription>
+                    A domain controller to sign in through. Leave blank to find one through DNS.
+                  </FieldDescription>
+                  <FieldError errors={[error]} />
+                </Field>
+              )}
+            />
+            <Controller
+              name="credentials.spn"
+              control={control}
+              render={({ field, fieldState: { error } }) => (
+                <Field className="mb-4">
+                  <FieldLabel htmlFor="spn">
+                    SPN <span className="text-muted">(optional)</span>
+                  </FieldLabel>
+                  <Input
+                    id="spn"
+                    {...field}
+                    value={field.value ?? ""}
+                    placeholder={defaultSpn}
+                    isError={Boolean(error?.message)}
+                  />
+                  <FieldDescription>Leave blank to use {defaultSpn}.</FieldDescription>
+                  <FieldError errors={[error]} />
+                </Field>
+              )}
+            />
+          </>
+        )}
         <AppConnectionFormFooter
           submitLabel={isUpdate ? "Update Credentials" : "Connect to ADCS"}
         />
