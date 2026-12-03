@@ -1,4 +1,7 @@
+import { useState } from "react";
 import { TilePicker, type TilePickerItem } from "@infisical/cipher/patterns/tile-picker";
+import { Stack } from "@infisical/cipher/ui/layout";
+import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 
 import {
   AGENT_VAULT_MCP_TEMPLATES,
@@ -10,7 +13,7 @@ import {
 import {
   AGENT_VAULT_NATIVE_SERVICE_TYPES,
   AgentVaultServiceType,
-  type TAgentVaultNativeServiceType
+  isNativeServiceType
 } from "@app/hooks/api/agentVault/enums";
 
 import { ProviderIcon } from "../../components/provider-icon";
@@ -21,20 +24,36 @@ type TTemplateItem = TilePickerItem & {
   serviceType: AgentVaultServiceType;
 };
 
+enum TypeFilter {
+  All = "all",
+  Mcp = "mcp",
+  Http = "http",
+  Native = "native"
+}
+
+const TYPE_FILTERS = [
+  { value: TypeFilter.All, label: "All" },
+  { value: TypeFilter.Mcp, label: "MCP" },
+  { value: TypeFilter.Http, label: "HTTP" },
+  { value: TypeFilter.Native, label: "Databases" }
+];
+
+const MCP_CATEGORY = "MCP servers";
+const NATIVE_CATEGORY = "Databases and other protocols";
+
 const CATEGORY_ORDER: string[] = Object.values(AgentVaultTemplateCategory);
 
-const NATIVE_CATEGORIES: Record<TAgentVaultNativeServiceType, string> = {
-  [AgentVaultServiceType.Postgres]: "Database",
-  [AgentVaultServiceType.Mysql]: "Database",
-  [AgentVaultServiceType.Ssh]: "Server"
+const typeFilterOf = (serviceType: AgentVaultServiceType) => {
+  if (serviceType === AgentVaultServiceType.Mcp) return TypeFilter.Mcp;
+  return isNativeServiceType(serviceType) ? TypeFilter.Native : TypeFilter.Http;
 };
 
 const ITEMS: TTemplateItem[] = [
   {
     value: "custom:mcp",
     title: "Custom MCP server",
-    description: "Connect any remote MCP server by its URL",
-    category: "MCP server",
+    description: "Connect any remote MCP server by its URL.",
+    category: MCP_CATEGORY,
     icon: "plus",
     popular: true,
     pinned: true,
@@ -44,7 +63,7 @@ const ITEMS: TTemplateItem[] = [
   {
     value: "custom:http",
     title: "Custom HTTP API",
-    description: "Configure the hosts yourself",
+    description: "Configure the hosts yourself.",
     category: "HTTP API",
     icon: "plus",
     popular: true,
@@ -64,7 +83,8 @@ const ITEMS: TTemplateItem[] = [
   ].map((template) => ({
     value: `${template.serviceType}:${template.key}`,
     title: template.name,
-    category: template.serviceType === AgentVaultServiceType.Mcp ? "MCP server" : template.category,
+    description: template.description,
+    category: template.serviceType === AgentVaultServiceType.Mcp ? MCP_CATEGORY : template.category,
     media: <ProviderIcon icon={template.image} alt="" />,
     popular:
       template.serviceType !== AgentVaultServiceType.Mcp &&
@@ -77,7 +97,7 @@ const ITEMS: TTemplateItem[] = [
     value: serviceType,
     title: NATIVE_SERVICE_META[serviceType].label,
     description: NATIVE_SERVICE_META[serviceType].description,
-    category: NATIVE_CATEGORIES[serviceType],
+    category: NATIVE_CATEGORY,
     media: <ProviderIcon icon={NATIVE_SERVICE_META[serviceType].image} alt="" />,
     keywords: [serviceType, ...NATIVE_SERVICE_META[serviceType].aliases],
     template: null,
@@ -89,16 +109,41 @@ export const ServiceTemplatePicker = ({
   onSelect
 }: {
   onSelect: (template: AgentVaultTemplate | null, serviceType: AgentVaultServiceType) => void;
-}) => (
-  <TilePicker
-    items={ITEMS}
-    onSelect={(value) => {
-      const item = ITEMS.find((entry) => entry.value === value);
-      if (item) onSelect(item.template, item.serviceType);
-    }}
-    searchLabel="Search service templates"
-    searchPlaceholder="Search templates, such as OpenAI, Linear MCP or PostgreSQL"
-    groupBy="category"
-    noun="templates"
-  />
-);
+}) => {
+  const [typeFilter, setTypeFilter] = useState(TypeFilter.All);
+  const items =
+    typeFilter === TypeFilter.All
+      ? ITEMS
+      : ITEMS.filter((item) => typeFilterOf(item.serviceType) === typeFilter).map((item) => ({
+          ...item,
+          popular: false
+        }));
+  return (
+    <Stack gap={16}>
+      <ToggleGroup
+        type="single"
+        width="full"
+        aria-label="Service types"
+        value={typeFilter}
+        onValueChange={(next) => next && setTypeFilter(next as TypeFilter)}
+      >
+        {TYPE_FILTERS.map((filter) => (
+          <ToggleGroupItem key={filter.value} value={filter.value}>
+            {filter.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <TilePicker
+        items={items}
+        onSelect={(value) => {
+          const item = ITEMS.find((entry) => entry.value === value);
+          if (item) onSelect(item.template, item.serviceType);
+        }}
+        searchLabel="Search service templates"
+        searchPlaceholder="Search templates, such as OpenAI, Linear MCP or PostgreSQL"
+        groupBy="category"
+        noun="templates"
+      />
+    </Stack>
+  );
+};

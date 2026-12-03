@@ -38,7 +38,7 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
-import { Heading, Meta } from "@infisical/cipher/ui/text";
+import { Meta } from "@infisical/cipher/ui/text";
 import axios from "axios";
 
 import {
@@ -353,7 +353,7 @@ export const CreateSkillDialog = ({
       <MultiStep
         variant="sheet"
         completeVariant="accent"
-        size="lg"
+        size="xl"
         open
         onOpenChange={(next) => {
           if (next || completed.current) {
@@ -414,6 +414,7 @@ export const CreateSkillDialog = ({
                     selectedPath={selectedPath}
                     onSelect={setSelectedPath}
                     editable
+                    defaultView="code"
                     onChange={changeFiles}
                     changedPaths={changedPaths}
                   />
@@ -567,6 +568,26 @@ const SkillVersionsTable = ({
   );
 };
 
+const SkillVersionHistorySheet = ({
+  open,
+  onOpenChange,
+  ...props
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+} & Parameters<typeof SkillVersionsTable>[0]) => (
+  <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetContent size="md">
+      <SheetHeader>
+        <SheetTitle>Version history</SheetTitle>
+      </SheetHeader>
+      <SheetBody>
+        <SkillVersionsTable {...props} />
+      </SheetBody>
+    </SheetContent>
+  </Sheet>
+);
+
 const RollBackSkillDialog = ({
   projectId,
   skill,
@@ -624,6 +645,7 @@ const SkillOptionsMenu = ({
   canUpload,
   canDelete,
   onUpload,
+  onVersionHistory,
   onDelete
 }: {
   skillName: string;
@@ -633,6 +655,7 @@ const SkillOptionsMenu = ({
   canUpload: boolean;
   canDelete: boolean;
   onUpload: () => void;
+  onVersionHistory?: () => void;
   onDelete: () => void;
 }) => (
   <DropdownMenu>
@@ -660,6 +683,12 @@ const SkillOptionsMenu = ({
         <Icon name="download" />
         {version && isOlder ? `Download v${version.version}` : "Download"}
       </DropdownMenuItem>
+      {onVersionHistory && (
+        <DropdownMenuItem onSelect={onVersionHistory}>
+          <Icon name="history" />
+          Version history
+        </DropdownMenuItem>
+      )}
       {canDelete && (
         <>
           <DropdownMenuSeparator />
@@ -691,6 +720,11 @@ type TSkillSheetProps = {
   onDeleted: () => void;
 };
 
+type TSkillSheetEditorProps = TSkillSheetProps & {
+  skill: TAgentVaultSkillDetail;
+  onRefetch?: () => unknown;
+};
+
 const SkillSheetEditor = ({
   projectId,
   skill,
@@ -700,8 +734,9 @@ const SkillSheetEditor = ({
   setEdit,
   saving,
   setSaving,
-  onDeleted
-}: TSkillSheetProps & { skill: TAgentVaultSkillDetail }) => {
+  onDeleted,
+  onRefetch
+}: TSkillSheetEditorProps) => {
   const resources = useV4Adapter("agentVaultResources");
   const skillId = skill.id;
   const update = resources.useUpdateSkill(projectId);
@@ -713,6 +748,7 @@ const SkillSheetEditor = ({
   const [reviewing, setReviewing] = useState(false);
   const [reviewChanges, setReviewChanges] = useState<TSkillFileChange[]>([]);
   const [conflict, setConflict] = useState<number>();
+  const [showingVersions, setShowingVersions] = useState(false);
 
   const isOlder = viewed !== null && viewed !== skill.latestVersion;
   const olderVersionQuery = resources.useSkillVersion(
@@ -803,57 +839,37 @@ const SkillSheetEditor = ({
         <SheetTitle>{skill.name}</SheetTitle>
         <SheetDescription>{skill.description}</SheetDescription>
       </SheetHeader>
-      <SheetBody>
-        <Stack gap={24}>
-          {isOlder && (
-            <OlderVersionAlert
-              viewed={viewed}
-              latest={skill.latestVersion}
-              canRollBack={canEdit}
-              loaded={Boolean(olderVersion)}
-              onRollBack={() => setRollingBack(viewed ?? undefined)}
-              onViewLatest={() => setViewed(null)}
-            />
-          )}
-          <Stack gap={8}>
-            <Heading level={3} size="subsection">
-              Files
-            </Heading>
-            {isOlder && !olderVersion ? (
-              <VersionPending
-                failed={Boolean(olderVersionQuery.error)}
-                retrying={Boolean(olderVersionQuery.isFetching)}
-                onRetry={olderVersionQuery.refetch}
-              />
-            ) : (
-              <SkillFilesEditor
-                key={shownVersion?.version}
-                files={shownFiles}
-                selectedPath={selectedPath}
-                onSelect={setSelectedPath}
-                editable={editable}
-                onChange={changeFiles}
-                changedPaths={changedPaths}
-                discardablePaths={discardablePaths}
-                onDiscardFile={discardFile}
-              />
-            )}
-          </Stack>
-          {canEdit && (
-            <Stack gap={8}>
-              <Heading level={3} size="subsection">
-                Versions
-              </Heading>
-              <SkillVersionsTable
-                skill={skill}
-                projectId={projectId}
-                viewed={viewed}
-                disabled={hasChanges}
-                onView={setViewed}
-              />
-            </Stack>
-          )}
-        </Stack>
+      <SheetBody className={styles.skillBody}>
+        {isOlder && (
+          <OlderVersionAlert
+            viewed={viewed}
+            latest={skill.latestVersion}
+            canRollBack={canEdit}
+            loaded={Boolean(olderVersion)}
+            onRollBack={() => setRollingBack(viewed ?? undefined)}
+            onViewLatest={() => setViewed(null)}
+          />
+        )}
+        {isOlder && !olderVersion ? (
+          <VersionPending
+            failed={Boolean(olderVersionQuery.error)}
+            retrying={Boolean(olderVersionQuery.isFetching)}
+            onRetry={olderVersionQuery.refetch}
+          />
+        ) : (
+          <SkillFilesEditor
+            key={shownVersion?.version}
+            files={shownFiles}
+            selectedPath={selectedPath}
+            onSelect={setSelectedPath}
+            editable={editable}
+            onChange={changeFiles}
+            changedPaths={changedPaths}
+            discardablePaths={discardablePaths}
+            onDiscardFile={discardFile}
+            fill
+          />
+        )}
       </SheetBody>
       <SheetFooter>
         <Inline gap={8} justify="between" align="center" style={{ width: "100%" }}>
@@ -865,6 +881,7 @@ const SkillSheetEditor = ({
             canUpload={canEdit}
             canDelete={canDelete}
             onUpload={() => setUploading(true)}
+            onVersionHistory={canEdit ? () => setShowingVersions(true) : undefined}
             onDelete={() => setDeleting(true)}
           />
           {editable && (
@@ -874,6 +891,7 @@ const SkillSheetEditor = ({
               onDiscard={requestDiscardEdits}
               onSave={() => {
                 if (!edit) return;
+                onRefetch?.();
                 setReviewChanges(getSkillFileChanges(edit.base, edit.draft));
                 setReviewing(true);
               }}
@@ -881,6 +899,18 @@ const SkillSheetEditor = ({
           )}
         </Inline>
       </SheetFooter>
+      <SkillVersionHistorySheet
+        open={showingVersions}
+        onOpenChange={setShowingVersions}
+        skill={skill}
+        projectId={projectId}
+        viewed={viewed}
+        disabled={hasChanges}
+        onView={(version) => {
+          setViewed(version);
+          setShowingVersions(false);
+        }}
+      />
       <SaveSkillVersionSheet
         open={reviewing}
         onOpenChange={setReviewing}
@@ -957,7 +987,7 @@ const SkillSheetBody = ({ skillId, ...props }: TSkillSheetProps & { skillId: str
         />
       </SheetBody>
     );
-  return <SkillSheetEditor skill={skill} {...props} />;
+  return <SkillSheetEditor skill={skill} onRefetch={refetch} {...props} />;
 };
 
 export const SkillSheet = ({
@@ -991,7 +1021,7 @@ export const SkillSheet = ({
   return (
     <>
       <Sheet open={Boolean(skillId)} onOpenChange={(open) => !open && requestDiscard()}>
-        <SheetContent size="lg" pending={saving}>
+        <SheetContent size="xl" pending={saving}>
           {skillId && (
             <SkillSheetBody
               key={skillId}

@@ -287,11 +287,16 @@ const SkillFileView = ({
     <Textarea
       key={file.path}
       mono
-      rows={22}
+      className={styles.code}
       aria-label={file.path}
       readOnly={!editable}
       spellCheck={false}
       value={file.text}
+      data-cipher-escape-owner=""
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.currentTarget.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
+      }}
       onChange={(event) => onTextChange(file.path, event.target.value)}
     />
   );
@@ -320,7 +325,7 @@ const SkillTreeToolbar = ({
   atFileLimit: boolean;
   onCreate: (type: TEntryType) => void;
 }) => (
-  <Inline gap={4} align="center">
+  <Inline gap={4} align="center" wrap>
     <Button
       variant="ghost"
       size="sm"
@@ -383,7 +388,9 @@ export const SkillFilesEditor = ({
   changedPaths,
   discardablePaths,
   requiredPaths = [SKILL_ENTRY_FILE],
-  onDiscardFile
+  onDiscardFile,
+  defaultView = "preview",
+  fill = false
 }: {
   files: TSkillDraftFile[];
   selectedPath: string | null;
@@ -394,10 +401,12 @@ export const SkillFilesEditor = ({
   discardablePaths?: ReadonlySet<string>;
   requiredPaths?: readonly string[];
   onDiscardFile?: (path: string) => void;
+  defaultView?: "preview" | "code";
+  fill?: boolean;
 }) => {
   const [emptyFolders, setEmptyFolders] = useState<string[]>([]);
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
-  const [view, setView] = useState<"preview" | "code">("preview");
+  const [view, setView] = useState(defaultView);
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [newEntry, setNewEntry] = useState<TNewEntry | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -513,48 +522,49 @@ export const SkillFilesEditor = ({
   };
 
   return (
-    <div className={styles.editorFrame}>
+    <div className={styles.editorFrame} data-fill={fill || undefined}>
       <div className={styles.editor}>
         <div className={styles.treePane}>
+          <div className={styles.treeScroll} data-cipher-escape-owner={renaming ? "" : undefined}>
+            <FileTree
+              label="Skill files"
+              size="sm"
+              truncate="end"
+              items={tree}
+              selectable="all"
+              selected={target?.path ?? null}
+              expanded={folderPaths.filter((path) => !collapsedSet.has(path))}
+              onExpandedChange={(ids) => {
+                const open = new Set(ids);
+                setCollapsed(folderPaths.filter((path) => !open.has(path)));
+              }}
+              onSelect={(id, node) => {
+                if (node.type === "folder") {
+                  setSelectedFolder(id);
+                  return;
+                }
+                setSelectedFolder(null);
+                onSelect(id);
+              }}
+              {...(editable && {
+                renaming,
+                onRenamingChange: setRenaming,
+                onRename: renameEntry,
+                renderActions: (node: FileTreeNode) => (
+                  <SkillEntryActions name={node.name} actions={actionsFor(node)} />
+                ),
+                renderContextMenu: (node: FileTreeNode) => (
+                  <SkillEntryContextMenu name={node.name} actions={actionsFor(node)} />
+                )
+              })}
+            />
+          </div>
           {editable && (
             <SkillTreeToolbar
               atFileLimit={files.length >= SKILL_MAX_FILES}
               onCreate={(type) => setNewEntry({ type, parentPath: newItemParent(target) })}
             />
           )}
-          <FileTree
-            label="Skill files"
-            size="sm"
-            truncate="end"
-            maxHeight={480}
-            items={tree}
-            selectable="all"
-            selected={target?.path ?? null}
-            expanded={folderPaths.filter((path) => !collapsedSet.has(path))}
-            onExpandedChange={(ids) => {
-              const open = new Set(ids);
-              setCollapsed(folderPaths.filter((path) => !open.has(path)));
-            }}
-            onSelect={(id, node) => {
-              if (node.type === "folder") {
-                setSelectedFolder(id);
-                return;
-              }
-              setSelectedFolder(null);
-              onSelect(id);
-            }}
-            {...(editable && {
-              renaming,
-              onRenamingChange: setRenaming,
-              onRename: renameEntry,
-              renderActions: (node: FileTreeNode) => (
-                <SkillEntryActions name={node.name} actions={actionsFor(node)} />
-              ),
-              renderContextMenu: (node: FileTreeNode) => (
-                <SkillEntryContextMenu name={node.name} actions={actionsFor(node)} />
-              )
-            })}
-          />
         </div>
         <div className={styles.filePane}>
           {target && (

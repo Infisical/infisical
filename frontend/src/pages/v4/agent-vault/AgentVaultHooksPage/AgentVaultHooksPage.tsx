@@ -113,7 +113,7 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
       id: "usedBy",
       header: "Used by",
       width: 304,
-      render: (hook) => <HookUsedBy orgId={orgId} projectId={projectId} usedBy={hook.usedBy} />
+      render: (hook) => <HookUsedBy usedBy={hook.usedBy} />
     }
   ];
 

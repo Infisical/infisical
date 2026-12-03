@@ -68,21 +68,21 @@ export const NATIVE_SERVICE_META: Record<
 > = {
   [AgentVaultServiceType.Postgres]: {
     label: "PostgreSQL",
-    description: "Run SQL against a PostgreSQL database",
+    description: "Run SQL against a PostgreSQL database.",
     image: "Postgres.png",
     icon: DatabaseIcon,
     aliases: ["database", "db", "sql", "psql"]
   },
   [AgentVaultServiceType.Mysql]: {
     label: "MySQL",
-    description: "Run SQL against a MySQL database",
+    description: "Run SQL against a MySQL database.",
     image: "MySql.png",
     icon: DatabaseIcon,
     aliases: ["database", "db", "sql"]
   },
   [AgentVaultServiceType.Ssh]: {
     label: "SSH",
-    description: "Run commands on a server over SSH",
+    description: "Run commands on a server over SSH.",
     image: "SSH.png",
     icon: SquareTerminalIcon,
     aliases: ["server", "shell", "terminal"]
