@@ -26,6 +26,7 @@ import type { TDashboardDistribution, TDashboardStats } from "@app/hooks/api/cer
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/certificate";
+import { enrollmentLabel } from "../InventoryPage/inventory-filters";
 import { AlgorithmReadiness } from "./components/AlgorithmReadiness";
 import { AttentionList } from "./components/AttentionList";
 import { CodeSigningSection } from "./components/CodeSigningSection";
@@ -36,7 +37,7 @@ import {
   palette
 } from "./components/dashboard.utils";
 import { DonutCard, type DonutSlice } from "./components/DonutCard";
-import { InventoryCard } from "./components/InventoryCard";
+import { StatusBand, StatusBandLoading } from "./components/StatusBand";
 import { TrendCard } from "./components/TrendCard";
 import { ValidityReadinessSection } from "./components/ValidityReadinessSection";
 
@@ -155,7 +156,7 @@ const BreakdownSection = ({ stats, projectId }: { stats: TDashboardStats; projec
                   title="By enrollment method"
                   slices={foldTail(
                     stats.distributions.byEnrollmentMethod,
-                    (label) => (label === "Other" ? label : label.toUpperCase()),
+                    (label) => (enrollmentLabel as Record<string, string>)[label] ?? label,
                     (entry) =>
                       entry.label === "Other" ? undefined : { filterEnrollmentType: entry.label }
                   )}
@@ -231,6 +232,8 @@ const Dashboard = () => {
     error: statsError
   } = adapter.useDashboardStats(id);
   const { data: trend } = adapter.useActivityTrend(id, trendRange);
+  const { data: weekTrend } = adapter.useActivityTrend(id, "7d");
+  const { data: history } = adapter.useStatusHistory(id);
 
   if (isProjectPending) return <Loader size="page" label="Loading dashboard" />;
   if (!projectId) return <CertManagerNotSetUp orgId={orgId} />;
@@ -273,39 +276,32 @@ const Dashboard = () => {
   else if (isStatsPending || !stats)
     body = (
       <Stack gap={32} role="status" aria-label="Loading certificate stats">
-        <Skeleton height={56} />
-        <Stack gap={16}>
-          <Heading level={2}>Inventory health</Heading>
-          <Grid gap={16} columns="1:2">
-            <Skeleton height={256} />
-            <Skeleton height={256} />
-          </Grid>
-        </Stack>
+        <StatusBandLoading />
+        <Skeleton height={256} />
       </Stack>
     );
   else
     body = (
       <Stack gap={32}>
+        <StatusBand
+          stats={stats}
+          history={history}
+          issuedThisWeek={weekTrend?.periods.reduce((sum, period) => sum + period.issued, 0)}
+        />
         <AttentionList stats={stats} />
-        <Stack gap={16}>
-          <Heading level={2}>Inventory health</Heading>
-          <Grid gap={16} columns="1:2">
-            <InventoryCard stats={stats} />
-            <TrendCard
-              title="Certificate activity"
-              data={trend?.periods}
-              range={trendRange}
-              onRangeChange={setTrendRange}
-              emptyTitle="No activity in this period"
-              series={[
-                { key: "issued", label: "Issued", color: "var(--chart-1)" },
-                { key: "expired", label: "Expired", color: "var(--cipher-bad)", dashed: true },
-                { key: "revoked", label: "Revoked", color: "var(--chart-2)", dashed: true },
-                { key: "renewed", label: "Renewed", color: "var(--cipher-ok)" }
-              ]}
-            />
-          </Grid>
-        </Stack>
+        <TrendCard
+          title="Certificate activity"
+          data={trend?.periods}
+          range={trendRange}
+          onRangeChange={setTrendRange}
+          emptyTitle="No activity in this period"
+          series={[
+            { key: "issued", label: "Issued", color: "var(--chart-1)" },
+            { key: "expired", label: "Expired", color: "var(--cipher-bad)", dashed: true },
+            { key: "revoked", label: "Revoked", color: "var(--chart-2)", dashed: true },
+            { key: "renewed", label: "Renewed", color: "var(--cipher-ok)" }
+          ]}
+        />
         <BreakdownSection stats={stats} projectId={projectId} />
       </Stack>
     );

@@ -51,6 +51,7 @@ import type {
 } from "@app/hooks/api/signers/types";
 
 import type { V4Mutation, V4QueryResult } from "../contract";
+import type { TCertStatusHistory } from "./status-history.mock";
 
 export type TListCertificatesDTO = Parameters<typeof useListWorkspaceCertificates>[0];
 
@@ -84,6 +85,7 @@ export type CertificatesAdapter = {
   ) => V4QueryResult<{ certificates: TCertificate[]; totalCount: number }>;
   useDashboardStats: (projectId: string) => V4QueryResult<TDashboardStats>;
   useActivityTrend: (projectId: string, range?: string) => V4QueryResult<TActivityTrendResponse>;
+  useStatusHistory: (projectId: string) => V4QueryResult<TCertStatusHistory>;
   usePqcTrend: (projectId: string, range?: string) => V4QueryResult<TPqcTrendResponse>;
   useSigners: (dto: TListSignersDTO) => V4QueryResult<TListSignersResponse>;
   useSigningOperations: (

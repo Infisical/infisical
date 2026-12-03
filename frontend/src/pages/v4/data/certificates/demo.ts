@@ -1,4 +1,5 @@
 import { createMongoAbility } from "@casl/ability";
+import { useRouterState } from "@tanstack/react-router";
 import FileSaver from "file-saver";
 
 import {
@@ -35,6 +36,7 @@ import {
   CertificateRevocationStatus,
   type TCertificate,
   type TDashboardDistribution,
+  type TDashboardStats,
   type TRevokeCertResponse
 } from "@app/hooks/api/certificates/types";
 import { SigningAlgorithm } from "@app/hooks/api/cmeks/types";
@@ -58,6 +60,7 @@ import { createFixtureStore, fixtureMutation } from "../fixture-store";
 import { demoApplications, demoCertificateRequests } from "../pki-applications/demo-store";
 import { demoCertificateProfiles } from "../pki-policies/demo";
 import type { CertificatesAdapter } from "./contract";
+import { mockStatusHistory } from "./status-history.mock";
 
 const projectId = "internal-pki";
 const applicationName = (applicationId?: string | null) =>
@@ -518,6 +521,178 @@ const periodKeys = (range = "30d") => {
 const wave = (index: number, seed: number, peak: number) =>
   Math.round(((Math.sin(index * 0.6 + seed) + 1) / 2) * peak);
 
+const useBaseDemoDashboardStats = (): TDashboardStats => {
+  const certs = store.use().filter((cert) => !cert.deletedAt);
+  const count = (status: CertStatus) => certs.filter((cert) => cert.status === status).length;
+  const expiringSoon = certs.filter(
+    (cert) =>
+      cert.status === CertStatus.ACTIVE &&
+      new Date(cert.notAfter).getTime() - Date.now() <= 30 * 864e5
+  );
+  return {
+    totals: {
+      total: certs.length,
+      active: count(CertStatus.ACTIVE),
+      renewed: count(CertStatus.RENEWED),
+      expiringSoon: expiringSoon.length,
+      expired: count(CertStatus.EXPIRED),
+      revoked: count(CertStatus.REVOKED)
+    },
+    expiringSoonNoAutoRenewal: expiringSoon.filter((cert) => !cert.renewBeforeDays).length,
+    expiredNotRenewed: count(CertStatus.EXPIRED),
+    distributions: {
+      byEnrollmentMethod: distribution(certs, (cert) => ({
+        label: cert.enrollmentType ?? "Other"
+      })),
+      byAlgorithm: distribution(certs, (cert) => ({ label: cert.keyAlgorithm ?? "Unknown" })),
+      byCA: distribution(certs, (cert) => ({ id: cert.caId, label: cert.caName ?? "Unknown" })),
+      byStatus: distribution(certs, (cert) => ({ label: cert.status }))
+    },
+    expirationBuckets: bucketCounts(
+      ["expired", "0-7d", "8-30d", "31-60d", "61-90d", "90d+"],
+      certs.filter((cert) => cert.status === CertStatus.ACTIVE).map(expirationBucket)
+    ),
+    validityBuckets: bucketCounts(
+      [">=200d", "100-199d", "48-99d", "<=47d"],
+      certs
+        .filter(
+          (cert) =>
+            cert.status === CertStatus.ACTIVE &&
+            cert.extendedKeyUsages?.includes(CertExtendedKeyUsage.SERVER_AUTH)
+        )
+        .map(validityBucket)
+    )
+  };
+};
+
+const STRESSED_DASHBOARD: TDashboardStats = {
+  totals: {
+    total: 1_284_903,
+    active: 1_047_210,
+    renewed: 61_884,
+    expiringSoon: 38_517,
+    expired: 128_402,
+    revoked: 47_407
+  },
+  expiringSoonNoAutoRenewal: 21_906,
+  expiredNotRenewed: 96_311,
+  distributions: {
+    byEnrollmentMethod: [
+      { label: "api", count: 904_211 },
+      { label: "acme", count: 201_884 },
+      { label: "scep", count: 96_120 },
+      { label: "est", count: 52_004 },
+      { label: "microsoft-autoenrollment", count: 30_684 }
+    ],
+    byAlgorithm: [
+      { label: "RSA_2048", count: 812_440 },
+      { label: "EC_prime256v1", count: 301_118 },
+      { label: "RSA_4096", count: 96_405 },
+      { label: "RSA_3072", count: 51_220 },
+      { label: "EC_secp384r1", count: 18_903 },
+      { label: "ML_DSA_65", count: 4_817 }
+    ],
+    byCA: [
+      { label: "acme-production-issuing-intermediate-ca-us-east-1-2026", count: 611_204 },
+      { label: "corp-intune-device-enrollment-intermediate", count: 402_118 },
+      { label: "internal-services-mtls-issuing-ca", count: 180_411 },
+      { label: "legacy-root-2019", count: 91_170 }
+    ],
+    byStatus: []
+  },
+  expirationBuckets: [
+    { bucket: "0-7d", count: 9_204 },
+    { bucket: "8-30d", count: 29_313 },
+    { bucket: "31-60d", count: 88_104 },
+    { bucket: "61-90d", count: 120_446 },
+    { bucket: "90d+", count: 800_143 }
+  ],
+  validityBuckets: [
+    { bucket: ">=200d", count: 640_115 },
+    { bucket: "100-199d", count: 220_408 },
+    { bucket: "48-99d", count: 120_337 },
+    { bucket: "<=47d", count: 66_350 }
+  ]
+};
+
+const OPTIMAL_DASHBOARD: TDashboardStats = {
+  totals: {
+    total: 10_743,
+    active: 1_514,
+    renewed: 273,
+    expiringSoon: 811,
+    expired: 8_548,
+    revoked: 408
+  },
+  expiringSoonNoAutoRenewal: 342,
+  expiredNotRenewed: 6_120,
+  distributions: {
+    byEnrollmentMethod: [
+      { label: "api", count: 9_489 },
+      { label: "Other", count: 775 },
+      { label: "acme", count: 241 },
+      { label: "scep", count: 194 },
+      { label: "est", count: 43 },
+      { label: "microsoft-autoenrollment", count: 1 }
+    ],
+    byAlgorithm: [
+      { label: "RSA_2048", count: 9_045 },
+      { label: "EC_prime256v1", count: 934 },
+      { label: "RSA_3072", count: 153 },
+      { label: "RSA_4096", count: 90 },
+      { label: "Unknown", count: 521 }
+    ],
+    byCA: [
+      { label: "inter-intune", count: 1_612 },
+      { label: "pr7543-root", count: 1_519 },
+      { label: "acme-issuing", count: 4_210 },
+      { label: "internal-mtls", count: 3_402 }
+    ],
+    byStatus: []
+  },
+  expirationBuckets: [
+    { bucket: "0-7d", count: 96 },
+    { bucket: "8-30d", count: 715 },
+    { bucket: "31-60d", count: 240 },
+    { bucket: "61-90d", count: 188 },
+    { bucket: "90d+", count: 275 }
+  ],
+  validityBuckets: [
+    { bucket: ">=200d", count: 804 },
+    { bucket: "100-199d", count: 402 },
+    { bucket: "48-99d", count: 211 },
+    { bucket: "<=47d", count: 97 }
+  ]
+};
+
+const EMPTY_DASHBOARD: TDashboardStats = {
+  totals: { total: 0, active: 0, renewed: 0, expiringSoon: 0, expired: 0, revoked: 0 },
+  expiringSoonNoAutoRenewal: 0,
+  expiredNotRenewed: 0,
+  distributions: { byEnrollmentMethod: [], byAlgorithm: [], byCA: [], byStatus: [] },
+  expirationBuckets: [],
+  validityBuckets: []
+};
+
+const DASHBOARD_SCENARIOS = ["fixtures", "empty", "optimal", "stressed"] as const;
+
+const useDashboardScenario = () =>
+  useRouterState({
+    select: (state) => {
+      const value = (state.location.search as { dashboard?: unknown }).dashboard;
+      return DASHBOARD_SCENARIOS.find((option) => option === value) ?? "fixtures";
+    }
+  });
+
+const useDemoDashboardStats = () => {
+  const scenario = useDashboardScenario();
+  const stats = useBaseDemoDashboardStats();
+  if (scenario === "empty") return EMPTY_DASHBOARD;
+  if (scenario === "optimal") return OPTIMAL_DASHBOARD;
+  if (scenario === "stressed") return STRESSED_DASHBOARD;
+  return stats;
+};
+
 const signers: TSigner[] = [
   {
     id: "5b1f7c3a-8e2d-4a69-b0c4-9d6e3f2a1b85",
@@ -780,51 +955,17 @@ export const certificatesDemo: CertificatesAdapter = {
       totalCount: matched.length
     });
   },
-  useDashboardStats: () => {
-    const certs = store.use().filter((cert) => !cert.deletedAt);
-    const count = (status: CertStatus) => certs.filter((cert) => cert.status === status).length;
-    const expiringSoon = certs.filter(
-      (cert) =>
-        cert.status === CertStatus.ACTIVE &&
-        new Date(cert.notAfter).getTime() - Date.now() <= 30 * 864e5
-    );
-    return result({
-      totals: {
-        total: certs.length,
-        active: count(CertStatus.ACTIVE),
-        renewed: count(CertStatus.RENEWED),
-        expiringSoon: expiringSoon.length,
-        expired: count(CertStatus.EXPIRED),
-        revoked: count(CertStatus.REVOKED)
-      },
-      expiringSoonNoAutoRenewal: expiringSoon.filter((cert) => !cert.renewBeforeDays).length,
-      expiredNotRenewed: count(CertStatus.EXPIRED),
-      distributions: {
-        byEnrollmentMethod: distribution(certs, (cert) => ({
-          label: cert.enrollmentType ?? "Other"
-        })),
-        byAlgorithm: distribution(certs, (cert) => ({ label: cert.keyAlgorithm ?? "Unknown" })),
-        byCA: distribution(certs, (cert) => ({ id: cert.caId, label: cert.caName ?? "Unknown" })),
-        byStatus: distribution(certs, (cert) => ({ label: cert.status }))
-      },
-      expirationBuckets: bucketCounts(
-        ["expired", "0-7d", "8-30d", "31-60d", "61-90d", "90d+"],
-        certs.filter((cert) => cert.status === CertStatus.ACTIVE).map(expirationBucket)
-      ),
-      validityBuckets: bucketCounts(
-        [">=200d", "100-199d", "48-99d", "<=47d"],
-        certs
-          .filter(
-            (cert) =>
-              cert.status === CertStatus.ACTIVE &&
-              cert.extendedKeyUsages?.includes(CertExtendedKeyUsage.SERVER_AUTH)
-          )
-          .map(validityBucket)
-      )
-    });
-  },
+  useDashboardStats: () => result(useDemoDashboardStats()),
+  useStatusHistory: () => result(mockStatusHistory(useDemoDashboardStats().totals)),
   useActivityTrend: (_projectId, range) => {
-    const { keys, scale } = periodKeys(range);
+    const scenario = useDashboardScenario();
+    const { keys, scale: periodScale } = periodKeys(range);
+    const scale = {
+      fixtures: periodScale,
+      empty: 0,
+      optimal: periodScale * 40,
+      stressed: periodScale * 1400
+    }[scenario];
     return result({
       periods: keys.map((period, index) => ({
         period,
