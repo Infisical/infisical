@@ -1,6 +1,5 @@
 import { OrganizationActionScope, OrgMembershipStatus, TOauthClients, TOrganizations } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
   FOREIGN_SSO_SESSION_ERROR_NAME,
   OrgPermissionActions,
@@ -77,7 +76,6 @@ type TOauthClientServiceFactoryDep = {
     | "assertRefreshTokenAccess"
     | "rotateRefreshToken"
     | "revokeSessionsByUserAgent"
-    | "within"
   >;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findEffectiveOrgMembership">;
   userDAL: Pick<TUserDALFactory, "findById">;
@@ -446,30 +444,20 @@ export const oauthClientServiceFactory = ({
       }
     );
 
-    const updatedClient = await oauthClientDAL.transaction(async (tx) => {
-      const updated = await oauthClientDAL.updateById(
-        client.id,
-        {
-          name: dto.name,
-          description: dto.description,
-          grantTypes: dto.grantTypes ? grantTypes : undefined,
-          redirectUris: isRedirectBased ? dto.redirectUris : [],
-          requirePkce: isRedirectBased ? dto.requirePkce : false,
-          accessTokenTTL: dto.accessTokenTTL,
-          tokenExchangeAudience: nextTokenExchangeAudience,
-          tokenExchangeIdpSatisfiesMfa: nextTokenExchangeIdpSatisfiesMfa
-        },
-        tx
-      );
-
-      if (isTrustWithdrawn) {
-        await sessionService
-          .within(sealKnexTransaction(tx))
-          .revokeSessionsByUserAgent(getOauthClientSessionUserAgent(client.clientId));
-      }
-
-      return updated;
+    const updatedClient = await oauthClientDAL.updateById(client.id, {
+      name: dto.name,
+      description: dto.description,
+      grantTypes: dto.grantTypes ? grantTypes : undefined,
+      redirectUris: isRedirectBased ? dto.redirectUris : [],
+      requirePkce: isRedirectBased ? dto.requirePkce : false,
+      accessTokenTTL: dto.accessTokenTTL,
+      tokenExchangeAudience: nextTokenExchangeAudience,
+      tokenExchangeIdpSatisfiesMfa: nextTokenExchangeIdpSatisfiesMfa
     });
+
+    if (isTrustWithdrawn) {
+      await sessionService.revokeSessionsByUserAgent(getOauthClientSessionUserAgent(client.clientId));
+    }
 
     return sanitizeOauthClient(updatedClient);
   };
@@ -479,14 +467,8 @@ export const oauthClientServiceFactory = ({
 
     const client = await getOrgClientOrThrow(clientDbId, actor.org.id);
 
-    const deletedClient = await oauthClientDAL.transaction(async (tx) => {
-      const deleted = await oauthClientDAL.deleteById(client.id, tx);
-      await sessionService
-        .within(sealKnexTransaction(tx))
-        .revokeSessionsByUserAgent(getOauthClientSessionUserAgent(client.clientId));
-
-      return deleted;
-    });
+    const deletedClient = await oauthClientDAL.deleteById(client.id);
+    await sessionService.revokeSessionsByUserAgent(getOauthClientSessionUserAgent(client.clientId));
 
     return sanitizeOauthClient(deletedClient);
   };
@@ -506,24 +488,14 @@ export const oauthClientServiceFactory = ({
     const clientSecret = crypto.randomBytes(32).toString("hex");
     const clientSecretHash = await crypto.hashing().createHash(clientSecret, appCfg.SALT_ROUNDS);
 
-    const updatedClient = await oauthClientDAL.transaction(async (tx) => {
-      const updated = await oauthClientDAL.updateById(
-        client.id,
-        {
-          clientSecretHash,
-          clientSecretPrefix: clientSecret.slice(0, 4)
-        },
-        tx
-      );
-
-      if (usesTokenExchange) {
-        await sessionService
-          .within(sealKnexTransaction(tx))
-          .revokeSessionsByUserAgent(getOauthClientSessionUserAgent(client.clientId));
-      }
-
-      return updated;
+    const updatedClient = await oauthClientDAL.updateById(client.id, {
+      clientSecretHash,
+      clientSecretPrefix: clientSecret.slice(0, 4)
     });
+
+    if (usesTokenExchange) {
+      await sessionService.revokeSessionsByUserAgent(getOauthClientSessionUserAgent(client.clientId));
+    }
 
     return { client: sanitizeOauthClient(updatedClient), clientSecret };
   };

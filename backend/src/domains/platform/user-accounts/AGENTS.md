@@ -36,9 +36,8 @@ below.
   (`advanceRefreshVersion`, bounded by `REFRESH_ROTATION_DB_TIMEOUT_MS`, a timeout is `DependencyTimeoutError`, a 504)
   guarded by `RefreshGraceCache`: a pending entry before the swap, settled to the grace period after it, so a request
   that loses the race is a grace hit and a token with no entry is reuse (`TokenReuse`, the session is revoked). Grace
-  entries are read from the key store primary. A caller that writes inside its own transaction uses
-  `sessionService.within(sealKnexTransaction(tx))` (`TSessionTransaction`: only `findOrCreateSession` and
-  `revokeSessionsByUserAgent`).
+  entries are read from the key store primary. Sessions never join a caller's transaction: a caller revokes or
+  creates them after its own commit.
 - **`oneTimeTokenService`** owns `auth_tokens`: one live token per user, type and org, only its hash stored, lifetimes
   and tries per `TokenType` on the `OneTimeToken` model (`policyFor`). `consume` reads the primary and compares against
   a dummy hash when no token exists. Email signup codes live in the key store (`EmailSignupOtpCache`), not the table.

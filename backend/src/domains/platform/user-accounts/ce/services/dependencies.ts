@@ -249,11 +249,6 @@ export type TSessionStore = {
   deleteByUserAgent(userAgent: string): Promise<Session[]>;
 };
 
-export type TSessionStores = {
-  sessionStore: TSessionStore;
-  locks: TStoreLocks;
-};
-
 // Keeps the access version a rotated-away refresh version was issued under, for a short grace window, so tabs racing
 // on one refresh token aren't taken for a stolen token.
 export type TRefreshGraceCache = {

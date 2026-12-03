@@ -37,7 +37,6 @@ import {
   TMfaStores,
   TOneTimeTokenStores,
   TSecretsActivationStores,
-  TSessionStores,
   TSignupStores,
   TSsoDirectory,
   TUserActionStores
@@ -219,10 +218,6 @@ export const buildUserAccounts = ({
     isFipsEnabled: () => false,
     ...mfa
   };
-  const sessionStoreRunner = new InMemoryTransactionRunner<TSessionStores>(sessionStore, (locks) => ({
-    sessionStore,
-    locks
-  }));
   const oneTimeTokenService = new OneTimeTokenService(
     oneTimeTokenStore,
     new InMemoryTransactionRunner<TOneTimeTokenStores>(oneTimeTokenStore, (locks) => ({ oneTimeTokenStore, locks })),
@@ -231,7 +226,6 @@ export const buildUserAccounts = ({
   );
   const sessionService = new SessionService(
     sessionStore,
-    sessionStoreRunner,
     userStore,
     new RefreshGraceCache(keyStore),
     membershipService,

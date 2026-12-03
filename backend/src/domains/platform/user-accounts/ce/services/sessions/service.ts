@@ -2,7 +2,6 @@ import { TUsers } from "@app/db/schemas";
 import { Actor, TActorContextBase, TActorOrg } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { AuthenticationRefusedError, EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
-import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TActorContextService, TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { ActorType, AuthTokenType } from "@app/lib/auth/actor-types";
@@ -17,10 +16,8 @@ import {
   TSessionDevice,
   TSessionKey,
   TSessionStore,
-  TSessionStores,
   TUserStore
 } from "../dependencies";
-import { SessionTransaction, TSessionTransaction } from "./session-transaction";
 
 export type TSessionConfig = {
   // AUTH_SECRET: signs and verifies session tokens.
@@ -91,7 +88,6 @@ export type TSessionService = {
   revokeSession(key: TSessionKey): Promise<void>;
   revokeAllSessions(userId: string): Promise<void>;
   revokeSessionsByUserAgent(userAgent: string): Promise<void>;
-  within(tx: TTransaction): TSessionTransaction;
 };
 
 const INVALID_TOKEN = "InvalidToken";
@@ -107,7 +103,6 @@ const accountLocked = () => new AuthenticationRefusedError({ message: "Account i
 export class SessionService implements TSessionService {
   constructor(
     private readonly sessionStore: TSessionStore,
-    private readonly transactionRunner: TTransactionRunner<TSessionStores>,
     private readonly userStore: TUserStore,
     private readonly refreshGraceCache: TRefreshGraceCache,
     private readonly membershipService: TMembershipService,
@@ -373,10 +368,6 @@ export class SessionService implements TSessionService {
 
   async revokeSessionsByUserAgent(userAgent: string): Promise<void> {
     await this.sessionStore.deleteByUserAgent(userAgent);
-  }
-
-  within(tx: TTransaction): TSessionTransaction {
-    return new SessionTransaction(this.transactionRunner.within(tx));
   }
 
   private async assertActiveOrgMembership(userId: string, orgId: string, anyStatus = false): Promise<void> {
