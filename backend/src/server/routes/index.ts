@@ -225,7 +225,7 @@ import { trustedIpDALFactory } from "@app/ee/services/trusted-ip/trusted-ip-dal"
 import { trustedIpServiceFactory } from "@app/ee/services/trusted-ip/trusted-ip-service";
 import { keyValueStoreDALFactory } from "@app/keystore/key-value-store-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
-import { getConfig, TEnvConfig } from "@app/lib/config/env";
+import { formatSmtpOAuthConfig, getConfig, TEnvConfig } from "@app/lib/config/env";
 import { TCronJobFactory } from "@app/lib/cron/cron-job";
 import { TLocalRefreshHandle } from "@app/lib/cron/local-refresh";
 import { initGatewayLoadTracker } from "@app/lib/gateway-v2/gateway-load-tracker";
@@ -585,6 +585,9 @@ import { signerRevocationDALFactory } from "@app/services/signer/signer-revocati
 import { projectSlackConfigDALFactory } from "@app/services/slack/project-slack-config-dal";
 import { slackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { slackServiceFactory } from "@app/services/slack/slack-service";
+import { createSmtpOAuthProvisionCallback } from "@app/services/smtp/smtp-oauth";
+import { smtpOAuthRefreshTokenDALFactory } from "@app/services/smtp/smtp-oauth-refresh-token-dal";
+import { smtpOAuthRefreshTokenStoreFactory } from "@app/services/smtp/smtp-oauth-refresh-token-store";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { invalidateCacheQueueFactory } from "@app/services/super-admin/invalidate-cache-queue";
 import { superAdminServiceFactory } from "@app/services/super-admin/super-admin-service";
@@ -664,6 +667,20 @@ export const registerRoutes = async (
   const eventEmitter = legacyEventEmitter(domains.events.eventEmitterService);
   const { certManagerService } = domains.certManager;
   const { inAppNotificationService } = domains.inAppNotifications;
+
+  const smtpOAuthConfig = formatSmtpOAuthConfig();
+  if (smtpOAuthConfig) {
+    smtpService.useOAuthAccessTokens(
+      createSmtpOAuthProvisionCallback(
+        smtpOAuthConfig,
+        smtpOAuthRefreshTokenStoreFactory({
+          smtpOAuthRefreshTokenDAL: smtpOAuthRefreshTokenDALFactory(db),
+          keyStore,
+          kmsRootKeyService
+        })
+      )
+    );
+  }
 
   // An api-only deployment with no general-workers pod queues background work nobody consumes, so
   // the fleet reports itself in Redis and every api pod complains when the reports stop.
