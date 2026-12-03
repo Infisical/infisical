@@ -9,8 +9,6 @@ import {
   DialogTitle
 } from "@infisical/cipher/ui/dialog";
 import { Field } from "@infisical/cipher/ui/field";
-import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
 
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
@@ -35,7 +33,6 @@ const AddDialog = ({
   limitMessage,
   pending,
   createLabel,
-  search,
   onSearchChange,
   onCreate,
   onAdd,
@@ -50,9 +47,8 @@ const AddDialog = ({
   limitMessage: string;
   pending: boolean;
   createLabel?: string;
-  search: string;
   onSearchChange: (search: string) => void;
-  onCreate?: () => void;
+  onCreate?: (query: string) => void;
   onAdd: (ids: string[]) => Promise<boolean>;
   onOpenChange: (open: boolean) => void;
 }) => {
@@ -69,66 +65,55 @@ const AddDialog = ({
           <DialogTitle>{`Add ${plural}`}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <Stack gap={16}>
-          <Input
-            aria-label={`Search ${plural}`}
-            placeholder={`Search ${plural}...`}
-            value={search}
-            maxLength={255}
-            onChange={(event) => onSearchChange(event.target.value)}
-          />
-          <Field
-            label={plural[0].toUpperCase() + plural.slice(1)}
-            error={isOverLimit ? limitMessage : undefined}
-            description={
-              !isOverLimit && isTruncated
-                ? `Only the first ${PICKER_LIMIT} matches are listed. Search to find more.`
+        <Field
+          label={plural[0].toUpperCase() + plural.slice(1)}
+          error={isOverLimit ? limitMessage : undefined}
+          description={
+            !isOverLimit && isTruncated
+              ? `Only the first ${PICKER_LIMIT} matches are listed. Search to find more.`
+              : undefined
+          }
+          wide
+        >
+          <MultiSelect
+            label={plural}
+            placeholder={`Pick ${plural}`}
+            searchPlaceholder={`Search ${plural}...`}
+            onSearch={onSearchChange}
+            loading={loading}
+            emptyText={`No ${plural} to add`}
+            noMatchText={`No ${plural} match your search`}
+            invalid={isOverLimit}
+            options={shown.map((option) => ({
+              value: option.id,
+              label: option.name,
+              description: option.meta
+            }))}
+            value={selected}
+            onChange={(ids) =>
+              setPicked(ids.flatMap((id) => shown.find((option) => option.id === id) ?? []))
+            }
+            createAction={
+              onCreate && createLabel
+                ? { label: createLabel, onSelect: ({ query }) => onCreate(query) }
                 : undefined
             }
-            wide
-          >
-            <MultiSelect
-              label={plural}
-              searchable
-              placeholder={loading ? "Loading..." : `Pick ${plural}`}
-              invalid={isOverLimit}
-              options={shown.map((option) => ({
-                value: option.id,
-                label: option.name,
-                description: option.meta
-              }))}
-              value={selected}
-              onChange={(ids) =>
-                setPicked(ids.flatMap((id) => shown.find((option) => option.id === id) ?? []))
-              }
-            />
-          </Field>
-        </Stack>
+          />
+        </Field>
         <DialogFooter>
-          <Inline gap={8} justify="between" style={{ width: "100%" }}>
-            {onCreate && createLabel ? (
-              <Button variant="ghost" icon="plus" disabled={pending} onClick={onCreate}>
-                {createLabel}
-              </Button>
-            ) : (
-              <span />
-            )}
-            <Inline gap={8}>
-              <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
-                Cancel
-              </Button>
-              <Button
-                variant="accent"
-                loading={pending}
-                disabled={selected.length === 0 || isOverLimit}
-                onClick={async () => {
-                  if (await onAdd(selected)) onOpenChange(false);
-                }}
-              >
-                {selected.length > 1 ? `Add ${selected.length} ${plural}` : `Add ${noun}`}
-              </Button>
-            </Inline>
-          </Inline>
+          <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="accent"
+            loading={pending}
+            disabled={selected.length === 0 || isOverLimit}
+            onClick={async () => {
+              if (await onAdd(selected)) onOpenChange(false);
+            }}
+          >
+            {selected.length > 1 ? `Add ${selected.length} ${plural}` : `Add ${noun}`}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -152,7 +137,7 @@ export const AddBundleServicesDialog = ({
   const add = resources.useAddAccessBundleServices(projectId);
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search, 300);
-  const { data, isPending } = resources.useServices(projectId, {
+  const { data, isFetching } = resources.useServices(projectId, {
     limit: PICKER_LIMIT,
     search: debouncedSearch.trim() || undefined
   });
@@ -169,13 +154,12 @@ export const AddBundleServicesDialog = ({
       noun="service"
       description="Sessions on this bundle reach them at the next proxy poll."
       options={options}
-      loading={isPending}
+      loading={Boolean(isFetching)}
       isTruncated={(data?.totalCount ?? 0) > (data?.services.length ?? 0)}
       limit={MAX_SERVICES_PER_ADD}
       limitMessage={`You can add up to ${MAX_SERVICES_PER_ADD} services at a time.`}
       pending={add.isPending}
       createLabel="Create new service"
-      search={search}
       onSearchChange={setSearch}
       onCreate={() => {
         onOpenChange(false);
@@ -221,7 +205,7 @@ export const AddBundleSkillsDialog = ({
   const add = resources.useAddAccessBundleSkills(projectId);
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search, 300);
-  const { data, isPending } = resources.useSkills(projectId, {
+  const { data, isFetching } = resources.useSkills(projectId, {
     limit: PICKER_LIMIT,
     search: debouncedSearch.trim() || undefined
   });
@@ -239,19 +223,18 @@ export const AddBundleSkillsDialog = ({
       noun="skill"
       description="Agents running with this bundle get the skills the next time they start."
       options={options}
-      loading={isPending}
+      loading={Boolean(isFetching)}
       isTruncated={(data?.totalCount ?? 0) > (data?.skills.length ?? 0)}
       limit={roomLeft}
       limitMessage={`An access bundle can have at most ${AGENT_VAULT_MAX_SKILLS_PER_BUNDLE} skills. This one has room for ${roomLeft} more.`}
       pending={add.isPending}
       createLabel={onCreateNew ? "Create new skill" : undefined}
-      search={search}
       onSearchChange={setSearch}
       onCreate={
         onCreateNew
-          ? () => {
+          ? (query) => {
               onOpenChange(false);
-              onCreateNew(search.trim());
+              onCreateNew(query);
             }
           : undefined
       }

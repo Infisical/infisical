@@ -177,6 +177,13 @@ export const ServicesTable = ({
   const [removing, setRemoving] = useState<TListedService>();
   const isBundle = Boolean(accessBundleId);
 
+  const renderNameBadges = (service: TListedService) => (
+    <>
+      <OAuthAttention service={service} />
+      <SetupBadge service={service} onSetUp={onSetUp} />
+    </>
+  );
+
   const columns: DataTableColumn<TListedService>[] = [
     {
       id: "name",
@@ -192,20 +199,21 @@ export const ServicesTable = ({
           <span title={service.name} className={css.name}>
             {service.name}
           </span>
-          <OAuthAttention service={service} />
           {service.description && (
             <Meta mono={false} title={service.description} className={css.description}>
               {service.description}
             </Meta>
           )}
         </Inline>
-      )
+      ),
+      badges: renderNameBadges
     },
     {
       id: "type",
       header: "Type",
       sortable: true,
       width: 112,
+      dropFirst: true,
       render: (service) => <span>{SERVICE_TYPE_LABELS[service.type]}</span>
     },
     {
@@ -249,14 +257,8 @@ export const ServicesTable = ({
       header: "Created",
       sortable: true,
       width: 128,
+      dropFirst: true,
       render: (service) => <DateCell value={service.createdAt} />
-    },
-    {
-      id: "setup",
-      header: "Personal values",
-      hideHeader: true,
-      width: 144,
-      render: (service) => <SetupBadge service={service} onSetUp={onSetUp} />
     }
   ];
 

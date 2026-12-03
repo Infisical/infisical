@@ -204,7 +204,10 @@ export type AgentVaultAdapter = {
     machineIdentityId: string,
     params: TListAgentVaultMembersDTO,
     enabled?: boolean
-  ) => V4QueryResult<{ members: TAgentVaultProductMember[]; totalCount: number }>;
+  ) => V4QueryResult<{ members: TAgentVaultProductMember[]; totalCount: number }> & {
+    isPlaceholderData: boolean;
+    isFetching: boolean;
+  };
   useSetDelegation: (
     projectId: string
   ) => ReturnType<V4Mutation<TSetAgentVaultDelegationDTO, TAgentVaultDelegationDetail>>;
