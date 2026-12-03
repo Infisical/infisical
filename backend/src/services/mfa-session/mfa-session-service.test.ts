@@ -32,10 +32,12 @@ const makeService = (
 ) =>
   mfaSessionServiceFactory({
     keyStore: keyStore as never,
-    tokenService: {
-      createTokenForUser: vi.fn().mockResolvedValue("code"),
-      validateTokenForUser: vi.fn().mockResolvedValue(undefined),
-      getUserTokenSessionById: vi.fn(async (id: string, userId: string) =>
+    oneTimeTokenService: {
+      issue: vi.fn().mockResolvedValue("code"),
+      consume: vi.fn().mockResolvedValue(undefined)
+    } as never,
+    sessionService: {
+      findSession: vi.fn(async ({ id, userId }: { id: string; userId: string }) =>
         id === TOKEN_VERSION && userId === USER_ID && initiatingSessionUserAgent
           ? { id, userId, userAgent: initiatingSessionUserAgent }
           : undefined

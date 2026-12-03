@@ -9,11 +9,13 @@ import {
   TProjectsRouterDeps
 } from "@app/domains/platform/project-management/ce/module";
 import {
+  registerAuthRouter,
   registerUserActionRouter,
   registerUserActivationRouter,
   registerUserEngagementRouter,
   registerUserRouter as registerUserAccountRouter
 } from "@app/domains/platform/user-accounts/ce/module";
+import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
@@ -34,7 +36,6 @@ import { registerAdminRouter } from "./admin-router";
 import { registerAlertRouter } from "./alert-router";
 import { registerAnnouncementRouter } from "./announcement-router";
 import { APPROVAL_POLICY_REGISTER_ROUTER_MAP } from "./approval-policy-routers";
-import { registerAuthRoutes } from "./auth-router";
 import { registerProjectBotRouter } from "./bot-router";
 import { registerCertManagerAccessRouter } from "./cert-manager-access-routers";
 import { registerCertManagerExportRouter } from "./cert-manager-export-router";
@@ -136,7 +137,10 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(registerSsoRouter, { prefix: "/sso" });
   await server.register(
     async (authRouter) => {
-      await authRouter.register(registerAuthRoutes);
+      await authRouter.register(registerAuthRouter, {
+        sessionService: domains.userAccounts.sessionService,
+        secureCookies: getConfig().HTTPS_ENABLED
+      });
       await authRouter.register(registerIdentityTokenAuthRouter);
       await authRouter.register(registerIdentityUaRouter);
       await authRouter.register(registerIdentityKubernetesRouter);

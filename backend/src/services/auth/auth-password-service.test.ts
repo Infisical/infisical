@@ -20,7 +20,7 @@ const BREACHED_PASSWORD = "Breached-Password-7!";
 
 const setup = async () => {
   const keyStore = { setItemWithExpiryNX: vi.fn() };
-  const tokenService = { validateTokenForUser: vi.fn() };
+  const oneTimeTokenService = { consume: vi.fn() };
   const user = {
     isAccepted: true,
     isEmailVerified: true,
@@ -29,13 +29,14 @@ const setup = async () => {
   };
   const service = authPaswordServiceFactory({
     keyStore,
-    tokenService: tokenService as never,
+    oneTimeTokenService: oneTimeTokenService as never,
+    sessionService: {} as never,
     userDAL: { findById: vi.fn().mockResolvedValue(user) } as never,
     authDAL: {} as never,
     smtpService: {} as never,
     totpConfigDAL: {} as never
   });
-  return { keyStore, tokenService, service };
+  return { keyStore, oneTimeTokenService, service };
 };
 
 beforeAll(async () => {
@@ -83,12 +84,12 @@ describe("breached password", () => {
   });
 
   test("is rejected before the setup token is validated", async () => {
-    const { tokenService, service } = await setup();
+    const { oneTimeTokenService, service } = await setup();
 
     await expect(
       service.setupPassword({ password: BREACHED_PASSWORD, token: "123456" }, { id: "user-id" } as never)
     ).rejects.toThrow("known data breach");
-    expect(tokenService.validateTokenForUser).not.toHaveBeenCalled();
+    expect(oneTimeTokenService.consume).not.toHaveBeenCalled();
   });
 });
 

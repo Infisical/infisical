@@ -22,6 +22,7 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import {
   clearPersonalValuesInProjects,
   TClearPersonalValuesInProjectsDeps
@@ -59,8 +60,6 @@ import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
-import { TokenType } from "@app/services/auth-token/auth-token-types";
 import { TAuthLoginFactory } from "@app/services/auth/auth-login-service";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
@@ -138,7 +137,7 @@ type TLdapConfigServiceFactoryDep = {
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  tokenService: Pick<TAuthTokenServiceFactory, "createTokenForUser">;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
   smtpService: Pick<TSmtpService, "sendMail">;
   kmsDataKeyService: TKmsDataKeyService;
   loginService: Pick<TAuthLoginFactory, "processProviderCallback">;
@@ -177,7 +176,7 @@ export const ldapConfigServiceFactory = ({
   orgPermissionService,
   licenseService,
   usageMeteringService,
-  tokenService,
+  oneTimeTokenService,
   smtpService,
   kmsDataKeyService,
   loginService,
@@ -868,7 +867,7 @@ export const ldapConfigServiceFactory = ({
     });
 
     if (user.email && (!userAlias.isEmailVerified || !user.isAccepted)) {
-      const token = await tokenService.createTokenForUser({
+      const token = await oneTimeTokenService.issue({
         type: TokenType.TOKEN_EMAIL_VERIFICATION,
         userId: user.id,
         aliasId: userAlias.id

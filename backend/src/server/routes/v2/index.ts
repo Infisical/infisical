@@ -3,7 +3,7 @@ import {
   registerOrganizationV2Router,
   registerUserOrganizationsRouter
 } from "@app/domains/platform/organizations/ce/module";
-import { registerUserV2Router } from "@app/domains/platform/user-accounts/ce/module";
+import { registerSessionV2Router, registerUserV2Router } from "@app/domains/platform/user-accounts/ce/module";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
 
 import { registerProjectsEeV2Routers } from "../v1/projects-ee-routers";
@@ -38,6 +38,7 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
     async (userRouter) => {
       await userRouter.register(registerUserRouter);
       await userRouter.register(registerUserV2Router, { userService: domains.userAccounts.userService });
+      await userRouter.register(registerSessionV2Router, { sessionService: domains.userAccounts.sessionService });
       await userRouter.register(registerUserOrganizationsRouter, { organizationsService });
     },
     { prefix: "/users" }

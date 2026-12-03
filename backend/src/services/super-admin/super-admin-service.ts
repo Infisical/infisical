@@ -17,6 +17,7 @@ import {
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
 import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
+import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
@@ -34,8 +35,6 @@ import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { OrgServiceActor } from "@app/lib/types";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
 import { assertPasswordNotBreached } from "@app/lib/validator/breached-password";
-import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
-import { TokenType } from "@app/services/auth-token/auth-token-types";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 
@@ -98,7 +97,7 @@ type TSuperAdminServiceFactoryDep = {
   microsoftTeamsService: Pick<TMicrosoftTeamsServiceFactory, "initializeTeamsBot">;
   invalidateCacheQueue: TInvalidateCacheQueueFactory;
   smtpService: Pick<TSmtpService, "sendMail">;
-  tokenService: TAuthTokenServiceFactory;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
 };
 
 export type TSuperAdminServiceFactory = ReturnType<typeof superAdminServiceFactory>;
@@ -121,7 +120,7 @@ export const superAdminServiceFactory = ({
   microsoftTeamsService,
   invalidateCacheQueue,
   smtpService,
-  tokenService,
+  oneTimeTokenService,
   membershipUserDAL,
   membershipRoleDAL,
   alertChannelRecipientDAL,
@@ -678,7 +677,7 @@ export const superAdminServiceFactory = ({
 
         // new user, send regular invite
 
-        const token = await tokenService.createTokenForUser({
+        const token = await oneTimeTokenService.issue({
           type: TokenType.TOKEN_EMAIL_ORG_INVITATION,
           userId: user.id,
           orgId: organization.id
@@ -816,7 +815,7 @@ export const superAdminServiceFactory = ({
     const appCfg = getConfig();
     const serverAdmin = await userDAL.findById(actor.id);
 
-    const token = await tokenService.createTokenForUser({
+    const token = await oneTimeTokenService.issue({
       type: TokenType.TOKEN_EMAIL_ORG_INVITATION,
       userId: orgMembership.actorUserId,
       orgId: orgMembership.scopeOrgId

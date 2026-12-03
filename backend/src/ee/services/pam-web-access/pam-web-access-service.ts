@@ -5,6 +5,7 @@ import type WebSocket from "ws";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
@@ -17,8 +18,6 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 import { setupGatewayProxy, withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
-import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
-import { TokenType } from "@app/services/auth-token/auth-token-types";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMfaSessionServiceFactory } from "@app/services/mfa-session/mfa-session-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
@@ -66,7 +65,7 @@ type TPamWebAccessServiceFactoryDep = {
   pamAccessRequestService: Pick<TPamAccessRequestServiceFactory, "checkGrant">;
   pamPermissionService: TPamPermissionService;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  tokenService: Pick<TAuthTokenServiceFactory, "createTokenForUser">;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
   pamSessionDAL: Pick<
     TPamSessionDALFactory,
     | "create"
@@ -124,7 +123,7 @@ export const pamWebAccessServiceFactory = ({
   pamAccessRequestService,
   pamPermissionService,
   auditLogService,
-  tokenService,
+  oneTimeTokenService,
   pamSessionDAL,
   gatewayV2Service,
   gatewayPoolService,
@@ -299,7 +298,7 @@ export const pamWebAccessServiceFactory = ({
       });
     }
 
-    const token = await tokenService.createTokenForUser({
+    const token = await oneTimeTokenService.issue({
       type: TokenType.TOKEN_PAM_WS_TICKET,
       userId: actor.principal.id,
       payload: JSON.stringify({

@@ -80,7 +80,7 @@ const setup = ({
   inviteeGroupRole?: string;
   membershipExists?: boolean;
 }) => {
-  const createTokenForUser = vi.fn().mockResolvedValue("invite-token");
+  const issue = vi.fn().mockResolvedValue("invite-token");
   const org = { id: ORG_ID, slug: "acme", name: "Acme", authEnforced: false, shouldUseNewPrivilegeSystem };
 
   const service = orgServiceFactory({
@@ -111,7 +111,7 @@ const setup = ({
       )
     },
     membershipRoleDAL: { findOne: vi.fn().mockResolvedValue({ role: inviteeRole }) },
-    tokenService: { createTokenForUser },
+    oneTimeTokenService: { issue },
     instanceConfigService: instanceConfig()
   } as never);
 
@@ -125,17 +125,17 @@ const setup = ({
       membershipId: MEMBERSHIP_ID
     });
 
-  return { resend, createTokenForUser };
+  return { resend, issue };
 };
 
 describe("resendOrgMemberInvitation privilege boundary", () => {
   test.each([false, true])(
     "a member creator cannot get the link of a pending Admin invitation (new privilege system: %s)",
     async (shouldUseNewPrivilegeSystem) => {
-      const { resend, createTokenForUser } = setup({ actorPermission: memberCreatorOnly, shouldUseNewPrivilegeSystem });
+      const { resend, issue } = setup({ actorPermission: memberCreatorOnly, shouldUseNewPrivilegeSystem });
 
       await expect(resend()).rejects.toMatchObject({ name: PERMISSION_BOUNDARY_ERROR_NAME });
-      expect(createTokenForUser).not.toHaveBeenCalled();
+      expect(issue).not.toHaveBeenCalled();
     }
   );
 
@@ -167,7 +167,7 @@ describe("resendOrgMemberInvitation privilege boundary", () => {
   test.each([false, true])(
     "a member creator cannot get the link of a No Access invitee who is pending in an Admin group (new privilege system: %s)",
     async (shouldUseNewPrivilegeSystem) => {
-      const { resend, createTokenForUser } = setup({
+      const { resend, issue } = setup({
         actorPermission: memberCreatorOnly,
         shouldUseNewPrivilegeSystem,
         inviteeRole: "no-access",
@@ -175,20 +175,20 @@ describe("resendOrgMemberInvitation privilege boundary", () => {
       });
 
       await expect(resend()).rejects.toMatchObject({ name: PERMISSION_BOUNDARY_ERROR_NAME });
-      expect(createTokenForUser).not.toHaveBeenCalled();
+      expect(issue).not.toHaveBeenCalled();
     }
   );
 
   test("no link is handed out for a non-admin once the instance has disabled email login", async () => {
     enabledLoginMethods = ["saml"];
-    const { resend, createTokenForUser } = setup({
+    const { resend, issue } = setup({
       actorPermission: abilityByRole.admin,
       shouldUseNewPrivilegeSystem: true,
       inviteeRole: "member"
     });
 
     await expect(resend()).rejects.toThrow(BadRequestError);
-    expect(createTokenForUser).not.toHaveBeenCalled();
+    expect(issue).not.toHaveBeenCalled();
   });
 
   test("an Admin invitation can still be resent with email login disabled, as admins can still log in", async () => {
@@ -213,7 +213,7 @@ describe("resendOrgMemberInvitation privilege boundary", () => {
 describe("verifyUserToOrg with email login disabled", () => {
   test("a link issued earlier accepts the invitation but gives no signup token", async () => {
     enabledLoginMethods = ["saml"];
-    const validateTokenForUser = vi.fn().mockResolvedValue(undefined);
+    const consume = vi.fn().mockResolvedValue(undefined);
 
     const service = orgServiceFactory({
       userDAL: {
@@ -225,13 +225,13 @@ describe("verifyUserToOrg with email login disabled", () => {
         findById: vi.fn().mockResolvedValue({ id: ORG_ID, name: "Acme", authEnforced: false })
       },
       membershipRoleDAL: { findOne: vi.fn().mockResolvedValue({ role: "member" }) },
-      tokenService: { validateTokenForUser },
+      oneTimeTokenService: { consume },
       instanceConfigService: instanceConfig()
     } as never);
 
     const result = await service.verifyUserToOrg({ orgId: ORG_ID, email: "invitee@acme.test", code: "code" });
 
-    expect(validateTokenForUser).toHaveBeenCalled();
+    expect(consume).toHaveBeenCalled();
     expect(result).toEqual({ user: { id: "invitee-id", isAccepted: false }, organizationName: "Acme" });
   });
 });

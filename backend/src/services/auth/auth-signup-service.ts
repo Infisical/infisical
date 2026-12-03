@@ -1,5 +1,6 @@
 import { AccessScope, OrgMembershipStatus, TSignupOnboardingResponsesUpdate } from "@app/db/schemas";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { findOrgIdByVerifiedDomain } from "@app/ee/services/email-domain/email-domain-fns";
 import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
@@ -19,8 +20,6 @@ import {
 import { isAliasedEmail, isDisposableEmail, normalizeEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
 import { createBreachedPasswordError, isPasswordBreached } from "@app/lib/validator/breached-password";
 
-import { TAuthTokenServiceFactory } from "../auth-token/auth-token-service";
-import { TokenType } from "../auth-token/auth-token-types";
 import { TOrgDALFactory } from "../org/org-dal";
 import { TOrgServiceFactory } from "../org/org-service";
 import { SmtpTemplates, throwIfSmtpError, TSmtpService } from "../smtp/smtp-service";
@@ -41,7 +40,7 @@ type TAuthSignupDep = {
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "updateById">;
   orgService: Pick<TOrgServiceFactory, "createOrganization">;
   orgDAL: TOrgDALFactory;
-  tokenService: TAuthTokenServiceFactory;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "consume" | "issueEmailSignupOtp" | "consumeEmailSignupOtp">;
   smtpService: TSmtpService;
   loginService: Pick<TAuthLoginFactory, "generateUserTokens">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
@@ -68,7 +67,7 @@ export const authSignupServiceFactory = ({
   authDAL,
   userDAL,
   userAliasDAL,
-  tokenService,
+  oneTimeTokenService,
   smtpService,
   orgService,
   orgDAL,
@@ -182,7 +181,7 @@ export const authSignupServiceFactory = ({
       return { cooldownSeconds };
     }
 
-    const token = await tokenService.createEmailSignupToken(emailHash);
+    const token = await oneTimeTokenService.issueEmailSignupOtp(emailHash);
 
     await smtpService
       .sendMail({
@@ -204,7 +203,7 @@ export const authSignupServiceFactory = ({
     const sanitizedEmail = sanitizeEmail(email);
     validateEmail(sanitizedEmail);
 
-    await tokenService.validateEmailSignupToken(sanitizedEmail, code);
+    await oneTimeTokenService.consumeEmailSignupOtp(sanitizedEmail, code);
     await emailDispatchGuard.clearMailboxThrottle({
       purpose: EmailDispatchPurpose.Signup,
       mailboxHash: emailDispatchGuard.hashAddress(sanitizedEmail).mailboxHash
@@ -350,7 +349,7 @@ export const authSignupServiceFactory = ({
       // Always validate the verification code so the bcrypt cost is incurred
       // Use dummy userId when rejecting so the work is still performed
       try {
-        await tokenService.validateTokenForUser({
+        await oneTimeTokenService.consume({
           type: TokenType.TOKEN_EMAIL_VERIFICATION,
           userId: shouldReject ? DUMMY_USER_ID : user.id,
           code: dto.code

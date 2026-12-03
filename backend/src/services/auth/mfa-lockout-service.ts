@@ -1,10 +1,9 @@
+import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { MfaMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { DatabaseError, ForbiddenRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
-import { TokenType } from "@app/services/auth-token/auth-token-types";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -17,7 +16,7 @@ const STEP_UP_MFA_MAX_ATTEMPTS = 5;
 
 type TMfaLockoutServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "updateById" | "transaction">;
-  tokenService: Pick<TAuthTokenServiceFactory, "createTokenForUser">;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
   smtpService: Pick<TSmtpService, "sendMail">;
   keyStore: Pick<
     TKeyStoreFactory,
@@ -29,7 +28,7 @@ export type TMfaLockoutServiceFactory = ReturnType<typeof mfaLockoutServiceFacto
 
 export const mfaLockoutServiceFactory = ({
   userDAL,
-  tokenService,
+  oneTimeTokenService,
   smtpService,
   keyStore
 }: TMfaLockoutServiceFactoryDep) => {
@@ -98,7 +97,7 @@ export const mfaLockoutServiceFactory = ({
 
       const emailAlreadySent = await keyStore.getItem(KeyStorePrefixes.UserMfaUnlockEmailSent(user.id));
       if (!emailAlreadySent) {
-        const unlockToken = await tokenService.createTokenForUser({
+        const unlockToken = await oneTimeTokenService.issue({
           type: TokenType.TOKEN_USER_UNLOCK,
           userId: user.id
         });

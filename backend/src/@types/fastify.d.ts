@@ -14,7 +14,11 @@ import type {
   TProjectAccessNotifier,
   TProjectManagementService
 } from "@app/domains/platform/project-management/ce/module";
-import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
+import type {
+  TOneTimeTokenService,
+  TSessionService,
+  TUserService
+} from "@app/domains/platform/user-accounts/ce/module";
 import { TSecretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { TSecretAccessApprovalRequestServiceFactory } from "@app/ee/services/access-approval-request/access-approval-request-service";
 import { TAgentProxyCaServiceFactory } from "@app/ee/services/agent-proxy-ca/agent-proxy-ca-service";
@@ -108,7 +112,6 @@ import { TAnnouncementServiceFactory } from "@app/services/announcement/announce
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TAppConnectionCredentialRotationServiceFactory } from "@app/services/app-connection/credential-rotation";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
-import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
 import { TAuthLoginFactory } from "@app/services/auth/auth-login-service";
 import { TAuthPasswordFactory } from "@app/services/auth/auth-password-service";
 import { TAuthSignupFactory } from "@app/services/auth/auth-signup-service";
@@ -342,7 +345,8 @@ declare module "fastify" {
     password: TAuthPasswordFactory;
     accountRecovery: TAccountRecoveryServiceFactory;
     signup: TAuthSignupFactory;
-    authToken: TAuthTokenServiceFactory;
+    session: TSessionService;
+    oneTimeToken: TOneTimeTokenService;
     oauthClient: TOauthClientServiceFactory;
     oidcIssuer: TOidcIssuerServiceFactory;
     org: TOrgServiceFactory;

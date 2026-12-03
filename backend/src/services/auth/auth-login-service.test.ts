@@ -72,9 +72,9 @@ const existingAccount = ({
     userDAL,
     userAliasDAL,
     smtpService,
-    tokenService: {
-      createTokenForUser: vi.fn().mockResolvedValue("123456"),
-      getUserTokenSession: vi.fn().mockResolvedValue({ id: "session-1", accessVersion: 1, refreshVersion: 1 })
+    oneTimeTokenService: { issue: vi.fn().mockResolvedValue("123456") },
+    sessionService: {
+      findOrCreateSession: vi.fn().mockResolvedValue({ id: "session-1", accessVersion: 1, refreshVersion: 1 })
     },
     mfaLockoutService: { clearRecentMfaAuth: vi.fn() },
     instanceConfigService: new FakeInstanceConfigService()

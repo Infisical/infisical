@@ -19,6 +19,7 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { TClearPersonalValuesInProjectsDeps } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
@@ -60,8 +61,6 @@ import {
 } from "@app/lib/validator";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
-import { TokenType } from "@app/services/auth-token/auth-token-types";
 import { TAuthLoginFactory } from "@app/services/auth/auth-login-service";
 import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
@@ -127,7 +126,7 @@ type TOidcConfigServiceFactoryDep = {
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  tokenService: Pick<TAuthTokenServiceFactory, "createTokenForUser">;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
   smtpService: Pick<TSmtpService, "sendMail" | "verify">;
   orgPermissionService: TOrgPermissionService;
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
@@ -174,7 +173,7 @@ export const oidcConfigServiceFactory = ({
   usageMeteringService,
   additionalPrivilegeDAL,
   orgPermissionService,
-  tokenService,
+  oneTimeTokenService,
   smtpService,
   oidcConfigDAL,
   userGroupMembershipDAL,
@@ -610,7 +609,7 @@ export const oidcConfigServiceFactory = ({
     });
 
     if (user.email && (!userAlias.isEmailVerified || !user.isAccepted)) {
-      const token = await tokenService.createTokenForUser({
+      const token = await oneTimeTokenService.issue({
         type: TokenType.TOKEN_EMAIL_VERIFICATION,
         userId: user.id,
         aliasId: userAlias.id

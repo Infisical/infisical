@@ -1,5 +1,6 @@
 import { OrganizationActionScope, OrgMembershipStatus, TOauthClients, TOrganizations } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
   FOREIGN_SSO_SESSION_ERROR_NAME,
   OrgPermissionActions,
@@ -9,6 +10,7 @@ import {
   TOrgPermissionService,
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
+import { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
@@ -23,7 +25,6 @@ import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { safeRequest } from "@app/lib/validator";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
-import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
 import { getUserAllowedMfaMethods, isIdpMfaTrusted, isMfaRequired } from "@app/services/auth/auth-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
@@ -69,15 +70,16 @@ type TOauthClientServiceFactoryDep = {
   ssoSessionService: TSsoSessionService;
   orgPermissionService: TOrgPermissionService;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "getItem" | "deleteItem">;
-  tokenService: Pick<
-    TAuthTokenServiceFactory,
-    | "getUserTokenSession"
-    | "createUserTokenSession"
-    | "getUserTokenSessionById"
-    | "validateRefreshToken"
-    | "validateRefreshTokenAccess"
+  sessionService: Pick<
+    TSessionService,
+    | "findOrCreateSession"
+    | "createSession"
+    | "findSession"
+    | "verifyRefreshToken"
+    | "assertRefreshTokenAccess"
     | "rotateRefreshToken"
     | "revokeSessionsByUserAgent"
+    | "within"
   >;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findEffectiveOrgMembership">;
   userDAL: Pick<TUserDALFactory, "findById">;
@@ -186,7 +188,7 @@ export const oauthClientServiceFactory = ({
   ssoSessionService,
   orgPermissionService,
   keyStore,
-  tokenService,
+  sessionService,
   orgDAL,
   userDAL,
   oidcConfigDAL,
@@ -463,7 +465,9 @@ export const oauthClientServiceFactory = ({
       );
 
       if (isTrustWithdrawn) {
-        await tokenService.revokeSessionsByUserAgent(getOauthClientSessionUserAgent(client.clientId), tx);
+        await sessionService
+          .within(sealKnexTransaction(tx))
+          .revokeSessionsByUserAgent(getOauthClientSessionUserAgent(client.clientId));
       }
 
       return updated;
@@ -479,7 +483,9 @@ export const oauthClientServiceFactory = ({
 
     const deletedClient = await oauthClientDAL.transaction(async (tx) => {
       const deleted = await oauthClientDAL.deleteById(client.id, tx);
-      await tokenService.revokeSessionsByUserAgent(getOauthClientSessionUserAgent(client.clientId), tx);
+      await sessionService
+        .within(sealKnexTransaction(tx))
+        .revokeSessionsByUserAgent(getOauthClientSessionUserAgent(client.clientId));
 
       return deleted;
     });
@@ -513,7 +519,9 @@ export const oauthClientServiceFactory = ({
       );
 
       if (usesTokenExchange) {
-        await tokenService.revokeSessionsByUserAgent(getOauthClientSessionUserAgent(client.clientId), tx);
+        await sessionService
+          .within(sealKnexTransaction(tx))
+          .revokeSessionsByUserAgent(getOauthClientSessionUserAgent(client.clientId));
       }
 
       return updated;
@@ -737,8 +745,8 @@ export const oauthClientServiceFactory = ({
       userAgent: getOauthClientSessionUserAgent(client.clientId)
     };
     const tokenSession = client.orgId
-      ? await tokenService.getUserTokenSession(sessionDetails)
-      : await tokenService.createUserTokenSession(sessionDetails);
+      ? await sessionService.findOrCreateSession(sessionDetails)
+      : await sessionService.createSession(sessionDetails);
     if (!tokenSession) throw new BadRequestError({ message: "Failed to create user token session" });
 
     const code = crypto.randomBytes(32).toString("hex");
@@ -922,7 +930,7 @@ export const oauthClientServiceFactory = ({
       });
     }
 
-    const tokenSession = await tokenService.getUserTokenSession({
+    const tokenSession = await sessionService.findOrCreateSession({
       userId: user.id,
       ip: dto.ip,
       userAgent: getOauthClientSessionUserAgent(client.clientId)
@@ -935,7 +943,7 @@ export const oauthClientServiceFactory = ({
 
     const currentClient = await oauthClientDAL.findByIdForUpdate(client.id);
     if (hasClientAuthorityChanged(client, currentClient, OauthGrantType.TokenExchange)) {
-      await tokenService.revokeSessionsByUserAgent(getOauthClientSessionUserAgent(client.clientId));
+      await sessionService.revokeSessionsByUserAgent(getOauthClientSessionUserAgent(client.clientId));
       throw new OauthTokenError({
         code: OauthTokenErrorCode.InvalidClient,
         message:
@@ -1059,7 +1067,10 @@ export const oauthClientServiceFactory = ({
         );
       }
 
-      const tokenSession = await tokenService.getUserTokenSessionById(codePayload.tokenVersionId, codePayload.userId);
+      const tokenSession = await sessionService.findSession({
+        id: codePayload.tokenVersionId,
+        userId: codePayload.userId
+      });
       if (!tokenSession) throw new UnauthorizedError({ message: "User session not found" });
 
       const { accessTokenExpiresIn, refreshTokenExpiresIn } = await getTokenLifetimes(client, codePayload.orgId);
@@ -1109,7 +1120,11 @@ export const oauthClientServiceFactory = ({
       };
     }
 
-    const { decodedToken, tokenVersion, isGraceHit } = await tokenService.validateRefreshToken(dto.refreshToken, {
+    const {
+      decodedToken,
+      session: tokenVersion,
+      isGraceHit
+    } = await sessionService.verifyRefreshToken(dto.refreshToken, {
       allowOauthClientToken: true
     });
     const oauthDecodedToken = decodedToken as TOauthRefreshJwtTokenPayload;
@@ -1122,7 +1137,7 @@ export const oauthClientServiceFactory = ({
       throw new UnauthorizedError({ message: "Invalid refresh token" });
     }
 
-    await tokenService.validateRefreshTokenAccess(decodedToken);
+    await sessionService.assertRefreshTokenAccess(decodedToken);
 
     const { accessTokenExpiresIn, refreshTokenExpiresIn } = await getTokenLifetimes(
       client,
@@ -1149,7 +1164,7 @@ export const oauthClientServiceFactory = ({
     // A grace hit returns no refresh_token, so the client keeps the one it holds (RFC 6749 section 6). Echoing
     // the presented token back would let a late grace response overwrite the newer token a concurrent
     // request was just issued, and the next refresh with it would revoke the session as reuse.
-    const rotation = isGraceHit ? undefined : await tokenService.rotateRefreshToken(decodedToken, tokenVersion);
+    const rotation = isGraceHit ? undefined : await sessionService.rotateRefreshToken(decodedToken, tokenVersion);
     if (rotation && !rotation.isGraceHit) {
       refreshToken = signOauthToken(
         {

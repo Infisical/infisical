@@ -5,13 +5,16 @@ import jwt, { type JwtPayload } from "jsonwebtoken";
 
 import { TServiceTokens, TUsers } from "@app/db/schemas";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
+import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { TScimTokenJwtPayload } from "@app/ee/services/scim/scim-types";
 import { ActorType, AuthMethod, AuthMode, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
+import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
+import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import {
   AuthModeJwtTokenPayload,
   TAgentVaultProxyAccessTokenJwtPayload,
@@ -238,7 +241,10 @@ export const extractAuth = async (req: FastifyRequest, jwtSecret: string) => {
 
 // ! Important: You can only 100% count on the `req.actor.orgId` field being present when the auth method is Identity Access Token (Machine Identity).
 export const injectIdentity = fp(
-  async (server: FastifyZodProvider, opt: { shouldForwardWritesToPrimaryInstance?: boolean }) => {
+  async (
+    server: FastifyZodProvider,
+    opt: { shouldForwardWritesToPrimaryInstance?: boolean; sessionService: TSessionService }
+  ) => {
     server.decorateRequest("auth");
     server.decorateRequest("shouldForwardWritesToPrimaryInstance", Boolean(opt.shouldForwardWritesToPrimaryInstance));
 
@@ -252,6 +258,13 @@ export const injectIdentity = fp(
           userId: user.id
         });
       }
+    };
+
+    // The user read here is the one later reads in the request look up by id, so they get it from the memo.
+    const authenticateUserToken = async (token: AuthModeJwtTokenPayload) => {
+      const session = await opt.sessionService.authenticateAccessToken(token);
+      await requestMemoize(requestMemoKeys.userFindById(session.user.id), async () => session.user);
+      return session;
     };
 
     server.addHook("onRequest", async (req) => {
@@ -334,7 +347,7 @@ export const injectIdentity = fp(
       switch (authMode) {
         case AuthMode.JWT: {
           const { user, tokenVersionId, orgId, orgName, rootOrgId, parentOrgId, org } =
-            await server.services.authToken.fnValidateJwtIdentity(token);
+            await authenticateUserToken(token);
           requestContext.set(RequestContextKey.OrgId, orgId);
           requestContext.set(RequestContextKey.OrgName, orgName);
           requestContext.set(RequestContextKey.UserAuthInfo, {
@@ -369,7 +382,7 @@ export const injectIdentity = fp(
           }
 
           const { user, tokenVersionId, orgId, orgName, rootOrgId, parentOrgId, org } =
-            await server.services.authToken.fnValidateJwtIdentity(token);
+            await authenticateUserToken(token);
           requestContext.set(RequestContextKey.OrgId, orgId);
           requestContext.set(RequestContextKey.OrgName, orgName);
           if (token.delegation !== OauthDelegationMode.Full) {

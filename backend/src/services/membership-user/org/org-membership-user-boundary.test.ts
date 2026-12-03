@@ -105,7 +105,7 @@ const createGuard = ({
     membershipUserDAL: {
       getUserById: vi.fn().mockResolvedValue({ roles: (targetRoles ?? [targetRole]).map((role) => ({ role })) })
     } as never,
-    tokenService: {} as never,
+    oneTimeTokenService: {} as never,
     userDAL: {} as never,
     smtpService: {} as never,
     userGroupMembershipDAL: {} as never,
@@ -343,7 +343,7 @@ describe("onCreateMembershipUserGuard privilege boundary", () => {
       licenseService: new FakeLicenseService(),
       instanceConfigService: new FakeInstanceConfigService(),
       membershipUserDAL: { find: vi.fn(), getUserById: vi.fn() } as never,
-      tokenService: {} as never,
+      oneTimeTokenService: {} as never,
       userDAL: {} as never,
       smtpService: {} as never,
       userGroupMembershipDAL: {} as never,

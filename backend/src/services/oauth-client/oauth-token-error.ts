@@ -1,6 +1,6 @@
 import jwt from "jsonwebtoken";
 
-import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { AuthenticationRefusedError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { BadRequestError, ForbiddenRequestError, UnauthorizedError } from "@app/lib/errors";
 
 import { OauthGrantType } from "./oauth-client-types";
@@ -93,6 +93,7 @@ export const toOauthTokenError = (error: unknown, grantType?: OauthGrantType): O
 
   if (
     error instanceof UnauthorizedError ||
+    error instanceof AuthenticationRefusedError ||
     error instanceof ForbiddenRequestError ||
     error instanceof PermissionDeniedError
   ) {

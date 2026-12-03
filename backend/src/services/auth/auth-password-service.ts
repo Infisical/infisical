@@ -1,3 +1,4 @@
+import { TOneTimeTokenService, TSessionService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -7,8 +8,6 @@ import { logger } from "@app/lib/logger";
 import { OrgServiceActor } from "@app/lib/types";
 import { assertPasswordNotBreached } from "@app/lib/validator/breached-password";
 
-import { TAuthTokenServiceFactory } from "../auth-token/auth-token-service";
-import { TokenType } from "../auth-token/auth-token-types";
 import { SmtpTemplates, TSmtpService } from "../smtp/smtp-service";
 import { TTotpConfigDALFactory } from "../totp/totp-config-dal";
 import { TUserDALFactory } from "../user/user-dal";
@@ -18,7 +17,8 @@ import { ResetPasswordV2Type, TResetPasswordV2DTO, TSetupPasswordViaBackupKeyDTO
 type TAuthPasswordServiceFactoryDep = {
   authDAL: TAuthDALFactory;
   userDAL: TUserDALFactory;
-  tokenService: TAuthTokenServiceFactory;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "issue" | "consume">;
+  sessionService: Pick<TSessionService, "revokeAllSessions">;
   smtpService: TSmtpService;
   totpConfigDAL: Pick<TTotpConfigDALFactory, "delete">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
@@ -27,7 +27,8 @@ type TAuthPasswordServiceFactoryDep = {
 export type TAuthPasswordFactory = ReturnType<typeof authPaswordServiceFactory>;
 export const authPaswordServiceFactory = ({
   userDAL,
-  tokenService,
+  oneTimeTokenService,
+  sessionService,
   smtpService,
   keyStore
 }: TAuthPasswordServiceFactoryDep) => {
@@ -100,7 +101,7 @@ export const authPaswordServiceFactory = ({
       hashedPassword: newHashedPassword
     });
 
-    await tokenService.revokeAllMySessions(userId);
+    await sessionService.revokeAllSessions(userId);
   };
 
   const sendPasswordSetupEmail = async (actor: OrgServiceActor) => {
@@ -116,7 +117,7 @@ export const authPaswordServiceFactory = ({
 
     const cfg = getConfig();
 
-    const token = await tokenService.createTokenForUser({
+    const token = await oneTimeTokenService.issue({
       type: TokenType.TOKEN_EMAIL_PASSWORD_SETUP,
       userId: user.id
     });
@@ -140,7 +141,7 @@ export const authPaswordServiceFactory = ({
     await assertPasswordNotBreached(password);
 
     try {
-      await tokenService.validateTokenForUser({
+      await oneTimeTokenService.consume({
         type: TokenType.TOKEN_EMAIL_PASSWORD_SETUP,
         userId: actor.id,
         code: token
@@ -180,7 +181,7 @@ export const authPaswordServiceFactory = ({
       );
     });
 
-    await tokenService.revokeAllMySessions(actor.id);
+    await sessionService.revokeAllSessions(actor.id);
   };
 
   return {

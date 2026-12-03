@@ -30,6 +30,7 @@ import {
   TOrgPermissionService,
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
+import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
@@ -55,8 +56,6 @@ import { TOrgMembershipDALFactory } from "@app/services/org-membership/org-membe
 import { getDefaultOrgMembershipRoleForUpdateOrg } from "@app/services/org/org-role-fns";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 
-import { TAuthTokenServiceFactory } from "../auth-token/auth-token-service";
-import { TokenType } from "../auth-token/auth-token-types";
 import { getOrgAllowedMfaMethods } from "../auth/auth-fns";
 import { TAuthLoginFactory } from "../auth/auth-login-service";
 import { AuthModeJwtTokenPayload, SsoMfaTrust } from "../auth/auth-type";
@@ -118,7 +117,7 @@ type TOrgServiceFactoryDep = {
   oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
   ldapConfigDAL: Pick<TLdapConfigDALFactory, "findOne">;
   smtpService: TSmtpService;
-  tokenService: TAuthTokenServiceFactory;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "issue" | "issueMany" | "consume">;
   orgPermissionService: TOrgPermissionService;
   actorContextService: TActorContextService;
   ssoSessionService: TSsoSessionService;
@@ -154,7 +153,7 @@ export const orgServiceFactory = ({
   projectDAL,
   projectMembershipDAL,
   orgMembershipDAL,
-  tokenService,
+  oneTimeTokenService,
   licenseService,
   usageMeteringService,
   samlConfigDAL,
@@ -938,7 +937,7 @@ export const orgServiceFactory = ({
     }
 
     const token = await releaseOnFailure(() =>
-      tokenService.createTokenForUser({
+      oneTimeTokenService.issue({
         type: TokenType.TOKEN_EMAIL_ORG_INVITATION,
         userId: inviteeOrgMembership.actorUserId as string,
         orgId
@@ -1014,7 +1013,7 @@ export const orgServiceFactory = ({
       });
     }
 
-    await tokenService.validateTokenForUser({
+    await oneTimeTokenService.consume({
       type: TokenType.TOKEN_EMAIL_ORG_INVITATION,
       userId: user.id,
       orgId: orgMembership.scopeOrgId,
@@ -1191,7 +1190,7 @@ export const orgServiceFactory = ({
         })
     );
 
-    const tokens = await tokenService.createTokensForUsers(
+    const tokens = await oneTimeTokenService.issueMany(
       resolvedInvites
         .filter(({ org }) => !org.authEnforced)
         .map(({ invitedUser, org }) => ({

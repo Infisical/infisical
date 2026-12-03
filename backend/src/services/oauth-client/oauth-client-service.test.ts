@@ -28,10 +28,10 @@ const registeredClient = {
 const createService = ({ mcpEnabled }: { mcpEnabled: boolean }) => {
   const org = { id: "org-id", name: "Acme Corp", rootOrgId: null, mcpEnabled, enforceMfa: false };
   const keyStore = { setItemWithExpiry: vi.fn(), getItem: vi.fn(), deleteItem: vi.fn() };
-  const tokenService = {
-    getUserTokenSession: vi.fn().mockResolvedValue({ id: "session-id" }),
-    createUserTokenSession: vi.fn().mockResolvedValue({ id: "session-id" }),
-    getUserTokenSessionById: vi.fn()
+  const sessionService = {
+    findOrCreateSession: vi.fn().mockResolvedValue({ id: "session-id" }),
+    createSession: vi.fn().mockResolvedValue({ id: "session-id" }),
+    findSession: vi.fn()
   };
 
   const service = oauthClientServiceFactory({
@@ -40,7 +40,7 @@ const createService = ({ mcpEnabled }: { mcpEnabled: boolean }) => {
     ssoSessionService: { findSsoSessionRefusal: vi.fn().mockResolvedValue(null) },
     orgPermissionService: { getOrgPermission: vi.fn().mockResolvedValue({}) },
     keyStore,
-    tokenService,
+    sessionService,
     orgDAL: { findById: vi.fn().mockResolvedValue(org), findEffectiveOrgMembership: vi.fn() },
     userDAL: { findById: vi.fn().mockResolvedValue({ id: "user-id", isMfaEnabled: false }) },
     oidcConfigDAL: { findOne: vi.fn() },
@@ -48,7 +48,7 @@ const createService = ({ mcpEnabled }: { mcpEnabled: boolean }) => {
     auditLogService: { createAuditLog: vi.fn() }
   } as never);
 
-  return { service, keyStore, tokenService };
+  return { service, keyStore, sessionService };
 };
 
 const consent = (resource?: string) => ({
@@ -105,7 +105,7 @@ describe("MCP access turned off for the organization", () => {
   });
 
   test("a code issued before MCP access was turned off can't be exchanged for tokens", async () => {
-    const { service, keyStore, tokenService } = createService({ mcpEnabled: false });
+    const { service, keyStore, sessionService } = createService({ mcpEnabled: false });
     const clientId = "https://client.example.com/oauth/metadata.json";
     const codeVerifier = "a".repeat(43);
     keyStore.getItem.mockResolvedValue(
@@ -136,6 +136,6 @@ describe("MCP access turned off for the organization", () => {
       oauthErrorCode: OauthTokenErrorCode.InvalidGrant,
       message: MCP_OFF_MESSAGE
     });
-    expect(tokenService.getUserTokenSessionById).not.toHaveBeenCalled();
+    expect(sessionService.findSession).not.toHaveBeenCalled();
   });
 });

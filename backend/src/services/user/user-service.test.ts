@@ -42,7 +42,7 @@ const buildService = ({ organizations = [], verifiedDomains = [] }: Overrides) =
     })
   };
 
-  const tokenService = { createTokenForUser: vi.fn().mockResolvedValue("123456") };
+  const oneTimeTokenService = { issue: vi.fn().mockResolvedValue("123456") };
   const smtpService = { sendMail: vi.fn().mockResolvedValue(undefined) };
 
   const service = userServiceFactory({
@@ -56,11 +56,11 @@ const buildService = ({ organizations = [], verifiedDomains = [] }: Overrides) =
     },
     orgDAL: { find: vi.fn().mockResolvedValue(organizations) },
     emailDomainDAL,
-    tokenService,
+    oneTimeTokenService,
     smtpService
   } as unknown as Parameters<typeof userServiceFactory>[0]);
 
-  return { service, emailDomainDAL, tokenService };
+  return { service, emailDomainDAL, oneTimeTokenService };
 };
 
 // Settle the call before advancing the clock, so a refusal that rejects while the timers run still
@@ -89,10 +89,10 @@ describe("requestEmailChangeOTP managed-email gate", () => {
   });
 
   test("allows the change when the user belongs to no organization", async () => {
-    const { service, tokenService } = buildService({});
+    const { service, oneTimeTokenService } = buildService({});
 
     await expect(requestChange(service)).resolves.toMatchObject({ success: true });
-    expect(tokenService.createTokenForUser).toHaveBeenCalledOnce();
+    expect(oneTimeTokenService.issue).toHaveBeenCalledOnce();
   });
 
   test("refuses the change when any organization has SCIM enabled", async () => {
@@ -114,17 +114,17 @@ describe("requestEmailChangeOTP managed-email gate", () => {
   });
 
   test("allows the change when the enforced org has not verified the address's domain", async () => {
-    const { service, tokenService } = buildService({
+    const { service, oneTimeTokenService } = buildService({
       organizations: [{ id: ENFORCED_ORG_ID, authEnforced: true }],
       verifiedDomains: [{ orgId: ENFORCED_ORG_ID, domain: "other.com", status: EmailDomainStatus.Verified }]
     });
 
     await expect(requestChange(service)).resolves.toMatchObject({ success: true });
-    expect(tokenService.createTokenForUser).toHaveBeenCalledOnce();
+    expect(oneTimeTokenService.issue).toHaveBeenCalledOnce();
   });
 
   test("allows the change when the domain is verified only by an org that does not enforce SSO", async () => {
-    const { service, tokenService } = buildService({
+    const { service, oneTimeTokenService } = buildService({
       organizations: [{ id: ENFORCED_ORG_ID, authEnforced: true }, { id: "33333333-3333-3333-3333-333333333333" }],
       verifiedDomains: [
         { orgId: "33333333-3333-3333-3333-333333333333", domain: "corp.com", status: EmailDomainStatus.Verified }
@@ -132,28 +132,28 @@ describe("requestEmailChangeOTP managed-email gate", () => {
     });
 
     await expect(requestChange(service)).resolves.toMatchObject({ success: true });
-    expect(tokenService.createTokenForUser).toHaveBeenCalledOnce();
+    expect(oneTimeTokenService.issue).toHaveBeenCalledOnce();
   });
 
   test("allows the change when the domain is only pending verification", async () => {
-    const { service, tokenService } = buildService({
+    const { service, oneTimeTokenService } = buildService({
       organizations: [{ id: ENFORCED_ORG_ID, authEnforced: true }],
       verifiedDomains: [{ orgId: ENFORCED_ORG_ID, domain: "corp.com", status: EmailDomainStatus.Pending }]
     });
 
     await expect(requestChange(service)).resolves.toMatchObject({ success: true });
-    expect(tokenService.createTokenForUser).toHaveBeenCalledOnce();
+    expect(oneTimeTokenService.issue).toHaveBeenCalledOnce();
   });
 });
 
 describe("email change to a disposable domain", () => {
   test("requestEmailChangeOTP refuses it before sending a code", async () => {
-    const { service, tokenService } = buildService({});
+    const { service, oneTimeTokenService } = buildService({});
 
     await expect(service.requestEmailChangeOTP({ userId: USER_ID, newEmail: "alice@mailinator.com" })).rejects.toThrow(
       "Email address 'alice@mailinator.com' is from a disposable email provider. Use a different email address."
     );
-    expect(tokenService.createTokenForUser).not.toHaveBeenCalled();
+    expect(oneTimeTokenService.issue).not.toHaveBeenCalled();
   });
 });
 

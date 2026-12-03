@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TUsers, UserDeviceSchema } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import {
   LoginMethod,
@@ -15,6 +16,7 @@ import {
   TOrgPermissionService,
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
+import { TOneTimeTokenService, TSessionService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { EventType, TAuditLogServiceFactory, TMfaSatisfiedBy } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType, AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -41,8 +43,6 @@ import {
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
 
-import { TAuthTokenServiceFactory } from "../auth-token/auth-token-service";
-import { TokenType } from "../auth-token/auth-token-types";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TMfaRecoveryCodeServiceFactory } from "../mfa-recovery-code/mfa-recovery-code-service";
@@ -84,7 +84,8 @@ type TAuthLoginServiceFactoryDep = {
   userDAL: TUserDALFactory;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "create" | "updateById">;
   orgDAL: TOrgDALFactory;
-  tokenService: TAuthTokenServiceFactory;
+  sessionService: Pick<TSessionService, "findOrCreateSession" | "signOutSession" | "within">;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "issue" | "consume">;
   smtpService: TSmtpService;
   totpService: Pick<TTotpServiceFactory, "verifyUserTotp">;
   mfaRecoveryCodeService: Pick<TMfaRecoveryCodeServiceFactory, "verifyAndConsumeRecoveryCode">;
@@ -107,7 +108,8 @@ export const authLoginServiceFactory = ({
   instanceConfigService,
   userDAL,
   userAliasDAL,
-  tokenService,
+  sessionService,
+  oneTimeTokenService,
   smtpService,
   orgDAL,
   totpService,
@@ -167,7 +169,7 @@ export const authLoginServiceFactory = ({
    * Send mfa code via email
    * */
   const sendUserMfaCode = async ({ userId, email }: { userId: string; email: string }) => {
-    const code = await tokenService.createTokenForUser({
+    const code = await oneTimeTokenService.issue({
       type: TokenType.TOKEN_EMAIL_MFA,
       userId
     });
@@ -266,15 +268,10 @@ export const authLoginServiceFactory = ({
     tx?: Knex
   ) => {
     const cfg = getConfig();
-    const tokenSession = await tokenService.getUserTokenSession(
-      {
-        userAgent,
-        ip,
-        userId
-      },
-      tx
-    );
-    if (!tokenSession) throw new Error("Failed to create token");
+    const device = { userAgent, ip, userId };
+    const tokenSession = tx
+      ? await sessionService.within(sealKnexTransaction(tx)).findOrCreateSession(device)
+      : await sessionService.findOrCreateSession(device);
 
     // Logins from the same IP and user agent reuse one session row, so a password-only
     // login would otherwise inherit the MFA an earlier login proved on it.
@@ -742,7 +739,7 @@ export const authLoginServiceFactory = ({
           message: `Invalid MFA method. Use one of: ${allowedMfaMethods.join(", ")}.`
         });
       } else if (mfaMethod === MfaMethod.EMAIL) {
-        await tokenService.validateTokenForUser({
+        await oneTimeTokenService.consume({
           type: TokenType.TOKEN_EMAIL_MFA,
           userId,
           code: mfaToken
@@ -764,7 +761,7 @@ export const authLoginServiceFactory = ({
           });
         }
         // Validate the one-time WebAuthn session token (passed as mfaToken)
-        await tokenService.validateTokenForUser({
+        await oneTimeTokenService.consume({
           type: TokenType.TOKEN_WEBAUTHN_SESSION,
           userId,
           code: mfaToken
@@ -1163,7 +1160,7 @@ export const authLoginServiceFactory = ({
 
     // Send verification email for OAuth providers that haven't verified the user's email
     if (user.email && existingAlias && !existingAlias.isEmailVerified) {
-      const verificationCode = await tokenService.createTokenForUser({
+      const verificationCode = await oneTimeTokenService.issue({
         type: TokenType.TOKEN_EMAIL_VERIFICATION,
         userId: user.id,
         aliasId: existingAlias.id
@@ -1214,7 +1211,7 @@ export const authLoginServiceFactory = ({
    * as there number is behind
    * */
   const logout = async (userId: string, sessionId: string) => {
-    await tokenService.clearTokenSessionById(userId, sessionId);
+    await sessionService.signOutSession({ userId, id: sessionId });
   };
 
   const selectOrganization = async ({

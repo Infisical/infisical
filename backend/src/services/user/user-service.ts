@@ -9,6 +9,7 @@ import {
   TOrgPermissionService,
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
+import { TOneTimeTokenService, TSessionService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
@@ -24,8 +25,6 @@ import { logger } from "@app/lib/logger";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { AlertPrincipalType } from "@app/services/alert/alert-types";
-import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
-import { TokenType } from "@app/services/auth-token/auth-token-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TOrgDeletionServiceFactory } from "@app/services/org/org-deletion-service";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
@@ -77,7 +76,8 @@ type TUserServiceFactoryDep = {
   >;
   orgDeletionService: Pick<TOrgDeletionServiceFactory, "deleteOrganization">;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "find" | "findOrgsWhereUserIsLastAdmin">;
-  tokenService: Pick<TAuthTokenServiceFactory, "createTokenForUser" | "validateTokenForUser" | "revokeAllMySessions">;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "issue" | "consume">;
+  sessionService: Pick<TSessionService, "revokeAllSessions">;
   smtpService: Pick<TSmtpService, "sendMail">;
   orgPermissionService: TOrgPermissionService;
   actorContextService: TActorContextService;
@@ -100,7 +100,8 @@ export const userServiceFactory = ({
   orgDAL,
   orgDeletionService,
   membershipUserDAL,
-  tokenService,
+  oneTimeTokenService,
+  sessionService,
   smtpService,
   orgPermissionService,
   actorContextService,
@@ -136,7 +137,7 @@ export const userServiceFactory = ({
     if (!user.email) throw new BadRequestError({ message: "Invalid token" });
     if (isEmailVerified) throw new BadRequestError({ name: "Invalid token" });
 
-    const userToken = await tokenService.createTokenForUser({
+    const userToken = await oneTimeTokenService.issue({
       type: TokenType.TOKEN_EMAIL_VERIFICATION,
       userId: user.id,
       aliasId
@@ -418,7 +419,7 @@ export const userServiceFactory = ({
 
       // Step 1 of 2: send OTP to the CURRENT email so the legitimate owner must approve
       // the change before anything is sent to the new address.
-      const otpCode = await tokenService.createTokenForUser({
+      const otpCode = await oneTimeTokenService.issue({
         type: TokenType.TOKEN_EMAIL_CHANGE_CURRENT_OTP,
         userId,
         payload: newEmail.toLowerCase()
@@ -460,7 +461,7 @@ export const userServiceFactory = ({
 
       let tokenData;
       try {
-        tokenData = await tokenService.validateTokenForUser({
+        tokenData = await oneTimeTokenService.consume({
           type: TokenType.TOKEN_EMAIL_CHANGE_CURRENT_OTP,
           userId,
           code: otpCode
@@ -491,7 +492,7 @@ export const userServiceFactory = ({
           }
         });
       } else {
-        const newEmailOtpCode = await tokenService.createTokenForUser({
+        const newEmailOtpCode = await oneTimeTokenService.issue({
           type: TokenType.TOKEN_EMAIL_CHANGE_OTP,
           userId,
           payload: newEmail
@@ -538,7 +539,7 @@ export const userServiceFactory = ({
       // Validate OTP and get the new email from token aliasId field
       let tokenData;
       try {
-        tokenData = await tokenService.validateTokenForUser({
+        tokenData = await oneTimeTokenService.consume({
           type: TokenType.TOKEN_EMAIL_CHANGE_OTP,
           userId,
           code: otpCode
@@ -579,7 +580,7 @@ export const userServiceFactory = ({
       );
 
       // Revoke all sessions to force re-login
-      await tokenService.revokeAllMySessions(userId);
+      await sessionService.revokeAllSessions(userId);
 
       return updatedUser;
     });
@@ -871,7 +872,7 @@ export const userServiceFactory = ({
   };
 
   const unlockUser = async (userId: string, token: string) => {
-    await tokenService.validateTokenForUser({
+    await oneTimeTokenService.consume({
       userId,
       code: token,
       type: TokenType.TOKEN_USER_UNLOCK

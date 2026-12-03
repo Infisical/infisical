@@ -8,14 +8,13 @@ import {
   verifyRegistrationResponse
 } from "@simplewebauthn/server";
 
+import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { MfaMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 
-import { TAuthTokenServiceFactory } from "../auth-token/auth-token-service";
-import { TokenType } from "../auth-token/auth-token-types";
 import { TUserDALFactory } from "../user/user-dal";
 import { TUserServiceFactory } from "../user/user-service";
 import { TWebAuthnCredentialDALFactory } from "./webauthn-credential-dal";
@@ -32,7 +31,7 @@ import {
 type TWebAuthnServiceFactoryDep = {
   userDAL: TUserDALFactory;
   webAuthnCredentialDAL: TWebAuthnCredentialDALFactory;
-  tokenService: TAuthTokenServiceFactory;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
   keyStore: TKeyStoreFactory;
   userService: Pick<TUserServiceFactory, "resolveMfaMethodAfterRemoval">;
 };
@@ -42,7 +41,7 @@ export type TWebAuthnServiceFactory = ReturnType<typeof webAuthnServiceFactory>;
 export const webAuthnServiceFactory = ({
   userDAL,
   webAuthnCredentialDAL,
-  tokenService,
+  oneTimeTokenService,
   keyStore,
   userService
 }: TWebAuthnServiceFactoryDep) => {
@@ -304,7 +303,7 @@ export const webAuthnServiceFactory = ({
     await clearChallenge(userId);
 
     // Generate one-time WebAuthn session token with 60-second expiration
-    const sessionToken = await tokenService.createTokenForUser({
+    const sessionToken = await oneTimeTokenService.issue({
       type: TokenType.TOKEN_WEBAUTHN_SESSION,
       userId
     });

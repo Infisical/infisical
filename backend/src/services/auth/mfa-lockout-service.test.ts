@@ -46,7 +46,7 @@ const makeService = (keyStore: Mocked<KeyStoreSlice>, userDAL: ReturnType<typeof
   mfaLockoutServiceFactory({
     keyStore: keyStore as never,
     userDAL: userDAL as never,
-    tokenService: { createTokenForUser: vi.fn().mockResolvedValue("token") } as never,
+    oneTimeTokenService: { issue: vi.fn().mockResolvedValue("token") } as never,
     smtpService: { sendMail: vi.fn().mockResolvedValue(undefined) } as never
   });
 

@@ -305,8 +305,6 @@ import { certRequestApprovalResourceFactory } from "@app/services/approval-polic
 import { certRevocationApprovalResourceFactory } from "@app/services/approval-policy/cert-revocation/cert-revocation-policy-factory";
 import { codeSigningApprovalResourceFactory } from "@app/services/approval-policy/code-signing/code-signing-policy-factory";
 import { secretAccessApprovalGlobalResourceFactory } from "@app/services/approval-policy/secret-access/secret-access-policy-factory";
-import { tokenDALFactory } from "@app/services/auth-token/auth-token-dal";
-import { tokenServiceFactory } from "@app/services/auth-token/auth-token-service";
 import { authDALFactory } from "@app/services/auth/auth-dal";
 import { authLoginServiceFactory } from "@app/services/auth/auth-login-service";
 import { authPaswordServiceFactory } from "@app/services/auth/auth-password-service";
@@ -674,7 +672,6 @@ export const registerRoutes = async (
   const userAliasDAL = userAliasDALFactory(db);
   const authDAL = authDALFactory(db);
   const signupOnboardingResponseDAL = signupOnboardingResponseDALFactory(db);
-  const authTokenDAL = tokenDALFactory(db);
   const orgDAL = orgDALFactory(db);
   const orgMembershipDAL = orgMembershipDALFactory(db);
 
@@ -875,14 +872,7 @@ export const registerRoutes = async (
     projectEnvDAL
   });
 
-  const tokenService = tokenServiceFactory({
-    tokenDAL: authTokenDAL,
-    userDAL,
-    membershipUserDAL,
-    orgDAL,
-    actorContextService,
-    keyStore
-  });
+  const { sessionService, oneTimeTokenService } = domains.userAccounts;
   const emailDispatchGuard = emailDispatchGuardFactory({ keyStore });
 
   const agentVaultPersonalValueDAL = agentVaultPersonalValueDALFactory(db);
@@ -1263,7 +1253,7 @@ export const registerRoutes = async (
     userDAL,
     projectDAL,
     smtpService,
-    tokenService,
+    oneTimeTokenService,
     userAliasDAL,
     userGroupMembershipDAL,
     projectAccessRequestDAL,
@@ -1282,7 +1272,7 @@ export const registerRoutes = async (
     orgPermissionService,
     oauthClientDAL,
     keyStore,
-    tokenService,
+    sessionService,
     orgDAL,
     userDAL,
     oidcConfigDAL,
@@ -1501,7 +1491,8 @@ export const registerRoutes = async (
     userDAL,
     orgDAL,
     orgDeletionService,
-    tokenService,
+    oneTimeTokenService,
+    sessionService,
     smtpService,
     userAliasDAL,
     membershipUserDAL,
@@ -1526,21 +1517,22 @@ export const registerRoutes = async (
   const webAuthnService = webAuthnServiceFactory({
     webAuthnCredentialDAL,
     userDAL,
-    tokenService,
+    oneTimeTokenService,
     keyStore,
     userService
   });
 
   const mfaLockoutService = mfaLockoutServiceFactory({
     userDAL,
-    tokenService,
+    oneTimeTokenService,
     smtpService,
     keyStore
   });
 
   const mfaSessionService = mfaSessionServiceFactory({
     keyStore,
-    tokenService,
+    oneTimeTokenService,
+    sessionService,
     smtpService,
     totpService,
     mfaLockoutService
@@ -1554,7 +1546,8 @@ export const registerRoutes = async (
     userDAL,
     userAliasDAL,
     smtpService,
-    tokenService,
+    sessionService,
+    oneTimeTokenService,
     orgDAL,
     totpService,
     mfaRecoveryCodeService,
@@ -1585,7 +1578,7 @@ export const registerRoutes = async (
     projectKeyDAL,
     licenseService,
     usageMeteringService,
-    tokenService,
+    oneTimeTokenService,
     smtpService,
     kmsDataKeyService,
     pamPermissionService,
@@ -1623,7 +1616,7 @@ export const registerRoutes = async (
     userAliasDAL,
     licenseService,
     usageMeteringService,
-    tokenService,
+    oneTimeTokenService,
     smtpService,
     kmsDataKeyService,
     membershipGroupDAL,
@@ -1641,7 +1634,8 @@ export const registerRoutes = async (
     agentVaultPersonalValueDAL
   });
   const passwordService = authPaswordServiceFactory({
-    tokenService,
+    oneTimeTokenService,
+    sessionService,
     smtpService,
     authDAL,
     userDAL,
@@ -1650,7 +1644,7 @@ export const registerRoutes = async (
   });
 
   const accountRecoveryService = accountRecoveryServiceFactory({
-    tokenService,
+    oneTimeTokenService,
     smtpService,
     userDAL,
     membershipUserDAL,
@@ -1675,7 +1669,7 @@ export const registerRoutes = async (
     orgDeletionService,
     samlConfigDAL,
     orgDAL,
-    tokenService,
+    oneTimeTokenService,
     projectDAL,
     projectMembershipDAL,
     orgMembershipDAL,
@@ -1708,7 +1702,7 @@ export const registerRoutes = async (
   });
 
   const signupService = authSignupServiceFactory({
-    tokenService,
+    oneTimeTokenService,
     smtpService,
     authDAL,
     userDAL,
@@ -1750,7 +1744,7 @@ export const registerRoutes = async (
     microsoftTeamsService,
     invalidateCacheQueue,
     smtpService,
-    tokenService,
+    oneTimeTokenService,
     membershipRoleDAL,
     membershipUserDAL,
     alertChannelRecipientDAL,
@@ -3255,7 +3249,7 @@ export const registerRoutes = async (
     userAliasDAL,
     licenseService,
     usageMeteringService,
-    tokenService,
+    oneTimeTokenService,
     smtpService,
     kmsDataKeyService,
     oidcConfigDAL,
@@ -4502,7 +4496,7 @@ export const registerRoutes = async (
     pamAccountDAL,
     pamAccessRequestService,
     auditLogService,
-    tokenService,
+    oneTimeTokenService,
     pamSessionDAL,
     gatewayV2Service,
     gatewayPoolService,
@@ -5099,7 +5093,8 @@ export const registerRoutes = async (
     orgDeletion: orgDeletionService,
     subOrganization: subOrgService,
     oidc: oidcService,
-    authToken: tokenService,
+    session: sessionService,
+    oneTimeToken: oneTimeTokenService,
     oauthClient: oauthClientService,
     oidcIssuer: oidcIssuerService,
     superAdmin: superAdminService,
@@ -5331,7 +5326,10 @@ export const registerRoutes = async (
     await server.register(forwardWritesToPrimary, { primaryUrl: envConfig.INFISICAL_PRIMARY_INSTANCE_URL as string });
   }
 
-  await server.register(injectIdentity, { shouldForwardWritesToPrimaryInstance });
+  await server.register(injectIdentity, {
+    shouldForwardWritesToPrimaryInstance,
+    sessionService
+  });
   await server.register(injectAssumePrivilege);
   await server.register(injectActorContext);
   await server.register(injectPamProjectId);

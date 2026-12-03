@@ -6,6 +6,7 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
@@ -17,8 +18,6 @@ import { BadRequestError, ForbiddenRequestError, InternalServerError } from "@ap
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { matchesAllowedEmailDomain } from "@app/lib/validator";
-import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
-import { TokenType } from "@app/services/auth-token/auth-token-types";
 import {
   filterRolesNeedingPrivilegeBoundary,
   resolveMembershipRoleSlugs,
@@ -36,7 +35,7 @@ import { TMembershipUserScopeFactory } from "../membership-user-types";
 type TOrgMembershipUserScopeFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   orgPermissionService: TOrgPermissionService;
-  tokenService: Pick<TAuthTokenServiceFactory, "createTokenForUser">;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
   userDAL: Pick<TUserDALFactory, "findById">;
   smtpService: Pick<TSmtpService, "sendMail">;
   orgDAL: Pick<TOrgDALFactory, "findById">;
@@ -52,7 +51,7 @@ type TOrgMembershipUserScopeFactoryDep = {
 export const newOrgMembershipUserFactory = ({
   instanceConfigService,
   orgPermissionService,
-  tokenService,
+  oneTimeTokenService,
   userDAL,
   orgDAL,
   smtpService,
@@ -306,7 +305,7 @@ export const newOrgMembershipUserFactory = ({
     } else if (isEmailLoginEnabled) {
       await Promise.allSettled(
         newUsers.map(async (el) => {
-          const token = await tokenService.createTokenForUser({
+          const token = await oneTimeTokenService.issue({
             type: TokenType.TOKEN_EMAIL_ORG_INVITATION,
             userId: el.id,
             orgId: dto.actor.org.id

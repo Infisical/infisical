@@ -15,6 +15,7 @@ import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/insta
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
+import { TOneTimeTokenService } from "@app/domains/platform/user-accounts/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
@@ -34,7 +35,6 @@ import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-chan
 import { invalidateFolderAccessCache } from "@app/services/folder-permission/folder-permission-fns";
 import { TOrgInviteQuota } from "@app/services/org/org-invite-quota";
 
-import { TAuthTokenServiceFactory } from "../auth-token/auth-token-service";
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TProjectAccessRevokeServiceFactory } from "../membership/project-access-revoke-service";
@@ -81,7 +81,7 @@ type TMembershipUserServiceFactoryDep = {
   usageMeteringService: TUsageMeteringService;
   userAliasDAL: TUserAliasDALFactory;
   smtpService: TSmtpService;
-  tokenService: TAuthTokenServiceFactory;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
   userGroupMembershipDAL: TUserGroupMembershipDALFactory;
   projectDAL: TProjectDALFactory;
   projectAccessRequestDAL: TProjectAccessRequestDALFactory;
@@ -119,7 +119,7 @@ export const membershipUserServiceFactory = ({
   licenseService,
   usageMeteringService,
   smtpService,
-  tokenService,
+  oneTimeTokenService,
   userGroupMembershipDAL,
   projectDAL,
   projectAccessRequestDAL,
@@ -142,7 +142,7 @@ export const membershipUserServiceFactory = ({
       instanceConfigService,
       smtpService,
       orgDAL,
-      tokenService,
+      oneTimeTokenService,
       userDAL,
       userGroupMembershipDAL,
       membershipUserDAL,

@@ -1,7 +1,6 @@
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { z } from "zod";
 
-import { AuthTokenSessionsSchema } from "@app/db/schemas";
 import { USERS } from "@app/lib/api-docs";
 import { AuthMode, MfaMethod } from "@app/lib/auth/actor-types";
 import { UnauthorizedError } from "@app/lib/errors";
@@ -353,74 +352,6 @@ export const registerUserRouter = async (server: FastifyZodProvider) => {
         otpCode: req.body.otpCode
       });
       return { user };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/me/sessions",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "listUserSessions",
-      response: {
-        200: AuthTokenSessionsSchema.array()
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT]),
-    handler: async (req) => {
-      const sessions = await server.services.authToken.getTokenSessionByUser(req.actor.id);
-      return sessions;
-    }
-  });
-
-  server.route({
-    method: "DELETE",
-    url: "/me/sessions",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "revokeAllUserSessions",
-      response: {
-        200: z.object({
-          message: z.string()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT]),
-    handler: async (req) => {
-      await server.services.authToken.revokeAllMySessions(req.actor.id);
-      return {
-        message: "Successfully revoked all sessions"
-      };
-    }
-  });
-
-  server.route({
-    method: "DELETE",
-    url: "/me/sessions/:sessionId",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "revokeUserSession",
-      params: z.object({
-        sessionId: z.string().trim()
-      }),
-      response: {
-        200: z.object({
-          message: z.string()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT]),
-    handler: async (req) => {
-      await server.services.authToken.revokeMySessionById(req.actor.id, req.params.sessionId);
-      return {
-        message: "Successfully revoked session"
-      };
     }
   });
 

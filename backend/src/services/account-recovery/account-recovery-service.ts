@@ -1,4 +1,5 @@
 import { AccessScope } from "@app/db/schemas";
+import { TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -14,8 +15,6 @@ import {
   emailDispatchRequestCounter
 } from "@app/lib/telemetry/metrics";
 import { isAliasedEmail, normalizeEmail, sanitizeEmail } from "@app/lib/validator";
-import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
-import { TokenType } from "@app/services/auth-token/auth-token-types";
 import { TMembershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -27,7 +26,7 @@ import { EmailDispatchPurpose, TEmailDispatchGuardFactory } from "../auth/email-
 type TAccountRecoveryServiceFactoryDep = {
   userDAL: TUserDALFactory;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "find">;
-  tokenService: TAuthTokenServiceFactory;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "issue" | "consume">;
   smtpService: TSmtpService;
   emailDispatchGuard: TEmailDispatchGuardFactory;
 };
@@ -48,7 +47,7 @@ const recoveryTrafficAttributes = (email: string) => ({
 export const accountRecoveryServiceFactory = ({
   userDAL,
   membershipUserDAL,
-  tokenService,
+  oneTimeTokenService,
   smtpService,
   emailDispatchGuard
 }: TAccountRecoveryServiceFactoryDep) => {
@@ -152,7 +151,7 @@ export const accountRecoveryServiceFactory = ({
           substitutions.lastLoginMethod = lastLoginMethod;
         }
 
-        const token = await tokenService.createTokenForUser({
+        const token = await oneTimeTokenService.issue({
           type: TokenType.TOKEN_EMAIL_PASSWORD_RESET,
           userId: user.id
         });
@@ -188,7 +187,7 @@ export const accountRecoveryServiceFactory = ({
     const shouldReject = !user || (user && !user.isAccepted);
 
     try {
-      await tokenService.validateTokenForUser({
+      await oneTimeTokenService.consume({
         type: TokenType.TOKEN_EMAIL_PASSWORD_RESET,
         userId: shouldReject ? DUMMY_USER_ID : user.id,
         code

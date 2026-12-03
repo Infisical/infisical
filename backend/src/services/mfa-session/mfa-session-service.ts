@@ -1,10 +1,9 @@
+import { TOneTimeTokenService, TSessionService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { MfaMethod } from "@app/lib/auth/actor-types";
 import { isCliUserAgent } from "@app/lib/cli-version/cli-version-fns";
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
-import { TokenType } from "@app/services/auth-token/auth-token-types";
 import { isMfaProofAccepted } from "@app/services/auth/auth-fns";
 import { TMfaLockoutServiceFactory } from "@app/services/auth/mfa-lockout-service";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
@@ -21,10 +20,8 @@ import {
 
 type TMfaSessionServiceFactoryDep = {
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry" | "setItemWithExpiryNX" | "deleteItem">;
-  tokenService: Pick<
-    TAuthTokenServiceFactory,
-    "createTokenForUser" | "validateTokenForUser" | "getUserTokenSessionById"
-  >;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "issue" | "consume">;
+  sessionService: Pick<TSessionService, "findSession">;
   smtpService: Pick<TSmtpService, "sendMail">;
   totpService: Pick<TTotpServiceFactory, "verifyUserTotp">;
   mfaLockoutService: Pick<
@@ -41,7 +38,8 @@ export type TMfaSessionServiceFactory = ReturnType<typeof mfaSessionServiceFacto
 
 export const mfaSessionServiceFactory = ({
   keyStore,
-  tokenService,
+  oneTimeTokenService,
+  sessionService,
   smtpService,
   totpService,
   mfaLockoutService
@@ -99,7 +97,7 @@ export const mfaSessionServiceFactory = ({
     if (!mfaSession.initiatingTokenVersionId || mfaSession.initiatingTokenVersionId === tokenVersionId) return true;
     if (!mfaSession.allowCliHandoff) return false;
 
-    const initiatingSession = await tokenService.getUserTokenSessionById(mfaSession.initiatingTokenVersionId, userId);
+    const initiatingSession = await sessionService.findSession({ id: mfaSession.initiatingTokenVersionId, userId });
     return isCliUserAgent(initiatingSession?.userAgent ?? undefined);
   };
 
@@ -124,7 +122,7 @@ export const mfaSessionServiceFactory = ({
     );
     if (!cooldownAcquired) return;
 
-    const code = await tokenService.createTokenForUser({
+    const code = await oneTimeTokenService.issue({
       type: TokenType.TOKEN_EMAIL_MFA,
       userId
     });
@@ -179,7 +177,7 @@ export const mfaSessionServiceFactory = ({
 
     try {
       if (mfaMethod === MfaMethod.EMAIL) {
-        await tokenService.validateTokenForUser({
+        await oneTimeTokenService.consume({
           type: TokenType.TOKEN_EMAIL_MFA,
           userId,
           code: mfaToken
@@ -195,7 +193,7 @@ export const mfaSessionServiceFactory = ({
           totp: mfaToken
         });
       } else if (mfaMethod === MfaMethod.WEBAUTHN) {
-        await tokenService.validateTokenForUser({
+        await oneTimeTokenService.consume({
           type: TokenType.TOKEN_WEBAUTHN_SESSION,
           userId,
           code: mfaToken
