@@ -43,7 +43,7 @@ type TPamSessionChunkServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiryNX" | "incrementBy">;
+  keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiryNX" | "incrementByWithExpiry" | "deleteItem">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
 };
 
@@ -341,7 +341,14 @@ export const pamSessionChunkServiceFactory = ({
         iv
       });
       if (inserted && backend === PamRecordingStorageBackend.Postgres) {
-        await keyStore.incrementBy(KeyStorePrefixes.PamPostgresRecordingBytesBySession(sessionId), ciphertextBytes);
+        const key = KeyStorePrefixes.PamPostgresRecordingBytesBySession(sessionId);
+        const total = await keyStore.incrementByWithExpiry(
+          key,
+          ciphertextBytes,
+          KeyStoreTtls.PamPostgresRecordingSessionBytesInSeconds
+        );
+        // The key expired before this increment, so it holds only this chunk; drop it to re-sum on the next upload.
+        if (total <= ciphertextBytes) await keyStore.deleteItem(key);
       }
     } catch (err) {
       logger.error(
