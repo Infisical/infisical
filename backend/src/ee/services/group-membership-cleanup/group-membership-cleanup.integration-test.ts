@@ -293,12 +293,64 @@ describe("Group exit cleanup consumers on Postgres", () => {
         ]
       })
     );
-    await drain(GROUP_EXIT_PRIVILEGE_CLEANUP_CONSUMER, GROUP_EXIT_PROJECT_KEY_CLEANUP_CONSUMER);
+    await drain(
+      GROUP_EXIT_PRIVILEGE_CLEANUP_CONSUMER,
+      GROUP_EXIT_PROJECT_KEY_CLEANUP_CONSUMER,
+      GROUP_JOIN_PROJECT_KEY_SHARE_CONSUMER
+    );
 
     // Assert
     expect(await privilegeExists(h, privileges.viaGroup)).toBe(true);
     expect(await privilegeExists(h, privileges.identityViaGroup)).toBe(true);
     expect(await keyProjectIds(h, leaver.id)).toContain(groupProject.id);
+  });
+
+  // The consumer re-checks reach on every attempt, so a member added back while a failed attempt waits to retry keeps
+  // what the retry would otherwise have reaped.
+  test("should keep the privileges of a member added back while a failed cleanup waits to retry", async () => {
+    // Setup
+    const realOrgDAL = orgDALFactory(h.db);
+    let failuresLeft = 1;
+    const flakyOrgDAL = {
+      ...realOrgDAL,
+      findById: async (...args: Parameters<typeof realOrgDAL.findById>) => {
+        if (failuresLeft > 0) {
+          failuresLeft -= 1;
+          throw new Error("primary unavailable");
+        }
+        return realOrgDAL.findById(...args);
+      }
+    };
+    const built = buildCleanup(h, { orgDAL: flakyOrgDAL });
+    const { org, leaver, group, groupRef, groupProject } = await arrangeOrg(h);
+    const privilegeId = await insertPrivilege(h, { projectId: groupProject.id, userId: leaver.id });
+    const membership = (work: (tx: ReturnType<typeof sealKnexTransaction>) => Promise<unknown>) =>
+      h.db.transaction((trx) => work(sealKnexTransaction(trx)));
+    await membership((tx) =>
+      built.groupMemberService.within(tx).removeMembers({ groupId: group.id, actors: [Actor.user(leaver.id)] })
+    );
+    await built.drain(GROUP_EXIT_PRIVILEGE_CLEANUP_CONSUMER);
+    const afterFailure = await outboxRows(h, GROUP_EXIT_PRIVILEGE_CLEANUP_CONSUMER, org.id);
+
+    // Action
+    await membership((tx) =>
+      built.groupMemberService
+        .within(tx)
+        .addMembers({ group: groupRef, members: [{ actor: Actor.user(leaver.id), isPending: false }] })
+    );
+    await h
+      .db(TableName.EventOutbox)
+      .where({ consumer: GROUP_EXIT_PRIVILEGE_CLEANUP_CONSUMER })
+      .whereRaw(`"payload"::text like ?`, [`%${org.id}%`])
+      .update({ nextRetryAt: new Date(0) });
+    await built.drain(GROUP_EXIT_PRIVILEGE_CLEANUP_CONSUMER);
+
+    // Assert
+    expect(afterFailure).toEqual([{ status: "retry", attempts: 1 }]);
+    expect(await privilegeExists(h, privilegeId)).toBe(true);
+    expect(await outboxRows(h, GROUP_EXIT_PRIVILEGE_CLEANUP_CONSUMER, org.id)).toEqual([
+      { status: "delivered", attempts: 1 }
+    ]);
   });
 
   test("should have the sweeper re-emit an exit the outbox never delivered, and find nothing once the consumers ran", async () => {
