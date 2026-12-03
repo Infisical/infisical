@@ -12689,6 +12689,7 @@ const (
 	CreateKmsKeyJSONBodyAlgorithmMLDSA44     CreateKmsKeyJSONBodyAlgorithm = "ML_DSA_44"
 	CreateKmsKeyJSONBodyAlgorithmMLDSA65     CreateKmsKeyJSONBodyAlgorithm = "ML_DSA_65"
 	CreateKmsKeyJSONBodyAlgorithmMLDSA87     CreateKmsKeyJSONBodyAlgorithm = "ML_DSA_87"
+	CreateKmsKeyJSONBodyAlgorithmRSA2048     CreateKmsKeyJSONBodyAlgorithm = "RSA_2048"
 	CreateKmsKeyJSONBodyAlgorithmRSA4096     CreateKmsKeyJSONBodyAlgorithm = "RSA_4096"
 )
 
@@ -12708,6 +12709,7 @@ const (
 	CreateKmsKeyJSONBodyEncryptionAlgorithmMLDSA44     CreateKmsKeyJSONBodyEncryptionAlgorithm = "ML_DSA_44"
 	CreateKmsKeyJSONBodyEncryptionAlgorithmMLDSA65     CreateKmsKeyJSONBodyEncryptionAlgorithm = "ML_DSA_65"
 	CreateKmsKeyJSONBodyEncryptionAlgorithmMLDSA87     CreateKmsKeyJSONBodyEncryptionAlgorithm = "ML_DSA_87"
+	CreateKmsKeyJSONBodyEncryptionAlgorithmRSA2048     CreateKmsKeyJSONBodyEncryptionAlgorithm = "RSA_2048"
 	CreateKmsKeyJSONBodyEncryptionAlgorithmRSA4096     CreateKmsKeyJSONBodyEncryptionAlgorithm = "RSA_4096"
 )
 
@@ -12734,6 +12736,7 @@ const (
 	BulkImportKmsKeysJSONBodyKeysAlgorithmMLDSA44     BulkImportKmsKeysJSONBodyKeysAlgorithm = "ML_DSA_44"
 	BulkImportKmsKeysJSONBodyKeysAlgorithmMLDSA65     BulkImportKmsKeysJSONBodyKeysAlgorithm = "ML_DSA_65"
 	BulkImportKmsKeysJSONBodyKeysAlgorithmMLDSA87     BulkImportKmsKeysJSONBodyKeysAlgorithm = "ML_DSA_87"
+	BulkImportKmsKeysJSONBodyKeysAlgorithmRSA2048     BulkImportKmsKeysJSONBodyKeysAlgorithm = "RSA_2048"
 	BulkImportKmsKeysJSONBodyKeysAlgorithmRSA4096     BulkImportKmsKeysJSONBodyKeysAlgorithm = "RSA_4096"
 )
 
@@ -12753,6 +12756,7 @@ const (
 	BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithmMLDSA44     BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithm = "ML_DSA_44"
 	BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithmMLDSA65     BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithm = "ML_DSA_65"
 	BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithmMLDSA87     BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithm = "ML_DSA_87"
+	BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithmRSA2048     BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithm = "RSA_2048"
 	BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithmRSA4096     BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithm = "RSA_4096"
 )
 
