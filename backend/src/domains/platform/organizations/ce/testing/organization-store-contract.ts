@@ -27,6 +27,10 @@ export type TOrganizationStoreFixture = {
   newUser: () => Promise<string>;
   addUserMembership: (input: TUserMembershipInput) => Promise<void>;
   addPamProject: (orgId: string) => Promise<string>;
+  setMfaSettings: (
+    orgId: string,
+    settings: { enforceMfa: boolean; allowedMfaMethods?: string[]; ssoMfaTrust?: string }
+  ) => Promise<void>;
 };
 
 export const inMemoryOrganizationStoreFixture = async (): Promise<TOrganizationStoreFixture> => {
@@ -54,6 +58,13 @@ export const inMemoryOrganizationStoreFixture = async (): Promise<TOrganizationS
       const projectId = randomUUID();
       organizationStore.pamProjects.set(orgId, projectId);
       return projectId;
+    },
+    setMfaSettings: async (orgId, { enforceMfa, allowedMfaMethods, ssoMfaTrust = "none" }) => {
+      organizationStore.mfaSettings.set(orgId, {
+        enforceMfa,
+        allowedMfaMethods: allowedMfaMethods ?? null,
+        ssoMfaTrust
+      });
     }
   };
 };
@@ -244,6 +255,52 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       // Assert
       expect(unset).toBeNull();
       expect(missing).toBeNull();
+    });
+
+    test("should find the MFA settings of an org's root from any org of the tree", async () => {
+      // Setup
+      const { organizationStore, newOrg, setMfaSettings } = await setup();
+      const rootId = await newOrg();
+      const subId = await newOrg({ rootOrgId: rootId });
+      await setMfaSettings(rootId, { enforceMfa: true, allowedMfaMethods: ["totp"], ssoMfaTrust: "signal" });
+
+      // Action
+      const fromRoot = await organizationStore.findRootMfaSettings(rootId);
+      const fromSub = await organizationStore.findRootMfaSettings(subId);
+      const missing = await organizationStore.findRootMfaSettings(randomUUID());
+
+      // Assert
+      const expected = { id: rootId, enforceMfa: true, allowedMfaMethods: ["totp"], ssoMfaTrust: "signal" };
+      expect(fromRoot).toEqual(expected);
+      expect(fromSub).toEqual(expected);
+      expect(missing).toBeNull();
+    });
+
+    test("should list the enforcing root orgs the user actively belongs to, once each", async () => {
+      // Setup
+      const { organizationStore, newOrg, newUser, addUserMembership, setMfaSettings } = await setup();
+      const userId = await newUser();
+      const enforcingRoot = await newOrg();
+      const enforcingSub = await newOrg({ rootOrgId: enforcingRoot });
+      const looseRoot = await newOrg();
+      const inactiveRoot = await newOrg();
+      const invitedRoot = await newOrg();
+      await Promise.all(
+        [enforcingRoot, inactiveRoot, invitedRoot].map((orgId) => setMfaSettings(orgId, { enforceMfa: true }))
+      );
+      await addUserMembership({ orgId: enforcingRoot, userId });
+      await addUserMembership({ orgId: enforcingSub, userId });
+      await addUserMembership({ orgId: looseRoot, userId });
+      await addUserMembership({ orgId: inactiveRoot, userId, isActive: false });
+      await addUserMembership({ orgId: invitedRoot, userId, status: OrgMembershipStatus.Invited });
+
+      // Action
+      const enforcing = await organizationStore.listMfaEnforcingRootOrgsForUser(userId);
+      const stranger = await organizationStore.listMfaEnforcingRootOrgsForUser(randomUUID());
+
+      // Assert
+      expect(enforcing.map((org) => org.id)).toEqual([enforcingRoot]);
+      expect(stranger).toEqual([]);
     });
 
     test("should find the org's PAM project", async () => {

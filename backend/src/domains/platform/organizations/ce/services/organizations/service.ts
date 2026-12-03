@@ -12,6 +12,7 @@ import {
   TListRootOrganizationsQuery,
   TOrganization,
   TOrganizationAgeAndMembers,
+  TOrgMfaSettings,
   TOrganizationName,
   TOrganizationPage,
   TOrganizationRow,
@@ -37,6 +38,10 @@ export type TOrganizationsService = {
   findOrganization(orgId: string): Promise<TOrganization | null>;
   // When the org was created and how many accepted, active, non-ghost users are its direct members.
   findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null>;
+  // The MFA settings of the org's root, whichever org of the tree is given. Null when the org does not exist.
+  findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null>;
+  // The root orgs enforcing MFA that the user actively belongs to, directly or through a group.
+  listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]>;
   // How long the org's sessions last: its own setting, else the instance default.
   getUserTokenExpiration(orgId: string): Promise<string>;
   // The org's root and every org under it, whichever org of the tree is given.
@@ -94,6 +99,14 @@ export class OrganizationsService implements TOrganizationsService {
 
   findOrganization(orgId: string): Promise<TOrganization | null> {
     return this.organizationStore.findById(orgId);
+  }
+
+  findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null> {
+    return this.organizationStore.findRootMfaSettings(orgId);
+  }
+
+  listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]> {
+    return this.organizationStore.listMfaEnforcingRootOrgsForUser(userId);
   }
 
   async getUserTokenExpiration(orgId: string): Promise<string> {

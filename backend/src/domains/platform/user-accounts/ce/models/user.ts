@@ -1,9 +1,12 @@
 import { TUsers } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { AuthMethod } from "@app/lib/auth/actor-types";
+import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
 import { asDate } from "@app/lib/fn/dates";
 
 export type TUserRecord = TUsers;
+
+const MFA_LOCK_DELAY_INTERVAL = 5;
+const MFA_LOCK_DELAYS_IN_MINUTES = [5, 30, 60];
 
 // A person's account. The row is global: every org the user joins shares it.
 export class User {
@@ -53,6 +56,55 @@ export class User {
   isLocked(now: Date = new Date()): boolean {
     const until = this.record.temporaryLockDateEnd ? asDate(this.record.temporaryLockDateEnd) : null;
     return Boolean(this.record.isLocked || (until && now < until));
+  }
+
+  get isMfaEnabled(): boolean {
+    return Boolean(this.record.isMfaEnabled);
+  }
+
+  get selectedMfaMethod(): MfaMethod | null {
+    return (this.record.selectedMfaMethod as MfaMethod | null | undefined) ?? null;
+  }
+
+  get consecutiveFailedMfaAttempts(): number {
+    return this.record.consecutiveFailedMfaAttempts ?? 0;
+  }
+
+  // Locked until the account is unlocked by email or a password reset, not just until a delay ends.
+  get isPermanentlyLocked(): boolean {
+    return Boolean(this.record.isLocked);
+  }
+
+  // Enabling needs an address to send codes to and an account that does not have MFA on yet.
+  enableMfa(method: MfaMethod): void {
+    if (!this.record.email || this.record.isMfaEnabled) {
+      throw new RuleViolationError({ name: "Failed to enable MFA", message: "The request is invalid" });
+    }
+    this.record = { ...this.record, isMfaEnabled: true, selectedMfaMethod: method };
+  }
+
+  disableMfa(): void {
+    this.record = { ...this.record, isMfaEnabled: false };
+  }
+
+  selectMfaMethod(method: MfaMethod): void {
+    this.record = { ...this.record, selectedMfaMethod: method };
+  }
+
+  // After a failed MFA attempt was counted: every fifth failure adds a growing delay, and past the last delay the
+  // account locks until it is unlocked. Returns whether the lock columns changed.
+  escalateMfaLock(now: Date = new Date()): boolean {
+    const attempts = this.consecutiveFailedMfaAttempts;
+    if (attempts && attempts >= MFA_LOCK_DELAY_INTERVAL * (MFA_LOCK_DELAYS_IN_MINUTES.length + 1)) {
+      this.record = { ...this.record, isLocked: true, temporaryLockDateEnd: null };
+      return true;
+    }
+    if (attempts && attempts % MFA_LOCK_DELAY_INTERVAL === 0) {
+      const delayMinutes = MFA_LOCK_DELAYS_IN_MINUTES[attempts / MFA_LOCK_DELAY_INTERVAL - 1];
+      this.record = { ...this.record, temporaryLockDateEnd: new Date(now.getTime() + delayMinutes * 60 * 1000) };
+      return true;
+    }
+    return false;
   }
 
   // The password is written back only when a change cleared it, so a stale read never restores an old hash.

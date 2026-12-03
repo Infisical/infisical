@@ -1,6 +1,8 @@
 import { TDbClient } from "@app/db";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
+import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
+import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 
 import { UserAccountsModule } from "../module";
@@ -8,7 +10,12 @@ import { UserAccountsModule } from "../module";
 export const TEST_AUTH_SECRET = "user-accounts-integration-secret";
 
 // For integration tests: Postgres, Access Control and Organizations on the same DB, an in-memory key store.
-export const buildUserAccountsModule = (db: TDbClient, keyStore = new InMemoryKeyStore()) => {
+export const buildUserAccountsModule = (
+  db: TDbClient,
+  keyStore = new InMemoryKeyStore(),
+  mailer = new FakeMailer(),
+  kmsCore = new FakeKmsCore()
+) => {
   const { membershipService, groupService } = accessControlServices(db);
   const organizations = buildOrganizationsModule(db);
   return new UserAccountsModule({
@@ -21,6 +28,9 @@ export const buildUserAccountsModule = (db: TDbClient, keyStore = new InMemoryKe
     organizationsService: organizations.organizationsService,
     secretsActivation: { orgMaxAgeMonths: 3, orgMaxMembers: 5 },
     sessions: { authSecret: TEST_AUTH_SECRET, accessTokenLifetime: "1d", refreshTokenLifetime: "90d" },
-    oneTimeTokens: { authSecret: TEST_AUTH_SECRET, saltRounds: 4, emailSignupOtpTtlInSeconds: 300 }
+    oneTimeTokens: { authSecret: TEST_AUTH_SECRET, saltRounds: 4, emailSignupOtpTtlInSeconds: 300 },
+    kmsRootKeyService: kmsCore.kmsRootKeyService,
+    mailer,
+    mfa: { isSmtpConfigured: true, siteUrl: "http://localhost:8080", isFipsEnabled: () => false }
   });
 };

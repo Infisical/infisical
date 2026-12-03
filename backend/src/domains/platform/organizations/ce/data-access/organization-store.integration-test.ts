@@ -205,11 +205,45 @@ describe("Organization stores on Postgres", () => {
         await h.db(TableName.MembershipRole).insert({ membershipId: membership.id, role });
       },
       addPamProject: async (orgId) =>
-        (await h.factories.project({ orgId, type: ProjectType.PAM, environments: [] })).project.id
+        (await h.factories.project({ orgId, type: ProjectType.PAM, environments: [] })).project.id,
+      setMfaSettings: async (orgId, { enforceMfa, allowedMfaMethods, ssoMfaTrust = "none" }) => {
+        await h
+          .db(TableName.Organization)
+          .where({ id: orgId })
+          .update({ enforceMfa, allowedMfaMethods: allowedMfaMethods ?? null, ssoMfaTrust });
+      }
     };
   };
 
   describeOrganizationStoreContract("postgres", postgresFixture);
+
+  test("should list an enforcing root org the user belongs to only through a group", async () => {
+    // Setup
+    const store = new OrganizationStore(poolStoreConnection(h.db, () => h.db));
+    const root = await h.factories.organization();
+    const sub = await h.factories.organization({ rootOrgId: root.id, parentOrgId: root.id });
+    await h.db(TableName.Organization).where({ id: root.id }).update({ enforceMfa: true });
+    const viaGroup = await h.factories.user();
+    const stranger = await h.factories.user();
+    const [group] = await h
+      .db(TableName.Groups)
+      .insert({ orgId: sub.id, name: `group-${randomUUID()}`, slug: `group-${randomUUID()}` })
+      .returning("*");
+    await h.db(TableName.UserGroupMembership).insert({ groupId: group.id, userId: viaGroup.id, isPending: false });
+    const [membership] = await h
+      .db(TableName.Membership)
+      .insert({ scope: AccessScope.Organization, scopeOrgId: sub.id, actorGroupId: group.id, isActive: true })
+      .returning("*");
+    await h.db(TableName.MembershipRole).insert({ membershipId: membership.id, role: OrgMembershipRole.Member });
+
+    // Action
+    const throughGroup = await store.listMfaEnforcingRootOrgsForUser(viaGroup.id);
+    const outsider = await store.listMfaEnforcingRootOrgsForUser(stranger.id);
+
+    // Assert
+    expect(throughGroup.map((org) => org.id)).toEqual([root.id]);
+    expect(outsider).toEqual([]);
+  });
 });
 
 describe("OrganizationsService organization names", () => {

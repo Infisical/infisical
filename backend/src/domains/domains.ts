@@ -67,6 +67,7 @@ export type TDomainDeps = {
     | "INTERNAL_REGION"
     | "isCloud"
     | "SITE_URL"
+    | "isSmtpConfigured"
     | "isProductionMode"
     | "isTestMode"
     | "isSecondaryInstance"
@@ -293,6 +294,13 @@ export const createDomains = async (deps: TDomainDeps) => {
       authSecret: deps.envConfig.AUTH_SECRET,
       saltRounds: deps.envConfig.SALT_ROUNDS,
       emailSignupOtpTtlInSeconds: KeyStoreTtls.EmailSignupOtpInSeconds
+    },
+    kmsRootKeyService: kmsCore.kmsRootKeyService,
+    mailer: deps.mailer,
+    mfa: {
+      isSmtpConfigured: deps.envConfig.isSmtpConfigured,
+      siteUrl: deps.envConfig.SITE_URL,
+      isFipsEnabled: () => crypto.isFipsModeEnabled()
     },
     pylonApiKey: deps.envConfig.PYLON_API_KEY
   });

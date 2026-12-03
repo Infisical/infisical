@@ -12,6 +12,7 @@ import {
   TListRootOrganizationsQuery,
   TOrganization,
   TOrganizationAgeAndMembers,
+  TOrgMfaSettings,
   TOrganizationName,
   TOrganizationPage,
   TNewSubOrganizationRow,
@@ -330,6 +331,54 @@ export class OrganizationStore implements TOrganizationStore {
       return row?.userTokenExpiration || null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find organization token expiration" });
+    }
+  }
+
+  async findRootMfaSettings(orgId: string, options?: TReadOptions): Promise<TOrgMfaSettings | null> {
+    try {
+      const knex = this.connection.reader(options);
+      const row = (await knex(TableName.Organization)
+        .where("id", knex(TableName.Organization).where("id", orgId).select(knex.raw('coalesce("rootOrgId", "id")')))
+        .select("id", "enforceMfa", "allowedMfaMethods", "ssoMfaTrust")
+        .first()) as TOrgMfaSettings | undefined;
+      return row ? { ...row, allowedMfaMethods: row.allowedMfaMethods ?? null } : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find root org MFA settings" });
+    }
+  }
+
+  async listMfaEnforcingRootOrgsForUser(userId: string, options?: TReadOptions): Promise<TOrgMfaSettings[]> {
+    try {
+      const knex = this.connection.reader(options);
+      const memberOrgIds = knex(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .where(`${TableName.Membership}.isActive`, true)
+        .where((qb) => {
+          void qb
+            .where(`${TableName.Membership}.actorUserId`, userId)
+            .orWhereIn(
+              `${TableName.Membership}.actorGroupId`,
+              knex(TableName.UserGroupMembership)
+                .where(`${TableName.UserGroupMembership}.userId`, userId)
+                .select(`${TableName.UserGroupMembership}.groupId`)
+            );
+        })
+        .where((qb) => {
+          void qb
+            .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
+            .orWhereNull(`${TableName.Membership}.status`);
+        })
+        .select(`${TableName.Membership}.scopeOrgId`);
+      const rootOrgIds = knex(TableName.Organization)
+        .whereIn("id", memberOrgIds)
+        .select(knex.raw('coalesce("rootOrgId", "id")'));
+      const rows = (await knex(TableName.Organization)
+        .whereIn("id", rootOrgIds)
+        .where("enforceMfa", true)
+        .select("id", "enforceMfa", "allowedMfaMethods", "ssoMfaTrust")) as TOrgMfaSettings[];
+      return rows.map((row) => ({ ...row, allowedMfaMethods: row.allowedMfaMethods ?? null }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List MFA enforcing root orgs for user" });
     }
   }
 

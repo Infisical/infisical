@@ -86,6 +86,7 @@ export type {
   TOrganizationsTransaction
 } from "./services/organizations/organizations-transaction";
 export type { TOrganizationDetails, TOrganizationsService } from "./services/organizations/service";
+export type { TOrgMfaSettings } from "./services/dependencies";
 
 export type TOrganizationsDeps = {
   db: TDbClient;

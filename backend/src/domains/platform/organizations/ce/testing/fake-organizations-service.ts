@@ -1,5 +1,5 @@
 /* eslint-disable class-methods-use-this */
-import { TOrganizationWithSubOrgs } from "../services/dependencies";
+import { TOrganizationWithSubOrgs, TOrgMfaSettings } from "../services/dependencies";
 import { TOrganizationsService } from "../services/organizations/service";
 
 // Every org is its own root and counts are zero until a test sets a root or overrides a method.
@@ -34,6 +34,18 @@ export class FakeOrganizationsService implements TOrganizationsService {
 
   getUserTokenExpiration: TOrganizationsService["getUserTokenExpiration"] = async (orgId) =>
     this.userTokenExpirations.get(orgId) ?? this.defaultUserTokenExpiration;
+
+  // orgId -> the MFA settings of its root; orgs missing from it don't exist.
+  mfaSettings = new Map<string, TOrgMfaSettings>();
+
+  // userId -> the root orgs enforcing MFA that the user belongs to.
+  mfaEnforcingOrgs = new Map<string, TOrgMfaSettings[]>();
+
+  findRootMfaSettings: TOrganizationsService["findRootMfaSettings"] = async (orgId) =>
+    this.mfaSettings.get(orgId) ?? null;
+
+  listMfaEnforcingOrgs: TOrganizationsService["listMfaEnforcingOrgs"] = async (userId) =>
+    this.mfaEnforcingOrgs.get(userId) ?? [];
 
   findAgeAndMemberCount: TOrganizationsService["findAgeAndMemberCount"] = async (orgId) =>
     this.ageAndMembers.get(orgId) ?? null;

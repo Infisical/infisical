@@ -99,6 +99,51 @@ export class UserStore implements TUserStore {
     return this.update(id, changes, "Save user auth methods");
   }
 
+  async saveMfaActivation(user: User): Promise<User> {
+    const { id, isMfaEnabled, selectedMfaMethod } = user.toJSON();
+    return this.update(id, { isMfaEnabled, selectedMfaMethod }, "Save user MFA activation");
+  }
+
+  async saveMfaEnabled(user: User): Promise<User> {
+    const { id, isMfaEnabled } = user.toJSON();
+    return this.update(id, { isMfaEnabled }, "Save user MFA enabled");
+  }
+
+  async saveSelectedMfaMethod(user: User): Promise<User> {
+    const { id, selectedMfaMethod } = user.toJSON();
+    return this.update(id, { selectedMfaMethod }, "Save user selected MFA method");
+  }
+
+  async incrementFailedMfaAttempts(userId: string): Promise<User | null> {
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.Users)
+        .where("id", userId)
+        .increment("consecutiveFailedMfaAttempts", 1)
+        .returning("*")) as TUsers[];
+      return row ? User.restore(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Increment failed MFA attempts" });
+    }
+  }
+
+  async saveMfaLock(user: User): Promise<User> {
+    const { id, isLocked, temporaryLockDateEnd } = user.toJSON();
+    return this.update(id, { isLocked, temporaryLockDateEnd }, "Save user MFA lock");
+  }
+
+  async resetMfaFailures(userId: string): Promise<void> {
+    await this.update(userId, { consecutiveFailedMfaAttempts: 0, temporaryLockDateEnd: null }, "Reset MFA failures");
+  }
+
+  async unlock(userId: string): Promise<void> {
+    await this.update(
+      userId,
+      { consecutiveFailedMfaAttempts: 0, isLocked: false, temporaryLockDateEnd: null },
+      "Unlock user"
+    );
+  }
+
   private async update(id: string, changes: Partial<TUsers>, name: string): Promise<User> {
     try {
       const [row] = (await this.connection

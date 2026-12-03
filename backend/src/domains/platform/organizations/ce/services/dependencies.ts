@@ -11,6 +11,14 @@ export type TIdentityOwnership = { orgId: string; projectId: string | null; coun
 
 export type TOrganization = { id: string; name: string; slug: string };
 
+// What a root org's MFA settings say, for User Accounts' sign-in and step-up rules.
+export type TOrgMfaSettings = {
+  id: string;
+  enforceMfa: boolean;
+  allowedMfaMethods: string[] | null;
+  ssoMfaTrust: string;
+};
+
 // rootOrgId is null for a root org.
 export type TOrganizationName = { id: string; name: string; rootOrgId: string | null };
 
@@ -68,6 +76,11 @@ export type TOrganizationStore = {
   findAgeAndMemberCount(orgId: string, options?: TReadOptions): Promise<TOrganizationAgeAndMembers | null>;
   // The org's own session lifetime setting. Null when it has none or doesn't exist.
   findUserTokenExpiration(orgId: string, options?: TReadOptions): Promise<string | null>;
+  // The MFA settings of the org's root, whichever org of the tree is given. Null when the org doesn't exist.
+  findRootMfaSettings(orgId: string, options?: TReadOptions): Promise<TOrgMfaSettings | null>;
+  // The root orgs enforcing MFA among those the user belongs to: an active membership that is accepted or has no
+  // status, held directly or through a group, in the root or any org under it.
+  listMfaEnforcingRootOrgsForUser(userId: string, options?: TReadOptions): Promise<TOrgMfaSettings[]>;
   insert(organization: Organization): Promise<TOrganizationRow>;
   insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow>;
   // Null when the org doesn't exist.

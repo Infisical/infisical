@@ -9,6 +9,7 @@ import {
   TNewSubOrganizationRow,
   TOrganization,
   TOrganizationAgeAndMembers,
+  TOrgMfaSettings,
   TOrganizationName,
   TOrganizationPage,
   TOrganizationRow,
@@ -176,6 +177,41 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
             membership.status === OrgMembershipStatus.Accepted
         )
     ).length;
+  }
+
+  // orgId -> the MFA settings changed from the defaults; set on a root org.
+  readonly mfaSettings = new Map<string, Omit<TOrgMfaSettings, "id">>();
+
+  private mfaSettingsOf(rootOrgId: string): TOrgMfaSettings {
+    return {
+      enforceMfa: false,
+      allowedMfaMethods: null,
+      ssoMfaTrust: "none",
+      ...this.mfaSettings.get(rootOrgId),
+      id: rootOrgId
+    };
+  }
+
+  async findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null> {
+    const org = this.orgs.get(orgId);
+    return org ? this.mfaSettingsOf(org.rootOrgId) : null;
+  }
+
+  async listMfaEnforcingRootOrgsForUser(userId: string): Promise<TOrgMfaSettings[]> {
+    const rootOrgIds = new Set(
+      this.userMemberships
+        .filter(
+          (membership) =>
+            membership.userId === userId &&
+            membership.isActive &&
+            (membership.status === OrgMembershipStatus.Accepted || membership.status === null)
+        )
+        .flatMap((membership) => {
+          const org = this.orgs.get(membership.orgId);
+          return org ? [org.rootOrgId] : [];
+        })
+    );
+    return [...rootOrgIds].map((id) => this.mfaSettingsOf(id)).filter((settings) => settings.enforceMfa);
   }
 
   async findUserTokenExpiration(orgId: string): Promise<string | null> {

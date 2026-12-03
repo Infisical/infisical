@@ -2,10 +2,14 @@ import { TUserActions, TUsers } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 
+import { MfaSession } from "../models/mfa-session";
 import { OneTimeToken, TokenType } from "../models/one-time-token";
+import { RecoveryCodeSet } from "../models/recovery-code-set";
 import { SecretsActivation } from "../models/secrets-activation";
 import { Session } from "../models/session";
+import { TotpFactor } from "../models/totp-factor";
 import { User } from "../models/user";
+import { WebAuthnCredential } from "../models/webauthn-credential";
 
 // The account as the user sees it: the row without the password hash, with the user's key material.
 export type TUserProfile = Omit<TUsers, "hashedPassword"> & {
@@ -34,6 +38,20 @@ export type TUserStore = {
   // Write only the columns the change touched: legacy code still writes the rest of the row.
   saveName(user: User): Promise<User>;
   saveAuthMethods(user: User): Promise<User>;
+  // Writes isMfaEnabled and selectedMfaMethod.
+  saveMfaActivation(user: User): Promise<User>;
+  // Writes isMfaEnabled only.
+  saveMfaEnabled(user: User): Promise<User>;
+  // Writes selectedMfaMethod only.
+  saveSelectedMfaMethod(user: User): Promise<User>;
+  // Adds one to the failed MFA attempt counter in SQL, so concurrent failures all count. Null when the user is gone.
+  incrementFailedMfaAttempts(userId: string): Promise<User | null>;
+  // Writes isLocked and temporaryLockDateEnd.
+  saveMfaLock(user: User): Promise<User>;
+  // Clears the failed attempt counter and any temporary lock, not a permanent one.
+  resetMfaFailures(userId: string): Promise<void>;
+  // Clears the counter and both kinds of lock.
+  unlock(userId: string): Promise<void>;
 };
 
 export type TUserActionStore = {
@@ -139,4 +157,93 @@ export type TEmailSignupOtpCache = {
   delete(emailHash: string): Promise<void>;
   // Serializes guesses for one email so a decrement can't be lost.
   withLock<T>(emailHash: string, fn: () => Promise<T>): Promise<T>;
+};
+
+export type TNewTotpFactor = { userId: string; encryptedSecret: Buffer };
+
+export type TTotpFactorStore = {
+  findByUser(userId: string, options?: TReadOptions): Promise<TotpFactor | null>;
+  hasVerifiedFactor(userId: string, options?: TReadOptions): Promise<boolean>;
+  insert(factor: TNewTotpFactor): Promise<TotpFactor>;
+  // Writes isVerified only.
+  saveVerified(factor: TotpFactor): Promise<TotpFactor>;
+  delete(factor: TotpFactor): Promise<void>;
+};
+
+export type TNewWebAuthnCredential = {
+  userId: string;
+  credentialId: string;
+  publicKey: string;
+  counter: number;
+  transports: string[] | null;
+  name: string;
+};
+
+export type TWebAuthnCredentialStore = {
+  findById(id: string, options?: TReadOptions): Promise<WebAuthnCredential | null>;
+  findByCredentialId(credentialId: string, options?: TReadOptions): Promise<WebAuthnCredential | null>;
+  // Oldest first.
+  listByUser(userId: string, options?: TReadOptions): Promise<WebAuthnCredential[]>;
+  insert(credential: TNewWebAuthnCredential): Promise<WebAuthnCredential>;
+  // Writes name, counter and lastUsedAt.
+  save(credential: WebAuthnCredential): Promise<WebAuthnCredential>;
+  delete(credential: WebAuthnCredential): Promise<void>;
+};
+
+export type TRecoveryCodeStore = {
+  findByUser(userId: string, options?: TReadOptions): Promise<RecoveryCodeSet | null>;
+  // Locks the row, so concurrent attempts to spend codes take turns.
+  findByUserForUpdate(userId: string): Promise<RecoveryCodeSet | null>;
+  // The user's one set: an existing one is overwritten.
+  replace(set: RecoveryCodeSet): Promise<void>;
+  save(set: RecoveryCodeSet): Promise<void>;
+  deleteByUser(userId: string): Promise<void>;
+};
+
+export type TMfaStores = {
+  userStore: TUserStore;
+  totpFactorStore: TTotpFactorStore;
+  webAuthnCredentialStore: TWebAuthnCredentialStore;
+  recoveryCodeStore: TRecoveryCodeStore;
+  locks: TStoreLocks;
+};
+
+export type TMfaLockoutStores = {
+  userStore: TUserStore;
+  locks: TStoreLocks;
+};
+
+// MFA sessions for step-up flows live in the key store.
+export type TMfaSessionCache = {
+  find(sessionId: string): Promise<MfaSession | null>;
+  put(session: MfaSession, ttlInSeconds: number): Promise<void>;
+  delete(sessionId: string): Promise<void>;
+};
+
+// Short-lived proof material: the passkey challenge, spent authenticator codes and the email code cooldown.
+export type TMfaChallengeCache = {
+  putWebAuthnChallenge(userId: string, challenge: string): Promise<void>;
+  findWebAuthnChallenge(userId: string): Promise<string | null>;
+  deleteWebAuthnChallenge(userId: string): Promise<void>;
+  // False when the code was already spent: a code is good once, whatever the +-30s window.
+  claimTotpCode(userId: string, code: string): Promise<boolean>;
+  // False while the cooldown from the last email is running.
+  claimEmailCodeSlot(userId: string): Promise<boolean>;
+  releaseEmailCodeSlot(userId: string): Promise<void>;
+};
+
+export type TMfaLockoutCache = {
+  // Seconds left on the step-up lockout, 0 or less when there is none.
+  findStepUpLockoutSeconds(userId: string): Promise<number>;
+  // Counts an attempt in a rolling window and returns the count.
+  countStepUpAttempt(userId: string): Promise<number>;
+  lockStepUp(userId: string): Promise<void>;
+  clearStepUp(userId: string): Promise<void>;
+  putRecentAuth(userId: string, tokenVersionId: string, assurance: string): Promise<void>;
+  findRecentAuth(userId: string, tokenVersionId: string): Promise<string | null>;
+  deleteRecentAuth(userId: string, tokenVersionId: string): Promise<void>;
+  isUnlockEmailSent(userId: string): Promise<boolean>;
+  markUnlockEmailSent(userId: string): Promise<void>;
+  // The user's lockout lock for a few seconds, or null when it is held or cannot be taken (no retries).
+  tryLockUnlockEmail(userId: string): Promise<{ release(): Promise<void> } | null>;
 };

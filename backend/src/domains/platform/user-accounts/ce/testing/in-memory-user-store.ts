@@ -98,6 +98,49 @@ export class InMemoryUserStore implements TUserStore {
     return this.update(id, changes);
   }
 
+  async saveMfaActivation(user: User): Promise<User> {
+    const { id, isMfaEnabled, selectedMfaMethod } = user.toJSON();
+    return this.update(id, { isMfaEnabled, selectedMfaMethod });
+  }
+
+  async saveMfaEnabled(user: User): Promise<User> {
+    const { id, isMfaEnabled } = user.toJSON();
+    return this.update(id, { isMfaEnabled });
+  }
+
+  async saveSelectedMfaMethod(user: User): Promise<User> {
+    const { id, selectedMfaMethod } = user.toJSON();
+    return this.update(id, { selectedMfaMethod });
+  }
+
+  async incrementFailedMfaAttempts(userId: string): Promise<User | null> {
+    const row = this.rows.get(userId);
+    if (!row) return null;
+    return this.update(userId, { consecutiveFailedMfaAttempts: (row.consecutiveFailedMfaAttempts ?? 0) + 1 });
+  }
+
+  async saveMfaLock(user: User): Promise<User> {
+    const { id, isLocked, temporaryLockDateEnd } = user.toJSON();
+    return this.update(id, { isLocked, temporaryLockDateEnd });
+  }
+
+  async resetMfaFailures(userId: string): Promise<void> {
+    this.update(userId, { consecutiveFailedMfaAttempts: 0, temporaryLockDateEnd: null });
+  }
+
+  async unlock(userId: string): Promise<void> {
+    this.update(userId, { consecutiveFailedMfaAttempts: 0, isLocked: false, temporaryLockDateEnd: null });
+  }
+
+  snapshot(): unknown {
+    return new Map([...this.rows].map(([id, row]) => [id, { ...row }]));
+  }
+
+  restore(snapshot: unknown): void {
+    this.rows.clear();
+    (snapshot as Map<string, TUsers>).forEach((row, id) => this.rows.set(id, { ...row }));
+  }
+
   private update(id: string, changes: Partial<TUsers>): User {
     const row = { ...(this.rows.get(id) as TUsers), ...changes, updatedAt: new Date() };
     this.rows.set(id, row);
