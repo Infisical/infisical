@@ -114,64 +114,7 @@ export const orgMembershipDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findOrgMembershipsWithUsersByOrgId = async (orgId: string) => {
-    try {
-      const members = await db
-        .replicaNode()(TableName.Membership)
-        .where(`${TableName.Membership}.scopeOrgId`, orgId)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .whereNotNull(`${TableName.Membership}.actorUserId`)
-        .join(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
-        .join(TableName.MembershipRole, `${TableName.Membership}.id`, `${TableName.MembershipRole}.membershipId`)
-        .leftJoin<TUserEncryptionKeys>(
-          TableName.UserEncryptionKey,
-          `${TableName.UserEncryptionKey}.userId`,
-          `${TableName.Users}.id`
-        )
-        .leftJoin(TableName.IdentityMetadata, (queryBuilder) => {
-          void queryBuilder
-            .on(`${TableName.Membership}.actorUserId`, `${TableName.IdentityMetadata}.userId`)
-            .andOn(`${TableName.Membership}.scopeOrgId`, `${TableName.IdentityMetadata}.orgId`);
-        })
-        .select(
-          db.ref("id").withSchema(TableName.Membership),
-          db.ref("inviteEmail").withSchema(TableName.Membership),
-          db.ref("scopeOrgId").withSchema(TableName.Membership).as("orgId"),
-          db.ref("role").withSchema(TableName.MembershipRole),
-          db.ref("customRoleId").withSchema(TableName.MembershipRole).as("customRoleId"),
-          db.ref("status").withSchema(TableName.Membership),
-          db.ref("isActive").withSchema(TableName.Membership),
-          db.ref("email").withSchema(TableName.Users),
-          db.ref("username").withSchema(TableName.Users),
-          db.ref("firstName").withSchema(TableName.Users),
-          db.ref("lastName").withSchema(TableName.Users),
-          db.ref("isEmailVerified").withSchema(TableName.Users),
-          db.ref("id").withSchema(TableName.Users).as("userId")
-        )
-        .where({ isGhost: false });
-
-      return members.map((member) => ({
-        id: member.id,
-        orgId: member.orgId,
-        role: member.role,
-        status: member.status,
-        isActive: member.isActive,
-        inviteEmail: member.inviteEmail,
-        user: {
-          id: member.userId,
-          email: member.email,
-          username: member.username,
-          firstName: member.firstName,
-          lastName: member.lastName
-        }
-      }));
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find org memberships with users by org id" });
-    }
-  };
-
   return {
-    findOrgMembershipById,
-    findOrgMembershipsWithUsersByOrgId
+    findOrgMembershipById
   };
 };

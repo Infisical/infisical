@@ -5,9 +5,9 @@ GitHub org sync, the external group to org role mappings, social login and the o
 Accounts; lint bans importing it from any domain (see "Wiring" in `../../AGENTS.md`).
 
 It holds the settings, the configuration, the sign-in and the GitHub team sync: the services and routers below. The
-SCIM protocol is still in the legacy `ee/services/scim` and moves here next, with its callers. Nothing is left in the
-legacy `ee/services/{saml-config,oidc,ldap-config,github-org-sync,sso-config}` folders; the SSO configs' enums and
-audit fields are `ee/models/sso-config-fields.ts`, which has no imports because a migration and the SAML seed read it.
+SCIM protocol is still in the legacy `ee/services/scim` and moves here next, with its callers. The SSO configs' enums
+and audit fields are `ee/models/sso-config-fields.ts`, which has no imports because a migration and the SAML seed
+read it.
 
 - **Services, each with its router in `{ce,ee}/router/`, mounted by `server/routes/v1/user-federation-routers.ts` with
   the legacy URLs, operationIds and audit events.** Routers record the audit log (Audit Log's recorder) and telemetry
@@ -96,8 +96,7 @@ audit fields are `ee/models/sso-config-fields.ts`, which has no imports because 
 - **Declared readers elsewhere:** Organizations' `ExternalGroupRoleMappingStore` reads the mappings (to refuse
   deleting a mapped role), and its org reads take `saml_configs`/`oidc_configs` for `orgAuthMethod`.
 - **Deferred legacy writers, until provisioning moves:** `scim-service` (`scim_events` from every SCIM request, the
-  group rename on mappings through `services/external-group-org-role-mapping/external-group-org-role-mapping-dal.ts`,
-  which stays until SCIM moves) and, for the `organizations` columns, `org-service` (`updateOrg` writes `scimEnabled` after
+  group rename on mappings) and, for the `organizations` columns, `org-service` (`updateOrg` writes `scimEnabled` after
   `authorizeScimToggle`).
 - **Database node:** the services read the replica for a plain get or list, as legacy did, and the primary for a read an
   update or delete writes from, the guards, the SCIM events list and the SCIM expiry listing (marked tokens must leave
