@@ -32,7 +32,7 @@ import {
   TUserOrganization
 } from "../services/dependencies";
 
-// The org's active SSO config, read from tables User Federation will own.
+// Reads saml_configs, oidc_configs and ldap_configs, which User Federation will own.
 const joinActiveSsoConfigs = (knex: Knex, query: Knex.QueryBuilder) =>
   query
     .leftJoin(TableName.SamlConfig, (qb) => {
@@ -48,6 +48,13 @@ const joinActiveSsoConfigs = (knex: Knex, query: Knex.QueryBuilder) =>
         "=",
         knex.raw("true")
       );
+    })
+    .leftJoin(TableName.LdapConfig, (qb) => {
+      qb.on(`${TableName.LdapConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
+        `${TableName.LdapConfig}.isActive`,
+        "=",
+        knex.raw("true")
+      );
     });
 
 const orgAuthMethodColumn = (knex: Knex) =>
@@ -55,6 +62,7 @@ const orgAuthMethodColumn = (knex: Knex) =>
     CASE
       WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN 'saml'
       WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN 'oidc'
+      WHEN ${TableName.LdapConfig}."orgId" IS NOT NULL THEN 'ldap'
       ELSE ''
     END as "orgAuthMethod"
   `);
@@ -351,7 +359,7 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
-  // A removed or deactivated creator is not counted, so they are not locked out of creating one.
+  // Skips orgs the creator was removed from or deactivated in, so they can still create one.
   async countJoinedRootOrgsCreatedBy(userId: string, options?: TReadOptions): Promise<number> {
     try {
       const knex = this.connection.reader(options);
@@ -606,8 +614,7 @@ export class OrganizationStore implements TOrganizationStore {
     try {
       const [row] = (await this.connection
         .writer()(TableName.Organization)
-        // A new org writes the org-scoped secret value digest from the start, so it needs no backfill; the column
-        // defaults to false only so an org an older replica creates mid-deploy isn't marked complete.
+        // Same reason as a root org: see orgWideSecretValueTrackingEnabled in models/organization.ts.
         .insert({ orgWideSecretValueTrackingEnabled: true, ...subOrg })
         .returning("*")) as TOrganizationRow[];
       return row;
@@ -621,6 +628,7 @@ export class OrganizationStore implements TOrganizationStore {
       const [row] = (await this.connection
         .writer()(TableName.Organization)
         .where({ id })
+        .whereNotNull("rootOrgId")
         .update(changes)
         .returning("*")) as TOrganizationRow[];
       return row ?? null;

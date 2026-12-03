@@ -7,7 +7,6 @@ import { accessControlServices } from "../../testing/access-control-services";
 describe("Org exit on Postgres", () => {
   const h = setupIntegration();
 
-  // Org exit used to bind every project id of the org (and every revoked membership id) one by one.
   test("should revoke an actor's access across an org with more projects than a query may bind", async () => {
     // Setup
     const { membershipService } = accessControlServices(h.db);
@@ -21,13 +20,18 @@ describe("Org exit on Postgres", () => {
       count: MORE_PROJECTS_THAN_BINDS,
       prefix: "exit"
     });
-    const [last] = await h.db(TableName.Project).where({ orgId: org.id }).orderBy("name", "desc").limit(1).select("id");
+    const [last] = await h
+      .db(TableName.Project)
+      .where({ orgId: org.id })
+      .where("name", "like", "exit-%")
+      .limit(1)
+      .select("id");
     await h
       .db(TableName.Project)
       .where({ id: last.id })
       .update({ deleteAfter: new Date(Date.now() + 86_400_000) });
     await h.db(TableName.AdditionalPrivilege).insert({
-      name: "kept-out",
+      name: "in-deleted-project",
       actorUserId: leaver.id,
       projectId: last.id,
       permissions: JSON.stringify([])

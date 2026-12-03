@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { TableName } from "@app/db/schemas";
+import { AccessScope, TableName } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
@@ -100,6 +100,34 @@ describe("PrivilegeStore on Postgres", () => {
     const expired = await h.db(TableName.ApprovalRequestGrants).where({ id: expiredGrantId }).first();
     expect(active?.status).toBe(ApprovalRequestGrantStatus.Revoked);
     expect(active?.revokedAt).not.toBeNull();
+    expect(expired?.revokedAt).toBeNull();
+  });
+
+  test("should leave an expired approval grant as it was when its holder's privileges in the project are deleted", async () => {
+    // Setup
+    const { orgId, projectId, userId } = await newProject();
+    const expiredGrantId = await insertGrant(projectId, ApprovalRequestGrantStatus.Expired);
+    const stored = await store().insert(
+      Privilege.create({
+        projectId,
+        actor: Actor.user(userId),
+        name: "granted",
+        rules: readSecrets,
+        isTemporary: false
+      })
+    );
+    await h.db(TableName.AdditionalPrivilege).where({ id: stored.id }).update({ grantId: expiredGrantId });
+
+    // Action
+    const deleted = await store().deleteForActorInScope({
+      scope: { scope: AccessScope.Project, orgId, projectId },
+      actor: Actor.user(userId)
+    });
+
+    // Assert
+    const expired = await h.db(TableName.ApprovalRequestGrants).where({ id: expiredGrantId }).first();
+    expect(deleted).toBe(1);
+    expect(expired?.status).toBe(ApprovalRequestGrantStatus.Expired);
     expect(expired?.revokedAt).toBeNull();
   });
 

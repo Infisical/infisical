@@ -3,11 +3,6 @@ import { setAuthToken } from "@app/hooks/api/reactQuery";
 
 import Telemetry from "./telemetry/Telemetry";
 
-export enum LoginMode {
-  LegacySrp = "legacy-srp",
-  ServerSide = "server-side"
-}
-
 interface IsLoginSuccessful {
   success: boolean;
 }

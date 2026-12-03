@@ -55,7 +55,9 @@ export type TAuditLogSecretRotation =
   | "cloudflare-r2-access-key"
   | "stripe-api-key"
   | "gcp-service-account-key"
-  | "clickhouse-credentials";
+  | "clickhouse-credentials"
+  | "gitlab-service-account-token"
+  | "gitlab-group-access-token";
 
 export type TAuditLogSecretRotationStatus = "success" | "failed";
 
@@ -160,6 +162,7 @@ export type TAuditLogAppConnection =
   | "redfish"
   | "servicenow"
   | "s3-compatible"
+  | "azure-blob-storage"
   | "jira"
   | "clickhouse"
   | "incident-io"

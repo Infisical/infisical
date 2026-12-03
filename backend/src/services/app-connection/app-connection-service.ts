@@ -40,6 +40,7 @@ import {
   encryptAppConnectionConfiguration,
   encryptAppConnectionCredentials,
   enterpriseAppCheck,
+  getAppConnectionGatewayPoolFilter,
   getAppConnectionMethodName,
   isAppConnectionAllowedInProject,
   listAppConnectionOptions,
@@ -81,6 +82,7 @@ import { awsConnectionService } from "./aws/aws-connection-service";
 import { ValidateAzureADCSConnectionCredentialsSchema } from "./azure-adcs/azure-adcs-connection-schemas";
 import { azureAdcsConnectionService } from "./azure-adcs/azure-adcs-connection-service";
 import { ValidateAzureAppConfigurationConnectionCredentialsSchema } from "./azure-app-configuration";
+import { ValidateAzureBlobStorageConnectionCredentialsSchema } from "./azure-blob-storage";
 import { ValidateAzureClientSecretsConnectionCredentialsSchema } from "./azure-client-secrets";
 import { azureClientSecretsConnectionService } from "./azure-client-secrets/azure-client-secrets-service";
 import { ValidateAzureDevOpsConnectionCredentialsSchema } from "./azure-devops/azure-devops-schemas";
@@ -249,7 +251,7 @@ export type TAppConnectionServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   licenseService: TLicenseService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
   gatewayPoolService: Pick<
     TGatewayPoolServiceFactory,
     "resolveAttachableGatewayFromPool" | "resolveEffectiveGatewayId" | "runWithPoolFailover"
@@ -370,6 +372,7 @@ const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnection, TValidateAp
   [AppConnection.Redfish]: ValidateRedfishConnectionCredentialsSchema,
   [AppConnection.ServiceNow]: ValidateServiceNowConnectionCredentialsSchema,
   [AppConnection.S3Compatible]: ValidateS3CompatibleConnectionCredentialsSchema,
+  [AppConnection.AzureBlobStorage]: ValidateAzureBlobStorageConnectionCredentialsSchema,
   [AppConnection.Jira]: ValidateJiraConnectionCredentialsSchema,
   [AppConnection.ClickHouse]: ValidateClickHouseConnectionCredentialsSchema,
   [AppConnection.IncidentIo]: ValidateIncidentIoConnectionCredentialsSchema,
@@ -671,7 +674,10 @@ export const appConnectionServiceFactory = ({
     let validationGatewayId: string | null | undefined = gatewayId;
     let validatedCredentials: Awaited<ReturnType<typeof runValidation>>;
     if (gatewayPoolId) {
-      const outcome = await gatewayPoolService.runWithPoolFailover({ poolId: gatewayPoolId }, runValidation);
+      const outcome = await gatewayPoolService.runWithPoolFailover(
+        { poolId: gatewayPoolId, ...getAppConnectionGatewayPoolFilter(app, method) },
+        runValidation
+      );
       validatedCredentials = outcome.result;
       validationGatewayId = outcome.gatewayId;
     } else {
@@ -961,7 +967,7 @@ export const appConnectionServiceFactory = ({
         throw new BadRequestError({
           message: `Invalid credential format for ${
             APP_CONNECTION_NAME_MAP[app]
-          } Connection with method ${getAppConnectionMethodName(method)}`
+          } Connection with method ${getAppConnectionMethodName(method, app)}`
         });
 
       const updateProject = appConnection.projectId ? await projectDAL.findProjectById(appConnection.projectId) : null;
@@ -994,7 +1000,7 @@ export const appConnectionServiceFactory = ({
       // Validation only dials the target and reads back, so retrying it on another member is safe.
       if (effectiveGatewayPoolIdForUpdate) {
         const outcome = await gatewayPoolService.runWithPoolFailover(
-          { poolId: effectiveGatewayPoolIdForUpdate },
+          { poolId: effectiveGatewayPoolIdForUpdate, ...getAppConnectionGatewayPoolFilter(app, method) },
           runUpdateValidation
         );
         updatedCredentials = outcome.result;

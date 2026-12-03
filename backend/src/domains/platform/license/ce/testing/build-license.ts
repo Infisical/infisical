@@ -15,7 +15,7 @@ export const OTHER_ROOT = { id: "33333333-3333-4333-8333-333333333333" };
 
 export type TBuildLicenseOptions = {
   licenseServer?: FakeLicenseServer;
-  // Product counters a test exercises; every other product meter counts zero.
+  // Every other product meter counts zero.
   counters?: Partial<TProductUsageCounters>;
   // The key store's clock, for tests that let entries expire.
   now?: () => number;

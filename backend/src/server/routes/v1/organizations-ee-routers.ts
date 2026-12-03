@@ -7,7 +7,6 @@ import {
 } from "@app/domains/domains";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 
-// Mounts Organizations' EE routers under /api/v1, recording audit logs through the Audit Log domain and sending telemetry through the legacy telemetry service.
 export const registerOrganizationsEeRouters = async (server: FastifyZodProvider, domains: TDomains) => {
   const { auditLogRecorderService } = domains.auditLog;
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);

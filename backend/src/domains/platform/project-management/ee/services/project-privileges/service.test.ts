@@ -254,7 +254,6 @@ describe("ProjectPrivilegeService.createPrivilege", () => {
   });
 });
 
-// Cases carried over from the legacy grant validation tests.
 describe("ProjectPrivilegeService grant bounds under the new privilege system", () => {
   const expectBoundaryRefusal = async (result: Promise<unknown>) => {
     const error = await result.then(

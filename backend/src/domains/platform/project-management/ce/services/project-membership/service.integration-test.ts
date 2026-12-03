@@ -9,8 +9,7 @@ import { PgSqlLock } from "@app/keystore/keystore";
 import { buildProjectManagementModule } from "../../testing/project-management-module";
 import { TProjectMemberAddition } from "./service";
 
-// Polls pg_locks until a session waits on the advisory key, so the test knows the add is blocked on it rather than
-// guessing with a sleep.
+// Polls pg_locks until a session waits on the advisory key, so the test doesn't guess with a sleep.
 const waitForAdvisoryWaiter = async (db: Knex, key: number) => {
   for (let attempt = 0; attempt < 5000; attempt += 1) {
     // eslint-disable-next-line no-await-in-loop
@@ -26,7 +25,7 @@ const waitForAdvisoryWaiter = async (db: Knex, key: number) => {
 describe("ProjectMembershipService on Postgres", () => {
   const h = setupIntegration();
 
-  // A legacy membership service adding a user to a project in its own Knex transaction, as membership-user does.
+  // Mimics legacy membership-user: its own Knex transaction, joined through within(tx).
   test("should never leave a project member without org access when the add races an org removal", async () => {
     // Setup
     const { projectMembershipService } = buildProjectManagementModule(h.db).projectManagement;

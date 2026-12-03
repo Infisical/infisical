@@ -11,14 +11,14 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
 - **It owns no tables in CE.** Every write goes through Projects Core's `projectsService.within(tx)`, Access
   Control's `membershipService.within(tx)` and the event emitter. Its own `TransactionRunner` only opens the
   transactions those join (`grantAdminAccessAsOrgAdmin`); keep every joined surface to bound stores, with plan,
-  template and permission reads before the transaction. EE owns the four project template tables.
+  template and permission reads before the transaction. EE owns the project template tables.
 - **Creating a project:** legacy `projectService.createProject` keeps its transaction because template environments,
   folders and project-managed identities are still written there. It takes `PgSqlLock.CreateProject`, checks the
   plan's limit with Projects Core's `within(tx).lockAndCountWorkspaces`, resolves the template's members (users by
   username among the org's members, groups by slug, identities by id), then calls
   `projectManagementService.within(tx).createProject`: the row through Projects Core, the template's roles copied as
   stored, its members and the creator's admin membership through Access Control. Keep those locks in that order: the
-  race test in `services/projects/service.integration-test.ts` fails without them.
+  race test in `ce/services/projects/service.integration-test.ts` fails without them.
 - **Deleting a project:** `projectManagementService` decides; Projects Core writes the row. Legacy
   `projectService.deleteProject`, `restoreProject` and `permanentlyDeleteProject` keep the cross-pod
   `ProjectDeleteLock` and what a delete or restore does to other domains' rows (Cert Manager checks, cross-project
@@ -39,22 +39,23 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   call `assertRolesAllowed` before resolving who they add, then `authorizeAdd`, `authorizeUpdate` or
   `authorizeRemoval`, and apply the result with `within(tx)`. The service resolves the actor's permission itself
   from Projects Core's `getProjectPermission`. Pass the checks only the actor's owner can make as callbacks
-  (`beforeRoleRules`, `checkTargets`, `checkTarget`), which run where legacy ran them so refusals keep their order and
-  return the fields the privilege boundary matches on (`userEmail`, `identityId`, `groupName`). Product role rules
-  (PAM and Agent Vault: one role, admin or member) and the must-keep-an-admin rule live on `ProjectMemberRules`; a
-  removal that skips authorization asks `within(tx).retainAdminFor(projectId)` for the rule.
+  (`beforeRoleRules`, `checkTargets`, `checkTarget`). Where each runs fixes the order of refusals, which is API
+  contract, and they return the fields the privilege boundary matches on (`userEmail`, `identityId`, `groupName`).
+  Product role rules (PAM and Agent Vault: one role, admin or member) and the must-keep-an-admin rule live on
+  `ProjectMemberRules`; a removal that skips authorization asks `within(tx).retainAdminFor(projectId)` for the rule.
 - **Project roles (`projectRoleService`):** who may manage a project's custom roles (`ProjectPermissionSub.Role`),
   the plan's RBAC, and the built-in roles the project's type lists first; Access Control's `roleService` stores them.
   The v1 routes and the deprecated `/api/v1/workspace/:projectSlug` and `/api/v2/workspace` ones are EE routers
   (`ee/router/*project-role*`), mounted from `server/routes/v1/projects-ee-routers.ts`; Cert Manager's role routes
   take the service from their mount site.
-- **Project reads (`projectManagementService`):** `GET /api/v1/projects`, `/:projectId`, `/slug/:slug`, `POST /search` and
-  `GET /accessible-with-sub-orgs`. The page of projects an actor reaches comes from Access Control
+- **Project reads (`projectManagementService`):** `GET /api/v1/projects`, `/:projectId`, `/slug/:slug`, `POST /search`
+  and `GET /accessible-with-sub-orgs`. The page of projects an actor reaches comes from Access Control
   (`membershipService.pageReachableProjects`, which cuts the page in SQL, and `findOrgsWithActiveMembership` for
   sub-orgs); the page's rows from Projects Core (`listProjectsByIds`, `findProject`, `findProjectBySlug`,
-  `searchProjects`, whose membership flags are computed in its query); environments and deleted environments from Secrets
-  (`secretsEnvironmentService`, a constructor dependency), and roles, read only for the page's projects. Get checks access with Projects Core's `getProjectAccess`, or Secrets' permission for a service token,
-  whose access is its scopes. The deprecated `/api/v1/workspace` and `/api/v2/workspace/:slug` reads and the MCP
+  `searchProjects`, whose membership flags are computed in its query); environments and deleted environments from
+  Secrets (`secretsEnvironmentService`, a constructor dependency), and roles, read only for the page's projects. Get
+  checks access with Projects Core's `getProjectAccess`, or Secrets' permission for a service token, whose access is
+  its scopes. The deprecated `/api/v1/workspace` and `/api/v2/workspace/:slug` reads and the MCP
   `list-projects` tool reach it through `server.services.projectManagement`.
 - **Routers:** `ce/router/project-router.ts` serves the project reads and `GET /api/v1/projects/deleted`;
   `org-admin-project-router.ts` serves `/api/v1/organization-admin/projects*`. Deps are typed beside them; audit logs go
@@ -65,11 +66,12 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   `projectTemplateService.getTemplateByName`, which also returns the roles as stored (`packedRoles`) to copy. The
   project KMS key and its backup go through KMS Core; backups need `PlanFeature.ExternalKms`. Their routers mount from
   `server/routes/v1/projects-ee-routers.ts`, which passes the audit log recorder and a `TTelemetryRecorder`
-  (`domains/lib/telemetry`); routes send `PostHogEventTypes` directly. The template store also reads `users`, `groups` and `identities` to resolve the members a template names.
+  (`domains/lib/telemetry`); routes send `PostHogEventTypes` directly. The template store also reads `users`,
+  `groups` and `identities` to resolve the members a template names.
 - **Additional privileges (`projectPrivilegeService`, EE):** who may give, change, read and take a project user's or
   identity's additional privileges; Access Control's `privilegeService` stores them. Only projects with
   `isLegacyAdditionalPrivilegesEnabled` accept new ones. Checks read Projects Core's `getProjectPermission`. The
-  grant bounds (`privilege-bounds.ts`) are the legacy ones, new and old privilege systems. The user and v2 identity
+  grant bounds (`privilege-bounds.ts`) cover both the new and the old privilege system. The user and v2 identity
   routers mount from `server/routes/v1/projects-ee-routers.ts` and `server/routes/v2/index.ts`; the deprecated v1
   identity router stays in `ee/routes/v1/identity-project-additional-privilege-router.ts`, taking the service as a
   dep, because one refusal there answers 401, which a domain error can't express. `ProjectPrivilegeLookupStore` reads
@@ -80,7 +82,7 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   `ProjectProductPolicy.forType(type)` (re-exported as `projectProductPolicy`). It holds what sets a product's projects
   apart (create, update and delete refusals, templates, one per org, default environments, the plan's project limit,
   admin/member-only roles and who a must-keep-an-admin refusal names, paid temporary access, the grace period), with
-  the messages callers have always seen. Never branch on `project.type` for these here or in legacy callers
+  the refusal messages, which are API contract. Never branch on `project.type` for these here or in legacy callers
   (`project-service`, `membership-fns`, `identity-v2`); add a field instead. A rule that needs a query (Cert Manager's
   last or active project) stays a normal check.
 - **Folder grants only in `projectPermissionsService` (EE):** `GET /api/v1/projects/:projectId/permissions` returns

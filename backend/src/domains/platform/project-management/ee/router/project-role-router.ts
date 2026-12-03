@@ -5,7 +5,6 @@ import { ProjectMembershipRole, ProjectRolesSchema } from "@app/db/schemas";
 import { PostHogEventTypes, TTelemetryRecorder } from "@app/domains/lib/telemetry";
 import { EventType, TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
-import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { ApiDocsTags, PROJECT_ROLE } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -18,7 +17,6 @@ import type { TProjectRoleService } from "../../ce/services/project-roles/servic
 
 export type TProjectRoleRouterDeps = {
   projectRoleService: TProjectRoleService;
-  projectsService: TProjectsService;
   auditLogRecorderService: TAuditLogRecorderService;
   telemetry: TTelemetryRecorder;
 };

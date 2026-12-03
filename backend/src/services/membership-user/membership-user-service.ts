@@ -161,13 +161,13 @@ export const membershipUserServiceFactory = ({
     return { existingUsers: unique(existingUsers, (user) => user.id), newUserEmails };
   };
 
-  // The legacy row shape: the membership with its role rows, which name their membership.
+  // Legacy row shape: each role row names its membership.
   const $toMembershipRow = ({ roles, ...membership }: TMembershipRecord) => ({
     ...membership,
     roles: roles.map((role) => ({ ...role, membershipId: membership.id }))
   });
 
-  // Users the actor named must be active org members: a deactivated one is named as such, the rest as outsiders.
+  // Users must be active org members. A deactivated one is named as such, the rest as outsiders.
   const $assertUsersInOrg = async (
     orgId: string,
     users: { id: string; email?: string | null }[],
@@ -336,7 +336,7 @@ export const membershipUserServiceFactory = ({
 
   const createMembership = (dto: TCreateMembershipUserDTO) => $createProjectMembership(dto);
 
-  // Every route updates a project membership; org members are updated through orgService.updateOrgMembership.
+  // Org members are updated through orgService.updateOrgMembership.
   const updateMembership = (dto: TUpdateMembershipUserDTO) => $updateProjectMembership(dto);
 
   const deleteMembership = async (dto: TDeleteMembershipUserDTO, externalTx?: Knex) => {
@@ -362,8 +362,7 @@ export const membershipUserServiceFactory = ({
         message: "You can't delete your own membership"
       });
 
-    // The last-admin guard runs inside deleteOrgMembershipsFn's own transaction so the advisory lock and count are
-    // race-safe with the delete itself.
+    // deleteOrgMembershipsFn runs the last-admin guard in its own tx, so the lock and count are race-safe with it.
     const [membershipDoc] = await deleteOrgMembershipsFn({
       orgMembershipIds: [existingMembership.id],
       orgId: dto.actor.org.id,
@@ -376,8 +375,7 @@ export const membershipUserServiceFactory = ({
       auditLogService
     });
 
-    // Removing a user from a project drops a direct member; removing them from the org cascades their
-    // project + group memberships. Either way the secret-manager and PAM identity meters change.
+    // Org removal cascades project + group memberships, which changes the secret-manager and PAM identity meters.
     usageMeteringService.emit(scopeData.orgId, Meter.SecretIdentities);
     usageMeteringService.emit(scopeData.orgId, Meter.PamIdentities);
     return { membership: membershipDoc };

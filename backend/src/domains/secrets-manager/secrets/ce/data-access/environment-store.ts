@@ -41,7 +41,7 @@ const toDeletedBy = (row: TDeletedRow): TEnvironmentDeletedBy => {
   return null;
 };
 
-// Reads project_environments, and users and identities for who deleted one: declared exceptions, see ../../AGENTS.md.
+// Reads project_environments, users and identities: declared exceptions, see ../../AGENTS.md.
 export class EnvironmentStore implements TEnvironmentStore {
   constructor(private readonly connection: TStoreConnection) {}
 

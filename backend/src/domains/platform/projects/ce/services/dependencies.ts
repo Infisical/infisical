@@ -20,7 +20,7 @@ export type TProjectSearchSort = "name" | "description" | "createdAt";
 
 export type TProjectSearch = {
   orgId: string;
-  // Flags each project by whether this user or identity holds a membership in it, directly or through a group.
+  // Whose isMember/isDirectMember flags to compute (direct or through a group).
   member: TPrincipalActor;
   name?: string;
   type?: ProjectType;
@@ -53,7 +53,7 @@ export type TDeletedProjectView = {
 };
 
 export type TProjectStore = {
-  // Live projects of the org by name, any type, whether or not anyone is a member.
+  // Live projects of the org by name, any type, member or not.
   listOrgProjects(
     orgId: string,
     page: { search?: string; limit?: number; offset?: number },
@@ -70,27 +70,23 @@ export type TProjectStore = {
   // Changes with any row change and reads "missing" once it's gone, so a cached project gets replaced within the
   // cache's check interval.
   findVersion(projectId: string, options?: TReadOptions): Promise<string>;
-  // Any project of the org holding the slug, including one scheduled for deletion.
+  // Includes projects scheduled for deletion.
   findSlugHolder(orgId: string, slug: string, options?: TReadOptions): Promise<{ deleteAfter: Date | null } | null>;
-  // Refuses a slug the org already uses and fields longer than their columns. Returns the stored project.
+  // Refuses a slug the org already uses and fields too long for their columns.
   insert(project: Project): Promise<Project>;
-  // Live projects among these ids and orgs, by name (case-insensitive) then id. The page is cut over projects and
-  // totalCount counts every match. No limit and no offset returns them all.
-  listByIds(
-    input: { projectIds: string[]; orgIds: string[]; type?: ProjectType; limit?: number; offset?: number },
-    options?: TReadOptions
-  ): Promise<{ projects: Project[]; totalCount: number }>;
-  // Live projects of the org, whether or not the caller is a member, filtered and sorted.
+  // Live only, by name (case-insensitive) then id.
+  listByIds(input: { projectIds: string[]; orgIds: string[] }, options?: TReadOptions): Promise<Project[]>;
+  // Live projects of the org, member or not.
   search(input: TProjectSearch, options?: TReadOptions): Promise<{ projects: TProjectSearchHit[]; totalCount: number }>;
-  // Still in their grace period, soonest to go first.
+  // Still in the grace period, soonest to go first.
   listDeleted(orgId: string, type?: string, options?: TReadOptions): Promise<TDeletedProjectView[]>;
-  // Only a live project. Returns null when it is no longer live.
+  // Null when it's no longer live.
   softDelete(project: Project): Promise<Project | null>;
-  // Only a deleted project: ends its grace period and sets the slug.
+  // Deleted projects only: ends the grace period and sets the slug.
   expire(project: Project): Promise<Project | null>;
   // Only a deleted project still in its grace period.
   restore(projectId: string, now: Date): Promise<Project | null>;
-  // The row and everything its foreign keys cascade to. Null when it is already gone.
+  // Foreign keys cascade the rest. Null when already gone.
   deleteById(projectId: string): Promise<Project | null>;
 };
 

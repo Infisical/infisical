@@ -10,8 +10,7 @@ import { SanitizedProjectSchema } from "@app/server/routes/sanitizedSchemas";
 
 import { TProjectsRouterDeps } from "./types";
 
-// An org admin's view of every project of the org, and taking admin access to one. Mounted at
-// /api/v1/organization-admin.
+// Mounted at /api/v1/organization-admin.
 export const registerOrgAdminProjectRouter = async (
   server: FastifyZodProvider,
   { projectMembershipService, projectAccessNotifier, auditLogRecorderService }: TProjectsRouterDeps

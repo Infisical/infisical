@@ -8,6 +8,7 @@ import {
   backfillPermissionV1SchemaToV2Schema,
   ProjectPermissionV1Schema
 } from "@app/domains/platform/projects/ce/module";
+import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { PROJECT_ROLE } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -19,7 +20,12 @@ import { TProjectRoleRouterDeps } from "./project-role-router";
 
 export const registerDeprecatedProjectRoleRouter = async (
   server: FastifyZodProvider,
-  { projectRoleService, projectsService, auditLogRecorderService, telemetry }: TProjectRoleRouterDeps
+  {
+    projectRoleService,
+    projectsService,
+    auditLogRecorderService,
+    telemetry
+  }: TProjectRoleRouterDeps & { projectsService: TProjectsService }
 ) => {
   server.route({
     method: "POST",
@@ -56,9 +62,8 @@ export const registerDeprecatedProjectRoleRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const stringifiedPermissions = JSON.stringify(
-        packRules(backfillPermissionV1SchemaToV2Schema(req.body.permissions, true))
-      );
+      const rules = backfillPermissionV1SchemaToV2Schema(req.body.permissions, true);
+      const stringifiedPermissions = JSON.stringify(packRules(rules));
 
       const { id: projectId } = await projectsService.getProjectBySlug({
         orgId: req.actor.orgId,
@@ -70,7 +75,7 @@ export const registerDeprecatedProjectRoleRouter = async (
         slug: req.body.slug,
         name: req.body.name,
         description: req.body.description,
-        rules: backfillPermissionV1SchemaToV2Schema(req.body.permissions, true)
+        rules
       });
 
       await auditLogRecorderService.record(req.actor, {
@@ -139,9 +144,8 @@ export const registerDeprecatedProjectRoleRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const stringifiedPermissions = req.body.permissions
-        ? JSON.stringify(packRules(backfillPermissionV1SchemaToV2Schema(req.body.permissions, true)))
-        : undefined;
+      const rules = req.body.permissions ? backfillPermissionV1SchemaToV2Schema(req.body.permissions, true) : undefined;
+      const stringifiedPermissions = rules ? JSON.stringify(packRules(rules)) : undefined;
 
       const { id: projectId } = await projectsService.getProjectBySlug({
         orgId: req.actor.orgId,
@@ -156,7 +160,7 @@ export const registerDeprecatedProjectRoleRouter = async (
           slug: req.body.slug,
           name: req.body.name,
           description: req.body.description,
-          rules: req.body.permissions ? backfillPermissionV1SchemaToV2Schema(req.body.permissions, true) : undefined
+          rules
         }
       });
 

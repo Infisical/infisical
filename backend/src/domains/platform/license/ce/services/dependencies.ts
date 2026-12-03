@@ -30,7 +30,7 @@ export type TUsageAttribution = { orgId: string; projectId: string | null; count
 // What a count is made of: rows add up to total minus users (users are counted but not attributed).
 export type TUsageBreakdown = { total: number; users: number; rows: TUsageAttribution[] };
 
-// A counter states which meter it counts in its type, so a counter handed in under another meter's key does not compile.
+// A counter's type names its meter, so one handed in under another meter's key does not compile.
 export type TUsageCounter<K extends TCountMeterKey = TCountMeterKey> = {
   readonly meter: Meter<K, "count">;
   // A null orgId counts the whole instance: a self-hosted license covers every org in the database.
@@ -40,17 +40,15 @@ export type TUsageCounter<K extends TCountMeterKey = TCountMeterKey> = {
   breakdown(orgId: string | null): Promise<TUsageBreakdown>;
 };
 
-// Seats are License's own billing rule (SeatUsage), counted from the org directory, so no domain hands them in.
+// License counts seats itself from the org directory (SeatUsage), so no domain hands them in.
 type TSeatMeterKey = typeof Meter.Identities.key | typeof Meter.UserIdentities.key;
 
 export type TProductCountMeterKey = Exclude<TCountMeterKey, TSeatMeterKey>;
 
-// One counter per product count meter. Every key is required, so a count meter added to the catalog without a
-// counter does not compile where domains.ts registers them.
+// Every key is required: a count meter added without a counter does not compile in domains.ts.
 export type TProductUsageCounters = { [K in TProductCountMeterKey]: TUsageCounter<K> };
 
-// The org facts License needs, handed in by Organizations after it is built (LicenseModule.register), so License
-// depends on no other domain.
+// Handed in by Organizations through LicenseModule.register, so License depends on no other domain.
 export type TLicenseOrgDirectory = {
   // Null when the org doesn't exist.
   findRootOrgId(orgId: string): Promise<string | null>;
@@ -58,17 +56,15 @@ export type TLicenseOrgDirectory = {
   resolveRootOrgId(orgId: string): Promise<string>;
   // Null orgId counts the whole instance.
   countBillableOrgActors(orgId: string | null): Promise<{ users: number; identities: number }>;
-  // Where the billable identities live, for the identities meter's breakdown. Null orgId covers the instance.
+  // For the identities meter's breakdown. Null orgId covers the instance.
   getBillableIdentityOwnershipBreakdown(orgId: string | null): Promise<TUsageAttribution[]>;
 };
 
-// Everything License needs from the domains built after it, handed in with one LicenseModule.register call.
 export type TLicenseDependents = {
   orgDirectory: TLicenseOrgDirectory;
   usageCounters: TProductUsageCounters;
 };
 
-// What the services read the counters through once they are registered.
 export type TUsageCounterRegistry = {
   get(meter: Meter): TUsageCounter | undefined;
   all(): TUsageCounter[];

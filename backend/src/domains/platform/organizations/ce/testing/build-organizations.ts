@@ -25,11 +25,9 @@ import { InMemoryIncidentContactStore } from "./in-memory-incident-contact-store
 import { InMemoryOrganizationLocks } from "./in-memory-organization-locks";
 import { InMemoryOrganizationStore } from "./in-memory-organization-store";
 
-// Real permission, actor context and org membership services over the given Access Control (usually
-// buildAccessControl()), with orgs kept in memory (add them via `organizationStore.add`). Membership management needs
-// the Access Control write and group services; without them `orgMembershipService` and `organizationsService` are left
-// out. Billable actor counts aren't modeled in memory; seat holders are the org's user members plus what a test adds to
-// `machineIdentitySeats`.
+// Real services over the given Access Control, orgs in memory (`organizationStore.add`). `orgMembershipService` needs
+// membershipService and groupService, `organizationsService` needs membershipService. No billable actor counts: seat
+// holders are the org's user members plus what a test adds to `machineIdentitySeats`.
 export const buildOrganizations = ({
   actorGrantsService,
   roleService,

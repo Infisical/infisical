@@ -36,7 +36,8 @@ export const SuperAdminSchema = z.object({
   encryptedEnvOverrides: zodBuffer.nullable().optional(),
   fipsEnabled: z.boolean().default(false),
   onboardingCompleted: z.boolean().default(false),
-  allowedStorageHostnames: z.string().array().nullable().optional()
+  allowedStorageHostnames: z.string().array().nullable().optional(),
+  encryptedSlackSigningSecret: zodBuffer.nullable().optional()
 });
 
 export type TSuperAdmin = z.infer<typeof SuperAdminSchema>;

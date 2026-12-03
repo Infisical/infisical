@@ -12,8 +12,6 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { TOrganizationsRouterDeps } from "./types";
 
-// Organization group memberships: a sub-org links its root org's groups. Mounted at /api/v1/organizations, beside the
-// legacy router that still serves the unlink (DELETE), which runs legacy cleanup in its transaction.
 const orgGroupMembershipRoleSchema = z.object({
   id: z.string(),
   role: z.string(),
@@ -40,6 +38,7 @@ const orgGroupMembershipSchema = z.object({
   updatedAt: z.date()
 });
 
+// Mounted at /api/v1/organizations. Unlink (DELETE) stays in the legacy router, which runs its cleanup in one tx.
 export const registerOrgGroupMembershipRouter = async (
   server: FastifyZodProvider,
   { orgMembershipService, auditLogRecorderService }: TOrganizationsRouterDeps

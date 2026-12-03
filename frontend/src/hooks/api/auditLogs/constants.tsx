@@ -88,6 +88,9 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.REVOKE_CERT]: "Revoke certificate",
   [EventType.REQUEST_CERT_REVOCATION]: "Request certificate revocation",
   [EventType.CERT_REVOCATION_FAILED]: "Certificate revocation failed",
+  [EventType.REQUEST_CERT_DELETION]: "Request certificate deletion",
+  [EventType.CERT_DELETION_FAILED]: "Certificate deletion failed",
+  [EventType.CERTIFICATE_CLEANUP_COMPLETED]: "Certificate cleanup completed",
   [EventType.RENEW_CERTIFICATE]: "Renew certificate",
   [EventType.AUTOMATED_RENEW_CERTIFICATE]: "Automatic certificate renewal",
   [EventType.AUTOMATED_RENEW_CERTIFICATE_FAILED]: "Automatic certificate renewal failed",
@@ -305,6 +308,7 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.LIST_PKI_SUBSCRIBER_CERTS]: "List PKI subscriber certificates",
 
   [EventType.UPDATE_ORG]: "Update Organization",
+  [EventType.REVOKE_MCP_CONNECTION]: "Revoke MCP Connection",
   [EventType.UPDATE_ORG_AI_CONFIG]: "Update Organization AI Features",
   [EventType.UPDATE_ORG_SSO_SETTINGS]: "Update Organization SSO Settings",
   [EventType.CREATE_OIDC_CONFIG]: "Create OIDC Config",
@@ -574,6 +578,7 @@ export const userAgentTypeToNameMap: { [K in UserAgentType]: string } = {
   [UserAgentType.NODE_SDK]: "InfisicalNodeSDK",
   [UserAgentType.PYTHON_SDK]: "InfisicalPythonSDK",
   [UserAgentType.REMOTE_MCP]: "Remote MCP",
+  [UserAgentType.SLACK]: "Slack",
   [UserAgentType.OTHER]: "Other"
 };
 

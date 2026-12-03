@@ -73,7 +73,7 @@ export const AppConnectionRow = ({
     setTimeout(() => setIsIdCopied.off(), 2000);
   }, [id, setIsIdCopied]);
 
-  const methodDetails = getAppConnectionMethodDetails(method);
+  const methodDetails = getAppConnectionMethodDetails(method, app);
   const connectionDetails = APP_CONNECTION_MAP[app];
   const MethodIcon = methodDetails.icon;
   const ConnectionIcon = connectionDetails.icon;

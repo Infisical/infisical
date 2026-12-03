@@ -55,6 +55,7 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 | `lib/mail/` | `TDomainMailer`, `SmtpTemplates`, `sendMailOrThrow` | `FakeMailer` |
 | `lib/actor-context/` | `TActorContext`, `ActorContextMemo`, and `Actor<K>` (the one reference to whoever holds access in memberships, grants and privileges; see "Actors" below), `TActorKind`, the capability kinds `TPrincipalActorKind`, `TPrivilegeHolderKind`, `TGroupMemberKind`, and `TPrincipalActor` | |
 | `lib/data-access/` | `ReadFrom`, `TReadOptions`, `TStoreConnection`, `poolStoreConnection`, `singleStoreConnection`, `findOnReplicaThenPrimary`, `toCount` and other row helpers every store needs | |
+| `lib/telemetry/` | `TTelemetryRecorder`, `TTelemetryEntry`, and `PostHogEventTypes` (re-exported from `src/lib/telemetry/posthog-event-types.ts`, which legacy code shares) | |
 | `lib/testing/integration/` | The integration harness: Postgres (`setupIntegration`), Redis (`setupRedis`, a fresh logical database per test) and OpenLDAP (`setupLdap`, a subtree per test, plain LDAP) | |
 
 Import `@app/domains/lib/<folder>` or `@app/domains/lib/<folder>/testing/<file>`, never a file inside a folder;
@@ -88,7 +89,7 @@ EE-licensed, so moving it into `ce/` relicenses it as MIT. That is a maintainer'
 | Stores bundle | A domain's stores plus `locks`, bound to one transaction: what `run` hands a service as `stores`. Built inline in `module.ts` and passed to `TransactionRunner` |
 | Service | Start with one per entity; split when use cases need different deps or callers use one group without the other (`LicenseService` vs `UsageMeteringService`). `class X implements TX`, `TX` is a `type` using method syntax, not arrow props |
 | Module | Only `new` calls. Builds everything once and exposes services as-is (typed by their service type) as `readonly <name>Service` fields, named like the service, even when the module has only one (`OrganizationsModule.organizationsService`, `LicenseModule.licenseService`). Never wraps a service method |
-| Router | `register<Name>Router(server, services)` in `router/`: a plain async function taking the server and an object of the services it calls, typed beside it as `T<Name>RouterServices`. `routes/index.ts` registers it inside the matching `/api/v<N>` block under the legacy prefix and passes the module (`registerBillingRouter(orgServer, domains.billing)`), or an object it builds when the router needs services from more than one module (a CE and an EE one). A domain router never reads its own services from `server.services`, so they need no `server.services` entry or `@types/fastify.d.ts` type. Code outside the domains may import only a `ce/module` or `domains.ts`, so an `ee/`-only domain's routers are re-exported from `domains.ts`. A router that audits takes `auditLogRecorderService` and records on `req.actor` with the Audit Log domain's `EventType` after the service call returns (see "Recording audit logs"); call the recorder directly, with no per-domain wrapper. A router that sends product analytics takes a `TTelemetryRecorder` (`domains/lib/telemetry`) and uses `PostHogEventTypes` (`lib/telemetry/posthog-event-types.ts`) directly; the mount site builds it with `domainTelemetryRecorder` (`server/lib/telemetry.ts`) until telemetry migrates |
+| Router | `register<Name>Router(server, services)` in `router/`: a plain async function taking the server and an object of the services it calls, typed beside it as `T<Name>RouterServices`. `server/routes/api-routes.ts` (or the `routes/v<N>/index.ts` it calls) registers it inside the matching `/api/v<N>` block under the legacy prefix and passes the module (`registerOrgPlanRouter(orgServer, billing)`), or an object it builds when the router needs services from more than one module (a CE and an EE one). A domain router never reads its own services from `server.services`, so they need no `server.services` entry or `@types/fastify.d.ts` type. Code outside the domains may import only a `ce/module` or `domains.ts`, so an `ee/`-only domain's routers are re-exported from `domains.ts`. A router that audits takes `auditLogRecorderService` and records on `req.actor` with the Audit Log domain's `EventType` after the service call returns (see "Recording audit logs"); call the recorder directly, with no per-domain wrapper. A router that sends product analytics takes a `TTelemetryRecorder` and imports it and `PostHogEventTypes` from `@app/domains/lib/telemetry` (which re-exports `src/lib/telemetry/posthog-event-types.ts`); the mount site builds it with `domainTelemetryRecorder` (`server/lib/telemetry.ts`) until telemetry migrates |
 | Helpers | Plain functions |
 
 Children: if there are a few and they're always read with the parent, the parent holds them (`Secret` holds
@@ -352,11 +353,11 @@ through Access Control's `ce/module`.
   roles it may hold; add its value to the `membership.removed` event's actor enum (additive). Event schemas keep their
   own literals (`"group"`) and are never replaced by `Actor`.
 
+### Recording audit logs
+
 Record through `auditLogRecorderService.record(actor, { event, projectId? })` (see `platform/audit-log/AGENTS.md`)
 after your transaction commits, never inside `run`. Don't read the plan, the project's retention or the audit
 settings to do it: `actor.audit` (`TActorAuditConfig`) carries them, filled in at the top level. Organizations'
-### Recording audit logs
-
 `actorContextService` builds only `TActorContextBase` (principal and org); `server/lib/actor-context-builder.ts`
 adds `audit`, so a test that builds contexts from Organizations' service wraps it with
 `ActorContextServiceWithFakeAudit`, and a hand-built context sets `audit: new FakeActorAuditConfig()`.
@@ -403,7 +404,7 @@ Writing them:
   sends it in the response.
 - `name`: only when clients or logs key on a specific error name (`RefreshPlan`); otherwise the HTTP class's
   name is sent.
-- A new kind needs an arm in `toHttpError` and in `classifyError` (`lib/errors/classify.ts`) and a row here.
+- A new kind needs an arm in `toHttpError` and in `classifyError` (`src/lib/errors/classify.ts`) and a row here.
 - Legacy code catching `instanceof BadRequestError` or `NotFoundError` won't catch these. When a throw moves into a
   domain, find those catches and switch them to the domain kind.
 
@@ -486,7 +487,7 @@ sets the pattern from the rules above, and its PR names it here.
 | Stores bundle passed to `TransactionRunner` | `platform/organizations/ce/module.ts` |
 | Entity with one method per change | `platform/events/ce/models/outbox-entry.ts` (`settle`, `expireClaim`) |
 | In-memory store, contract suite run on both stores | `platform/events/ce/testing/` (`InMemoryOutboxEntryStore`, `outbox-entry-store-contract.ts`) |
-| Router | `platform/billing/ee/router/` (`billing-router.ts`, registered in `server/routes/index.ts`): schemas in the router, services passed in, one service call per route. With audit logs: `platform/organizations/ce/router/` (mounted in `server/routes/v1/index.ts`) |
+| Router | `platform/billing/ee/router/` (`billing-router.ts`, registered in `server/routes/api-routes.ts`): schemas in the router, services passed in, one service call per route. With audit logs: `platform/organizations/ce/router/` (mounted in `server/routes/v1/index.ts`) |
 | A service on in-memory stores for tests (`build<Domain>()`), fake for consumers | `platform/events/ce/testing/build-events.ts`, `fake-event-emitter-service.ts` |
 | Workers, crons and a timer in `start()`, with a `stop()` | `platform/events/ce/module.ts` |
 | Store query style on Postgres (returns counts, so no row-to-model mapping) | `platform/organizations/ce/data-access/billable-actor-store.ts` |

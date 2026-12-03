@@ -53,5 +53,5 @@ export class Meter<K extends string = string, S extends TMeterSource = TMeterSou
 
 export type TMeterKey = ReturnType<typeof Meter.all>[number]["key"];
 
-// The meters a domain must register a counter for; "events" meters are recorded, not counted.
+// "events" meters are recorded, not counted, so they need no counter.
 export type TCountMeterKey = Extract<ReturnType<typeof Meter.all>[number], Meter<string, "count">>["key"];

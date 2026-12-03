@@ -1332,6 +1332,12 @@
                   "@app/lib/request-context/**"
                 ],
                 "message": "Domains also run from queues and crons, so they never import @app/lib/request-context. Use ActorContextMemo from @app/domains/lib/actor-context instead. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/project-management/**"
+                ],
+                "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
               }
             ],
             "paths": [

@@ -10,7 +10,6 @@ import { OrgPermissionActions, OrgPermissionSubjects } from "../../models/permis
 import { TExternalGroupRoleMappingStore } from "../dependencies";
 import { TOrgPermissionService } from "../org-permission/service";
 
-// A role as the org role endpoints return it, built-in or custom, with its rules unpacked.
 export type TOrgRoleView = {
   id: string;
   name: string;
@@ -22,13 +21,12 @@ export type TOrgRoleView = {
   updatedAt: Date;
 };
 
-// The actor's own org permission, packed, and the org memberships it comes from.
 export type TOrgPermissionsView = {
   permissions: unknown[];
   memberships: { id: string; actorUserId: string | null; actorGroupId: string | null; roles: { role: string }[] }[];
 };
 
-// A rule as the API takes it, unpacked.
+// Unpacked, as the API takes it.
 export type TOrgRoleRule = { subject?: unknown; action?: unknown; conditions?: unknown; inverted?: boolean };
 
 export type TCreateOrgRoleInput = {
@@ -78,8 +76,7 @@ const builtInView = (role: TBuiltInOrgRole): TOrgRoleView => ({
 
 const isSubOrg = (actor: TActorContext) => actor.org.id !== actor.org.rootOrgId;
 
-// An org's custom roles: who may manage them, what the plan allows, and what a sub-org's roles may grant. Access
-// Control stores them.
+// Who may manage custom roles, what the plan allows, and what a sub-org's roles may grant. Access Control stores them.
 export class OrgRoleService implements TOrgRoleService {
   constructor(
     private readonly orgPermissionService: TOrgPermissionService,
@@ -139,11 +136,9 @@ export class OrgRoleService implements TOrgRoleService {
 
   async getRoleBySlug({ actor, slug }: { actor: TActorContext; slug: string }): Promise<TOrgRoleView> {
     await this.assertAllowed(actor, OrgPermissionActions.Read);
-    if (OrgRoles.isReservedSlug(slug)) {
-      const builtIn = OrgRoles.builtInRoles(actor.org.id).find((role) => role.slug === slug);
-      if (!builtIn) throw new RuleViolationError({ message: `Role with slug ${slug} not found` });
-      return builtInView(builtIn);
-    }
+    const builtIn =
+      OrgRoles.isBuiltInRole(slug) && OrgRoles.builtInRoles(actor.org.id).find((role) => role.slug === slug);
+    if (builtIn) return builtInView(builtIn);
     const role = await this.roleService.findRoleBySlug({ orgId: actor.org.id }, slug);
     if (!role) throw new EntityNotFoundError({ message: `Role with slug ${slug} not found` });
     return customView(role);

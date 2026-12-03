@@ -14,7 +14,6 @@ import { ProjectMemberRules } from "../../models/project-member-rules";
 
 export type TProjectScope = { scope: AccessScope.Project; orgId: string; projectId: string };
 
-// An authorized addition, written in the caller's transaction (TProjectMembershipTransaction.addMembers).
 export type TProjectMemberAddition = {
   scope: TProjectScope;
   rootOrgId: string;
@@ -36,20 +35,20 @@ export type TProjectMemberRemoval = {
 };
 
 export type TProjectMembershipTransaction = {
-  // Users and identities must still hold active org access, checked under the org-access locks.
+  // Rechecks active org access for users and identities under the org-access locks.
   addMembers(input: {
     addition: TProjectMemberAddition;
     actors: Actor[];
     ifAlreadyMember: "skip" | "refuse";
   }): Promise<Membership[]>;
   applyChange(change: TProjectMemberChange): Promise<Membership>;
-  // Takes the membership's privileges in the project with it. Returns nothing when the row was already gone.
+  // Also removes the membership's privileges in the project. Empty when the row was already gone.
   removeMembers(input: {
     scope: TProjectScope;
     membershipIds: string[];
     retainAdmin?: TRetainRole;
   }): Promise<Membership[]>;
-  // The rule a removal or change must keep for this project, for a caller that removes without authorizing here.
+  // The must-keep-an-admin rule, for callers that remove without authorizing here.
   retainAdminFor(projectId: string): Promise<TRetainRole | undefined>;
 };
 

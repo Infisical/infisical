@@ -4,8 +4,7 @@ import { DatabaseError } from "@app/lib/errors";
 
 import { TProjectPrivilegeLookupStore } from "../services/dependencies";
 
-// Declared exception: users and identities belong to User Accounts and Machine Identities; read here until they
-// expose them.
+// Declared exception: User Accounts and Machine Identities don't expose users and identities yet.
 export class ProjectPrivilegeLookupStore implements TProjectPrivilegeLookupStore {
   constructor(private readonly connection: TStoreConnection) {}
 

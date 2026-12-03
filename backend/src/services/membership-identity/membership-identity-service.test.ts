@@ -49,8 +49,6 @@ const createService = ({
   const insertOrgMembershipRevocationMarker = vi.fn().mockResolvedValue(undefined);
   const removeOrgMembershipRevocationMarkers = vi.fn().mockResolvedValue(undefined);
   const deleteAlertsForResource = vi.fn().mockResolvedValue(0);
-  const emit = vi.fn().mockResolvedValue(undefined);
-  const deleteMetadata = vi.fn().mockResolvedValue([]);
   const lockActorsForOrgAccess = vi.fn().mockResolvedValue(undefined);
   const membershipWrites = {
     lockOrgAccess: vi.fn().mockResolvedValue(undefined),
@@ -190,11 +188,9 @@ const createService = ({
     insertOrgMembershipRevocationMarker,
     removeOrgMembershipRevocationMarkers,
     deleteAlertsForResource,
-    deleteMetadata,
     lockActorsForOrgAccess,
     revokeActorsInOrgs,
     createAuditLog,
-    emit,
     membershipWrites,
     orgMembershipWrites
   };
@@ -318,7 +314,7 @@ describe("deleteMembership org access reconcile", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test("removing an org membership removes it through Access Control, which emits the removal", async () => {
-    const { service, emit, membershipWrites } = createService();
+    const { service, membershipWrites } = createService();
 
     await service.deleteMembership(buildDto());
 
@@ -327,18 +323,6 @@ describe("deleteMembership org access reconcile", () => {
       scope: { scope: AccessScope.Organization, orgId: SUB_ORG_ID },
       actors: [{ type: "identity", id: IDENTITY_ID }]
     });
-    expect(emit).not.toHaveBeenCalled();
-  });
-
-  test("removing a project membership emits nothing, the identity still reaches the org", async () => {
-    const { service, emit } = createService();
-
-    await service.deleteMembership({
-      ...buildDto(),
-      scopeData: { scope: AccessScope.Project, orgId: SUB_ORG_ID, projectId: PROJECT_ID }
-    });
-
-    expect(emit).not.toHaveBeenCalled();
   });
 });
 

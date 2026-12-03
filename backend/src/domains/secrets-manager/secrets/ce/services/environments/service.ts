@@ -3,12 +3,12 @@ import { TDeletedEnvironment, TEnvironmentStore } from "../dependencies";
 export type TEnvironmentSummary = { id: string; slug: string; name: string };
 
 export type TSecretsEnvironmentService = {
-  // Each project's environments not being deleted, in position order. A project with none maps to an empty list.
+  // Position order. A project with none maps to an empty list.
   findLiveEnvironments(projectIds: string[]): Promise<Map<string, TEnvironmentSummary[]>>;
   findDeletedEnvironments(projectId: string): Promise<TDeletedEnvironment[]>;
 };
 
-// Reads only. The caller checks the actor may see the projects.
+// No access check: the caller checks the actor may see the projects.
 export class SecretsEnvironmentService implements TSecretsEnvironmentService {
   constructor(private readonly environmentStore: TEnvironmentStore) {}
 

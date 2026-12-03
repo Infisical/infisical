@@ -2,22 +2,29 @@ import { createMongoAbility, ForbiddenError } from "@casl/ability";
 import { z } from "zod";
 
 import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 
 import { createMcpToolContext } from "./mcp-tool-fns";
 
 vi.mock("@app/lib/request-context/oauth-delegation", () => ({ isScopeNarrowedRequest: () => true }));
+vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn() } }));
 
 type TToolResult = { isError?: boolean; content: { text: string }[] };
+
+const SESSION_LAST_USED = new Date("2026-11-30T09:00:00Z");
 
 const callTool = async ({
   run,
   getOrgPermission = vi.fn().mockResolvedValue({}),
-  assertOrgMcpAccess = vi.fn().mockResolvedValue(undefined)
+  assertOrgMcpAccess = vi.fn().mockResolvedValue(undefined),
+  markSessionUsed = vi.fn().mockResolvedValue(undefined)
 }: {
   run: () => Promise<unknown>;
   getOrgPermission?: () => Promise<unknown>;
   assertOrgMcpAccess?: () => Promise<void>;
+  markSessionUsed?: (sessionId: string, lastUsed: Date) => Promise<unknown>;
 }) => {
   const recordPermissionDenied = vi.fn().mockResolvedValue(undefined);
   let handler: ((args: Record<string, unknown>) => Promise<TToolResult>) | undefined;
@@ -29,13 +36,15 @@ const callTool = async ({
   const server = {
     services: {
       auditLog: { recordPermissionDenied },
-      orgPermissionService: { getOrgPermission }
+      orgPermissionService: { getOrgPermission },
+      authToken: { markSessionUsed }
     }
   };
   const req = {
     method: "POST",
     auditLogInfo: { ipAddress: "203.0.113.1" },
-    actor: { type: "user", id: "user-id", orgId: "org-id", authMethod: null }
+    actor: { type: "user", id: "user-id", orgId: "org-id", authMethod: null },
+    auth: { authMode: AuthMode.OAUTH, tokenVersionId: "session-id", sessionLastUsed: SESSION_LAST_USED }
   };
 
   const { registerTool } = createMcpToolContext(server as never, req as never, mcpServer as never, [], {
@@ -94,6 +103,12 @@ describe("MCP tool refusals", () => {
     expect(recordPermissionDenied).not.toHaveBeenCalled();
   });
 
+  test("a domain error is reported with its own message", async () => {
+    const { result } = await callFailingTool(new EntityNotFoundError({ message: "Project with ID 'p' not found" }));
+
+    expect(result.content[0].text).toBe("Project with ID 'p' not found");
+  });
+
   test("a user the org check refuses, such as under newly enforced SSO, never reaches the tool", async () => {
     const run = vi.fn();
     const { result, recordPermissionDenied } = await callTool({
@@ -149,5 +164,46 @@ describe("MCP tool refusals", () => {
       content: [{ type: "text", text: "Organization with ID 'org-id' not found" }],
       isError: true
     });
+  });
+});
+
+describe("MCP connection last used", () => {
+  test("a tool call marks the connection's session used", async () => {
+    const markSessionUsed = vi.fn().mockResolvedValue(undefined);
+    await callTool({ run: async () => ({}), markSessionUsed });
+
+    expect(markSessionUsed).toHaveBeenCalledWith("session-id", SESSION_LAST_USED);
+  });
+
+  test("a call refused because MCP access is off doesn't count as use", async () => {
+    const markSessionUsed = vi.fn().mockResolvedValue(undefined);
+    await callTool({
+      run: async () => ({}),
+      markSessionUsed,
+      assertOrgMcpAccess: () => Promise.reject(new PermissionDeniedError({ message: "MCP access is turned off" }))
+    });
+
+    expect(markSessionUsed).not.toHaveBeenCalled();
+  });
+
+  test("a call from a user the org check refuses, such as a removed member, doesn't count as use", async () => {
+    const markSessionUsed = vi.fn().mockResolvedValue(undefined);
+    await callTool({
+      run: async () => ({}),
+      markSessionUsed,
+      getOrgPermission: () => Promise.reject(new ForbiddenRequestError({ message: "User is not a member" }))
+    });
+
+    expect(markSessionUsed).not.toHaveBeenCalled();
+  });
+
+  test("failing to record use doesn't fail the tool call", async () => {
+    const { result } = await callTool({
+      run: async () => ({ ok: true }),
+      markSessionUsed: () => Promise.reject(new Error("database unavailable"))
+    });
+
+    expect(result).toEqual({ content: [{ type: "text", text: JSON.stringify({ ok: true }) }] });
+    await vi.waitFor(() => expect(logger.error).toHaveBeenCalled());
   });
 });

@@ -15,8 +15,7 @@ import {
 
 import { groupServiceFactory } from "./group-service";
 
-// deleteGroup bounds the delete against the role the group holds. Creating and updating groups moved to
-// Organizations (OrgGroupService), whose tests cover their boundaries.
+// The create and update boundaries are tested in Organizations (OrgGroupService).
 
 const ORG_ID = "org-id";
 const GROUP_ID = "group-id";

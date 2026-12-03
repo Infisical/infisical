@@ -37,16 +37,17 @@ What every request and every domain needs about orgs.
   change an org's members (the org permission for that kind: `Member`, `Identity` or `Groups`, see
   `ORG_MEMBER_PERMISSIONS` in `models/permissions/org-permission-set.ts`), checks the privilege boundary and applies
   the org's rules (`OrgRoles`: built-in role slugs and that the org must keep an admin; `Organization`: a sub-org links
-  only its root org's groups), then writes through Access Control's `membershipService`. The plan is read here (`PlanFeature.Rbac`, only when a role
-  is custom) and handed to Access Control as values.
+  only its root org's groups), then writes through Access Control's `membershipService`. The plan is read here
+  (`PlanFeature.Rbac`, only when a role is custom) and handed to Access Control as values.
   - Groups: `addGroup`, `updateGroup`, `getGroup`, `listGroups` write themselves.
   - Users and identities: `authorizeUserUpdate`, `authorizeUserRemoval`, `authorizeIdentityAdd`,
     `authorizeIdentityUpdate`, `authorizeIdentityRemoval` decide the change, and the legacy caller, which still owns the
     transaction (PAM session termination, identity revocation markers, the org exit cleanup), applies it with
     `orgMembershipService.within(sealKnexTransaction(trx))`. A check only the actor's owner can make (the identity's
-    org, a user updating itself, with legacy error classes) is passed in as a callback and runs where it always ran,
-    so refusal order and messages don't change. When User Accounts and Machine Identities move, they become the
-    callers and the callbacks move with them.
+    org, a user updating itself, with legacy error classes) is passed in as a callback (`assertIdentity`,
+    `assertTarget`) and runs at a fixed point between the org's own checks. Keep that order: clients rely on which
+    refusal comes first. When User Accounts and Machine Identities move, they become the callers and the callbacks
+    move with them.
   - Sign-ins that provision an account (SSO, social sign-in) and invitations add users through `addUserMember`, in its
     own transaction after User Accounts committed the users: idempotent on user and org (returns who it added), the
     org's default role (`findDefaultMembershipRole`, a custom role stored by id) unless an `addition` from
@@ -76,8 +77,9 @@ What every request and every domain needs about orgs.
 - **Router:** `router/organization-router.ts` serves `GET /api/v1/organization`, `/accessible-with-sub-orgs`,
   `/:organizationId`, the incident contacts under `/:organizationId/incidentContactOrg`,
   `POST /api/v2/organizations/privilege-system-upgrade` and `GET /api/v2/users/me/organizations`; the response schemas
-  live in `router/organization-schemas.ts`. `router/org-group-membership-router.ts` serves list, link, read and update of org group memberships
-  under `/api/v1/organizations/memberships/groups`; the unlink (DELETE) stays in the legacy router because
+  live in `router/organization-schemas.ts`. `router/org-group-membership-router.ts` serves list, link, read and update
+  of org group memberships under `/api/v1/organizations/memberships/groups`; the unlink (DELETE) stays in the legacy
+  router because
   `detachGroupFromOrg` runs legacy cleanup in its transaction (approver checks, resource rows, folder grants, alert
   recipients, PAM sessions); it removes the group's org and project rows through
   `orgMembershipService.within(tx).unlinkGroup`. Legacy writers that add an org member in their own transaction (the
@@ -104,15 +106,15 @@ What every request and every domain needs about orgs.
     legacy `sub-org-service`, which keeps create (product bootstraps in its transaction) and delete (org deletion).
     Sub-orgs are checked against the root org, so a request made inside a sub-org builds a root-org actor first.
 - **EE routers** (`ee/router/`): email domains, org roles and permissions, groups (POST, GET, GET /:id, PATCH) and
-  sub-orgs (GET, PATCH, POST /:id/memberships). Mounted from `server/routes/v1/organizations-ee-routers.ts`, which passes the
-  audit log recorder and a `TTelemetryRecorder` (`domains/lib/telemetry`) over the legacy telemetry service; routes send
-  `PostHogEventTypes` directly. Group delete, group members and
-  sub-org create and delete stay in the legacy routers.
+  sub-orgs (GET, PATCH, POST /:id/memberships). Mounted from `server/routes/v1/organizations-ee-routers.ts`, which
+  passes the audit log recorder and a `TTelemetryRecorder` (`domains/lib/telemetry`) over the legacy telemetry service;
+  routes send `PostHogEventTypes` directly. Group delete, group members and sub-org create and delete stay in the
+  legacy routers.
 - **Registers with License:** `domains.ts` passes `organizationsService` as the `orgDirectory` of `license.register`.
   License counts the seat meters from it. The billable actor reads move to User Accounts and Machine Identities when
   those own users and identities.
 - **Declared exception:** it reads tables no domain owns yet (`organizations`, `projects`, `memberships`, `users`,
-  `identities`, `user_group_membership`, `identity_group_membership`, and `saml_configs`/`oidc_configs` for an org's
+  `identities`, `user_group_membership`, `identity_group_membership`, and `saml_configs`/`oidc_configs`/`ldap_configs` for an org's
   `orgAuthMethod`), and its org rows carry columns other domains own (login, MFA, secret sharing, AI, billing). Updating
   those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for now. Each moves behind the owning
   domain's service once it exists. Also read, never written: `organizations.authEnforced` (deleting the last verified
@@ -121,9 +123,9 @@ What every request and every domain needs about orgs.
   `googleSsoAuthLastUsed`, `bypassOrgAuthEnabled` and `ssoMfaTrust` belong to User Federation, whose
   `OrgSsoSettingsStore` is their only domain writer. `OrganizationStore` never writes them, and the legacy writers move
   to User Federation (see `../user-federation/AGENTS.md`). The `organizations` foreign keys that cascade an org delete
-  into User Federation's tables stay until it consumes `OrganizationModifiedEventV1`. Sub-org rows are written only by
-  `OrganizationStore` (`within(tx).createSubOrganization`, `renameSubOrganization`); `ee/data-access/sub-org-store.ts`
-  only reads them.
+  into User Federation's tables stay until it consumes `OrganizationModifiedEventV1`. Sub-org rows are written only
+  through `organizationsService` (`within(tx).createSubOrganization`, `renameSubOrganization`), which uses
+  `OrganizationStore`; `ee/data-access/sub-org-store.ts` only reads them.
 - Tests: model and service tests run on Access Control's in-memory grant store and `testing/` helpers; the counters
   and `findActorOrg` are pure SQL, tested on Postgres (`*.integration-test.ts`). License uses
   `FakeOrganizationsService`.

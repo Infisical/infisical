@@ -14,7 +14,7 @@ import { Privilege } from "../models/privilege";
 import { TActorPrivilegeScope, TOrgActors, TPrivilegeApprovalStatus, TPrivilegeStore } from "../services/dependencies";
 import { GROUP_MEMBER_TABLES, MEMBERSHIP_ACTOR_COLUMNS, PRIVILEGE_ACTOR_COLUMNS } from "./actor-columns";
 
-// The packed rules go in as JSON text: the driver would send a JS array as a Postgres array literal.
+// JSON text, or the driver sends a JS array as a Postgres array literal.
 const writable = (privilege: Privilege) => {
   const { createdAt: _createdAt, updatedAt: _updatedAt, ...row } = privilege.toJSON();
   return { ...row, permissions: JSON.stringify(row.permissions ?? []) };
@@ -22,7 +22,7 @@ const writable = (privilege: Privilege) => {
 
 const actorColumn = (scope: TActorPrivilegeScope) => PRIVILEGE_ACTOR_COLUMNS[scope.actor.type];
 
-// A user's or identity's own privileges in a project: folder grants (folderId set) are not theirs to manage here.
+// Skips folder grants (folderId set) unless asked: those aren't managed here.
 const ofActor = (knex: Knex, scope: TActorPrivilegeScope, includeFolderGrants = false) => {
   const query = knex<TAdditionalPrivileges>(TableName.AdditionalPrivilege)
     .where(`${TableName.AdditionalPrivilege}.projectId`, scope.projectId)
@@ -30,9 +30,8 @@ const ofActor = (knex: Knex, scope: TActorPrivilegeScope, includeFolderGrants = 
   return includeFolderGrants ? query : query.whereNull(`${TableName.AdditionalPrivilege}.folderId`);
 };
 
-// Writes and reads of one actor's additional privileges (additional_privileges). The grant hot path reads them
-// through GrantStore. Declared exception: deletes revoke the approval grant behind the privilege and the approval
-// listing reads approval tables, until Approvals owns both.
+// Declared exception: deletes revoke the approval grant behind a privilege, and the approval listing reads approval
+// tables. The grant hot path reads privileges through GrantStore, not here.
 export class PrivilegeStore implements TPrivilegeStore {
   constructor(private readonly connection: TStoreConnection) {}
 
@@ -209,11 +208,7 @@ export class PrivilegeStore implements TPrivilegeStore {
         | TAdditionalPrivileges[]
         | [];
       if (!row) return null;
-      if (row.grantId) {
-        await knex(TableName.ApprovalRequestGrants)
-          .where({ id: row.grantId, status: ApprovalRequestGrantStatus.Active })
-          .update({ status: ApprovalRequestGrantStatus.Revoked, revokedAt: new Date() });
-      }
+      await this.revokeGrants([row]);
       return Privilege.restore(row);
     } catch (error) {
       throw new DatabaseError({ error, name: "DeletePrivilege" });
@@ -235,8 +230,8 @@ export class PrivilegeStore implements TPrivilegeStore {
     }
   }
 
-  // Every project of the orgs, pending deletion included, so restoring one can't bring an offboarded actor's privileges
-  // back. Declared read of `projects` (id, orgId): org exit can't bind every project id of a large org.
+  // Includes projects pending deletion, so a restore can't bring the privileges back. Declared read of `projects`
+  // (id, orgId): a large org has more project ids than a query can bind.
   async deleteForActorsInOrgs({
     orgIds,
     userIds,
@@ -339,6 +334,7 @@ export class PrivilegeStore implements TPrivilegeStore {
       // eslint-disable-next-line no-await-in-loop
       await knex(TableName.ApprovalRequestGrants)
         .whereIn("id", chunk)
+        .where("status", ApprovalRequestGrantStatus.Active)
         .update({ status: ApprovalRequestGrantStatus.Revoked, revokedAt: new Date() });
     }
   }

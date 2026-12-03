@@ -26,7 +26,6 @@ export const registerIdentityProjectPrivilegeV2Router = async (
   server: FastifyZodProvider,
   { projectPrivilegeService }: TIdentityProjectPrivilegeV2RouterDeps
 ) => {
-  // A privilege named by id, as an identity's.
   const findIdentityPrivilege = async (privilegeId: string) => {
     const privilege = await projectPrivilegeService.findPrivilegeById(privilegeId);
     if (!privilege.actorIdentityId) {

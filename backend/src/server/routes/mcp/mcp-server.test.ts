@@ -1,6 +1,9 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { OauthScope } from "@app/lib/auth/oauth-scopes";
+import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
+import { BadRequestError, ServerBusyError } from "@app/lib/errors";
 
 import { createMcpServer } from "./mcp-server";
 
@@ -14,9 +17,17 @@ const callMcp = async <T>(
   scopes: OauthScope[],
   method: string,
   params?: Record<string, unknown>,
-  services: Record<string, unknown> = {}
+  services: Record<string, unknown> = {},
+  readLimits: {
+    secretReadSlot?: TConcurrencySlot;
+    secretsOrgBudget?: { check: () => Promise<void>; charge: () => void };
+  } = {}
 ) => {
+  const secretReadSlot: TConcurrencySlot = readLimits.secretReadSlot ?? ((work) => work(() => {}));
+  const secretsOrgBudget = readLimits.secretsOrgBudget ?? { check: vi.fn(), charge: vi.fn() };
   const server = {
+    secretReadSlot: () => secretReadSlot,
+    secretsOrgBudget: () => secretsOrgBudget,
     services: {
       auditLog: {
         recordPermissionDenied: vi.fn().mockResolvedValue(undefined),
@@ -156,5 +167,259 @@ describe("MCP tools", () => {
     };
     expect(output.secrets[0]).toMatchObject({ secretKey: "DB_PASSWORD", secretValueHidden: true });
     expect(output.imports[0].secrets[0]).toMatchObject({ secretValueHidden: true });
+  });
+
+  const describedSecret = {
+    id: "secret-id",
+    secretKey: "DB_PASSWORD",
+    type: "shared",
+    secretValue: "",
+    secretValueHidden: true,
+    secretComment: "",
+    secretPath: "/",
+    version: 1
+  };
+
+  test("list-secrets checks the organization's read budget inside the read slot and charges every secret returned", async () => {
+    const steps: string[] = [];
+    const secretsOrgBudget = {
+      check: vi.fn(async () => {
+        steps.push("check");
+      }),
+      charge: vi.fn()
+    };
+    const getSecretsRaw = vi.fn(async ({ secretReadSlot }: { secretReadSlot: TConcurrencySlot }) =>
+      secretReadSlot(async () => {
+        steps.push("load");
+        return {
+          secrets: [describedSecret, describedSecret],
+          imports: [{ environment: "dev", secretPath: "/shared", secrets: [describedSecret] }]
+        };
+      })
+    );
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      { name: "list-secrets", arguments: { projectId: "project-id", environmentSlug: "dev" } },
+      { secret: { getSecretsRaw } },
+      { secretsOrgBudget }
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(steps).toEqual(["check", "load"]);
+    expect(secretsOrgBudget.charge).toHaveBeenCalledWith(3);
+  });
+
+  test("list-secrets reports a read the instance has no room for as a retryable tool error", async () => {
+    const secretsOrgBudget = { check: vi.fn(), charge: vi.fn() };
+    const getSecretsRaw = vi.fn(async ({ secretReadSlot }: { secretReadSlot: TConcurrencySlot }) =>
+      secretReadSlot(async () => ({ secrets: [describedSecret], imports: [] }))
+    );
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      { name: "list-secrets", arguments: { projectId: "project-id", environmentSlug: "dev" } },
+      { secret: { getSecretsRaw } },
+      {
+        secretsOrgBudget,
+        secretReadSlot: async () => {
+          throw new ServerBusyError({ message: "This request could not be completed. Please retry" });
+        }
+      }
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe("This request could not be completed. Please retry");
+    expect(secretsOrgBudget.charge).not.toHaveBeenCalled();
+  });
+
+  test("get-secret charges the organization's read budget for the imported secrets its search loads", async () => {
+    const secretsOrgBudget = { check: vi.fn(), charge: vi.fn() };
+    const getSecretByNameRaw = vi.fn(async ({ secretReadSlot }: { secretReadSlot: TConcurrencySlot }) => {
+      await secretReadSlot(async (reportSize) => reportSize(40));
+      return describedSecret;
+    });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      { name: "get-secret", arguments: { projectId: "project-id", environmentSlug: "dev", secretName: "DB_PASSWORD" } },
+      { secret: { getSecretByNameRaw } },
+      { secretsOrgBudget }
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(secretsOrgBudget.check).toHaveBeenCalledOnce();
+    expect(secretsOrgBudget.charge).toHaveBeenCalledWith(40);
+  });
+
+  test("update-environment changes the environment its slug names", async () => {
+    const updateEnvironment = vi.fn().mockResolvedValue({
+      old: { name: "Dev", slug: "dev", position: 1 },
+      environment: { id: "env-id", name: "Development", slug: "development", position: 1 }
+    });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      {
+        name: "update-environment",
+        arguments: {
+          projectId: "project-id",
+          environmentSlug: "dev",
+          name: "Development",
+          newEnvironmentSlug: "development"
+        }
+      },
+      { projectEnv: { getEnvironmentBySlug: vi.fn().mockResolvedValue({ id: "env-id" }), updateEnvironment } }
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(updateEnvironment).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "env-id", name: "Development", slug: "development" })
+    );
+  });
+
+  // A soft-deleted environment can be restored, so an agent's mistake can be undone.
+  test("delete-environment never deletes permanently", async () => {
+    const deleteEnvironment = vi.fn().mockResolvedValue({ id: "env-id", name: "Dev", slug: "dev" });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      { name: "delete-environment", arguments: { projectId: "project-id", environmentSlug: "dev" } },
+      { projectEnv: { getEnvironmentBySlug: vi.fn().mockResolvedValue({ id: "env-id" }), deleteEnvironment } }
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(deleteEnvironment).toHaveBeenCalledWith(expect.objectContaining({ id: "env-id" }));
+    expect((deleteEnvironment.mock.calls[0][0] as { hardDelete?: boolean }).hardDelete).toBeFalsy();
+  });
+
+  test("create-secret-import imports the source into the folder it names", async () => {
+    const createImport = vi.fn().mockResolvedValue({
+      id: "import-id",
+      folderId: "folder-id",
+      importPath: "/shared",
+      position: 1,
+      isReplication: false,
+      importEnv: { slug: "prod", projectId: "project-id" }
+    });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      {
+        name: "create-secret-import",
+        arguments: {
+          projectId: "project-id",
+          environmentSlug: "dev",
+          secretPath: "/app",
+          sourceEnvironmentSlug: "prod",
+          sourceSecretPath: "shared//"
+        }
+      },
+      { secretImport: { createImport } }
+    );
+
+    expect(createImport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        environment: "dev",
+        path: "/app",
+        data: { environment: "prod", path: "/shared", sourceProjectId: undefined }
+      })
+    );
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      id: "import-id",
+      sourceProjectId: "project-id",
+      sourceEnvironmentSlug: "prod",
+      sourceSecretPath: "/shared",
+      position: 1,
+      isReplication: false
+    });
+  });
+
+  test("list-secret-imports hides the reserved import a replication keeps", async () => {
+    const secretImport = (id: string, isReplication: boolean, isReserved: boolean) => ({
+      id,
+      folderId: "folder-id",
+      importPath: "/shared",
+      position: 1,
+      isReplication,
+      isReserved,
+      importEnv: { slug: "prod", projectId: "project-id" }
+    });
+    const getImports = vi
+      .fn()
+      .mockResolvedValue([secretImport("replication-id", true, false), secretImport("reserved-id", false, true)]);
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      {
+        name: "list-secret-imports",
+        arguments: { projectId: "project-id", environmentSlug: "dev", secretPath: "/app" }
+      },
+      { secretImport: { getImports } }
+    );
+
+    expect((JSON.parse(result.content[0].text) as { id: string }[]).map(({ id }) => id)).toEqual(["replication-id"]);
+  });
+});
+
+describe("list-stale-secrets", () => {
+  const callListStaleSecrets = (getSummary: ReturnType<typeof vi.fn>, createAuditLog = vi.fn()) =>
+    callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      { name: "list-stale-secrets", arguments: { projectId: "project-id" } },
+      {
+        insights: { getSummary },
+        auditLog: { recordPermissionDenied: vi.fn(), createAuditLog }
+      }
+    );
+
+  test("returns the project's stale secrets and records the insights view", async () => {
+    const updatedAt = new Date("2026-06-01T00:00:00Z");
+    const getSummary = vi.fn().mockResolvedValue({
+      staleSecrets: [{ key: "DB_PASSWORD", environment: "prod", secretPath: "/app", updatedAt }],
+      totalStaleCount: 1
+    });
+    const createAuditLog = vi.fn();
+
+    const result = await callListStaleSecrets(getSummary, createAuditLog);
+
+    expect(getSummary).toHaveBeenCalledWith(
+      { projectId: "project-id", staleSecretsOffset: 0, staleSecretsLimit: 50 },
+      expect.objectContaining({ id: "user-id" })
+    );
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      staleSecrets: [
+        {
+          secretKey: "DB_PASSWORD",
+          environmentSlug: "prod",
+          secretPath: "/app",
+          lastChangedAt: updatedAt.toISOString()
+        }
+      ],
+      totalStaleCount: 1
+    });
+    expect(createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: "project-id",
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_SUMMARY, metadata: { projectId: "project-id" } }
+      })
+    );
+  });
+
+  test("tells the user when the organization's plan doesn't include insights", async () => {
+    const planMessage = "Failed to access insights due to plan restriction. Upgrade your plan to access insights.";
+    const getSummary = vi.fn().mockRejectedValue(new BadRequestError({ message: planMessage }));
+
+    const result = await callListStaleSecrets(getSummary);
+
+    expect(result).toEqual({ content: [{ type: "text", text: planMessage }], isError: true });
   });
 });

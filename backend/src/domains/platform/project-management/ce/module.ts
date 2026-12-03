@@ -50,10 +50,8 @@ export type {
 } from "./services/project-roles/service";
 export type { TProjectAccessNotifier } from "./services/dependencies";
 export { ProjectProductPolicy } from "./models/project-product-policies";
-export const PROJECT_PRODUCT_POLICIES = ProjectProductPolicy.byType;
 export const projectProductPolicy = (projectType: string | null | undefined) =>
   ProjectProductPolicy.forType(projectType);
-export type { TProjectProductPolicy } from "./models/project-product-policies";
 export { registerOrgAdminProjectRouter } from "./router/org-admin-project-router";
 export { deletedBySchema, projectWithEnv, registerProjectRouter } from "./router/project-router";
 export type { TProjectRouterDeps } from "./router/project-router";
@@ -73,8 +71,7 @@ export type TProjectManagementDeps = {
   secretsPermissionService: TSecretsPermissionService;
 };
 
-// The project admin plane: what only routes, workers and legacy orchestrators call, never a product. Built after the
-// products, so it may depend on them; products depend on Projects Core only.
+// Only routes, workers and legacy orchestrators call this. It's built after the products, so it can depend on them.
 export class ProjectManagementModule {
   readonly projectManagementService: TProjectManagementService;
 

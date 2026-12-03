@@ -19,8 +19,7 @@ const roleInputs = ({ slug }: TGroupRoleInput) => [{ role: slug, isTemporary: fa
 const customRoleIdsOf = ({ slug, customRoleId }: TGroupRoleInput) =>
   new Map(customRoleId ? [[slug, customRoleId]] : []);
 
-// TGroupManagementService (implemented in ee/) over the in-memory grant rows, so the groups and memberships it writes
-// show up in grants. For tests of the scope owners that authorize group changes.
+// Writes the in-memory grant rows, so its groups and memberships show up in grants.
 export class InMemoryGroupManagementService implements TGroupManagementService {
   private readonly membershipStore: InMemoryMembershipStore;
 

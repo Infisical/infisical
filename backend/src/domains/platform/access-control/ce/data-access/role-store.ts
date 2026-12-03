@@ -1,5 +1,5 @@
 import { TableName, TRoles } from "@app/db/schemas";
-import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
@@ -11,13 +11,13 @@ const ownerFilter = (owner: TRoleOwner) => ("orgId" in owner ? { orgId: owner.or
 
 const pgCode = (error: unknown) => (error as { code?: string } | undefined)?.code;
 
-// The packed rules go in as JSON text: the driver would send a JS array as a Postgres array literal.
+// JSON text, or the driver sends a JS array as a Postgres array literal.
 const asJsonb = (permissions: unknown) => JSON.stringify(permissions ?? []);
 
 // The slug index (role_name_org_id_unique / role_name_project_id_unique) settles two writers taking one slug.
 const slugTaken = (slug: string) => new RuleViolationError({ message: `Role with ${slug} already exists` });
 
-// Writes and owner-scoped reads of custom roles (`roles`). The grant hot path reads them through GrantStore.
+// The grant hot path reads roles through GrantStore, not here.
 export class RoleStore implements TRoleStore {
   constructor(private readonly connection: TStoreConnection) {}
 
@@ -85,12 +85,12 @@ export class RoleStore implements TRoleStore {
 
   async countAssignments(roleId: string, options?: TReadOptions): Promise<number> {
     try {
-      const result = (await this.connection
+      const result = await this.connection
         .reader(options)(TableName.MembershipRole)
         .where({ customRoleId: roleId })
         .count({ count: "*" })
-        .first()) as { count?: string | number } | undefined;
-      return Number(result?.count ?? 0);
+        .first();
+      return toCount(result?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "CountRoleAssignments" });
     }

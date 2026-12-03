@@ -422,8 +422,7 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
     }
   };
 
-  // The projects among `projectIds` where anyone saved a value, sorted like `findProjectIdsWithValues`. The list binds as
-  // one parameter (Postgres caps a query at 65,535 binds).
+  // Sorted like `findProjectIdsWithValues`. The list binds as one parameter (Postgres caps a query at 65,535 binds).
   const findProjectIdsWithAnyValues = async (projectIds: string[], tx: Knex): Promise<string[]> => {
     if (!projectIds.length) return [];
     try {
@@ -459,8 +458,7 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Like findProjectIdsWithValues, over every project of the orgs (pending deletion included), selected in the query so
-  // org exit never binds a large org's project ids.
+  // Finds the orgs' projects in the query (pending deletion included): a large org's ids would pass the bind limit.
   const findProjectIdsWithValuesInOrgs = async (
     { orgIds, userIds, identityIds }: { orgIds: string[]; userIds: string[]; identityIds: string[] },
     tx: Knex

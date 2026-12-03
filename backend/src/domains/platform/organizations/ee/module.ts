@@ -40,7 +40,6 @@ export type TOrganizationsEeDeps = {
   organizationsService: TOrganizationsService;
 };
 
-// Organizations' paid features: email domains for SSO, groups and sub-orgs.
 export class OrganizationsEeModule {
   readonly emailDomainService: TEmailDomainService;
 

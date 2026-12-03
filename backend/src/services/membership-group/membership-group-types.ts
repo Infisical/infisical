@@ -12,8 +12,7 @@ export type TMembershipGroupGuardReturn = {
   group: { id: string; name: string };
 };
 
-// Reads for every scope. Group project memberships are decided by Projects (projectMembershipService) and org group
-// links by Organizations, except unlinking a group from an org, which stays here.
+// Reads only. Projects (projectMembershipService) and Organizations decide the writes, except the org unlink.
 export interface TMembershipGroupScopeReadFactory {
   onListMembershipGroupGuard: (arg: TListMembershipGroupDTO) => Promise<void>;
   onGetMembershipGroupByGroupIdGuard: (arg: TGetMembershipGroupByGroupIdDTO) => Promise<void>;

@@ -8,7 +8,6 @@ import { ATTRIBUTE_OWNER_COLUMNS } from "./actor-columns";
 
 const ownerColumn = (actor: TPrincipalActor) => ATTRIBUTE_OWNER_COLUMNS[actor.type];
 
-// Writes identity_metadata, the attributes a user or identity holds in one org.
 export class IdentityAttributeStore implements TIdentityAttributeStore {
   constructor(private readonly connection: TStoreConnection) {}
 

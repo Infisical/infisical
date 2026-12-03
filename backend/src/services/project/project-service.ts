@@ -15,6 +15,7 @@ import {
   ApplicationPermissionSub,
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
+import { InfisicalProjectTemplate, TProjectTemplateForProject, TProjectTemplateService } from "@app/domains/domains";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
@@ -60,10 +61,6 @@ import {
 } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-queue";
 import { THoneyTokenCleanupServiceFactory } from "@app/ee/services/honey-token/honey-token-cleanup-service";
 import { THoneyTokenDALFactory } from "@app/ee/services/honey-token/honey-token-dal";
-import {
-  InfisicalProjectTemplate,
-  TProjectTemplateServiceFactory
-} from "@app/ee/services/project-template/project-template-types";
 import { KeyStorePrefixes, KeyStoreTtls, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { withCache } from "@app/lib/cache/with-cache";
@@ -120,7 +117,6 @@ import {
   TGetActivityTrendDTO,
   TGetDashboardStatsDTO,
   TGetProjectWorkflowIntegrationConfig,
-  TListDeletedProjectsDTO,
   TListProjectAlertsDTO,
   TListProjectCasDTO,
   TListProjectCertificateTemplatesDTO,
@@ -149,11 +145,11 @@ type TProjectServiceFactoryDep = {
   folderDAL: Pick<TSecretFolderDALFactory, "insertMany" | "findByProjectId">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "insertMany" | "find">;
   projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findProjectGhostUser" | "findAllProjectMembers">;
-  membershipUserDAL: Pick<TMembershipUserDALFactory, "create" | "findOne" | "delete" | "find" | "insertMany">;
+  membershipUserDAL: Pick<TMembershipUserDALFactory, "findOne" | "delete" | "find">;
   groupDAL: Pick<TGroupDALFactory, "find">;
   identityDAL: Pick<TIdentityDALFactory, "find" | "create">;
-  membershipIdentityDAL: Pick<TMembershipIdentityDALFactory, "create" | "findOne" | "insertMany">;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "insertMany">;
+  membershipIdentityDAL: Pick<TMembershipIdentityDALFactory, "create" | "findOne">;
+  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany">;
   actorGrantsService: Pick<TActorGrantsService, "listResourceMemberships">;
   projectSlackConfigDAL: Pick<
     TProjectSlackConfigDALFactory,
@@ -193,9 +189,9 @@ type TProjectServiceFactoryDep = {
   smtpService: Pick<TSmtpService, "sendMail">;
   orgDAL: Pick<TOrgDALFactory, "findOne" | "findEffectiveOrgMembership">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry" | "ttl">;
-  roleDAL: Pick<TRoleDALFactory, "find" | "insertMany" | "delete">;
+  roleDAL: Pick<TRoleDALFactory, "find" | "delete">;
   kmsKeyService: TKmsKeyService;
-  projectTemplateService: Pick<TProjectTemplateServiceFactory, "findProjectTemplateByName">;
+  projectTemplateService: Pick<TProjectTemplateService, "getTemplateByName">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   projectAccessRequestDAL: Pick<
     TProjectAccessRequestDALFactory,
@@ -374,14 +370,14 @@ export const projectServiceFactory = ({
         }
       }
 
-      let projectTemplate: Awaited<ReturnType<typeof projectTemplateService.findProjectTemplateByName>> | null = null;
+      let projectTemplate: TProjectTemplateForProject | null = null;
 
       switch (template) {
         case InfisicalProjectTemplate.Default:
           projectTemplate = null;
           break;
         default:
-          projectTemplate = await projectTemplateService.findProjectTemplateByName(template, actor);
+          projectTemplate = await projectTemplateService.getTemplateByName({ name: template, actor });
       }
 
       // A template saved under a higher environment limit (before a plan change) can list more than the plan allows.
@@ -396,8 +392,7 @@ export const projectServiceFactory = ({
         });
       }
 
-      // Template members are resolved here: users by username among the org's members (any status), groups by slug
-      // and identities by id among the org's own.
+      // Users match by username among the org's members (any status), groups by slug and identities by id in the org.
       const templateMembers: TInitialProjectMember[] = [];
       let creatorAddedViaTemplate = false;
       if (projectTemplate) {
@@ -675,8 +670,7 @@ export const projectServiceFactory = ({
       // be decrypted, and their provider users revoked, before this point.
       await honeyTokenCleanupService.revokeProjectHoneyTokens(project.id);
 
-      // One UPDATE: the project disappears from every read, and the hard-delete worker runs the expensive cascade
-      // once deleteAfter passes.
+      // One UPDATE hides the project from every read. The hard-delete worker runs the cascade once deleteAfter passes.
       const { project: softDeletedProject, hasGracePeriod } = await projectManagementService.softDelete({
         actor,
         project,
@@ -693,9 +687,6 @@ export const projectServiceFactory = ({
       await lock.release();
     }
   };
-
-  const listDeletedProjects = async ({ type, actor }: TListDeletedProjectsDTO) =>
-    projectManagementService.listDeletedProjects({ actor, type });
 
   const restoreProject = async ({ projectId, ...dto }: { projectId: string } & TActorInput) => {
     const project = await projectManagementService.findDeletedProject({ actor: dto.actor, projectId });
@@ -1857,7 +1848,6 @@ export const projectServiceFactory = ({
   return {
     createProject,
     deleteProject,
-    listDeletedProjects,
     restoreProject,
     permanentlyDeleteProject,
     getProjectNamesByIds,

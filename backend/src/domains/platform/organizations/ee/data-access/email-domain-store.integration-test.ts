@@ -31,7 +31,7 @@ describe("EmailDomainStore on Postgres", () => {
       locks
     }));
 
-  test("should store a domain and read it back by org and by name, with the timestamps Postgres set", async () => {
+  test("should store a domain and read it back by org and by name", async () => {
     // Setup
     const store = new EmailDomainStore(poolStoreConnection(h.db, () => h.db));
     const org = await h.factories.organization();

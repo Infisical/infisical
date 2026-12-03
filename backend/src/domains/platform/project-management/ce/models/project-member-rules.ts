@@ -25,8 +25,6 @@ export type TProjectMemberActions = {
 
 const BUILT_IN_PROJECT_ROLES: readonly string[] = Object.values(ProjectMembershipRole);
 
-// What a project decides about its members: the permission subject and actions for each kind, and which roles need a
-// privilege boundary check.
 export class ProjectMemberRules {
   static readonly builtInRoles = BUILT_IN_PROJECT_ROLES;
 
@@ -84,7 +82,7 @@ export class ProjectMemberRules {
     return ProjectMemberRules.byKind[kind];
   }
 
-  // A no-access role grants nothing, so it never needs a privilege boundary check.
+  // No-access grants nothing, so it skips the privilege boundary check.
   static rolesNeedingBounds<T extends { role: string }>(roles: T[]): T[] {
     return roles.filter((role) => role.role !== ProjectMembershipRole.NoAccess);
   }

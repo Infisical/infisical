@@ -105,8 +105,7 @@ export const applicationMembershipCleanupServiceFactory = ({
     await clearAgentVaultPersonalValues({ projectIds: [projectId], userIds }, tx);
   };
 
-  // Actors leaving orgs: every project of the orgs, pending deletion included, selected by org in each query (a large
-  // org's project ids would pass Postgres's bind limit). Returns the removed resource rows so callers can report them.
+  // Finds the orgs' projects in each query (pending deletion included): a large org's ids would pass the bind limit.
   const cleanupActorsApplicationMembershipsInOrgs = async (
     { orgIds, userIds, identityIds }: { orgIds: string[]; userIds: string[]; identityIds: string[] },
     tx: Knex

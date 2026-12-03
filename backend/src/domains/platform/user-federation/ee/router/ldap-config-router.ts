@@ -180,7 +180,8 @@ export const registerLdapConfigRouter = async (
             bindPassUpdated: req.body.bindPass !== undefined,
             caCertUpdated: req.body.caCert !== undefined,
             clientCertificateUpdated:
-              req.body.clientCertificate !== undefined || req.body.clientKeyCertificate !== undefined
+              req.body.clientCertificate !== undefined || req.body.clientKeyCertificate !== undefined,
+            ssoEnforcementDisabled: ldap.ssoEnforcementDisabled
           }
         }
       });

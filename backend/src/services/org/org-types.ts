@@ -1,13 +1,7 @@
-import { z } from "zod";
-
 import { MfaMethod } from "@app/lib/auth/actor-types";
 import { TActorInput } from "@app/lib/types";
 
 import { TListActorProjectMembershipsFilter } from "../project-membership/project-membership-types";
-import { OrgWithSubOrgsSchema } from "./org-schema";
-
-/** Root org with accessible sub-orgs (basic info only) */
-export type TOrgWithSubOrgs = z.infer<typeof OrgWithSubOrgsSchema>;
 
 export type TUpdateOrgMembershipDTO = {
   membershipId: string;
@@ -89,5 +83,9 @@ export type TListProjectMembershipsByOrgMembershipIdDTO = {
 
 export enum OrgAuthMethod {
   OIDC = "oidc",
-  SAML = "saml"
+  SAML = "saml",
+  LDAP = "ldap"
 }
+
+export const isScimCapableOrgAuthMethod = (orgAuthMethod?: string | null) =>
+  orgAuthMethod === OrgAuthMethod.SAML || orgAuthMethod === OrgAuthMethod.OIDC;

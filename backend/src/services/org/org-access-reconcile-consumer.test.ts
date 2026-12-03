@@ -59,7 +59,7 @@ const build = (opts?: {
     orgDAL: {
       primaryNode: vi.fn(() => primary),
       findById: vi.fn((id: string) => {
-        const orgs = opts?.orgs ?? { [ORG_ID]: { id: ORG_ID }, [SUB_ORG_ID]: { id: SUB_ORG_ID } };
+        const orgs = opts?.orgs ?? { [ORG_ID]: { id: ORG_ID }, [SUB_ORG_ID]: { id: SUB_ORG_ID, rootOrgId: ORG_ID } };
         const org = orgs[id];
         if (org instanceof Error) return Promise.reject(org);
         return Promise.resolve(org);
@@ -129,7 +129,7 @@ describe("org access reconcile consumer", () => {
       expect(lockAndFindActorsWithOrgAccess).toHaveBeenCalledTimes(2);
       expect(lockAndFindActorsWithOrgAccess).toHaveBeenCalledWith({
         orgId: SUB_ORG_ID,
-        rootOrgId: SUB_ORG_ID,
+        rootOrgId: ORG_ID,
         userIds: [USER_ID],
         identityIds: []
       });
@@ -151,7 +151,7 @@ describe("org access reconcile consumer", () => {
 
       expect(lockAndFindActorsWithOrgAccess).toHaveBeenCalledWith({
         orgId: SUB_ORG_ID,
-        rootOrgId: SUB_ORG_ID,
+        rootOrgId: ORG_ID,
         userIds: [USER_ID],
         identityIds: [IDENTITY_ID]
       });
@@ -171,7 +171,7 @@ describe("org access reconcile consumer", () => {
       expect(lockAndFindActorsWithOrgAccess).toHaveBeenCalledTimes(2);
       expect(lockAndFindActorsWithOrgAccess).toHaveBeenCalledWith({
         orgId: SUB_ORG_ID,
-        rootOrgId: SUB_ORG_ID,
+        rootOrgId: ORG_ID,
         userIds: [],
         identityIds: [IDENTITY_ID]
       });

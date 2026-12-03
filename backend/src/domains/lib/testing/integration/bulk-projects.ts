@@ -1,12 +1,10 @@
 import { TDbClient } from "@app/db";
 import { AccessScope, TableName } from "@app/db/schemas";
 
-// More projects than a query may bind (Postgres caps one at 65,535 parameters), so a read that passes them one bind
-// each fails on this many.
+// Over Postgres's 65,535 bind limit, so a read that binds one parameter per project fails.
 export const MORE_PROJECTS_THAN_BINDS = 65_600;
 
-// Copies a template project `count` times in one statement, each named `${prefix}-000001` and up so they sort by name,
-// and gives `userId` a project membership with the member role in each. Returns nothing: callers count by org.
+// Names run `${prefix}-000001` and up so they sort by name. `userId` gets the member role in each.
 export const seedBulkProjects = async (
   db: TDbClient,
   {
@@ -50,7 +48,6 @@ export const seedBulkProjects = async (
      JOIN ?? p ON p.id = m."scopeProjectId" WHERE m."actorUserId" = ? AND p.name LIKE ? || '-%'`,
     [TableName.MembershipRole, TableName.Membership, TableName.Project, userId, prefix]
   );
-  // Fresh statistics, as a live database has: without them the planner treats these tables as near empty and picks
-  // plans that take minutes on this many rows.
+  // Without fresh stats the planner treats these tables as near empty and picks plans that take minutes.
   await db.raw(`ANALYZE ??, ??, ??`, [TableName.Project, TableName.Membership, TableName.MembershipRole]);
 };

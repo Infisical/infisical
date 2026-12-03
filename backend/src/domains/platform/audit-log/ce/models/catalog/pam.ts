@@ -410,6 +410,9 @@ export interface PamApprovalConfigUpdateEvent {
     breakGlassUserCount?: number;
     autoApprovalRuleCount?: number;
     emailApproversOnRequest?: boolean;
+    slackApproversWorkflowIntegrationId?: string | null;
+    slackApproversIntegrationSlug?: string | null;
+    slackApproversAllowDecisions?: boolean;
   };
 }
 

@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { AccessScope, TableName } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
@@ -97,7 +97,7 @@ export class SubOrgStore implements TSubOrgStore {
           .limit(limit)
           .offset(offset) as unknown as Promise<TSubOrganizationRecord[]>
       ]);
-      return { subOrgs: rows.map(restore), totalCount: Number(total?.count ?? 0) };
+      return { subOrgs: rows.map(restore), totalCount: toCount(total?.count) };
     } catch (error) {
       throw new DatabaseError({ error, name: "ListSubOrgs" });
     }

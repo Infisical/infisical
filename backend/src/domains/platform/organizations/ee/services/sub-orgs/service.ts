@@ -12,7 +12,6 @@ import {
   TOrganizationsService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import { ActorType } from "@app/lib/auth/actor-types";
 import { OrderByDirection } from "@app/lib/types";
 
 import { SubOrganization, TNewSubOrganization, TSubOrganizationRecord } from "../../models/sub-organization";
@@ -43,24 +42,20 @@ export type TSubOrgService = {
     name?: string;
     slug?: string;
   }): Promise<TSubOrganizationRecord>;
-  // Makes the actor a member of the sub-org.
   joinSubOrg(input: { actor: TActorContext; subOrgId: string }): Promise<TSubOrganizationRecord>;
-  // Creating and deleting a sub-org also bootstrap and tear down other domains' rows, which the caller still owns: it
-  // authorizes here, then creates through within(tx) in its transaction or deletes through org deletion.
+  // Create and delete also touch other domains' rows, so the legacy caller owns them: it authorizes here, then creates
+  // through within(tx) or deletes through org deletion.
   authorizeCreate(input: { actor: TActorContext; name: string; slug?: string }): Promise<TNewSubOrganization>;
   authorizeDelete(input: { actor: TActorContext; subOrgId: string }): Promise<TSubOrganizationRecord>;
   within(tx: TTransaction): TSubOrgTransaction;
 };
 
 export type TSubOrgTransaction = {
-  // Stores the sub-org and makes the actor its admin.
+  // Also makes the actor its admin.
   createSubOrg(input: { subOrg: TNewSubOrganization; actor: TActorContext }): Promise<TSubOrganizationRecord>;
 };
 
 const notFound = () => new RuleViolationError({ message: "Sub-organization not found" });
-
-const actorRefOf = (actor: TActorContext) =>
-  actor.principal.type === ActorType.IDENTITY ? Actor.identity(actor.principal.id) : Actor.user(actor.principal.id);
 
 const toSubOrgRecord = (row: {
   id: string;
@@ -83,8 +78,7 @@ const toSubOrgRecord = (row: {
 
 const NO_PLAN_FLAGS = { customRoles: false, temporaryAccess: false };
 
-// Sub-orgs of a root org: who may create, change, enter and delete them, and the slug rules. Sub-orgs are managed from
-// the root org, so a request made inside a sub-org is checked there.
+// Sub-orgs are managed from the root org, so a request made inside a sub-org is checked against the root.
 export class SubOrgService implements TSubOrgService {
   constructor(
     private readonly orgPermissionService: TOrgPermissionService,
@@ -92,7 +86,7 @@ export class SubOrgService implements TSubOrgService {
     private readonly licenseService: TLicenseService,
     private readonly membershipService: TMembershipService,
     private readonly subOrgStore: TSubOrgStore,
-    // Writes sub-org rows: they are rows of `organizations`.
+    // Sub-orgs are rows of `organizations`, so writes go through here.
     private readonly organizationsService: Pick<TOrganizationsService, "renameSubOrganization" | "within">
   ) {}
 
@@ -151,12 +145,12 @@ export class SubOrgService implements TSubOrgService {
     await this.assertAllowed(await this.rootOrgActor(actor), OrgPermissionSubOrgActions.DirectAccess);
 
     const scope = { scope: AccessScope.Organization as const, orgId: subOrgId };
-    if (await this.membershipService.getMember(scope, actorRefOf(actor))) {
+    if (await this.membershipService.getMember(scope, Actor.fromPrincipal(actor.principal))) {
       throw new RuleViolationError({ message: "You are already a member of this sub-organization" });
     }
     await this.membershipService.addMembers({
       scope,
-      actors: [actorRefOf(actor)],
+      actors: [Actor.fromPrincipal(actor.principal)],
       roles: [{ role: OrgMembershipRole.Member, isTemporary: false }],
       status: OrgMembershipStatus.Accepted,
       ifAlreadyMember: "refuse",
@@ -199,7 +193,7 @@ export class SubOrgService implements TSubOrgService {
       createSubOrg: async ({ subOrg, actor }) => {
         const created = await this.organizationsService
           .within(tx)
-          .createSubOrganization({ subOrg, creator: actorRefOf(actor) });
+          .createSubOrganization({ subOrg, creator: Actor.fromPrincipal(actor.principal) });
         return toSubOrgRecord(created);
       }
     };

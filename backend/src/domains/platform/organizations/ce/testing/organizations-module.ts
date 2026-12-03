@@ -7,8 +7,7 @@ import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fak
 
 import { OrganizationsModule } from "../module";
 
-// For integration tests: Postgres, caches off, Access Control on the same DB, and a fake License and recording event
-// emitter unless real ones are given.
+// For integration tests: real Postgres, caches off, fake License and event emitter unless given.
 export const buildOrganizationsModule = (
   db: TDbClient,
   {

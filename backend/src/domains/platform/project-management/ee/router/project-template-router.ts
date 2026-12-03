@@ -190,7 +190,6 @@ const ProjectTemplateProjectManagedIdentitiesSchema = z
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Identity names must be unique" });
   });
 
-// Helper to validate user roles against available template roles
 const validateUserRoles = (
   users: { username: string; roles: string[] }[] | undefined,
   templateRoles: { slug: string }[] | undefined,
@@ -385,8 +384,7 @@ export const registerProjectTemplateRouter = async (
           )
         })
         .superRefine((data, ctx) => {
-          // Note: For updates, if users are provided but roles are not, validation against existing template roles
-          // will happen in the service layer after fetching the template
+          // Users sent without roles are checked against the template's stored roles in the service.
           if (data.users && data.roles) {
             validateUserRoles(data.users, data.roles, ctx);
           }

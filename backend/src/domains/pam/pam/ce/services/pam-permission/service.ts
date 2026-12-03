@@ -40,12 +40,9 @@ export type TPamAccountRef = { id: string; folderId?: string | null };
 
 type TPackedPamRules = PackRule<RawRuleOf<MongoAbility<PamResourcePermissionSet>>>[];
 
-// Users and identities are separate id spaces, so the type has to be in the key.
-export const pamActorKey = ({ type, id }: TPrincipalActor) => `${type}:${id}`;
-
 // Reads on the caller's tx, so a re-check sees membership changes it hasn't committed yet.
 export type TPamPermissionTransaction = {
-  // Keyed by pamActorKey.
+  // Keyed by actor.key.
   getResourceIdsWithActionsForActors(input: {
     actors: TPrincipalActor[];
     projectId: string;
@@ -169,7 +166,7 @@ export class PamPermissionService implements TPamPermissionService {
       actions,
       this.folderRoles
     );
-    const resources = byActor.get(pamActorKey(principal))!;
+    const resources = byActor.get(principal.key)!;
     return { folderIds: [...resources.folderIds], accountIds: [...resources.accountIds] };
   }
 
@@ -296,7 +293,7 @@ export class PamPermissionService implements TPamPermissionService {
     roles: PamFolderRoles
   ) {
     const byActor = new Map<string, { folderIds: Set<string>; accountIds: Set<string> }>(
-      actors.map((actor) => [pamActorKey(actor), { folderIds: new Set<string>(), accountIds: new Set<string>() }])
+      actors.map((actor) => [actor.key, { folderIds: new Set<string>(), accountIds: new Set<string>() }])
     );
     const now = new Date();
     const allows = (membership: Membership) =>
@@ -307,7 +304,7 @@ export class PamPermissionService implements TPamPermissionService {
         return true;
       });
     memberships.forEach(({ actor, membership }) => {
-      const resources = byActor.get(pamActorKey(actor));
+      const resources = byActor.get(actor.key);
       if (!resources || !membership.isActive || !membership.resourceId || !allows(membership)) return;
       if (membership.resourceType === ResourceType.PamFolder) resources.folderIds.add(membership.resourceId);
       else resources.accountIds.add(membership.resourceId);

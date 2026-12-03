@@ -29,9 +29,6 @@ histogram.enable();
 
 type TApiRoutesDeps = {
   instanceConfigService: Pick<TInstanceConfigService, "getSettings" | "getOverridableEnv">;
-  billing: TDomains["billing"];
-  inAppNotifications: TDomains["inAppNotifications"];
-  // Domain routers mounted inside the versioned route trees take their services from here.
   domains: TDomains;
   isApiRunModeEnabled: boolean;
 };
@@ -40,8 +37,9 @@ type TApiRoutesDeps = {
 // building the services behind them: route definitions alone decide the OpenAPI spec.
 export const registerApiRoutes = async (
   server: FastifyZodProvider,
-  { instanceConfigService, billing, inAppNotifications, domains, isApiRunModeEnabled }: TApiRoutesDeps
+  { instanceConfigService, domains, isApiRunModeEnabled }: TApiRoutesDeps
 ) => {
+  const { billing, inAppNotifications } = domains;
   server.route({
     method: "GET",
     url: "/api/status",

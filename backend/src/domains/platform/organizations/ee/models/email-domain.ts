@@ -27,8 +27,7 @@ const VERIFICATION_CODE_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
 const DNS_RECORD_PREFIX = "_infisical-verification";
 const DNS_TXT_VALUE_PREFIX = "infisical-domain-verification";
 
-// A domain an org claims for its members' emails, proven by a DNS TXT record. Domains are unique across the
-// instance once verified.
+// Proven by a DNS TXT record. Once verified, a domain is unique across the instance.
 export class EmailDomain {
   private constructor(private record: TEmailDomainRecord) {}
 
@@ -68,7 +67,7 @@ export class EmailDomain {
     });
   }
 
-  // Whether the domain can be claimed at all, given every org's record of it, checked under the claim lock.
+  // Call under the claim lock, with every org's record of the domain.
   static assertClaimable(orgId: string, existing: EmailDomain[]): void {
     if (existing.some((domain) => domain.isVerified)) {
       throw new RuleViolationError({ message: "This domain is already verified by an organization." });
@@ -114,8 +113,7 @@ export class EmailDomain {
     return `${DNS_TXT_VALUE_PREFIX}=${this.record.verificationCode}`;
   }
 
-  // Before the DNS lookup. Returns false when the code ran out just now: the domain is then marked expired, for the
-  // caller to save before it refuses with verificationExpired().
+  // False when the code just expired: the domain is now marked expired, so save it and throw verificationExpired().
   startVerification(now: Date = new Date()): boolean {
     if (this.isVerified) {
       throw new StateConflictError({ message: `Email domain '${this.record.domain}' is already verified.` });
@@ -128,7 +126,7 @@ export class EmailDomain {
     return true;
   }
 
-  // The TXT records found at verificationRecordName, each joined from its chunks.
+  // txtRecords: what was found at verificationRecordName, chunks already joined.
   confirm(txtRecords: string[], now: Date = new Date()): void {
     if (!txtRecords.includes(this.expectedRecordValue)) {
       throw new RuleViolationError({

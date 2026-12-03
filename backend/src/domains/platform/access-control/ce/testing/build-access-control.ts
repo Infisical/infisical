@@ -27,8 +27,8 @@ const copyRows = (rows: TInMemoryGrantRows): TInMemoryGrantRows =>
     ])
   ) as TInMemoryGrantRows;
 
-// Cache checks the fingerprint on every read, so whatever `seed` writes shows up on the next call. Writes through
-// membershipService land in the same rows, and a failed run restores them.
+// The cache checks the fingerprint on every read, so `seed` writes show up on the next call. A failed run rolls its
+// writes back.
 export const buildAccessControl = () => {
   const grantStore = new InMemoryGrantStore();
   const eventEmitterService = new FakeEventEmitterService();

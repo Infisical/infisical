@@ -3,20 +3,19 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { Project, TNewProjectInput } from "../../models/project";
 import { TProjectsStores } from "../dependencies";
 
-// The project row only, in the caller's transaction. Memberships, template roles and product setup are the caller's
-// (Project Management's create and hard delete).
+// Only the project row, in the caller's tx. Memberships, template roles and product setup are Project Management's.
 export type TProjectsTransaction = {
-  // Same scope as countWorkspaces (sub-orgs included). The lock is held until the caller's tx ends and the count
-  // reads on that tx (primary), so concurrent writers checking the same limit queue up and each sees the others' rows.
+  // Same scope as countWorkspaces (sub-orgs included). Holds the lock until the caller's tx ends and counts on that tx
+  // (primary), so concurrent limit checks queue up and see each other's rows.
   lockAndCountWorkspaces(orgId: string): Promise<number>;
-  // Refuses a chosen slug another project of the org holds, and fields longer than their columns.
+  // Refuses a chosen slug the org already uses and fields too long for their columns.
   insertProject(input: TNewProjectInput): Promise<Project>;
   findProject(projectId: string): Promise<Project | null>;
   // Deleted projects too.
   findIncludingDeleted(projectId: string): Promise<Project | null>;
-  // Only a deleted project still in its grace period; null otherwise.
+  // Null unless it's deleted and still in its grace period.
   restoreProject(projectId: string, now: Date): Promise<Project | null>;
-  // The row and everything its foreign keys cascade to. Null when it is already gone.
+  // Foreign keys cascade the rest. Null when already gone.
   deleteProject(projectId: string): Promise<Project | null>;
 };
 
@@ -37,8 +36,7 @@ export class ProjectsTransaction implements TProjectsTransaction {
   insertProject(input: TNewProjectInput): Promise<Project> {
     return this.transactionRunner.run(async ({ stores }) => {
       const project = Project.create(input);
-      // Checked first because a failed insert aborts the transaction. A generated slug carries a random suffix, so
-      // only a chosen one is worth the lookup.
+      // Check first: a failed insert aborts the tx. Generated slugs get a random suffix, so only chosen ones need it.
       if (project.hasChosenSlug) {
         Project.assertSlugFree(project.slug, await stores.projectStore.findSlugHolder(project.orgId, project.slug));
       }

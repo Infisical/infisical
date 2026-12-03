@@ -11,7 +11,6 @@ import {
 import { registerIdentityProjectAdditionalPrivilegeRouter } from "@app/ee/routes/v1/identity-project-additional-privilege-router";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 
-// Mounts Projects' EE routers under /api/v1, recording audit logs through the Audit Log domain and sending telemetry through the legacy telemetry service.
 export const registerProjectsEeRouters = async (server: FastifyZodProvider, domains: TDomains) => {
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
   const { auditLogRecorderService } = domains.auditLog;
@@ -20,7 +19,6 @@ export const registerProjectsEeRouters = async (server: FastifyZodProvider, doma
   await server.register(registerProjectRoleRouter, {
     prefix: "/projects",
     projectRoleService,
-    projectsService,
     auditLogRecorderService,
     telemetry
   });
@@ -62,12 +60,10 @@ export const registerProjectsEeRouters = async (server: FastifyZodProvider, doma
 export const registerProjectsEeV2Routers = async (server: FastifyZodProvider, domains: TDomains) => {
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
   const { auditLogRecorderService } = domains.auditLog;
-  const { projectsService } = domains.projects;
   const { projectRoleService } = domains.projectManagement;
   await server.register(registerDeprecatedProjectRoleV2Router, {
     prefix: "/workspace",
     projectRoleService,
-    projectsService,
     auditLogRecorderService,
     telemetry
   });

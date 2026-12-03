@@ -122,8 +122,7 @@ export const clearPersonalValuesInProjects = async (
   }
 };
 
-// `clearPersonalValuesInProjects` for actors leaving orgs: every project of the orgs, found in the query, since org exit
-// can't pass a large org's project ids.
+// Finds the orgs' projects in the query, since org exit can't pass a large org's project ids.
 export const clearPersonalValuesInOrgs = async (
   deps: TClearPersonalValuesInProjectsDeps,
   { orgIds, userIds = [], identityIds = [] }: { orgIds: string[]; userIds?: string[]; identityIds?: string[] },

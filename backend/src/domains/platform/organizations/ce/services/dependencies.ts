@@ -42,15 +42,14 @@ export type TListRootOrganizationsQuery = { search?: string; limit: number; offs
 
 export type TOrganizationPage = { organizations: TOrganization[]; totalCount: number };
 
-// The full org row, columns other domains own included (see ../../AGENTS.md). orgAuthMethod is "saml" or "oidc" when
-// that SSO config is active, else "".
+// The full org row, columns other domains own included (see ../../AGENTS.md).
 export type TOrganizationRow = TOrganizations;
-// A sub-org row as legacy has always inserted it: no creator and no other column set.
 export type TNewSubOrganizationRow = { name: string; slug: string; rootOrgId: string; parentOrgId: string };
 
+// orgAuthMethod is "saml", "oidc" or "ldap" when that SSO config is active, else "".
 export type TOrganizationWithAuthMethod = TOrganizationRow & { orgAuthMethod: string };
 
-// A root org the user holds a direct membership in, with that membership's role and status.
+// userRole and userStatus come from the user's direct membership.
 export type TUserOrganization = TOrganizationWithAuthMethod & {
   userRole: string;
   userStatus: string | null;
@@ -84,13 +83,13 @@ export type TOrganizationStore = {
   // Root orgs only: a sub-org may reuse a root org's slug, and is never returned.
   findRootBySlugWithAuthMethod(slug: string, options?: TReadOptions): Promise<TOrganizationWithAuthMethod | null>;
   findSubOrg(rootOrgId: string, subOrgId: string, options?: TReadOptions): Promise<TOrganizationRow | null>;
-  // The org's newest PAM project. Reads projects, which Projects will own.
+  // Newest PAM project. Reads projects, which Projects will own.
   findLatestPamProjectId(orgId: string, options?: TReadOptions): Promise<string | null>;
   // One row per role of each direct root org membership, invitations included.
   listUserOrganizations(userId: string, options?: TReadOptions): Promise<TUserOrganization[]>;
-  // Root orgs the user is a direct member of, each with the sub-orgs it reaches directly or through a group.
+  // Direct root org memberships only. Sub-orgs can be reached directly or through a group.
   listUserOrganizationsWithSubOrgs(userId: string, options?: TReadOptions): Promise<TOrganizationWithSubOrgs[]>;
-  // Root orgs the user created and still holds an accepted, active membership in.
+  // Only orgs the user still holds an accepted, active membership in.
   countJoinedRootOrgsCreatedBy(userId: string, options?: TReadOptions): Promise<number>;
   // Counts accepted, active, non-ghost users with a direct membership in the org. Null when the org doesn't exist.
   findAgeAndMemberCount(orgId: string, options?: TReadOptions): Promise<TOrganizationAgeAndMembers | null>;
@@ -118,7 +117,7 @@ export type TOrganizationStore = {
   // Null when the org doesn't exist.
   deleteById(orgId: string): Promise<TOrganizationRow | null>;
   // Null when the org doesn't exist.
-  // Only when the org is still on the old privilege system; null otherwise.
+  // Null unless the org is still on the old privilege system.
   markPrivilegeSystemUpgraded(
     orgId: string,
     { initiatedByUsername, at }: { initiatedByUsername: string; at: Date }
@@ -135,7 +134,7 @@ export type TIncidentContactStore = {
 
 // Frozen keys a legacy writer may still take; see data-access/organization-locks.ts.
 export type TOrganizationLocks = {
-  // Tried, not waited on: false when another transaction holds it.
+  // Doesn't wait: false when another transaction holds it.
   tryLockOrganizationCreation(userId: string): Promise<boolean>;
   // Waited on: every invite that counts the org's seats takes it before counting.
   lockInviteSeats(orgId: string): Promise<void>;
@@ -146,7 +145,7 @@ export type TActorOrgCache = {
   getOrLoad(orgId: string, load: () => Promise<TActorOrg | null>): Promise<TActorOrg | null>;
 };
 
-// User Federation's SSO group to org role mappings, read so a mapped role isn't deleted from under them.
+// Read-only (User Federation's), so a mapped role isn't deleted from under it.
 export type TExternalGroupRoleMappingStore = {
   isRoleMapped(input: { orgId: string; roleId: string }, options?: TReadOptions): Promise<boolean>;
 };

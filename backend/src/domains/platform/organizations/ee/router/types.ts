@@ -6,7 +6,7 @@ import { TEmailDomainService } from "../services/email-domains/service";
 import { TOrgGroupService } from "../services/org-groups/service";
 import { TSubOrgService } from "../services/sub-orgs/service";
 
-// What the EE routes need, handed in where the routers are mounted. Routes never read from server.services.
+// Passed in at mount. Routes never read from server.services.
 export type TOrganizationsEeRouterDeps = {
   auditLogRecorderService: TAuditLogRecorderService;
   telemetry: TTelemetryRecorder;
