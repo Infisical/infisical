@@ -34,13 +34,17 @@ type TPkiApproverRule = {
 };
 
 export const PKI_APPROVER_RULES: Record<
-  ApprovalPolicyType.CertRequest | ApprovalPolicyType.CertRevocation,
+  ApprovalPolicyType.CertRequest | ApprovalPolicyType.CertRevocation | ApprovalPolicyType.CertDeletion,
   TPkiApproverRule
 > = {
   // Issuance approvers have always been any member of the Application, whatever their role. A policy from before
   // Applications names Certificate Management members.
   [ApprovalPolicyType.CertRequest]: { judgesRequestsWithoutApplication: true },
   [ApprovalPolicyType.CertRevocation]: {
+    isApprovingApplicationRole: (role) => role !== ResourceMembershipRole.Auditor,
+    judgesRequestsWithoutApplication: false
+  },
+  [ApprovalPolicyType.CertDeletion]: {
     isApprovingApplicationRole: (role) => role !== ResourceMembershipRole.Auditor,
     judgesRequestsWithoutApplication: false
   }
@@ -165,6 +169,14 @@ const $keepRootOrgMembers = async (
   return new Set([...userIds].filter((userId) => inRoot.has(userId)));
 };
 
+// Users who can sign in to the organization right now. Approvers are counted only while this holds, and the requester
+// of an approved certificate revocation or deletion is held to it when the action runs.
+export const findUsersWhoCanSignIn = async (
+  deps: Pick<TPkiApprovingPeopleDeps, "orgDAL" | "userDAL">,
+  { orgId, userIds }: { orgId: string; userIds: string[] },
+  tx?: Knex
+) => $keepRootOrgMembers(deps, orgId, await findUsersWithOrgAccess(deps, { orgId, userIds }, tx), tx);
+
 // The people who can approve through each live entry, counted only while they can sign in to the organization. A user
 // entry's user may reach it through a group linked into it, as everyone in a sub-org does. A group entry's member
 // approves through the group only with an active, accepted organization membership of their own, since that is the
@@ -185,12 +197,7 @@ export const resolveApprovingPeople = async (
   const namedUserIds = [...new Set(live.filter((a) => a.type === ApproverType.User).map((a) => a.id))];
   const groupMemberIds = [...new Set(groupLinks.map((link) => link.userId))];
   const namedUsersWithAccess = orgId
-    ? await $keepRootOrgMembers(
-        deps,
-        orgId,
-        await findUsersWithOrgAccess(deps, { orgId, userIds: namedUserIds }, tx),
-        tx
-      )
+    ? await findUsersWhoCanSignIn(deps, { orgId, userIds: namedUserIds }, tx)
     : new Set<string>();
   const groupMembersWithAccess =
     orgId && groupMemberIds.length

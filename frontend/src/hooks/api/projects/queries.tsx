@@ -39,7 +39,6 @@ import {
   RestoreProjectDTO,
   TGetIdentityPermissionAuditResponse,
   TGetMembershipPermissionAuditResponse,
-  TGetUpgradeProjectStatusDTO,
   TMyPendingProjectAccessRequestsResponse,
   TProjectNavigation,
   TSearchProjectsDTO,
@@ -55,52 +54,6 @@ export const fetchProjectById = async (projectId: string) => {
   return data.project;
 };
 
-const fetchWorkspaceIndexStatus = async (projectId: string) => {
-  const { data } = await apiRequest.get<boolean>(
-    `/api/v3/projects/${projectId}/secrets/blind-index-status`
-  );
-
-  return data;
-};
-
-const fetchProjectUpgradeStatus = async (projectId: string) => {
-  const { data } = await apiRequest.get<{ status: string }>(
-    `/api/v1/projects/${projectId}/upgrade/status`
-  );
-
-  return data;
-};
-
-export const useUpgradeProject = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation<object, object, { projectId: string; privateKey: string }>({
-    mutationFn: ({ projectId, privateKey }) => {
-      return apiRequest.post(`/api/v1/projects/${projectId}/upgrade`, {
-        userPrivateKey: privateKey
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: projectKeys.getAllUserProjects()
-      });
-    }
-  });
-};
-
-export const useGetUpgradeProjectStatus = ({
-  projectId,
-  enabled,
-  refetchInterval
-}: TGetUpgradeProjectStatusDTO) => {
-  return useQuery({
-    queryKey: projectKeys.getProjectUpgradeStatus(projectId),
-    queryFn: () => fetchProjectUpgradeStatus(projectId),
-    enabled,
-    refetchInterval
-  });
-};
-
 export const fetchUserWorkspaces = async (includeRoles?: boolean, type?: ProjectType | "all") => {
   const { data } = await apiRequest.get<{ projects: Project[] }>("/api/v1/projects", {
     params: {
@@ -109,14 +62,6 @@ export const fetchUserWorkspaces = async (includeRoles?: boolean, type?: Project
     }
   });
   return data.projects;
-};
-
-export const useGetWorkspaceIndexStatus = (projectId: string) => {
-  return useQuery({
-    queryKey: projectKeys.getProjectIndexStatus(projectId),
-    queryFn: () => fetchWorkspaceIndexStatus(projectId),
-    enabled: true
-  });
 };
 
 export const useGetWorkspaceById = (

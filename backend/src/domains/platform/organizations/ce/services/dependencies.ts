@@ -23,7 +23,7 @@ export type TOrganizationPage = { organizations: TOrganization[]; totalCount: nu
 export type TOrganizationRow = TOrganizations;
 export type TNewSubOrganizationRow = { name: string; slug: string; rootOrgId: string; parentOrgId: string };
 
-// orgAuthMethod is "saml" or "oidc" when that SSO config is active, else "".
+// orgAuthMethod is "saml", "oidc" or "ldap" when that SSO config is active, else "".
 export type TOrganizationWithAuthMethod = TOrganizationRow & { orgAuthMethod: string };
 
 // userRole and userStatus come from the user's direct membership.

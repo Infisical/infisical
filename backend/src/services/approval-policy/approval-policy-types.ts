@@ -29,6 +29,7 @@ import {
   TAutoApprovalOutcome,
   TAutoApprovalPolicyResponse
 } from "./auto-approval/auto-approval-types";
+import { TCertDeletionRequest, TCertDeletionRequestData } from "./cert-deletion/cert-deletion-policy-types";
 import {
   TCertRequestPolicy,
   TCertRequestPolicyConditions,
@@ -37,14 +38,7 @@ import {
   TCertRequestRequest,
   TCertRequestRequestData
 } from "./cert-request/cert-request-policy-types";
-import {
-  TCertRevocationPolicy,
-  TCertRevocationPolicyConditions,
-  TCertRevocationPolicyConstraints,
-  TCertRevocationPolicyInputs,
-  TCertRevocationRequest,
-  TCertRevocationRequestData
-} from "./cert-revocation/cert-revocation-policy-types";
+import { TCertRevocationRequest, TCertRevocationRequestData } from "./cert-revocation/cert-revocation-policy-types";
 import {
   TCodeSigningPolicy,
   TCodeSigningPolicyConditions,
@@ -62,6 +56,12 @@ import {
   TPamAccessRequestData
 } from "./pam-access/pam-access-policy-types";
 import {
+  TCertificateActionPolicy,
+  TCertificateActionPolicyConditions,
+  TCertificateActionPolicyConstraints,
+  TCertificateActionPolicyInputs
+} from "./pki-approvers/certificate-action-policy-types";
+import {
   TSecretAccessPolicy,
   TSecretAccessPolicyConditions,
   TSecretAccessPolicyConstraints,
@@ -69,6 +69,7 @@ import {
   TSecretAccessRequest,
   TSecretAccessRequestData
 } from "./secret-access/secret-access-policy-types";
+import { TApprovalSlackDirectMessage } from "./slack-direct-message/approval-slack-dm-fns";
 
 export type TApprovalActor = Pick<OrgServiceActor, "id" | "type" | "authMethod" | "orgId">;
 
@@ -81,25 +82,25 @@ export type TApprovalSubjectActor = Pick<TApprovalActor, "id" | "type">;
 export type TApprovalPolicy =
   | TPamAccessPolicy
   | TCertRequestPolicy
-  | TCertRevocationPolicy
+  | TCertificateActionPolicy
   | TCodeSigningPolicy
   | TSecretAccessPolicy;
 export type TApprovalPolicyInputs =
   | TPamAccessPolicyInputs
   | TCertRequestPolicyInputs
-  | TCertRevocationPolicyInputs
+  | TCertificateActionPolicyInputs
   | TCodeSigningPolicyInputs
   | TSecretAccessPolicyInputs;
 export type TApprovalPolicyConditions =
   | TPamAccessPolicyConditions
   | TCertRequestPolicyConditions
-  | TCertRevocationPolicyConditions
+  | TCertificateActionPolicyConditions
   | TCodeSigningPolicyConditions
   | TSecretAccessPolicyConditions;
 export type TApprovalPolicyConstraints =
   | TPamAccessPolicyConstraints
   | TCertRequestPolicyConstraints
-  | TCertRevocationPolicyConstraints
+  | TCertificateActionPolicyConstraints
   | TCodeSigningPolicyConstraints
   | TSecretAccessPolicyConstraints;
 
@@ -107,12 +108,14 @@ export type TApprovalRequest =
   | TPamAccessRequest
   | TCertRequestRequest
   | TCertRevocationRequest
+  | TCertDeletionRequest
   | TCodeSigningRequest
   | TSecretAccessRequest;
 export type TApprovalRequestData =
   | TPamAccessRequestData
   | TCertRequestRequestData
   | TCertRevocationRequestData
+  | TCertDeletionRequestData
   | TCodeSigningRequestData
   | TSecretChangeRequestData
   | TSecretAccessRequestData;
@@ -220,6 +223,7 @@ export type TApprovalNotification = {
   inApp?: { type: NotificationType; title: string; body: string; link?: string };
   email?: { subjectLine: string; template: SmtpTemplates; substitutions: Record<string, unknown> };
   chat?: { workflowIntegrationId: string; channelIds: string[]; notification: TNotification }[];
+  slackDirectMessage?: TApprovalSlackDirectMessage;
 };
 
 // The one extension point: a policy type implements this and registers it at wiring time. Only the
@@ -322,6 +326,8 @@ export type TApprovalResource<
     event: ApprovalNotificationEvent | ApprovalRequestClosure;
     request: TApprovalRequests;
   }) => TEventInput | null;
+  // Checked on every click, so turning decisions off also disables buttons already posted.
+  allowsSlackDecisions?: (request: TApprovalRequests, workflowIntegrationId: string) => Promise<boolean>;
   // Narrows the notified approvers to those still eligible, for a type where an approver row can
   // outlive the membership behind it.
   filterActiveApprovers?: (

@@ -1,19 +1,14 @@
 ---
 title: "Integrations"
-sidebarTitle: "Overview"
+sidebarTitle: "Search all"
+icon: "search"
 description: "Delivers secrets to the places that need them."
 ---
 
 import { CatalogBrowser } from "/snippets/CatalogBrowser.jsx";
 import { integrations, integrationTypes, integrationBadges } from "/snippets/catalogs/integrations.jsx";
 
-A secret in Infisical is only useful once it reaches the process that reads it. There are three types of integrations for delivering secrets, each with its own setup process:
-
-- [Frameworks](#frameworks): your application fetches its secrets from Infisical with the Infisical SDK or CLI
-- [Infrastructure](#infrastructure): the platform that runs your workload fetches the secrets and hands them to your application
-- [Secret Syncs](#secret-syncs): Infisical copies secrets into a third-party store, such as AWS Secrets Manager or GitHub
-
-Search all integrations to find the one for your use case:
+A secret in Infisical is only useful once it reaches the process that reads it. Infisical supports three kinds of integrations: [frameworks](#frameworks), [infrastructure](#infrastructure), and [Secret Syncs](#secret-syncs).
 
 <CatalogBrowser
   id="integrations"

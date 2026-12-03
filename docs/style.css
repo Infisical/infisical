@@ -143,6 +143,12 @@
   background-color: #08090b;
 }
 
+/* Sidebar icons can't swap files per theme, so logos drawn in dark ink end in -mono and flip
+   here. The hue rotation undoes the invert's hue shift, so accents like the AWS smile stay orange. */
+.dark img[src*="/images/integrations/logos/"][src*="-mono."] {
+  filter: invert(1) hue-rotate(180deg);
+}
+
 #topbar-cta-button .group .absolute {
   background-color: black;
 }
@@ -1372,6 +1378,17 @@ a.ifx-card__title:hover .ifx-card__chevron {
   font-size: 0.875rem;
 }
 
+.ifx-catalog__section {
+  margin: 0 0 0.75rem;
+  color: var(--ifx-card-title);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ifx-catalog__grid + .ifx-catalog__section {
+  margin-top: 2rem;
+}
+
 .ifx-catalog__grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1414,6 +1431,19 @@ a.ifx-card__title:hover .ifx-card__chevron {
   font-weight: 600;
   line-height: 1.5rem;
   letter-spacing: normal;
+}
+
+.ifx-catalog__title:has(.ifx-catalog__icon) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ifx-catalog__icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  object-fit: contain;
 }
 
 .ifx-catalog__badges {

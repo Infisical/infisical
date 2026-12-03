@@ -33,6 +33,7 @@ export type TInstanceConfigPatch = {
   allowedStorageHostnames?: string[];
   slackClientId?: string;
   slackClientSecret?: string;
+  slackSigningSecret?: string;
   microsoftTeamsAppId?: string;
   microsoftTeamsClientSecret?: string;
   microsoftTeamsBotId?: string;
@@ -119,7 +120,8 @@ export class InstanceConfigService implements TInstanceConfigService {
     const config = await this.readConfig();
     return config.slackCredentials(this.kmsRootKeyService.decryptWithRootKey()).orEnv({
       clientId: this.processEnv.WORKFLOW_SLACK_CLIENT_ID?.trim(),
-      clientSecret: this.processEnv.WORKFLOW_SLACK_CLIENT_SECRET?.trim()
+      clientSecret: this.processEnv.WORKFLOW_SLACK_CLIENT_SECRET?.trim(),
+      signingSecret: this.processEnv.WORKFLOW_SLACK_SIGNING_SECRET?.trim()
     });
   }
 
@@ -169,7 +171,14 @@ export class InstanceConfigService implements TInstanceConfigService {
         config.changeAllowedStorageHostnames(patch.allowedStorageHostnames);
       }
       if (patch.onboardingCompleted !== undefined) config.changeOnboardingStatus(patch.onboardingCompleted);
-      config.changeSlackCredentials({ clientId: patch.slackClientId, clientSecret: patch.slackClientSecret }, encrypt);
+      config.changeSlackCredentials(
+        {
+          clientId: patch.slackClientId,
+          clientSecret: patch.slackClientSecret,
+          signingSecret: patch.slackSigningSecret
+        },
+        encrypt
+      );
       config.changeMicrosoftTeamsCredentials(
         {
           appId: patch.microsoftTeamsAppId,

@@ -21,7 +21,7 @@ import {
   TUserOrganization
 } from "../services/dependencies";
 
-// Reads saml_configs and oidc_configs, which User Federation will own.
+// Reads saml_configs, oidc_configs and ldap_configs, which User Federation will own.
 const joinActiveSsoConfigs = (knex: Knex, query: Knex.QueryBuilder) =>
   query
     .leftJoin(TableName.SamlConfig, (qb) => {
@@ -37,6 +37,13 @@ const joinActiveSsoConfigs = (knex: Knex, query: Knex.QueryBuilder) =>
         "=",
         knex.raw("true")
       );
+    })
+    .leftJoin(TableName.LdapConfig, (qb) => {
+      qb.on(`${TableName.LdapConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
+        `${TableName.LdapConfig}.isActive`,
+        "=",
+        knex.raw("true")
+      );
     });
 
 const orgAuthMethodColumn = (knex: Knex) =>
@@ -44,6 +51,7 @@ const orgAuthMethodColumn = (knex: Knex) =>
     CASE
       WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN 'saml'
       WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN 'oidc'
+      WHEN ${TableName.LdapConfig}."orgId" IS NOT NULL THEN 'ldap'
       ELSE ''
     END as "orgAuthMethod"
   `);

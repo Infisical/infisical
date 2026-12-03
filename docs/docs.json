@@ -163,6 +163,13 @@
                   },
                   "documentation/platform/secret-sharing",
                   {
+                    "group": "Secret syncs",
+                    "root": "integrations/secret-syncs/overview",
+                    "pages": [
+                      "integrations/secret-syncs/native-integrations-migration"
+                    ]
+                  },
+                  {
                     "group": "Secret rotation",
                     "root": "documentation/platform/secret-rotation/overview",
                     "pages": [
@@ -179,6 +186,8 @@
                       "documentation/platform/secret-rotation/dbt-service-token",
                       "documentation/platform/secret-rotation/fireworks-api-key",
                       "documentation/platform/secret-rotation/gcp-service-account-key",
+                      "documentation/platform/secret-rotation/gitlab-group-access-token",
+                      "documentation/platform/secret-rotation/gitlab-service-account-token",
                       "documentation/platform/secret-rotation/hp-ilo-local-account",
                       "documentation/platform/secret-rotation/ldap-password",
                       "documentation/platform/secret-rotation/litellm-api-key",
@@ -254,152 +263,202 @@
                 "group": "Integrations",
                 "pages": [
                   "integrations/overview",
-                  "documentation/platform/mcp-server",
+                  "integrations/frameworks/dotnet",
+                  "integrations/secret-syncs/1password",
+                  "integrations/frameworks/ab-initio",
+                  "integrations/platforms/ansible",
+                  "integrations/platforms/apache-airflow",
                   {
-                    "group": "Frameworks",
-                    "pages": [
-                      "integrations/frameworks/dotnet",
-                      "integrations/frameworks/ab-initio",
-                      "integrations/frameworks/django",
-                      "integrations/frameworks/express",
-                      "integrations/frameworks/fiber",
-                      "integrations/frameworks/flask",
-                      "integrations/frameworks/gatsby",
-                      "integrations/build-tools/gradle",
-                      "integrations/frameworks/laravel",
-                      "integrations/frameworks/nestjs",
-                      "integrations/frameworks/nextjs",
-                      "documentation/guides/nextjs-vercel",
-                      "documentation/guides/node",
-                      "integrations/frameworks/nuxt",
-                      "integrations/platforms/pm2",
-                      "documentation/guides/python",
-                      "integrations/frameworks/react",
-                      "integrations/frameworks/remix",
-                      "integrations/frameworks/rails",
-                      "integrations/frameworks/spring-boot-maven",
-                      "integrations/frameworks/sveltekit",
-                      "integrations/frameworks/vite",
-                      "integrations/frameworks/vue"
-                    ]
-                  },
-                  {
-                    "group": "Infrastructure",
+                    "group": "AWS",
+                    "icon": "/images/integrations/logos/aws-mono.png",
                     "pages": [
                       "integrations/platforms/ecs-with-agent",
-                      "integrations/platforms/ansible",
-                      "integrations/platforms/apache-airflow",
                       "integrations/cicd/aws-amplify",
                       "integrations/platforms/aws/lambda",
-                      "integrations/external/backstage",
-                      "integrations/cicd/bitbucket",
-                      "integrations/platforms/docker",
-                      "integrations/cicd/githubactions",
-                      "integrations/cicd/gitlab",
-                      "integrations/platforms/infisical-agent",
-                      "integrations/platforms/infisical-proxy",
-                      "integrations/cicd/jenkins",
-                      {
-                        "group": "Kubernetes",
-                        "root": "integrations/platforms/kubernetes",
-                        "pages": [
-                          {
-                            "group": "Operator",
-                            "root": "integrations/platforms/kubernetes/overview",
-                            "pages": [
-                              "documentation/guides/kubernetes-operator",
-                              {
-                                "group": "V2",
-                                "tag": "RECOMMENDED",
-                                "pages": [
-                                  "integrations/platforms/kubernetes/infisical-connection-crd",
-                                  "integrations/platforms/kubernetes/infisical-auth-crd",
-                                  "integrations/platforms/kubernetes/infisical-static-secret-crd",
-                                  "integrations/platforms/kubernetes/infisical-static-secret-push-crd"
-                                ]
-                              },
-                              {
-                                "group": "V1",
-                                "pages": [
-                                  "integrations/platforms/kubernetes/infisical-secret-crd",
-                                  "integrations/platforms/kubernetes/infisical-push-secret-crd",
-                                  "integrations/platforms/kubernetes/infisical-dynamic-secret-crd"
-                                ]
-                              }
-                            ]
-                          },
-                          "integrations/platforms/kubernetes-injector",
-                          "integrations/platforms/kubernetes-csi"
-                        ]
-                      },
-                      "integrations/external/microsoft-power-apps",
-                      "integrations/frameworks/packer",
-                      "integrations/frameworks/pulumi",
-                      "integrations/frameworks/terraform"
+                      "integrations/secret-syncs/aws-parameter-store",
+                      "integrations/secret-syncs/aws-secrets-manager"
                     ]
                   },
                   {
-                    "group": "Secret Syncs",
-                    "root": "integrations/secret-syncs/overview",
+                    "group": "Azure",
+                    "icon": "/images/integrations/logos/azure.png",
                     "pages": [
-                      "integrations/secret-syncs/native-integrations-migration",
-                      "integrations/secret-syncs/1password",
-                      "integrations/secret-syncs/aws-parameter-store",
-                      "integrations/secret-syncs/aws-secrets-manager",
                       "integrations/secret-syncs/azure-app-configuration",
                       "integrations/secret-syncs/azure-devops",
                       "integrations/secret-syncs/azure-entra-id-scim",
-                      "integrations/secret-syncs/azure-key-vault",
-                      "integrations/secret-syncs/bitbucket",
-                      "integrations/secret-syncs/camunda",
-                      "integrations/secret-syncs/checkly",
-                      "integrations/secret-syncs/chef",
-                      "integrations/secret-syncs/circleci",
-                      "integrations/secret-syncs/cloud-66",
+                      "integrations/secret-syncs/azure-key-vault"
+                    ]
+                  },
+                  "integrations/external/backstage",
+                  {
+                    "group": "Bitbucket",
+                    "icon": "/images/integrations/logos/bitbucket.png",
+                    "pages": [
+                      "integrations/cicd/bitbucket",
+                      "integrations/secret-syncs/bitbucket"
+                    ]
+                  },
+                  "integrations/secret-syncs/camunda",
+                  "integrations/secret-syncs/checkly",
+                  "integrations/secret-syncs/chef",
+                  "integrations/secret-syncs/circleci",
+                  "integrations/secret-syncs/cloud-66",
+                  {
+                    "group": "Cloudflare",
+                    "icon": "/images/integrations/logos/cloudflare.png",
+                    "pages": [
                       "integrations/secret-syncs/cloudflare-pages",
                       "integrations/secret-syncs/cloudflare-secrets-store",
-                      "integrations/secret-syncs/cloudflare-workers",
-                      "integrations/secret-syncs/convex",
-                      "integrations/secret-syncs/coolify",
-                      "integrations/secret-syncs/databricks",
-                      "integrations/secret-syncs/daytona",
-                      "integrations/secret-syncs/devin",
-                      "integrations/secret-syncs/digital-ocean-app-platform",
-                      "integrations/secret-syncs/flyio",
-                      "integrations/secret-syncs/gcp-secret-manager",
-                      "integrations/secret-syncs/github",
-                      "integrations/secret-syncs/gitlab",
-                      "integrations/secret-syncs/hashicorp-vault",
-                      "integrations/secret-syncs/hasura-cloud",
-                      "integrations/secret-syncs/heroku",
-                      "integrations/secret-syncs/humanitec",
-                      "integrations/secret-syncs/external-infisical",
-                      "integrations/secret-syncs/jenkins",
-                      "integrations/secret-syncs/keeper-password-manager",
-                      "integrations/secret-syncs/laravel-forge",
-                      "integrations/secret-syncs/netlify",
-                      "integrations/secret-syncs/northflank",
-                      "integrations/secret-syncs/oci-vault",
-                      "integrations/secret-syncs/octopus-deploy",
-                      "integrations/secret-syncs/ona",
-                      "integrations/secret-syncs/ovh",
-                      "integrations/secret-syncs/portainer",
-                      "integrations/secret-syncs/qovery",
-                      "integrations/secret-syncs/railway",
-                      "integrations/secret-syncs/render",
-                      "integrations/secret-syncs/rundeck",
-                      "integrations/secret-syncs/snowflake",
-                      "integrations/secret-syncs/spacelift",
-                      "integrations/secret-syncs/supabase",
-                      "integrations/secret-syncs/teamcity",
-                      "integrations/secret-syncs/terraform-cloud",
-                      "integrations/secret-syncs/travis-ci",
-                      "integrations/secret-syncs/trigger-dev",
-                      "integrations/secret-syncs/vercel",
-                      "integrations/secret-syncs/windmill",
-                      "integrations/secret-syncs/zabbix"
+                      "integrations/secret-syncs/cloudflare-workers"
                     ]
-                  }
+                  },
+                  "integrations/secret-syncs/convex",
+                  "integrations/secret-syncs/coolify",
+                  "integrations/secret-syncs/databricks",
+                  "integrations/secret-syncs/daytona",
+                  "integrations/secret-syncs/devin",
+                  "integrations/secret-syncs/digital-ocean-app-platform",
+                  "integrations/frameworks/django",
+                  "integrations/platforms/docker",
+                  "integrations/frameworks/express",
+                  "integrations/frameworks/fiber",
+                  "integrations/frameworks/flask",
+                  "integrations/secret-syncs/flyio",
+                  "integrations/frameworks/gatsby",
+                  "integrations/secret-syncs/gcp-secret-manager",
+                  {
+                    "group": "GitHub",
+                    "icon": "/images/integrations/logos/github-mono.png",
+                    "pages": [
+                      "integrations/cicd/githubactions",
+                      "integrations/secret-syncs/github"
+                    ]
+                  },
+                  {
+                    "group": "GitLab",
+                    "icon": "/images/integrations/logos/gitlab.png",
+                    "pages": [
+                      "integrations/cicd/gitlab",
+                      "integrations/secret-syncs/gitlab"
+                    ]
+                  },
+                  "integrations/build-tools/gradle",
+                  "integrations/secret-syncs/hashicorp-vault",
+                  "integrations/secret-syncs/hasura-cloud",
+                  "integrations/secret-syncs/heroku",
+                  "integrations/secret-syncs/humanitec",
+                  {
+                    "group": "Infisical",
+                    "icon": "/images/integrations/logos/infisical-mono.svg",
+                    "pages": [
+                      "integrations/platforms/infisical-agent",
+                      "integrations/platforms/infisical-proxy",
+                      "integrations/secret-syncs/external-infisical"
+                    ]
+                  },
+                  {
+                    "group": "Jenkins",
+                    "icon": "/images/integrations/logos/jenkins.png",
+                    "pages": [
+                      "integrations/cicd/jenkins",
+                      "integrations/secret-syncs/jenkins"
+                    ]
+                  },
+                  "integrations/secret-syncs/keeper-password-manager",
+                  {
+                    "group": "Kubernetes",
+                    "icon": "/images/integrations/logos/kubernetes.png",
+                    "root": "integrations/platforms/kubernetes",
+                    "pages": [
+                      {
+                        "group": "Operator",
+                        "root": "integrations/platforms/kubernetes/overview",
+                        "pages": [
+                          "documentation/guides/kubernetes-operator",
+                          {
+                            "group": "V2",
+                            "tag": "RECOMMENDED",
+                            "pages": [
+                              "integrations/platforms/kubernetes/infisical-connection-crd",
+                              "integrations/platforms/kubernetes/infisical-auth-crd",
+                              "integrations/platforms/kubernetes/infisical-static-secret-crd",
+                              "integrations/platforms/kubernetes/infisical-static-secret-push-crd"
+                            ]
+                          },
+                          {
+                            "group": "V1",
+                            "pages": [
+                              "integrations/platforms/kubernetes/infisical-secret-crd",
+                              "integrations/platforms/kubernetes/infisical-push-secret-crd",
+                              "integrations/platforms/kubernetes/infisical-dynamic-secret-crd"
+                            ]
+                          }
+                        ]
+                      },
+                      "integrations/platforms/kubernetes-injector",
+                      "integrations/platforms/kubernetes-csi"
+                    ]
+                  },
+                  {
+                    "group": "Laravel",
+                    "icon": "/images/integrations/logos/laravel.png",
+                    "pages": [
+                      "integrations/frameworks/laravel",
+                      "integrations/secret-syncs/laravel-forge"
+                    ]
+                  },
+                  "documentation/platform/mcp-server",
+                  "integrations/external/microsoft-power-apps",
+                  "integrations/frameworks/nestjs",
+                  "integrations/secret-syncs/netlify",
+                  {
+                    "group": "Next.js",
+                    "icon": "/images/integrations/logos/nextjs-mono.png",
+                    "pages": [
+                      "integrations/frameworks/nextjs",
+                      "documentation/guides/nextjs-vercel"
+                    ]
+                  },
+                  "documentation/guides/node",
+                  "integrations/secret-syncs/northflank",
+                  "integrations/frameworks/nuxt",
+                  "integrations/secret-syncs/oci-vault",
+                  "integrations/secret-syncs/octopus-deploy",
+                  "integrations/secret-syncs/ona",
+                  "integrations/secret-syncs/ovh",
+                  "integrations/frameworks/packer",
+                  "integrations/platforms/pm2",
+                  "integrations/secret-syncs/portainer",
+                  "integrations/frameworks/pulumi",
+                  "documentation/guides/python",
+                  "integrations/secret-syncs/qovery",
+                  "integrations/secret-syncs/railway",
+                  "integrations/frameworks/react",
+                  "integrations/frameworks/remix",
+                  "integrations/secret-syncs/render",
+                  "integrations/frameworks/rails",
+                  "integrations/secret-syncs/rundeck",
+                  "integrations/secret-syncs/snowflake",
+                  "integrations/secret-syncs/spacelift",
+                  "integrations/frameworks/spring-boot-maven",
+                  "integrations/secret-syncs/supabase",
+                  "integrations/frameworks/sveltekit",
+                  "integrations/secret-syncs/teamcity",
+                  {
+                    "group": "Terraform",
+                    "icon": "/images/integrations/logos/terraform.png",
+                    "pages": [
+                      "integrations/frameworks/terraform",
+                      "integrations/secret-syncs/terraform-cloud"
+                    ]
+                  },
+                  "integrations/secret-syncs/travis-ci",
+                  "integrations/secret-syncs/trigger-dev",
+                  "integrations/secret-syncs/vercel",
+                  "integrations/frameworks/vite",
+                  "integrations/frameworks/vue",
+                  "integrations/secret-syncs/windmill",
+                  "integrations/secret-syncs/zabbix"
                 ]
               }
             ]
@@ -1105,6 +1164,7 @@
                   "integrations/app-connections/aws",
                   "integrations/app-connections/azure-adcs",
                   "integrations/app-connections/azure-app-configuration",
+                  "integrations/app-connections/azure-blob-storage",
                   "integrations/app-connections/azure-client-secrets",
                   "integrations/app-connections/azure-devops",
                   "integrations/app-connections/azure-dns",
@@ -3256,6 +3316,32 @@
                           "api-reference/endpoints/secret-rotations/gcp-service-account-key/list",
                           "api-reference/endpoints/secret-rotations/gcp-service-account-key/rotate-secrets",
                           "api-reference/endpoints/secret-rotations/gcp-service-account-key/update"
+                        ]
+                      },
+                      {
+                        "group": "GitLab group access token",
+                        "pages": [
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/create",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/delete",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/get-by-id",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/get-by-name",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/get-generated-credentials-by-id",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/list",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/rotate-secrets",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/update"
+                        ]
+                      },
+                      {
+                        "group": "GitLab service account token",
+                        "pages": [
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/create",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/delete",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/get-by-id",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/get-by-name",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/get-generated-credentials-by-id",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/list",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/rotate-secrets",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/update"
                         ]
                       },
                       {

@@ -8,6 +8,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
+import { TLdapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-dal";
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { TSamlConfigDALFactory } from "@app/ee/services/saml-config/saml-config-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -44,6 +45,7 @@ type TOrgMembershipUserScopeFactoryDep = {
   emailDomainDAL: Pick<TEmailDomainDALFactory, "find">;
   oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
   samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
+  ldapConfigDAL: Pick<TLdapConfigDALFactory, "findOne">;
   orgInviteQuota: Pick<TOrgInviteQuota, "admit" | "getSeatPlan" | "assertSeatsForInvites">;
 };
 
@@ -59,6 +61,7 @@ export const newOrgMembershipUserFactory = ({
   emailDomainDAL,
   oidcConfigDAL,
   samlConfigDAL,
+  ldapConfigDAL,
   orgInviteQuota
 }: TOrgMembershipUserScopeFactoryDep): TMembershipUserScopeFactory => {
   const getScopeField: TMembershipUserScopeFactory["getScopeField"] = (dto) => {
@@ -80,9 +83,10 @@ export const newOrgMembershipUserFactory = ({
   const $getEnforcedSsoLoginUrl = async (orgId: string, orgSlug: string) => {
     const appCfg = getConfig();
 
-    const [oidcConfig, samlConfig] = await Promise.all([
+    const [oidcConfig, samlConfig, ldapConfig] = await Promise.all([
       oidcConfigDAL.findOne({ orgId, isActive: true }).catch(() => null),
-      samlConfigDAL.findOne({ orgId, isActive: true }).catch(() => null)
+      samlConfigDAL.findOne({ orgId, isActive: true }).catch(() => null),
+      ldapConfigDAL.findOne({ orgId, isActive: true }).catch(() => null)
     ]);
 
     if (oidcConfig) {
@@ -91,8 +95,9 @@ export const newOrgMembershipUserFactory = ({
     if (samlConfig) {
       return `${appCfg.SITE_URL}/api/v1/sso/redirect/saml2/organizations/${encodeURIComponent(orgSlug)}`;
     }
-    // LDAP is credential-based with no SSO redirect endpoint (and a safe fallback for any other
-    // enforced method) — send invitees to the login page to sign in with their org credentials.
+    if (ldapConfig) {
+      return `${appCfg.SITE_URL}/login/ldap?organizationSlug=${encodeURIComponent(orgSlug)}`;
+    }
     return `${appCfg.SITE_URL}/login`;
   };
 

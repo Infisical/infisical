@@ -21,11 +21,14 @@ import {
   FieldContent,
   FieldDescription,
   FieldGroup,
+  FieldSeparator,
   FieldTitle,
   Toggle
 } from "@app/components/v3";
 import { OrgPermissionActions, OrgPermissionSubjects, useOrganization } from "@app/context";
 import { useUpdateOrg } from "@app/hooks/api";
+
+import { OrgMcpConnections } from "./OrgMcpConnections";
 
 export const OrgMcpSection = () => {
   const { currentOrg } = useOrganization();
@@ -60,8 +63,7 @@ export const OrgMcpSection = () => {
               <FieldContent>
                 <FieldTitle>Allow MCP Clients</FieldTitle>
                 <FieldDescription>
-                  Members can connect AI tools such as Claude Code and use them within their own
-                  permissions.
+                  Members can connect AI tools and use them within their own permissions.
                 </FieldDescription>
               </FieldContent>
               <OrgPermissionCan I={OrgPermissionActions.Edit} a={OrgPermissionSubjects.Settings}>
@@ -79,6 +81,8 @@ export const OrgMcpSection = () => {
                 )}
               </OrgPermissionCan>
             </Field>
+            <FieldSeparator />
+            <OrgMcpConnections />
           </FieldGroup>
         </CardContent>
       </Card>

@@ -90,7 +90,7 @@ What every request and every domain needs about orgs.
   License counts the seat meters from it. The billable actor reads move to User Accounts and Machine Identities when
   those own users and identities.
 - **Declared exception:** it reads tables no domain owns yet (`organizations`, `projects`, `memberships`, `users`,
-  `identities`, `user_group_membership`, `identity_group_membership`, and `saml_configs`/`oidc_configs` for an org's
+  `identities`, `user_group_membership`, `identity_group_membership`, and `saml_configs`/`oidc_configs`/`ldap_configs` for an org's
   `orgAuthMethod`), and its org rows carry columns other domains own (login, MFA, secret sharing, AI, billing). Updating
   those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for now. Each moves behind the owning
   domain's service once it exists. Also read, never written: `organizations.authEnforced` (deleting the last verified

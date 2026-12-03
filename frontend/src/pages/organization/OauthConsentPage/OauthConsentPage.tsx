@@ -43,6 +43,7 @@ import {
 import { cn } from "@app/components/v3/utils";
 import { SessionStorageKeys } from "@app/const";
 import { useUser } from "@app/context";
+import { SECRETS_MANAGEMENT_ACCESS_LEVELS } from "@app/helpers/oauthAccessLevels";
 import { useGetOauthAuthorizeInfo, useOauthConsent } from "@app/hooks/api";
 import {
   TOrgWithSubOrgs,
@@ -57,35 +58,7 @@ const PRODUCT_ACCESS = [
   {
     key: "secrets-management",
     product: "Secrets Management",
-    levels: [
-      {
-        level: "describe",
-        title: "Describe Only",
-        badge: { label: "Metadata", variant: "neutral" },
-        requires: "secrets:describe",
-        scopes: ["secrets:describe"],
-        description:
-          "See projects, environments, folders, and metadata about secrets. Secret values are never readable."
-      },
-      {
-        level: "read",
-        title: "Read Only",
-        badge: { label: "Read Values", variant: "info" },
-        requires: "secrets:read",
-        scopes: ["secrets:read"],
-        description:
-          "Everything in Describe Only, plus the ability to read secrets, including their values."
-      },
-      {
-        level: "full",
-        title: "Full Access",
-        badge: { label: "Read + Write", variant: "warning" },
-        requires: "secrets:write",
-        scopes: ["secrets:describe", "secrets:read", "secrets:write"],
-        description:
-          "Everything in Read Only, plus create, change and delete secrets, create folders, and create projects."
-      }
-    ],
+    levels: SECRETS_MANAGEMENT_ACCESS_LEVELS,
     // A capability is granted when any one of its scopes is. The MCP tools accept read in place of describe.
     capabilities: [
       {
@@ -93,9 +66,16 @@ const PRODUCT_ACCESS = [
         anyOf: ["secrets:describe", "secrets:read"]
       },
       { label: "See secret keys and metadata", anyOf: ["secrets:describe", "secrets:read"] },
+      { label: "See insights, such as stale secrets", anyOf: ["secrets:describe", "secrets:read"] },
       { label: "Read secret values", anyOf: ["secrets:read"], isSensitive: true },
       { label: "Create and change secrets", anyOf: ["secrets:write"], isSensitive: true },
       { label: "Delete secrets", anyOf: ["secrets:write"], isSensitive: true },
+      {
+        label: "Create, change and delete environments",
+        anyOf: ["secrets:write"],
+        isSensitive: true
+      },
+      { label: "Create, change and delete secret imports", anyOf: ["secrets:write"] },
       { label: "Create folders and projects", anyOf: ["secrets:write"] }
     ]
   } as const

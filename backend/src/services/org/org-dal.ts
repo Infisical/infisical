@@ -200,12 +200,20 @@ export const orgDALFactory = (db: TDbClient) => {
             db.raw("true")
           );
         })
+        .leftJoin(TableName.LdapConfig, (qb) => {
+          qb.on(`${TableName.LdapConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
+            `${TableName.LdapConfig}.isActive`,
+            "=",
+            db.raw("true")
+          );
+        })
         .select(selectAllTableCols(TableName.Organization))
         .select(
           db.raw(`
             CASE
               WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.SAML}'
               WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.OIDC}'
+              WHEN ${TableName.LdapConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.LDAP}'
               ELSE ''
             END as "orgAuthMethod"
         `)
@@ -238,12 +246,20 @@ export const orgDALFactory = (db: TDbClient) => {
             db.raw("true")
           );
         })
+        .leftJoin(TableName.LdapConfig, (qb) => {
+          qb.on(`${TableName.LdapConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
+            `${TableName.LdapConfig}.isActive`,
+            "=",
+            db.raw("true")
+          );
+        })
         .select(selectAllTableCols(TableName.Organization))
         .select(
           db.raw(`
             CASE
               WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.SAML}'
               WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.OIDC}'
+              WHEN ${TableName.LdapConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.LDAP}'
               ELSE ''
             END as "orgAuthMethod"
         `)
@@ -285,6 +301,13 @@ export const orgDALFactory = (db: TDbClient) => {
             db.raw("true")
           );
         })
+        .leftJoin(TableName.LdapConfig, (qb) => {
+          qb.on(`${TableName.LdapConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
+            `${TableName.LdapConfig}.isActive`,
+            "=",
+            db.raw("true")
+          );
+        })
         .select(selectAllTableCols(TableName.Organization))
         .select(db.ref("role").withSchema(TableName.MembershipRole).as("userRole"))
         .select(db.ref("status").withSchema(TableName.Membership).as("userStatus"))
@@ -294,6 +317,7 @@ export const orgDALFactory = (db: TDbClient) => {
             CASE
               WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN 'saml'
               WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN 'oidc'
+              WHEN ${TableName.LdapConfig}."orgId" IS NOT NULL THEN 'ldap'
               ELSE ''
             END as "orgAuthMethod"
         `)

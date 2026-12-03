@@ -2,6 +2,7 @@ import { AbilityTuple } from "@casl/ability";
 
 import { ProjectMembershipRole, ProjectType, RESOURCE_SCOPE } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
+import type { TReadOptions } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { ActorGrants, TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
 import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
@@ -24,9 +25,11 @@ export type TGetResourcePermissionInput<TSet extends AbilityTuple> = {
 
 export type TProjectResourcePermissionService = {
   // Project admins get the product's project-admin rules on top (or alone if they hold no role). Anyone else with no
-  // role is refused.
+  // role is refused. options.readFrom applies to the resource memberships only: project access and organization
+  // membership are read as usual.
   getResourcePermission<TSet extends AbilityTuple>(
-    input: TGetResourcePermissionInput<TSet>
+    input: TGetResourcePermissionInput<TSet>,
+    options?: TReadOptions
   ): Promise<ProjectResourcePermission<TSet>>;
 };
 
@@ -39,13 +42,10 @@ export class ProjectResourcePermissionService implements TProjectResourcePermiss
     private readonly actorGrantsService: TActorGrantsService
   ) {}
 
-  async getResourcePermission<TSet extends AbilityTuple>({
-    actor,
-    projectId,
-    type,
-    resources,
-    roles
-  }: TGetResourcePermissionInput<TSet>): Promise<ProjectResourcePermission<TSet>> {
+  async getResourcePermission<TSet extends AbilityTuple>(
+    { actor, projectId, type, resources, roles }: TGetResourcePermissionInput<TSet>,
+    options?: TReadOptions
+  ): Promise<ProjectResourcePermission<TSet>> {
     const { principal } = actor;
     const holder = Actor.fromPrincipal(principal);
     // No OAuth scope covers resource memberships, so delegated tokens get nothing here.
@@ -59,10 +59,13 @@ export class ProjectResourcePermissionService implements TProjectResourcePermiss
 
     const grantsPerResource = await Promise.all(
       resources.map(({ resourceType, resourceId }) =>
-        this.actorGrantsService.getActorGrants({
-          actor: holder,
-          scope: { scope: RESOURCE_SCOPE, orgId: actor.org.id, projectId, resourceType, resourceId }
-        })
+        this.actorGrantsService.getActorGrants(
+          {
+            actor: holder,
+            scope: { scope: RESOURCE_SCOPE, orgId: actor.org.id, projectId, resourceType, resourceId }
+          },
+          options
+        )
       )
     );
     const grants = grantsPerResource.reduce((all, next) => all.merge(next), ActorGrants.empty());
