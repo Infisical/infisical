@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useId, useRef, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
@@ -13,6 +13,8 @@ import { ExportMenu } from "./export-menu";
 import type { QueryResult } from "./protocol";
 import { useFillHeight } from "./use-fill-height";
 import type { QueryTab } from "./use-tabs";
+
+import styles from "./data-explorer.module.css";
 
 const MAX_SQL_LENGTH = 50 * 1024;
 const DEFAULT_EDITOR_PERCENT = 35;
@@ -65,13 +67,13 @@ const ResultsTable = ({ result }: { result: QueryResult }) => {
     text: (row) => cellText(row.values[name]),
     render: (row) =>
       row.values[name] === null || row.values[name] === undefined ? (
-        <span style={{ color: "var(--cipher-muted)" }}>NULL</span>
+        <span className={styles.muted}>NULL</span>
       ) : (
         cellText(row.values[name])
       )
   }));
   return (
-    <div ref={containerRef} style={{ position: "relative", flex: 1, minHeight: 0, minWidth: 0 }}>
+    <div ref={containerRef} className={styles.resultsFill}>
       {height !== undefined && (
         <div style={{ position: "absolute", inset: 0 }}>
           <DataTable
@@ -97,20 +99,7 @@ const ResultsTable = ({ result }: { result: QueryResult }) => {
 
 const ServerMessages = ({ messages }: { messages: string[] }) =>
   messages.length === 0 ? null : (
-    <div
-      role="log"
-      aria-label="Server messages"
-      style={{
-        maxHeight: 96,
-        flexShrink: 0,
-        overflowY: "auto",
-        padding: "0 var(--cipher-space-12) var(--cipher-space-8)",
-        color: "var(--cipher-muted)",
-        fontFamily: "var(--cipher-type-mono-font-family)",
-        whiteSpace: "pre-wrap",
-        overflowWrap: "anywhere"
-      }}
-    >
+    <div role="log" aria-label="Server messages" className={styles.serverMessages}>
       {messages.join("\n")}
     </div>
   );
@@ -118,8 +107,6 @@ const ServerMessages = ({ messages }: { messages: string[] }) =>
 const ResizableSplit = ({ top, bottom }: { top: ReactNode; bottom: ReactNode }) => {
   const [split, setSplit] = useState(DEFAULT_EDITOR_PERCENT);
   const [isResizing, setIsResizing] = useState(false);
-  const [isFocused, setIsFocused] = useState(false);
-  const isActive = isResizing || isFocused;
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const topPaneId = useId();
 
@@ -133,23 +120,11 @@ const ResizableSplit = ({ top, bottom }: { top: ReactNode; bottom: ReactNode }) 
   return (
     <div
       ref={splitContainerRef}
-      style={{
-        display: "flex",
-        flex: 1,
-        flexDirection: "column",
-        minHeight: 0,
-        userSelect: isResizing ? "none" : undefined
-      }}
+      className={`${styles.fillColumn} ${styles.split}`}
+      data-resizing={isResizing || undefined}
+      style={{ "--explorer-editor-split": `${split}%` } as CSSProperties}
     >
-      <div
-        id={topPaneId}
-        style={{
-          height: `${split}%`,
-          flexShrink: 0,
-          minHeight: 0,
-          padding: "0 var(--cipher-space-12) var(--cipher-space-8)"
-        }}
-      >
+      <div id={topPaneId} className={styles.topPane}>
         {top}
       </div>
       <div
@@ -162,6 +137,8 @@ const ResizableSplit = ({ top, bottom }: { top: ReactNode; bottom: ReactNode }) 
         aria-valuemax={MAX_EDITOR_PERCENT}
         aria-valuenow={Math.round(split)}
         aria-valuetext={`Editor takes ${Math.round(split)}% of the height`}
+        className={styles.separator}
+        data-resizing={isResizing || undefined}
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           event.preventDefault();
@@ -176,8 +153,6 @@ const ResizableSplit = ({ top, bottom }: { top: ReactNode; bottom: ReactNode }) 
           setIsResizing(false);
         }}
         onPointerCancel={() => setIsResizing(false)}
-        onFocus={() => setIsFocused(true)}
-        onBlur={() => setIsFocused(false)}
         onDoubleClick={() => setSplit(DEFAULT_EDITOR_PERCENT)}
         onKeyDown={(event) => {
           const next = {
@@ -190,38 +165,10 @@ const ResizableSplit = ({ top, bottom }: { top: ReactNode; bottom: ReactNode }) 
           event.preventDefault();
           setSplit(clampSplit(next));
         }}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          flexShrink: 0,
-          height: "var(--cipher-space-8)",
-          marginBlock: "calc(-1 * var(--cipher-space-4))",
-          position: "relative",
-          zIndex: 1,
-          cursor: "row-resize",
-          touchAction: "none",
-          outline: "none"
-        }}
       >
-        <div
-          style={{
-            flex: 1,
-            height: isActive ? 2 : "var(--cipher-size-control-border)",
-            background: isActive ? "var(--cipher-accent-fg)" : "var(--cipher-line-soft)"
-          }}
-        />
+        <div className={styles.separatorLine} />
       </div>
-      <div
-        style={{
-          display: "flex",
-          flex: 1,
-          flexDirection: "column",
-          minHeight: 0,
-          padding: "var(--cipher-space-12)"
-        }}
-      >
-        {bottom}
-      </div>
+      <div className={styles.bottomPane}>{bottom}</div>
     </div>
   );
 };
@@ -276,17 +223,9 @@ export const QueryPanel = ({
       );
     if (error)
       return (
-        <div style={{ padding: "var(--cipher-space-12)" }}>
+        <div className={styles.padded}>
           <Alert tone="bad" title="Query failed">
-            <span
-              style={{
-                fontFamily: "var(--cipher-type-mono-font-family)",
-                whiteSpace: "pre-wrap",
-                overflowWrap: "anywhere"
-              }}
-            >
-              {error}
-            </span>
+            <span className={styles.mono}>{error}</span>
           </Alert>
         </div>
       );
@@ -310,18 +249,8 @@ export const QueryPanel = ({
   const fieldNames = result?.fields.map(({ name }) => name) ?? [];
 
   return (
-    <div style={{ display: "flex", flex: 1, flexDirection: "column", minHeight: 0, minWidth: 0 }}>
-      <div
-        role="toolbar"
-        aria-label={`${tab.title} actions`}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "var(--cipher-space-8)",
-          padding: "var(--cipher-space-8) var(--cipher-space-12)"
-        }}
-      >
+    <div className={styles.fillColumn}>
+      <div role="toolbar" aria-label={`${tab.title} actions`} className={styles.toolbar}>
         <div style={{ display: "flex", alignItems: "center", gap: "var(--cipher-space-8)" }}>
           {isRunning ? (
             <Button
@@ -379,24 +308,15 @@ export const QueryPanel = ({
             onSelectionChange={setSelected}
             placeholder="Start writing SQL"
             maxLength={MAX_SQL_LENGTH}
-            style={{ height: "100%" }}
+            className="flex-1"
           />
         }
         bottom={renderResults()}
       />
       <ServerMessages messages={messages} />
       {!isRunning && result && !error && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "var(--cipher-space-8)",
-            padding: "0 var(--cipher-space-12) var(--cipher-space-8)",
-            color: "var(--cipher-muted)"
-          }}
-        >
-          <span style={{ fontVariantNumeric: "tabular-nums" }}>
+        <div className={styles.resultFooter}>
+          <span className={styles.tabularNums}>
             {`${rowLabel(result)} in ${result.executionTimeMs} ms`}
           </span>
           {result.rows.length > 0 && <ExportMenu rows={result.rows} columns={fieldNames} />}

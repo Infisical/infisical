@@ -20,6 +20,8 @@ import type { SqlDialect } from "./sql";
 import { useDataExplorerSession } from "./use-session";
 import { MAX_TABS, useQueryTabs } from "./use-tabs";
 
+import styles from "./data-explorer.module.css";
+
 const EDITOR_DIALECT: Partial<Record<PamAccountType, CodeEditorDialect>> = {
   [PamAccountType.CockroachDB]: "cockroachdb",
   [PamAccountType.MySQL]: "mysql",
@@ -247,16 +249,10 @@ export const DataExplorer = ({
 
   return (
     <div
-      style={{
-        display: "flex",
-        flex: 1,
-        flexDirection: "column",
-        minHeight: 560,
-        border: "var(--cipher-size-control-border) solid var(--cipher-line-soft)",
-        overflow: "hidden"
-      }}
+      className={styles.explorer}
+      style={{ border: "var(--cipher-size-control-border) solid var(--cipher-line-soft)" }}
     >
-      <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
+      <div className={styles.fill}>
         <ExplorerSidebar
           schemas={schemas}
           selectedSchema={selectedSchema}
@@ -273,18 +269,8 @@ export const DataExplorer = ({
           isLoadingTables={isLoadingTables}
           disabled={tabs.isOpeningTab}
         />
-        <div
-          style={{ display: "flex", flex: 1, flexDirection: "column", minWidth: 0, minHeight: 0 }}
-        >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "var(--cipher-space-8)",
-              padding: "0 var(--cipher-space-12)",
-              borderBlockEnd: "var(--cipher-size-control-border) solid var(--cipher-line-soft)"
-            }}
-          >
+        <div className={styles.fillColumn}>
+          <div className={styles.tabStrip}>
             <div style={{ flex: "0 1 auto", minWidth: 0, overflowX: "auto" }}>
               {tabs.tabs.length > 0 && (
                 <Tabs value={tabs.activeTabId ?? undefined} onChange={tabs.setActiveTab}>
@@ -297,10 +283,11 @@ export const DataExplorer = ({
                         <TabsTrigger
                           value={tab.id}
                           aria-keyshortcuts="Delete"
-                          style={{
-                            paddingInlineEnd: "var(--cipher-space-4)",
-                            color: tab.isDead ? "var(--cipher-bad)" : undefined
-                          }}
+                          className={
+                            tab.isDead
+                              ? `${styles.tabTrigger} ${styles.deadTab}`
+                              : styles.tabTrigger
+                          }
                           onKeyDown={(event) => {
                             if (event.key !== "Delete") return;
                             event.preventDefault();
@@ -396,16 +383,7 @@ export const DataExplorer = ({
                 />
               );
             return (
-              <div
-                key={tab.id}
-                hidden={tab.id !== tabs.activeTabId}
-                style={{
-                  display: tab.id === tabs.activeTabId ? "flex" : "none",
-                  flex: 1,
-                  minHeight: 0,
-                  minWidth: 0
-                }}
-              >
+              <div key={tab.id} hidden={tab.id !== tabs.activeTabId} className={styles.fill}>
                 {content}
               </div>
             );
@@ -430,18 +408,7 @@ export const DataExplorer = ({
           )}
         </div>
       </div>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          gap: "var(--cipher-space-16)",
-          padding: "var(--cipher-space-6) var(--cipher-space-12)",
-          borderBlockStart: "var(--cipher-size-control-border) solid var(--cipher-line-soft)",
-          color: "var(--cipher-muted)",
-          fontSize: "var(--cipher-type-small-font-size)",
-          lineHeight: "var(--cipher-type-small-line-height)"
-        }}
-      >
+      <div className={styles.statusBar}>
         <span>{`${tables.length} ${tables.length === 1 ? "table" : "tables"} in ${selectedSchema}`}</span>
         <span>{`Account ${account.name}`}</span>
       </div>

@@ -8,6 +8,7 @@ import {
   PopoverTrigger
 } from "@infisical/cipher/ui/popover";
 import { Select } from "@infisical/cipher/ui/select";
+import { Text } from "@infisical/cipher/ui/text";
 import { ArrowUpDownIcon } from "lucide-react";
 
 import type { ColumnInfo } from "./protocol";
@@ -69,7 +70,7 @@ export const SortPopover = ({
         </PopoverHeader>
         <div style={{ display: "flex", flexDirection: "column", gap: "var(--cipher-space-8)" }}>
           {draft.length === 0 ? (
-            <span style={{ color: "var(--cipher-muted)" }}>Sorted by primary key</span>
+            <Text muted>Sorted by primary key</Text>
           ) : (
             draft.map((sort, index) => (
               <div
