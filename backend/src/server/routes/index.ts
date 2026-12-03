@@ -24,6 +24,7 @@ import { agentVaultDelegationServiceFactory } from "@app/ee/services/agent-vault
 import { agentVaultFreeUsageNoticeServiceFactory } from "@app/ee/services/agent-vault-free-usage-notice/agent-vault-free-usage-notice-service";
 import { agentVaultHookDALFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-dal";
 import { agentVaultHookServiceFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-service";
+import { agentVaultLlmUsageDALFactory } from "@app/ee/services/agent-vault-llm-usage/agent-vault-llm-usage-dal";
 import { agentVaultMemberDALFactory } from "@app/ee/services/agent-vault-member/agent-vault-member-dal";
 import { agentVaultMembershipServiceFactory } from "@app/ee/services/agent-vault-member/agent-vault-membership-service";
 import { agentVaultOauthServiceFactory } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
@@ -2083,6 +2084,7 @@ export const registerRoutes = async (
   const agentVaultSessionSkillDAL = agentVaultSessionSkillDALFactory(db);
   const agentVaultSessionInlineSkillDAL = agentVaultSessionInlineSkillDALFactory(db);
   const agentVaultSessionStatsDAL = agentVaultSessionStatsDALFactory(db);
+  const agentVaultLlmUsageDAL = agentVaultLlmUsageDALFactory(db);
   const agentVaultProxyDAL = agentVaultProxyDALFactory(db);
   const agentVaultResolveDAL = agentVaultResolveDALFactory(db);
   const agentVaultSessionLogConfigDAL = agentVaultSessionLogConfigDALFactory(db);
@@ -2190,7 +2192,8 @@ export const registerRoutes = async (
     userDAL,
     orgDAL,
     kmsDataKeyService,
-    licenseService
+    licenseService,
+    agentVaultLlmUsageDAL
   });
 
   const agentVaultDelegationService = agentVaultDelegationServiceFactory({
@@ -3602,6 +3605,7 @@ export const registerRoutes = async (
     agentVaultSessionLogConfigDAL,
     agentVaultSessionDAL,
     agentVaultSessionStatsDAL,
+    agentVaultLlmUsageDAL,
     agentVaultProxyDAL,
     appConnectionDAL,
     appConnectionService,
