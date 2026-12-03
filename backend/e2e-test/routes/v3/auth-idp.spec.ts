@@ -384,7 +384,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const db = getDb();
 
       // Simulate an org/project invite: a user record created without a name
-      // (mirrors membership-user-service.createOrGetUserToAdd — both names NULL)
+      // (mirrors User.invited in User Accounts: both names NULL)
       const [invitedUser] = await db(TableName.Users)
         .insert({
           username: email,
@@ -506,7 +506,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const db = getDb();
 
       // Simulate an org/project invite: a user record created without a name
-      // (mirrors membership-user-service.createOrGetUserToAdd — both names NULL)
+      // (mirrors User.invited in User Accounts: both names NULL)
       const [invitedUser] = await db(TableName.Users)
         .insert({
           username: email,
@@ -636,7 +636,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const db = getDb();
 
       // Simulate an org/project invite: a user record created without a name
-      // (mirrors membership-user-service.createOrGetUserToAdd — both names NULL)
+      // (mirrors User.invited in User Accounts: both names NULL)
       const [invitedUser] = await db(TableName.Users)
         .insert({
           username: email,
