@@ -1,23 +1,23 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 
-import { GcpAuthType, KubernetesTokenReviewMode, ResourceAuthMethodType } from "./auth-method";
+import { GcpAuthType, KubernetesTokenReviewMode, ResourceAuthMethodType } from "../../ce/models/auth-method";
+import { ResourceType } from "../../ce/models/resource-ref";
 import { AwsAuthConfig } from "./aws-auth-config";
 import { GcpAuthConfig } from "./gcp-auth-config";
 import { KubernetesAuthConfig } from "./kubernetes-auth-config";
 import { ResourceAuthBinding } from "./resource-auth-binding";
-import { ResourceType } from "./resource-ref";
 
 const resource = { type: ResourceType.Gateway, id: "gw-1" };
-const aws = () => new AwsAuthConfig({ allowedAccountIds: "123456789012", allowedPrincipalArns: "" });
+const aws = () => AwsAuthConfig.create({ allowedAccountIds: "123456789012", allowedPrincipalArns: "" });
 const gcp = () =>
-  new GcpAuthConfig({
+  GcpAuthConfig.create({
     type: GcpAuthType.Iam,
     allowedServiceAccounts: "sa@p.iam.gserviceaccount.com",
     allowedProjects: "",
     allowedZones: ""
   });
 const k8s = () =>
-  new KubernetesAuthConfig({
+  KubernetesAuthConfig.create({
     kubernetesHost: "https://c.example.com",
     tokenReviewMode: KubernetesTokenReviewMode.Api,
     gatewayV2Id: null,

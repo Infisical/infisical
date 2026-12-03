@@ -3,7 +3,7 @@ import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { randomId } from "@app/domains/lib/testing/integration/run";
 
-import { ResourceType } from "../models/resource-ref";
+import { ResourceType } from "../../ce/models/resource-ref";
 import { describeResourceAuthBindingStoreContract } from "../testing/resource-auth-binding-store-contract";
 import { ResourceAuthBindingStore } from "./resource-auth-binding-store";
 

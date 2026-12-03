@@ -1,6 +1,6 @@
-import { AuthenticationRefusedError } from "@app/domains/lib/errors";
+import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib/errors";
 
-import { GcpAuthType, LoginFailureReason } from "./auth-method";
+import { GcpAuthType, LoginFailureReason } from "../../ce/models/auth-method";
 
 export type TGcpAuthConfigRecord = {
   id?: string;
@@ -25,34 +25,69 @@ const splitCsv = (value: string) =>
 
 // Who may enroll a resource over GCP: the service accounts, projects and zones the verified token must match.
 export class GcpAuthConfig {
-  readonly id?: string;
+  private constructor(
+    private readonly idValue: string | undefined,
+    private readonly typeValue: GcpAuthType,
+    private readonly allowedServiceAccountsValue: string,
+    private readonly allowedProjectsValue: string,
+    private readonly allowedZonesValue: string,
+    private readonly createdAtValue: Date | undefined,
+    private readonly updatedAtValue: Date | undefined
+  ) {}
 
-  readonly type: GcpAuthType;
+  // Empty or zone-only allowlists are accepted here on purpose: assertCallerAllowed refuses them at login with a
+  // reason the operator can act on.
+  static create(record: TGcpAuthConfigRecord): GcpAuthConfig {
+    if (!Object.values(GcpAuthType).includes(record.type)) {
+      throw new RuleViolationError({ message: `Unknown GCP auth type "${String(record.type)}"` });
+    }
+    return GcpAuthConfig.restore(record);
+  }
 
-  readonly allowedServiceAccounts: string;
+  static restore({
+    id,
+    type,
+    allowedServiceAccounts,
+    allowedProjects,
+    allowedZones,
+    createdAt,
+    updatedAt
+  }: TGcpAuthConfigRecord): GcpAuthConfig {
+    return new GcpAuthConfig(id, type, allowedServiceAccounts, allowedProjects, allowedZones, createdAt, updatedAt);
+  }
 
-  readonly allowedProjects: string;
+  get id(): string | undefined {
+    return this.idValue;
+  }
 
-  readonly allowedZones: string;
+  get type(): GcpAuthType {
+    return this.typeValue;
+  }
 
-  readonly createdAt?: Date;
+  get allowedServiceAccounts(): string {
+    return this.allowedServiceAccountsValue;
+  }
 
-  readonly updatedAt?: Date;
+  get allowedProjects(): string {
+    return this.allowedProjectsValue;
+  }
 
-  constructor(record: TGcpAuthConfigRecord) {
-    this.id = record.id;
-    this.type = record.type;
-    this.allowedServiceAccounts = record.allowedServiceAccounts;
-    this.allowedProjects = record.allowedProjects;
-    this.allowedZones = record.allowedZones;
-    this.createdAt = record.createdAt;
-    this.updatedAt = record.updatedAt;
+  get allowedZones(): string {
+    return this.allowedZonesValue;
+  }
+
+  get createdAt(): Date | undefined {
+    return this.createdAtValue;
+  }
+
+  get updatedAt(): Date | undefined {
+    return this.updatedAtValue;
   }
 
   assertCallerAllowed(identity: TGcpCallerIdentity, errorContext: Record<string, unknown>): void {
-    const serviceAccounts = splitCsv(this.allowedServiceAccounts);
-    const projects = splitCsv(this.allowedProjects);
-    const zones = splitCsv(this.allowedZones);
+    const serviceAccounts = splitCsv(this.allowedServiceAccountsValue);
+    const projects = splitCsv(this.allowedProjectsValue);
+    const zones = splitCsv(this.allowedZonesValue);
 
     // Zone names are a global namespace, so a zone-only config restricts nobody.
     if (!serviceAccounts.length && !projects.length) {
@@ -79,7 +114,7 @@ export class GcpAuthConfig {
 
     // A GKE workload identity token has no compute_engine claim; skipping would authenticate anything.
     const { computeEngineDetails } = identity;
-    if (this.type !== GcpAuthType.Gce || !computeEngineDetails) {
+    if (this.typeValue !== GcpAuthType.Gce || !computeEngineDetails) {
       throw new AuthenticationRefusedError({
         message:
           "Access denied: this GCP token carries no Compute Engine instance details, so the allowed projects and zones cannot be verified. Remove those allowlists and restrict by service account instead, or authenticate from a Compute Engine instance.",
@@ -119,13 +154,13 @@ export class GcpAuthConfig {
 
   toJSON(): TGcpAuthConfigRecord {
     return {
-      id: this.id,
-      type: this.type,
-      allowedServiceAccounts: this.allowedServiceAccounts,
-      allowedProjects: this.allowedProjects,
-      allowedZones: this.allowedZones,
-      createdAt: this.createdAt,
-      updatedAt: this.updatedAt
+      id: this.idValue,
+      type: this.typeValue,
+      allowedServiceAccounts: this.allowedServiceAccountsValue,
+      allowedProjects: this.allowedProjectsValue,
+      allowedZones: this.allowedZonesValue,
+      createdAt: this.createdAtValue,
+      updatedAt: this.updatedAtValue
     };
   }
 }

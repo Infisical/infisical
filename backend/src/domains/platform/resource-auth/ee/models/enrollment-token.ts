@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
-import { ResourceType } from "./resource-ref";
+import { ResourceType } from "../../ce/models/resource-ref";
 
 export type TEnrollmentTokenRecord = {
   id: string;
@@ -25,14 +25,23 @@ const PREFIX: Record<ResourceType, string> = {
 
 // A single-use secret a resource presents once to enroll. Only the sha256 of it is stored.
 export class EnrollmentToken {
-  private constructor(private readonly record: TEnrollmentTokenRecord) {}
+  private constructor(
+    private readonly idValue: string,
+    private readonly orgIdValue: string,
+    private readonly bindingIdValue: string,
+    private readonly tokenHashValue: string,
+    private readonly ttlValue: number,
+    private readonly expiresAtValue: Date,
+    private readonly createdAtValue: Date,
+    private readonly updatedAtValue: Date
+  ) {}
 
   static issue(
     { orgId, bindingId, resourceType }: { orgId: string; bindingId: string; resourceType: ResourceType },
     now: Date = new Date()
   ): { token: EnrollmentToken; plainToken: string } {
     const plainToken = `${PREFIX[resourceType]}${randomBytes(32).toString("base64url")}`;
-    const token = new EnrollmentToken({
+    const token = EnrollmentToken.restore({
       id: randomUUID(),
       orgId,
       bindingId,
@@ -45,8 +54,17 @@ export class EnrollmentToken {
     return { token, plainToken };
   }
 
-  static restore(record: TEnrollmentTokenRecord): EnrollmentToken {
-    return new EnrollmentToken({ ...record });
+  static restore({
+    id,
+    orgId,
+    bindingId,
+    tokenHash,
+    ttl,
+    expiresAt,
+    createdAt,
+    updatedAt
+  }: TEnrollmentTokenRecord): EnrollmentToken {
+    return new EnrollmentToken(id, orgId, bindingId, tokenHash, ttl, expiresAt, createdAt, updatedAt);
   }
 
   static hash(plainToken: string): string {
@@ -54,42 +72,51 @@ export class EnrollmentToken {
   }
 
   get id(): string {
-    return this.record.id;
+    return this.idValue;
   }
 
   get orgId(): string {
-    return this.record.orgId;
+    return this.orgIdValue;
   }
 
   get bindingId(): string {
-    return this.record.bindingId;
+    return this.bindingIdValue;
   }
 
   get tokenHash(): string {
-    return this.record.tokenHash;
+    return this.tokenHashValue;
   }
 
   get ttl(): number {
-    return this.record.ttl;
+    return this.ttlValue;
   }
 
   get expiresAt(): Date {
-    return this.record.expiresAt;
+    return this.expiresAtValue;
   }
 
   get createdAt(): Date {
-    return this.record.createdAt;
+    return this.createdAtValue;
   }
 
   get updatedAt(): Date {
-    return this.record.updatedAt;
+    return this.updatedAtValue;
   }
 
   isExpired(now: Date = new Date()): boolean {
-    return this.record.expiresAt < now;
+    return this.expiresAtValue < now;
   }
 
   toJSON(): TEnrollmentTokenRecord {
-    return { ...this.record };
+    return {
+      id: this.idValue,
+      orgId: this.orgIdValue,
+      bindingId: this.bindingIdValue,
+      tokenHash: this.tokenHashValue,
+      ttl: this.ttlValue,
+      expiresAt: this.expiresAtValue,
+      createdAt: this.createdAtValue,
+      updatedAt: this.updatedAtValue
+    };
   }
 }

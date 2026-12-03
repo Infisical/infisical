@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import { GcpAuthType, KubernetesTokenReviewMode, ResourceAuthMethodType } from "../models/auth-method";
+import { GcpAuthType, KubernetesTokenReviewMode, ResourceAuthMethodType } from "../../ce/models/auth-method";
+import { ResourceType, TResourceRef } from "../../ce/models/resource-ref";
 import { AwsAuthConfig } from "../models/aws-auth-config";
 import { GcpAuthConfig } from "../models/gcp-auth-config";
-import { KubernetesAuthConfig } from "../models/kubernetes-auth-config";
+import { KubernetesAuthConfig, TKubernetesAuthConfigRecord } from "../models/kubernetes-auth-config";
 import { ResourceAuthBinding } from "../models/resource-auth-binding";
-import { ResourceType, TResourceRef } from "../models/resource-ref";
 import { TResourceAuthBindingStore } from "../services/dependencies";
 import { InMemoryResourceAuthBindingStore } from "./in-memory-resource-auth-binding-store";
 
@@ -27,18 +27,18 @@ export const inMemoryResourceAuthBindingStoreFixture = async (): Promise<TResour
 });
 
 const aws = () =>
-  new AwsAuthConfig({ allowedAccountIds: "123456789012", allowedPrincipalArns: "arn:aws:iam::1:role/*" });
+  AwsAuthConfig.create({ allowedAccountIds: "123456789012", allowedPrincipalArns: "arn:aws:iam::1:role/*" });
 
 const gcp = () =>
-  new GcpAuthConfig({
+  GcpAuthConfig.create({
     type: GcpAuthType.Iam,
     allowedServiceAccounts: "sa@p.iam.gserviceaccount.com",
     allowedProjects: "my-project",
     allowedZones: ""
   });
 
-const kubernetes = (overrides: Partial<ConstructorParameters<typeof KubernetesAuthConfig>[0]> = {}) =>
-  new KubernetesAuthConfig({
+const kubernetes = (overrides: Partial<TKubernetesAuthConfigRecord> = {}) =>
+  KubernetesAuthConfig.create({
     kubernetesHost: "https://cluster.example.com",
     tokenReviewMode: KubernetesTokenReviewMode.Api,
     gatewayV2Id: null,
@@ -118,7 +118,7 @@ export const describeResourceAuthBindingStoreContract = (
 
       // Assert
       expect(foundAws?.awsConfig).toMatchObject({
-        id: expect.any(String),
+        id: expect.any(String) as string,
         allowedAccountIds: "123456789012",
         allowedPrincipalArns: "arn:aws:iam::1:role/*"
       });
@@ -224,7 +224,7 @@ export const describeResourceAuthBindingStoreContract = (
       // Action
       binding.changeMethod(
         ResourceAuthMethodType.Aws,
-        new AwsAuthConfig({ allowedAccountIds: "999999999999", allowedPrincipalArns: "" })
+        AwsAuthConfig.create({ allowedAccountIds: "999999999999", allowedPrincipalArns: "" })
       );
       await resourceAuthBindingStore.save(binding);
       const after = await resourceAuthBindingStore.findById(binding.id);

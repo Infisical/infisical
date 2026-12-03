@@ -49,5 +49,6 @@ export enum LoginFailureReason {
   AwsMalformedRequest = "malformed_request",
   AwsStsRequestFailed = "sts_request_failed",
   AwsAccountIdNotAllowed = "account_id_not_allowed",
-  AwsPrincipalArnNotAllowed = "principal_arn_not_allowed"
+  AwsPrincipalArnNotAllowed = "principal_arn_not_allowed",
+  TokenNotAuthenticated = "token_not_authenticated"
 }
