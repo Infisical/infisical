@@ -159,10 +159,9 @@ export type TUserFederationEeDeps = {
   smtpHealth: TSmtpHealth;
   mailer: Pick<TDomainMailer, "sendMail">;
   groupManagementService: Pick<TGroupManagementService, "listOrgGroups" | "createGroup" | "within">;
-  membershipService: Pick<TMembershipService, "within">;
+  membershipService: Pick<TMembershipService, "within" | "listMembers">;
   groupService: Pick<TGroupService, "findUserGroupsInOrg">;
   groupMemberService: Pick<TGroupMemberService, "findMembers">;
-  membershipService: Pick<TMembershipService, "listMembers">;
   instanceConfigService: Pick<TInstanceConfigService, "getLoginPolicy">;
   federatedAccountService: Pick<
     TFederatedAccountService,
@@ -214,7 +213,6 @@ export class UserFederationEeModule {
     membershipService,
     groupService,
     groupMemberService,
-    membershipService,
     instanceConfigService,
     federatedAccountService,
     userGroupMemberships
