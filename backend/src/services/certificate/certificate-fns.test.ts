@@ -1,8 +1,4 @@
-import { execFileSync } from "node:child_process";
-import { createHash, createPrivateKey, generateKeyPairSync, webcrypto } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { createHash, createHmac, createPrivateKey, generateKeyPairSync, webcrypto } from "node:crypto";
 
 import * as x509 from "@peculiar/x509";
 import * as asn1js from "asn1js";
@@ -786,23 +782,42 @@ describe("generatePkcs12FromCertificate", () => {
 
     expect((await readWithPkijs(pfx, password)).privateKeyDer).toEqual(leaf.pkcs8);
 
-    // OpenSSL verifies the MAC on its own, so this fails if the MAC encodes the password differently than other readers.
-    const dir = mkdtempSync(path.join(tmpdir(), "pkcs12-"));
-    try {
-      const file = path.join(dir, "cert.p12");
-      writeFileSync(file, pfx);
-      const readCertificates = (pass: string) =>
-        execFileSync("openssl", ["pkcs12", "-in", file, "-nokeys", "-passin", "env:P12_PASSWORD"], {
-          env: { ...process.env, P12_PASSWORD: pass },
-          stdio: ["ignore", "pipe", "pipe"]
-        }).toString();
-      const firstPem = readCertificates(password).match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/);
-      expect(firstPem).not.toBeNull();
-      expect(derOf(firstPem![0])).toEqual(derOf(leaf.pem));
-      expect(() => readCertificates("Wrong-Password-1")).toThrow();
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    // Recomputes the MAC per RFC 7292 Appendix B.2, independently of pkijs. OpenSSL can't check this: it falls back to
+    // the legacy byte-wise password encoding and still accepts a MAC built from it.
+    const { pfx: parsed } = await readWithPkijs(pfx, password);
+    const macData = parsed.macData as pkijs.MacData;
+    expect(macData.mac.digestAlgorithm.algorithmId).toBe("1.3.14.3.2.26");
+    const hashLength = 20;
+    const blockLength = 64;
+    const deriveMacKey = (passwordBytes: Buffer) => {
+      const fill = (bytes: Buffer) =>
+        Buffer.from(
+          Array.from({ length: blockLength * Math.ceil(bytes.length / blockLength) }, (_, i) => bytes[i % bytes.length])
+        );
+      let digest = Buffer.concat([
+        Buffer.alloc(blockLength, 3),
+        fill(Buffer.from(macData.macSalt.getValue())),
+        fill(passwordBytes)
+      ]);
+      for (let i = 0; i < (macData.iterations ?? 1); i += 1) digest = createHash("sha1").update(digest).digest();
+      return digest;
+    };
+    const macWith = (passwordBytes: Buffer) => {
+      const key = deriveMacKey(passwordBytes);
+      expect(key.length).toBe(hashLength);
+      return createHmac("sha1", key)
+        .update(Buffer.from((parsed.authSafe.content as asn1js.OctetString).getValue()))
+        .digest();
+    };
+    const bmpPassword = Buffer.concat([Buffer.from(password, "utf16le").swap16(), Buffer.alloc(2)]);
+    const byteWisePassword = Buffer.concat([
+      Buffer.from(Array.from(Buffer.from(password, "utf8")).flatMap((byte) => [0, byte])),
+      Buffer.alloc(2)
+    ]);
+    const storedMac = Buffer.from(macData.mac.digest.getValue());
+
+    expect(macWith(bmpPassword)).toEqual(storedMac);
+    expect(macWith(byteWisePassword)).not.toEqual(storedMac);
   });
 
   test("can be read by node-forge, which Infisical's own .p12 import uses", async () => {
