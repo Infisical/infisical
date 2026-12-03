@@ -16,7 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
-import { Badge } from "@infisical/cipher/ui/badge";
+import { Badge, Count } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card, CardLink } from "@infisical/cipher/ui/card";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
@@ -44,6 +44,14 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Select } from "@infisical/cipher/ui/select";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle
+} from "@infisical/cipher/ui/sheet";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { SmallText } from "@infisical/cipher/ui/text";
@@ -835,6 +843,7 @@ const DeletedProjects = ({ projectType }: { projectType: ProjectType }) => {
   const { data: deleted = [], error, refetch } = adapter.useDeletedProjects(projectType);
   const restoreProject = adapter.useRestoreProject();
   const permanentlyDelete = adapter.usePermanentlyDeleteProject();
+  const [open, setOpen] = useState(false);
   const [restoring, setRestoring] = useState<DeletedProject>();
   const [deleting, setDeleting] = useState<DeletedProject>();
 
@@ -863,36 +872,53 @@ const DeletedProjects = ({ projectType }: { projectType: ProjectType }) => {
   ];
 
   return (
-    <Card variant="framed" title="Recently deleted" flush>
-      {error ? (
-        <EmptyState
-          size="sm"
-          icon="alert"
-          title="Deleted projects could not be loaded"
-          actions={
-            <Button variant="outline" onClick={() => refetch()}>
-              Retry
-            </Button>
-          }
-        />
-      ) : (
-        <DataTable
-          label="Recently deleted projects"
-          rows={deleted}
-          columns={columns}
-          getRowId={(row) => row.id}
-          rowLabel={(row) => row.name}
-          rowActions={{
-            inline: [{ label: "Restore project", icon: "history", onSelect: setRestoring }],
-            renderMenu: (row) => (
-              <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(row)}>
-                <Icon name="trash" />
-                Permanently delete project
-              </DropdownMenuItem>
-            )
-          }}
-        />
-      )}
+    <>
+      <Inline gap={8} align="center">
+        <Button variant="link" onClick={() => setOpen(true)}>
+          Recently deleted
+        </Button>
+        {!error && <Count tone="neutral">{deleted.length}</Count>}
+      </Inline>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent size="lg">
+          <SheetHeader>
+            <SheetTitle>Recently deleted</SheetTitle>
+            <SheetDescription>Restorable for 14 days after deletion.</SheetDescription>
+          </SheetHeader>
+          <SheetBody>
+            {error ? (
+              <EmptyState
+                size="sm"
+                icon="alert"
+                title="Deleted projects could not be loaded"
+                actions={
+                  <Button variant="outline" onClick={() => refetch()}>
+                    Retry
+                  </Button>
+                }
+              />
+            ) : (
+              <DataTable
+                label="Recently deleted projects"
+                rows={deleted}
+                columns={columns}
+                getRowId={(row) => row.id}
+                rowLabel={(row) => row.name}
+                stackBelow={560}
+                rowActions={{
+                  inline: [{ label: "Restore project", icon: "history", onSelect: setRestoring }],
+                  renderMenu: (row) => (
+                    <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(row)}>
+                      <Icon name="trash" />
+                      Permanently delete project
+                    </DropdownMenuItem>
+                  )
+                }}
+              />
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
       <AlertDialog open={Boolean(restoring)} onOpenChange={() => setRestoring(undefined)}>
         <AlertDialogContent tone="neutral">
           <AlertDialogHeader>
@@ -949,7 +975,7 @@ const DeletedProjects = ({ projectType }: { projectType: ProjectType }) => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Card>
+    </>
   );
 };
 
