@@ -56,8 +56,8 @@ func TestPamWebAccess_Session(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		pam.RequireStatus(t, http.StatusOK, res)
-		// The service notices a termination on its 30 second keepalive tick.
-		end := readUntil(t, conn, "session_end", 45*time.Second)
+		// Well under the 30 second keepalive, which would also end the socket but only on its next tick.
+		end := readUntil(t, conn, "session_end", 5*time.Second)
 		require.Equal(t, terminatedReason, end.Reason)
 		closeFrame(t, conn, 10*time.Second)
 		require.Equal(t, "terminated", pam.GetSession(t, tn.Admin.API, s.ID).Status)

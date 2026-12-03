@@ -4597,7 +4597,8 @@ export const registerRoutes = async (
     mfaSessionService,
     userService,
     orgDAL,
-    telemetryService
+    telemetryService,
+    eventBusService
   });
 
   const pamSessionChunkService = pamSessionChunkServiceFactory({
@@ -4635,7 +4636,8 @@ export const registerRoutes = async (
     userService,
     orgDAL,
     membershipDAL,
-    telemetryService
+    telemetryService,
+    eventBusService
   });
 
   const certificateV3Service = certificateV3ServiceFactory({

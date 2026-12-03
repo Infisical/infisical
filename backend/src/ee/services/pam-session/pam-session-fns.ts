@@ -1,5 +1,6 @@
 import { Knex } from "knex";
 import net from "net";
+import { z } from "zod";
 
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -196,3 +197,6 @@ export const terminatePamSessions = async ({
     }
   };
 };
+
+export const PamSessionTerminatedEventSchema = z.object({ sessionId: z.string().uuid() });
+export type TPamSessionTerminatedEvent = z.infer<typeof PamSessionTerminatedEventSchema>;
