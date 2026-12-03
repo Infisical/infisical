@@ -19,7 +19,7 @@ import { OrderByDirection } from "@app/lib/types";
 import type { TFindSecretsByFolderIdsFilter } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import { SecretSortField } from "@app/services/secret/secret-types";
 
-import { SECRET_CIPHERTEXT_OVERHEAD_BYTES } from "./secret-size-limit-fns";
+import { SECRET_CIPHERTEXT_OVERHEAD_BYTES, TFolderBytes } from "./secret-size-limit-fns";
 
 export type TSecretV2BridgeDALFactory = ReturnType<typeof secretV2BridgeDALFactory>;
 interface TSecretV2DalArg {
@@ -572,33 +572,46 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
 
   // get unique secret count by folder IDs
   // Reads the primary without a transaction, since it guards a write and a lagging replica would undercount.
-  const sumSecretBytesInFolder = async (folderId: string, tx?: Knex) => {
+  const sumSecretBytesInFolder = async (folderId: string, tx?: Knex): Promise<TFolderBytes> => {
     try {
       const conn = tx || db;
       const fieldBytes = (column: string) =>
         `GREATEST(COALESCE(octet_length(${column}), 0) - ${SECRET_CIPHERTEXT_OVERHEAD_BYTES}, 0)`;
-      // Personal overrides count too: each one only needs a tiny shared secret to hang off, so leaving them out would let
-      // a folder hold any amount of data. Metadata is stored and returned per secret, so it counts like the value.
-      const [secretsRow, metadataRow] = (await Promise.all([
+      const owner = (table: string) =>
+        `CASE WHEN "${table}"."type" = '${SecretType.Personal}' THEN "${table}"."userId" END`;
+      // Metadata is stored and returned per secret, so it counts like the value.
+      const [secretRows, metadataRows] = (await Promise.all([
         conn(TableName.SecretV2)
           .where({ folderId })
-          .first(
+          .select(
+            db.raw(`${owner(TableName.SecretV2)} AS "personalUserId"`),
             db.raw(
               `COALESCE(SUM(octet_length("key") + ${fieldBytes(`"encryptedValue"`)} + ${fieldBytes(`"encryptedComment"`)}), 0)::bigint AS "total"`
             )
-          ),
+          )
+          .groupByRaw(owner(TableName.SecretV2)),
         conn(TableName.ResourceMetadata)
           .join(TableName.SecretV2, `${TableName.SecretV2}.id`, `${TableName.ResourceMetadata}.secretId`)
           .where(`${TableName.SecretV2}.folderId`, folderId)
-          .first(
+          .select(
+            db.raw(`${owner(TableName.SecretV2)} AS "personalUserId"`),
             db.raw(
               `COALESCE(SUM(octet_length("${TableName.ResourceMetadata}"."key") + COALESCE(octet_length("${TableName.ResourceMetadata}"."value"), 0) + ${fieldBytes(`"${TableName.ResourceMetadata}"."encryptedValue"`)}), 0)::bigint AS "total"`
             )
           )
-      ])) as ({ total: string | number } | undefined)[];
-      return Number(secretsRow?.total ?? 0) + Number(metadataRow?.total ?? 0);
+          .groupByRaw(owner(TableName.SecretV2))
+      ])) as unknown as { personalUserId: string | null; total: string | number }[][];
+      const bytes: TFolderBytes = { shared: 0, personalByUserId: {} };
+      for (const { personalUserId, total } of [...secretRows, ...metadataRows]) {
+        if (personalUserId) {
+          bytes.personalByUserId[personalUserId] = (bytes.personalByUserId[personalUserId] ?? 0) + Number(total);
+        } else {
+          bytes.shared += Number(total);
+        }
+      }
+      return bytes;
     } catch (error) {
-      throw new DatabaseError({ error, name: "sum shared secret bytes in folder" });
+      throw new DatabaseError({ error, name: "sum secret bytes in folder" });
     }
   };
 

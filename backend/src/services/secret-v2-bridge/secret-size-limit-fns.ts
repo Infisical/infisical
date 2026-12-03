@@ -1,3 +1,4 @@
+import { SecretType } from "@app/db/schemas";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 
@@ -37,6 +38,31 @@ export const secretFolderBytes = ({ key, encryptedValue, encryptedComment, secre
 export const secretReadPayloadBytes = (serialized: Buffer, referencedIds: string[]) =>
   serialized.byteLength -
   (referencedIds.length ? Buffer.byteLength(`,"referencedSecretIds":${JSON.stringify(referencedIds)}`) : 0);
+
+// A folder's size in separate buckets: its shared secrets, and each user's personal overrides. Each bucket is held to
+// the cap on its own, so a user's overrides never count against the shared secrets a team decides on, nor against
+// another user's overrides.
+export type TFolderBytes = { shared: number; personalByUserId: Record<string, number> };
+
+export const addSecretFolderBytes = (
+  bytes: TFolderBytes,
+  secrets: (TSizedSecret & { type?: string | null; userId?: string | null })[]
+): TFolderBytes => {
+  const result: TFolderBytes = { shared: bytes.shared, personalByUserId: { ...bytes.personalByUserId } };
+  for (const secret of secrets) {
+    const size = secretFolderBytes(secret);
+    if (secret.type === SecretType.Personal && secret.userId) {
+      result.personalByUserId[secret.userId] = (result.personalByUserId[secret.userId] ?? 0) + size;
+    } else {
+      result.shared += size;
+    }
+  }
+  return result;
+};
+
+export const folderBytesGrew = (before: TFolderBytes, after: TFolderBytes) =>
+  after.shared > before.shared ||
+  Object.entries(after.personalByUserId).some(([userId, bytes]) => bytes > (before.personalByUserId[userId] ?? 0));
 
 export const formatByteSize = (bytes: number) => {
   const units = ["bytes", "KB", "MB", "GB"];
@@ -96,24 +122,52 @@ export const assertRestoredValueWithinSizeLimit = ({
 export const assertFolderSizeWithinLimit = ({
   used,
   adding,
-  scope
+  scope,
+  withPersonalOverrides = false
 }: {
   used: number;
   adding: number;
   scope: Pick<TSecretEventScope, "environment" | "secretPath">;
+  withPersonalOverrides?: boolean;
 }) => {
   if (adding <= 0) return;
   const max = getConfig().SECRET_FOLDER_MAX_BYTES;
   if (used + adding <= max) return;
   throw new BadRequestError({
     name: "ResourceLimitExceeded",
-    message: `This change would bring the secrets in folder '${scope.secretPath}' of environment '${scope.environment}' over the ${formatByteSize(max)} limit for one folder. Move some secrets to another folder or delete ones you no longer need.`
+    message: withPersonalOverrides
+      ? `This change would bring your personal overrides in folder '${scope.secretPath}' of environment '${scope.environment}' over the ${formatByteSize(max)} limit for one folder. Delete personal overrides you no longer need.`
+      : `This change would bring the secrets in folder '${scope.secretPath}' of environment '${scope.environment}' over the ${formatByteSize(max)} limit for one folder. Move some secrets to another folder or delete ones you no longer need.`
   });
+};
+
+// Only a bucket the write grew is checked.
+export const assertFolderBytesWithinLimit = ({
+  before,
+  after,
+  scope
+}: {
+  before: TFolderBytes;
+  after: TFolderBytes;
+  scope: Pick<TSecretEventScope, "environment" | "secretPath">;
+}) => {
+  assertFolderSizeWithinLimit({ used: before.shared, adding: after.shared - before.shared, scope });
+  for (const [userId, personalAfter] of Object.entries(after.personalByUserId)) {
+    const personalBefore = before.personalByUserId[userId] ?? 0;
+    assertFolderSizeWithinLimit({
+      used: personalBefore,
+      adding: personalAfter - personalBefore,
+      scope,
+      withPersonalOverrides: true
+    });
+  }
 };
 
 export type TRewrittenSecret = {
   folderId: string;
   key: string;
+  // The owner of a personal override, null for a shared secret.
+  personalUserId: string | null;
   bytesBefore: number;
   bytesAfter: number;
 };
@@ -139,10 +193,10 @@ export const assertRewrittenSecretsWithinSizeLimits = async ({
   rewrites: Iterable<TRewrittenSecret>;
   // The folder whose size the caller checks itself once its other writes ran (startDeferredFolderSizeCheck).
   deferredFolderId?: string;
-  sumSecretBytesInFolder: (folderId: string) => Promise<number>;
+  sumSecretBytesInFolder: (folderId: string) => Promise<TFolderBytes>;
 }) => {
   const { SECRET_VALUE_MAX_BYTES: valueMax, SECRET_FOLDER_MAX_BYTES: folderMax } = getConfig();
-  const growthByFolder = new Map<string, number>();
+  const growthByFolder = new Map<string, { shared: number; personalByUserId: Map<string, number> }>();
   for (const rewrite of rewrites) {
     if (rewrite.bytesAfter > valueMax && rewrite.bytesAfter > rewrite.bytesBefore) {
       throw new BadRequestError({
@@ -151,22 +205,33 @@ export const assertRewrittenSecretsWithinSizeLimits = async ({
       });
     }
     if (rewrite.folderId !== deferredFolderId) {
-      growthByFolder.set(
-        rewrite.folderId,
-        (growthByFolder.get(rewrite.folderId) ?? 0) + rewrite.bytesAfter - rewrite.bytesBefore
-      );
+      const growth = growthByFolder.get(rewrite.folderId) ?? { shared: 0, personalByUserId: new Map<string, number>() };
+      const delta = rewrite.bytesAfter - rewrite.bytesBefore;
+      if (rewrite.personalUserId) {
+        growth.personalByUserId.set(
+          rewrite.personalUserId,
+          (growth.personalByUserId.get(rewrite.personalUserId) ?? 0) + delta
+        );
+      } else {
+        growth.shared += delta;
+      }
+      growthByFolder.set(rewrite.folderId, growth);
     }
   }
   for (const [folderId, growth] of growthByFolder) {
-    if (growth > 0) {
-      // eslint-disable-next-line no-await-in-loop
-      const after = await sumSecretBytesInFolder(folderId);
-      if (after > folderMax) {
-        throw new BadRequestError({
-          name: "ResourceLimitExceeded",
-          message: `This change rewrites the references to this secret in other secrets, which would bring a folder over the ${formatByteSize(folderMax)} limit for one folder. Use a shorter name or path, or reference this secret from fewer places.`
-        });
-      }
+    const grownUserIds = [...growth.personalByUserId].filter(([, delta]) => delta > 0).map(([userId]) => userId);
+    // eslint-disable-next-line no-continue
+    if (growth.shared <= 0 && !grownUserIds.length) continue;
+    // eslint-disable-next-line no-await-in-loop
+    const after = await sumSecretBytesInFolder(folderId);
+    const overLimit =
+      (growth.shared > 0 && after.shared > folderMax) ||
+      grownUserIds.some((userId) => (after.personalByUserId[userId] ?? 0) > folderMax);
+    if (overLimit) {
+      throw new BadRequestError({
+        name: "ResourceLimitExceeded",
+        message: `This change rewrites the references to this secret in other secrets, which would bring a folder over the ${formatByteSize(folderMax)} limit for one folder. Use a shorter name or path, or reference this secret from fewer places.`
+      });
     }
   }
 };
@@ -175,12 +240,11 @@ export const assertRewrittenSecretsWithinSizeLimits = async ({
 // creates a secret before deleting the one it replaces: the folder is held to the cap by the final result, not by
 // each step, so a replacement that ends smaller is not refused halfway through.
 export const startDeferredFolderSizeCheck = async (
-  sumFolderBytes: () => Promise<number>,
+  sumFolderBytes: () => Promise<TFolderBytes>,
   scope: Pick<TSecretEventScope, "environment" | "secretPath">
 ) => {
   const before = await sumFolderBytes();
   return async () => {
-    const after = await sumFolderBytes();
-    assertFolderSizeWithinLimit({ used: before, adding: after - before, scope });
+    assertFolderBytesWithinLimit({ before, after: await sumFolderBytes(), scope });
   };
 };

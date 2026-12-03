@@ -32,8 +32,9 @@ import { TSecretFolderVersionDALFactory } from "../secret-folder/secret-folder-v
 import { TSecretTagDALFactory } from "../secret-tag/secret-tag-dal";
 import { secretModifiedEvents } from "../secret-v2-bridge/secret-events";
 import {
-  assertFolderSizeWithinLimit,
-  assertRestoredValueWithinSizeLimit
+  assertFolderBytesWithinLimit,
+  assertRestoredValueWithinSizeLimit,
+  folderBytesGrew
 } from "../secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
@@ -1064,7 +1065,9 @@ export const folderCommitServiceFactory = ({
     // Fetch all latest versions in one call
     const latestVersionsMap = await secretVersionV2BridgeDAL.findLatestVersionMany(folderId, secretIds, tx);
 
-    const folderBytesBefore = secretChanges.length ? await secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx) : 0;
+    const folderBytesBefore = secretChanges.length
+      ? await secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx)
+      : undefined;
 
     for (const change of secretChanges) {
       const storedVersion = secretVersions[change.id];
@@ -1295,13 +1298,13 @@ export const folderCommitServiceFactory = ({
     }
 
     // A rollback can bring back secrets deleted since, so it is held to the folder size cap like any other write.
-    if (secretChanges.length) {
+    if (folderBytesBefore) {
       const folderBytesAfter = await secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx);
-      if (folderBytesAfter > folderBytesBefore) {
+      if (folderBytesGrew(folderBytesBefore, folderBytesAfter)) {
         const [location] = await folderDAL.findSecretPathByFolderIds(folder.projectId, [folderId], tx);
-        assertFolderSizeWithinLimit({
-          used: folderBytesBefore,
-          adding: folderBytesAfter - folderBytesBefore,
+        assertFolderBytesWithinLimit({
+          before: folderBytesBefore,
+          after: folderBytesAfter,
           scope: { environment: location?.environmentSlug ?? "", secretPath: location?.path ?? "" }
         });
       }

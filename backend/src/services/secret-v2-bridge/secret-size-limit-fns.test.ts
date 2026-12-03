@@ -17,6 +17,7 @@ import {
   secretFolderBytes,
   secretReadPayloadBytes,
   startDeferredFolderSizeCheck,
+  TFolderBytes,
   TRewrittenSecret
 } from "./secret-size-limit-fns";
 import { fnSecretBulkInsert, fnSecretBulkUpdate } from "./secret-v2-bridge-fns";
@@ -127,9 +128,16 @@ describe("assertFolderSizeWithinLimit", () => {
   });
 });
 
-const writeDeps = (usedBytes: number[]) => {
+const folderBytes = (shared: number, personalByUserId: Record<string, number> = {}): TFolderBytes => ({
+  shared,
+  personalByUserId
+});
+
+const writeDeps = (usedBytes: (number | TFolderBytes)[]) => {
   const sumSecretBytesInFolder = vi.fn();
-  usedBytes.forEach((bytes) => sumSecretBytesInFolder.mockResolvedValueOnce(bytes));
+  usedBytes.forEach((bytes) =>
+    sumSecretBytesInFolder.mockResolvedValueOnce(typeof bytes === "number" ? folderBytes(bytes) : bytes)
+  );
   return {
     secretDAL: {
       sumSecretBytesInFolder,
@@ -187,15 +195,30 @@ describe("fnSecretBulkInsert size limits", () => {
     expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(1);
   });
 
-  test("counts personal overrides toward the folder like shared secrets", async () => {
-    const deps = writeDeps([950]);
+  test("holds a user's personal overrides to the cap on their own, apart from the shared secrets", async () => {
+    const deps = writeDeps([folderBytes(1000, { "user-1": 50 }), folderBytes(0, { "user-1": 950 })]);
+    await fnSecretBulkInsert({
+      ...deps,
+      inputSecrets: [{ ...insertInput("A", 60, SecretType.Personal), userId: "user-1" }]
+    } as never);
+    expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(1);
     await expect(
       fnSecretBulkInsert({
         ...deps,
-        inputSecrets: [{ ...insertInput("A", 90, SecretType.Personal), userId: "user-1" }]
+        inputSecrets: [{ ...insertInput("A", 60, SecretType.Personal), userId: "user-1" }]
       } as never)
-    ).rejects.toThrow("over the 1000 bytes limit for one folder");
-    expect(deps.secretDAL.insertMany).not.toHaveBeenCalled();
+    ).rejects.toThrow("your personal overrides in folder '/snapshots' of environment 'dev' over the 1000 bytes limit");
+    expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(1);
+  });
+
+  test("never counts overrides against the shared secrets or another user's overrides", async () => {
+    const deps = writeDeps([folderBytes(900, { "user-1": 100, "user-2": 5000 }), folderBytes(900, { "user-1": 950 })]);
+    await fnSecretBulkInsert({
+      ...deps,
+      inputSecrets: [{ ...insertInput("A", 60, SecretType.Personal), userId: "user-1" }]
+    } as never);
+    await fnSecretBulkInsert({ ...deps, inputSecrets: [insertInput("B", 60)] } as never);
+    expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -227,6 +250,16 @@ describe("fnSecretBulkUpdate size limits", () => {
     expect(deps.commitChanges).toEqual([]);
     expect(deps.folderCommitService.createCommit).not.toHaveBeenCalled();
     expect(deps.eventEmitter.emit).not.toHaveBeenCalled();
+  });
+
+  test("refuses an update that grows a user's overrides past the cap", async () => {
+    const deps = writeDeps([folderBytes(0, { "user-1": 990 }), folderBytes(0, { "user-1": 1010 })]);
+    await expect(
+      fnSecretBulkUpdate({
+        ...deps,
+        inputSecrets: [updateInput({ encryptedValue: encryptedOfSize(60), references: [], blindIndexes: null })]
+      } as never)
+    ).rejects.toThrow("your personal overrides in folder");
   });
 
   test("lets a folder already over the cap shrink", async () => {
@@ -353,14 +386,14 @@ describe("deferFolderSizeCheck (multi-step operations check the folder once at t
   });
 
   test("the final check allows a replacement that ends smaller even if it passed over the cap halfway", async () => {
-    const sizes = [990, 980];
-    const finish = await startDeferredFolderSizeCheck(async () => sizes.shift() as number, scope);
+    const sizes = [folderBytes(990), folderBytes(980)];
+    const finish = await startDeferredFolderSizeCheck(async () => sizes.shift() as TFolderBytes, scope);
     await expect(finish()).resolves.toBeUndefined();
   });
 
   test("the final check refuses an operation that ends over the cap and bigger than it started", async () => {
-    const sizes = [990, 1010];
-    const finish = await startDeferredFolderSizeCheck(async () => sizes.shift() as number, scope);
+    const sizes = [folderBytes(990), folderBytes(1010)];
+    const finish = await startDeferredFolderSizeCheck(async () => sizes.shift() as TFolderBytes, scope);
     await expect(finish()).rejects.toThrow("over the 1000 bytes limit for one folder");
   });
 });
@@ -369,6 +402,7 @@ describe("assertRewrittenSecretsWithinSizeLimits (references rewritten after a r
   const rewrite = (over: Partial<TRewrittenSecret>): TRewrittenSecret => ({
     folderId: "f1",
     key: "REF",
+    personalUserId: null,
     bytesBefore: 50,
     bytesAfter: 60,
     ...over
@@ -378,7 +412,7 @@ describe("assertRewrittenSecretsWithinSizeLimits (references rewritten after a r
     await expect(
       assertRewrittenSecretsWithinSizeLimits({
         rewrites: [rewrite({ bytesAfter: 101 })],
-        sumSecretBytesInFolder: async () => 0
+        sumSecretBytesInFolder: async () => folderBytes(0)
       })
     ).rejects.toThrow("one of their values over the 100 bytes limit for one secret value");
   });
@@ -387,7 +421,7 @@ describe("assertRewrittenSecretsWithinSizeLimits (references rewritten after a r
     await expect(
       assertRewrittenSecretsWithinSizeLimits({
         rewrites: [rewrite({ bytesBefore: 300, bytesAfter: 200 })],
-        sumSecretBytesInFolder: async () => 0
+        sumSecretBytesInFolder: async () => folderBytes(0)
       })
     ).resolves.toBeUndefined();
   });
@@ -396,13 +430,26 @@ describe("assertRewrittenSecretsWithinSizeLimits (references rewritten after a r
     await expect(
       assertRewrittenSecretsWithinSizeLimits({
         rewrites: [rewrite({}), rewrite({ key: "REF2" })],
-        sumSecretBytesInFolder: async () => 1005
+        sumSecretBytesInFolder: async () => folderBytes(1005)
       })
     ).rejects.toThrow("bring a folder over the 1000 bytes limit for one folder");
   });
 
+  test("checks a rewritten override against its owner's overrides only", async () => {
+    const sum = async () => folderBytes(900, { "user-1": 1005, "user-2": 5000 });
+    await expect(
+      assertRewrittenSecretsWithinSizeLimits({
+        rewrites: [rewrite({ personalUserId: "user-1" })],
+        sumSecretBytesInFolder: sum
+      })
+    ).rejects.toThrow("bring a folder over the 1000 bytes limit for one folder");
+    await expect(
+      assertRewrittenSecretsWithinSizeLimits({ rewrites: [rewrite({})], sumSecretBytesInFolder: sum })
+    ).resolves.toBeUndefined();
+  });
+
   test("skips only the folder whose check the caller defers", async () => {
-    const sum = vi.fn(async () => 5000);
+    const sum = vi.fn(async () => folderBytes(5000));
     await expect(
       assertRewrittenSecretsWithinSizeLimits({
         rewrites: [rewrite({}), rewrite({ folderId: "f2" })],

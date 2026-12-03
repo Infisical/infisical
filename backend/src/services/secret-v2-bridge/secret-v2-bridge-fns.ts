@@ -38,11 +38,11 @@ import {
   throwIfAnySettledExpansionTooLarge
 } from "./secret-reference-fns";
 import {
-  assertFolderSizeWithinLimit,
+  addSecretFolderBytes,
+  assertFolderBytesWithinLimit,
   assertRewrittenSecretsWithinSizeLimits,
   assertSecretValuesWithinSizeLimit,
   recordRewrittenSecret,
-  secretFolderBytes,
   startDeferredFolderSizeCheck,
   TRewrittenSecret
 } from "./secret-size-limit-fns";
@@ -118,15 +118,13 @@ export const fnSecretBulkInsert = async ({
   const actorType = actor?.type || ActorType.PLATFORM;
 
   assertSecretValuesWithinSizeLimit(sanitizedInputSecrets, { providerGenerated: providerGeneratedValues });
-  if (!providerGeneratedValues) {
-    const addingBytes = inputSecrets.reduce((total, secret) => total + secretFolderBytes(secret), 0);
-    if (addingBytes > 0 && !deferFolderSizeCheck) {
-      assertFolderSizeWithinLimit({
-        used: await secretDAL.sumSecretBytesInFolder(folderId, tx),
-        adding: addingBytes,
-        scope: eventScope
-      });
-    }
+  if (!providerGeneratedValues && !deferFolderSizeCheck && inputSecrets.length) {
+    const folderBytesBefore = await secretDAL.sumSecretBytesInFolder(folderId, tx);
+    assertFolderBytesWithinLimit({
+      before: folderBytesBefore,
+      after: addSecretFolderBytes(folderBytesBefore, inputSecrets),
+      scope: eventScope
+    });
   }
 
   const insertData = sanitizedInputSecrets.map((el) => ({ ...el, folderId }));
@@ -321,7 +319,7 @@ export const fnSecretBulkUpdate = async ({
         data.key !== undefined ||
         data.secretMetadata !== undefined
     );
-  const folderBytesBefore = changesFolderSize ? await secretDAL.sumSecretBytesInFolder(folderId, tx) : 0;
+  const folderBytesBefore = changesFolderSize ? await secretDAL.sumSecretBytesInFolder(folderId, tx) : undefined;
 
   // const allHaveIds = sanitizedInputSecrets.every((s): s is typeof s & { filter: { id: string } } => !!s.filter.id);
   const newSecrets = await secretDAL.bulkUpdate(sanitizedInputSecrets, tx);
@@ -440,11 +438,10 @@ export const fnSecretBulkUpdate = async ({
   );
 
   // After the metadata is replaced too, since it counts toward the folder.
-  if (changesFolderSize) {
-    const folderBytesAfter = await secretDAL.sumSecretBytesInFolder(folderId, tx);
-    assertFolderSizeWithinLimit({
-      used: folderBytesBefore,
-      adding: folderBytesAfter - folderBytesBefore,
+  if (folderBytesBefore) {
+    assertFolderBytesWithinLimit({
+      before: folderBytesBefore,
+      after: await secretDAL.sumSecretBytesInFolder(folderId, tx),
       scope: eventScope
     });
   }
@@ -1031,6 +1028,7 @@ export const fnUpdateSecretLinkedReferences = async ({
       recordRewrittenSecret(rewrites, secretToUpdate.id, {
         folderId: secretToUpdate.folderId,
         key: secretToUpdate.key,
+        personalUserId: secretToUpdate.type === SecretType.Personal ? (secretToUpdate.userId ?? null) : null,
         bytesBefore: Buffer.byteLength(originalValue),
         bytesAfter: newValueBuffer.length
       });
@@ -1137,6 +1135,26 @@ export const fnUpdateSecretLinkedReferences = async ({
       })
     );
   }
+};
+
+// Sends the syncs a reference rewrite collected in deferredSyncs. Runs after the commit, so a sync that fails to queue
+// is logged rather than thrown: the change is already saved, and the caller still has its own post-commit work to do.
+export const queueDeferredReferenceSyncs = async (
+  secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">,
+  syncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][]
+) => {
+  await Promise.all(
+    syncs.map(async (syncPayload) => {
+      try {
+        await secretQueueService.syncSecrets(syncPayload);
+      } catch (error) {
+        logger.error(
+          error,
+          `Failed to queue secret sync for rewritten secret references [projectId=${syncPayload.projectId}] [secretPath=${syncPayload.secretPath}]`
+        );
+      }
+    })
+  );
 };
 
 type TFnUpdateMovedSecretReferences = {
@@ -1263,6 +1281,7 @@ export const fnUpdateMovedSecretReferences = async ({
       recordRewrittenSecret(rewrites, secretToUpdate.id, {
         folderId: secretToUpdate.folderId,
         key: secretToUpdate.key,
+        personalUserId: secretToUpdate.type === SecretType.Personal ? (secretToUpdate.userId ?? null) : null,
         bytesBefore: Buffer.byteLength(originalValue),
         bytesAfter: newValueBuffer.length
       });
@@ -1338,6 +1357,7 @@ export const fnUpdateMovedSecretReferences = async ({
           recordRewrittenSecret(rewrites, secretToUpdate.id, {
             folderId: secretToUpdate.folderId,
             key: secretToUpdate.key,
+            personalUserId: secretToUpdate.type === SecretType.Personal ? (secretToUpdate.userId ?? null) : null,
             bytesBefore: Buffer.byteLength(originalValue),
             bytesAfter: newValueBuffer.length
           });
@@ -1399,6 +1419,7 @@ export const fnUpdateMovedSecretReferences = async ({
           recordRewrittenSecret(rewrites, secretToUpdate.id, {
             folderId: secretToUpdate.folderId,
             key: secretToUpdate.key,
+            personalUserId: secretToUpdate.type === SecretType.Personal ? (secretToUpdate.userId ?? null) : null,
             bytesBefore: Buffer.byteLength(originalValue),
             bytesAfter: newValueBuffer.length
           });
@@ -1487,6 +1508,8 @@ export const fnUpdateMovedSecretReferences = async ({
       recordRewrittenSecret(rewrites, destinationMovedSecret.id, {
         folderId: destinationMovedSecret.folderId,
         key: destinationMovedSecret.key,
+        personalUserId:
+          destinationMovedSecret.type === SecretType.Personal ? (destinationMovedSecret.userId ?? null) : null,
         bytesBefore: Buffer.byteLength(movedSecretValue),
         bytesAfter: newValueBuffer.length
       });

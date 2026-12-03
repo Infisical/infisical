@@ -244,7 +244,7 @@ If secrets already exceed a limit you lower, they keep working:
 </ParamField>
 
 <ParamField query="SECRET_FOLDER_MAX_BYTES" type="int" default="1048576" optional>
-  The largest total size, in bytes, of the secrets in one folder, counting each secret's name, value, comment, and metadata. Personal overrides count toward the total; secrets in subfolders don't.
+  The largest total size, in bytes, of the secrets in one folder, counting each secret's name, value, comment, and metadata. The shared secrets and each user's personal overrides are separate totals, each held to this limit, so a folder can return up to twice this size to a user who has overrides there. Secrets in subfolders don't count.
 </ParamField>
 
 ## CORS

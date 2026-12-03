@@ -101,6 +101,7 @@ import {
   fnSecretBulkUpdate,
   fnSecretMoveInTransaction,
   fnUpdateSecretLinkedReferences,
+  queueDeferredReferenceSyncs,
   recursivelyGetSecretPaths,
   reshapeBridgeSecret
 } from "./secret-v2-bridge-fns";
@@ -845,9 +846,7 @@ export const secretV2BridgeServiceFactory = ({
       return modifiedSecretsInDB;
     });
 
-    for await (const referenceSync of referenceSyncs) {
-      await secretQueueService.syncSecrets(referenceSync);
-    }
+    await queueDeferredReferenceSyncs(secretQueueService, referenceSyncs);
 
     if (inputSecret.type === SecretType.Shared) {
       await secretQueueService.syncSecrets({
@@ -2897,9 +2896,7 @@ export const secretV2BridgeServiceFactory = ({
       ? await executeBulkUpdate(providedTx)
       : await secretDAL.transaction(executeBulkUpdate);
 
-    for await (const referenceSync of ownReferenceSyncs ?? []) {
-      await secretQueueService.syncSecrets(referenceSync);
-    }
+    if (ownReferenceSyncs) await queueDeferredReferenceSyncs(secretQueueService, ownReferenceSyncs);
 
     if (!skipPostProcessing) {
       await Promise.allSettled(
@@ -3251,9 +3248,7 @@ export const secretV2BridgeServiceFactory = ({
     isDestinationUpdated,
     referenceSyncs
   }: TDispatchSecretMoveSideEffectsDTO) => {
-    for await (const referenceSync of referenceSyncs) {
-      await secretQueueService.syncSecrets(referenceSync);
-    }
+    await queueDeferredReferenceSyncs(secretQueueService, referenceSyncs);
 
     if (isDestinationUpdated) {
       await secretQueueService.syncSecrets({

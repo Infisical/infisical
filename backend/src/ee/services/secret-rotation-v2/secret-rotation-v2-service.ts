@@ -669,7 +669,7 @@ export const secretRotationV2ServiceFactory = ({
     // The provider generates the values only once it has issued the credentials, and a refusal after that would
     // orphan them, so only the names are held to the folder size limit here and the insert below skips it.
     assertFolderSizeWithinLimit({
-      used: await secretV2BridgeDAL.sumSecretBytesInFolder(folder.id),
+      used: (await secretV2BridgeDAL.sumSecretBytesInFolder(folder.id)).shared,
       adding: Object.values(secretsMapping).reduce((total, key) => total + Buffer.byteLength(key, "utf8"), 0),
       scope: { environment, secretPath }
     });

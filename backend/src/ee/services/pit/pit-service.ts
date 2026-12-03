@@ -27,6 +27,7 @@ import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-fold
 import { TSecretFolderServiceFactory } from "@app/services/secret-folder/secret-folder-service";
 import { startDeferredFolderSizeCheck } from "@app/services/secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
+import { queueDeferredReferenceSyncs } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
 import { TSecretV2BridgeServiceFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-service";
 import { SecretOperations, SecretUpdateMode } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
@@ -995,18 +996,7 @@ export const pitServiceFactory = ({
       }
     }
 
-    await Promise.all(
-      deferredReferenceSyncs.map(async (syncPayload) => {
-        try {
-          await secretQueueService.syncSecrets(syncPayload);
-        } catch (error) {
-          logger.error(
-            error,
-            `Failed to queue secret sync for renamed secret references [projectId=${projectId}] [secretPath=${syncPayload.secretPath}]`
-          );
-        }
-      })
-    );
+    await queueDeferredReferenceSyncs(secretQueueService, deferredReferenceSyncs);
 
     if (approvalSideEffects) {
       try {

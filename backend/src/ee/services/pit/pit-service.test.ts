@@ -134,7 +134,7 @@ describe("processNewCommitRaw", () => {
         createManySecret: vi.fn().mockResolvedValue([]),
         updateManySecret: vi.fn().mockResolvedValue([])
       },
-      secretV2BridgeDAL: { sumSecretBytesInFolder: vi.fn().mockResolvedValue(0) }
+      secretV2BridgeDAL: { sumSecretBytesInFolder: vi.fn().mockResolvedValue({ shared: 0, personalByUserId: {} }) }
     };
     const service = pitServiceFactory(deps as unknown as Parameters<typeof pitServiceFactory>[0]);
     const run = (secrets: object) =>

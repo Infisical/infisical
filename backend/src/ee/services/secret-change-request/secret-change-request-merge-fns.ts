@@ -30,7 +30,8 @@ import {
   fnSecretBulkInsert,
   fnSecretBulkUpdate,
   fnUpdateMovedSecretReferences,
-  fnUpdateSecretLinkedReferences
+  fnUpdateSecretLinkedReferences,
+  queueDeferredReferenceSyncs
 } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
 import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { TSecretVersionV2TagDALFactory } from "@app/services/secret-v2-bridge/secret-version-tag-dal";
@@ -633,9 +634,7 @@ export const secretApprovalRequestMergeFnsFactory = ({
     secrets: TMergedSecretsV2Bridge;
     referenceSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
   }) => {
-    for await (const referenceSync of referenceSyncs) {
-      await secretQueueService.syncSecrets(referenceSync);
-    }
+    await queueDeferredReferenceSyncs(secretQueueService, referenceSyncs);
 
     const events: TProjectEventPayload[] = [];
     if (secrets.created.length > 0) {
