@@ -167,6 +167,14 @@ below.
   `EmailDispatchCache`, `AccountRecoveryTokenCache` and `InviteQuotaCache` use
   `KeyStorePrefixes` / `KeyStoreTtls` verbatim; pods of the previous release read the same entries during a rolling
   deploy.
+- **User group members are EE** (`ee/`): `userGroupMembershipService` serves the group member routes
+  (`ee/router/group-member-router.ts`, POST and DELETE `/api/v1/groups/:id/users/:username`, mounted from
+  `server/routes/v1/user-accounts-ee-routers.ts`) with the legacy messages, and `within(tx).addUsers` /
+  `removeUsers` for SCIM and the SAML, OIDC, LDAP and GitHub syncs, which call it in their own transaction. It turns
+  users into members (pending until they accept the org invite) and refuses missing ones when `strict`; the rows
+  and events are Access Control's `groupMemberService`. Resolve `rootOrgId` (`resolveRootOrgId`) before opening
+  the transaction, since that read goes to the pool. Legacy code reaches it through `@app/domains/domains`, never
+  an `ee/module` import.
 - **Router:** `router/session-router.ts` serves `/api/v1/auth` (`logout`, `checkAuth`, `token`) and
   `/api/v2/users/me/sessions` (list, revoke one, revoke all). `router/user-router.ts` serves `GET /api/v1/user`, `/duplicate-accounts`, `/me/project-favorites`
   (GET, PUT), `/me/:username/groups`, `/api/v1/user-action`, `/api/v1/user-activation/secrets`,

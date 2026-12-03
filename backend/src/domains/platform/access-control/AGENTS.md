@@ -42,8 +42,17 @@ permission from what Access Control returns.
 - **Groups are EE.** `ee/` `GroupManagementService` creates a group with its org membership in one transaction,
   renames it and replaces its org role, and reads an org's groups. Other domains take `TGroupManagementService`
   (defined in `ce/services/dependencies.ts`, wired in `domains.ts` from `AccessControlEeModule`); tests use
-  `testing/in-memory-group-management-service.ts`. Group deletion and group member rows stay with their legacy
-  writers (see Deferred legacy writers).
+  `testing/in-memory-group-management-service.ts`. Group deletion stays with its legacy writer (see Deferred
+  legacy writers).
+- **Group members are written through `groupMemberService.within(tx)`** (`GroupMemberStore` over
+  `user_group_membership` and `identity_group_membership`), always in the caller's transaction. `addMembers` takes
+  the org-access locks, refuses an actor with no membership in the group's org, skips actors already in, and emits
+  `GroupMembershipAddedEvent` for those not pending (additive changes only: it is in the outbox). `removeMembers`
+  deletes pending rows too and emits the frozen `GROUP_MEMBERSHIP_REMOVED_EVENT`. Neither cleans anything up or
+  writes keys: the legacy consumers in `ee/services/group-membership-cleanup/` do, after commit. `removeMembers`
+  locks the group's project membership rows in id order before deleting, so a grant's reach check
+  (`lockUserProjectMemberships`) waits for it; keep that lock and that order. User Accounts' EE
+  `userGroupMembershipService` decides who may change user members and their pending status.
 - **Caching:** `getCachedProjectGrants` serves an actor's project grants from `ActorGrantsCache` (Redis, marker 10s,
   data 10 min) while their fingerprint (memberships at the org, project and its resources, role assignments, custom
   roles, project privileges, attributes, an identity's name) is unchanged, so a membership or role change needs no invalidation call.
@@ -117,7 +126,7 @@ permission from what Access Control returns.
   until their own domain moves:
   - User Accounts and federation: SCIM (`ee/services/scim`, except its org exit, which uses `deleteOrgMembershipsFn`),
     the SAML, OIDC and LDAP group sync (their org membership goes through Organizations' `addUserMember`), GitHub org
-    sync, `auth-signup-service.completeAccount` (accepts the invitations), `group-fns` add and remove.
+    sync, `auth-signup-service.completeAccount` (accepts the invitations).
   - Machine Identities: `identity-service` and `identity-v2/identity-service` create and update (membership, roles,
     metadata), `membership-identity-fns.recordIdentityLastLogin`, and the project-managed identities
     `project-service.createProject` adds from a template.
@@ -129,8 +138,7 @@ permission from what Access Control returns.
     `services/signer/signer-service` create and delete.
   - Approvals: secret-access grant create and revoke. Secrets: folder grants and `remapFolderIds`.
   - Groups: `ee/services/group/group-service` delete (alert recipients, folder grants, Agent Vault values and PAM
-    sessions in its transaction) and the group member routes. Removing a member from a group (`group-fns`) deletes
-    every privilege the member holds in each project it no longer reaches by another route, not only folder grants.
+    sessions in its transaction).
   - Groups' project rows: a removed group's members' project privileges are deleted by `membership-group` itself, after
     `projectMembershipService.within(tx).removeMembers` takes the group's row, until group membership moves here.
 - **Depends only on Events** and does no permission checks: callers authorize first.

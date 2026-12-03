@@ -828,7 +828,7 @@ Rules for code outside the consumer:
   the root and survives.
 - **Every path that writes a project or resource membership calls `lockAndAssertActiveOrgAccess`**
   (`services/org/org-access-fns.ts`) inside its own transaction, before the write. A new path that grants an
-  org path outside the `group-fns.ts` helpers takes `orgDAL.lockActorsForOrgAccess` (root org first, then
+  org path outside Access Control's `groupMemberService` takes `orgDAL.lockActorsForOrgAccess` (root org first, then
   sorted actors, so callers can't deadlock). Org-membership pre-checks outside the transaction stay only for
   their error messages; they don't close the race.
 - **Pick the right helper on `org-dal.ts`:** `findActorsWithActiveOrgAccess` ("can we grant now", used by
@@ -840,6 +840,28 @@ Rules for code outside the consumer:
 - This is not the enforcement path (token validation already rejects actors without org membership), and
   the daily `org-access-reconcile-sweep` cron is a backstop. End-to-end coverage:
   `e2e-test/routes/v1/org-access-reconcile.spec.ts`.
+
+### Group Membership Writes and Cleanup
+
+- **Add or remove group members only through Access Control's `groupMemberService.within(tx)`**
+  (`addMembers`, `removeMembers`), never the group membership DALs: it emits
+  `com.infisical.organization.group-membership.removed.v1` and
+  `com.infisical.access-control.group-membership.added.v1` in the caller's transaction, and those events are the only thing that cleans up or shares keys. User members go
+  through User Accounts' EE `userGroupMembershipService` (`within(tx).addUsers` / `removeUsers`, used by the group
+  member routes, SCIM and the SAML, OIDC, LDAP and GitHub syncs), which decides pending versus accepted and the
+  strict missing-member refusals; identity members go through `groupMemberService` from `group-service.ts`.
+- **What a group exit takes away runs after commit**, in `ee/services/group-membership-cleanup/`: one consumer
+  each for privileges (folder grants included, across the org), legacy project keys, Agent Vault personal values,
+  alert recipients and PAM sessions, plus `group-join-project-key-share` for the add (skips, with a warn line,
+  a user without a public key). A removed member keeps those until the consumers run (seconds, up to the relay
+  interval), and one added back before then keeps them. Each consumer re-checks reach from the member's side
+  under `orgDAL.lockActorsForOrgAccess`, so a replay or either order of add and removal is safe. A new cleanup is
+  another consumer there, never a step back in the removal transaction.
+- The daily `group-exit-cleanup-sweep` cron is the backstop for an event the outbox gave up on: it re-emits an
+  org membership removal for each actor with leftovers in projects they no longer reach.
+- Tests drain the consumers (`settleGroupMembershipConsumers` in `e2e-test/testUtils/groups.ts`, or
+  `eventDeliveryService.drain` in integration tests); never sleep.
+- Group deletion (`groupService.deleteGroup`) and org exit still tear down synchronously.
 
 ### Organization Deletion
 
