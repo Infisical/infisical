@@ -746,7 +746,7 @@ describe("generatePkcs12FromCertificate", () => {
     const pbkdf2 = new pkijs.PBKDF2Params({ schema: pbes2.keyDerivationFunc.algorithmParams });
     expect(pbkdf2.prf, "PRF left out, which means hmacWithSHA1").toBeUndefined();
     expect(pbkdf2.iterationCount).toBe(2048);
-    // Windows imports a key with pkijs's 64-byte salt into CNG, which .NET Framework can't open
+    // The key Windows imported from a .pfx with pkijs's 64-byte salt couldn't be opened
     expect(pbkdf2.salt.getValue().byteLength).toBe(16);
     expect(pbes2.encryptionScheme.algorithmId, "aes256-CBC").toBe("2.16.840.1.101.3.4.1.42");
   });
