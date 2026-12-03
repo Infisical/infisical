@@ -10974,6 +10974,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsDestinationNutanixPrismCentral           ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsDestination = "nutanix-prism-central"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsDestinationPaloAltoNetworks              ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsDestination = "palo-alto-networks"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsDestinationPaloAltoNetworksSslTlsProfile ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsDestination = "palo-alto-networks-ssl-tls-profile"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsDestinationWindowsCertificateStore       ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsDestination = "windows-certificate-store"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsDestinationWindowsServer                 ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsDestination = "windows-server"
 )
 
