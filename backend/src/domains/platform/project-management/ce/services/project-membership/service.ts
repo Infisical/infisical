@@ -15,12 +15,14 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import {
+  ProjectPermission,
   ProjectPermissionSet,
   TOrgProjectPage,
   TProjectPermissionService,
   TProjectRolePermission,
   TProjectsService
 } from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ProjectMemberKind, ProjectMemberRules } from "../../models/project-member-rules";
@@ -32,10 +34,17 @@ import {
   TProjectMemberChange,
   TProjectMemberRemoval,
   TProjectMembershipTransaction,
+  TProjectMembersRemoval,
   TProjectScope
 } from "./project-membership-transaction";
 
-export type { TProjectMemberAddition, TProjectMemberChange, TProjectMemberRemoval, TProjectMembershipTransaction };
+export type {
+  TProjectMemberAddition,
+  TProjectMemberChange,
+  TProjectMemberRemoval,
+  TProjectMembershipTransaction,
+  TProjectMembersRemoval
+};
 
 export type TGrantAdminAccessResult = {
   project: Pick<TProjects, "id" | "name" | "orgId">;
@@ -74,6 +83,11 @@ export type TAuthorizeProjectMemberRemovalInput = TProjectMemberInput & {
   checkTarget: TTargetCheck;
 };
 
+export type TAuthorizeProjectMemberRemovalsInput = TProjectMemberInput & {
+  // Runs after the permission check. Names who is removed, each with its boundary fields.
+  resolveTargets: () => Promise<{ member: Actor; fields: Record<string, unknown> }[]>;
+};
+
 export type TProjectMembershipService = {
   // For an org admin, who may not be a member of them.
   listOrgProjects(input: {
@@ -90,6 +104,8 @@ export type TProjectMembershipService = {
   authorizeAdd(input: TAuthorizeProjectMemberAddInput): Promise<TProjectMemberAddition>;
   authorizeUpdate(input: TAuthorizeProjectMemberUpdateInput): Promise<TProjectMemberChange>;
   authorizeRemoval(input: TAuthorizeProjectMemberRemovalInput): Promise<TProjectMemberRemoval>;
+  // Several members in one request: every one is checked before any is removed.
+  authorizeRemovals(input: TAuthorizeProjectMemberRemovalsInput): Promise<TProjectMembersRemoval>;
   within(tx: TTransaction): TProjectMembershipTransaction;
 };
 
@@ -117,7 +133,9 @@ export class ProjectMembershipService implements TProjectMembershipService {
     private readonly projectsService: TProjectsService,
     private readonly transactionRunner: TTransactionRunner<TProjectManagementStores>,
     private readonly projectPermissionService: TProjectPermissionService,
-    private readonly licenseService: TLicenseService
+    private readonly licenseService: TLicenseService,
+    // Folder grants count in the privilege boundary, so the actor's permission is read with them.
+    private readonly secretsPermissionService: Pick<TSecretsPermissionService, "getProjectPermissionWithFolderGrants">
   ) {}
 
   async listOrgProjects({
@@ -181,7 +199,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     beforeRoleRules,
     checkTargets
   }: TAuthorizeProjectMemberAddInput): Promise<TProjectMemberAddition> {
-    const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
+    const permission = await this.secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId });
     const rules = ProjectMemberRules.of(kind);
     const subject = rules.subject as TSubject;
     permission.assert({ action: rules.actions.create as TAction, subject });
@@ -227,7 +245,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     isActive,
     checkTarget
   }: TAuthorizeProjectMemberUpdateInput): Promise<TProjectMemberChange> {
-    const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
+    const permission = await this.secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId });
     const rules = ProjectMemberRules.of(kind);
     const subject = rules.subject as TSubject;
     permission.assert({ action: rules.actions.edit as TAction, subject, fields: this.subjectFields(member) });
@@ -294,7 +312,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     member,
     checkTarget
   }: TAuthorizeProjectMemberRemovalInput): Promise<TProjectMemberRemoval> {
-    const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
+    const permission = await this.secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId });
     const rules = ProjectMemberRules.of(kind);
     const subject = rules.subject as TSubject;
     permission.assert({ action: rules.actions.delete as TAction, subject, fields: this.subjectFields(member) });
@@ -302,15 +320,60 @@ export class ProjectMembershipService implements TProjectMembershipService {
 
     const project = await this.findProject(projectId);
     const scope = this.scopeOf(project);
+    const membershipId = await this.assertRemovable({ actor, permission, rules, scope, member, fields });
+    return { scope, membershipId, retainAdmin: ProjectMemberRules.retainAdminIn(project) };
+  }
+
+  async authorizeRemovals({
+    actor,
+    projectId,
+    kind,
+    resolveTargets
+  }: TAuthorizeProjectMemberRemovalsInput): Promise<TProjectMembersRemoval> {
+    const permission = await this.secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId });
+    const rules = ProjectMemberRules.of(kind);
+    permission.assert({ action: rules.actions.delete as TAction, subject: rules.subject as TSubject });
+    const targets = await resolveTargets();
+
+    const project = await this.findProject(projectId);
+    const scope = this.scopeOf(project);
+    const membershipIds: string[] = [];
+    for (const { member, fields } of targets) {
+      // eslint-disable-next-line no-await-in-loop
+      membershipIds.push(await this.assertRemovable({ actor, permission, rules, scope, member, fields }));
+    }
+    return { scope, membershipIds, retainAdmin: ProjectMemberRules.retainAdminIn(project) };
+  }
+
+  within(tx: TTransaction): TProjectMembershipTransaction {
+    return new ProjectMembershipTransaction(this.membershipService, tx);
+  }
+
+  // Refusal order is API contract: the privilege boundary, then membership, then self-removal.
+  private async assertRemovable({
+    actor,
+    permission,
+    rules,
+    scope,
+    member,
+    fields
+  }: {
+    actor: TActorContext;
+    permission: ProjectPermission;
+    rules: ProjectMemberRules;
+    scope: TProjectScope;
+    member: Actor;
+    fields: Record<string, unknown>;
+  }): Promise<string> {
     const current = await this.membershipService.getMember(scope, member);
     const held = await this.projectPermissionService.getProjectPermissionByRoles({
-      projectId,
+      projectId: scope.projectId,
       roles: heldSlugsOf(current),
       ignoreUnresolvedRoles: true
     });
     permission.assertBounds({
       actions: rules.actions.delete as TAction,
-      subject,
+      subject: rules.subject as TSubject,
       fields,
       targets: toBoundsTargets(held),
       message: `Failed to remove a more privileged ${rules.privilegedNoun} from the project`
@@ -320,11 +383,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     if (member.id === actor.principal.id) {
       throw new RuleViolationError({ message: "You can't delete your own membership" });
     }
-    return { scope, membershipId: current.id, retainAdmin: ProjectMemberRules.retainAdminIn(project) };
-  }
-
-  within(tx: TTransaction): TProjectMembershipTransaction {
-    return new ProjectMembershipTransaction(this.membershipService, this.projectsService, tx);
+    return current.id;
   }
 
   private static refOf(kind: ProjectMemberKind): Actor {

@@ -142,7 +142,7 @@ export {
   registerOrgRoleRouter,
   registerSubOrgRouter
 } from "./platform/organizations/ee/module";
-export type { TSubOrgService } from "./platform/organizations/ee/module";
+export type { TEmailDomainService, TSubOrgService } from "./platform/organizations/ee/module";
 
 export {
   InfisicalProjectTemplate,

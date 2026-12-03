@@ -4,7 +4,7 @@ import { packRules } from "@casl/ability/extra";
 
 import { AccessScope, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
-import { PERMISSION_BOUNDARY_ERROR_NAME, RuleViolationError } from "@app/domains/lib/errors";
+import { PERMISSION_BOUNDARY_ERROR_NAME, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TRoleInput } from "@app/domains/platform/access-control/ce/module";
 import { enterprisePlan } from "@app/domains/platform/license/ce/testing/test-features";
 import {
@@ -523,5 +523,90 @@ describe("ProjectMembershipService removing members", () => {
     // Assert
     await expect(result).rejects.toMatchObject({ name: PERMISSION_BOUNDARY_ERROR_NAME });
     expect(await t.rolesOf(Actor.user(target))).toEqual([ProjectMembershipRole.Admin]);
+  });
+});
+
+describe("ProjectMembershipService.authorizeRemovals", () => {
+  test("should authorize several members at once and remove them in one write", async () => {
+    // Setup
+    const t = await arrange();
+    const [first, second] = [await t.addOrgUser(), await t.addOrgUser()];
+    await t.addProjectMember({ userId: first }, [ProjectMembershipRole.Member]);
+    await t.addProjectMember({ userId: second }, [ProjectMembershipRole.Viewer]);
+
+    // Action
+    const removal = await t.service.authorizeRemovals({
+      actor: t.actor(),
+      projectId: t.project.id,
+      kind: ProjectMemberKind.User,
+      resolveTargets: async () => [first, second].map((userId) => ({ member: Actor.user(userId), fields: {} }))
+    });
+    const removed = await t.inTx((tx) => t.service.within(tx).removeMembers(removal));
+
+    // Assert
+    expect(removed).toHaveLength(2);
+    expect(await t.rolesOf(Actor.user(first))).toBeNull();
+    expect(await t.rolesOf(Actor.user(second))).toBeNull();
+  });
+
+  test("should refuse an actor who can't remove members before resolving who is removed", async () => {
+    // Setup
+    const t = await arrange({ actorRoles: [{ role: ProjectMembershipRole.Viewer }] });
+    let resolved = false;
+
+    // Action
+    const result = t.service.authorizeRemovals({
+      actor: t.actor(),
+      projectId: t.project.id,
+      kind: ProjectMemberKind.User,
+      resolveTargets: async () => {
+        resolved = true;
+        return [];
+      }
+    });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
+    expect(resolved).toBe(false);
+  });
+
+  test("should refuse the whole request when one member holds more than the actor, on the legacy privilege system", async () => {
+    // Setup
+    const t = await arrange({ actorRoles: [], shouldUseNewPrivilegeSystem: false });
+    const role = await t.addCustomRole([
+      { action: ProjectPermissionMemberActions.Delete, subject: ProjectPermissionSub.Member }
+    ]);
+    await t.setActorRoles([{ role: ProjectMembershipRole.Custom, customRoleId: role.id }]);
+    const [weaker, stronger] = [await t.addOrgUser(), await t.addOrgUser()];
+    await t.addProjectMember({ userId: weaker }, [ProjectMembershipRole.NoAccess]);
+    await t.addProjectMember({ userId: stronger }, [ProjectMembershipRole.Admin]);
+
+    // Action
+    const result = t.service.authorizeRemovals({
+      actor: t.actor(),
+      projectId: t.project.id,
+      kind: ProjectMemberKind.User,
+      resolveTargets: async () => [weaker, stronger].map((userId) => ({ member: Actor.user(userId), fields: {} }))
+    });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({ name: PERMISSION_BOUNDARY_ERROR_NAME });
+    expect(await t.rolesOf(Actor.user(weaker))).toEqual([ProjectMembershipRole.NoAccess]);
+  });
+
+  test("should refuse a target that isn't a member", async () => {
+    // Setup
+    const t = await arrange();
+
+    // Action
+    const result = t.service.authorizeRemovals({
+      actor: t.actor(),
+      projectId: t.project.id,
+      kind: ProjectMemberKind.User,
+      resolveTargets: async () => [{ member: Actor.user(randomUUID()), fields: {} }]
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("User doesn't have membership");
   });
 });

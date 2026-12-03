@@ -319,3 +319,68 @@ describe("OrgMembershipService identities", () => {
     await expect(result).rejects.toThrow(new RuleViolationError({ message: "Identity doesn't have membership" }));
   });
 });
+
+describe("OrgMembershipService.within(tx).removeUsers", () => {
+  test("should take the user out of the org, its sub-orgs and the groups they own", async () => {
+    // Setup
+    const { service, root, subOrg, addUser, memberOf, seed, transactionRunner, grantStore } = await arrange();
+    const target = await addUser(root.id, OrgMembershipRole.Member);
+    await addUser(subOrg.id, OrgMembershipRole.Member, target.userId);
+    const group = await seed.group({ orgId: root.id });
+    await seed.groupMember({ groupId: group.id, userId: target.userId });
+
+    // Action
+    const result = await transactionRunner.run(({ tx }) =>
+      service.within(tx).removeUsers({ orgId: root.id, membershipIds: [target.membershipId], subOrgIds: [subOrg.id] })
+    );
+
+    // Assert
+    expect(result.userIds).toEqual([target.userId]);
+    expect(result.removed.map((membership) => membership.id)).toEqual([target.membershipId]);
+    expect(await memberOf(root.id, Actor.user(target.userId))).toBeNull();
+    expect(await memberOf(subOrg.id, Actor.user(target.userId))).toBeNull();
+    expect([...grantStore.rows.userGroupMembers.values()].filter((row) => row.userId === target.userId)).toEqual([]);
+  });
+
+  test("should refuse removing the caller and leave the membership in place", async () => {
+    // Setup
+    const { service, root, addUser, memberOf, transactionRunner } = await arrange();
+    const self = await addUser(root.id, OrgMembershipRole.Member);
+
+    // Action
+    const result = transactionRunner.run(({ tx }) =>
+      service.within(tx).removeUsers({
+        orgId: root.id,
+        membershipIds: [self.membershipId],
+        subOrgIds: [],
+        removedByUserId: self.userId
+      })
+    );
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new RuleViolationError({ message: "You cannot remove yourself from an organization" })
+    );
+    expect(await memberOf(root.id, Actor.user(self.userId))).not.toBeNull();
+  });
+
+  test("should refuse removing the org's last admin before saying the caller can't remove themselves", async () => {
+    // Setup
+    const { service, root, actorId, memberOf, transactionRunner } = await arrange();
+    const admin = await memberOf(root.id, Actor.user(actorId));
+
+    // Action
+    const result = transactionRunner.run(({ tx }) =>
+      service.within(tx).removeUsers({
+        orgId: root.id,
+        membershipIds: [admin!.id],
+        subOrgIds: [],
+        removedByUserId: actorId
+      })
+    );
+
+    // Assert
+    await expect(result).rejects.not.toThrow("You cannot remove yourself from an organization");
+    expect(await memberOf(root.id, Actor.user(actorId))).not.toBeNull();
+  });
+});

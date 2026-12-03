@@ -10,13 +10,12 @@ import {
   TUsers
 } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { Actor, TMembershipRecord, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { Actor, TMembershipRecord } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
-import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { TLdapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-dal";
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
@@ -37,9 +36,7 @@ import { TOrgInviteQuota } from "@app/services/org/org-invite-quota";
 import { TAuthTokenServiceFactory } from "../auth-token/auth-token-service";
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
-import { TProjectAccessRevokeServiceFactory } from "../membership/project-access-revoke-service";
 import { TOrgDALFactory } from "../org/org-dal";
-import { deleteOrgMembershipsFn } from "../org/org-fns";
 import { isCustomOrgRole } from "../org/org-role-fns";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
 import { TProjectAccessRequestDALFactory } from "../project/project-access-request-dal";
@@ -88,13 +85,10 @@ type TMembershipUserServiceFactoryDep = {
     TApplicationMembershipCleanupServiceFactory,
     "cleanupActorApplicationMemberships"
   >;
-  projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
-  membershipService: Pick<TMembershipService, "within">;
   projectMembershipService: Pick<
     TProjectMembershipService,
     "assertRolesAllowed" | "authorizeAdd" | "authorizeUpdate" | "authorizeRemoval" | "within"
   >;
-  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "find">;
   oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
   samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
@@ -123,10 +117,7 @@ export const membershipUserServiceFactory = ({
   projectDAL,
   projectAccessRequestDAL,
   applicationMembershipCleanupService,
-  projectAccessRevokeService,
-  membershipService,
   projectMembershipService,
-  auditLogService,
   emailDomainDAL,
   oidcConfigDAL,
   samlConfigDAL,
@@ -637,47 +628,9 @@ export const membershipUserServiceFactory = ({
   // Org members are updated through orgService.updateOrgMembership.
   const updateMembership = (dto: TUpdateMembershipUserDTO) => $updateProjectMembership(dto);
 
-  const deleteMembership = async (dto: TDeleteMembershipUserDTO, externalTx?: Knex) => {
-    if (dto.scopeData.scope === AccessScope.Project) return $deleteProjectMembership(dto, externalTx);
-    const { scopeData } = dto;
-    const factory = orgFactory;
-
-    await factory.onDeleteMembershipUserGuard(dto);
-
-    const scopeDatabaseFields = factory.getScopeDatabaseFields(dto.scopeData);
-    const existingMembership = await membershipUserDAL.findOne({
-      scope: scopeData.scope,
-      ...scopeDatabaseFields,
-      actorUserId: dto.selector.userId
-    });
-    if (!existingMembership)
-      throw new BadRequestError({
-        message: "User doesn't have membership"
-      });
-
-    if (existingMembership.actorUserId === dto.actor.principal.id)
-      throw new BadRequestError({
-        message: "You can't delete your own membership"
-      });
-
-    // deleteOrgMembershipsFn runs the last-admin guard in its own tx, so the lock and count are race-safe with it.
-    const [membershipDoc] = await deleteOrgMembershipsFn({
-      orgMembershipIds: [existingMembership.id],
-      orgId: dto.actor.org.id,
-      orgDAL,
-      membershipService,
-      userAliasDAL,
-      usageMeteringService,
-      userId: dto.actor.principal.id,
-      projectAccessRevokeService,
-      auditLogService
-    });
-
-    // Org removal cascades project + group memberships, which changes the secret-manager and PAM identity meters.
-    usageMeteringService.emit(scopeData.orgId, Meter.SecretIdentities);
-    usageMeteringService.emit(scopeData.orgId, Meter.PamIdentities);
-    return { membership: membershipDoc };
-  };
+  // Org members are removed through orgService.deleteOrgMembership.
+  const deleteMembership = (dto: TDeleteMembershipUserDTO, externalTx?: Knex) =>
+    $deleteProjectMembership(dto, externalTx);
 
   const listMemberships = async (dto: TListMembershipUserDTO) => {
     const { scopeData } = dto;

@@ -17,13 +17,6 @@ export const newProjectMembershipGroupFactory = ({
     throw new InternalServerError({ message: "Invalid scope provided for the project factory" });
   };
 
-  const getScopeDatabaseFields: TMembershipGroupScopeReadFactory["getScopeDatabaseFields"] = (dto) => {
-    if (dto.scope === AccessScope.Project) {
-      return { scopeOrgId: dto.orgId, scopeProjectId: dto.projectId };
-    }
-    throw new InternalServerError({ message: "Invalid scope provided for the project factory" });
-  };
-
   const onListMembershipGroupGuard: TMembershipGroupScopeReadFactory["onListMembershipGroupGuard"] = async (dto) => {
     const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
       actor: dto.actor,
@@ -45,7 +38,6 @@ export const newProjectMembershipGroupFactory = ({
 
   return {
     onListMembershipGroupGuard,
-    onGetMembershipGroupByGroupIdGuard,
-    getScopeDatabaseFields
+    onGetMembershipGroupByGroupIdGuard
   };
 };

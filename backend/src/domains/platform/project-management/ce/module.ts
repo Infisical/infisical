@@ -110,7 +110,8 @@ export class ProjectManagementModule {
       projectsService,
       transactionRunner,
       projectPermissionService,
-      licenseService
+      licenseService,
+      secretsPermissionService
     );
     this.projectRoleService = new ProjectRoleService(
       projectPermissionService,

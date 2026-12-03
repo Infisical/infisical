@@ -5,8 +5,8 @@ import { DatabaseError } from "@app/lib/errors";
 
 import { TEmailDomainLocks } from "../services/dependencies";
 
-// Frozen: same key as PgSqlLock.EmailDomainCreationLock (@app/keystore/keystore), which the admin console still takes.
-// Change the key or the hash and both can claim one domain at once.
+// Frozen: same key as PgSqlLock.EmailDomainCreationLock (@app/keystore/keystore), which a pod of the previous release
+// takes during a rolling deploy. Change the key or the hash and both can claim one domain at once.
 export const EMAIL_DOMAIN_LOCK_IDS = {
   domainClaim: () => pgAdvisoryLockHashText("org-email-domain-creation")
 };

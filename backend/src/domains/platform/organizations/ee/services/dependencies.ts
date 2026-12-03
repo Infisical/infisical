@@ -9,6 +9,8 @@ import { SubOrganization } from "../models/sub-organization";
 export type TEmailDomainStore = {
   listByOrg(orgId: string, options?: TReadOptions): Promise<EmailDomain[]>;
   findInOrg(input: { id: string; orgId: string }, options?: TReadOptions): Promise<EmailDomain | null>;
+  // In any org: only for a caller who acts on the whole instance.
+  findById(id: string, options?: TReadOptions): Promise<EmailDomain | null>;
   // Across all orgs, any status.
   listByDomain(domain: string, options?: TReadOptions): Promise<EmailDomain[]>;
   countVerifiedInOrg(orgId: string, options?: TReadOptions): Promise<number>;

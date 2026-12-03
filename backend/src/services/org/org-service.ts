@@ -14,7 +14,7 @@ import {
 } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
@@ -128,7 +128,6 @@ type TOrgServiceFactoryDep = {
   usageMeteringService: TUsageMeteringService;
   loginService: Pick<TAuthLoginFactory, "generateUserTokens">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
-  membershipService: Pick<TMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
@@ -167,7 +166,6 @@ export const orgServiceFactory = ({
   membershipUserDAL,
   membershipDAL,
   projectAccessRevokeService,
-  membershipService,
   auditLogService,
   certificatePolicyDAL,
   pamSessionDAL,
@@ -1101,7 +1099,7 @@ export const orgServiceFactory = ({
       orgMembershipIds: [membershipId],
       orgId,
       orgDAL,
-      membershipService,
+      orgMembershipService,
       userAliasDAL,
       usageMeteringService,
       userId: actor.principal.type === ActorType.USER ? actor.principal.id : undefined,
@@ -1122,7 +1120,7 @@ export const orgServiceFactory = ({
       orgMembershipIds: membershipIds,
       orgId,
       orgDAL,
-      membershipService,
+      orgMembershipService,
       userAliasDAL,
       usageMeteringService,
       userId: actor.principal.type === ActorType.USER ? actor.principal.id : undefined,

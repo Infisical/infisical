@@ -29,6 +29,15 @@ export class EmailDomainStore implements TEmailDomainStore {
     }
   }
 
+  async findById(id: string, options?: TReadOptions): Promise<EmailDomain | null> {
+    try {
+      const row = await this.connection.reader(options)<TEmailDomains>(TableName.EmailDomains).where({ id }).first();
+      return row ? EmailDomain.restore(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindEmailDomainById" });
+    }
+  }
+
   async listByDomain(domain: string, options?: TReadOptions): Promise<EmailDomain[]> {
     try {
       const rows = await this.connection.reader(options)<TEmailDomains>(TableName.EmailDomains).where({ domain });

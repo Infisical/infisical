@@ -13,11 +13,11 @@ import {
   TUsers
 } from "@app/db/schemas";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
-import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionSubjects,
+  TOrgMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -170,7 +170,7 @@ type TScimServiceFactoryDep = {
   externalGroupOrgRoleMappingDAL: TExternalGroupOrgRoleMappingDALFactory;
   additionalPrivilegeDAL: TAdditionalPrivilegeDALFactory;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
-  membershipService: Pick<TMembershipService, "within">;
+  orgMembershipService: Pick<TOrgMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients" | "deleteByPrincipals">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "findLiveByOrgAndUserIds" | "update">;
@@ -205,7 +205,7 @@ export const scimServiceFactory = ({
   membershipRoleDAL,
   additionalPrivilegeDAL,
   projectAccessRevokeService,
-  membershipService,
+  orgMembershipService,
   auditLogService,
   alertChannelRecipientDAL,
   scimEventsDAL,
@@ -1082,7 +1082,7 @@ export const scimServiceFactory = ({
       orgMembershipIds: [membership.id],
       orgId: membership.scopeOrgId,
       orgDAL,
-      membershipService,
+      orgMembershipService,
       userAliasDAL,
       usageMeteringService,
       projectAccessRevokeService,

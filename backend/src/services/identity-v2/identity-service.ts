@@ -153,16 +153,11 @@ export const identityV2ServiceFactory = ({
         projectDAL.findById(scopeData.projectId)
       );
       const productPolicy = projectProductPolicy(project?.type);
-      const adminMemberOnlyLabel = productPolicy.roles.adminMemberOnly ? productPolicy.label : undefined;
-      if (adminMemberOnlyLabel) {
-        const invalidRoles = data.roles.filter(
-          (r) => r.role !== ProjectMembershipRole.Admin && r.role !== ProjectMembershipRole.Member
-        );
-        if (invalidRoles.length > 0) {
-          throw new BadRequestError({
-            message: `${adminMemberOnlyLabel} only supports Admin and Member roles.`
-          });
-        }
+      if (
+        productPolicy.roles.adminMemberOnly &&
+        data.roles.some((r) => r.role !== ProjectMembershipRole.Admin && r.role !== ProjectMembershipRole.Member)
+      ) {
+        throw new BadRequestError({ message: `${productPolicy.label} only supports Admin and Member roles.` });
       }
 
       const permissionRoles = await projectPermissionService.getProjectPermissionByRoles({

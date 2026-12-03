@@ -336,3 +336,81 @@ describe("EmailDomainService.deleteEmailDomain", () => {
     expect(store.rows.size).toBe(0);
   });
 });
+
+describe("EmailDomainService.assignEmailDomainAsInstanceAdmin", () => {
+  test("should store the domain verified at once, with no permission or plan behind it", async () => {
+    // Setup
+    const { service, store, org } = await arrange({ role: OrgMembershipRole.NoAccess, sso: false });
+
+    // Action
+    const assigned = await service.assignEmailDomainAsInstanceAdmin({ orgId: org.id, domain: " Example.COM " });
+
+    // Assert
+    expect(assigned).toMatchObject({
+      orgId: org.id,
+      domain: "example.com",
+      status: EmailDomainStatus.Verified,
+      verificationMethod: "admin",
+      verificationRecordName: "_infisical-verification.example.com"
+    });
+    expect(assigned.verifiedAt).toBeInstanceOf(Date);
+    expect(store.rows.get(assigned.id)?.status).toBe(EmailDomainStatus.Verified);
+  });
+
+  test("should refuse a domain an org already verified and store nothing", async () => {
+    // Setup
+    const { service, store, org, otherOrgDomain } = await arrange();
+    otherOrgDomain("example.com", EmailDomainStatus.Verified);
+
+    // Action
+    const result = service.assignEmailDomainAsInstanceAdmin({ orgId: org.id, domain: "example.com" });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new RuleViolationError({ message: "This domain is already verified by an organization." })
+    );
+    expect(store.rows.size).toBe(1);
+  });
+
+  test("should assign a domain the org itself still has pending", async () => {
+    // Setup
+    const { service, actor, org } = await arrange();
+    await service.createEmailDomain({ actor: actor(), domain: "mine.com" });
+
+    // Action
+    const assigned = await service.assignEmailDomainAsInstanceAdmin({ orgId: org.id, domain: "mine.com" });
+
+    // Assert
+    expect(assigned.status).toBe(EmailDomainStatus.Verified);
+  });
+});
+
+describe("EmailDomainService.deleteEmailDomainAsInstanceAdmin", () => {
+  test("should delete another org's only verified domain even while SSO is enforced, returning it as it was", async () => {
+    // Setup
+    const { service, store, otherOrgDomain } = await arrange();
+    const domain = otherOrgDomain("example.com", EmailDomainStatus.Verified);
+    store.authEnforcedOrgs.add(domain.orgId);
+
+    // Action
+    const deleted = await service.deleteEmailDomainAsInstanceAdmin(domain.id);
+
+    // Assert
+    expect(deleted).toMatchObject({ id: domain.id, domain: "example.com", status: EmailDomainStatus.Verified });
+    expect(store.rows.has(domain.id)).toBe(false);
+  });
+
+  test("should answer an unknown id as not found", async () => {
+    // Setup
+    const { service } = await arrange();
+    const id = randomUUID();
+
+    // Action
+    const result = service.deleteEmailDomainAsInstanceAdmin(id);
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new EntityNotFoundError({ message: `Email domain with ID '${id}' not found` })
+    );
+  });
+});

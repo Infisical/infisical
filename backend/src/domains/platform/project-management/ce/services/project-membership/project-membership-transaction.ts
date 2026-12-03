@@ -8,9 +8,6 @@ import {
   TRetainRole,
   TRoleInput
 } from "@app/domains/platform/access-control/ce/module";
-import { TProjectsService } from "@app/domains/platform/projects/ce/module";
-
-import { ProjectMemberRules } from "../../models/project-member-rules";
 
 export type TProjectScope = { scope: AccessScope.Project; orgId: string; projectId: string };
 
@@ -34,6 +31,12 @@ export type TProjectMemberRemoval = {
   retainAdmin?: TRetainRole;
 };
 
+export type TProjectMembersRemoval = {
+  scope: TProjectScope;
+  membershipIds: string[];
+  retainAdmin?: TRetainRole;
+};
+
 export type TProjectMembershipTransaction = {
   // Rechecks active org access for users and identities under the org-access locks.
   addMembers(input: {
@@ -48,14 +51,11 @@ export type TProjectMembershipTransaction = {
     membershipIds: string[];
     retainAdmin?: TRetainRole;
   }): Promise<Membership[]>;
-  // The must-keep-an-admin rule, for callers that remove without authorizing here.
-  retainAdminFor(projectId: string): Promise<TRetainRole | undefined>;
 };
 
 export class ProjectMembershipTransaction implements TProjectMembershipTransaction {
   constructor(
     private readonly membershipService: TMembershipService,
-    private readonly projectsService: TProjectsService,
     private readonly tx: TTransaction
   ) {}
 
@@ -102,10 +102,5 @@ export class ProjectMembershipTransaction implements TProjectMembershipTransacti
       .within(this.tx)
       .removeMembers({ scope, membershipIds, mustRetainRole: retainAdmin });
     return removed;
-  }
-
-  async retainAdminFor(projectId: string): Promise<TRetainRole | undefined> {
-    const project = await this.projectsService.within(this.tx).findProject(projectId);
-    return project ? ProjectMemberRules.retainAdminIn(project) : undefined;
   }
 }

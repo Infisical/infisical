@@ -1,6 +1,7 @@
 import { AccessScope, IdentityAuthMethod, OrgMembershipRole, OrgMembershipStatus, TUsers } from "@app/db/schemas";
+import type { TEmailDomainService } from "@app/domains/domains";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import {
   LoginMethod,
   ReadFrom,
@@ -19,11 +20,10 @@ import {
 import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
-import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
-import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
+import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -85,10 +85,13 @@ type TSuperAdminServiceFactoryDep = {
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "delete">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
-  membershipService: Pick<TMembershipService, "within">;
   orgMembershipService: Pick<TOrgMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  emailDomainDAL: TEmailDomainDALFactory;
+  emailDomainDAL: Pick<TEmailDomainDALFactory, "findByFilter">;
+  emailDomainService: Pick<
+    TEmailDomainService,
+    "assignEmailDomainAsInstanceAdmin" | "deleteEmailDomainAsInstanceAdmin"
+  >;
   authService: Pick<TAuthLoginFactory, "generateUserTokens">;
   kmsRootKeyService: TKmsRootKeyService;
   orgService: Pick<TOrgServiceFactory, "createOrganization">;
@@ -110,6 +113,7 @@ export const superAdminServiceFactory = ({
   orgDAL,
   userAliasDAL,
   emailDomainDAL,
+  emailDomainService,
   authService,
   orgService,
   keyStore,
@@ -128,7 +132,6 @@ export const superAdminServiceFactory = ({
   pamSessionDAL,
   gatewayV2Service,
   projectAccessRevokeService,
-  membershipService,
   orgMembershipService,
   auditLogService
 }: TSuperAdminServiceFactoryDep) => {
@@ -734,7 +737,7 @@ export const superAdminServiceFactory = ({
       orgMembershipIds: [membershipId],
       orgId: organizationId,
       orgDAL,
-      membershipService,
+      orgMembershipService,
       userAliasDAL,
       usageMeteringService,
       userId: actorType === ActorType.USER ? actorId : undefined,
@@ -918,49 +921,11 @@ export const superAdminServiceFactory = ({
       }
     }
 
-    const emailDomain = await emailDomainDAL.transaction(async (tx) => {
-      await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.EmailDomainCreationLock()]);
-
-      // Check if any org (including this one) already has this domain verified
-      const platformExisting = await emailDomainDAL.findOne(
-        { domain: domain.toLowerCase(), status: EmailDomainStatus.Verified },
-        tx
-      );
-      if (platformExisting) {
-        return { error: "This domain is already verified by an organization.", data: null } as const;
-      }
-
-      const data = await emailDomainDAL.create(
-        {
-          orgId,
-          domain: domain.toLowerCase(),
-          verificationMethod: "admin",
-          verificationCode: crypto.randomBytes(16).toString("hex"),
-          verificationRecordName: `_infisical-verification.${domain.toLowerCase()}`,
-          status: "verified",
-          verifiedAt: new Date(),
-          codeExpiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
-        },
-        tx
-      );
-
-      return { error: undefined, data } as const;
-    });
-
-    if (emailDomain.error) {
-      throw new BadRequestError({ message: emailDomain.error });
-    }
-
-    return emailDomain.data;
+    return emailDomainService.assignEmailDomainAsInstanceAdmin({ orgId, domain });
   };
 
-  const deleteEmailDomain = async ({ emailDomainId }: TAdminDeleteEmailDomainDTO) => {
-    const emailDomain = await emailDomainDAL.findById(emailDomainId);
-    if (!emailDomain) throw new NotFoundError({ message: `Email domain with ID '${emailDomainId}' not found` });
-
-    await emailDomainDAL.deleteById(emailDomainId);
-    return emailDomain;
-  };
+  const deleteEmailDomain = async ({ emailDomainId }: TAdminDeleteEmailDomainDTO) =>
+    emailDomainService.deleteEmailDomainAsInstanceAdmin(emailDomainId);
 
   return {
     updateServerCfg,

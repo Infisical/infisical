@@ -24,6 +24,7 @@ export enum EmailDomainVerificationError {
 }
 
 const VERIFICATION_CODE_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
+const ADMIN_ASSIGNMENT_EXPIRY_MS = 365 * 24 * 60 * 60 * 1000;
 const DNS_RECORD_PREFIX = "_infisical-verification";
 const DNS_TXT_VALUE_PREFIX = "infisical-domain-verification";
 
@@ -57,6 +58,27 @@ export class EmailDomain {
     });
   }
 
+  // An instance admin vouches for the domain, so it is verified at once and nothing is published or checked in DNS.
+  static createVerifiedByAdmin(
+    { orgId, domain }: { orgId: string; domain: string },
+    now: Date = new Date()
+  ): EmailDomain {
+    const normalized = EmailDomain.normalize(domain);
+    return new EmailDomain({
+      id: randomUUID(),
+      orgId,
+      domain: normalized,
+      verificationMethod: "admin",
+      verificationCode: crypto.randomBytes(16).toString("hex"),
+      verificationRecordName: `${DNS_RECORD_PREFIX}.${normalized}`,
+      status: EmailDomainStatus.Verified,
+      verifiedAt: now,
+      codeExpiresAt: new Date(now.getTime() + ADMIN_ASSIGNMENT_EXPIRY_MS),
+      createdAt: now,
+      updatedAt: now
+    });
+  }
+
   static restore(record: TEmailDomainRecord): EmailDomain {
     return new EmailDomain({
       ...record,
@@ -68,10 +90,15 @@ export class EmailDomain {
   }
 
   // Call under the claim lock, with every org's record of the domain.
-  static assertClaimable(orgId: string, existing: EmailDomain[]): void {
+  static assertUnverified(existing: EmailDomain[]): void {
     if (existing.some((domain) => domain.isVerified)) {
       throw new RuleViolationError({ message: "This domain is already verified by an organization." });
     }
+  }
+
+  // Call under the claim lock, with every org's record of the domain.
+  static assertClaimable(orgId: string, existing: EmailDomain[]): void {
+    EmailDomain.assertUnverified(existing);
     if (existing.some((domain) => domain.orgId === orgId)) {
       throw new RuleViolationError({ message: "This domain is already pending verification or has expired." });
     }

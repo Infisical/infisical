@@ -35,7 +35,8 @@ export const buildProjectManagement = ({
     projects.projectsService,
     transactionRunner,
     projects.projectPermissionService,
-    licenseService
+    licenseService,
+    { getProjectPermissionWithFolderGrants: (input) => projects.projectPermissionService.getProjectPermission(input) }
   );
   const organizationsService = new FakeOrganizationsService();
   const secretsEnvironmentService = new FakeSecretsEnvironmentService();

@@ -105,6 +105,8 @@ export type TOrgMembershipService = {
   getGroup(input: TGetOrgGroupInput): Promise<TGroupMembershipView>;
   listGroups(input: TListOrgGroupsInput): Promise<{ memberships: TGroupMembershipView[]; totalCount: number }>;
   // These only decide. The caller owns the tx (PAM sessions, token revocation markers) and applies via within(tx).
+  // Unlinking a root org's group from the actor's sub-org: apply with within(tx).unlinkGroup.
+  authorizeGroupUnlink(input: TGetOrgGroupInput): Promise<{ group: TOrgGroupMember }>;
   authorizeUserUpdate(input: TAuthorizeUserUpdateInput): Promise<TOrgMemberChange>;
   authorizeUserRemoval(input: TAuthorizeUserRemovalInput): Promise<void>;
   authorizeIdentityAdd(input: TAuthorizeIdentityAddInput): Promise<TOrgMemberAddition>;
@@ -120,6 +122,15 @@ export type TOrgMembershipTransaction = {
   applyChange(change: TOrgMemberChange): Promise<{ wasActive: boolean; membership: TMembershipRecord }>;
   // Removes the group's org membership and its rows in these projects. Resource rows stay with the caller.
   unlinkGroup(input: { orgId: string; groupId: string; projectIds: string[] }): Promise<void>;
+  // Takes the users out of the org outright: their rows here and in its sub-orgs, and their place in the groups those
+  // orgs own. Refuses to leave the org without an admin, then to remove removedByUserId (that order is API contract).
+  // Project access stays with the caller.
+  removeUsers(input: {
+    orgId: string;
+    membershipIds: string[];
+    subOrgIds: string[];
+    removedByUserId?: string;
+  }): Promise<{ removed: TMembershipRecord[]; userIds: string[] }>;
 };
 
 const orgScopeOf = (actor: TActorContext) => ({ scope: AccessScope.Organization as const, orgId: actor.org.id });
@@ -249,6 +260,35 @@ export class OrgMembershipService implements TOrgMembershipService {
       builtInRoles: OrgRoles.builtInSlugs,
       plan
     });
+    return { group: { id: group.id, name: group.name } };
+  }
+
+  async authorizeGroupUnlink({ actor, groupId }: TGetOrgGroupInput): Promise<{ group: TOrgGroupMember }> {
+    const { subject, delete: remove } = ORG_MEMBER_PERMISSIONS[OrgMemberKind.Group];
+    const permission = await this.orgPermissionService.getOrgPermission({
+      actor,
+      scope: OrganizationActionScope.ChildOrganization
+    });
+    permission.assert({ action: remove, subject });
+
+    const group = await this.findVisibleGroup(actor, groupId);
+    Organization.fromActorOrg(actor.org).assertGroupIsUnlinkable(group);
+    await this.assertCanLinkRootGroups(actor);
+
+    const current = await this.groupService.findGroupMembership(orgScopeOf(actor), groupId);
+    const held = await this.orgPermissionService.getOrgPermissionByRoles({
+      orgId: actor.org.id,
+      roles: current ? heldRoleSlugs(current.roles) : [],
+      ignoreUnresolvedRoles: true
+    });
+    permission.assertBounds({
+      actions: remove,
+      subject,
+      targets: toBoundsTargets(held),
+      message: "Failed to remove a more privileged group from the organization"
+    });
+    if (!current) throw new RuleViolationError({ message: "Group doesn't have membership" });
+
     return { group: { id: group.id, name: group.name } };
   }
 
@@ -553,6 +593,33 @@ export class OrgMembershipService implements TOrgMembershipService {
           await memberships.removeMembers({ scope: { scope: AccessScope.Project, orgId, projectId }, actors: [group] });
         }
         await memberships.removeMembers({ scope: { scope: AccessScope.Organization, orgId }, actors: [group] });
+      },
+      removeUsers: async ({ orgId, membershipIds, subOrgIds, removedByUserId }) => {
+        const { removed } = await memberships.removeMembers({
+          scope: { scope: AccessScope.Organization, orgId },
+          membershipIds,
+          mustRetainRole: OrgRoles.retainAdminIn(orgId)
+        });
+        const users = removed.map((membership) => membership.actor).filter((actor) => actor.type === ActorType.USER);
+        const userIds = users.map((user) => user.id);
+        if (removedByUserId && userIds.includes(removedByUserId)) {
+          throw new RuleViolationError({ message: "You cannot remove yourself from an organization" });
+        }
+        if (users.length) {
+          for (const subOrgId of subOrgIds) {
+            // An org's removal event covers its sub-orgs: the reconcile consumer expands it to them.
+            // eslint-disable-next-line no-await-in-loop
+            await memberships.removeMembers({
+              scope: { scope: AccessScope.Organization, orgId: subOrgId },
+              actors: users,
+              emitRemovalEvent: false
+            });
+          }
+          // Only groups these orgs own: a root group linked into a sub-org belongs to the root org, so removal from
+          // the sub-org must not take the user out of it.
+          await memberships.removeFromOrgOwnedGroups({ orgIds: [orgId, ...subOrgIds], userIds, identityIds: [] });
+        }
+        return { removed: removed.map((membership) => membership.toJSON()), userIds };
       }
     };
   }

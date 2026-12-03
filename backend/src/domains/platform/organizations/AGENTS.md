@@ -34,14 +34,16 @@ What every request and every domain needs about orgs.
   only its root org's groups), then writes through Access Control's `membershipService`. The plan is read here
   (`PlanFeature.Rbac`, only when a role is custom) and handed to Access Control as values.
   - Groups: `addGroup`, `updateGroup`, `getGroup`, `listGroups` write themselves.
-  - Users and identities: `authorizeUserUpdate`, `authorizeUserRemoval`, `authorizeIdentityAdd`,
-    `authorizeIdentityUpdate`, `authorizeIdentityRemoval` decide the change, and the legacy caller, which still owns the
+  - Users, identities and a group's unlink: `authorizeUserUpdate`, `authorizeUserRemoval`, `authorizeIdentityAdd`,
+    `authorizeIdentityUpdate`, `authorizeIdentityRemoval`, `authorizeGroupUnlink` decide the change, and the legacy caller, which still owns the
     transaction (PAM session termination, identity revocation markers, the org exit cleanup), applies it with
     `orgMembershipService.within(sealKnexTransaction(trx))`. A check only the actor's owner can make (the identity's
     org, a user updating itself, with legacy error classes) is passed in as a callback (`assertIdentity`,
     `assertTarget`) and runs at a fixed point between the org's own checks. Keep that order: clients rely on which
     refusal comes first. When User Accounts and Machine Identities move, they become the callers and the callbacks
-    move with them.
+    move with them. A user's org exit is written by `within(tx).removeUsers` (the org row under the keep-an-admin
+    rule, the self-removal refusal, the sub-org rows, the org's own groups); legacy `deleteOrgMembershipsFn` only adds
+    the aliases and project access around it.
   - Member reads (`findAllOrgMembers`, `listOrgUserAccess`, `getOrgMembership`) stay in legacy `org-service` for now:
     they return user profiles, which User Accounts will compose.
 - **Org create and delete join the orchestrator's transaction.** `organizationsService.within(sealKnexTransaction(trx))`
@@ -73,8 +75,10 @@ What every request and every domain needs about orgs.
   also answers `GET /api/v1/organization/permissions`.
 - **EE half (`ee/module.ts`, `OrganizationsEeModule`):**
   - `emailDomainService`: claim, verify over DNS (`clients/dns/`), list, delete. Claims and verifications take the
-    frozen `PgSqlLock.EmailDomainCreationLock` key (`data-access/email-domain-locks.ts`), which the admin console's
-    legacy assignment still takes. `EmailDomainVerificationError` names are matched by clients; never rename them. SSO
+    frozen `PgSqlLock.EmailDomainCreationLock` key (`data-access/email-domain-locks.ts`), which pods of the previous
+    release still take. The admin console (`superAdminService`) assigns and deletes through
+    `assignEmailDomainAsInstanceAdmin` and `deleteEmailDomainAsInstanceAdmin`, which check no org permission or org
+    plan: its route checks the instance admin, and it checks the instance's plan itself. `EmailDomainVerificationError` names are matched by clients; never rename them. SSO
     login still reads `email_domains` through the legacy DAL (`email-domain-fns`) until User Federation moves.
   - `orgGroupService`: create, update, read and list groups (plan, privilege boundary, a rename bounded like adding a
     member, a linked group's name fixed in the sub-org) over Access Control's `TGroupManagementService`.

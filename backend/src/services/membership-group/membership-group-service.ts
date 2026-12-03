@@ -5,11 +5,7 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import {
-  TActorContextService,
-  TOrgMembershipService,
-  TOrgPermissionService
-} from "@app/domains/platform/organizations/ce/module";
+import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
@@ -43,7 +39,6 @@ import {
   TListMembershipGroupDTO,
   TUpdateMembershipGroupDTO
 } from "./membership-group-types";
-import { newOrgMembershipGroupFactory } from "./org/org-membership-group-factory";
 import { newProjectMembershipGroupFactory } from "./project/project-membership-group-factory";
 
 type TMembershipGroupServiceFactoryDep = {
@@ -51,16 +46,14 @@ type TMembershipGroupServiceFactoryDep = {
     TProjectMembershipService,
     "assertRolesAllowed" | "authorizeAdd" | "authorizeUpdate" | "authorizeRemoval" | "within"
   >;
-  orgMembershipService: Pick<TOrgMembershipService, "within">;
+  orgMembershipService: Pick<TOrgMembershipService, "authorizeGroupUnlink" | "within">;
   membershipGroupDAL: TMembershipGroupDALFactory;
   approvalPolicyDAL: Pick<
     TApprovalPolicyDALFactory,
     "findPoliciesWhereSubjectIsApprover" | "deleteStepApproversBySubject" | "deleteBypassersBySubject"
   >;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findOpenSecretChangeRequestsWhereSubjectIsApprover">;
-  orgPermissionService: TOrgPermissionService;
   secretsPermissionService: TSecretsPermissionService;
-  actorContextService: TActorContextService;
   orgDAL: TOrgDALFactory;
   groupDAL: Pick<TGroupDALFactory, "findById">;
   usageMeteringService: TUsageMeteringService;
@@ -90,9 +83,7 @@ export const membershipGroupServiceFactory = ({
   approvalPolicyDAL,
   approvalRequestDAL,
   orgDAL,
-  orgPermissionService,
   secretsPermissionService,
-  actorContextService,
   groupDAL,
   usageMeteringService,
   applicationMembershipCleanupService,
@@ -108,15 +99,7 @@ export const membershipGroupServiceFactory = ({
   userDAL,
   gatewayV2Service
 }: TMembershipGroupServiceFactoryDep) => {
-  const scopeFactory = {
-    [AccessScope.Organization]: newOrgMembershipGroupFactory({
-      orgPermissionService,
-      actorContextService,
-      groupDAL,
-      membershipGroupDAL
-    }),
-    [AccessScope.Project]: newProjectMembershipGroupFactory({ secretsPermissionService })
-  };
+  const projectFactory = newProjectMembershipGroupFactory({ secretsPermissionService });
 
   // Org group links are served by the Organizations domain.
   const $projectOf = (scopeData: TCreateMembershipGroupDTO["scopeData"]) => {
@@ -394,24 +377,21 @@ export const membershipGroupServiceFactory = ({
   const deleteMembership = async (dto: TDeleteMembershipGroupDTO, externalTx?: Knex) => {
     if (dto.scopeData.scope === AccessScope.Project) return $deleteProjectMembership(dto, externalTx);
     const { scopeData } = dto;
-    const factory = scopeFactory[AccessScope.Organization];
 
-    const { group } = await factory.onDeleteMembershipGroupGuard(dto);
+    const { group } = await orgMembershipService.authorizeGroupUnlink({
+      actor: dto.actor,
+      groupId: dto.selector.groupId
+    });
 
-    const scopeDatabaseFields = factory.getScopeDatabaseFields(dto.scopeData);
     const existingMembership = await membershipGroupDAL.findOne({
       scope: scopeData.scope,
-      ...scopeDatabaseFields,
+      scopeOrgId: scopeData.orgId,
       actorGroupId: dto.selector.groupId
     });
+    // Unlinked by someone else since the check.
     if (!existingMembership)
       throw new BadRequestError({
         message: "Group doesn't have membership"
-      });
-
-    if (existingMembership.actorGroupId === dto.actor.principal.id)
-      throw new BadRequestError({
-        message: "You can't delete your own membership"
       });
 
     const secretAccessPolicies = await approvalPolicyDAL.findPoliciesWhereSubjectIsApprover({
@@ -451,9 +431,8 @@ export const membershipGroupServiceFactory = ({
 
   const listMemberships = async (dto: TListMembershipGroupDTO) => {
     const { scopeData } = dto;
-    const factory = scopeFactory[scopeData.scope];
 
-    await factory.onListMembershipGroupGuard(dto);
+    await projectFactory.onListMembershipGroupGuard(dto);
     const memberships = await membershipGroupDAL.findGroups({
       scopeData,
       filter: {
@@ -478,9 +457,8 @@ export const membershipGroupServiceFactory = ({
 
   const getMembershipByGroupId = async (dto: TGetMembershipGroupByGroupIdDTO) => {
     const { scopeData, selector } = dto;
-    const factory = scopeFactory[scopeData.scope];
 
-    await factory.onGetMembershipGroupByGroupIdGuard(dto);
+    await projectFactory.onGetMembershipGroupByGroupIdGuard(dto);
     const membership = await membershipGroupDAL.getGroupById({
       scopeData,
       groupId: selector.groupId

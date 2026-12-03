@@ -10,7 +10,7 @@ import { EMAIL_DOMAIN_LOCK_IDS, PostgresEmailDomainLocks } from "./email-domain-
 import { EmailDomainStore } from "./email-domain-store";
 
 describe("Email domain locks", () => {
-  test("should take the key the admin console still takes", () => {
+  test("should take the key a pod of the previous release takes", () => {
     // Action
     const key = EMAIL_DOMAIN_LOCK_IDS.domainClaim();
 

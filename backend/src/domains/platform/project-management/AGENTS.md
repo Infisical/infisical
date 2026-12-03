@@ -37,12 +37,14 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   Control. Callers that still own a transaction (legacy `membership-user`, `membership-identity`, `membership-group`,
   `project-membership`, because project keys, Agent Vault values, alert recipients and approval policies sit in it)
   call `assertRolesAllowed` before resolving who they add, then `authorizeAdd`, `authorizeUpdate` or
-  `authorizeRemoval`, and apply the result with `within(tx)`. The service resolves the actor's permission itself
-  from Projects Core's `getProjectPermission`. Pass the checks only the actor's owner can make as callbacks
-  (`beforeRoleRules`, `checkTargets`, `checkTarget`). Where each runs fixes the order of refusals, which is API
+  `authorizeRemoval` (`authorizeRemovals` for several members in one request), and apply the result with `within(tx)`. The service resolves the actor's permission itself
+  through `secretsPermissionService.getProjectPermissionWithFolderGrants`, because folder grants count in the
+  privilege boundary. Pass the checks only the actor's owner can make as callbacks
+  (`beforeRoleRules`, `checkTargets`, `checkTarget`, `resolveTargets`). Where each runs fixes the order of refusals, which is API
   contract, and they return the fields the privilege boundary matches on (`userEmail`, `identityId`, `groupName`).
   Product role rules (PAM and Agent Vault: one role, admin or member) and the must-keep-an-admin rule live on
-  `ProjectMemberRules`; a removal that skips authorization asks `within(tx).retainAdminFor(projectId)` for the rule.
+  `ProjectMemberRules`; a removal nobody authorizes (a member leaving) passes `ProjectMemberRules.retainAdminIn(project)`
+  to `removeMembers` itself.
 - **Project roles (`projectRoleService`):** who may manage a project's custom roles (`ProjectPermissionSub.Role`),
   the plan's RBAC, and the built-in roles the project's type lists first; Access Control's `roleService` stores them.
   The v1 routes and the deprecated `/api/v1/workspace/:projectSlug` and `/api/v2/workspace` ones are EE routers

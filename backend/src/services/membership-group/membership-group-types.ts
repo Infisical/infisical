@@ -8,22 +8,10 @@ export enum OrgGroupsOrderBy {
   Role = "role"
 }
 
-export type TMembershipGroupGuardReturn = {
-  group: { id: string; name: string };
-};
-
-// Reads only. Projects (projectMembershipService) and Organizations decide the writes, except the org unlink.
+// Project reads only. Projects (projectMembershipService) and Organizations decide the writes.
 export interface TMembershipGroupScopeReadFactory {
   onListMembershipGroupGuard: (arg: TListMembershipGroupDTO) => Promise<void>;
   onGetMembershipGroupByGroupIdGuard: (arg: TGetMembershipGroupByGroupIdDTO) => Promise<void>;
-  getScopeDatabaseFields: (scope: AccessScopeData) => {
-    scopeOrgId: string;
-    scopeProjectId?: string | null;
-  };
-}
-
-export interface TMembershipGroupScopeFactory extends TMembershipGroupScopeReadFactory {
-  onDeleteMembershipGroupGuard: (arg: TDeleteMembershipGroupDTO) => Promise<TMembershipGroupGuardReturn>;
 }
 
 export type TCreateMembershipGroupDTO = {

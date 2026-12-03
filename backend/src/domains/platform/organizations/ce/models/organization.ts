@@ -110,6 +110,14 @@ export class Organization {
     }
   }
 
+  assertGroupIsUnlinkable(group: { orgId: string; name: string }): void {
+    if (group.orgId === this.record.id) {
+      throw new RuleViolationError({
+        message: `Group '${group.name}' belongs to this organization and can't be unlinked from it. Delete the group instead.`
+      });
+    }
+  }
+
   isLinkedFromRoot(group: { orgId: string }): boolean {
     return this.isSubOrg() && group.orgId !== this.record.id;
   }

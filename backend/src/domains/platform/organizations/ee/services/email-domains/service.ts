@@ -25,6 +25,11 @@ export type TEmailDomainService = {
   listEmailDomains(input: { actor: TActorContext }): Promise<TEmailDomainView[]>;
   // Returns the domain as it was.
   deleteEmailDomain(input: TEmailDomainInput): Promise<TEmailDomainView>;
+  // For the instance admin console, whose route checks the caller: no org permission or org plan applies, and the
+  // domain is verified without DNS. Returns the stored record.
+  assignEmailDomainAsInstanceAdmin(input: { orgId: string; domain: string }): Promise<TEmailDomainRecord>;
+  // Deletes any org's domain, enforced SSO or not. Returns the record as it was.
+  deleteEmailDomainAsInstanceAdmin(emailDomainId: string): Promise<TEmailDomainRecord>;
 };
 
 export const toEmailDomainView = (domain: EmailDomain): TEmailDomainView => {
@@ -143,5 +148,30 @@ export class EmailDomainService implements TEmailDomainService {
 
     await this.emailDomainStore.deleteById(emailDomain.id);
     return toEmailDomainView(emailDomain);
+  }
+
+  async assignEmailDomainAsInstanceAdmin({
+    orgId,
+    domain
+  }: {
+    orgId: string;
+    domain: string;
+  }): Promise<TEmailDomainRecord> {
+    const emailDomain = EmailDomain.createVerifiedByAdmin({ orgId, domain });
+    const created = await this.transactionRunner.run(async ({ stores }) => {
+      await stores.emailDomainLocks.domainClaim();
+      EmailDomain.assertUnverified(await stores.emailDomainStore.listByDomain(emailDomain.domain));
+      return stores.emailDomainStore.insert(emailDomain);
+    });
+    return created.toJSON();
+  }
+
+  async deleteEmailDomainAsInstanceAdmin(emailDomainId: string): Promise<TEmailDomainRecord> {
+    const emailDomain = await this.emailDomainStore.findById(emailDomainId);
+    if (!emailDomain) {
+      throw new EntityNotFoundError({ message: `Email domain with ID '${emailDomainId}' not found` });
+    }
+    await this.emailDomainStore.deleteById(emailDomain.id);
+    return emailDomain.toJSON();
   }
 }

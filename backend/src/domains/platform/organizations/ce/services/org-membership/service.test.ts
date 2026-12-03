@@ -338,3 +338,88 @@ describe("OrgMembershipService.listGroups", () => {
     expect(listed.memberships.map((membership) => membership.groupId)).toEqual([group.id]);
   });
 });
+
+describe("OrgMembershipService.authorizeGroupUnlink", () => {
+  const linked = async (role: string = OrgMembershipRole.Member) => {
+    const arranged = await arrange();
+    await arranged.seed.membership({
+      scope: AccessScope.Organization,
+      orgId: arranged.subOrg.id,
+      actor: { groupId: arranged.group.id },
+      roles: [{ role }]
+    });
+    return arranged;
+  };
+
+  test("should authorize unlinking a root org's group and remove its link in the caller's transaction", async () => {
+    // Setup
+    const { service, inSubOrg, group, grant, root, subOrg, membershipOf, transactionRunner } = await linked();
+    await grant(root.id, OrgMembershipRole.Admin);
+    await grant(subOrg.id, OrgMembershipRole.Admin);
+
+    // Action
+    const result = await service.authorizeGroupUnlink({ actor: inSubOrg(), groupId: group.id });
+    await transactionRunner.run(({ tx }) =>
+      service.within(tx).unlinkGroup({ orgId: subOrg.id, groupId: group.id, projectIds: [] })
+    );
+
+    // Assert
+    expect(result.group).toEqual({ id: group.id, name: "platform" });
+    expect(await membershipOf(subOrg.id, group.id)).toBeNull();
+  });
+
+  test("should refuse a group the org owns, telling the caller to delete it instead", async () => {
+    // Setup
+    const { service, inSubOrg, grant, seed, root, subOrg } = await linked();
+    await grant(root.id, OrgMembershipRole.Admin);
+    await grant(subOrg.id, OrgMembershipRole.Admin);
+    const ownGroup = await seed.group({ orgId: subOrg.id, name: "local" });
+
+    // Action
+    const result = service.authorizeGroupUnlink({ actor: inSubOrg(), groupId: ownGroup.id });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      "Group 'local' belongs to this organization and can't be unlinked from it. Delete the group instead."
+    );
+  });
+
+  test("should refuse when the actor can't link groups in the root org", async () => {
+    // Setup
+    const { service, inSubOrg, group, grant, root, subOrg, membershipOf } = await linked();
+    await grant(root.id, OrgMembershipRole.Member);
+    await grant(subOrg.id, OrgMembershipRole.Admin);
+
+    // Action
+    const result = service.authorizeGroupUnlink({ actor: inSubOrg(), groupId: group.id });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
+    expect(await membershipOf(subOrg.id, group.id)).not.toBeNull();
+  });
+
+  test("should refuse a group that isn't linked", async () => {
+    // Setup
+    const { service, inSubOrg, group } = await arrangeAdmin();
+
+    // Action
+    const result = service.authorizeGroupUnlink({ actor: inSubOrg(), groupId: group.id });
+
+    // Assert
+    await expect(result).rejects.toThrow(new RuleViolationError({ message: "Group doesn't have membership" }));
+  });
+
+  test("should answer a group of another tenant as not found", async () => {
+    // Setup
+    const { service, inSubOrg, seed } = await arrangeAdmin();
+    const foreign = await seed.group({ orgId: randomUUID() });
+
+    // Action
+    const result = service.authorizeGroupUnlink({ actor: inSubOrg(), groupId: foreign.id });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new EntityNotFoundError({ message: `Group with ID '${foreign.id}' not found` })
+    );
+  });
+});

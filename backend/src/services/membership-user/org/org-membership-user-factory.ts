@@ -398,29 +398,6 @@ export const newOrgMembershipUserFactory = ({
     }
   };
 
-  const onDeleteMembershipUserGuard: TMembershipUserScopeFactory["onDeleteMembershipUserGuard"] = async (dto) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor: dto.actor });
-    permission.assert({ action: OrgPermissionMemberActions.Delete, subject: OrgPermissionSubjects.Member });
-
-    const targetMembership = await membershipUserDAL.getUserById({
-      scopeData: dto.scopeData,
-      userId: dto.selector.userId
-    });
-    const targetRoles = targetMembership ? resolveMembershipRoleSlugs(targetMembership.roles) : [];
-    const targetPermissions = await orgPermissionService.getOrgPermissionByRoles({
-      orgId: dto.actor.org.id,
-      roles: targetRoles,
-      ignoreUnresolvedRoles: true
-    });
-
-    permission.assertBounds({
-      actions: OrgPermissionMemberActions.Delete,
-      subject: OrgPermissionSubjects.Member,
-      targets: toBoundsTargets(targetPermissions),
-      message: "Failed to remove this member from the organization"
-    });
-  };
-
   const onListMembershipUserGuard: TMembershipUserScopeFactory["onListMembershipUserGuard"] = async (dto) => {
     const permission = await orgPermissionService.getOrgPermission({ actor: dto.actor });
     permission.assert({ action: OrgPermissionMemberActions.Read, subject: OrgPermissionSubjects.Member });
@@ -438,7 +415,6 @@ export const newOrgMembershipUserFactory = ({
     onCreateMembershipReserve,
     onCreateMembershipComplete,
     onUpdateMembershipUserGuard,
-    onDeleteMembershipUserGuard,
     onListMembershipUserGuard,
     onGetMembershipUserByUserIdGuard,
     getScopeField,
