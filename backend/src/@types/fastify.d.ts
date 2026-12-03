@@ -133,7 +133,6 @@ import { TCmekServiceFactory } from "@app/services/cmek/cmek-service";
 import { TConvertorServiceFactory } from "@app/services/convertor/convertor-service";
 import { TDelegatedApprovalCallbackServiceFactory } from "@app/services/delegated-approval-callback/delegated-approval-callback-service";
 import { TDelegatedApprovalServiceFactory } from "@app/services/delegated-approval/delegated-approval-service";
-import { TExternalGroupOrgRoleMappingServiceFactory } from "@app/services/external-group-org-role-mapping/external-group-org-role-mapping-service";
 import { TExternalMigrationServiceFactory } from "@app/services/external-migration/external-migration-service";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TFolderPermissionServiceFactory } from "@app/services/folder-permission/folder-permission-service";
@@ -469,7 +468,6 @@ declare module "fastify" {
     workflowIntegration: TWorkflowIntegrationServiceFactory;
     cmek: TCmekServiceFactory;
     migration: TExternalMigrationServiceFactory;
-    externalGroupOrgRoleMapping: TExternalGroupOrgRoleMappingServiceFactory;
     appConnection: TAppConnectionServiceFactory;
     hsmConnector: THsmConnectorServiceFactory;
     secretSync: TSecretSyncServiceFactory;

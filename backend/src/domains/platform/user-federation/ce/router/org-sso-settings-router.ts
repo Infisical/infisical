@@ -1,11 +1,13 @@
 import { z } from "zod";
 
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, ORG_SSO_SETTINGS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SsoMfaTrust } from "@app/services/auth/auth-type";
+
+import { TOrgSsoSettingsRouterDeps } from "./types";
 
 const SsoSettingsResponseSchema = z.object({
   ssoSettings: z.object({
@@ -17,7 +19,11 @@ const SsoSettingsResponseSchema = z.object({
   })
 });
 
-export const registerOrgSsoSettingsRouter = async (server: FastifyZodProvider) => {
+// Mounted at /api/v1/organization.
+export const registerOrgSsoSettingsRouter = async (
+  server: FastifyZodProvider,
+  { orgSsoSettingsService, auditLogRecorderService }: TOrgSsoSettingsRouterDeps
+) => {
   server.route({
     method: "GET",
     url: "/sso-settings",
@@ -40,7 +46,7 @@ export const registerOrgSsoSettingsRouter = async (server: FastifyZodProvider) =
       }
     },
     handler: async (req) => {
-      const ssoSettings = await server.services.org.getOrgSsoSettings(req.actor);
+      const ssoSettings = await orgSsoSettingsService.getSettings(req.actor);
       return { ssoSettings };
     }
   });
@@ -78,14 +84,9 @@ export const registerOrgSsoSettingsRouter = async (server: FastifyZodProvider) =
       }
     },
     handler: async (req) => {
-      const ssoSettings = await server.services.org.updateOrgSsoSettings({
-        actor: req.actor,
-        data: req.body
-      });
+      const ssoSettings = await orgSsoSettingsService.updateSignInSettings({ actor: req.actor, change: req.body });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_ORG_SSO_SETTINGS,
           metadata: req.body

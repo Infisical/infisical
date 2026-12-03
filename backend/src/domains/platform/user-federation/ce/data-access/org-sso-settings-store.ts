@@ -54,6 +54,19 @@ export class OrgSsoSettingsStore implements TOrgSsoSettingsStore {
     }
   }
 
+  async findByOrgIdForUpdate(orgId: string): Promise<OrgSsoSettings | null> {
+    try {
+      const row = (await this.connection
+        .writer()(TableName.Organization)
+        .where({ id: orgId })
+        .forNoKeyUpdate()
+        .first(...SSO_COLUMNS)) as TSsoColumns | undefined;
+      return row ? toSettings(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "LockOrgSsoSettings" });
+    }
+  }
+
   async saveSignInSettings(settings: OrgSsoSettings): Promise<OrgSsoSettings | null> {
     const { authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled, ssoMfaTrust } = settings.toJSON();
     try {

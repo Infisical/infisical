@@ -96,6 +96,31 @@ describe("createDomains", () => {
     expect(register).toThrow("User Accounts' dependents were already registered");
   });
 
+  test("should register what User Federation reads from its EE configs, so it starts", async () => {
+    // Setup
+    vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
+    const domains = await createDomains(buildDeps());
+
+    // Action
+    const start = () => domains.userFederation.start();
+
+    // Assert
+    expect(start).not.toThrow();
+  });
+
+  test("should refuse a second registration with User Federation", async () => {
+    // Setup
+    vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
+    const domains = await createDomains(buildDeps());
+
+    // Action
+    const register = () =>
+      domains.userFederation.register({ ssoMethodDirectory: domains.userFederationEe.ssoMethodService });
+
+    // Assert
+    expect(register).toThrow("User Federation's dependents were already registered");
+  });
+
   test("should refuse an unlicensed FIPS instance before KMS Core writes a root key", async () => {
     // Setup
     vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => {

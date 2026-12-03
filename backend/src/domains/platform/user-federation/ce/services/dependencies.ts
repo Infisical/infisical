@@ -1,5 +1,6 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
+import { SsoProvider } from "@app/lib/types";
 
 import { ExternalGroupRoleMappings } from "../models/external-group-role-mappings";
 import { OrgSsoSettings } from "../models/org-sso-settings";
@@ -8,6 +9,9 @@ import { OrgSsoSettings } from "../models/org-sso-settings";
 // since legacy org code still writes the rest of the row. A save returns nothing for an org that no longer exists.
 export type TOrgSsoSettingsStore = {
   findByOrgId(orgId: string, options?: TReadOptions): Promise<OrgSsoSettings | null>;
+  // Locks the org's row until the transaction ends, so a check against the settings and the save it guards can't
+  // interleave with another change to them. Takes no key lock, so rows referencing the org can still be inserted.
+  findByOrgIdForUpdate(orgId: string): Promise<OrgSsoSettings | null>;
   // authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled and ssoMfaTrust.
   saveSignInSettings(settings: OrgSsoSettings): Promise<OrgSsoSettings | null>;
   saveScimEnabled(settings: OrgSsoSettings): Promise<void>;
@@ -41,4 +45,14 @@ export type TUserFederationStores = {
   externalGroupRoleMappingStore: TExternalGroupRoleMappingStore;
   externalGroupRoleMappingLocks: TExternalGroupRoleMappingLocks;
   locks: TStoreLocks;
+};
+
+// The org's active SAML, OIDC and LDAP configs, each with when it was last signed in through (null for LDAP, which
+// records none). Their tables are EE, so the EE module implements this and createDomains registers it.
+export type TSsoMethodDirectory = {
+  listActiveMethods(orgId: string): Promise<{ method: SsoProvider; lastUsed: Date | null }[]>;
+};
+
+export type TUserFederationDependents = {
+  ssoMethodDirectory: TSsoMethodDirectory;
 };

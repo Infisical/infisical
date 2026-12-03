@@ -6,10 +6,7 @@ import {
   OrganizationActionScope,
   OrgMembershipRole,
   OrgMembershipStatus,
-  TableName,
-  TOidcConfigs,
-  TOrganizations,
-  TSamlConfigs
+  TableName
 } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
@@ -22,7 +19,6 @@ import {
   OrgPermissionGroupActions,
   OrgPermissionMemberActions,
   OrgPermissionSecretShareAction,
-  OrgPermissionSsoActions,
   OrgPermissionSubjects,
   TActorContextService,
   TOrganizationsService,
@@ -32,10 +28,10 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import type { TSignInService } from "@app/domains/platform/user-accounts/ce/module";
 import { MfaPolicy, TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
+import { TOrgSsoSettingsService } from "@app/domains/platform/user-federation/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
-import { TLdapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-dal";
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { bootstrapPamProject } from "@app/ee/services/pam-project/pam-project-bootstrap";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
@@ -57,7 +53,7 @@ import { TOrgMembershipDALFactory } from "@app/services/org-membership/org-membe
 import { getDefaultOrgMembershipRoleForUpdateOrg } from "@app/services/org/org-role-fns";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 
-import { AuthModeJwtTokenPayload, SsoMfaTrust } from "../auth/auth-type";
+import { AuthModeJwtTokenPayload } from "../auth/auth-type";
 import { bootstrapCertManagerProject } from "../cert-manager-instance/cert-manager-project-bootstrap";
 import { TCertificatePolicyDALFactory } from "../certificate-policy/certificate-policy-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
@@ -82,11 +78,9 @@ import {
   TGetOrgGroupsDTO,
   TGetOrgMembershipDTO,
   TListProjectMembershipsByOrgMembershipIdDTO,
-  TOrgSsoSettings,
   TResendOrgMemberInvitationDTO,
   TUpdateOrgDTO,
   TUpdateOrgMembershipDTO,
-  TUpdateOrgSsoSettingsDTO,
   TVerifyUserToOrgDTO
 } from "./org-types";
 
@@ -114,7 +108,7 @@ type TOrgServiceFactoryDep = {
   membershipRoleDAL: TMembershipRoleDALFactory;
   samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
   oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
-  ldapConfigDAL: Pick<TLdapConfigDALFactory, "findOne">;
+  orgSsoSettingsService: Pick<TOrgSsoSettingsService, "authorizeScimToggle">;
   smtpService: TSmtpService;
   oneTimeTokenService: Pick<TOneTimeTokenService, "issue" | "issueMany" | "consume">;
   orgPermissionService: TOrgPermissionService;
@@ -157,7 +151,7 @@ export const orgServiceFactory = ({
   usageMeteringService,
   samlConfigDAL,
   oidcConfigDAL,
-  ldapConfigDAL,
+  orgSsoSettingsService,
   signInService,
   membershipRoleDAL,
   membershipUserDAL,
@@ -380,9 +374,6 @@ export const orgServiceFactory = ({
     }
 
     const plan = await licenseService.getPlan(orgId);
-    const currentOrg = await requestMemoize(requestMemoKeys.orgFindOrgById(actor.org.id), () =>
-      orgDAL.findOrgById(actor.org.id)
-    );
 
     if (secretShareBrandConfig !== undefined) {
       if (!plan.has(PlanFeature.SecretShareExternalBranding)) {
@@ -424,17 +415,7 @@ export const orgServiceFactory = ({
     }
 
     if (scimEnabled !== undefined) {
-      if (!plan?.has(PlanFeature.Scim))
-        throw new BadRequestError({
-          message:
-            "Failed to enable/disable SCIM provisioning due to plan restriction. Upgrade plan to enable/disable SCIM provisioning."
-        });
-      permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.Scim });
-      if (scimEnabled && !currentOrg.orgAuthMethod) {
-        throw new BadRequestError({
-          message: "Cannot enable SCIM when neither SAML or OIDC is configured."
-        });
-      }
+      await orgSsoSettingsService.authorizeScimToggle({ actor, orgId, enabled: scimEnabled });
     }
 
     if (mcpEnabled !== undefined) {
@@ -495,144 +476,6 @@ export const orgServiceFactory = ({
     return org;
   };
 
-  const $toSsoSettings = (
-    org: Pick<TOrganizations, "id" | "authEnforced" | "googleSsoAuthEnforced" | "bypassOrgAuthEnabled" | "ssoMfaTrust">
-  ): TOrgSsoSettings => ({
-    orgId: org.id,
-    authEnforced: Boolean(org.authEnforced),
-    googleSsoAuthEnforced: org.googleSsoAuthEnforced,
-    bypassOrgAuthEnabled: org.bypassOrgAuthEnabled,
-    ssoMfaTrust: org.ssoMfaTrust as SsoMfaTrust
-  });
-
-  const getOrgSsoSettings = async (actor: TActorContext) => {
-    const permission = await orgPermissionService.getOrgPermission({
-      actor,
-      orgId: actor.org.id,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-    permission.assert({ action: OrgPermissionSsoActions.Read, subject: OrgPermissionSubjects.Sso });
-
-    const org = await orgDAL.findById(actor.org.id);
-    if (!org) throw new NotFoundError({ message: `Organization with ID '${actor.org.id}' not found` });
-
-    return $toSsoSettings(org);
-  };
-
-  const updateOrgSsoSettings = async ({
-    actor,
-    data: { authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled, ssoMfaTrust }
-  }: TUpdateOrgSsoSettingsDTO) => {
-    const permission = await orgPermissionService.getOrgPermission({
-      actor,
-      orgId: actor.org.id,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-    permission.assert({ action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso });
-
-    const orgId = actor.org.id;
-    const currentOrg = await orgDAL.findById(orgId);
-    if (!currentOrg) throw new NotFoundError({ message: `Organization with ID '${orgId}' not found` });
-
-    // Plan checks apply only to turning a setting on, so a downgraded org can still turn its settings off.
-    const plan = await licenseService.getPlan(orgId);
-
-    if (ssoMfaTrust !== undefined && ssoMfaTrust !== SsoMfaTrust.None && !plan.has(PlanFeature.EnforceMfa)) {
-      throw new BadRequestError({
-        message:
-          "Failed to update MFA for SSO logins due to plan restriction. Upgrade plan to trust identity provider MFA."
-      });
-    }
-
-    if (authEnforced && !plan.has(PlanFeature.SamlSso) && !plan.has(PlanFeature.OidcSso)) {
-      throw new BadRequestError({
-        message: "Failed to enforce SSO due to plan restriction. Upgrade plan to enforce SSO."
-      });
-    }
-
-    if (googleSsoAuthEnforced && !plan.has(PlanFeature.EnforceGoogleSso)) {
-      throw new BadRequestError({
-        message: "Failed to enforce Google SSO due to plan restriction. Upgrade plan to enforce Google SSO."
-      });
-    }
-
-    const willEnforceSso = authEnforced ?? Boolean(currentOrg.authEnforced);
-    const willEnforceGoogleSso = googleSsoAuthEnforced ?? currentOrg.googleSsoAuthEnforced;
-    if (willEnforceSso && willEnforceGoogleSso && (authEnforced || googleSsoAuthEnforced)) {
-      throw new BadRequestError({
-        message: "SAML/OIDC auth enforcement and Google SSO auth enforcement cannot be enabled at the same time."
-      });
-    }
-
-    let samlCfg: TSamlConfigs | undefined;
-    let oidcCfg: TOidcConfigs | undefined;
-    if (authEnforced || googleSsoAuthEnforced) {
-      samlCfg = await samlConfigDAL.findOne({ orgId, isActive: true });
-      oidcCfg = await oidcConfigDAL.findOne({ orgId, isActive: true });
-    }
-
-    if (authEnforced) {
-      if (!samlCfg && !oidcCfg) {
-        throw new BadRequestError({
-          message: "Cannot enforce SSO because the organization has no active SAML or OIDC configuration."
-        });
-      }
-
-      if (samlCfg && !samlCfg.lastUsed) {
-        throw new BadRequestError({
-          message:
-            "To apply the new SAML auth enforcement, please log in via SAML at least once. This step is required to enforce SAML-based authentication."
-        });
-      }
-
-      if (oidcCfg && !oidcCfg.lastUsed) {
-        throw new BadRequestError({
-          message:
-            "To apply the new OIDC auth enforcement, please log in via OIDC at least once. This step is required to enforce OIDC-based authentication."
-        });
-      }
-    }
-
-    if (googleSsoAuthEnforced) {
-      if (samlCfg) {
-        throw new BadRequestError({
-          message:
-            "Cannot enable Google OAuth enforcement while SAML SSO is configured. Disable SAML SSO to enforce Google OAuth."
-        });
-      }
-
-      if (oidcCfg) {
-        throw new BadRequestError({
-          message:
-            "Cannot enable Google OAuth enforcement while OIDC SSO is configured. Disable OIDC SSO to enforce Google OAuth."
-        });
-      }
-
-      const ldapCfg = await ldapConfigDAL.findOne({ orgId, isActive: true });
-      if (ldapCfg) {
-        throw new BadRequestError({
-          message:
-            "Cannot enable Google OAuth enforcement while LDAP SSO is configured. Disable LDAP SSO to enforce Google OAuth."
-        });
-      }
-
-      if (!currentOrg.googleSsoAuthLastUsed) {
-        throw new BadRequestError({
-          message:
-            "Google SSO auth enforcement cannot be enabled because Google SSO has not been used yet. Please log in via Google SSO at least once before enforcing it for your organization."
-        });
-      }
-    }
-
-    const org = await orgDAL.updateById(orgId, {
-      authEnforced,
-      googleSsoAuthEnforced,
-      bypassOrgAuthEnabled,
-      ssoMfaTrust
-    });
-
-    return $toSsoSettings(org);
-  };
   /*
    * Create organization
    * */
@@ -1241,8 +1084,6 @@ export const orgServiceFactory = ({
 
   return {
     findOrganizationByIdForUser,
-    getOrgSsoSettings,
-    updateOrgSsoSettings,
     findAllOrgMembers,
     listOrgUserAccess,
     findIdentityOrganization,

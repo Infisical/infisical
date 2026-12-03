@@ -355,8 +355,14 @@ export const createDomains = async (deps: TDomainDeps) => {
     pylonApiKey: deps.envConfig.PYLON_API_KEY
   });
   // Built on User Accounts, which reads from it only through what it registers there.
-  const userFederation = new UserFederationModule({ db: deps.db });
+  const userFederation = new UserFederationModule({
+    db: deps.db,
+    orgPermissionService: organizations.orgPermissionService,
+    licenseService: license.licenseService,
+    roleService: accessControl.roleService
+  });
   const userFederationEe = new UserFederationEeModule({ db: deps.db, envConfig: deps.envConfig });
+  userFederation.register({ ssoMethodDirectory: userFederationEe.ssoMethodService });
   userAccounts.register({ ssoDirectory: userFederationEe.oidcService });
   const projects = new ProjectsModule({
     db: deps.db,

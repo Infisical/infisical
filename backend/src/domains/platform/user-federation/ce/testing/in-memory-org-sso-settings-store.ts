@@ -25,6 +25,11 @@ export class InMemoryOrgSsoSettingsStore implements TOrgSsoSettingsStore {
     return row ? OrgSsoSettings.restore(row) : null;
   }
 
+  // No row lock in memory: the Postgres integration test proves what the lock serializes.
+  async findByOrgIdForUpdate(orgId: string): Promise<OrgSsoSettings | null> {
+    return this.findByOrgId(orgId);
+  }
+
   async saveSignInSettings(settings: OrgSsoSettings): Promise<OrgSsoSettings | null> {
     const { authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled, ssoMfaTrust } = settings.toJSON();
     const row = this.update(settings.orgId, { authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled, ssoMfaTrust });

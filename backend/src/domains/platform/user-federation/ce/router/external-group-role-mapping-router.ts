@@ -1,15 +1,20 @@
 import { z } from "zod";
 
 import { ExternalGroupOrgRoleMappingsSchema } from "@app/db/schemas/external-group-org-role-mappings";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, Scim } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-export const registerExternalGroupOrgRoleMappingRouter = async (server: FastifyZodProvider) => {
-  // get mappings for current org
+import { TExternalGroupRoleMappingRouterDeps } from "./types";
+
+// Mounted at /api/v1/scim/group-org-role-mappings.
+export const registerExternalGroupRoleMappingRouter = async (
+  server: FastifyZodProvider,
+  { externalGroupRoleMappingsService, auditLogRecorderService }: TExternalGroupRoleMappingRouterDeps
+) => {
   server.route({
     method: "GET",
     url: "/",
@@ -26,11 +31,9 @@ export const registerExternalGroupOrgRoleMappingRouter = async (server: FastifyZ
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
-      const mappings = await server.services.externalGroupOrgRoleMapping.listExternalGroupOrgRoleMappings(req.actor);
+      const mappings = await externalGroupRoleMappingsService.list(req.actor);
 
-      await server.services.auditLog.createAuditLog({
-        orgId: req.actor.orgId,
-        ...req.auditLogInfo,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.GET_EXTERNAL_GROUP_ORG_ROLE_MAPPINGS
         }
@@ -40,9 +43,9 @@ export const registerExternalGroupOrgRoleMappingRouter = async (server: FastifyZ
     }
   });
 
-  // update mappings for current org
+  // PUT, since one request creates, updates and deletes mappings.
   server.route({
-    method: "PUT", // using put since this endpoint creates, updates and deletes mappings
+    method: "PUT",
     url: "/",
     config: {
       rateLimit: writeLimit
@@ -65,19 +68,15 @@ export const registerExternalGroupOrgRoleMappingRouter = async (server: FastifyZ
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const { body, actor } = req;
+      const mappings = await externalGroupRoleMappingsService.replace({
+        actor: req.actor,
+        mappings: req.body.mappings
+      });
 
-      const mappings = await server.services.externalGroupOrgRoleMapping.updateExternalGroupOrgRoleMappings(
-        body,
-        actor
-      );
-
-      await server.services.auditLog.createAuditLog({
-        orgId: actor.orgId,
-        ...req.auditLogInfo,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_EXTERNAL_GROUP_ORG_ROLE_MAPPINGS,
-          metadata: body
+          metadata: req.body
         }
       });
 

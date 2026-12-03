@@ -371,7 +371,6 @@ import { estEnrollmentConfigDALFactory } from "@app/services/enrollment-config/e
 import { microsoftAutoenrollmentEnrollmentConfigDALFactory } from "@app/services/enrollment-config/microsoft-autoenrollment-enrollment-config-dal";
 import { scepEnrollmentConfigDALFactory } from "@app/services/enrollment-config/scep-enrollment-config-dal";
 import { externalGroupOrgRoleMappingDALFactory } from "@app/services/external-group-org-role-mapping/external-group-org-role-mapping-dal";
-import { externalGroupOrgRoleMappingServiceFactory } from "@app/services/external-group-org-role-mapping/external-group-org-role-mapping-service";
 import { externalMigrationQueueFactory } from "@app/services/external-migration/external-migration-queue";
 import { externalMigrationServiceFactory } from "@app/services/external-migration/external-migration-service";
 import { folderCheckpointResourcesDALFactory } from "@app/services/folder-checkpoint-resources/folder-checkpoint-resources-dal";
@@ -1573,7 +1572,7 @@ export const registerRoutes = async (
     userDAL,
     groupDAL,
     oidcConfigDAL,
-    ldapConfigDAL,
+    orgSsoSettingsService: domains.userFederation.orgSsoSettingsService,
     signInService,
     membershipRoleDAL,
     membershipUserDAL,
@@ -3222,13 +3221,6 @@ export const registerRoutes = async (
     secretChangeRequestService,
     auditLogService,
     licenseService
-  });
-
-  const externalGroupOrgRoleMappingService = externalGroupOrgRoleMappingServiceFactory({
-    orgPermissionService,
-    licenseService,
-    externalGroupOrgRoleMappingDAL,
-    roleDAL
   });
 
   const appConnectionCredentialRotationService = appConnectionCredentialRotationServiceFactory({
@@ -5135,7 +5127,6 @@ export const registerRoutes = async (
     slack: slackService,
     workflowIntegration: workflowIntegrationService,
     migration: migrationService,
-    externalGroupOrgRoleMapping: externalGroupOrgRoleMappingService,
     appConnection: appConnectionService,
     hsmConnector: hsmConnectorService,
     secretSync: secretSyncService,

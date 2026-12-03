@@ -5,9 +5,12 @@ import type { TEnvConfig } from "@app/lib/config/env";
 import { GithubClient } from "./clients/github/client";
 import { LdapClient } from "./clients/ldap/client";
 import { OidcClient } from "./clients/oidc/client";
+import { LdapConfigStore } from "./data-access/ldap-config-store";
 import { OidcConfigStore } from "./data-access/oidc-config-store";
+import { SamlConfigStore } from "./data-access/saml-config-store";
 import type { TGithubClient, TLdapClient, TOidcClient } from "./services/dependencies";
 import { OidcService, TOidcService } from "./services/oidc/service";
+import { SsoMethodService, TSsoMethodService } from "./services/sso-methods/service";
 
 export { isValidLdapFilter, sanitizeLdapConfigAuditFields } from "./clients/ldap/helpers";
 export { sanitizeOidcConfigAuditUrls } from "./clients/oidc/helpers";
@@ -21,6 +24,7 @@ export * from "./models/scim-event";
 export * from "./models/scim-token";
 export * from "./models/sso-method-selection";
 export type { TOidcService } from "./services/oidc/service";
+export type { TSsoMethodService } from "./services/sso-methods/service";
 export type {
   TGithubClient,
   TGithubOrganizationInfo,
@@ -42,6 +46,8 @@ export type TUserFederationEeDeps = {
 export class UserFederationEeModule {
   readonly oidcService: TOidcService;
 
+  readonly ssoMethodService: TSsoMethodService;
+
   // Built here for the legacy SSO services, which take them until their callers move into this domain.
   readonly ldapClient: TLdapClient;
 
@@ -50,7 +56,12 @@ export class UserFederationEeModule {
   readonly githubClient: TGithubClient;
 
   constructor({ db, envConfig }: TUserFederationEeDeps) {
-    this.oidcService = new OidcService(new OidcConfigStore(poolStoreConnection(db)));
+    const connection = poolStoreConnection(db);
+    const samlConfigStore = new SamlConfigStore(connection);
+    const oidcConfigStore = new OidcConfigStore(connection);
+    const ldapConfigStore = new LdapConfigStore(connection);
+    this.oidcService = new OidcService(oidcConfigStore);
+    this.ssoMethodService = new SsoMethodService(samlConfigStore, oidcConfigStore, ldapConfigStore);
     this.ldapClient = new LdapClient(envConfig);
     this.oidcClient = new OidcClient(envConfig);
     this.githubClient = new GithubClient();

@@ -117,6 +117,23 @@ export const describeOrgSsoSettingsStoreContract = (
       );
     });
 
+    test("should read the settings it locks, and nothing for an unknown org", async () => {
+      // Setup
+      const { orgSsoSettingsStore, newOrg } = await setup();
+      const orgId = await newOrg();
+      const settings = (await orgSsoSettingsStore.findByOrgId(orgId))!;
+      settings.changeSignInSettings({ bypassOrgAuthEnabled: true }, []);
+      await orgSsoSettingsStore.saveSignInSettings(settings);
+
+      // Action
+      const locked = await orgSsoSettingsStore.findByOrgIdForUpdate(orgId);
+      const unknown = await orgSsoSettingsStore.findByOrgIdForUpdate(randomUUID());
+
+      // Assert
+      expect(locked?.allowsAdminBypass).toBe(true);
+      expect(unknown).toBeNull();
+    });
+
     test("should save nothing for an org that is gone", async () => {
       // Setup
       const { orgSsoSettingsStore, newOrg } = await setup();

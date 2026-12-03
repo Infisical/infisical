@@ -64,7 +64,6 @@ import { registerDeprecatedSecretFolderRouter } from "./deprecated-secret-folder
 import { registerDeprecatedSecretImportRouter } from "./deprecated-secret-import-router";
 import { registerDeprecatedSecretTagRouter } from "./deprecated-secret-tag-router";
 import { registerEventRouter } from "./event-router";
-import { registerExternalGroupOrgRoleMappingRouter } from "./external-group-org-role-mapping-router";
 import { registerGitHubAppRouter } from "./github-app-router";
 import { registerGroupOrgMembershipRouter } from "./group-org-membership-router";
 import { registerGroupProjectRouter } from "./group-project-router";
@@ -97,7 +96,6 @@ import { registerOrgIdentityRouter } from "./org-identity-router";
 import { registerOrgAiConfigRouter } from "./organization-ai-config-router";
 import { registerOrganizationMembershipsRouter } from "./organization-memberships-router";
 import { registerOrgRouter } from "./organization-router";
-import { registerOrgSsoSettingsRouter } from "./organization-sso-settings-router";
 import { registerOrganizationsEeRouters } from "./organizations-ee-routers";
 import { registerPkiAlertRouter } from "./pki-alert-router";
 import { registerPkiApplicationRouter } from "./pki-application-router";
@@ -120,6 +118,7 @@ import { registerSignerMembershipRoutes } from "./signer-membership-routers";
 import { registerSignerRouter } from "./signer-routers";
 import { registerSlackRouter } from "./slack-router";
 import { registerSsoRouter } from "./sso-router";
+import { registerUserFederationRouters } from "./user-federation-routers";
 import { registerUserRouter } from "./user-router";
 import { registerWebhookRouter } from "./webhook-router";
 import { registerWorkflowIntegrationRouter } from "./workflow-integration-router";
@@ -178,7 +177,6 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
         incidentContactsService: domains.organizations.incidentContactsService
       });
       await orgRouter.register(registerOrgAiConfigRouter);
-      await orgRouter.register(registerOrgSsoSettingsRouter);
       await orgRouter.register(registerOrgIdentityRouter);
       await orgRouter.register(registerIdentityOrgMembershipRouter);
       await orgRouter.register(registerGroupOrgMembershipRouter);
@@ -196,6 +194,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     { prefix: "/organizations" }
   );
   await registerOrganizationsEeRouters(server, domains);
+  await registerUserFederationRouters(server, domains);
   await registerProjectsEeRouters(server, domains);
   await server.register(registerAdminRouter, { prefix: "/admin" });
   await server.register(registerInstanceRouter, { prefix: "/instance" });
@@ -412,7 +411,6 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   });
   await server.register(registerDashboardRouter, { prefix: "/dashboard" });
   await server.register(registerCmekRouter, { prefix: "/kms" });
-  await server.register(registerExternalGroupOrgRoleMappingRouter, { prefix: "/scim/group-org-role-mappings" });
 
   await server.register(
     async (appConnectionRouter) => {
