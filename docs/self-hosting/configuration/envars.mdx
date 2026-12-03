@@ -12,12 +12,12 @@ However, you can configure additional settings to activate more features as need
 Used to configure platform-specific security and operational settings.
 
 <ParamField query="ENCRYPTION_KEY" type="string" default="none" required>
-  Must be a random 16-byte hex string. Can be generated with `openssl rand -hex
-  16`.
+  Must be a random 256-bit base64-encoded key. Can be generated with `openssl rand
+  -base64 32`. This format requires Infisical v0.167.18 or later. Existing
+  deployments can keep their current key.
 
   <Warning>
-    For FIPS-enabled deployments, `ENCRYPTION_KEY` must be a 256-bit
-    base64-encoded key instead. Generate it with `openssl rand -base64 32`.
+    For FIPS-enabled deployments, `ENCRYPTION_KEY` must use this format.
   </Warning>
 </ParamField>
 
