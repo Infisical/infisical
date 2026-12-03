@@ -34,7 +34,7 @@ export const approverKey = (approver: TApproverEntry) => `${approver.type}:${app
 export const assertStepsCanComplete = (steps: { requiredApprovals: number; approvers: TApproverEntry[] }[]) => {
   steps.forEach(({ requiredApprovals, approvers }, index) => {
     // A group's members can change after the policy is saved, so a step with a group isn't counted here. Only
-    // revocation counts it again when a request is raised.
+    // certificate revocation and deletion count it again when a request is raised.
     if (approvers.some((approver) => approver.type === ApproverType.Group)) return;
 
     const shortfall = getStepShortfall({

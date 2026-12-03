@@ -31,7 +31,6 @@ import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-c
 import { TAwsConnection } from "@app/services/app-connection/aws/aws-connection-types";
 import { TAzureDnsConnection } from "@app/services/app-connection/azure-dns/azure-dns-connection-types";
 import { TCloudflareConnection } from "@app/services/app-connection/cloudflare/cloudflare-connection-types";
-import { listDNSMadeEasyZones } from "@app/services/app-connection/dns-made-easy/dns-made-easy-connection-fns";
 import { TDNSMadeEasyConnection } from "@app/services/app-connection/dns-made-easy/dns-made-easy-connection-types";
 import { TGcpConnection } from "@app/services/app-connection/gcp/gcp-connection-types";
 import { TPowerDnsConnection } from "@app/services/app-connection/powerdns/powerdns-connection-types";
@@ -72,6 +71,7 @@ import {
   externalCaNotSavedError
 } from "../certificate-authority-errors";
 import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import { DNS_TXT_RECORD_PROVIDERS, TDnsZoneLookupDeps } from "../dns-providers/dns-txt-records";
 import { route53DeleteRecord, route53UpsertRecord } from "../dns-providers/route53";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import { runWithAcmeCancellation } from "./acme-cancellation";
@@ -340,8 +340,12 @@ export const getZoneRelativeAcmeChallengeName = (identifierValue: string, zone: 
   return owner.slice(0, owner.length - normalizedZone.length - 1);
 };
 
-const getDnsMadeEasyZoneName = async (connection: TDNSMadeEasyConnection, hostedZoneId: string) => {
-  const zone = (await listDNSMadeEasyZones(connection)).find((z) => z.id === hostedZoneId);
+const getDnsMadeEasyZoneName = async (
+  connection: TDNSMadeEasyConnection,
+  hostedZoneId: string,
+  deps: TDnsZoneLookupDeps
+) => {
+  const zone = await DNS_TXT_RECORD_PROVIDERS[AcmeDnsProvider.DNSMadeEasy].getZone(connection, hostedZoneId, deps);
   if (!zone) {
     throw new BadRequestError({
       message: `DNS Made Easy zone with ID '${hostedZoneId}' not found. Check the zone on the certificate authority.`
@@ -555,7 +559,7 @@ export const executeAcmeOrder = async (
   const resolveZoneName = async () => {
     if (dnsProvider === AcmeDnsProvider.AzureDNS) return hostedZoneId.substring(hostedZoneId.lastIndexOf("/") + 1);
     if (dnsProvider !== AcmeDnsProvider.DNSMadeEasy) return undefined;
-    dnsMadeEasyZoneName ??= getDnsMadeEasyZoneName(connection as TDNSMadeEasyConnection, hostedZoneId);
+    dnsMadeEasyZoneName ??= getDnsMadeEasyZoneName(connection as TDNSMadeEasyConnection, hostedZoneId, deps);
     return dnsMadeEasyZoneName;
   };
   const challengeRecords = new Map<string, { recordName: string; recordValue: string }>();
