@@ -54,7 +54,6 @@ import { TOrgDALFactory } from "./org-dal";
 import { TOrgDeletionServiceFactory } from "./org-deletion-service";
 import { deleteOrgMembershipsFn } from "./org-fns";
 import {
-  isScimCapableOrgAuthMethod,
   TDeleteOrgMembershipDTO,
   TDeleteOrgMembershipsDTO,
   TFindAllOrgMembersDTO,
