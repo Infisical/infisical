@@ -22,7 +22,7 @@ import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { terminatePamSessionsLosingGroupAccess } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
@@ -39,15 +39,7 @@ import { TGroupDALFactory } from "../group/group-dal";
 import { TIdentityGroupMembershipDALFactory } from "../group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "../group/user-group-membership-dal";
 import { TGithubOrgSyncDALFactory } from "./github-org-sync-dal";
-import {
-  TCreateGithubOrgSyncDTO,
-  TDeleteGithubOrgSyncDTO,
-  TSyncAllTeamsDTO,
-  TSyncResult,
-  TSyncUserGroupsDTO,
-  TUpdateGithubOrgSyncDTO,
-  TValidateGithubTokenDTO
-} from "./github-org-sync-types";
+import { TSyncAllTeamsDTO, TSyncResult, TSyncUserGroupsDTO } from "./github-org-sync-types";
 
 const GITHUB_AUDIT_LOG_CONCURRENCY = 25;
 
@@ -265,156 +257,6 @@ export const githubOrgSyncServiceFactory = ({
     );
   };
 
-  const createGithubOrgSync = async ({
-    githubOrgName,
-    orgPermission,
-    githubOrgAccessToken,
-    isActive
-  }: TCreateGithubOrgSyncDTO) => {
-    const permission = await orgPermissionService.getOrgPermission({
-      actor: orgPermission,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-
-    permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.GithubOrgSync });
-    const plan = await licenseService.getPlan(orgPermission.org.id);
-    if (!plan.has(PlanFeature.GithubOrgSync)) {
-      throw new BadRequestError({
-        message:
-          "Failed to create github organization team sync due to plan restriction. Upgrade plan to create github organization sync."
-      });
-    }
-
-    const existingConfig = await githubOrgSyncDAL.findOne({ orgId: orgPermission.org.id });
-    if (existingConfig)
-      throw new BadRequestError({
-        message: `Organization ${orgPermission.org.id} already has GitHub Organization sync config.`
-      });
-
-    await githubClient.assertOrganizationReadable({
-      accessToken: githubOrgAccessToken,
-      organizationName: githubOrgName
-    });
-
-    const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId: orgPermission.org.id
-    });
-
-    const config = await githubOrgSyncDAL.create({
-      orgId: orgPermission.org.id,
-      githubOrgName,
-      isActive,
-      encryptedGithubOrgAccessToken: githubOrgAccessToken
-        ? encryptor({ plainText: Buffer.from(githubOrgAccessToken) }).cipherTextBlob
-        : null
-    });
-
-    return config;
-  };
-
-  const updateGithubOrgSync = async ({
-    githubOrgName,
-    orgPermission,
-    githubOrgAccessToken,
-    isActive
-  }: TUpdateGithubOrgSyncDTO) => {
-    const permission = await orgPermissionService.getOrgPermission({
-      actor: orgPermission,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-
-    permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.GithubOrgSync });
-    const plan = await licenseService.getPlan(orgPermission.org.id);
-    if (!plan.has(PlanFeature.GithubOrgSync)) {
-      throw new BadRequestError({
-        message:
-          "Failed to update github organization team sync due to plan restriction. Upgrade plan to update github organization sync."
-      });
-    }
-
-    const existingConfig = await githubOrgSyncDAL.findOne({ orgId: orgPermission.org.id });
-    if (!existingConfig)
-      throw new BadRequestError({
-        message: `Organization ${orgPermission.org.id} GitHub organization sync config missing.`
-      });
-
-    const { encryptor, decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId: orgPermission.org.id
-    });
-    const newData = {
-      githubOrgName: githubOrgName || existingConfig.githubOrgName,
-      githubOrgAccessToken:
-        githubOrgAccessToken ||
-        (existingConfig.encryptedGithubOrgAccessToken
-          ? decryptor({ cipherTextBlob: existingConfig.encryptedGithubOrgAccessToken }).toString()
-          : null)
-    };
-
-    if (githubOrgName || githubOrgAccessToken) {
-      await githubClient.assertOrganizationReadable({
-        accessToken: newData.githubOrgAccessToken,
-        organizationName: newData.githubOrgName
-      });
-    }
-
-    const config = await githubOrgSyncDAL.updateById(existingConfig.id, {
-      orgId: orgPermission.org.id,
-      githubOrgName: newData.githubOrgName,
-      isActive,
-      encryptedGithubOrgAccessToken: newData.githubOrgAccessToken
-        ? encryptor({ plainText: Buffer.from(newData.githubOrgAccessToken) }).cipherTextBlob
-        : null
-    });
-
-    return config;
-  };
-
-  const deleteGithubOrgSync = async ({ orgPermission }: TDeleteGithubOrgSyncDTO) => {
-    const permission = await orgPermissionService.getOrgPermission({
-      actor: orgPermission,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-
-    permission.assert({ action: OrgPermissionActions.Delete, subject: OrgPermissionSubjects.GithubOrgSync });
-
-    const plan = await licenseService.getPlan(orgPermission.org.id);
-    if (!plan.has(PlanFeature.GithubOrgSync)) {
-      throw new BadRequestError({
-        message:
-          "Failed to delete github organization team sync due to plan restriction. Upgrade plan to delete github organization sync."
-      });
-    }
-
-    const existingConfig = await githubOrgSyncDAL.findOne({ orgId: orgPermission.org.id });
-    if (!existingConfig)
-      throw new BadRequestError({
-        message: `Organization ${orgPermission.org.id} GitHub organization sync config missing.`
-      });
-
-    const config = await githubOrgSyncDAL.deleteById(existingConfig.id);
-
-    return config;
-  };
-
-  const getGithubOrgSync = async ({ orgPermission }: TDeleteGithubOrgSyncDTO) => {
-    const permission = await orgPermissionService.getOrgPermission({
-      actor: orgPermission,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-
-    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.GithubOrgSync });
-
-    const existingConfig = await githubOrgSyncDAL.findOne({ orgId: orgPermission.org.id });
-    if (!existingConfig)
-      throw new NotFoundError({
-        message: `Organization ${orgPermission.org.id} GitHub organization sync config missing.`
-      });
-
-    return existingConfig;
-  };
-
   const syncUserGroups = async ({
     orgId,
     userId,
@@ -577,35 +419,6 @@ export const githubOrgSyncServiceFactory = ({
       usageMeteringService.emit(orgId, Meter.SecretIdentities);
       usageMeteringService.emit(orgId, Meter.PamIdentities);
     }
-  };
-
-  const validateGithubToken = async ({ orgPermission, githubOrgAccessToken }: TValidateGithubTokenDTO) => {
-    const permission = await orgPermissionService.getOrgPermission({
-      actor: orgPermission,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-
-    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.GithubOrgSync });
-
-    const plan = await licenseService.getPlan(orgPermission.org.id);
-    if (!plan.has(PlanFeature.GithubOrgSync)) {
-      throw new BadRequestError({
-        message:
-          "Failed to validate GitHub token due to plan restriction. Upgrade plan to use GitHub organization sync."
-      });
-    }
-
-    const config = await githubOrgSyncDAL.findOne({ orgId: orgPermission.org.id });
-    if (!config) {
-      throw new BadRequestError({ message: "GitHub organization sync is not configured" });
-    }
-
-    const organizationInfo = await githubClient.validateToken({
-      accessToken: githubOrgAccessToken,
-      organizationName: config.githubOrgName
-    });
-
-    return { valid: true, organizationInfo };
   };
 
   const syncAllTeams = async ({ orgPermission, auditLogInfo }: TSyncAllTeamsDTO): Promise<TSyncResult> => {
@@ -956,12 +769,7 @@ export const githubOrgSyncServiceFactory = ({
   };
 
   return {
-    createGithubOrgSync,
-    updateGithubOrgSync,
-    deleteGithubOrgSync,
-    getGithubOrgSync,
     syncUserGroups,
-    syncAllTeams,
-    validateGithubToken
+    syncAllTeams
   };
 };

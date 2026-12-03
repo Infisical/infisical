@@ -189,6 +189,7 @@ export type { TBlocklistService } from "./platform/blocklist/ee/module";
 export { isValidLdapFilter } from "./platform/user-federation/ee/module";
 // User Federation's EE routers, for the same reason as Organizations'.
 export {
+  registerGithubOrgSyncConfigRouter,
   registerLdapConfigRouter,
   registerOidcConfigRouter,
   registerSamlConfigRouter,

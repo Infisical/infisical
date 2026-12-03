@@ -1,4 +1,5 @@
 import {
+  registerGithubOrgSyncConfigRouter,
   registerLdapConfigRouter,
   registerOidcConfigRouter,
   registerSamlConfigRouter,
@@ -15,7 +16,7 @@ import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 export const registerUserFederationRouters = async (server: FastifyZodProvider, domains: TDomains) => {
   const { auditLogRecorderService } = domains.auditLog;
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
-  const { samlService, oidcService, ldapService, scimService } = domains.userFederationEe;
+  const { samlService, oidcService, ldapService, scimService, githubOrgSyncService } = domains.userFederationEe;
 
   await server.register(registerOrgSsoSettingsRouter, {
     prefix: "/organization",
@@ -62,4 +63,9 @@ export const registerUserFederationRouters = async (server: FastifyZodProvider, 
     isLegacyPath: true
   });
   await server.register(registerScimTokenRouter, { prefix: "/scim", scimService });
+  await server.register(registerGithubOrgSyncConfigRouter, {
+    prefix: "/github-org-sync-config",
+    githubOrgSyncService,
+    telemetry
+  });
 };

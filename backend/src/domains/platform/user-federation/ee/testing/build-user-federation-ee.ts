@@ -12,12 +12,14 @@ import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce
 import { buildUserFederation } from "../../ce/testing/build-user-federation";
 import {
   SsoConfigChange,
+  TGithubClient,
   TLdapClient,
   TLdapGroup,
   TLdapServer,
   TOidcClient,
   TUserFederationEeStores
 } from "../services/dependencies";
+import { GithubOrgSyncService } from "../services/github-org-sync/service";
 import { SsoConfigGuards } from "../services/helpers/sso-config-guards";
 import { LdapService } from "../services/ldap/service";
 import { OidcService } from "../services/oidc/service";
@@ -138,6 +140,20 @@ export const buildUserFederationEe = () => {
       return directory.groups;
     }
   } satisfies Pick<TLdapClient, "assertUrlAllowed" | "testConnection" | "searchGroups">);
+  // Answers every organization in `readable` for the token it lists (null for no token), recording each check.
+  const githubOrgs = {
+    readable: new Map<string, string | null>(),
+    checks: [] as { accessToken?: string | null; organizationName: string }[]
+  };
+  const github = Object.assign(githubOrgs, {
+    assertOrganizationReadable: async (input: { accessToken?: string | null; organizationName: string }) => {
+      githubOrgs.checks.push(input);
+      const token = githubOrgs.readable.get(input.organizationName);
+      if (token === undefined || (token !== null && token !== input.accessToken)) {
+        throw new RuleViolationError({ message: `GitHub organization ${input.organizationName} is not readable` });
+      }
+    }
+  } satisfies Pick<TGithubClient, "assertOrganizationReadable">);
   const recorder = { recordConfigChange: (change: (typeof metrics)[number]) => metrics.push(change) };
 
   const encryptFor = async (orgId: string, value: string) => {
@@ -170,6 +186,7 @@ export const buildUserFederationEe = () => {
     ssoMethodService,
     orgGroups,
     ldapClient,
+    github,
     samlService: new SamlService(
       samlConfigStore,
       transactionRunner,
@@ -207,6 +224,13 @@ export const buildUserFederationEe = () => {
     scimService: new ScimService(scimTokenStore, scimEventStore, orgPermissionService, licenseService, mailer, {
       authSecret: AUTH_SECRET,
       siteUrl: SITE_URL
-    })
+    }),
+    githubOrgSyncService: new GithubOrgSyncService(
+      githubOrgSyncConfigStore,
+      orgPermissionService,
+      licenseService,
+      kmsCore.kmsDataKeyService,
+      github
+    )
   };
 };

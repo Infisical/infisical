@@ -30,6 +30,7 @@ import type {
   TUserFederationEeStores,
   TVerifiedEmailDomains
 } from "./services/dependencies";
+import { GithubOrgSyncService, TGithubOrgSyncService } from "./services/github-org-sync/service";
 import { SsoConfigGuards } from "./services/helpers/sso-config-guards";
 import { LdapService, TLdapService } from "./services/ldap/service";
 import { OidcService, TOidcService } from "./services/oidc/service";
@@ -47,17 +48,20 @@ export * from "./models/saml-config";
 export * from "./models/scim-event";
 export * from "./models/scim-token";
 export * from "./models/sso-method-selection";
+export { registerGithubOrgSyncConfigRouter } from "./router/github-org-sync-config-router";
 export { registerLdapConfigRouter } from "./router/ldap-config-router";
 export { registerOidcConfigRouter } from "./router/oidc-config-router";
 export { registerSamlConfigRouter } from "./router/saml-config-router";
 export { registerScimTokenRouter } from "./router/scim-token-router";
 export type {
+  TGithubOrgSyncConfigRouterDeps,
   TLdapConfigRouterDeps,
   TOidcConfigRouterDeps,
   TSamlConfigRouterDeps,
   TScimTokenRouterDeps,
   TUserFederationEeRouterDeps
 } from "./router/types";
+export type { TGithubOrgSyncService } from "./services/github-org-sync/service";
 export type { TLdapService } from "./services/ldap/service";
 export type { TOidcService } from "./services/oidc/service";
 export type { TSamlService } from "./services/saml/service";
@@ -103,6 +107,8 @@ export class UserFederationEeModule {
   readonly ldapService: TLdapService;
 
   readonly scimService: TScimService;
+
+  readonly githubOrgSyncService: TGithubOrgSyncService;
 
   readonly ssoMethodService: TSsoMethodService;
 
@@ -197,6 +203,13 @@ export class UserFederationEeModule {
       licenseService,
       mailer,
       { authSecret: envConfig.AUTH_SECRET, siteUrl: envConfig.SITE_URL }
+    );
+    this.githubOrgSyncService = new GithubOrgSyncService(
+      new GithubOrgSyncConfigStore(connection),
+      orgPermissionService,
+      licenseService,
+      kmsDataKeyService,
+      this.githubClient
     );
   }
 }

@@ -1,6 +1,7 @@
 import { TTelemetryRecorder } from "@app/domains/lib/telemetry";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 
+import { TGithubOrgSyncService } from "../services/github-org-sync/service";
 import { TLdapService } from "../services/ldap/service";
 import { TOidcService } from "../services/oidc/service";
 import { TSamlService } from "../services/saml/service";
@@ -25,3 +26,7 @@ export type TLdapConfigRouterDeps = TUserFederationEeRouterDeps & {
 };
 
 export type TScimTokenRouterDeps = { scimService: TScimService };
+
+export type TGithubOrgSyncConfigRouterDeps = Pick<TUserFederationEeRouterDeps, "telemetry"> & {
+  githubOrgSyncService: TGithubOrgSyncService;
+};
