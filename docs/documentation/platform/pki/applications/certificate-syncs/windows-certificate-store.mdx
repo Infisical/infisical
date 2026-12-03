@@ -114,11 +114,11 @@ If **Remove certificates from destination** is on, Infisical also deletes a cert
 
 Infisical never deletes a certificate that an HTTPS binding still uses. If you select **Remove Certificates**, or a certificate leaves the sync while **Remove certificates from destination** is on, and a binding still uses it, the removal fails and names its thumbprint, and the certificate stays in the store. A later sync deletes it once no binding uses it, for example after the sync switches the binding to another certificate.
 
-If you point the sync at a different server, by changing its host or its Gateway, Infisical doesn't delete what it installed on the previous server. Remove those certificates and bindings on that server yourself.
+If you point the sync at a different server, Infisical doesn't delete what it installed on the previous server. Remove those certificates and bindings on that server yourself.
 
 If Windows refuses to delete a certificate, the sync fails with Windows' reason and tries again on the next sync.
 
-When you take a binding out of the sync's settings, the next sync takes the certificate off it, and deletes the binding from IIS if Infisical created it.
+When you take a binding out of the sync's settings, the next sync takes the certificate off it, and deletes the binding from IIS if Infisical created it. If the binding holds a certificate Infisical didn't install, the sync leaves it as it is.
 
 On renewal, Infisical switches only IIS bindings. If another program serves the old certificate through HTTP.sys, Infisical keeps the old certificate and the sync reports it until you point that program at the new one.
 
