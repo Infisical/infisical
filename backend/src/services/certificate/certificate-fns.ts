@@ -231,10 +231,10 @@ const PBES2_OID = {
 // Infisical's exports have always had: OpenJDK 8 before 8u345 and Java 11 before 11.0.12 can't verify a SHA-256 MAC.
 const PKCS12_HASH_ALGORITHM = "SHA-1";
 const PKCS12_ITERATION_COUNT = 2048;
-// NIST SP 800-132's minimum. With a 64-byte salt (the length pkijs always uses), the key Windows Server 2025 imported
+// The length node-forge used for both salts. With pkijs's own 64-byte key salt, the key Windows Server 2025 imported
 // couldn't be opened from Windows PowerShell 5.1: GetRSAPrivateKey failed with "Invalid provider type specified" and
-// Remove-Item -DeleteKey with "Keyset does not exist". With 8, 16 or 32 bytes it imports into CryptoAPI and both work.
-const PKCS12_KEY_SALT_BYTES = 16;
+// Remove-Item -DeleteKey with "Keyset does not exist".
+const PKCS12_SALT_BYTES = 8;
 
 export const generatePkcs12FromCertificate = async ({
   certificate,
@@ -306,7 +306,7 @@ export const generatePkcs12FromCertificate = async ({
 
     // Encrypted here rather than by pkijs, which always uses a 64-byte salt. The PBKDF2 parameters leave out the PRF,
     // which means HMAC-SHA1.
-    const keySalt = crypto.randomBytes(PKCS12_KEY_SALT_BYTES);
+    const keySalt = crypto.randomBytes(PKCS12_SALT_BYTES);
     const keyIv = crypto.randomBytes(16);
     // Derived with node-forge's PBKDF2, as exports always were, so Infisical's .p12 import (node-forge) still reads
     // them. Node's PBKDF2 can't reproduce forge's key for characters above U+00FF. OpenSSL reads the password as UTF-8,
@@ -355,12 +355,33 @@ export const generatePkcs12FromCertificate = async ({
     });
     await authenticatedSafe.makeInternalValues({ safeContents: [{}, {}] });
 
-    const pfx = new pkijs.PFX({ parsedValue: { integrityMode: 0, authenticatedSafe } });
-    await pfx.makeInternalValues({
+    // The MAC comes from the pkijs function PFX.makeInternalValues calls, called here because makeInternalValues
+    // always uses a 64-byte salt
+    const pkijsCrypto = pkijs.getCrypto(true);
+    const authSafeBytes = authenticatedSafe.toSchema().toBER(false);
+    const macSalt = toArrayBuffer(crypto.randomBytes(PKCS12_SALT_BYTES));
+    const mac = await pkijsCrypto.stampDataWithPassword({
       password: passwordBytes,
-      iterations: PKCS12_ITERATION_COUNT,
-      pbkdf2HashAlgorithm: PKCS12_HASH_ALGORITHM,
-      hmacHashAlgorithm: PKCS12_HASH_ALGORITHM
+      hashAlgorithm: PKCS12_HASH_ALGORITHM,
+      salt: macSalt,
+      iterationCount: PKCS12_ITERATION_COUNT,
+      contentToStamp: authSafeBytes
+    });
+    const pfx = new pkijs.PFX({
+      authSafe: new pkijs.ContentInfo({
+        contentType: pkijs.ContentInfo.DATA,
+        content: new asn1js.OctetString({ valueHex: authSafeBytes })
+      }),
+      macData: new pkijs.MacData({
+        mac: new pkijs.DigestInfo({
+          digestAlgorithm: new pkijs.AlgorithmIdentifier({
+            algorithmId: pkijsCrypto.getOIDByAlgorithm({ name: PKCS12_HASH_ALGORITHM }, true, "hmacHashAlgorithm")
+          }),
+          digest: new asn1js.OctetString({ valueHex: mac })
+        }),
+        macSalt: new asn1js.OctetString({ valueHex: macSalt }),
+        iterations: PKCS12_ITERATION_COUNT
+      })
     });
 
     return Buffer.from(pfx.toSchema().toBER(false));

@@ -741,6 +741,7 @@ describe("generatePkcs12FromCertificate", () => {
     const { pfx, shroudedKey } = await readWithPkijs(pfxBytes, PASSWORD);
     expect(pfx.macData?.mac.digestAlgorithm.algorithmId).toBe(pkijs.id_sha1);
     expect(pfx.macData?.iterations).toBe(2048);
+    expect(pfx.macData?.macSalt.valueBlock.valueHexView.byteLength).toBe(8);
 
     expect(shroudedKey.encryptionAlgorithm.algorithmId).toBe("1.2.840.113549.1.5.13");
     const pbes2 = new pkijs.PBES2Params({ schema: shroudedKey.encryptionAlgorithm.algorithmParams });
@@ -748,7 +749,7 @@ describe("generatePkcs12FromCertificate", () => {
     expect(pbkdf2.prf, "PRF left out, which means hmacWithSHA1").toBeUndefined();
     expect(pbkdf2.iterationCount).toBe(2048);
     // The key Windows imported from a .pfx with pkijs's 64-byte salt couldn't be opened
-    expect((pbkdf2.salt as asn1js.OctetString).valueBlock.valueHexView.byteLength).toBe(16);
+    expect((pbkdf2.salt as asn1js.OctetString).valueBlock.valueHexView.byteLength).toBe(8);
     expect(pbes2.encryptionScheme.algorithmId, "aes256-CBC").toBe("2.16.840.1.101.3.4.1.42");
   });
 
