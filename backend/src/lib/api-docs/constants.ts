@@ -5847,7 +5847,7 @@ export const AGENT_VAULT = {
     llmCacheWriteInputTokens: "Input tokens written to the provider's prompt cache.",
     llmWebSearchRequests: "Web searches the provider ran.",
     llmUnpricedRequests:
-      "Requests whose model, speed, service tier or region has no list price in Infisical, or OpenAI requests that ran web searches, so they are left out of the estimated cost. Their tokens are still counted.",
+      "Requests whose model, speed, service tier or region has no list price in Infisical, so they are left out of the estimated cost. Their tokens are still counted.",
     llmUnknownRequests:
       "Requests whose tokens the proxy couldn't read, so they are left out of the token counts and the estimated cost.",
     llmModels: "Usage per provider and model, most expensive first.",

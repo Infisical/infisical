@@ -1,7 +1,8 @@
 import { Fragment } from "react";
-import { InfoIcon, SparklesIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, InfoIcon, SparklesIcon } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
+import { ServiceIcon } from "@app/components/agent-vault/ServiceIconStack";
 import { ScrollableContent, Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
 import {
   TAgentVaultSessionLlmUsage,
@@ -14,9 +15,10 @@ import {
   formatTokenCount,
   hasLlmEstimate,
   llmEstimateExclusions,
+  llmProviderHost,
   llmProviderLabel,
   llmUnknownUsageMessage,
-  sessionLogLlmTotals
+  OPENAI_WEB_SEARCH_NOTE
 } from "./llmUsage.utils";
 import { SessionAccessHoverCard } from "./SessionAccessHoverCard";
 
@@ -55,21 +57,68 @@ export const EstimatedCostHint = ({ className }: { className?: string }) => (
   </Tooltip>
 );
 
-const tokenSummary = (usage: {
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadInputTokens: number;
-  cacheWriteInputTokens: number;
-}) =>
-  [
-    `${formatTokenCount(usage.inputTokens)} in`,
-    `${formatTokenCount(usage.outputTokens)} out`,
-    usage.cacheReadInputTokens > 0 && `${formatTokenCount(usage.cacheReadInputTokens)} cache read`,
-    usage.cacheWriteInputTokens > 0 &&
-      `${formatTokenCount(usage.cacheWriteInputTokens)} cache write`
-  ]
-    .filter(Boolean)
-    .join(" · ");
+const TokenDirection = ({
+  direction,
+  tokens
+}: {
+  direction: "input" | "output";
+  tokens: number;
+}) => {
+  const Icon = direction === "input" ? ArrowUpIcon : ArrowDownIcon;
+  const label = direction === "input" ? "Input tokens" : "Output tokens";
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex items-center gap-0.5 tabular-nums">
+          <Icon aria-label={label} className="size-3 shrink-0" />
+          {formatTokenCount(tokens)}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+};
+
+const TokenSummary = ({
+  usage
+}: {
+  usage: {
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadInputTokens: number;
+    cacheWriteInputTokens: number;
+  };
+}) => (
+  <span className="inline-flex flex-wrap items-center gap-x-2">
+    <TokenDirection direction="input" tokens={usage.inputTokens} />
+    <TokenDirection direction="output" tokens={usage.outputTokens} />
+    {usage.cacheReadInputTokens > 0 && (
+      <span className="tabular-nums">
+        {formatTokenCount(usage.cacheReadInputTokens)} cache read
+      </span>
+    )}
+    {usage.cacheWriteInputTokens > 0 && (
+      <span className="tabular-nums">
+        {formatTokenCount(usage.cacheWriteInputTokens)} cache write
+      </span>
+    )}
+  </span>
+);
+
+const ProviderMark = ({ provider }: { provider: string }) => {
+  const host = llmProviderHost(provider);
+  if (!host) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span role="img" aria-label={llmProviderLabel(provider)} className="flex shrink-0">
+          <ServiceIcon hostPattern={host} className="size-5" />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{llmProviderLabel(provider)}</TooltipContent>
+    </Tooltip>
+  );
+};
 
 const UnknownUsageList = ({ usage }: { usage: TAgentVaultSessionLlmUsage }) => (
   <ul className="flex flex-col gap-2">
@@ -93,61 +142,81 @@ const ModelBreakdown = ({ usage }: { usage: TAgentVaultSessionLlmUsage }) => {
     <div className="flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-3">
       <div className="flex flex-col gap-0.5 border-b border-border pb-3">
         <span className="text-xs text-label">Tokens</span>
-        <span className="text-sm">{tokenSummary(usage)}</span>
+        <span className="text-sm">
+          <TokenSummary usage={usage} />
+        </span>
         {exclusions && <span className="text-xs text-muted">{exclusions}</span>}
       </div>
       {/* A hover card portals out of the open sheet, whose scroll lock would otherwise swallow the wheel. */}
-      <ScrollableContent
-        aria-label="Usage per model"
-        edgeBehavior="fade"
-        outline={false}
-        maxHeight="18rem"
-        className="overscroll-contain"
-        contentClassName="flex flex-col gap-3"
-        onWheel={(event) => event.stopPropagation()}
-      >
-        <ul className="flex flex-col gap-2.5">
-          {usage.models.map((model) => (
-            <li
-              key={`${model.provider}-${model.model ?? ""}`}
-              className="flex flex-col gap-0.5 text-sm"
-            >
-              <span className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 truncate">
-                  {model.model ?? "Other models"}{" "}
-                  {model.provider !== "other" && (
-                    <span className="text-xs text-muted">{llmProviderLabel(model.provider)}</span>
+      {(usage.models.length > 0 || usage.unknown.length > 0) && (
+        <ScrollableContent
+          aria-label="Usage per model"
+          edgeBehavior="fade"
+          outline={false}
+          maxHeight="18rem"
+          className="overscroll-contain"
+          contentClassName="flex flex-col gap-3"
+          onWheel={(event) => event.stopPropagation()}
+        >
+          {usage.models.length > 0 && (
+            <ul className="flex flex-col gap-2.5">
+              {usage.models.map((model) => (
+                <li
+                  key={`${model.provider}-${model.model ?? ""}`}
+                  className="flex flex-col gap-0.5 text-sm"
+                >
+                  <span className="flex items-center justify-between gap-3">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <ProviderMark provider={model.provider} />
+                      <span className="truncate">{model.model ?? "Other models"}</span>
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      {formatEstimatedCostUsd(model.estimatedCostUsd)}
+                    </span>
+                  </span>
+                  <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
+                    {model.requests === 1
+                      ? "1 request"
+                      : `${model.requests.toLocaleString()} requests`}
+                    <span aria-hidden>·</span>
+                    <TokenSummary usage={model} />
+                    {model.webSearchRequests > 0 && (
+                      <>
+                        <span aria-hidden>·</span>
+                        <span>{model.webSearchRequests.toLocaleString()} web searches</span>
+                      </>
+                    )}
+                  </span>
+                  {model.unpricedRequests > 0 && (
+                    <span className="text-xs text-warning">
+                      {model.unpricedRequests === model.requests
+                        ? "No list price for this model, or for how it ran (speed, service tier or region)"
+                        : `No list price for how ${model.unpricedRequests.toLocaleString()} of these requests ran (speed, service tier or region)`}
+                      , so {model.unpricedRequests === 1 ? "it isn't" : "they aren't"} in the
+                      estimate.
+                    </span>
                   )}
-                </span>
-                <span className="shrink-0 tabular-nums">
-                  {formatEstimatedCostUsd(model.estimatedCostUsd)}
-                </span>
-              </span>
-              <span className="text-xs text-muted">
-                {model.requests === 1 ? "1 request" : `${model.requests.toLocaleString()} requests`}{" "}
-                · {tokenSummary(model)}
-                {model.webSearchRequests > 0 &&
-                  ` · ${model.webSearchRequests.toLocaleString()} web searches`}
-              </span>
-              {model.unpricedRequests > 0 && (
-                <span className="text-xs text-warning">
-                  {model.unpricedRequests === model.requests
-                    ? "No list price for this model, or for how it ran (speed, service tier, region or web searches)"
-                    : `No list price for how ${model.unpricedRequests.toLocaleString()} of these requests ran (speed, service tier, region or web searches)`}
-                  , so {model.unpricedRequests === 1 ? "it isn't" : "they aren't"} in the estimate.
-                </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {usage.unknown.length > 0 && (
+            <div
+              className={twMerge(
+                "flex flex-col gap-2",
+                usage.models.length > 0 && "border-t border-border pt-3"
               )}
-            </li>
-          ))}
-        </ul>
-        {usage.unknown.length > 0 && (
-          <div className="flex flex-col gap-2 border-t border-border pt-3">
-            <p className="text-xs text-label">Not counted</p>
-            <UnknownUsageList usage={usage} />
-          </div>
-        )}
-      </ScrollableContent>
-      <p className="border-t border-border pt-3 text-xs text-muted">{ESTIMATED_COST_NOTE}</p>
+            >
+              <p className="text-xs text-label">Not counted</p>
+              <UnknownUsageList usage={usage} />
+            </div>
+          )}
+        </ScrollableContent>
+      )}
+      <p className="border-t border-border pt-3 text-xs text-muted">
+        {ESTIMATED_COST_NOTE}
+        {usage.models.some((model) => model.provider === "openai") && ` ${OPENAI_WEB_SEARCH_NOTE}`}
+      </p>
     </div>
   );
 };
@@ -198,79 +267,76 @@ const callQualifiers = (call: { speed?: string; serviceTier?: string; inferenceG
     call.inferenceGeo && call.inferenceGeo !== "global" && `${call.inferenceGeo} inference`
   ].filter(Boolean);
 
-/** A session log row's LLM request: its model and tokens, or why they weren't counted. */
-export const SessionLogLlmUsage = ({ llm }: { llm: TAgentVaultSessionLogLlmDetail }) => {
+const callTokens = (call: NonNullable<TAgentVaultSessionLogLlmDetail["calls"]>[number]) => ({
+  inputTokens: call.inputTokens,
+  outputTokens: call.outputTokens,
+  cacheReadInputTokens: call.cacheReadInputTokens,
+  cacheWriteInputTokens: call.cacheWrite5mInputTokens + call.cacheWrite1hInputTokens
+});
+
+// Laid out like a model in the Estimated Cost card: one entry per model that ran, usually one.
+const LlmUsageCard = ({ llm }: { llm: TAgentVaultSessionLogLlmDetail }) => {
   if (llm.unknownReason || !llm.calls?.length) {
     return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
-            <SparklesIcon className="size-3" />
-            Usage unknown
-          </span>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-sm">
+      <div className="flex w-max max-w-[min(20rem,calc(100vw-2rem))] flex-col gap-0.5">
+        <span className="text-xs text-label">Usage unknown</span>
+        <span className="text-sm">
           <CodeText text={llmUnknownUsageMessage(llm.unknownReason ?? "")} />
-        </TooltipContent>
-      </Tooltip>
+        </span>
+      </div>
     );
   }
 
-  const totals = sessionLogLlmTotals(llm);
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="flex shrink-0 items-center gap-1 text-xs whitespace-nowrap text-muted">
-          <SparklesIcon className="size-3 shrink-0" />
-          <span className="truncate">
-            {formatTokenCount(
-              totals.inputTokens +
-                totals.cacheReadInputTokens +
-                totals.cacheWriteInputTokens +
-                totals.outputTokens
-            )}{" "}
-            tokens
-          </span>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-sm">
-        <div className="flex flex-col gap-2 text-xs">
-          {llm.calls.map((call, index) => {
-            const qualifiers = callQualifiers(call);
-            return (
-              // oxlint-disable-next-line react/no-array-index-key
-              <div key={index} className="flex flex-col gap-0.5">
-                <span className="font-medium">
-                  {llm.calls && llm.calls.length > 1 && index < llm.calls.length - 1
-                    ? `${call.model} (declined, then fell back)`
-                    : call.model}
-                  {qualifiers.length > 0 && (
-                    <span className="font-normal text-muted"> · {qualifiers.join(" · ")}</span>
-                  )}
-                </span>
-                <span>
-                  Input {call.inputTokens.toLocaleString()} · Output{" "}
-                  {call.outputTokens.toLocaleString()}
-                </span>
-                {(call.cacheReadInputTokens > 0 ||
-                  call.cacheWrite5mInputTokens + call.cacheWrite1hInputTokens > 0) && (
-                  <span>
-                    Cache read {call.cacheReadInputTokens.toLocaleString()} · Cache write{" "}
-                    {(call.cacheWrite5mInputTokens + call.cacheWrite1hInputTokens).toLocaleString()}
-                  </span>
-                )}
-                {call.webSearchRequests > 0 && (
-                  <span>Web searches {call.webSearchRequests.toLocaleString()}</span>
-                )}
-              </div>
-            );
-          })}
-          <span className="text-muted">
-            {llmProviderLabel(llm.provider)} reported these counts
-            {llm.streamed ? " at the end of its stream" : ""}.
-          </span>
-        </div>
-      </TooltipContent>
-    </Tooltip>
+    <div className="flex w-max max-w-[min(20rem,calc(100vw-2rem))] flex-col">
+      <ul className="flex flex-col gap-2.5">
+        {llm.calls.map((call, index) => {
+          const details = [
+            ...callQualifiers(call),
+            call.webSearchRequests > 0 && `${call.webSearchRequests.toLocaleString()} web searches`
+          ].filter((detail): detail is string => Boolean(detail));
+          return (
+            // oxlint-disable-next-line react/no-array-index-key
+            <li key={index} className="flex flex-col gap-0.5 text-sm">
+              <span className="flex min-w-0 items-center gap-2">
+                <ProviderMark provider={llm.provider} />
+                <span className="truncate">{call.model ?? "Unknown model"}</span>
+              </span>
+              <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
+                <TokenSummary usage={callTokens(call)} />
+                {details.map((detail) => (
+                  <Fragment key={detail}>
+                    <span aria-hidden>·</span>
+                    <span>{detail}</span>
+                  </Fragment>
+                ))}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 };
+
+/**
+ * A session log row's request path for an LLM request: a sparkle after the path marks it, and hovering the path shows
+ * the request's tokens per model, or why they weren't counted.
+ */
+export const SessionLogLlmRequest = ({
+  path,
+  llm
+}: {
+  path: string;
+  llm: TAgentVaultSessionLogLlmDetail;
+}) => (
+  <SessionAccessHoverCard content={<LlmUsageCard llm={llm} />}>
+    <button
+      type="button"
+      className="flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-sm text-left outline-hidden focus-visible:ring-2 focus-visible:ring-ring/50"
+    >
+      <span className="truncate">{path}</span>
+      <SparklesIcon aria-label="LLM request" className="size-3 shrink-0 text-muted" />
+    </button>
+  </SessionAccessHoverCard>
+);

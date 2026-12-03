@@ -105,8 +105,14 @@ describe("estimateLlmCallCostNanoUsd: OpenAI", () => {
     expect(estimateLlmCallCostNanoUsd(openAi({ serviceTier: "priority" }))).toBe(35.5 * USD);
   });
 
-  test("a call with web searches is unpriced, since its search fee isn't known", () => {
-    expect(estimateLlmCallCostNanoUsd(openAi({ webSearchRequests: 2 }))).toBeNull();
+  test("web searches add no fee, since OpenAI's usage doesn't count them", () => {
+    expect(estimateLlmCallCostNanoUsd(openAi({ webSearchRequests: 2 }))).toBe(estimateLlmCallCostNanoUsd(openAi()));
+  });
+
+  test("prices the Codex and ChatGPT models", () => {
+    expect(estimateLlmCallCostNanoUsd(openAi({ model: "gpt-5.3-codex" }))).toBe(15.925 * USD);
+    expect(estimateLlmCallCostNanoUsd(openAi({ model: "gpt-5.3-codex", serviceTier: "priority" }))).toBe(31.85 * USD);
+    expect(estimateLlmCallCostNanoUsd(openAi({ model: "chat-latest" }))).toBe(35.5 * USD);
   });
 
   test("a tier the model has no price for is unpriced", () => {

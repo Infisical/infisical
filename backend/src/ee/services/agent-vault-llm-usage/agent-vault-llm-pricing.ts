@@ -206,7 +206,12 @@ const OPENAI_PRICES: Record<string, TOpenAiModelPrice> = {
     standard: openAiTier(openAiRates(2, 0.5, 8)),
     flex: openAiTier(openAiRates(1, 0.25, 4)),
     fast: openAiTier(openAiRates(3.5, 0.875, 14))
-  }
+  },
+  "gpt-5.3-codex": {
+    standard: openAiTier(openAiRates(1.75, 0.175, 14)),
+    fast: openAiTier(openAiRates(3.5, 0.35, 28))
+  },
+  "chat-latest": { standard: openAiTier(openAiRates(5, 0.5, 30)) }
 };
 
 export type TPricedLlmCall = {
@@ -282,10 +287,8 @@ const openAiTierFor = (price: TOpenAiModelPrice, serviceTier: string | undefined
   }
 };
 
+// OpenAI's usage doesn't count web searches, so their per-search fee is never in the estimate; the UI and docs say so.
 const estimateOpenAiNanoUsd = (call: TPricedLlmCall, price: TOpenAiModelPrice): number | null => {
-  // OpenAI's search fee depends on which search tool and model ran, which the usage doesn't say.
-  if (call.webSearchRequests > 0) return null;
-
   const tier = openAiTierFor(price, call.serviceTier);
   if (!tier) return null;
 

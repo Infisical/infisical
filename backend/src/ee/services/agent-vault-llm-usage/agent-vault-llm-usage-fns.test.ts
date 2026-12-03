@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { logger } from "@app/lib/logger";
 
 import {
+  AGENT_VAULT_LLM_USAGE_MAX_COUNTER,
   AGENT_VAULT_LLM_USAGE_MAX_ROWS_PER_SESSION,
   AGENT_VAULT_LLM_USAGE_MAX_REASONS_PER_SESSION,
   capSessionLlmUnknownRows,
@@ -32,6 +33,14 @@ const entry = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe("priceChunkLlmUsage", () => {
+  test("caps counters a proxy made up rather than letting them overflow", () => {
+    const huge = entry({ model: "gpt-5.2-pro", provider: "openai", outputTokens: 1_000_000_000_000 });
+    const { rows } = priceChunkLlmUsage({ calls: Array.from({ length: 100 }, () => huge), unknown: [] });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].outputTokens).toBe(100_000_000_000_000);
+    expect(rows[0].estimatedCostNanoUsd).toBe(AGENT_VAULT_LLM_USAGE_MAX_COUNTER);
+  });
+
   test("keeps a row per pricing input, so each band keeps its own price", () => {
     const { rows } = priceChunkLlmUsage({
       calls: [entry(), entry({ promptBand: "up_to_200k", requests: 2 })],

@@ -19,6 +19,7 @@ export * from "./agent-vault-service-variable-references";
 export * from "./agent-vault-services";
 export * from "./agent-vault-session-access-bundles";
 export * from "./agent-vault-session-inline-services";
+export * from "./agent-vault-session-counted-chunks";
 export * from "./agent-vault-session-llm-unknown-usage";
 export * from "./agent-vault-session-llm-usage";
 export * from "./agent-vault-session-log-configs";

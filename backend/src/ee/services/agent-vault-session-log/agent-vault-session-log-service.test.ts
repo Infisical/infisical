@@ -167,6 +167,14 @@ const toPlan = ({ hasExternal = true, hasDefault = true, retentionDays = null }:
     agentVaultSessionLogRetentionDays: retentionDays
   }) as TLicensePlan;
 
+const TX = { tx: true };
+
+// Counts and usage are written after the upload link is handed out, so let that settle before checking.
+const settle = () =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
 const build = (overrides: TOverrides = {}) => {
   const validateConnection = vi.fn(async () => ({ name: "prod-logs" }));
   const config = "config" in overrides ? overrides.config : enabledConfig();
@@ -184,6 +192,14 @@ const build = (overrides: TOverrides = {}) => {
   const addChunkUsage = vi.fn(async () => {
     if (overrides.llmUsageFail) throw new Error("db is down");
   });
+  const claimedChunks = new Set<string>();
+  const claimChunk = vi.fn(async (sessionId: string, proxyId: string, chunkId: string) => {
+    const key = `${sessionId}/${proxyId}/${chunkId}`;
+    if (claimedChunks.has(key)) return false;
+    claimedChunks.add(key);
+    return true;
+  });
+  const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(TX));
 
   const service = agentVaultSessionLogServiceFactory({
     agentVaultSessionLogConfigDAL: {
@@ -192,7 +208,7 @@ const build = (overrides: TOverrides = {}) => {
       upsert: upsertConfig
     } as never,
     agentVaultSessionDAL: { findOne: findSession } as never,
-    agentVaultSessionStatsDAL: { addChunkCounts } as never,
+    agentVaultSessionStatsDAL: { transaction, claimChunk, addChunkCounts } as never,
     agentVaultLlmUsageDAL: { addChunkUsage } as never,
     agentVaultProxyDAL: {
       findByIdWithOrg: vi.fn(async () => ("proxy" in overrides ? overrides.proxy : PROXY))
@@ -467,30 +483,35 @@ describe("createChunkUploadUrl: the session's request counts", () => {
   test("adds the chunk's total and brokered count to the session", async () => {
     const { service, addChunkCounts } = build();
     await record(service, counted({ brokered: 7, passthrough: 2, blocked: 1, error: 0 }));
-    expect(addChunkCounts).toHaveBeenCalledWith(SESSION_ID, { requests: 10, brokered: 7 });
+    await settle();
+    expect(addChunkCounts).toHaveBeenCalledWith(SESSION_ID, { requests: 10, brokered: 7 }, TX);
   });
 
   test("a chunk without the split counts its total and leaves brokered unknown", async () => {
     const { service, addChunkCounts } = build();
     await record(service, counted());
-    expect(addChunkCounts).toHaveBeenCalledWith(SESSION_ID, { requests: 10, brokered: null });
+    await settle();
+    expect(addChunkCounts).toHaveBeenCalledWith(SESSION_ID, { requests: 10, brokered: null }, TX);
   });
 
   test("a split that doesn't add up to the total leaves brokered unknown", async () => {
     const { service, addChunkCounts } = build();
     await record(service, counted({ brokered: 7, passthrough: 0, blocked: 0, error: 0 }));
-    expect(addChunkCounts).toHaveBeenCalledWith(SESSION_ID, { requests: 10, brokered: null });
+    await settle();
+    expect(addChunkCounts).toHaveBeenCalledWith(SESSION_ID, { requests: 10, brokered: null }, TX);
   });
 
   test("a chunk without a total counts nothing", async () => {
     const { service, addChunkCounts } = build();
     await record(service);
+    await settle();
     expect(addChunkCounts).not.toHaveBeenCalled();
   });
 
   test("a chunk that is refused counts nothing", async () => {
     const { service, addChunkCounts } = build({ plan: { hasExternal: false } });
     await expect(record(service, counted())).rejects.toThrow();
+    await settle();
     expect(addChunkCounts).not.toHaveBeenCalled();
   });
 
@@ -528,29 +549,46 @@ describe("createChunkUploadUrl: the session's LLM usage", () => {
   test("adds the chunk's priced usage and unknown requests to the session", async () => {
     const { service, addChunkUsage } = build();
     await record(service, withUsage());
-    expect(addChunkUsage).toHaveBeenCalledWith(SESSION_ID, {
-      rows: [
-        expect.objectContaining({
-          provider: "anthropic",
-          model: "claude-sonnet-5-5",
-          requests: 2,
-          estimatedCostNanoUsd: 3_000_000_000,
-          unpricedRequests: 0
-        })
-      ],
-      unknownRows: [{ provider: "openai", reason: "stream_without_usage", requests: 1 }]
-    });
+    await settle();
+    expect(addChunkUsage).toHaveBeenCalledWith(
+      SESSION_ID,
+      {
+        rows: [
+          expect.objectContaining({
+            provider: "anthropic",
+            model: "claude-sonnet-5-5",
+            requests: 2,
+            estimatedCostNanoUsd: 3_000_000_000,
+            unpricedRequests: 0
+          })
+        ],
+        unknownRows: [{ provider: "openai", reason: "stream_without_usage", requests: 1 }]
+      },
+      TX
+    );
+  });
+
+  test("a chunk sent again for a new upload link adds its counts and usage once", async () => {
+    const { service, addChunkCounts, addChunkUsage } = build();
+    const chunk = withUsage();
+    await record(service, chunk);
+    await record(service, chunk);
+    await settle();
+    expect(addChunkCounts).toHaveBeenCalledTimes(1);
+    expect(addChunkUsage).toHaveBeenCalledTimes(1);
   });
 
   test("a chunk without usage adds none", async () => {
     const { service, addChunkUsage } = build();
     await record(service);
+    await settle();
     expect(addChunkUsage).not.toHaveBeenCalled();
   });
 
   test("a chunk that is refused adds no usage", async () => {
     const { service, addChunkUsage } = build({ plan: { hasExternal: false } });
     await expect(record(service, withUsage())).rejects.toThrow();
+    await settle();
     expect(addChunkUsage).not.toHaveBeenCalled();
   });
 

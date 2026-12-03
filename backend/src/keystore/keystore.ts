@@ -37,8 +37,9 @@ export const PgSqlLock = {
   AgentVaultServiceNames: (projectId: string) => pgAdvisoryLockHashText(`agent-vault-service-names:${projectId}`),
   CreateAgentVaultPersonalVariable: (projectId: string, ownerId: string) =>
     pgAdvisoryLockHashText(`create-agent-vault-personal-variable:${projectId}:${ownerId}`),
-  AgentVaultSessionLlmUsage: (sessionId: string) =>
-    pgAdvisoryLockHashText(`agent-vault-session-llm-usage:${sessionId}`),
+  // Taken while a session log chunk's counts and LLM usage are added, so a chunk counts once and the usage row caps hold.
+  AgentVaultSessionChunkCounts: (sessionId: string) =>
+    pgAdvisoryLockHashText(`agent-vault-session-chunk-counts:${sessionId}`),
   ClearAgentVaultPersonalValues: (projectId: string) =>
     pgAdvisoryLockHashText(`clear-agent-vault-personal-values:${projectId}`),
   AccessSharedSecret: (sharedSecretId: string) => pgAdvisoryLockHashText(`access-shared-secret:${sharedSecretId}`),

@@ -296,6 +296,7 @@ export enum TableName {
   AgentVaultSessionStats = "agent_vault_session_stats",
   AgentVaultSessionLlmUsage = "agent_vault_session_llm_usage",
   AgentVaultSessionLlmUnknownUsage = "agent_vault_session_llm_unknown_usage",
+  AgentVaultSessionCountedChunk = "agent_vault_session_counted_chunks",
   AgentVaultDelegation = "agent_vault_delegations",
   AgentVaultDelegationSubject = "agent_vault_delegation_subjects",
   AgentVaultProxy = "agent_vault_proxies",

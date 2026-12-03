@@ -6,8 +6,7 @@ import {
   hasLlmEstimate,
   llmEstimateExclusions,
   llmProviderLabel,
-  llmUnknownUsageMessage,
-  sessionLogLlmTotals
+  llmUnknownUsageMessage
 } from "./llmUsage.utils";
 
 describe("formatEstimatedCostUsd", () => {
@@ -81,34 +80,5 @@ describe("llmUnknownUsageMessage", () => {
     expect(llmUnknownUsageMessage("some_new_reason")).toBe(
       "The proxy couldn't read this request's usage."
     );
-  });
-});
-
-describe("sessionLogLlmTotals", () => {
-  it("adds up every model that ran for the request", () => {
-    const call = {
-      model: "m",
-      inputTokens: 10,
-      outputTokens: 5,
-      cacheReadInputTokens: 100,
-      cacheWrite5mInputTokens: 3,
-      cacheWrite1hInputTokens: 2,
-      webSearchRequests: 1
-    };
-    expect(
-      sessionLogLlmTotals({ provider: "anthropic", streamed: true, calls: [call, call] })
-    ).toEqual({
-      inputTokens: 20,
-      outputTokens: 10,
-      cacheReadInputTokens: 200,
-      cacheWriteInputTokens: 10,
-      webSearchRequests: 2
-    });
-  });
-
-  it("is zero for a request whose usage is unknown", () => {
-    expect(
-      sessionLogLlmTotals({ provider: "openai", streamed: true, unknownReason: "incomplete" })
-    ).toMatchObject({ inputTokens: 0, outputTokens: 0 });
   });
 });

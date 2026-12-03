@@ -36,6 +36,12 @@ export const AGENT_VAULT_LLM_USAGE_MAX_ROWS_PER_SESSION = 100;
 export const AGENT_VAULT_LLM_USAGE_MAX_REASONS_PER_SESSION = 16;
 export const AGENT_VAULT_LLM_USAGE_OTHER = "other";
 
+// Counters stop here rather than overflow: about $9 million in nano-USD, and still exact as a JS number. Only values a
+// proxy made up can reach it, and a stored counter past bigint would fail every later write for the session.
+export const AGENT_VAULT_LLM_USAGE_MAX_COUNTER = Number.MAX_SAFE_INTEGER;
+
+const addCounter = (a: number, b: number) => Math.min(a + b, AGENT_VAULT_LLM_USAGE_MAX_COUNTER);
+
 export const llmUsageRowKey = (row: TLlmUsageRowKey) =>
   AGENT_VAULT_LLM_USAGE_KEY_COLUMNS.map((column) => row[column]).join("\u0000");
 
@@ -100,7 +106,7 @@ export const capSessionLlmUsageRows = (rows: TLlmUsageRowDelta[], existingKeys: 
     add: (a, b) => ({
       ...a,
       ...(Object.fromEntries(
-        AGENT_VAULT_LLM_USAGE_COUNTERS.map((column) => [column, a[column] + b[column]])
+        AGENT_VAULT_LLM_USAGE_COUNTERS.map((column) => [column, addCounter(a[column], b[column])])
       ) as TLlmUsageCounters)
     })
   });
@@ -139,19 +145,19 @@ export const priceChunkLlmUsage = (usage: TAgentVaultSessionLogLlmUsage) => {
       estimatedCostNanoUsd: 0,
       unpricedRequests: 0
     };
-    row.requests += call.requests;
-    row.inputTokens += call.inputTokens;
-    row.outputTokens += call.outputTokens;
-    row.cacheReadInputTokens += call.cacheReadInputTokens;
-    row.cacheWrite5mInputTokens += call.cacheWrite5mInputTokens;
-    row.cacheWrite1hInputTokens += call.cacheWrite1hInputTokens;
-    row.webSearchRequests += call.webSearchRequests;
+    row.requests = addCounter(row.requests, call.requests);
+    row.inputTokens = addCounter(row.inputTokens, call.inputTokens);
+    row.outputTokens = addCounter(row.outputTokens, call.outputTokens);
+    row.cacheReadInputTokens = addCounter(row.cacheReadInputTokens, call.cacheReadInputTokens);
+    row.cacheWrite5mInputTokens = addCounter(row.cacheWrite5mInputTokens, call.cacheWrite5mInputTokens);
+    row.cacheWrite1hInputTokens = addCounter(row.cacheWrite1hInputTokens, call.cacheWrite1hInputTokens);
+    row.webSearchRequests = addCounter(row.webSearchRequests, call.webSearchRequests);
 
     const cost = estimateLlmCallCostNanoUsd(call);
     if (cost === null) {
-      row.unpricedRequests += call.requests;
+      row.unpricedRequests = addCounter(row.unpricedRequests, call.requests);
     } else {
-      row.estimatedCostNanoUsd += cost;
+      row.estimatedCostNanoUsd = addCounter(row.estimatedCostNanoUsd, cost);
     }
     rows.set(key, row);
   }

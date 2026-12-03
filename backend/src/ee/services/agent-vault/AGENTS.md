@@ -1229,9 +1229,14 @@ input: nothing it sends may erase or hide its own records, so the proxy logs eve
   refusing the upload, and takes providers, prompt bands and reasons this server doesn't know yet as plain bounded
   strings, which then read as unpriced. A request whose tokens the proxy couldn't read is never counted as zero: it is
   stored with its reason, and the UI says what each reason means and how to fix it.
-- **A session keeps at most 100 usage rows and 16 reason rows** (`capSessionLlmUsageRows`, under the
-  `AgentVaultSessionLlmUsage` advisory lock), since the proxy names them and a hostile one could grow them without
-  bound. Past the cap, new rows fold into one `other` row that keeps their tokens, cost and counts.
+- **A chunk's counts and LLM usage are added once, in one transaction.** `agentVaultSessionStatsDAL.claimChunk` takes
+  the `AgentVaultSessionChunkCounts` lock and records `(sessionId, proxyId, chunkId)`; it returns false for a chunk
+  already counted, because the proxy asks for a new upload link with the same chunk ID when the bucket refuses one.
+  Write any new per-chunk total inside that transaction, after the claim.
+- **A session keeps at most 100 usage rows and 16 reason rows** (`capSessionLlmUsageRows`, under that lock), since the
+  proxy names them and a hostile one could grow them without bound. Past the cap, new rows fold into one `other` row
+  that keeps their tokens, cost and counts. Counters stop at `AGENT_VAULT_LLM_USAGE_MAX_COUNTER` rather than overflow,
+  since a stored counter past bigint would fail every later write for the session.
 - **The settings body is `{ enabled: false }` or `{ enabled: true, storage }`.** Turning on always names the
   storage, so nothing guesses which one an `enabled: true` meant after an off cleared it.
 - **External storage uses the generic `/app-connections/aws` routes with the project's `projectId`.**

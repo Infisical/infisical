@@ -8,8 +8,10 @@ import { AGENT_VAULT_SESSION_LOG_MAX_CHUNK_RECORDS } from "../agent-vault-sessio
 export const AGENT_VAULT_LLM_USAGE_MAX_CALL_ENTRIES = 500;
 export const AGENT_VAULT_LLM_USAGE_MAX_UNKNOWN_ENTRIES = 16;
 
-// Far above any real request, low enough that a chunk's sums stay exact in a JS number and a bigint column.
+// Far above what a chunk's requests could use. Sums past what a JS number holds exactly are capped when stored
+// (AGENT_VAULT_LLM_USAGE_MAX_COUNTER), so an oversized entry can't break a session's later writes.
 const MAX_TOKENS_PER_ENTRY = 1_000_000_000_000;
+const MAX_WEB_SEARCHES_PER_ENTRY = 1_000_000;
 
 const LlmModelSchema = z
   .string()
@@ -42,7 +44,12 @@ export const AgentVaultSessionLogLlmUsageSchema = z
         cacheReadInputTokens: TokenCountSchema.describe(AGENT_VAULT.SESSION_LOGS.llmCacheReadInputTokens),
         cacheWrite5mInputTokens: TokenCountSchema.describe(AGENT_VAULT.SESSION_LOGS.llmCacheWrite5mInputTokens),
         cacheWrite1hInputTokens: TokenCountSchema.describe(AGENT_VAULT.SESSION_LOGS.llmCacheWrite1hInputTokens),
-        webSearchRequests: TokenCountSchema.describe(AGENT_VAULT.SESSION_LOGS.llmWebSearchRequests)
+        webSearchRequests: z
+          .number()
+          .int()
+          .min(0)
+          .max(MAX_WEB_SEARCHES_PER_ENTRY)
+          .describe(AGENT_VAULT.SESSION_LOGS.llmWebSearchRequests)
       })
       .array()
       .max(AGENT_VAULT_LLM_USAGE_MAX_CALL_ENTRIES)

@@ -1,11 +1,10 @@
 import { AgentVaultLlmUnknownUsageReason } from "@app/hooks/api/agentVault";
-import {
-  TAgentVaultSessionLlmUsage,
-  TAgentVaultSessionLogLlmDetail
-} from "@app/hooks/api/agentVault/types";
+import { TAgentVaultSessionLlmUsage } from "@app/hooks/api/agentVault/types";
 
 export const ESTIMATED_COST_NOTE =
   "Estimated at list API prices. Negotiated discounts and credits are not included. For a Claude Pro or Max subscription, this is what the same usage would cost on the API, not what the subscription costs.";
+
+export const OPENAI_WEB_SEARCH_NOTE = "OpenAI web search fees are not included.";
 
 // "other" is where a session puts models and reasons past its row limit.
 const LLM_PROVIDER_LABELS: Record<string, string> = {
@@ -14,7 +13,17 @@ const LLM_PROVIDER_LABELS: Record<string, string> = {
   other: "Other"
 };
 
+const LLM_PROVIDER_HOSTS: Record<string, string> = {
+  anthropic: "api.anthropic.com",
+  openai: "api.openai.com"
+};
+
 // The provider comes from the proxy, so a name like "__proto__" must not reach the prototype.
+export const llmProviderHost = (provider: string) =>
+  Object.prototype.hasOwnProperty.call(LLM_PROVIDER_HOSTS, provider)
+    ? LLM_PROVIDER_HOSTS[provider]
+    : undefined;
+
 export const llmProviderLabel = (provider: string) =>
   Object.prototype.hasOwnProperty.call(LLM_PROVIDER_LABELS, provider)
     ? LLM_PROVIDER_LABELS[provider]
@@ -70,22 +79,3 @@ const compactNumber = new Intl.NumberFormat("en-US", {
 });
 
 export const formatTokenCount = (tokens: number) => compactNumber.format(tokens);
-
-export const sessionLogLlmTotals = (llm: TAgentVaultSessionLogLlmDetail) =>
-  (llm.calls ?? []).reduce(
-    (totals, call) => ({
-      inputTokens: totals.inputTokens + call.inputTokens,
-      outputTokens: totals.outputTokens + call.outputTokens,
-      cacheReadInputTokens: totals.cacheReadInputTokens + call.cacheReadInputTokens,
-      cacheWriteInputTokens:
-        totals.cacheWriteInputTokens + call.cacheWrite5mInputTokens + call.cacheWrite1hInputTokens,
-      webSearchRequests: totals.webSearchRequests + call.webSearchRequests
-    }),
-    {
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheReadInputTokens: 0,
-      cacheWriteInputTokens: 0,
-      webSearchRequests: 0
-    }
-  );

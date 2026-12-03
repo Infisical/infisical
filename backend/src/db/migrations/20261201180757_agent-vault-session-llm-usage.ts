@@ -57,9 +57,26 @@ export async function up(knex: Knex): Promise<void> {
 
     await createOnUpdateTrigger(knex, TableName.AgentVaultSessionLlmUnknownUsage);
   }
+
+  // A proxy asks for a chunk's upload link again when the bucket refuses it, so a chunk's counts and usage are added
+  // only the first time its ID arrives.
+  if (!(await knex.schema.hasTable(TableName.AgentVaultSessionCountedChunk))) {
+    await knex.schema.createTable(TableName.AgentVaultSessionCountedChunk, (t) => {
+      t.uuid("id", { primaryKey: true }).defaultTo(knex.fn.uuid());
+      t.uuid("sessionId").notNullable();
+      t.foreign("sessionId").references("id").inTable(TableName.AgentVaultSession).onDelete("CASCADE");
+      t.string("proxyId", 36).notNullable();
+      t.uuid("chunkId").notNullable();
+      t.timestamps(true, true, true);
+
+      t.unique(["sessionId", "proxyId", "chunkId"], { indexName: "agent_vault_session_counted_chunks_unique" });
+    });
+  }
 }
 
 export async function down(knex: Knex): Promise<void> {
+  await knex.schema.dropTableIfExists(TableName.AgentVaultSessionCountedChunk);
+
   await dropOnUpdateTrigger(knex, TableName.AgentVaultSessionLlmUnknownUsage);
   await knex.schema.dropTableIfExists(TableName.AgentVaultSessionLlmUnknownUsage);
 
