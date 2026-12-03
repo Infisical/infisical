@@ -291,6 +291,7 @@ export const pkiSyncQueueFactory = ({
 
       const syncResult = await PkiSyncFns.syncCertificates(pkiSyncWithCredentials, certificateMap, {
         appConnectionDAL,
+        pkiSyncDAL,
         kmsDataKeyService,
         certificateDAL,
         certificateSyncDAL,
@@ -664,6 +665,7 @@ export const pkiSyncQueueFactory = ({
 
       await PkiSyncFns.removeCertificates(pkiSyncWithCredentials, Object.keys(certificateMap), {
         appConnectionDAL,
+        pkiSyncDAL,
         kmsDataKeyService,
         certificateSyncDAL,
         certificateDAL,

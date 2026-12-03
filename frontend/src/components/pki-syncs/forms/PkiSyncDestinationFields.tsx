@@ -17,6 +17,7 @@ import { NetScalerPkiSyncFields } from "./NetScalerPkiSyncFields";
 import { NutanixPrismCentralPkiSyncFields } from "./NutanixPrismCentralPkiSyncFields";
 import { PaloAltoNetworksPkiSyncFields } from "./PaloAltoNetworksPkiSyncFields";
 import { TPkiSyncForm } from "./schemas/pki-sync-schema";
+import { WindowsCertificateStorePkiSyncFields } from "./WindowsCertificateStorePkiSyncFields";
 import { WindowsServerPkiSyncFields } from "./WindowsServerPkiSyncFields";
 
 type Props = {
@@ -59,6 +60,8 @@ export const PkiSyncDestinationFields = ({ isUpdate }: Props) => {
       return <LinuxServerPkiSyncFields />;
     case PkiSync.WindowsServer:
       return <WindowsServerPkiSyncFields />;
+    case PkiSync.WindowsCertificateStore:
+      return <WindowsCertificateStorePkiSyncFields />;
     case PkiSync.NutanixPrismCentral:
       return <NutanixPrismCentralPkiSyncFields />;
     default:

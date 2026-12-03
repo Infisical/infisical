@@ -1,6 +1,9 @@
 import { useFormContext } from "react-hook-form";
 
-import { POST_SYNC_COMMAND_VARIABLE_DESCRIPTIONS } from "@app/helpers/pkiSyncs";
+import {
+  getHostCommandVariables,
+  POST_SYNC_COMMAND_VARIABLE_DESCRIPTIONS
+} from "@app/helpers/pkiSyncs";
 import { PkiSync } from "@app/hooks/api/pkiSyncs";
 
 import { HostCommandField } from "./HostCommandField";
@@ -8,7 +11,8 @@ import { TPkiSyncForm } from "./schemas/pki-sync-schema";
 
 const COMMAND_PLACEHOLDERS: Partial<Record<PkiSync, string>> = {
   [PkiSync.LinuxServer]: "cp {{certificatePath}} /etc/nginx/ssl/live.pem && systemctl reload nginx",
-  [PkiSync.WindowsServer]: 'Restart-Service -Name "W3SVC"'
+  [PkiSync.WindowsServer]: 'Restart-Service -Name "W3SVC"',
+  [PkiSync.WindowsCertificateStore]: 'Restart-Service -Name "W3SVC"'
 };
 
 type Props = {
@@ -18,6 +22,8 @@ type Props = {
 
 export const PkiSyncPostSyncCommandFields = ({ destination, canEditCommand }: Props) => {
   const { watch } = useFormContext<TPkiSyncForm>();
+  const effectiveDestination = destination ?? watch("destination");
+  const isStore = effectiveDestination === PkiSync.WindowsCertificateStore;
 
   return (
     <HostCommandField
@@ -25,8 +31,9 @@ export const PkiSyncPostSyncCommandFields = ({ destination, canEditCommand }: Pr
       id="post-sync-command"
       label="Post-sync command"
       descriptions={POST_SYNC_COMMAND_VARIABLE_DESCRIPTIONS}
-      placeholder={COMMAND_PLACEHOLDERS[destination ?? watch("destination")]}
+      placeholder={COMMAND_PLACEHOLDERS[effectiveDestination]}
       canEditCommand={canEditCommand}
+      allowedVariables={getHostCommandVariables(effectiveDestination)}
       tooltipFooter={
         <>
           Type <span className="font-mono">{"{{"}</span> in the command to pick one. Each variable
@@ -34,7 +41,9 @@ export const PkiSyncPostSyncCommandFields = ({ destination, canEditCommand }: Pr
           quoted, so do not wrap one in quotes yourself. Do not paste secrets into the command.
         </>
       }
-      description="Runs on the host after a certificate is delivered, usually to reload the service that uses it. Runs once per sync that writes a file, using the sync's own account. If it fails, or does not finish within 30 seconds, the sync is marked failed."
+      description={`Runs on the host after a certificate is delivered, usually to reload the service that uses it. Runs once per sync that ${
+        isStore ? "installs a certificate" : "writes a file"
+      }, using the sync's own account. If it fails, or does not finish within 30 seconds, the sync is marked failed.`}
       noPermissionDescription="You do not have permission to set a post-sync command on this sync. Ask an administrator to change it."
     />
   );

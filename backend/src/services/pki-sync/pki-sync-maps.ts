@@ -18,6 +18,7 @@ export const PKI_SYNC_NAME_MAP: Record<PkiSync, string> = {
   [PkiSync.Imperva]: "Imperva",
   [PkiSync.LinuxServer]: "Linux Server",
   [PkiSync.WindowsServer]: "Windows Server",
+  [PkiSync.WindowsCertificateStore]: "Windows Certificate Store",
   [PkiSync.NutanixPrismCentral]: "Nutanix Prism Central"
 };
 
@@ -37,12 +38,14 @@ export const PKI_SYNC_CONNECTION_MAP: Record<PkiSync, AppConnection> = {
   [PkiSync.Imperva]: AppConnection.Imperva,
   [PkiSync.LinuxServer]: AppConnection.SSH,
   [PkiSync.WindowsServer]: AppConnection.WinRM,
+  [PkiSync.WindowsCertificateStore]: AppConnection.WinRM,
   [PkiSync.NutanixPrismCentral]: AppConnection.NutanixPrismCentral
 };
 
 const PKI_SYNC_ADDITIONAL_CONNECTION_MAP: Partial<Record<PkiSync, AppConnection[]>> = {
   [PkiSync.LinuxServer]: [AppConnection.LDAP],
-  [PkiSync.WindowsServer]: [AppConnection.LDAP]
+  [PkiSync.WindowsServer]: [AppConnection.LDAP],
+  [PkiSync.WindowsCertificateStore]: [AppConnection.LDAP]
 };
 
 export const getPkiSyncConnectionApps = (destination: PkiSync): AppConnection[] => [

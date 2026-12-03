@@ -1,0 +1,59 @@
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from "@app/components/v3";
+import { PkiSync, TPkiSync } from "@app/hooks/api/pkiSyncs";
+
+type Props = {
+  pkiSync: TPkiSync;
+};
+
+export const PkiSyncIisBindingsSection = ({ pkiSync }: Props) => {
+  if (pkiSync.destination !== PkiSync.WindowsCertificateStore) return null;
+  const bindings = pkiSync.syncOptions.iisBindings ?? [];
+  if (!bindings.length) return null;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>IIS Bindings</CardTitle>
+        <CardDescription>The HTTPS bindings this sync serves its certificate on.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Site</TableHead>
+              <TableHead>IP Address</TableHead>
+              <TableHead>Port</TableHead>
+              <TableHead className="w-full">Hostname</TableHead>
+              <TableHead>SNI</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {bindings.map((binding) => (
+              <TableRow
+                key={`${binding.siteName}-${binding.ipAddress}-${binding.port}-${binding.hostname}`}
+              >
+                <TableCell>{binding.siteName}</TableCell>
+                <TableCell className="font-mono text-xs">{binding.ipAddress}</TableCell>
+                <TableCell className="font-mono text-xs">{binding.port}</TableCell>
+                <TableCell>{binding.hostname || "Any"}</TableCell>
+                <TableCell>{binding.sni ? "On" : "Off"}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+};

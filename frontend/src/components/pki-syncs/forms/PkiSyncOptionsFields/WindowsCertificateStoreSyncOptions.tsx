@@ -1,0 +1,91 @@
+import { Controller, useFieldArray, useFormContext } from "react-hook-form";
+import { Info, Plus, Trash2 } from "lucide-react";
+
+import {
+  Button,
+  Field,
+  FieldError,
+  FieldLabel,
+  Input,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
+} from "@app/components/v3";
+
+import { TPkiSyncForm } from "../schemas/pki-sync-schema";
+import { SyncSwitchField } from "./SyncSwitchField";
+
+export const WindowsCertificateStoreSyncOptions = () => {
+  const { control } = useFormContext<TPkiSyncForm>();
+  const { fields, append, remove } = useFieldArray({
+    control,
+    name: "syncOptions.privateKeyAccess" as never
+  });
+
+  return (
+    <>
+      <SyncSwitchField
+        name={"syncOptions.allowPrivateKeyExport" as never}
+        id="allow-private-key-export"
+        label="Allow private key export"
+        description="When disabled, the private key is imported as non-exportable, so it cannot be copied off the server from the certificate store."
+      />
+      <Field className="mb-4">
+        <FieldLabel>
+          Private key access <span className="text-muted">(optional)</span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Info />
+            </TooltipTrigger>
+            <TooltipContent className="max-w-sm">
+              Windows users or groups given Read access to the private key, such as the account a
+              service or IIS application pool runs as. A renewal has a new key, so access is granted
+              again on every sync.
+            </TooltipContent>
+          </Tooltip>
+        </FieldLabel>
+        <div className="flex flex-col gap-2">
+          {fields.map((ruleField, index) => (
+            <div key={ruleField.id} className="flex items-start gap-2">
+              <Controller
+                control={control}
+                name={`syncOptions.privateKeyAccess.${index}.identity` as never}
+                render={({ field, fieldState: { error } }) => (
+                  <Field className="mb-0 flex-1">
+                    <Input
+                      {...field}
+                      value={(field.value as string) ?? ""}
+                      placeholder="DOMAIN\svc-account"
+                      isError={Boolean(error)}
+                    />
+                    <FieldError errors={[error]} />
+                  </Field>
+                )}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label="Remove account"
+                className="mt-1"
+                onClick={() => remove(index)}
+              >
+                <Trash2 className="size-4" />
+              </Button>
+            </div>
+          ))}
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => append({ identity: "" })}
+            >
+              <Plus className="size-4" /> Add Account
+            </Button>
+          </div>
+        </div>
+      </Field>
+    </>
+  );
+};

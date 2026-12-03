@@ -1,0 +1,421 @@
+import { PkiSync } from "../pki-sync-enums";
+import { assertPkiSyncCanHoldCertificateCount, getPkiSyncCertificateCap } from "../pki-sync-fns";
+import { buildHostCommandContext, HostCommandKind } from "../pki-sync-host-command-fns";
+import {
+  WINDOWS_CERTIFICATE_STORE_UNAVAILABLE_HOST_COMMAND_VARIABLES,
+  WINDOWS_RUN_COMMAND_MAX_CHARS
+} from "./windows-certificate-store-pki-sync-constants";
+import {
+  planBindingRelease,
+  planInstalledCleanup,
+  readDestinationState,
+  replacedThumbprints,
+  recordConfiguredBindings,
+  toStoreCertificateRef
+} from "./windows-certificate-store-pki-sync-fns";
+import { WindowsCertificateStorePkiSyncOptionsSchema } from "./windows-certificate-store-pki-sync-schemas";
+import {
+  buildStoreInstallScript,
+  buildStoreRemoveScript,
+  parseStoreSyncResult,
+  STORE_SYNC_RESULT_MARKER
+} from "./windows-certificate-store-pki-sync-script";
+
+const options = (overrides: Record<string, unknown>) =>
+  WindowsCertificateStorePkiSyncOptionsSchema.safeParse({ certificateNameSchema: "{{commonName}}", ...overrides });
+
+const binding = { siteName: "Default Web Site", ipAddress: "*", port: 443, sni: false };
+
+const installInput = {
+  pfxBase64: "A".repeat(3600),
+  pfxPassword: "p@ss'word",
+  thumbprint: "7DC4FCD18CA76BAECC8C65B21DC597BEFE426941",
+  store: "My",
+  friendlyName: "shop.example.com",
+  allowExport: false,
+  accounts: ["CORP\\svc-web"],
+  bindings: [{ ...binding, hostname: "" }],
+  managed: [],
+  replaces: []
+};
+
+describe("Windows Certificate Store options", () => {
+  test("accepts a sync with no bindings", () => {
+    expect(options({}).success).toBe(true);
+  });
+
+  test("defaults a binding to every address on port 443", () => {
+    const parsed = options({ iisBindings: [{ siteName: "Default Web Site" }] });
+    expect(parsed.success && parsed.data.iisBindings?.[0]).toMatchObject({ ipAddress: "*", port: 443, sni: false });
+  });
+
+  test("requires a hostname when SNI is on", () => {
+    expect(options({ iisBindings: [{ ...binding, sni: true }] }).success).toBe(false);
+    expect(options({ iisBindings: [{ ...binding, sni: true, hostname: "shop.example.com" }] }).success).toBe(true);
+  });
+
+  test("rejects an IP address that is not * or IPv4", () => {
+    expect(options({ iisBindings: [{ ...binding, ipAddress: "10.0.0.300" }] }).success).toBe(false);
+    expect(options({ iisBindings: [{ ...binding, ipAddress: "::1" }] }).success).toBe(false);
+    expect(options({ iisBindings: [{ ...binding, ipAddress: "10.0.0.5" }] }).success).toBe(true);
+  });
+
+  test("rejects the same binding listed twice", () => {
+    expect(options({ iisBindings: [binding, { ...binding }] }).success).toBe(false);
+    expect(options({ iisBindings: [binding, { ...binding, hostname: "other.example.com" }] }).success).toBe(true);
+  });
+
+  test("rejects host command variables that name files", () => {
+    expect(options({ postSyncCommand: "Write-Output {{commonName}}" }).success).toBe(true);
+    expect(options({ postSyncCommand: "Get-Item {{certificatePath}}" }).success).toBe(false);
+    expect(options({ healthCheckCommand: "Test-Path {{certificateDirectory}}" }).success).toBe(false);
+  });
+
+  test("rejects a key access account with shell characters", () => {
+    expect(options({ privateKeyAccess: [{ identity: "CORP\\svc-web" }] }).success).toBe(true);
+    expect(options({ privateKeyAccess: [{ identity: "a'; Remove-Item C:\\" }] }).success).toBe(false);
+  });
+});
+
+describe("Windows Certificate Store certificate cap", () => {
+  const withBindings = { certificateNameSchema: "{{commonName}}", iisBindings: [binding] };
+  const withoutBindings = { certificateNameSchema: "{{commonName}}" };
+
+  test("a sync with IIS bindings holds one certificate", () => {
+    expect(getPkiSyncCertificateCap(PkiSync.WindowsCertificateStore, withBindings, {})).toBe(1);
+    expect(() => assertPkiSyncCanHoldCertificateCount(PkiSync.WindowsCertificateStore, withBindings, {}, 2)).toThrow(
+      /holds exactly one certificate/
+    );
+  });
+
+  test("a host command naming one certificate is refused with advice this sync accepts", () => {
+    const named = { certificateNameSchema: "{{commonName}}", postSyncCommand: "Write-Output {{commonName}}" };
+    expect(() => assertPkiSyncCanHoldCertificateCount(PkiSync.WindowsCertificateStore, named, {}, 2)).toThrow(
+      "This sync's post-sync command uses {{commonName}}. A variable that names one certificate can only be used on a sync with a single certificate linked. Remove it, or link a single certificate."
+    );
+    expect(() => assertPkiSyncCanHoldCertificateCount(PkiSync.WindowsServer, named, {}, 2)).toThrow(
+      "Use {{certificateFiles}} or {{certificateDirectory}} to write a command that covers every certificate in the run."
+    );
+  });
+
+  test("a run with several certificates refuses a command naming one, suggesting only variables this sync has", () => {
+    const run = (unavailableVariables?: typeof WINDOWS_CERTIFICATE_STORE_UNAVAILABLE_HOST_COMMAND_VARIABLES) => () =>
+      buildHostCommandContext({
+        kind: HostCommandKind.PostSync,
+        command: "Write-Output {{commonName}}",
+        destinationDirectory: "",
+        certificates: [
+          { paths: [], commonName: "a.example.com" },
+          { paths: [], commonName: "b.example.com" }
+        ],
+        unavailableVariables
+      });
+    expect(run(WINDOWS_CERTIFICATE_STORE_UNAVAILABLE_HOST_COMMAND_VARIABLES)).toThrow(
+      /delivered 2 certificates\. Narrow this sync's filters to one certificate\.$/
+    );
+    expect(run()).toThrow(/Narrow this sync's filters to one certificate, or use \{\{certificateFiles\}\} instead\.$/);
+  });
+
+  test("a store-only sync holds any number", () => {
+    expect(getPkiSyncCertificateCap(PkiSync.WindowsCertificateStore, withoutBindings, {})).toBeUndefined();
+    expect(() =>
+      assertPkiSyncCanHoldCertificateCount(PkiSync.WindowsCertificateStore, withoutBindings, {}, 5)
+    ).not.toThrow();
+  });
+});
+
+describe("Windows Certificate Store scripts", () => {
+  test("passes every input as one JSON literal, with quotes doubled", () => {
+    const script = buildStoreInstallScript(installInput);
+    const firstLine = script.split("\n")[0];
+    expect(firstLine.startsWith("$In = ConvertFrom-Json '")).toBe(true);
+    expect(firstLine).toContain("p@ss''word");
+    expect(script.split("p@ss").length).toBe(2);
+  });
+
+  test("leaves no template placeholders and reports with the result marker", () => {
+    const script = buildStoreInstallScript(installInput);
+    expect(script).not.toContain("${");
+    expect(script).toContain("{4dc3e181-e14b-4a21-b022-59fc669b0914}");
+    expect(script).toContain(`Write-Output ('${STORE_SYNC_RESULT_MARKER}'`);
+  });
+
+  test("fits the Gateway's limit with a 4096-bit key and the maximum bindings", () => {
+    const script = buildStoreInstallScript({
+      ...installInput,
+      pfxBase64: "A".repeat(5600),
+      bindings: Array.from({ length: 50 }, (_, i) => ({ ...binding, hostname: `site${i}.example.com`, sni: true }))
+    });
+    expect(script.length).toBeLessThan(WINDOWS_RUN_COMMAND_MAX_CHARS);
+  });
+
+  test("bounds every wait in the verify step, so the rollback runs before the Gateway's 90-second limit", () => {
+    const script = buildStoreInstallScript(installInput);
+    expect(script).toContain(".Wait(3000)");
+    expect(script).toContain("$stream.ReadTimeout = 3000");
+    expect(script).toContain("$stream.WriteTimeout = 3000");
+    expect(script).toContain("$verifyClock.Elapsed.TotalSeconds -lt 60");
+    expect(script).not.toContain("$tcp.Connect(");
+  });
+
+  test("the removal script carries the certificates to retire and the bindings to release", () => {
+    const script = buildStoreRemoveScript({
+      retire: [{ thumbprint: "AB".repeat(20), store: "WebHosting" }],
+      release: [{ ...binding, hostname: "", created: true }],
+      managed: ["AB".repeat(20)]
+    });
+    expect(script).toContain('"store":"WebHosting"');
+    expect(script).toContain('"created":true');
+    expect(script).not.toContain("New-WebBinding");
+    expect(script).not.toContain("${");
+  });
+
+  test("matches a binding's certificate by thumbprint and store", () => {
+    const install = buildStoreInstallScript(installInput);
+    expect(install).toContain("$previous.Thumb -eq $Thumb -and $previous.Store -eq $StoreName");
+    expect(install).toContain("('certstorename=' + $s.Previous.Store)");
+    const remove = buildStoreRemoveScript({ retire: [], release: [], managed: [] });
+    expect(remove).toContain("$_.Thumb -eq $r.thumbprint -and $_.Store -eq $r.store");
+  });
+
+  test("parses the result line, including PowerShell 5.1's one-element arrays", () => {
+    const stdout = [
+      "noise",
+      `${STORE_SYNC_RESULT_MARKER}{"thumbprint":"AA","imported":true,"createdBindings":0,"deleted":[1,2],"stillBound":[],"released":3}`,
+      ""
+    ].join("\n");
+    expect(parseStoreSyncResult(stdout)).toEqual({
+      thumbprint: "AA",
+      imported: true,
+      createdBindings: [0],
+      deleted: [1, 2],
+      stillBound: [],
+      undeletable: [],
+      released: [3]
+    });
+    expect(parseStoreSyncResult("no marker")).toBeUndefined();
+  });
+
+  test("parses certificates Windows could not delete, as one object or a list", () => {
+    const one = parseStoreSyncResult(
+      `${STORE_SYNC_RESULT_MARKER}{"deleted":[],"stillBound":[],"undeletable":{"index":1,"reason":"Access is denied."}}`
+    );
+    expect(one?.undeletable).toEqual([{ index: 1, reason: "Access is denied." }]);
+    const many = parseStoreSyncResult(
+      `${STORE_SYNC_RESULT_MARKER}{"undeletable":[{"index":0,"reason":"a"},{"index":2,"reason":"b"}]}`
+    );
+    expect(many?.undeletable.map((item) => item.index)).toEqual([0, 2]);
+  });
+
+  test("reuses a store copy only when its private key opens, and deletes certificates one at a time", () => {
+    const install = buildStoreInstallScript(installInput);
+    expect(install).toContain("GetRSAPrivateKey($found[0])");
+    expect(install).toContain("$store.Remove($found[0])");
+    const remove = buildStoreRemoveScript({ retire: [], release: [], managed: [] });
+    expect(remove).toContain("Remove-Item -LiteralPath $path -DeleteKey -ErrorAction Stop");
+    expect(remove).toContain("$Result.undeletable += @{ index = $i; reason = $_.Exception.Message }");
+  });
+});
+
+describe("Windows Certificate Store tracking rows", () => {
+  const thumbprint = "5ABD637B8DABAF61A5885126C65B45E24A241F25";
+
+  test("reads the thumbprint a renewed row carried over, though renewal cleared its metadata", () => {
+    expect(toStoreCertificateRef({ externalIdentifier: thumbprint, syncMetadata: null }, "WebHosting")).toEqual({
+      thumbprint,
+      store: "WebHosting"
+    });
+  });
+
+  test("keeps the store a row recorded", () => {
+    expect(
+      toStoreCertificateRef({ externalIdentifier: thumbprint, syncMetadata: { thumbprint, store: "My" } }, "WebHosting")
+    ).toEqual({ thumbprint, store: "My" });
+  });
+
+  test("ignores a row whose identifier is not a thumbprint", () => {
+    expect(toStoreCertificateRef({ externalIdentifier: "C:\\certs\\a.pfx", syncMetadata: null }, "My")).toBeUndefined();
+    expect(toStoreCertificateRef({ externalIdentifier: null, syncMetadata: null }, "My")).toBeUndefined();
+  });
+});
+
+describe("Windows Certificate Store destination record", () => {
+  const oldThumb = "3FDF9E2500000000000000000000000000000000";
+  const newThumb = "F755CA2800000000000000000000000000000000";
+  const cleanup = (overrides: Partial<Parameters<typeof planInstalledCleanup>[0]>) =>
+    planInstalledCleanup({
+      installed: [],
+      current: [],
+      mapCertificateIds: new Set(),
+      linkedActiveCertificateIds: new Set(),
+      renewedCertificateIds: new Set(),
+      canRemoveCertificates: false,
+      ...overrides
+    });
+
+  test("adds the thumbprints rows hold to a sync that has no record yet", () => {
+    const state = readDestinationState(
+      null,
+      [
+        {
+          certificateId: "c1",
+          externalIdentifier: oldThumb,
+          syncMetadata: { thumbprint: oldThumb, store: "WebHosting" }
+        }
+      ],
+      "My"
+    );
+    expect(state).toEqual({
+      installed: [{ thumbprint: oldThumb, store: "WebHosting", certificateId: "c1" }],
+      bindings: []
+    });
+  });
+
+  test("keeps a recorded copy in another store when a renewed row carries its thumbprint", () => {
+    const state = readDestinationState(
+      { installed: [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }], bindings: [] },
+      [{ certificateId: "c2", externalIdentifier: oldThumb, syncMetadata: null }],
+      "WebHosting"
+    );
+    expect(state.installed).toEqual([{ thumbprint: oldThumb, store: "My", certificateId: "c1" }]);
+  });
+
+  test("deletes the copy left in the old store after a store change", () => {
+    const { retire, keep } = cleanup({
+      installed: [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }],
+      current: [{ thumbprint: oldThumb, store: "WebHosting", certificateId: "c1" }],
+      mapCertificateIds: new Set(["c1"])
+    });
+    expect(retire).toEqual([{ thumbprint: oldThumb, store: "My", certificateId: "c1" }]);
+    expect(keep).toEqual([]);
+  });
+
+  test("deletes a renewed certificate even when the sync may not remove certificates", () => {
+    const { retire } = cleanup({
+      installed: [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }],
+      current: [{ thumbprint: newThumb, store: "My", certificateId: "c2" }],
+      mapCertificateIds: new Set(["c2"]),
+      renewedCertificateIds: new Set(["c1"])
+    });
+    expect(retire.map((entry) => entry.thumbprint)).toEqual([oldThumb]);
+  });
+
+  test("deletes a certificate that left the sync only when the sync may remove certificates", () => {
+    const installed = [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }];
+    const current = [{ thumbprint: newThumb, store: "My", certificateId: "c2" }];
+    expect(cleanup({ installed, current, canRemoveCertificates: false }).keep).toEqual(installed);
+    expect(cleanup({ installed, current, canRemoveCertificates: true }).retire).toEqual(installed);
+  });
+
+  test("deletes a copy removed from the sync even when the sync may not remove certificates", () => {
+    const installed = [{ thumbprint: oldThumb, store: "My", certificateId: "c1", removalRequested: true }];
+    const current = [{ thumbprint: newThumb, store: "My", certificateId: "c2" }];
+    expect(cleanup({ installed, current, canRemoveCertificates: false }).retire).toEqual(installed);
+  });
+
+  test("keeps a removed copy whose certificate was linked to the sync again", () => {
+    const installed = [{ thumbprint: oldThumb, store: "My", certificateId: "c1", removalRequested: true }];
+    expect(cleanup({ installed, linkedActiveCertificateIds: new Set(["c1"]) }).keep).toEqual(installed);
+  });
+
+  test("keeps a certificate still in the sync that this run did not install", () => {
+    const installed = [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }];
+    expect(cleanup({ installed, mapCertificateIds: new Set(["c1"]), canRemoveCertificates: true }).keep).toEqual(
+      installed
+    );
+    expect(
+      cleanup({ installed, linkedActiveCertificateIds: new Set(["c1"]), canRemoveCertificates: true }).keep
+    ).toEqual(installed);
+  });
+
+  test("releases a binding taken out of the settings, unless it shares its HTTP.sys entry with one still there", () => {
+    const recorded = [
+      { siteName: "pki413-demo", ipAddress: "172.31.34.22", port: 9445, hostname: "", sni: false, created: true },
+      {
+        siteName: "Default Web Site",
+        ipAddress: "*",
+        port: 9443,
+        hostname: "a.example.com",
+        sni: false,
+        created: false
+      }
+    ];
+    const configured = [{ siteName: "Default Web Site", ipAddress: "*", port: 9443, hostname: "", sni: false }];
+    const { release, held } = planBindingRelease(recorded, configured);
+    expect(release).toEqual([recorded[0]]);
+    expect(held).toEqual([recorded[1]]);
+  });
+
+  test("matches a recorded binding to the settings without regard to case", () => {
+    const recorded = [
+      {
+        siteName: "Default Web Site",
+        ipAddress: "*",
+        port: 443,
+        hostname: "Shop.Example.com",
+        sni: true,
+        created: true
+      }
+    ];
+    const configured = [
+      { siteName: "default web site", ipAddress: "*", port: 443, hostname: "shop.example.com", sni: true }
+    ];
+    expect(planBindingRelease(recorded, configured).release).toEqual([]);
+  });
+
+  test("records a binding once a certificate was put on it, and remembers that the sync created it", () => {
+    const configured = [
+      { siteName: "Default Web Site", ipAddress: "*", port: 443, hostname: "", sni: false },
+      { siteName: "Default Web Site", ipAddress: "*", port: 8443, hostname: "", sni: false }
+    ];
+    const recorded = [{ ...configured[0], created: true }];
+    expect(recordConfiguredBindings({ recorded, configured, applied: false, createdIndexes: new Set() })).toEqual(
+      recorded
+    );
+    expect(recordConfiguredBindings({ recorded, configured, applied: true, createdIndexes: new Set([1]) })).toEqual([
+      { ...configured[0], created: true },
+      { ...configured[1], created: true }
+    ]);
+  });
+});
+
+describe("Windows Certificate Store renewal reach", () => {
+  const a1 = "A1".repeat(20);
+  const a2 = "A2".repeat(20);
+  const b1 = "B1".repeat(20);
+  const installed = [
+    { thumbprint: a1, store: "My", certificateId: "a-old" },
+    { thumbprint: a2, store: "WebHosting", certificateId: "a-new" },
+    { thumbprint: b1, store: "My", certificateId: "b" }
+  ];
+
+  test("a renewal replaces what the renewed certificate's row held and earlier copies of itself", () => {
+    expect(
+      replacedThumbprints({
+        certificateId: "a-new",
+        installed,
+        records: [{ certificateId: "a-new", externalIdentifier: a1.toLowerCase() }],
+        holdsOneCertificate: false
+      })
+    ).toEqual([a2, a1]);
+  });
+
+  test("leaves the other certificates of a store-only sync alone", () => {
+    expect(replacedThumbprints({ certificateId: "b", installed, records: [], holdsOneCertificate: false })).toEqual([
+      b1
+    ]);
+  });
+
+  test("a sync holding one certificate replaces everything it installed", () => {
+    expect(
+      replacedThumbprints({ certificateId: "c", installed, records: [], holdsOneCertificate: true }).sort()
+    ).toEqual([a1, a2, b1].sort());
+  });
+
+  test("moves every other IIS binding that serves a replaced certificate, and never another program's", () => {
+    const script = buildStoreInstallScript({ ...installInput, replaces: [a1] });
+    expect(script).toContain(`"replaces":["${a1}"]`);
+    expect(script).toContain("$e.AppId -ne $IisAppId");
+    expect(script).toContain("($Replaces -contains $e.Thumb)");
+  });
+});

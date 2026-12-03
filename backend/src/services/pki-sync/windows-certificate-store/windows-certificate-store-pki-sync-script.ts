@@ -1,0 +1,372 @@
+import { toPowerShellLiteral } from "../pki-sync-host-command-fns";
+import { IIS_APP_ID } from "./windows-certificate-store-pki-sync-constants";
+import { TStoreManagedBinding, TWindowsIisBinding } from "./windows-certificate-store-pki-sync-types";
+
+export const STORE_SYNC_RESULT_MARKER = "INFISICAL_STORE_SYNC_RESULT=";
+
+// A certificate in a store is identified by its thumbprint and store together: the same certificate can sit in
+// two stores, and HTTP.sys records which one a binding serves from.
+export type TStoreCertificateRef = { thumbprint: string; store: string };
+
+export type TStoreInstallInput = {
+  pfxBase64: string;
+  pfxPassword: string;
+  thumbprint: string;
+  store: string;
+  friendlyName: string;
+  allowExport: boolean;
+  accounts: string[];
+  bindings: TWindowsIisBinding[];
+  // Thumbprints this sync has installed. A binding holding one of these is the sync's to swap.
+  managed: string[];
+  // Thumbprints this certificate replaces. Every other IIS binding that serves one of them moves to it too.
+  replaces: string[];
+};
+
+export type TStoreRemoveInput = {
+  retire: TStoreCertificateRef[];
+  // Bindings the sync set that are no longer in its settings. Each loses the certificate the sync put on it, and
+  // is deleted from IIS when the sync created it.
+  release: TStoreManagedBinding[];
+  managed: string[];
+};
+
+// Each list holds indexes into an input list: bindings (createdBindings), retire (deleted, stillBound, undeletable)
+// and release (released).
+export type TStoreSyncResult = {
+  thumbprint?: string;
+  imported?: boolean;
+  createdBindings: number[];
+  deleted: number[];
+  stillBound: number[];
+  undeletable: { index: number; reason: string }[];
+  released: number[];
+};
+
+const PRELUDE = String.raw`
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$Result = @{ thumbprint = $In.thumbprint; imported = $false; createdBindings = @(); followed = @(); deleted = @(); stillBound = @(); undeletable = @(); released = @() }
+$IisAppId = '${IIS_APP_ID}'
+
+function Invoke-Netsh([string[]]$NetshArgs) {
+  $saved = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { $out = (& netsh.exe @NetshArgs 2>&1 | Out-String) } finally { $ErrorActionPreference = $saved }
+  return @{ Code = $LASTEXITCODE; Out = $out.Trim() }
+}
+function Get-IpForBinding($b) { if ($b.ipAddress -eq '*') { return '0.0.0.0' } else { return $b.ipAddress } }
+function Get-SslKey($b) {
+  if ($b.sni) { return 'hostnameport=' + $b.hostname + ':' + $b.port }
+  return 'ipport=' + (Get-IpForBinding $b) + ':' + $b.port
+}
+function Get-BindingInfo($b) { return $b.ipAddress + ':' + $b.port + ':' + $b.hostname }
+function Get-Label($b) {
+  $name = 'https ' + $b.ipAddress + ':' + $b.port
+  if ($b.hostname) { $name = $name + ' (' + $b.hostname + ')' }
+  return $name + ' on site ''' + $b.siteName + ''''
+}
+# An entry made without a store name has none recorded, and HTTP.sys then serves from My.
+function ConvertTo-SslEntry([string]$Text) {
+  $hash = [regex]::Match($Text, 'Certificate Hash\s*:\s*([0-9a-fA-F]{40})')
+  if (-not $hash.Success) { return $null }
+  $store = [regex]::Match($Text, 'Certificate Store Name\s*:\s*(\S+)').Groups[1].Value
+  if (-not $store -or $store -eq '(null)') { $store = 'My' }
+  $where = [regex]::Match($Text, '(IP|Hostname):port\s*:\s*(\S+)')
+  $key = $null
+  if ($where.Success) { $key = $where.Groups[1].Value.ToLower() + 'port=' + $where.Groups[2].Value }
+  $app = [regex]::Match($Text, 'Application ID\s*:\s*(\{[0-9a-fA-F-]+\})').Groups[1].Value
+  return @{ Thumb = $hash.Groups[1].Value.ToUpper(); Store = $store; Key = $key; AppId = $app }
+}
+function Get-AllSslEntries {
+  $text = (Invoke-Netsh @('http', 'show', 'sslcert')).Out
+  return @(($text -split '(?=IP:port|Hostname:port|Central Certificate Store)') | ForEach-Object { ConvertTo-SslEntry $_ } | Where-Object { $_ })
+}
+function Get-SslEntry([string]$Key) {
+  $r = Invoke-Netsh @('http', 'show', 'sslcert', $Key)
+  if ($r.Code -ne 0) { return $null }
+  return ConvertTo-SslEntry $r.Out
+}
+function Get-WebBindingFor($b) {
+  return Get-WebBinding -Name $b.siteName -Protocol https | Where-Object { $_.bindingInformation -eq (Get-BindingInfo $b) } | Select-Object -First 1
+}
+`;
+
+const REPORT = String.raw`
+Write-Output ('${STORE_SYNC_RESULT_MARKER}' + (ConvertTo-Json -InputObject $Result -Compress -Depth 4))
+`;
+
+// Step 6, run once after every certificate is in place. Bindings taken out of the sync lose the certificate the
+// sync put on them first, so what they held can be deleted in the same run. Only an entry still holding a
+// certificate this sync installed is touched. A certificate HTTP.sys still serves from that store is kept, and the
+// sync tries again on its next run.
+const REMOVE_STEPS = String.raw`
+$Managed = @($In.managed | Where-Object { $_ })
+$release = @($In.release)
+for ($i = 0; $i -lt $release.Count; $i++) {
+  $b = $release[$i]
+  if (-not $b) { continue }
+  $key = Get-SslKey $b
+  $entry = Get-SslEntry $key
+  if ($entry -and ($Managed -contains $entry.Thumb)) {
+    $r = Invoke-Netsh @('http', 'delete', 'sslcert', $key)
+    if ($r.Code -ne 0) { throw ('HTTP.sys did not remove the certificate from binding ' + (Get-Label $b) + ': ' + $r.Out) }
+    if ($b.created) {
+      Import-Module WebAdministration
+      $wb = Get-WebBindingFor $b
+      if ($wb) { $wb | Remove-WebBinding }
+    }
+  }
+  $Result.released += $i
+}
+
+$inUse = Get-AllSslEntries
+$retire = @($In.retire)
+for ($i = 0; $i -lt $retire.Count; $i++) {
+  $r = $retire[$i]
+  if (-not $r) { continue }
+  if (@($inUse | Where-Object { $_.Thumb -eq $r.thumbprint -and $_.Store -eq $r.store }).Count -gt 0) { $Result.stillBound += $i; continue }
+  $path = 'Cert:\LocalMachine\' + $r.store + '\' + $r.thumbprint
+  if (Test-Path -LiteralPath $path) {
+    # -DeleteKey removes the certificate before its key, and throws when the key can't be opened. Nothing can use such
+    # a key, so the certificate is deleted alone if it's still there.
+    try { Remove-Item -LiteralPath $path -DeleteKey -ErrorAction Stop }
+    catch {
+      try { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -ErrorAction Stop } }
+      catch { $Result.undeletable += @{ index = $i; reason = $_.Exception.Message }; continue }
+    }
+  }
+  $Result.deleted += $i
+}
+`;
+
+// Steps 1 to 5 of a sync: preflight, import, key access, swap, verify. Step 6, deleting what the new certificate
+// replaced, runs once afterwards as buildStoreRemoveScript, after every certificate is in place. A failure while
+// swapping or verifying puts every binding back the way it was, so the old certificate keeps serving. Validated on
+// Windows Server 2025 by pki413-validate.ps1 and pki413-validate-options.ps1.
+const INSTALL_STEPS = String.raw`
+$Thumb = $In.thumbprint
+$StoreName = $In.store
+$Bindings = @($In.bindings | Where-Object { $_ })
+$Managed = @($In.managed | Where-Object { $_ })
+
+function Get-ServedThumbprint($b) {
+  $ip = Get-IpForBinding $b
+  if ($ip -eq '0.0.0.0') { $ip = '127.0.0.1' }
+  $name = if ($b.hostname) { $b.hostname } else { 'localhost' }
+  $tcp = New-Object Net.Sockets.TcpClient
+  try {
+    if (-not $tcp.ConnectAsync($ip, [int]$b.port).Wait(3000)) { return $null }
+    $stream = $tcp.GetStream()
+    $stream.ReadTimeout = 3000
+    $stream.WriteTimeout = 3000
+    $ssl = New-Object Net.Security.SslStream($stream, $false, ([Net.Security.RemoteCertificateValidationCallback] { $true }))
+    $ssl.AuthenticateAsClient($name)
+    return (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, $ssl.RemoteCertificate)).Thumbprint.ToUpper()
+  } finally { $tcp.Close() }
+}
+
+# Step 1: preflight. Nothing on the server changes if any binding fails these checks.
+if ($Bindings.Count -gt 0) {
+  try { Import-Module WebAdministration } catch { throw ('IIS is not installed on ' + $env:COMPUTERNAME + ', so the sync cannot bind the certificate to a site.') }
+  foreach ($b in $Bindings) {
+    $label = Get-Label $b
+    $site = Get-Website | Where-Object { $_.Name -eq $b.siteName } | Select-Object -First 1
+    if (-not $site) { throw ('Site ''' + $b.siteName + ''' was not found on ' + $env:COMPUTERNAME + '.') }
+    if ($site.State -ne 'Started') { throw ('Site ''' + $b.siteName + ''' is ' + $site.State + '. Start it in IIS Manager, then sync again.') }
+    $owner = Get-NetTCPConnection -LocalPort ([int]$b.port) -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -ne 4 } | Select-Object -First 1
+    if ($owner) {
+      $process = (Get-Process -Id $owner.OwningProcess -ErrorAction SilentlyContinue).ProcessName
+      throw ('Port ' + $b.port + ' is in use by ' + $process + ', not IIS, so binding ' + $label + ' cannot serve the certificate.')
+    }
+    $wb = Get-WebBindingFor $b
+    if ($wb -and (([int]$wb.sslFlags) -band 2)) {
+      throw ('Binding ' + $label + ' uses the IIS Centralized Certificate Store. Sync it with a Windows Server sync that writes to the store''s folder instead.')
+    }
+    $bound = Get-SslEntry (Get-SslKey $b)
+    if ($bound -and $bound.Thumb -ne $Thumb -and -not ($Managed -contains $bound.Thumb)) {
+      throw ('Binding ' + $label + ' is bound to a certificate this sync does not manage (' + $bound.Thumb + '). Remove it from the binding in IIS Manager, or choose another binding.')
+    }
+  }
+}
+
+# Step 2: import the certificate with its key, unless the store already holds it with a key that opens. HasPrivateKey
+# only says the certificate points at a key, so a copy whose key is gone or unreadable is replaced.
+$X509 = 'System.Security.Cryptography.X509Certificates'
+$store = New-Object "$X509.X509Store" ($StoreName, 'LocalMachine')
+$store.Open('ReadWrite')
+try {
+  $found = $store.Certificates.Find('FindByThumbprint', $Thumb, $false)
+  $usable = $false
+  if ($found.Count -gt 0 -and $found[0].HasPrivateKey) {
+    try { $usable = [bool][System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($found[0]) } catch { $usable = $false }
+  }
+  if (-not $usable) {
+    if ($found.Count -gt 0) { $store.Remove($found[0]) }
+    $flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]'MachineKeySet, PersistKeySet'
+    if ($In.allowExport) { $flags = $flags -bor [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::Exportable }
+    $cert = New-Object "$X509.X509Certificate2" ([Convert]::FromBase64String($In.pfx), $In.pfxPassword, $flags)
+    if ($cert.Thumbprint.ToUpper() -ne $Thumb) { throw ('The imported certificate is ' + $cert.Thumbprint + ', not ' + $Thumb + '.') }
+    $cert.FriendlyName = $In.friendlyName
+    $store.Add($cert)
+    $Result.imported = $true
+  }
+} finally { $store.Close() }
+
+# Step 3: give each listed account Read on the key file. A renewal has a new key file, so this runs every sync.
+$accounts = @($In.accounts | Where-Object { $_ })
+if ($accounts.Count -gt 0) {
+  $installed = Get-Item -LiteralPath ('Cert:\LocalMachine\' + $StoreName + '\' + $Thumb)
+  $key = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($installed)
+  if ($key -is [System.Security.Cryptography.RSACng]) { $keyName = $key.Key.UniqueName } else { $keyName = $key.CspKeyContainerInfo.UniqueKeyContainerName }
+  $keyFile = Get-ChildItem ($env:ProgramData + '\Microsoft\Crypto\Keys'), ($env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys') -Filter $keyName -Force -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $keyFile) { throw ('The private key file for ' + $Thumb + ' was not found, so key access could not be granted.') }
+  $acl = Get-Acl -LiteralPath $keyFile.FullName
+  foreach ($a in $accounts) {
+    try { $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($a, 'Read', 'Allow'))) }
+    catch { throw ('Account ''' + $a + ''' was not found, so it could not be given access to the private key.') }
+  }
+  Set-Acl -LiteralPath $keyFile.FullName -AclObject $acl
+}
+
+# Steps 4 and 5: point each binding at the new certificate in HTTP.sys, then confirm it serves it.
+$swapped = New-Object System.Collections.ArrayList
+try {
+  for ($i = 0; $i -lt $Bindings.Count; $i++) {
+    $b = $Bindings[$i]
+    $label = Get-Label $b
+    $created = $false
+    if (-not (Get-WebBindingFor $b)) {
+      $sslFlags = 0
+      if ($b.sni) { $sslFlags = 1 }
+      New-WebBinding -Name $b.siteName -Protocol https -IPAddress $b.ipAddress -Port ([int]$b.port) -HostHeader $b.hostname -SslFlags $sslFlags
+      $created = $true
+      $Result.createdBindings += $i
+    }
+    $sslKey = Get-SslKey $b
+    $previous = Get-SslEntry $sslKey
+    [void]$swapped.Add(@{ Binding = $b; Key = $sslKey; Previous = $previous; Created = $created })
+    if ($previous -and $previous.Thumb -eq $Thumb -and $previous.Store -eq $StoreName) { continue }
+    $verb = 'add'
+    if ($previous) { $verb = 'update' }
+    $r = Invoke-Netsh @('http', $verb, 'sslcert', $sslKey, ('certhash=' + $Thumb), ('appid=' + $IisAppId), ('certstorename=' + $StoreName))
+    if ($r.Code -ne 0) { throw ('HTTP.sys did not accept the certificate for binding ' + $label + ': ' + $r.Out) }
+  }
+  # Every other IIS binding that serves a certificate this one replaces moves to it as well, so a renewal reaches each
+  # binding that used the old certificate, not only the ones in the sync's settings. Bindings of other programs (an
+  # entry with another application ID, such as WinRM's) are left alone.
+  $configuredKeys = @($Bindings | ForEach-Object { Get-SslKey $_ })
+  $Replaces = @($In.replaces | Where-Object { $_ })
+  foreach ($e in (Get-AllSslEntries)) {
+    if (-not $e.Key -or $e.AppId -ne $IisAppId -or ($configuredKeys -contains $e.Key) -or -not ($Replaces -contains $e.Thumb)) { continue }
+    if ($e.Thumb -eq $Thumb -and $e.Store -eq $StoreName) { continue }
+    [void]$swapped.Add(@{ Binding = $null; Key = $e.Key; Previous = $e; Created = $false })
+    $r = Invoke-Netsh @('http', 'update', 'sslcert', $e.Key, ('certhash=' + $Thumb), ('appid=' + $IisAppId), ('certstorename=' + $StoreName))
+    $after = Get-SslEntry $e.Key
+    if ($r.Code -ne 0 -or -not $after -or $after.Thumb -ne $Thumb) { throw ('HTTP.sys did not accept the certificate for binding ' + $e.Key + ': ' + $r.Out) }
+    $Result.followed += $e.Key
+  }
+  # Every wait here is bounded and the whole check gets 60 seconds, so the rollback below always runs
+  # before the Gateway's 90-second limit stops the script.
+  $verifyClock = [Diagnostics.Stopwatch]::StartNew()
+  foreach ($b in $Bindings) {
+    $served = $null
+    for ($i = 0; $i -lt 6 -and $served -ne $Thumb -and $verifyClock.Elapsed.TotalSeconds -lt 60; $i++) {
+      if ($i -gt 0) { Start-Sleep -Milliseconds 500 }
+      try { $served = Get-ServedThumbprint $b } catch { $served = $null }
+    }
+    if ($served -ne $Thumb) {
+      $what = 'nothing'
+      if ($served) { $what = $served }
+      throw ('Binding ' + (Get-Label $b) + ' served ' + $what + ' after the swap instead of ' + $Thumb + '.')
+    }
+  }
+} catch {
+  $failure = $_.Exception.Message
+  foreach ($s in $swapped) {
+    if ($s.Previous -and -not ($s.Previous.Thumb -eq $Thumb -and $s.Previous.Store -eq $StoreName)) {
+      $null = Invoke-Netsh @('http', 'update', 'sslcert', $s.Key, ('certhash=' + $s.Previous.Thumb), ('appid=' + $IisAppId), ('certstorename=' + $s.Previous.Store))
+    } elseif (-not $s.Previous) {
+      $null = Invoke-Netsh @('http', 'delete', 'sslcert', $s.Key)
+      if ($s.Created) { Get-WebBindingFor $s.Binding | Remove-WebBinding }
+    }
+  }
+  throw ($failure + ' Every binding was put back the way it was.')
+}
+`;
+
+const asInput = (value: unknown) => `$In = ConvertFrom-Json ${toPowerShellLiteral(JSON.stringify(value))}`;
+
+export const buildStoreInstallScript = (input: TStoreInstallInput): string =>
+  [
+    asInput({
+      pfx: input.pfxBase64,
+      pfxPassword: input.pfxPassword,
+      thumbprint: input.thumbprint,
+      store: input.store,
+      friendlyName: input.friendlyName,
+      allowExport: input.allowExport,
+      accounts: input.accounts,
+      bindings: input.bindings.map((binding) => ({
+        siteName: binding.siteName,
+        ipAddress: binding.ipAddress,
+        port: binding.port,
+        hostname: binding.hostname ?? "",
+        sni: binding.sni
+      })),
+      managed: input.managed,
+      replaces: input.replaces
+    }),
+    PRELUDE,
+    INSTALL_STEPS,
+    REPORT
+  ].join("\n");
+
+export const buildStoreRemoveScript = (input: TStoreRemoveInput): string =>
+  [
+    asInput({
+      thumbprint: "",
+      retire: input.retire,
+      release: input.release.map((binding) => ({
+        siteName: binding.siteName,
+        ipAddress: binding.ipAddress,
+        port: binding.port,
+        hostname: binding.hostname ?? "",
+        sni: binding.sni,
+        created: binding.created
+      })),
+      managed: input.managed
+    }),
+    PRELUDE,
+    REMOVE_STEPS,
+    REPORT
+  ].join("\n");
+
+export const parseStoreSyncResult = (stdout: string): TStoreSyncResult | undefined => {
+  const line = stdout
+    .split("\n")
+    .map((l) => l.trim())
+    .find((l) => l.startsWith(STORE_SYNC_RESULT_MARKER));
+  if (!line) return undefined;
+  try {
+    const parsed = JSON.parse(line.slice(STORE_SYNC_RESULT_MARKER.length)) as Record<string, unknown>;
+    // PowerShell 5.1 writes a one-element array as a bare value.
+    const asIndexes = (value: unknown): number[] => {
+      if (Array.isArray(value)) return value.map(Number);
+      return value === undefined || value === null ? [] : [Number(value)];
+    };
+    return {
+      thumbprint: typeof parsed.thumbprint === "string" ? parsed.thumbprint : undefined,
+      imported: Boolean(parsed.imported),
+      createdBindings: asIndexes(parsed.createdBindings),
+      deleted: asIndexes(parsed.deleted),
+      stillBound: asIndexes(parsed.stillBound),
+      undeletable: (Array.isArray(parsed.undeletable) ? parsed.undeletable : [parsed.undeletable])
+        .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
+        .map((item) => ({ index: Number(item.index), reason: String(item.reason ?? "") })),
+      released: asIndexes(parsed.released)
+    };
+  } catch {
+    return undefined;
+  }
+};

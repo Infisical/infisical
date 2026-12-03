@@ -56,6 +56,7 @@ import { PkiSyncDestinationFields } from "./PkiSyncDestinationFields";
 import { PkiSyncDetailsFields } from "./PkiSyncDetailsFields";
 import { PkiSyncFieldMappingsFields } from "./PkiSyncFieldMappingsFields";
 import { PkiSyncHealthCheckCommandFields } from "./PkiSyncHealthCheckCommandFields";
+import { IIS_BINDINGS_STEP_HELP, PkiSyncIisBindingsFields } from "./PkiSyncIisBindingsFields";
 import { PkiSyncOptionsFields } from "./PkiSyncOptionsFields";
 import { PkiSyncPostSyncCommandFields } from "./PkiSyncPostSyncCommandFields";
 import { PkiSyncTargetHostField } from "./PkiSyncTargetHostField";
@@ -81,6 +82,7 @@ export type TPkiSyncEditStepKey =
   | "destination"
   | "targetHost"
   | "options"
+  | "iisBindings"
   | "mappings"
   | "hostCommands"
   | "certificates"
@@ -138,6 +140,18 @@ const getFormSteps = (
     }
   ];
 
+  if (destination === PkiSync.WindowsCertificateStore) {
+    steps.push({
+      key: "iisBindings",
+      name: "IIS Bindings",
+      description: "IIS sites to update",
+      title: "IIS Bindings",
+      subtitle: IIS_BINDINGS_STEP_HELP.subtitle,
+      rightLabel: "IIS BINDINGS",
+      rightDescription: IIS_BINDINGS_STEP_HELP.rightDescription
+    });
+  }
+
   if (destination === PkiSync.Chef || destination === PkiSync.AwsSecretsManager) {
     steps.push({
       key: "mappings",
@@ -160,7 +174,7 @@ const getFormSteps = (
       subtitle: "Optionally check the host before the sync, and act on it afterward.",
       rightLabel: "COMMANDS",
       rightDescription:
-        "The health check runs first. If the host is not ready, the sync stops and no certificate is delivered.\n\nThe post-sync command runs after the certificates are written, so a service can reload and pick up the new one. It only runs when the sync delivers a file. If either command fails, the sync is marked failed."
+        "The health check runs first. If the host is not ready, the sync stops and no certificate is delivered.\n\nThe post-sync command runs after the certificates are written, so a service can reload and pick up the new one. It only runs when the sync delivers a certificate. If either command fails, the sync is marked failed."
     });
   }
 
@@ -391,6 +405,8 @@ export const EditPkiSyncForm = ({
             />
           </>
         );
+      case "iisBindings":
+        return <PkiSyncIisBindingsFields />;
       case "mappings":
         return <PkiSyncFieldMappingsFields destination={pkiSync.destination} />;
       case "hostCommands":

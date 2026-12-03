@@ -20,10 +20,12 @@ import {
   isPaloAltoNetworksPkiSync,
   KEY_VALUE_SYNC_OPTION_FIELDS,
   PKI_SYNC_MAP,
-  VALUE_SYNC_OPTION_FIELDS
+  VALUE_SYNC_OPTION_FIELDS,
+  WINDOWS_CERTIFICATE_STORE_LABELS
 } from "@app/helpers/pkiSyncs";
 import { useListCertificateProfiles } from "@app/hooks/api/certificateProfiles";
 import {
+  PkiSync,
   PkiSyncExportFormat,
   usePkiSyncOption,
   usePkiSyncPreviewCertificates
@@ -227,6 +229,34 @@ export const PkiSyncReviewFields = ({ applicationId }: Props = {}) => {
             destinationConfig.sslEnabled && (
               <ReviewFieldLabel label="WinRM Transport">HTTPS</ReviewFieldLabel>
             )}
+          {destinationConfig && "store" in destinationConfig && (
+            <ReviewFieldLabel label="Certificate Store">
+              {WINDOWS_CERTIFICATE_STORE_LABELS[destinationConfig.store as string]}
+            </ReviewFieldLabel>
+          )}
+          {destination === PkiSync.WindowsCertificateStore && (
+            <ReviewFieldLabel label="IIS Bindings">
+              {(
+                (
+                  syncOptions as {
+                    iisBindings?: {
+                      siteName: string;
+                      ipAddress: string;
+                      port: number;
+                      hostname?: string;
+                    }[];
+                  }
+                )?.iisBindings ?? []
+              ).map((b) => (
+                <div key={`${b.siteName}-${b.ipAddress}-${b.port}-${b.hostname}`}>
+                  {b.siteName} {b.ipAddress}:{b.port}
+                  {b.hostname ? `:${b.hostname}` : ""}
+                </div>
+              ))}
+              {!(syncOptions as { iisBindings?: unknown[] })?.iisBindings?.length &&
+                "None, store only"}
+            </ReviewFieldLabel>
+          )}
           {isPaloAltoNetworksPkiSync(destination) && destinationConfig && (
             <PaloAltoNetworksReviewFields
               destinationConfig={destinationConfig as TPaloAltoNetworksReviewConfig}

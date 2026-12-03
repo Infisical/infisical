@@ -65,6 +65,7 @@ import {
   SHORT_UUID_NAME_REGEX_FRAGMENT,
   UUID_NAME_REGEX_FRAGMENT
 } from "./pki-sync-certificate-name-fns";
+import { TPkiSyncDALFactory } from "./pki-sync-dal";
 import { PkiSync } from "./pki-sync-enums";
 import { PkiSyncError } from "./pki-sync-errors";
 import { isExportFormatBlockedByFips, PkiSyncExportFormat } from "./pki-sync-export-fns";
@@ -74,6 +75,7 @@ import {
   findSingleCertificateHostCommandVariables,
   formatHostCommandVariables,
   HostCommandKind,
+  HostCommandVariable,
   THostCommandResult
 } from "./pki-sync-host-command-fns";
 import { getPkiSyncConnectionApps, PKI_SYNC_NAME_MAP } from "./pki-sync-maps";
@@ -86,6 +88,17 @@ import {
   TPkiSyncSyncResult,
   TPkiSyncWithCredentials
 } from "./pki-sync-types";
+import {
+  WINDOWS_CERTIFICATE_STORE_PKI_SYNC_LIST_OPTION,
+  WINDOWS_CERTIFICATE_STORE_UNAVAILABLE_HOST_COMMAND_VARIABLES,
+  WindowsIisBindingSchema
+} from "./windows-certificate-store";
+import {
+  ONE_CERTIFICATE_WITH_BINDINGS_MESSAGE,
+  runWindowsCertificateStoreHealthCheck,
+  testWindowsCertificateStoreReachability,
+  windowsCertificateStorePkiSyncFactory
+} from "./windows-certificate-store/windows-certificate-store-pki-sync-fns";
 import { WINDOWS_SERVER_PKI_SYNC_LIST_OPTION } from "./windows-server/windows-server-pki-sync-constants";
 import { windowsServerPkiSyncFactory } from "./windows-server/windows-server-pki-sync-fns";
 
@@ -105,6 +118,7 @@ const PKI_SYNC_LIST_OPTIONS = {
   [PkiSync.Imperva]: IMPERVA_PKI_SYNC_LIST_OPTION,
   [PkiSync.LinuxServer]: LINUX_SERVER_PKI_SYNC_LIST_OPTION,
   [PkiSync.WindowsServer]: WINDOWS_SERVER_PKI_SYNC_LIST_OPTION,
+  [PkiSync.WindowsCertificateStore]: WINDOWS_CERTIFICATE_STORE_PKI_SYNC_LIST_OPTION,
   [PkiSync.NutanixPrismCentral]: NUTANIX_PRISM_CENTRAL_PKI_SYNC_LIST_OPTION
 };
 
@@ -301,6 +315,9 @@ export const PkiSyncFns = {
       case PkiSync.WindowsServer: {
         throw new Error("Windows Server does not support importing certificates into Infisical");
       }
+      case PkiSync.WindowsCertificateStore: {
+        throw new Error("Windows Certificate Store does not support importing certificates into Infisical");
+      }
       case PkiSync.NutanixPrismCentral: {
         throw new Error(
           "Nutanix Prism Central does not support importing certificates into Infisical (private keys cannot be extracted)"
@@ -324,6 +341,7 @@ export const PkiSyncFns = {
       kmsDataKeyService: TKmsDataKeyService;
       certificateDAL: TCertificateDALFactory;
       certificateSyncDAL: TCertificateSyncDALFactory;
+      pkiSyncDAL: Pick<TPkiSyncDALFactory, "findById" | "updateById" | "primaryNode">;
       gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
       gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
       keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
@@ -468,6 +486,20 @@ export const PkiSyncFns = {
         });
         return windowsServerPkiSync.syncCertificates(pkiSync, certificateMap);
       }
+      case PkiSync.WindowsCertificateStore: {
+        checkPkiSyncDestination(pkiSync, PkiSync.WindowsCertificateStore as PkiSync);
+        if (!dependencies.gatewayV2Service) {
+          throw new Error("Windows Certificate Store sync requires a gateway to reach the host.");
+        }
+        return windowsCertificateStorePkiSyncFactory({
+          certificateSyncDAL: dependencies.certificateSyncDAL,
+          certificateDAL: dependencies.certificateDAL,
+          pkiSyncDAL: dependencies.pkiSyncDAL,
+          gatewayV2Service: dependencies.gatewayV2Service,
+          gatewayPoolService: dependencies.gatewayPoolService,
+          keyStore: dependencies.keyStore
+        }).syncCertificates(pkiSync, certificateMap);
+      }
       case PkiSync.NutanixPrismCentral: {
         checkPkiSyncDestination(pkiSync, PkiSync.NutanixPrismCentral as PkiSync);
         const nutanixPkiSync = nutanixPrismCentralPkiSyncFactory({
@@ -535,6 +567,19 @@ export const PkiSyncFns = {
         });
         return windowsServerPkiSync.runHealthCheck(pkiSync, certificateMap);
       }
+      case PkiSync.WindowsCertificateStore: {
+        if (!dependencies.gatewayV2Service) {
+          throw new PkiSyncError({
+            shouldRetry: false,
+            message: "Windows Certificate Store sync requires a gateway to reach the host."
+          });
+        }
+        return runWindowsCertificateStoreHealthCheck(pkiSync, certificateMap, {
+          gatewayV2Service: dependencies.gatewayV2Service,
+          gatewayPoolService: dependencies.gatewayPoolService,
+          keyStore: dependencies.keyStore
+        });
+      }
       default:
         return undefined;
     }
@@ -590,6 +635,21 @@ export const PkiSyncFns = {
         keyStore: dependencies.keyStore
       });
       await windowsServerPkiSync.testReachability(pkiSync as unknown as TPkiSyncWithCredentials);
+      return;
+    }
+
+    if (pkiSync.destination === PkiSync.WindowsCertificateStore) {
+      if (!dependencies.gatewayV2Service) {
+        throw new PkiSyncError({
+          shouldRetry: false,
+          message: "Windows Certificate Store sync requires a gateway to reach the host."
+        });
+      }
+      await testWindowsCertificateStoreReachability(pkiSync as unknown as TPkiSyncWithCredentials, {
+        gatewayV2Service: dependencies.gatewayV2Service,
+        gatewayPoolService: dependencies.gatewayPoolService,
+        keyStore: dependencies.keyStore
+      });
     }
   },
 
@@ -603,6 +663,7 @@ export const PkiSyncFns = {
       certificateDAL: TCertificateDALFactory;
       certificateMap: TCertificateMap;
       removalOptions?: TPkiSyncRemovalOptions;
+      pkiSyncDAL: Pick<TPkiSyncDALFactory, "findById" | "updateById" | "primaryNode">;
       gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
       gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
       keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
@@ -795,6 +856,21 @@ export const PkiSyncFns = {
         });
         break;
       }
+      case PkiSync.WindowsCertificateStore: {
+        checkPkiSyncDestination(pkiSync, PkiSync.WindowsCertificateStore as PkiSync);
+        if (!dependencies.gatewayV2Service) {
+          throw new Error("Windows Certificate Store sync requires a gateway to reach the host.");
+        }
+        await windowsCertificateStorePkiSyncFactory({
+          certificateSyncDAL: dependencies.certificateSyncDAL,
+          certificateDAL: dependencies.certificateDAL,
+          pkiSyncDAL: dependencies.pkiSyncDAL,
+          gatewayV2Service: dependencies.gatewayV2Service,
+          gatewayPoolService: dependencies.gatewayPoolService,
+          keyStore: dependencies.keyStore
+        }).removeCertificates(pkiSync, certificateNames, { certificateMap: dependencies.certificateMap });
+        break;
+      }
       case PkiSync.NutanixPrismCentral: {
         throw new PkiSyncError({
           shouldRetry: false,
@@ -826,6 +902,11 @@ export const PkiSyncFns = {
 };
 
 type TPkiSyncCertificateCap = { cap: number; reason: (resultingCertificateCount: number) => string };
+
+// Host command variables a destination's command schema rejects, so no message offers them.
+const UNAVAILABLE_HOST_COMMAND_VARIABLES: Partial<Record<PkiSync, HostCommandVariable[]>> = {
+  [PkiSync.WindowsCertificateStore]: WINDOWS_CERTIFICATE_STORE_UNAVAILABLE_HOST_COMMAND_VARIABLES
+};
 
 const getPkiSyncCertificateCaps = (
   destination: PkiSync,
@@ -860,15 +941,30 @@ const getPkiSyncCertificateCaps = (
     const singleCertificateVariables = findSingleCertificateHostCommandVariables(command);
 
     if (singleCertificateVariables.length > 0) {
+      const unavailable = UNAVAILABLE_HOST_COMMAND_VARIABLES[destination] ?? [];
+      const everyCertificateVariables = [
+        HostCommandVariable.CertificateFiles,
+        HostCommandVariable.CertificateDirectory
+      ].filter((variable) => !unavailable.includes(variable));
+      const advice = everyCertificateVariables.length
+        ? `Use ${everyCertificateVariables.map((variable) => `{{${variable}}}`).join(" or ")} to write a command that covers every certificate in the run.`
+        : "Remove it, or link a single certificate.";
       caps.push({
         cap: 1,
         reason: () =>
           `This sync's ${kind} uses ${formatHostCommandVariables(
             singleCertificateVariables
-          )}. A variable that names one certificate can only be used on a sync with a single certificate linked. Use {{certificateFiles}} or {{certificateDirectory}} to write a command that covers every certificate in the run.`
+          )}. A variable that names one certificate can only be used on a sync with a single certificate linked. ${advice}`
       });
     }
   });
+
+  if (destination === PkiSync.WindowsCertificateStore) {
+    const bindings = WindowsIisBindingSchema.array().safeParse(syncOptions?.iisBindings ?? []);
+    if (bindings.success && bindings.data.length > 0) {
+      caps.push({ cap: 1, reason: () => ONE_CERTIFICATE_WITH_BINDINGS_MESSAGE });
+    }
+  }
 
   if (destination === PkiSync.GcpCertificateManager) {
     const gcpConfig = destinationConfig as TGcpCertificateManagerPkiSyncConfig | undefined;

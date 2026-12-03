@@ -17,6 +17,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { isWinRMPkiSync } from "@app/helpers/pkiSyncs";
 import { useDebounce } from "@app/hooks";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { useLdapConnectionListMachines } from "@app/hooks/api/appConnections/ldap";
@@ -31,7 +32,9 @@ type Props = {
 
 export const PkiSyncTargetHostField = ({ applicationId }: Props) => {
   const { control, watch } = useFormContext<
-    TPkiSyncForm & { destination: PkiSync.LinuxServer | PkiSync.WindowsServer }
+    TPkiSyncForm & {
+      destination: PkiSync.LinuxServer | PkiSync.WindowsServer | PkiSync.WindowsCertificateStore;
+    }
   >();
 
   const connection = watch("connection");
@@ -54,7 +57,7 @@ export const PkiSyncTargetHostField = ({ applicationId }: Props) => {
   if (!isLdapConnection) return null;
 
   const windowsPortHint = sslEnabled ? "5986" : "5985";
-  const defaultPortHint = destination === PkiSync.WindowsServer ? windowsPortHint : "22";
+  const defaultPortHint = isWinRMPkiSync(destination) ? windowsPortHint : "22";
 
   const options = (machines ?? []).map((machine) => ({
     value: machine.hostname,
@@ -146,7 +149,7 @@ export const PkiSyncTargetHostField = ({ applicationId }: Props) => {
           </Field>
         )}
       />
-      {destination === PkiSync.WindowsServer && (
+      {isWinRMPkiSync(destination) && (
         <>
           <Controller
             name="destinationConfig.sslEnabled"

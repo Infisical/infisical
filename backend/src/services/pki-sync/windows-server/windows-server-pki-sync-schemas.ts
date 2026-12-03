@@ -44,7 +44,7 @@ const WINDOWS_PATH_ALLOWED_CHARS = new RE2("^[A-Za-z0-9 ._\\-\\\\/:]+$");
 const WINDOWS_DOUBLE_SEPARATOR = new RE2("[\\\\/]{2,}");
 // A Windows account name (user or group), e.g. "DOMAIN\\svc", "user@domain.com", "BUILTIN\\Administrators",
 // "NT AUTHORITY\\SYSTEM", ".\\localuser". Restricted so it is safe to embed in the icacls command on the host.
-const WINDOWS_IDENTITY = new RE2("^[A-Za-z0-9 ._@$\\\\-]+$");
+export const WINDOWS_IDENTITY = new RE2("^[A-Za-z0-9 ._@$\\\\-]+$");
 
 // Access level granted on delivered files; mapped to icacls rights on the gateway (R / M / F).
 export enum WindowsFileAccess {

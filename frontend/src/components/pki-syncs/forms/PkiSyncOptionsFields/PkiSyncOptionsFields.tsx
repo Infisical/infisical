@@ -22,11 +22,45 @@ import { NameSchemaHoverCard } from "./NameSchemaHoverCard";
 import { NetScalerSyncOptions } from "./NetScalerSyncOptions";
 import { PaloAltoNetworksSyncOptions } from "./PaloAltoNetworksSyncOptions";
 import { SyncSwitchField } from "./SyncSwitchField";
+import { WindowsCertificateStoreSyncOptions } from "./WindowsCertificateStoreSyncOptions";
 import { WindowsServerSyncOptions } from "./WindowsServerSyncOptions";
 
 type Props = {
   destination?: PkiSync;
   isUpdate?: boolean;
+};
+
+const CertificateNameSchemaHint = ({ destination }: { destination: PkiSync }) => {
+  if (destination === PkiSync.LinuxServer || destination === PkiSync.WindowsServer) {
+    return (
+      <span className="mt-1 text-xs text-muted">
+        A placeholder is optional here. Include one (for example <code>{"{{commonName}}"}</code>) so
+        each certificate resolves to a distinct file name. A schema with no placeholder resolves to
+        a fixed name and can be linked to only one certificate. When placeholders resolve, any
+        characters the destination doesn&apos;t support are replaced with hyphens.
+      </span>
+    );
+  }
+  if (destination === PkiSync.WindowsCertificateStore) {
+    return (
+      <span className="mt-1 text-xs text-muted">
+        The name becomes the certificate&apos;s friendly name in the store. A placeholder is
+        optional here. Include one (for example <code>{"{{commonName}}"}</code>) so each certificate
+        gets a distinct name. A schema with no placeholder resolves to a fixed name and can be
+        linked to only one certificate. When placeholders resolve, any characters the destination
+        doesn&apos;t support are replaced with hyphens.
+      </span>
+    );
+  }
+  return (
+    <span className="mt-1 text-xs text-muted">
+      The schema must include <code>{"{{certificateId}}"}</code> or{" "}
+      <code>{"{{shortCertificateId}}"}</code> so each certificate gets a unique name. The template
+      itself can only contain letters, numbers, and the separators allowed by the destination. When
+      placeholders resolve, any characters the destination doesn&apos;t support are replaced with
+      hyphens.
+    </span>
+  );
 };
 
 const renderDestinationOptions = (currentDestination: PkiSync, isUpdate?: boolean) => {
@@ -58,6 +92,8 @@ const renderDestinationOptions = (currentDestination: PkiSync, isUpdate?: boolea
       return <LinuxServerSyncOptions isUpdate={isUpdate} />;
     case PkiSync.WindowsServer:
       return <WindowsServerSyncOptions isUpdate={isUpdate} />;
+    case PkiSync.WindowsCertificateStore:
+      return <WindowsCertificateStoreSyncOptions />;
     default:
       return null;
   }
@@ -83,6 +119,8 @@ export const PkiSyncOptionsFields = ({ destination, isUpdate }: Props) => {
               certificates manually outside of Infisical.
               {currentDestination === PkiSync.AwsElasticLoadBalancer &&
                 " For AWS Elastic Load Balancer, this removes the certificate from both the load balancer listeners and AWS Certificate Manager, affecting only certificates managed by this sync."}
+              {currentDestination === PkiSync.WindowsCertificateStore &&
+                " For Windows Certificate Store, a certificate an HTTPS binding still uses is deleted once no binding uses it, and a certificate replaced by its renewal is deleted even when this is off."}
             </>
           }
         />
@@ -144,24 +182,7 @@ export const PkiSyncOptionsFields = ({ destination, isUpdate }: Props) => {
                         belongs to
                       </li>
                     </ul>
-                    {currentDestination === PkiSync.LinuxServer ||
-                    currentDestination === PkiSync.WindowsServer ? (
-                      <span className="mt-1 text-xs text-muted">
-                        A placeholder is optional here. Include one (for example{" "}
-                        <code>{"{{commonName}}"}</code>) so each certificate resolves to a distinct
-                        file name. A schema with no placeholder resolves to a fixed name and can be
-                        linked to only one certificate. When placeholders resolve, any characters
-                        the destination doesn&apos;t support are replaced with hyphens.
-                      </span>
-                    ) : (
-                      <span className="mt-1 text-xs text-muted">
-                        The schema must include <code>{"{{certificateId}}"}</code> or{" "}
-                        <code>{"{{shortCertificateId}}"}</code> so each certificate gets a unique
-                        name. The template itself can only contain letters, numbers, and the
-                        separators allowed by the destination. When placeholders resolve, any
-                        characters the destination doesn&apos;t support are replaced with hyphens.
-                      </span>
-                    )}
+                    <CertificateNameSchemaHint destination={currentDestination} />
                   </div>
                 </NameSchemaHoverCard>
               </FieldLabel>

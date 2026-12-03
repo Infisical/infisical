@@ -88,6 +88,9 @@ export const getPkiSyncCertificateCap = ({
     caps.push(1);
   }
 
+  // An IIS binding serves one certificate, so a sync with bindings holds one.
+  if (Array.isArray(syncOptions?.iisBindings) && syncOptions.iisBindings.length > 0) caps.push(1);
+
   const certificateMapBinding = destinationConfig?.certificateMapBinding as
     | { certificateMap?: string }
     | undefined;

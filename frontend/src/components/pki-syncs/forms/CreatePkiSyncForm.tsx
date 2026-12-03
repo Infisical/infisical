@@ -51,6 +51,7 @@ import { PkiSyncDestinationFields } from "./PkiSyncDestinationFields";
 import { PkiSyncDetailsFields } from "./PkiSyncDetailsFields";
 import { PkiSyncFieldMappingsFields } from "./PkiSyncFieldMappingsFields";
 import { PkiSyncHealthCheckCommandFields } from "./PkiSyncHealthCheckCommandFields";
+import { IIS_BINDINGS_STEP_HELP, PkiSyncIisBindingsFields } from "./PkiSyncIisBindingsFields";
 import { PkiSyncOptionsFields } from "./PkiSyncOptionsFields";
 import { PkiSyncPostSyncCommandFields } from "./PkiSyncPostSyncCommandFields";
 import { PkiSyncReviewFields } from "./PkiSyncReviewFields";
@@ -107,12 +108,18 @@ const STEP_META: Record<
     rightDescription:
       "Map each certificate component (certificate, private key, and chain) to the field names used at the destination."
   },
+  iisBindings: {
+    short: "IIS sites to update",
+    subtitle: IIS_BINDINGS_STEP_HELP.subtitle,
+    rightLabel: "IIS BINDINGS",
+    rightDescription: IIS_BINDINGS_STEP_HELP.rightDescription
+  },
   hostCommands: {
     short: "Commands on the host",
     subtitle: "Check the host before the sync, and run a command after it.",
     rightLabel: "COMMANDS",
     rightDescription:
-      "The health check runs first. If the host is not ready, the sync stops and no certificate is delivered.\n\nThe post-sync command runs after the certificates are written, so a service can reload and pick up the new one. It only runs when the sync delivers a file. If either command fails, the sync is marked failed."
+      "The health check runs first. If the host is not ready, the sync stops and no certificate is delivered.\n\nThe post-sync command runs after the certificates are written, so a service can reload and pick up the new one. It only runs when the sync delivers a certificate. If either command fails, the sync is marked failed."
   },
   details: {
     short: "Name and description",
@@ -163,6 +170,14 @@ const getFormTabs = (
     key: "options",
     fields: ["syncOptions", "credentials"] as FieldPath<TPkiSyncForm>[]
   });
+
+  if (destination === PkiSync.WindowsCertificateStore) {
+    baseTabs.push({
+      name: "IIS Bindings",
+      key: "iisBindings",
+      fields: ["syncOptions"] as FieldPath<TPkiSyncForm>[]
+    });
+  }
 
   if (destination === PkiSync.Chef || destination === PkiSync.AwsSecretsManager) {
     baseTabs.push({
@@ -238,6 +253,9 @@ export const CreatePkiSyncForm = ({
               ? PkiSyncExportFormat.Pkcs12
               : PkiSyncExportFormat.Pem,
           includePrivateKey: true
+        }),
+        ...(destination === PkiSync.WindowsCertificateStore && {
+          allowPrivateKeyExport: false
         }),
         ...(destination === PkiSync.KempLoadMaster && {
           caCertificateNameSchema: KEMP_DEFAULT_CA_NAME_SCHEMA
@@ -450,6 +468,7 @@ export const CreatePkiSyncForm = ({
                 />
               </>
             )}
+            {currentKey === "iisBindings" && <PkiSyncIisBindingsFields />}
             {currentKey === "mappings" && <PkiSyncFieldMappingsFields destination={destination} />}
             {currentKey === "hostCommands" && (
               <div className="flex flex-col gap-8">

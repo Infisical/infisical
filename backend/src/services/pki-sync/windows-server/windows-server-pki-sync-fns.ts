@@ -83,13 +83,16 @@ const resolveWindowsExportOptions = (options: TWindowsServerSyncOptions) => ({
 const TRAILING_BACKSLASH = new RE2("\\\\+$");
 const joinWindowsPath = (dir: string, name: string): string => `${dir.replace(TRAILING_BACKSLASH, "")}\\${name}`;
 
-type TWinRMSyncTarget = {
+export type TWinRMSyncTarget = {
   credentials: TWinRMCredentials;
   gatewayId?: string;
   gatewayPoolId?: string | null;
 };
 
-type TGatewayServices = Pick<TWindowsServerPkiSyncFactoryDeps, "gatewayV2Service" | "gatewayPoolService" | "keyStore">;
+export type TGatewayServices = Pick<
+  TWindowsServerPkiSyncFactoryDeps,
+  "gatewayV2Service" | "gatewayPoolService" | "keyStore"
+>;
 
 const DEFAULT_WINRM_PORT = 5985;
 const DEFAULT_WINRM_HTTPS_PORT = 5986;
@@ -129,7 +132,7 @@ const buildLdapBackedWinRMTarget = async (
   };
 };
 
-const buildWinRMTarget = async (
+export const buildWinRMTarget = async (
   pkiSync: THealthCheckTarget,
   gatewayServices: TGatewayServices
 ): Promise<TWinRMSyncTarget> => {
