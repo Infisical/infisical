@@ -780,11 +780,11 @@ describe("generatePkcs12FromCertificate", () => {
       alias: "leaf"
     });
 
-    expect((await readWithPkijs(pfx, password)).privateKeyDer).toEqual(leaf.pkcs8);
+    const { pfx: parsed, privateKeyDer } = await readWithPkijs(pfx, password);
+    expect(privateKeyDer).toEqual(leaf.pkcs8);
 
-    // Recomputes the MAC per RFC 7292 Appendix B.2, independently of pkijs. OpenSSL can't check this: it falls back to
-    // the legacy byte-wise password encoding and still accepts a MAC built from it.
-    const { pfx: parsed } = await readWithPkijs(pfx, password);
+    // Recomputes the MAC per RFC 7292 Appendix B.2, independently of pkijs. The openssl pkcs12 CLI can't check this: when
+    // the MAC fails, it retries with the legacy byte-wise password encoding and accepts a MAC built from it.
     const macData = parsed.macData as pkijs.MacData;
     expect(macData.mac.digestAlgorithm.algorithmId).toBe("1.3.14.3.2.26");
     const hashLength = 20;
