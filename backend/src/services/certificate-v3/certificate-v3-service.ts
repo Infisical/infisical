@@ -35,6 +35,7 @@ import { CaType } from "@app/services/certificate-authority/certificate-authorit
 import { assertCaInProfileProject } from "@app/services/certificate-authority/certificate-authority-fns";
 import {
   assertCaSupportsCustomExtensions,
+  caAllowsOrderWithoutTtl,
   caSignsCsrAsSent,
   caUsesExternalIssuanceQueue
 } from "@app/services/certificate-authority/certificate-authority-maps";
@@ -1950,6 +1951,7 @@ export const certificateV3ServiceFactory = ({
     }
 
     const preflightCa = profile.caId ? await certificateAuthorityDAL.findByIdWithAssociatedCa(profile.caId) : undefined;
+    const orderCaType = preflightCa?.externalCa?.type as CaType | undefined;
     certificateRequest.subjectAlternativeNames = applyCommonNameDefaultSan({
       defaults: profile.defaults,
       enrollmentType: EnrollmentType.API,
@@ -1958,8 +1960,7 @@ export const certificateV3ServiceFactory = ({
       requestedSubjectAlternativeNames: certificateOrder.csr
         ? certificateRequest.subjectAlternativeNames
         : (certificateOrder.altNames ?? []),
-      isCsrSignedAsSent:
-        Boolean(certificateOrder.csr) && caSignsCsrAsSent(preflightCa?.externalCa?.type as CaType | undefined)
+      isCsrSignedAsSent: Boolean(certificateOrder.csr) && caSignsCsrAsSent(orderCaType)
     }).subjectAlternativeNames;
     if (preflightCa) {
       assertCaInProfileProject(preflightCa, profile);
@@ -1982,11 +1983,14 @@ export const certificateV3ServiceFactory = ({
       };
     }
 
-    const orderEffectiveTtl = resolveEffectiveTtl({
-      requestTtl: certificateOrder.validity?.ttl,
-      profileDefaultTtlDays: profile.defaults?.ttlDays,
-      flowDefaultTtl: ""
-    });
+    const orderEffectiveTtl =
+      caAllowsOrderWithoutTtl(orderCaType) && !certificateOrder.validity?.ttl && !profile.defaults?.ttlDays
+        ? undefined
+        : resolveEffectiveTtl({
+            requestTtl: certificateOrder.validity?.ttl,
+            profileDefaultTtlDays: profile.defaults?.ttlDays,
+            flowDefaultTtl: ""
+          });
     const mappedCertificateRequest = mapEnumsForValidation(certificateRequest);
 
     if (certificateOrder.csr) {

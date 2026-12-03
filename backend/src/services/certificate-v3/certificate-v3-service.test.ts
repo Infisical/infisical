@@ -2525,6 +2525,94 @@ describe("CertificateV3Service", () => {
         ).rejects.toThrow("path length between 0 and 3 is required");
       });
     });
+
+    describe("external CA order TTL", () => {
+      const profileId = "profile-no-ttl";
+
+      const orderFromExternalCa = (
+        externalCaType: CaType,
+        { requestTtl = "", profileDefaultTtlDays }: { requestTtl?: string; profileDefaultTtlDays?: number } = {}
+      ) => {
+        vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+          id: profileId,
+          projectId: "project-123",
+          enrollmentType: EnrollmentType.API,
+          issuerType: IssuerType.CA,
+          caId: "ca-123",
+          certificatePolicyId: "policy-123",
+          slug: "no-ttl-profile",
+          apiConfigId: "api-config-1",
+          defaults: profileDefaultTtlDays ? { ttlDays: profileDefaultTtlDays } : null
+        } as any);
+        vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue({
+          id: "ca-123",
+          projectId: "project-123",
+          status: CaStatus.ACTIVE,
+          externalCa: { id: "ext-ca-1", type: externalCaType }
+        } as any);
+        vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+          isValid: true,
+          errors: []
+        } as any);
+        vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation(
+          async (callback: (tx: any) => Promise<unknown>) => callback({})
+        );
+
+        return service.orderCertificate({
+          profileId,
+          certificateOrder: { ...mockCertificateOrder, validity: { ttl: requestTtl } },
+          ...mockActorContext
+        });
+      };
+
+      it.each([CaType.ADCS, CaType.AZURE_AD_CS])(
+        "accepts a %s order and leaves validity to the certificate template",
+        async (caType) => {
+          await orderFromExternalCa(caType);
+
+          expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(
+            expect.objectContaining({ ttl: undefined })
+          );
+          expect(mockCertificateIssuanceQueue.queueCertificateIssuance).toHaveBeenCalledWith(
+            expect.objectContaining({ ttl: "1y" })
+          );
+        }
+      );
+
+      it("stores no TTL on the held request row of an ADCS order under an approval policy", async () => {
+        vi.mocked(mockApprovalPolicyService.matchPolicy).mockResolvedValue({
+          id: "approval-policy-1",
+          isActive: true
+        } as any);
+
+        await orderFromExternalCa(CaType.ADCS);
+
+        expect(mockCertificateRequestDAL.create).toHaveBeenCalledWith(
+          expect.objectContaining({ ttl: null }),
+          expect.anything()
+        );
+        expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        { name: "the request TTL", input: { requestTtl: "30d", profileDefaultTtlDays: 10 }, ttl: "30d" },
+        { name: "the profile default TTL", input: { profileDefaultTtlDays: 10 }, ttl: "10d" }
+      ])("uses $name for an ADCS order when one is set", async ({ input, ttl }) => {
+        await orderFromExternalCa(CaType.ADCS, input);
+
+        expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(
+          expect.objectContaining({ ttl })
+        );
+        expect(mockCertificateIssuanceQueue.queueCertificateIssuance).toHaveBeenCalledWith(
+          expect.objectContaining({ ttl })
+        );
+      });
+
+      it.each([CaType.DIGICERT, CaType.AWS_PCA])("still refuses a %s order", async (caType) => {
+        await expect(orderFromExternalCa(caType)).rejects.toThrow("Certificate issuance requires a valid TTL");
+        expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe("algorithm compatibility (integration tests)", () => {

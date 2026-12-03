@@ -84,6 +84,27 @@ func TestAwsPcaCA_Issue(t *testing.T) {
 		}
 	})
 
+	t.Run("should refuse an order with no TTL on a profile with no default TTL", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		pca := pki.NewAwsPcaCA(t, proj)
+		o := newOrderIssuer(t, proj, pca.CA)
+		body := pki.ServerCertificate(id.Short() + ".pca.test")
+		body.Attributes.Ttl = nil
+
+		// Action
+		res := pki.Request(t, o.Operator, o.App, o.Profile, body)
+
+		// Assert
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
+		require.Equal(t, "Certificate issuance requires a valid TTL", apierr.Message(res.Body))
+		require.Zero(t, pki.Requests(t, proj, o.Profile))
+		require.Empty(t, pca.Acct.ACMPCA.State(t).Authorities[pca.ARN].Issued)
+	})
+
 	t.Run("should refuse to create the CA when the Private CA is not active", func(t *testing.T) {
 		t.Parallel()
 

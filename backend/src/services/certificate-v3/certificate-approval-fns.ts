@@ -14,6 +14,7 @@ import { TCertificateAuthorityDALFactory } from "@app/services/certificate-autho
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { assertCaInProfileProject } from "@app/services/certificate-authority/certificate-authority-fns";
 import {
+  caAllowsOrderWithoutTtl,
   caSignsCsrAsSent,
   caUsesExternalIssuanceQueue
 } from "@app/services/certificate-authority/certificate-authority-maps";
@@ -662,6 +663,15 @@ export const certificateApprovalServiceFactory = (
 
     const caType = (targetCa.externalCa?.type as CaType) ?? CaType.INTERNAL;
 
+    // A request can be held without a TTL only for a CA whose template decides validity, so one
+    // whose profile has since moved to a CA that needs a TTL cannot be issued as submitted.
+    if (!ttl && certRequest.caId && certRequest.caId !== targetCa.id && !caAllowsOrderWithoutTtl(caType)) {
+      throw new BadRequestError({
+        message:
+          "This request has no TTL, and its certificate profile now uses a certificate authority that requires one. Submit a new certificate request."
+      });
+    }
+
     if (!caUsesExternalIssuanceQueue(caType)) {
       return null;
     }
@@ -701,7 +711,7 @@ export const certificateApprovalServiceFactory = (
       });
     }
 
-    const effectiveTtl = ttl || "1y";
+    const queueTtl = ttl || "1y";
 
     const mappedReconstructedRequest = buildRevalidationRequest({
       csr: certRequest.csr,
@@ -721,7 +731,7 @@ export const certificateApprovalServiceFactory = (
       basicConstraints: certRequest.basicConstraints as { isCA: boolean; pathLength?: number | null } | null,
       customExtensions: toRequestCustomExtensions(certRequest.customExtensions),
       profileDefaults: profile.defaults,
-      ttl: effectiveTtl,
+      ttl: caAllowsOrderWithoutTtl(caType) ? ttl : queueTtl,
       isCsrSignedAsSent: caSignsCsrAsSent(caType)
     });
 
@@ -752,7 +762,7 @@ export const certificateApprovalServiceFactory = (
       profileId: profile.id,
       caId: profile.caId || "",
       caType,
-      ttl: effectiveTtl,
+      ttl: queueTtl,
       signatureAlgorithm: certRequest.signatureAlgorithm || "",
       keyAlgorithm: certRequest.keyAlgorithm || "",
       commonName: mappedReconstructedRequest.commonName || "",
