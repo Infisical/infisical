@@ -77,7 +77,11 @@ describe("resource limits", () => {
       pamMembersPerAccountLimit: 6,
       pamPendingAccessRequestsPerUserLimit: 7,
       pamPostgresRecordingStorageGbPerOrgLimit: 8,
-      pamActivePostgresRecordingSessionsPerOrgLimit: 9
+      pamActivePostgresRecordingSessionsPerOrgLimit: 9,
+      pamAlertsPerFolderLimit: 10,
+      pamDiscoveredAccountsPerSourceLimit: 11,
+      pamDependenciesPerAccountLimit: 12,
+      pamCliSessionsPerUserLimit: 13
     });
     const limits = await getResourceLimits(licenseService, ORG_ID);
     expect(
@@ -90,8 +94,12 @@ describe("resource limits", () => {
         ResourceLimit.PamMembersPerAccount,
         ResourceLimit.PamPendingAccessRequestsPerUser,
         ResourceLimit.PamPostgresRecordingStorageGbPerOrg,
-        ResourceLimit.PamActivePostgresRecordingSessionsPerOrg
+        ResourceLimit.PamActivePostgresRecordingSessionsPerOrg,
+        ResourceLimit.PamAlertsPerFolder,
+        ResourceLimit.PamDiscoveredAccountsPerSource,
+        ResourceLimit.PamDependenciesPerAccount,
+        ResourceLimit.PamCliSessionsPerUser
       ].map((limit) => limits.max(limit))
-    ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
   });
 });

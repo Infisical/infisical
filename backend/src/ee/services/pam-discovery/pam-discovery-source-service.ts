@@ -22,10 +22,11 @@ import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
+import { getResourceLimits, NO_RESOURCE_LIMITS, ResourceLimit } from "@app/lib/resource-limits";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
+import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import {
   ROTATION_STATUS,
@@ -93,6 +94,7 @@ type TPamDiscoverySourceServiceFactoryDep = {
     "resolveEffectiveGatewayId" | "resolveAttachableGatewayFromPool"
   >;
   orgDAL: Pick<TOrgDALFactory, "findById">;
+  projectDAL: Pick<TProjectDALFactory, "findById">;
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
   cronJob: TCronJobFactory;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -172,6 +174,7 @@ export type TPamDiscoverySourceServiceFactory = ReturnType<typeof pamDiscoverySo
 export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServiceFactoryDep) => {
   const {
     pamDiscoverySourceDAL,
+    projectDAL,
     pamDiscoverySourceRunDAL,
     pamDiscoveredAccountDAL,
     pamAccountDependencyDAL,
@@ -543,8 +546,57 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
       });
 
       const controller = new AbortController();
-      const { accounts, machineErrors, dependencies, scannedDependencyMachines, scannedAccountMachines } =
-        await withScanTimeout(provider.scan(controller.signal), controller, MAX_SCAN_DURATION_MS);
+      const {
+        accounts: scannedAccounts,
+        machineErrors,
+        dependencies: scannedDependencies,
+        scannedDependencyMachines,
+        scannedAccountMachines
+      } = await withScanTimeout(provider.scan(controller.signal), controller, MAX_SCAN_DURATION_MS);
+
+      // Rows already stored always refresh; only new rows stop at the plan's cap, and the run says what it skipped.
+      const project = await projectDAL.findById(source.projectId);
+      const resourceLimits = project ? await getResourceLimits(licenseService, project.orgId) : NO_RESOURCE_LIMITS;
+      const accountsCap = resourceLimits.max(ResourceLimit.PamDiscoveredAccountsPerSource);
+      let accounts = scannedAccounts;
+      if (accountsCap !== null) {
+        const stored = new Set(
+          (await pamDiscoveredAccountDAL.findFingerprintLinks(sourceId)).map((a) => a.fingerprint)
+        );
+        let room = Math.max(accountsCap - stored.size, 0);
+        accounts = scannedAccounts.filter((a) => {
+          if (stored.has(a.fingerprint)) return true;
+          if (room <= 0) return false;
+          room -= 1;
+          return true;
+        });
+        const skipped = scannedAccounts.length - accounts.length;
+        if (skipped > 0) {
+          machineErrors.push({
+            machine: "Discovery limit",
+            error: `${skipped} newly found accounts were not stored: this discovery source has reached its maximum of ${accountsCap} discovered accounts.`
+          });
+        }
+      }
+      const dependenciesCap = resourceLimits.max(ResourceLimit.PamDependenciesPerAccount);
+      let dependencies = scannedDependencies;
+      if (dependenciesCap !== null) {
+        const perAccount = new Map<string, number>();
+        dependencies = scannedDependencies.filter((dep) => {
+          const used = perAccount.get(dep.fingerprint) ?? 0;
+          if (used >= dependenciesCap) return false;
+          perAccount.set(dep.fingerprint, used + 1);
+          return true;
+        });
+        const skipped = scannedDependencies.length - dependencies.length;
+        if (skipped > 0) {
+          machineErrors.push({
+            machine: "Discovery limit",
+            error: `${skipped} dependencies were not stored: an account can have at most ${dependenciesCap} dependencies.`
+          });
+        }
+      }
+
       const upsertLimit = pLimit(DISCOVERED_UPSERT_CONCURRENCY);
       const results = await Promise.all(
         accounts.map((d) =>
@@ -633,7 +685,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
       const newCount = results.filter((r) => r.isNew).length;
       await pamDiscoverySourceRunDAL.updateById(run.id, {
         status: PamDiscoveryRunStatus.Completed,
-        discoveredCount: accounts.length,
+        discoveredCount: scannedAccounts.length,
         newCount,
         dependencyCount,
         newDependencyCount,
@@ -652,7 +704,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
             runId: run.id,
             status: PamDiscoveryRunStatus.Completed,
             triggeredBy,
-            discoveredCount: accounts.length,
+            discoveredCount: scannedAccounts.length,
             newCount
           }
         }

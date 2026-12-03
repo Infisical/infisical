@@ -144,6 +144,10 @@ export type TPlanFeatures = {
   pamPendingAccessRequestsPerUserLimit?: number | null;
   pamPostgresRecordingStorageGbPerOrgLimit?: number | null;
   pamActivePostgresRecordingSessionsPerOrgLimit?: number | null;
+  pamAlertsPerFolderLimit?: number | null;
+  pamDiscoveredAccountsPerSourceLimit?: number | null;
+  pamDependenciesPerAccountLimit?: number | null;
+  pamCliSessionsPerUserLimit?: number | null;
 };
 
 // Each value is the plan field holding that flag.
@@ -247,7 +251,11 @@ export enum PlanLimit {
   PamMembersPerAccount = "pamMembersPerAccountLimit",
   PamPendingAccessRequestsPerUser = "pamPendingAccessRequestsPerUserLimit",
   PamPostgresRecordingStorageGbPerOrg = "pamPostgresRecordingStorageGbPerOrgLimit",
-  PamActivePostgresRecordingSessionsPerOrg = "pamActivePostgresRecordingSessionsPerOrgLimit"
+  PamActivePostgresRecordingSessionsPerOrg = "pamActivePostgresRecordingSessionsPerOrgLimit",
+  PamAlertsPerFolder = "pamAlertsPerFolderLimit",
+  PamDiscoveredAccountsPerSource = "pamDiscoveredAccountsPerSourceLimit",
+  PamDependenciesPerAccount = "pamDependenciesPerAccountLimit",
+  PamCliSessionsPerUser = "pamCliSessionsPerUserLimit"
 }
 
 const deepFreeze = <T>(value: T): T => {

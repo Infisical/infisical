@@ -260,9 +260,26 @@ export const pamSessionDALFactory = (db: TDbClient) => {
     return Number((result as { count?: string | number })?.count ?? 0);
   };
 
+  const countLiveCliSessionsForActor = async (
+    actor: { userId?: string; identityId?: string },
+    projectId: string,
+    tx?: Knex
+  ): Promise<number> => {
+    const result = await (tx || db)(TableName.PamSession)
+      .where(actor.identityId ? { identityId: actor.identityId } : { userId: actor.userId })
+      .where({ projectId, accessMethod: PamAccessMethod.Cli })
+      .whereIn("status", [PamSessionStatus.Starting, PamSessionStatus.Active])
+      .where("expiresAt", ">", new Date())
+      .count("id as count")
+      .first();
+
+    return Number((result as { count?: string | number })?.count ?? 0);
+  };
+
   return {
     ...orm,
     findById,
+    countLiveCliSessionsForActor,
     findLiveByOrgAndUserIds,
     countLivePostgresRecordingInOrgTree,
     claimRecordingSecrets,

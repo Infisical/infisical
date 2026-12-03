@@ -286,6 +286,13 @@ export interface IResourceAlertProvider<TTarget = unknown> {
   // alert), there is nothing to bind-check, so implementations return immediately.
   assertResourceInScope(input: { orgId: string; projectId?: string | null; resourceId?: string | null }): Promise<void>;
 
+  // Refuses a new alert when the resource already holds as many as its plan allows. Called at create only.
+  assertWithinAlertLimit?(input: {
+    orgId: string;
+    projectId?: string | null;
+    resourceId?: string | null;
+  }): Promise<void>;
+
   // Lets channels that can edit a sent message (Slack app) mark an opening event's message with its outcome.
   messageResolver?: TAlertMessageResolver;
 }

@@ -1,3 +1,4 @@
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
   PamAccessRequestCancelledEventV1,
   PamAccessRequestExpiredEventV1,
@@ -12,6 +13,12 @@ import { alertProviderRegistryFactory } from "../alert-provider-registry";
 import { AlertMessageOutcome } from "../alert-types";
 import { TPamFolderAlertDALFactory } from "./pam-folder-alert-dal";
 import { pamFolderAlertProviderFactory } from "./pam-folder-alert-provider";
+
+const envConfig = vi.hoisted(() => ({ isCloud: true, SITE_URL: "http://localhost" }));
+
+vi.mock("@app/lib/config/env", () => ({
+  getConfig: () => envConfig
+}));
 
 const UPDATED_AT = new Date("2026-11-27T19:13:00.000Z");
 const EXPIRES_AT = new Date("2026-11-27T18:00:00.000Z");
@@ -160,5 +167,36 @@ describe("pam.folder messageResolver", () => {
     );
     expect(registry.eventTriggeredKeys().has(PamAccessRequestCancelledEventV1.type)).toBe(false);
     expect(registry.eventTriggeredKeys().has(PamAccessRequestExpiredEventV1.type)).toBe(false);
+  });
+});
+
+describe("pam.folder alert limit", () => {
+  const setupLimit = (cap: number | null | undefined, used: number) => {
+    const countAlertsByFolderId = vi.fn(async () => used);
+    const provider = pamFolderAlertProviderFactory({
+      pamFolderAlertDAL: { countAlertsByFolderId } as unknown as TPamFolderAlertDALFactory,
+      projectPermissionService: {} as never,
+      pamPermissionService: {} as never,
+      licenseService: new FakeLicenseService().setPlan("org-1", { pamAlertsPerFolderLimit: cap })
+    });
+    const check = () =>
+      provider.assertWithinAlertLimit!({ orgId: "org-1", projectId: "project-1", resourceId: "folder-1" });
+    return { check, countAlertsByFolderId };
+  };
+
+  test("refuses another alert once the folder is at its cap", async () => {
+    const { check } = setupLimit(3, 3);
+    await expect(check()).rejects.toThrow(/maximum of 3 alerts/);
+  });
+
+  test("allows an alert below the cap", async () => {
+    const { check } = setupLimit(3, 2);
+    await expect(check()).resolves.toBeUndefined();
+  });
+
+  test("skips the count when the plan sets no cap", async () => {
+    const { check, countAlertsByFolderId } = setupLimit(undefined, 100);
+    await expect(check()).resolves.toBeUndefined();
+    expect(countAlertsByFolderId).not.toHaveBeenCalled();
   });
 });

@@ -12,6 +12,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { CliCapability, cliSupports, isCliUserAgent } from "@app/lib/cli-version/cli-version-fns";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
 import { ApprovalAccessStatus } from "@app/services/approval-policy/approval-policy-types";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
@@ -103,6 +104,7 @@ type TPamSessionServiceFactoryDep = {
     | "claimRecordingSecrets"
     | "activateSession"
     | "countLivePostgresRecordingInOrgTree"
+    | "countLiveCliSessionsForActor"
   >;
   pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails" | "findOne">;
   pamFolderDAL: Pick<TPamFolderDALFactory, "findOne">;
@@ -602,6 +604,20 @@ export const pamSessionServiceFactory = ({
       Boolean(account.gatewayId ?? account.templateGatewayId ?? account.gatewayPoolId ?? account.templateGatewayPoolId);
 
     // Before MFA: a refused launch must not spend the user's MFA step.
+    if (accessMethod === PamAccessMethod.Cli) {
+      const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
+      if (resourceLimits.max(ResourceLimit.PamCliSessionsPerUser) !== null) {
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.PamCliSessionsPerUser,
+          used: await pamSessionDAL.countLiveCliSessionsForActor(
+            isUserActor ? { userId: actor.principal.id } : { identityId: actor.principal.id },
+            projectId
+          ),
+          describe: (max) =>
+            `You already have the maximum of ${max} active PAM CLI sessions. End a session you no longer need before starting another.`
+        });
+      }
+    }
     if (account.accountType !== PamAccountType.AwsIam || awsIamThroughGateway) {
       await assertPostgresRecordingQuota(
         { licenseService, pamSessionEventChunkDAL, pamSessionDAL },

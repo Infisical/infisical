@@ -24,7 +24,11 @@ export enum ResourceLimit {
   PamMembersPerAccount = "pamMembersPerAccount",
   PamPendingAccessRequestsPerUser = "pamPendingAccessRequestsPerUser",
   PamPostgresRecordingStorageGbPerOrg = "pamPostgresRecordingStorageGbPerOrg",
-  PamActivePostgresRecordingSessionsPerOrg = "pamActivePostgresRecordingSessionsPerOrg"
+  PamActivePostgresRecordingSessionsPerOrg = "pamActivePostgresRecordingSessionsPerOrg",
+  PamAlertsPerFolder = "pamAlertsPerFolder",
+  PamDiscoveredAccountsPerSource = "pamDiscoveredAccountsPerSource",
+  PamDependenciesPerAccount = "pamDependenciesPerAccount",
+  PamCliSessionsPerUser = "pamCliSessionsPerUser"
 }
 
 const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
@@ -47,7 +51,11 @@ const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
   [ResourceLimit.PamMembersPerAccount]: PlanLimit.PamMembersPerAccount,
   [ResourceLimit.PamPendingAccessRequestsPerUser]: PlanLimit.PamPendingAccessRequestsPerUser,
   [ResourceLimit.PamPostgresRecordingStorageGbPerOrg]: PlanLimit.PamPostgresRecordingStorageGbPerOrg,
-  [ResourceLimit.PamActivePostgresRecordingSessionsPerOrg]: PlanLimit.PamActivePostgresRecordingSessionsPerOrg
+  [ResourceLimit.PamActivePostgresRecordingSessionsPerOrg]: PlanLimit.PamActivePostgresRecordingSessionsPerOrg,
+  [ResourceLimit.PamAlertsPerFolder]: PlanLimit.PamAlertsPerFolder,
+  [ResourceLimit.PamDiscoveredAccountsPerSource]: PlanLimit.PamDiscoveredAccountsPerSource,
+  [ResourceLimit.PamDependenciesPerAccount]: PlanLimit.PamDependenciesPerAccount,
+  [ResourceLimit.PamCliSessionsPerUser]: PlanLimit.PamCliSessionsPerUser
 };
 
 export type TResourceLimits = {

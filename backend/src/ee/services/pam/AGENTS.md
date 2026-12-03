@@ -254,6 +254,10 @@ only surfaces are `isStale` on the account and the source's Stale Accounts tab (
 /pam/discovery-sources/:sourceId/stale-accounts`), so an admin can decide whether to delete it. Don't add a
 staleness check to a code path; if the target is really gone, the operation's own failure is the signal.
 
+**Scan caps.** On Cloud a scan stores new discovered accounts only up to `pamDiscoveredAccountsPerSourceLimit` and
+keeps at most `pamDependenciesPerAccountLimit` dependencies per run-as account. Rows already stored always refresh. A
+scan over a cap still completes and records what it skipped as a `Discovery limit` entry in the run's machine errors.
+
 ## Credential Rotation
 
 `pam-account-rotation/`: scheduled + on-demand SQL password rotation (Postgres/MySQL/MSSQL). Rotation
