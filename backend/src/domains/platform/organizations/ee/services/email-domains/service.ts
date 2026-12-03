@@ -30,6 +30,8 @@ export type TEmailDomainService = {
   // the directory. SSO enforcement makes the identity provider authoritative for it, but only on a domain the
   // enforcing org has verified: someone whose mailbox sits outside every such domain still owns it.
   findManagedEmailReason(input: { userId: string; username: string }): Promise<string | null>;
+  // Whether the org has verified the address's domain, which is what lets it manage the address through SSO.
+  isEmailDomainOwnedBy(input: { email: string; orgId: string }): Promise<boolean>;
 };
 
 export const toEmailDomainView = (domain: EmailDomain): TEmailDomainView => {
@@ -77,6 +79,12 @@ export class EmailDomainService implements TEmailDomainService {
     return (await this.emailDomainStore.isDomainVerifiedByAny({ domain, orgIds: enforcedOrgIds }))
       ? SSO_MANAGED_REASON
       : null;
+  }
+
+  async isEmailDomainOwnedBy({ email, orgId }: { email: string; orgId: string }): Promise<boolean> {
+    const domain = email.split("@")[1]?.toLowerCase().trim();
+    if (!domain) return false;
+    return this.emailDomainStore.isDomainVerifiedByAny({ domain, orgIds: [orgId] });
   }
 
   async createEmailDomain({ actor, domain }: { actor: TActorContext; domain: string }): Promise<TEmailDomainView> {

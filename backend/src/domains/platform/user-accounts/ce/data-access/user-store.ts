@@ -226,10 +226,15 @@ export class UserStore implements TUserStore {
   async saveIdentity(user: User): Promise<User> {
     const { id, firstName, lastName, email, username } = user.toJSON();
     try {
-      return await this.update(id, { firstName, lastName, email, username }, "Save user identity");
+      const [row] = (await this.connection
+        .writer()
+        .transaction((savepoint) =>
+          savepoint(TableName.Users).where({ id }).update({ firstName, lastName, email, username }).returning("*")
+        )) as TUsers[];
+      return User.restore(row);
     } catch (error) {
-      if (isUniqueViolation((error as DatabaseError).error)) throw usernameTaken();
-      throw error;
+      if (isUniqueViolation(error)) throw usernameTaken();
+      throw new DatabaseError({ error, name: "Save user identity" });
     }
   }
 

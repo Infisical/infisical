@@ -81,7 +81,8 @@ export type TUserStore = {
   saveProviderLink(user: User): Promise<User>;
   // The email, the username and the provider verification flags, written when a provider moved the account.
   saveProviderEmail(user: User): Promise<User>;
-  // The name, the email and the username. A username another account holds is a StateConflictError.
+  // The name, the email and the username. A username another account holds is a StateConflictError, raised from a
+  // savepoint so a caller's transaction stays usable to look up who holds it.
   saveIdentity(user: User): Promise<User>;
   // In SQL, so concurrent failures all count.
   incrementFailedPasswordAttempts(userId: string): Promise<void>;
@@ -116,6 +117,17 @@ export type TUserAliasStore = {
   saveEmailVerified(alias: UserAlias): Promise<UserAlias>;
   // The emails and isEmailVerified.
   saveEmails(alias: UserAlias): Promise<UserAlias>;
+};
+
+export type TFederatedAccountStores = {
+  userStore: TUserStore;
+  userAliasStore: TUserAliasStore;
+  locks: TStoreLocks;
+};
+
+// Organizations EE's verified email domains.
+export type TEmailDomainOwnership = {
+  isEmailDomainOwnedBy(input: { email: string; orgId: string }): Promise<boolean>;
 };
 
 export type TEmailChangeStores = {

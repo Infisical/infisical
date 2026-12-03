@@ -294,6 +294,8 @@ export class InMemoryMembershipStore implements TMembershipStore {
       .filter((row) => row.scope === AccessScope.Organization && row.actorUserId === userId)
       .map((row) => ({
         orgId: row.scopeOrgId,
+        status: row.status ?? null,
+        isActive: row.isActive,
         lastLoginAuthMethod: row.lastLoginAuthMethod ?? null,
         updatedAt: row.updatedAt
       }));

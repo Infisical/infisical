@@ -14,7 +14,13 @@ import { Role } from "../models/role";
 export type TEffectiveOrgMembership = { id: string; isActive: boolean };
 
 // One of the user's own org memberships (root or sub-org), whatever its status, as the sign-in history reads it.
-export type TUserOrgMembership = { orgId: string; lastLoginAuthMethod: string | null; updatedAt: Date };
+export type TUserOrgMembership = {
+  orgId: string;
+  status: string | null;
+  isActive: boolean;
+  lastLoginAuthMethod: string | null;
+  updatedAt: Date;
+};
 
 export type TGrantScope = TMembershipScope;
 

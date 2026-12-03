@@ -11,6 +11,7 @@ import { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   TActorContextService,
   TOrganizationsService,
+  TOrgMembershipService,
   TOrgPermissionService,
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
@@ -39,6 +40,8 @@ import { CaptchaService, TCaptchaConfig, TCaptchaService } from "./services/capt
 import { CredentialService, TCredentialConfig, TCredentialService } from "./services/credentials/service";
 import {
   TEmailChangeStores,
+  TEmailDomainOwnership,
+  TFederatedAccountStores,
   TManagedEmailPolicy,
   TMfaLockoutStores,
   TMfaStores,
@@ -50,6 +53,7 @@ import {
 } from "./services/dependencies";
 import { EmailChangeService, TEmailChangeService } from "./services/email-change/service";
 import { EmailDispatchService, TEmailDispatchConfig, TEmailDispatchService } from "./services/email-dispatch/service";
+import { FederatedAccountService, TFederatedAccountService } from "./services/federated-accounts/service";
 import { MfaFactorService, TMfaFactorConfig, TMfaFactorService } from "./services/mfa-factors/service";
 import { MfaLockoutService, TMfaLockoutService } from "./services/mfa-lockout/service";
 import { MfaSessionService, TMfaSessionService } from "./services/mfa-session/service";
@@ -98,6 +102,7 @@ export type { TMfaRouterDeps } from "./router/mfa-router";
 export type { TSessionRouterDeps } from "./router/session-router";
 export type { TUserAccountsRouterDeps } from "./router/user-router";
 export type {
+  TEmailDomainOwnership,
   TManagedEmailPolicy,
   TSsoDirectory,
   TUserAccount,
@@ -107,6 +112,20 @@ export type {
 export type { TMfaFactorService } from "./services/mfa-factors/service";
 export type { TMfaLockoutService } from "./services/mfa-lockout/service";
 export type { TMfaSessionService } from "./services/mfa-session/service";
+export type {
+  TAccountAdmission,
+  TExternalAccount,
+  TExternalAccountRef,
+  TExternalAccountResolution,
+  TExternalSignIn,
+  TFederatedAccountService,
+  TOrgMemberAccounts,
+  TProviderLink,
+  TResolveExternalAccountInput,
+  TSignInWithExternalAccountInput
+} from "./services/federated-accounts/service";
+export { resolveAliasUserIds, resolveAssertedProfileName } from "./models/external-identity";
+export { signInAuditsOf, withSignInAudits } from "./services/sign-in/sign-in-audit";
 export type { TCaptchaService } from "./services/captcha/service";
 export type { TCredentialService } from "./services/credentials/service";
 export type { TEmailChangeService } from "./services/email-change/service";
@@ -142,11 +161,13 @@ export type TUserAccountsDeps = {
   groupService: TGroupService;
   orgPermissionService: TOrgPermissionService;
   organizationsService: TOrganizationsService;
+  orgMembershipService: TOrgMembershipService;
   ssoSessionService: TSsoSessionService;
   instanceConfigService: TInstanceConfigService;
   inAppNotificationService: TInAppNotificationService;
   mailer: TDomainMailer;
   managedEmailPolicy: TManagedEmailPolicy;
+  emailDomainOwnership: TEmailDomainOwnership;
   secretsActivation: TSecretsActivationConfig;
   sessions: TSessionConfig;
   oneTimeTokens: TOneTimeTokenConfig;
@@ -189,6 +210,8 @@ export class UserAccountsModule {
 
   readonly signInService: TSignInService;
 
+  readonly federatedAccountService: TFederatedAccountService;
+
   private dependents: TUserAccountsDependents | null = null;
 
   constructor({
@@ -199,11 +222,13 @@ export class UserAccountsModule {
     groupService,
     orgPermissionService,
     organizationsService,
+    orgMembershipService,
     ssoSessionService,
     instanceConfigService,
     inAppNotificationService,
     mailer,
     managedEmailPolicy,
+    emailDomainOwnership,
     secretsActivation,
     sessions,
     oneTimeTokens,
@@ -364,6 +389,23 @@ export class UserAccountsModule {
       inAppNotificationService,
       mailer,
       signIn
+    );
+    this.federatedAccountService = new FederatedAccountService(
+      userStore,
+      new UserAliasStore(connection),
+      new TransactionRunner<TFederatedAccountStores>(db, (trx, locks) => ({
+        userStore: new UserStore(singleStoreConnection(trx)),
+        userAliasStore: new UserAliasStore(singleStoreConnection(trx)),
+        locks
+      })),
+      orgMembershipService,
+      membershipService,
+      organizationsService,
+      emailDomainOwnership,
+      this.oneTimeTokenService,
+      this.signInService,
+      mailer,
+      { isCloud: signIn.isCloud }
     );
   }
 

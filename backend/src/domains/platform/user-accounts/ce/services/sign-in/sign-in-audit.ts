@@ -22,3 +22,20 @@ export class AuditedSignInRefusal extends PermissionDeniedError {
     super(props);
   }
 }
+
+const carriedAudits = new WeakMap<object, TSignInAudit[]>();
+
+// Audits of writes that committed before a sign-in failed, carried on the error for the router to record before it
+// answers with the error. The error itself is unchanged, so it still maps to the same response. Audits added here
+// happened before any the error already carries.
+export const withSignInAudits = <T>(error: T, audits: TSignInAudit[]): T => {
+  if (!audits.length || !error || typeof error !== "object") return error;
+  carriedAudits.set(error, [...audits, ...(carriedAudits.get(error) ?? [])]);
+  return error;
+};
+
+export const signInAuditsOf = (error: unknown): TSignInAudit[] => {
+  if (!error || typeof error !== "object") return [];
+  const carried = carriedAudits.get(error) ?? [];
+  return error instanceof AuditedSignInRefusal ? [...carried, ...error.audits] : carried;
+};

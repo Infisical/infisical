@@ -8,6 +8,7 @@ import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 
 import { UserAccountsModule } from "../module";
+import { FakeEmailDomainOwnership } from "./fake-email-domain-ownership";
 import { FakeManagedEmailPolicy } from "./fake-managed-email-policy";
 
 export const TEST_AUTH_SECRET = "user-accounts-integration-secret";
@@ -19,8 +20,14 @@ export const buildUserAccountsModule = (
   {
     mailer = new FakeMailer(),
     managedEmailPolicy = new FakeManagedEmailPolicy(),
-    kmsCore = new FakeKmsCore()
-  }: { mailer?: FakeMailer; managedEmailPolicy?: FakeManagedEmailPolicy; kmsCore?: FakeKmsCore } = {}
+    kmsCore = new FakeKmsCore(),
+    emailDomainOwnership = new FakeEmailDomainOwnership()
+  }: {
+    mailer?: FakeMailer;
+    managedEmailPolicy?: FakeManagedEmailPolicy;
+    kmsCore?: FakeKmsCore;
+    emailDomainOwnership?: FakeEmailDomainOwnership;
+  } = {}
 ) => {
   const { membershipService, groupService } = accessControlServices(db);
   const organizations = buildOrganizationsModule(db);
@@ -32,11 +39,13 @@ export const buildUserAccountsModule = (
     groupService,
     orgPermissionService: organizations.orgPermissionService,
     organizationsService: organizations.organizationsService,
+    orgMembershipService: organizations.orgMembershipService,
     ssoSessionService: organizations.ssoSessionService,
     instanceConfigService: new FakeInstanceConfigService(),
     inAppNotificationService: new FakeInAppNotificationService(),
     mailer,
     managedEmailPolicy,
+    emailDomainOwnership,
     secretsActivation: { orgMaxAgeMonths: 3, orgMaxMembers: 5 },
     sessions: { authSecret: TEST_AUTH_SECRET, accessTokenLifetime: "1d", refreshTokenLifetime: "90d" },
     oneTimeTokens: { authSecret: TEST_AUTH_SECRET, saltRounds: 4, emailSignupOtpTtlInSeconds: 300 },

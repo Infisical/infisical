@@ -306,11 +306,13 @@ export const createDomains = async (deps: TDomainDeps) => {
     groupService: accessControl.groupService,
     orgPermissionService: organizations.orgPermissionService,
     organizationsService,
+    orgMembershipService: organizations.orgMembershipService,
     ssoSessionService: organizations.ssoSessionService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
     inAppNotificationService: inAppNotifications.inAppNotificationService,
     mailer: deps.mailer,
     managedEmailPolicy: organizationsEe.emailDomainService,
+    emailDomainOwnership: organizationsEe.emailDomainService,
     secretsActivation: {
       orgMaxAgeMonths: deps.envConfig.SECRETS_ACTIVATION_ORG_MAX_AGE_MONTHS,
       orgMaxMembers: deps.envConfig.SECRETS_ACTIVATION_ORG_MAX_MEMBERS

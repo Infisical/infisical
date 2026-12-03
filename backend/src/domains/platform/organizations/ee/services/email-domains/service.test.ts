@@ -466,3 +466,41 @@ describe("EmailDomainService.findManagedEmailReason", () => {
     expect(reason).toBeNull();
   });
 });
+
+describe("EmailDomainService.isEmailDomainOwnedBy", () => {
+  const addDomain = (store: InMemoryEmailDomainStore, orgId: string, domain: string, status: EmailDomainStatus) => {
+    const record = { ...EmailDomain.create({ orgId, domain }).toJSON(), status };
+    store.rows.set(record.id, record);
+  };
+
+  test("should own an address on a domain the org verified, whatever the address's case", async () => {
+    // Setup
+    const { service, store } = await arrange();
+    const orgId = randomUUID();
+    addDomain(store, orgId, "corp.com", EmailDomainStatus.Verified);
+
+    // Action
+    const owned = await service.isEmailDomainOwnedBy({ email: "Alice@CORP.com ", orgId });
+
+    // Assert
+    expect(owned).toBe(true);
+  });
+
+  test("should not own a domain that is pending, another org's, or an address without one", async () => {
+    // Setup
+    const { service, store } = await arrange();
+    const [orgId, otherOrgId] = [randomUUID(), randomUUID()];
+    addDomain(store, orgId, "pending.com", EmailDomainStatus.Pending);
+    addDomain(store, otherOrgId, "corp.com", EmailDomainStatus.Verified);
+
+    // Action
+    const results = await Promise.all([
+      service.isEmailDomainOwnedBy({ email: "alice@pending.com", orgId }),
+      service.isEmailDomainOwnedBy({ email: "alice@corp.com", orgId }),
+      service.isEmailDomainOwnedBy({ email: "alice", orgId })
+    ]);
+
+    // Assert
+    expect(results).toEqual([false, false, false]);
+  });
+});

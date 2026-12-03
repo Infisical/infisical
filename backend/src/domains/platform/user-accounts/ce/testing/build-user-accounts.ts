@@ -11,6 +11,7 @@ import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-
 import {
   TActorContextService,
   TOrganizationsService,
+  TOrgMembershipService,
   TOrgPermissionService,
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
@@ -27,6 +28,7 @@ import { CaptchaService, TCaptchaConfig } from "../services/captcha/service";
 import { CredentialService } from "../services/credentials/service";
 import {
   TEmailChangeStores,
+  TFederatedAccountStores,
   TMfaLockoutStores,
   TMfaStores,
   TOneTimeTokenStores,
@@ -36,6 +38,7 @@ import {
 } from "../services/dependencies";
 import { EmailChangeService } from "../services/email-change/service";
 import { EmailDispatchService } from "../services/email-dispatch/service";
+import { FederatedAccountService } from "../services/federated-accounts/service";
 import { MfaFactorService } from "../services/mfa-factors/service";
 import { MfaLockoutService } from "../services/mfa-lockout/service";
 import { MfaSessionService } from "../services/mfa-session/service";
@@ -49,6 +52,7 @@ import { UserService } from "../services/users/service";
 import { FakeBreachedPasswordClient } from "./fake-breached-password-client";
 import { FakeCaptchaClient } from "./fake-captcha-client";
 import { FakeEmailDispatchMetrics } from "./fake-email-dispatch-metrics";
+import { FakeEmailDomainOwnership } from "./fake-email-domain-ownership";
 import { FakeManagedEmailPolicy } from "./fake-managed-email-policy";
 import { FakeUserEngagementClient } from "./fake-user-engagement-client";
 import { InMemoryOneTimeTokenStore } from "./in-memory-one-time-token-store";
@@ -66,6 +70,12 @@ export const TEST_AUTH_SECRET = "user-accounts-test-secret";
 const actorContextNotGiven = new Proxy({} as TActorContextService<TActorContextBase>, {
   get: () => {
     throw new Error("buildUserAccounts: pass actorContextService to use sessions");
+  }
+});
+
+const orgMembershipNotGiven = new Proxy({} as Pick<TOrgMembershipService, "addUserMember">, {
+  get: () => {
+    throw new Error("buildUserAccounts: pass orgMembershipService to admit federated accounts");
   }
 });
 
@@ -98,6 +108,8 @@ export const buildUserAccounts = ({
   organizationsService = new FakeOrganizationsService(),
   instanceConfigService = new FakeInstanceConfigService(),
   inAppNotificationService = new FakeInAppNotificationService(),
+  orgMembershipService = orgMembershipNotGiven,
+  emailDomainOwnership = new FakeEmailDomainOwnership(),
   secretsActivation = { orgMaxAgeMonths: 3, orgMaxMembers: 5 },
   keyStore = new InMemoryKeyStore(),
   mailer = new FakeMailer(),
@@ -113,6 +125,8 @@ export const buildUserAccounts = ({
   organizationsService?: TOrganizationsService;
   instanceConfigService?: TInstanceConfigService;
   inAppNotificationService?: TInAppNotificationService;
+  orgMembershipService?: Pick<TOrgMembershipService, "addUserMember">;
+  emailDomainOwnership?: FakeEmailDomainOwnership;
   secretsActivation?: TSecretsActivationConfig;
   keyStore?: InMemoryKeyStore;
   mailer?: FakeMailer;
@@ -221,8 +235,33 @@ export const buildUserAccounts = ({
     mailer,
     TEST_SIGN_IN_CONFIG
   );
+  const federatedAccountService = new FederatedAccountService(
+    userStore,
+    userAliasStore,
+    new InMemoryTransactionRunner<TFederatedAccountStores>(
+      {
+        snapshot: () => ({ users: userStore.snapshot(), aliases: userAliasStore.snapshot() }),
+        restore: (snapshot) => {
+          const state = snapshot as { users: unknown; aliases: unknown };
+          userStore.restore(state.users);
+          userAliasStore.restore(state.aliases);
+        }
+      },
+      (locks) => ({ userStore, userAliasStore, locks })
+    ),
+    orgMembershipService,
+    membershipService,
+    organizationsService,
+    emailDomainOwnership,
+    oneTimeTokenService,
+    signInService,
+    mailer,
+    { isCloud: false }
+  );
   return {
     signInService,
+    federatedAccountService,
+    emailDomainOwnership,
     instanceConfigService,
     inAppNotificationService,
     mailer,

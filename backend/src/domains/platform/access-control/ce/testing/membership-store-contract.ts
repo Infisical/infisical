@@ -673,6 +673,8 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       expect(byOrg.get(rootOrg)?.lastLoginAuthMethod).toBe("google");
       expect(byOrg.get(rootOrg)?.updatedAt.getTime()).toBe(lastSeen.getTime());
       expect(byOrg.get(otherOrg)?.lastLoginAuthMethod).toBeNull();
+      expect(byOrg.get(rootOrg)).toMatchObject({ isActive: true });
+      expect(byOrg.get(otherOrg)).toMatchObject({ status: OrgMembershipStatus.Invited, isActive: false });
       expect(await membershipStore.listUserOrgMemberships(await newUser())).toEqual([]);
     });
   });

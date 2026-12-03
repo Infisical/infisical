@@ -545,12 +545,14 @@ export class MembershipStore implements TMembershipStore {
       const rows = (await this.connection
         .reader(options)(TableName.Membership)
         .where({ actorUserId: userId, scope: AccessScope.Organization })
-        .select("scopeOrgId", "lastLoginAuthMethod", "updatedAt")) as Pick<
+        .select("scopeOrgId", "status", "isActive", "lastLoginAuthMethod", "updatedAt")) as Pick<
         TMemberships,
-        "scopeOrgId" | "lastLoginAuthMethod" | "updatedAt"
+        "scopeOrgId" | "status" | "isActive" | "lastLoginAuthMethod" | "updatedAt"
       >[];
       return rows.map((row) => ({
         orgId: row.scopeOrgId,
+        status: row.status ?? null,
+        isActive: row.isActive,
         lastLoginAuthMethod: row.lastLoginAuthMethod ?? null,
         updatedAt: row.updatedAt
       }));
