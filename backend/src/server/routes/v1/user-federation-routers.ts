@@ -2,6 +2,7 @@ import {
   registerGithubOrgSyncConfigRouter,
   registerLdapConfigRouter,
   registerOidcConfigRouter,
+  registerOidcSignInRouter,
   registerSamlConfigRouter,
   registerSamlSignInRouter,
   registerScimTokenRouter,
@@ -69,6 +70,13 @@ export const registerUserFederationRouters = async (server: FastifyZodProvider, 
   await server.register(registerSamlSignInRouter, {
     prefix: "/sso",
     samlSignInService: domains.userFederationEe.samlSignInService,
+    auditLogRecorderService,
+    actorContextService,
+    signUpTelemetry
+  });
+  await server.register(registerOidcSignInRouter, {
+    prefix: "/sso/oidc",
+    oidcSignInService: domains.userFederationEe.oidcSignInService,
     auditLogRecorderService,
     actorContextService,
     signUpTelemetry

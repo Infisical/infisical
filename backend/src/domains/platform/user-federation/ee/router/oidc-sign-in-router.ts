@@ -5,21 +5,160 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
 import { Authenticator, Strategy } from "@fastify/passport";
+import { requestContext } from "@fastify/request-context";
 import fastifySession from "@fastify/session";
 import RedisStore from "connect-redis";
+import { Strategy as OpenIdStrategy, TokenSet } from "openid-client";
 import { z } from "zod";
 
-import { recordSignInAudits } from "@app/domains/platform/user-accounts/ce/module";
+import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import {
+  recordSignInAudits,
+  resolveAssertedProfileName,
+  signInAuditsOf
+} from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
-import { BadRequestError } from "@app/lib/errors";
+import {
+  AuthAttemptAuthMethod,
+  AuthAttemptAuthResult,
+  authAttemptCounter,
+  recordAuthAttemptMetric
+} from "@app/lib/telemetry/metrics";
+import { matchesAllowedEmailDomain } from "@app/lib/validator";
 import { authRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
+import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
-export const registerOidcRouter = async (server: FastifyZodProvider) => {
+import { TOidcSignInRouterDeps } from "./types";
+
+// Mounted at /api/v1/sso/oidc: the OIDC login redirect, its callback, and whether the org's config manages groups.
+export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps: TOidcSignInRouterDeps) => {
+  const { oidcSignInService, signUpTelemetry } = deps;
   const appCfg = getConfig();
+
+  // Builds the passport strategy for the org a login names. Its verify callback signs the user in and answers passport
+  // itself, so a failed sign-in records the audits it carries here.
+  const getOrgAuthStrategy = async (
+    identifier: string,
+    identifierType: "domain" | "orgSlug" = "domain",
+    callbackPort?: string
+  ) => {
+    const { client, supportsPKCE, org, settings } = await oidcSignInService.buildLoginClient({
+      identifier,
+      identifierType
+    });
+
+    return new OpenIdStrategy(
+      {
+        client,
+        passReqToCallback: true,
+        usePKCE: supportsPKCE,
+        params: { prompt: "login", ...(supportsPKCE ? { code_challenge_method: "S256" } : {}) }
+      },
+      (_req: any, tokenSet: TokenSet, cb: any) => {
+        const authMetricStartTime = performance.now();
+        const claims = tokenSet.claims();
+        if (!claims.email) {
+          throw new RuleViolationError({
+            message: "Invalid request. Missing email claim."
+          });
+        }
+
+        if (!matchesAllowedEmailDomain(claims.email, settings.allowedEmailDomains ?? "")) {
+          throw new PermissionDeniedError({
+            message: "Email not allowed."
+          });
+        }
+
+        const assertedName = resolveAssertedProfileName({
+          givenName: claims?.given_name,
+          familyName: claims?.family_name,
+          displayName: claims?.name
+        });
+        if (!assertedName) {
+          throw new RuleViolationError({
+            message: "Invalid request. Missing name claim."
+          });
+        }
+
+        const groups = typeof claims.groups === "string" ? [claims.groups] : (claims.groups as string[] | undefined);
+
+        oidcSignInService
+          .signIn({
+            email: claims.email.toLowerCase(),
+            externalId: claims.sub,
+            firstName: assertedName.firstName,
+            lastName: assertedName.lastName,
+            orgId: org.id,
+            ip: requestContext.get("ip") || "",
+            userAgent: requestContext.get("userAgent") || "",
+            groups,
+            callbackPort,
+            manageGroupMemberships: settings.manageGroupMemberships,
+            idpMfa: matchIdpMfaSignal({ kind: "oidc", claims, config: settings })
+          })
+          .then(({ newUser, ...loginResult }) => {
+            if (newUser) {
+              signUpTelemetry.recordSignUp({
+                distinctId: newUser.username,
+                orgId: org.id,
+                username: newUser.username,
+                email: newUser.email,
+                signupMethod: "oidc"
+              });
+            }
+            cb(null, loginResult);
+
+            if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
+              authAttemptCounter.add(1, {
+                "infisical.user.email": claims?.email?.toLowerCase(),
+                "infisical.user.id": loginResult.userId,
+                "infisical.organization.id": org.id,
+                "infisical.organization.name": org.name,
+                "infisical.auth.method": AuthAttemptAuthMethod.OIDC,
+                "infisical.auth.result": AuthAttemptAuthResult.SUCCESS,
+                "client.address": requestContext.get("ip"),
+                "user_agent.original": requestContext.get("userAgent")
+              });
+            }
+
+            recordAuthAttemptMetric({
+              startTime: authMetricStartTime,
+              method: AuthAttemptAuthMethod.OIDC,
+              result: AuthAttemptAuthResult.SUCCESS,
+              orgId: org.id
+            });
+          })
+          .catch(async (error: unknown) => {
+            await recordSignInAudits(deps, signInAuditsOf(error));
+            if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
+              authAttemptCounter.add(1, {
+                "infisical.user.email": claims?.email?.toLowerCase(),
+                "infisical.organization.id": org.id,
+                "infisical.organization.name": org.name,
+                "infisical.auth.method": AuthAttemptAuthMethod.OIDC,
+                "infisical.auth.result": AuthAttemptAuthResult.FAILURE,
+                "client.address": requestContext.get("ip"),
+                "user_agent.original": requestContext.get("userAgent")
+              });
+            }
+
+            recordAuthAttemptMetric({
+              startTime: authMetricStartTime,
+              method: AuthAttemptAuthMethod.OIDC,
+              result: AuthAttemptAuthResult.FAILURE,
+              orgId: org.id,
+              error
+            });
+
+            cb(error);
+          });
+      }
+    );
+  };
   const passport = new Authenticator({ key: "oidc", userProperty: "passportUser" });
 
   /*
@@ -70,7 +209,7 @@ export const registerOidcRouter = async (server: FastifyZodProvider) => {
 
         const identifier = domain || orgSlug;
         if (!identifier) {
-          throw new BadRequestError({ message: "Missing domain or orgSlug query parameter" });
+          throw new RuleViolationError({ message: "Missing domain or orgSlug query parameter" });
         }
 
         // ensure fresh session state per login attempt
@@ -83,11 +222,7 @@ export const registerOidcRouter = async (server: FastifyZodProvider) => {
           req.session.set<any>("callbackPort", callbackPort);
         }
 
-        const oidcStrategy = await server.services.oidc.getOrgAuthStrategy(
-          identifier,
-          domain ? "domain" : "orgSlug",
-          callbackPort
-        );
+        const oidcStrategy = await getOrgAuthStrategy(identifier, domain ? "domain" : "orgSlug", callbackPort);
         return (
           passport.authenticate(oidcStrategy as Strategy, {
             scope: "profile email openid"
@@ -117,17 +252,13 @@ export const registerOidcRouter = async (server: FastifyZodProvider) => {
         // The login session holds which org the callback belongs to; without it (expired, never
         // started, or already used) there is nothing to resolve the strategy from.
         if (!oidcIdentifier) {
-          throw new BadRequestError({
+          throw new RuleViolationError({
             message: "Your OIDC login session has expired or was not started. Start the login again."
           });
         }
         const oidcIdentifierType = req.session.get<any>("oidcIdentifierType") || "domain";
         const callbackPort = req.session.get<any>("callbackPort");
-        const oidcStrategy = await server.services.oidc.getOrgAuthStrategy(
-          oidcIdentifier,
-          oidcIdentifierType,
-          callbackPort
-        );
+        const oidcStrategy = await getOrgAuthStrategy(oidcIdentifier, oidcIdentifierType, callbackPort);
 
         return (
           passport.authenticate(oidcStrategy as Strategy, {
@@ -142,13 +273,7 @@ export const registerOidcRouter = async (server: FastifyZodProvider) => {
       await req.session.destroy();
       const passportResult = req.passportUser;
       const cbPort = passportResult.callbackPort;
-      await recordSignInAudits(
-        {
-          auditLogRecorderService: server.services.auditLogRecorderService,
-          actorContextService: server.services.actorContextService
-        },
-        passportResult.audits
-      );
+      await recordSignInAudits(deps, passportResult.audits);
 
       if (passportResult.result === ProviderAuthResult.SESSION) {
         void res.setCookie("jid", passportResult.tokens.refresh, {
@@ -203,7 +328,10 @@ export const registerOidcRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
-      const isEnabled = await server.services.oidc.isOidcManageGroupMembershipsEnabled(req.query.orgId, req.actor);
+      const isEnabled = await oidcSignInService.isManageGroupMembershipsEnabled({
+        actor: req.actor,
+        orgId: req.query.orgId
+      });
 
       return { isEnabled };
     }

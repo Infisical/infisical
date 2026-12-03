@@ -118,7 +118,7 @@ describe("Auth IdP Service-Level Tests", () => {
     test("an OIDC login carries the verdict on its session, and only when the IdP signalled MFA", async () => {
       const { externalId, email } = await makeAcceptedSsoUser(UserAliasType.OIDC);
       const login = (idpMfa?: { verified: boolean; evidence: string[]; received: string[] }) =>
-        getServices().oidc.oidcLogin({
+        getUntypedDomains().userFederationEe.oidcSignInService.signIn({
           externalId,
           email,
           firstName: "Signal",
@@ -568,7 +568,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `oidc-ext-${crypto.randomUUID()}`;
       const email = `oidcuser-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result = await getServices().oidc.oidcLogin({
+      const result = await getUntypedDomains().userFederationEe.oidcSignInService.signIn({
         externalId,
         email,
         firstName: "OIDC",
@@ -590,7 +590,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `oidc-signup-${crypto.randomUUID()}`;
       const email = `oidcsignup-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result = await getServices().oidc.oidcLogin({
+      const result = await getUntypedDomains().userFederationEe.oidcSignInService.signIn({
         externalId,
         email,
         firstName: "OIDC",
@@ -608,7 +608,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `oidc-reuse-${crypto.randomUUID()}`;
       const email = `oidcreuse-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result1 = await getServices().oidc.oidcLogin({
+      const result1 = await getUntypedDomains().userFederationEe.oidcSignInService.signIn({
         externalId,
         email,
         firstName: "OIDC",
@@ -619,7 +619,7 @@ describe("Auth IdP Service-Level Tests", () => {
       });
       createdUserIds.push(result1.userId);
 
-      const result2 = await getServices().oidc.oidcLogin({
+      const result2 = await getUntypedDomains().userFederationEe.oidcSignInService.signIn({
         externalId,
         email,
         firstName: "OIDC",
@@ -654,7 +654,7 @@ describe("Auth IdP Service-Level Tests", () => {
       expect(invitedUser.lastName).toBeNull();
 
       // First OIDC login for that pre-invited user, with names from the IdP
-      await getServices().oidc.oidcLogin({
+      await getUntypedDomains().userFederationEe.oidcSignInService.signIn({
         externalId,
         email,
         firstName: "Oidc",
@@ -676,7 +676,7 @@ describe("Auth IdP Service-Level Tests", () => {
 
     test("Login without verified domain throws", async () => {
       await expect(
-        getServices().oidc.oidcLogin({
+        getUntypedDomains().userFederationEe.oidcSignInService.signIn({
           externalId: `oidc-no-domain-${crypto.randomUUID()}`,
           email: "user@unverified-oidc.local",
           firstName: "No",
@@ -773,7 +773,7 @@ describe("Auth IdP Service-Level Tests", () => {
         name: "OIDC",
         slug: "oidc",
         login: (args) =>
-          getServices().oidc.oidcLogin({
+          getUntypedDomains().userFederationEe.oidcSignInService.signIn({
             ...args,
             orgId: TEST_ORG_ID,
             ip: "127.0.0.1",

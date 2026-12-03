@@ -63,7 +63,6 @@ import { TKmipOperationServiceFactory } from "@app/ee/services/kmip/kmip-operati
 import { TKmipServiceFactory } from "@app/ee/services/kmip/kmip-service";
 import { TLdapConfigServiceFactory } from "@app/ee/services/ldap-config/ldap-config-service";
 import { TMicrosoftAutoenrollmentServiceFactory } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-service";
-import { TOidcConfigServiceFactory } from "@app/ee/services/oidc/oidc-config-service";
 import { TPamAccessRequestServiceFactory } from "@app/ee/services/pam-access-request/pam-access-request-service";
 import { TPamAccountHeartbeatServiceFactory } from "@app/ee/services/pam-account-heartbeat/pam-account-heartbeat-service";
 import { TPamAccountRotationServiceFactory } from "@app/ee/services/pam-account-rotation/pam-account-rotation-service";
@@ -338,7 +337,6 @@ declare module "fastify" {
     oidcIssuer: TOidcIssuerServiceFactory;
     org: TOrgServiceFactory;
     orgDeletion: TOrgDeletionServiceFactory;
-    oidc: TOidcConfigServiceFactory;
     superAdmin: TSuperAdminServiceFactory;
     cronJob: TCronJobFactory;
     userDeletion: TUserDeletionServiceFactory;

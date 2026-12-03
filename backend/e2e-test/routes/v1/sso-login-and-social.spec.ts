@@ -9,8 +9,6 @@ import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 // Services live inside the encapsulated route plugin, so e2e reaches them through the harness global
 // that routes/index.ts sets when NODE_ENV=test.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const services = () => (globalThis as any).testServices;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const domains = () => (globalThis as any).testDomains;
 
 const ORG_ID = seedData1.organization.id;
@@ -22,7 +20,7 @@ const mailbox = () => `p-${crypto.randomUUID()}@${DOMAIN}`;
 const identifier = () => `m${crypto.randomInt(100000, 999999)}@${DOMAIN}`;
 
 const oidcLogin = (opts: { externalId: string; email: string }) =>
-  services().oidc.oidcLogin({
+  domains().userFederationEe.oidcSignInService.signIn({
     externalId: opts.externalId,
     email: opts.email,
     firstName: "Test",

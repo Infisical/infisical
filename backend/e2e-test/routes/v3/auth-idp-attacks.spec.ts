@@ -86,7 +86,7 @@ describe("Auth IdP Attack Vector Tests", () => {
 
     test("OIDC login to Org-A with Org-B's verified domain email throws", async () => {
       await expect(
-        getServices().oidc.oidcLogin({
+        getUntypedDomains().userFederationEe.oidcSignInService.signIn({
           externalId: `oidc-cross-org-${crypto.randomUUID()}`,
           email: `oidcattacker@${ORG_B_DOMAIN}`,
           firstName: "OIDC",

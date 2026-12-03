@@ -198,6 +198,7 @@ export {
   registerGithubOrgSyncConfigRouter,
   registerLdapConfigRouter,
   registerOidcConfigRouter,
+  registerOidcSignInRouter,
   registerSamlConfigRouter,
   registerSamlSignInRouter,
   registerScimTokenRouter

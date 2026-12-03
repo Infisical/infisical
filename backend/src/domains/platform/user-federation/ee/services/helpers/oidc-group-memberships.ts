@@ -10,7 +10,7 @@ type TResolveOidcGroupMembershipChangesDTO<TGroup extends { id: string; name: st
 
 /**
  * Decides which org groups a user should be added to / removed from when syncing OIDC group
- * memberships. Group names are matched against the IdP "groups" claim case-insensitively — the
+ * memberships. Group names are matched against the IdP "groups" claim case-insensitively; the
  * email claim is already lowercased on ingest, so group names are treated the same way.
  *
  * Because the groups table's unique constraint on (orgId, name) is case-sensitive, an org can

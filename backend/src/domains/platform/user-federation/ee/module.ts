@@ -39,6 +39,7 @@ import type {
 import { GithubOrgSyncService, TGithubOrgSyncService } from "./services/github-org-sync/service";
 import { SsoConfigGuards } from "./services/helpers/sso-config-guards";
 import { LdapService, TLdapService } from "./services/ldap/service";
+import { OidcSignInService, TOidcSignInService } from "./services/oidc-sign-in/service";
 import { OidcService, TOidcService } from "./services/oidc/service";
 import { SamlSignInService, TSamlSignInService } from "./services/saml-sign-in/service";
 import { SamlService, TSamlService } from "./services/saml/service";
@@ -58,6 +59,7 @@ export * from "./models/sso-method-selection";
 export { registerGithubOrgSyncConfigRouter } from "./router/github-org-sync-config-router";
 export { registerLdapConfigRouter } from "./router/ldap-config-router";
 export { registerOidcConfigRouter } from "./router/oidc-config-router";
+export { registerOidcSignInRouter } from "./router/oidc-sign-in-router";
 export { registerSamlConfigRouter } from "./router/saml-config-router";
 export { registerSamlSignInRouter } from "./router/saml-sign-in-router";
 export { registerScimTokenRouter } from "./router/scim-token-router";
@@ -65,6 +67,7 @@ export type {
   TGithubOrgSyncConfigRouterDeps,
   TLdapConfigRouterDeps,
   TOidcConfigRouterDeps,
+  TOidcSignInRouterDeps,
   TSamlConfigRouterDeps,
   TSamlSignInRouterDeps,
   TScimTokenRouterDeps,
@@ -74,6 +77,13 @@ export type {
 export type { TGithubOrgSyncService } from "./services/github-org-sync/service";
 export type { TLdapService } from "./services/ldap/service";
 export type { TOidcService } from "./services/oidc/service";
+export type {
+  TOidcLoginClient,
+  TOidcLoginSettings,
+  TOidcSignIn,
+  TOidcSignInInput,
+  TOidcSignInService
+} from "./services/oidc-sign-in/service";
 export type { TSamlConfigView, TSamlService } from "./services/saml/service";
 export type {
   TSamlConfigLookup,
@@ -136,6 +146,8 @@ export class UserFederationEeModule {
   readonly samlSignInService: TSamlSignInService;
 
   readonly oidcService: TOidcService;
+
+  readonly oidcSignInService: TOidcSignInService;
 
   readonly ldapService: TLdapService;
 
@@ -240,6 +252,22 @@ export class UserFederationEeModule {
       this.oidcClient,
       smtpHealth,
       new SubjectTokenClient()
+    );
+    this.oidcSignInService = new OidcSignInService(
+      oidcConfigStore,
+      transactionRunner,
+      federatedAccountService,
+      instanceConfigService,
+      organizationsService,
+      orgPermissionService,
+      verifiedEmailDomains,
+      usageMeteringService,
+      kmsDataKeyService,
+      groupManagementService,
+      groupService,
+      userGroupMemberships,
+      this.oidcClient,
+      envConfig.SITE_URL
     );
     this.ldapService = new LdapService(
       ldapConfigStore,

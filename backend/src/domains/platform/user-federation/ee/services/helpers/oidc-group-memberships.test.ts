@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { resolveOidcGroupMembershipChanges } from "./oidc-config-fns";
+import { resolveOidcGroupMembershipChanges } from "./oidc-group-memberships";
 
 const makeGroup = (id: string, name: string) => ({ id, name });
 const makeMembership = (groupId: string, groupName: string) => ({ groupId, groupName });

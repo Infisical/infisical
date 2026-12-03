@@ -4,6 +4,7 @@ import type { TSignInAuditDeps } from "@app/domains/platform/user-accounts/ce/mo
 
 import { TGithubOrgSyncService } from "../services/github-org-sync/service";
 import { TLdapService } from "../services/ldap/service";
+import { TOidcSignInService } from "../services/oidc-sign-in/service";
 import { TOidcService } from "../services/oidc/service";
 import { TSamlSignInService } from "../services/saml-sign-in/service";
 import { TSamlService } from "../services/saml/service";
@@ -46,5 +47,10 @@ export type TSsoSignUpTelemetry = {
 
 export type TSamlSignInRouterDeps = TSignInAuditDeps & {
   samlSignInService: TSamlSignInService;
+  signUpTelemetry: TSsoSignUpTelemetry;
+};
+
+export type TOidcSignInRouterDeps = TSignInAuditDeps & {
+  oidcSignInService: TOidcSignInService;
   signUpTelemetry: TSsoSignUpTelemetry;
 };

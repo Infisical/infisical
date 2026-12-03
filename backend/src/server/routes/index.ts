@@ -4,7 +4,6 @@ import cookie from "@fastify/cookie";
 import { Knex } from "knex";
 
 import { TDomains } from "@app/domains/domains";
-import { recordSignInAudits } from "@app/domains/platform/user-accounts/ce/module";
 import { secretAccessApprovalPolicyDALFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-dal";
 import { secretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { secretAccessApprovalRequestDALFactory } from "@app/ee/services/access-approval-request/access-approval-request-dal";
@@ -132,8 +131,6 @@ import { channelBindingCacheFactory } from "@app/ee/services/microsoft-autoenrol
 import { checkMicrosoftAutoenrollmentRequestBeforeSigning } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-eligibility-fns";
 import { microsoftAutoenrollmentRequestDALFactory } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-request-dal";
 import { microsoftAutoenrollmentServiceFactory } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-service";
-import { oidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
-import { oidcConfigServiceFactory } from "@app/ee/services/oidc/oidc-config-service";
 import { pamAccessApprovalResourceFactory } from "@app/ee/services/pam-access-request/pam-access-approval-resource";
 import { pamAccessRequestServiceFactory } from "@app/ee/services/pam-access-request/pam-access-request-service";
 import { pamFolderNotificationConfigDALFactory } from "@app/ee/services/pam-access-request/pam-folder-notification-config-dal";
@@ -767,7 +764,6 @@ export const registerRoutes = async (
   const ldapConfigDAL = ldapConfigDALFactory(db);
   const ldapGroupMapDAL = ldapGroupMapDALFactory(db);
 
-  const oidcConfigDAL = oidcConfigDALFactory(db);
   const secretAccessApprovalPolicyDAL = secretAccessApprovalPolicyDALFactory(db);
   const secretAccessApprovalRequestDAL = secretAccessApprovalRequestDALFactory(db);
 
@@ -3074,30 +3070,6 @@ export const registerRoutes = async (
     pkiAlertService
   });
 
-  const oidcService = oidcConfigServiceFactory({
-    oidcClient: domains.userFederationEe.oidcClient,
-    federatedAccountService: domains.userAccounts.federatedAccountService,
-    signInAuditRecorder: {
-      record: (audits) =>
-        recordSignInAudits(
-          { auditLogRecorderService: domains.auditLog.auditLogRecorderService, actorContextService },
-          audits
-        )
-    },
-    orgPermissionService,
-    instanceConfigService,
-    orgDAL,
-    userDAL,
-    usageMeteringService,
-    kmsDataKeyService,
-    oidcConfigDAL,
-    userGroupMembershipDAL,
-    groupDAL,
-    emailDomainDAL,
-    telemetryService,
-    userGroupMembershipService: domains.userAccountsEe.userGroupMembershipService
-  });
-
   const slackService = slackServiceFactory({
     orgPermissionService,
     instanceConfigService,
@@ -4908,7 +4880,6 @@ export const registerRoutes = async (
     org: orgService,
     orgDeletion: orgDeletionService,
     subOrganization: subOrgService,
-    oidc: oidcService,
     session: sessionService,
     oneTimeToken: oneTimeTokenService,
     oidcIssuer: oidcIssuerService,
