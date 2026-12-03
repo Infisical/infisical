@@ -39,9 +39,9 @@ From the certificate details page, use the **Options** menu:
 | **Revoke** | Revoke with a reason code; certificate appears in CRL |
 | **Delete** | Remove the certificate and its private key. It stays in the inventory as **Deleted** |
 
-Deleting a certificate doesn't revoke it. Revoke it first if clients should stop trusting it.
+Renewing, changing auto-renewal, and editing metadata require the Operator or Admin role on the Application. Managing syncs requires the Admin role. Revoking requires the Admin role unless a [revocation policy](/documentation/platform/pki/applications/approvals#revocation) covers the certificate's profile, and deleting requires it unless a [deletion policy](/documentation/platform/pki/applications/approvals#deletion) covers the profile. When a policy applies, Operators and Admins can request the action instead. Actions your role doesn't allow are disabled, and hovering over one shows the role you need.
 
-Renewing, changing auto-renewal, and editing metadata require the Operator or Admin role on the Application. Deleting and managing syncs require the Admin role. Revoking requires the Admin role unless a [revocation approval policy](/documentation/platform/pki/applications/approvals#revocation) covers the certificate's profile, in which case Operators and Admins can request the revocation. Actions your role doesn't allow are disabled, and hovering over one shows the role you need.
+Deleting a certificate doesn't revoke it. Revoke it first if clients should stop trusting it.
 
 ## Issuing certificates
 
