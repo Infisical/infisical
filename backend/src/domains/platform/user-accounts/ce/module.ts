@@ -305,7 +305,8 @@ export class UserAccountsModule {
       this.oneTimeTokenService,
       this.sessionService,
       managedEmailPolicy,
-      mailer
+      mailer,
+      { isCloud: credentials.isCloud }
     );
   }
 }

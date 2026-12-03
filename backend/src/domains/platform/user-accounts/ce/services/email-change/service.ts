@@ -1,6 +1,6 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
+import { sendMailOrThrow, SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 
 import { EmailAddress } from "../../models/email-address";
@@ -9,6 +9,8 @@ import { User } from "../../models/user";
 import { TEmailChangeStores, TManagedEmailPolicy, TUserStore } from "../dependencies";
 import { TOneTimeTokenService } from "../one-time-tokens/service";
 import { TSessionService } from "../sessions/service";
+
+export type TEmailChangeConfig = { isCloud: boolean };
 
 // Changing an email is two proofs: control of the current address (a code mailed there), then of the new one (a code
 // mailed there). Whether the new address already has an account is only ever told to that address.
@@ -47,7 +49,8 @@ export class EmailChangeService implements TEmailChangeService {
     private readonly oneTimeTokenService: TOneTimeTokenService,
     private readonly sessionService: Pick<TSessionService, "revokeAllSessions">,
     private readonly managedEmailPolicy: TManagedEmailPolicy,
-    private readonly mailer: TDomainMailer
+    private readonly mailer: TDomainMailer,
+    private readonly config: TEmailChangeConfig
   ) {}
 
   async requestChange({ userId, newEmail }: { userId: string; newEmail: string }) {
@@ -69,12 +72,16 @@ export class EmailChangeService implements TEmailChangeService {
     });
 
     const currentEmail = user.email as string;
-    await this.mailer.sendMail({
-      template: SmtpTemplates.EmailChangeRequestNotification,
-      subjectLine: "Confirm your Infisical email change",
-      recipients: [currentEmail],
-      substitutions: { currentEmail, requestedEmail: address.value, code }
-    });
+    await sendMailOrThrow(
+      this.mailer,
+      {
+        template: SmtpTemplates.EmailChangeRequestNotification,
+        subjectLine: "Confirm your Infisical email change",
+        recipients: [currentEmail],
+        substitutions: { currentEmail, requestedEmail: address.value, code }
+      },
+      this.config
+    );
 
     await padResponseTime(startedAt);
     return { success: true as const, message: "Verification code sent to current email address" };
@@ -96,24 +103,32 @@ export class EmailChangeService implements TEmailChangeService {
     // Control of the current address is proven, so only now is the new one looked up. The answer is the same either way
     // and is disclosed only to the new address: its owner already knows whether they have an account.
     if (await this.userStore.findByUsername(newEmail, { readFrom: ReadFrom.Primary })) {
-      await this.mailer.sendMail({
-        template: SmtpTemplates.EmailChangeExistingAccount,
-        subjectLine: "Email Change Request for Your Infisical Account",
-        recipients: [newEmail],
-        substitutions: { email: newEmail }
-      });
+      await sendMailOrThrow(
+        this.mailer,
+        {
+          template: SmtpTemplates.EmailChangeExistingAccount,
+          subjectLine: "Email Change Request for Your Infisical Account",
+          recipients: [newEmail],
+          substitutions: { email: newEmail }
+        },
+        this.config
+      );
     } else {
       const code = await this.oneTimeTokenService.issue({
         type: TokenType.TOKEN_EMAIL_CHANGE_OTP,
         userId,
         payload: newEmail
       });
-      await this.mailer.sendMail({
-        template: SmtpTemplates.EmailVerification,
-        subjectLine: "Infisical email change verification",
-        recipients: [newEmail],
-        substitutions: { code }
-      });
+      await sendMailOrThrow(
+        this.mailer,
+        {
+          template: SmtpTemplates.EmailVerification,
+          subjectLine: "Infisical email change verification",
+          recipients: [newEmail],
+          substitutions: { code }
+        },
+        this.config
+      );
     }
 
     await padResponseTime(startedAt);

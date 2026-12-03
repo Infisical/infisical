@@ -220,7 +220,8 @@ export const buildUserAccounts = ({
       oneTimeTokenService,
       sessionService,
       managedEmailPolicy,
-      mailer
+      mailer,
+      { isCloud: false }
     ),
     totpFactorStore,
     webAuthnCredentialStore,

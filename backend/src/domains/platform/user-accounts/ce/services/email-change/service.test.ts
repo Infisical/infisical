@@ -141,6 +141,18 @@ describe("EmailChangeService.requestChange", () => {
     await expect(result).rejects.toThrow("The new email address must be different from your current email address.");
   });
 
+  test("should answer an SMTP failure with a readable error", async () => {
+    // Setup
+    const { emailChangeService, mailer, me } = arrange();
+    mailer.failWith = new Error("connect ECONNREFUSED");
+
+    // Action
+    const result = withTimers(() => emailChangeService.requestChange({ userId: me.id, newEmail: "alice@newcorp.com" }));
+
+    // Assert
+    await expect(result).rejects.toMatchObject({ name: "SmtpError" });
+  });
+
   test("should refuse an LDAP account", async () => {
     // Setup
     const { emailChangeService, userStore } = arrange();

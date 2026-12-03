@@ -78,7 +78,7 @@ then they stay in legacy `services/user`, `services/auth*`, `services/totp`, `se
   before a one-time token or recovery token is spent, so a refused password leaves the link usable, and a recovery
   token is claimed in `AccountRecoveryTokenCache` for as long as the JWT lives. `sendRecoveryEmail` sends the mail
   without awaiting it, so timing never reveals whether the account exists; keep it that way. Every password write
-  signs the user out everywhere through `sessionService.revokeAllSessions`. The legacy code never touched the TOTP
+  signs the user out everywhere through `sessionService.revokeAllSessions`. A mail the caller waits on (the password setup code, the email change codes) goes through `sendMailOrThrow`, so a failed send is an `ExternalSystemError` named `SmtpError` with the legacy wording. The legacy code never touched the TOTP
   config on a password change, so this domain has no dependency on it.
 - **`emailChangeService`** is the three-step change (`requestChange`, `verifyCurrentEmail`, `updateEmail`, under
   `/api/v2/users/me/email-change/*` and `PATCH /me/email`). Each step takes at least two seconds, so timing cannot

@@ -1,5 +1,5 @@
 import { AccessScope } from "@app/db/schemas";
-import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib/errors";
+import { AuthenticationRefusedError, ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
 import { SmtpTemplates } from "@app/domains/lib/mail";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { actorOrg } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
@@ -66,6 +66,20 @@ describe("CredentialService password setup", () => {
       recipients: ["ada@example.com"],
       subjectLine: "Infisical Password Setup"
     });
+  });
+
+  test("should answer an SMTP failure with a readable error instead of a silent success", async () => {
+    // Setup
+    const { credentialService, userStore, mailer } = await arrange();
+    const user = userStore.add({ authMethods: [AuthMethod.GOOGLE] });
+    mailer.failWith = new Error("connect ECONNREFUSED");
+
+    // Action
+    const result = credentialService.sendPasswordSetupEmail(user.id);
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(ExternalSystemError);
+    await expect(result).rejects.toMatchObject({ name: "SmtpError" });
   });
 
   test("should refuse the setup email for a user that has not completed signup", async () => {

@@ -1,7 +1,7 @@
 import { TUsers } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib/errors";
-import { SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
+import { sendMailOrThrow, SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -86,16 +86,20 @@ export class CredentialService implements TCredentialService {
     const token = await this.oneTimeTokenService.issue({ type: TokenType.TOKEN_EMAIL_PASSWORD_SETUP, userId });
 
     const email = user.email ?? user.username;
-    await this.mailer.sendMail({
-      template: SmtpTemplates.SetupPassword,
-      recipients: [email],
-      subjectLine: "Infisical Password Setup",
-      substitutions: {
-        email,
-        token,
-        callback_url: this.config.siteUrl ? `${this.config.siteUrl}/password-setup` : ""
-      }
-    });
+    await sendMailOrThrow(
+      this.mailer,
+      {
+        template: SmtpTemplates.SetupPassword,
+        recipients: [email],
+        subjectLine: "Infisical Password Setup",
+        substitutions: {
+          email,
+          token,
+          callback_url: this.config.siteUrl ? `${this.config.siteUrl}/password-setup` : ""
+        }
+      },
+      this.config
+    );
   }
 
   async setupPassword({ userId, password, token }: { userId: string; password: string; token: string }) {
