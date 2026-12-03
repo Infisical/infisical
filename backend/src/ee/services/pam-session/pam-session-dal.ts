@@ -213,7 +213,7 @@ export const pamSessionDALFactory = (db: TDbClient) => {
       .whereIn(`${TableName.PamSession}.status`, [PamSessionStatus.Active, PamSessionStatus.Starting]);
   };
 
-  // Live gateway sessions whose template records into Postgres; the backend is set on the template, never per account.
+  // The recording backend is a template setting: account overrides only change the storage location.
   const countLivePostgresRecordingInOrgTree = async (rootOrgId: string, tx?: Knex): Promise<number> => {
     const conn = tx || db;
     const result = await conn(TableName.PamSession)
