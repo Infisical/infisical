@@ -5,7 +5,7 @@ on:
     types: [opened, edited, synchronize, reopened, ready_for_review]
 
 permissions:
-  pull-requests: read
+  pull-requests: write
 
 jobs:
   validate-pr-description:
@@ -127,7 +127,7 @@ jobs:
               core.setFailed(`
             ❌ **Self-hosted upgrade impact is not declared**
 
-            Exactly one of **None** and **Yes** has to be ticked, and ${impactChecked.length} boxes are.
+            Exactly one of **None** and **Yes** has to be ticked. Ticked now: ${impactChecked.map((label) => `"${label}"`).join(', ') || 'nothing'}.
             ${impactFooter}`);
               return;
             }
@@ -192,6 +192,8 @@ jobs:
               return;
             }
 
+            const notices = [];
+
             // Hint only: most changes here need no operator action, and failing on them would
             // teach people to ignore the check.
             const sensitive = files
@@ -199,17 +201,85 @@ jobs:
               .filter((name) =>
                 [
                   'backend/src/lib/config/env.ts',
+                  'backend/src/db/migrations/',
                   'Dockerfile',
                   'docker-compose.prod.yml',
                   'standalone-entrypoint.sh',
-                  'backend/src/db/migrations/'
+                  'build-versions.env',
+                  'nginx/',
+                  '.env.example'
                 ].some((prefix) => name.startsWith(prefix))
               );
 
             if (saysNone && sensitive.length > 0) {
-              core.warning(
-                `This PR declares no self-hosted upgrade impact but changes ${sensitive.join(', ')}. Confirm that no env var was removed, renamed or made required, the image still starts the same way, and any migration is safe to run unattended. If not, add a fragment.`
+              notices.push(
+                `This PR declares no self-hosted upgrade impact but changes ${sensitive.map((file) => `\`${file}\``).join(', ')}. Confirm that no env var was removed, renamed or made required, the image still starts the same way, and any migration is safe to run unattended. If not, add a fragment.`
               );
+            }
+
+            // Not a failure: reverting a change takes its fragment with it. The release PR deletes
+            // the fragments it collected, so its branch is left out.
+            const removedFragments = files
+              .filter((file) => file.status === 'removed' && isFragment(file.filename))
+              .map((file) => file.filename);
+
+            if (removedFragments.length > 0 && pr.head.ref !== 'chore/helm-infisical-core-app-version') {
+              notices.push(
+                `This PR deletes ${removedFragments.map((file) => `\`${file}\``).join(', ')}. A fragment that no release has collected yet never reaches the upgrade notes once deleted. Keep it unless this PR also removes the change it describes.`
+              );
+            }
+
+            notices.forEach((notice) => core.warning(notice));
+
+            // A warning on a passing check is easy to miss, so the same text goes in one PR comment,
+            // removed once it no longer applies. A fork's token cannot write comments, and the
+            // warning above is all such a PR gets.
+            const marker = '<!-- upgrade-impact-notice -->';
+
+            try {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                per_page: 100
+              });
+              const existing = comments.find(
+                (comment) => comment.user.login === 'github-actions[bot]' && comment.body.startsWith(marker)
+              );
+              const commentBody = [
+                marker,
+                '### Self-hosted upgrade impact',
+                '',
+                ...notices.map((notice) => `- ${notice}`),
+                '',
+                'This is a reminder and does not block the PR.'
+              ].join('\n');
+
+              if (notices.length === 0) {
+                if (existing) {
+                  await github.rest.issues.deleteComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    comment_id: existing.id
+                  });
+                }
+              } else if (!existing) {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: pr.number,
+                  body: commentBody
+                });
+              } else if (existing.body !== commentBody) {
+                await github.rest.issues.updateComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  comment_id: existing.id,
+                  body: commentBody
+                });
+              }
+            } catch (error) {
+              console.log(`Could not update the upgrade impact comment: ${error.message}`);
             }
 
             console.log(`✅ Self-hosted upgrade impact: ${saysYes ? fragments.join(', ') : 'none'}`);

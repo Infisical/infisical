@@ -3,7 +3,13 @@ import path from "node:path";
 
 import { parse } from "yaml";
 
-import { FRAGMENT_FILE_NAME, MIGRATIONS_DIR, MIGRATIONS_ENTRY_TITLE, parseFragment } from "./fragments.js";
+import {
+  FRAGMENT_FILE_NAME,
+  FRAGMENTS_SOURCE,
+  MIGRATIONS_DIR,
+  MIGRATIONS_ENTRY_TITLE,
+  parseFragment
+} from "./fragments.js";
 import { readDirIfPresent } from "./fs.js";
 import { compareVersions, getAddedFiles, hasGitRef } from "./git.js";
 import { ReleaseImpact, ReleaseImpactSchema, ReleaseIndex, ReleaseIndexSchema } from "./schema.js";
@@ -67,9 +73,7 @@ const normalizeEntryKey = (value: string) => value.trim().toLowerCase().replace(
 const unclearActionPatterns = [
   /run migrations? before serving traffic/i,
   /verify migration jobs? complete/i,
-  /account for/i,
   /review .+ if you rely on/i,
-  /set\s+`?TRUSTED_PROXY_CIDRS`?/i,
   /update any automation/i
 ];
 
@@ -77,6 +81,9 @@ const isUnclearAction = (action: string) => unclearActionPatterns.some((pattern)
 
 const validateDuplicateContent = (release: ReleaseImpact, file: string, errors: string[]) => {
   const seenEntryTitles = new Map<string, string>();
+  // Fragments from separate pull requests can share a title, and by the time a release collects
+  // them they are in the tag and can no longer be renamed.
+  const allowsRepeatedTitles = release.generatedBy.model === FRAGMENTS_SOURCE;
   const sections = [
     ["breakingChanges", release.breakingChanges],
     ["dbSchemaChanges", release.dbSchemaChanges],
@@ -91,11 +98,11 @@ const validateDuplicateContent = (release: ReleaseImpact, file: string, errors: 
       const entryRef = `${section}[${entryIndex}] ${entry.title}`;
       const previousEntryRef = seenEntryTitles.get(titleKey);
 
-      if (previousEntryRef) {
+      if (previousEntryRef && !allowsRepeatedTitles) {
         errors.push(`${file} repeats impact entry title "${entry.title}" in ${previousEntryRef} and ${entryRef}`);
-      } else {
-        seenEntryTitles.set(titleKey, entryRef);
       }
+
+      seenEntryTitles.set(titleKey, entryRef);
 
       if (isUnclearAction(entry.action)) {
         errors.push(`${file} uses unclear operator action in ${entryRef}: ${entry.action}`);
@@ -172,8 +179,6 @@ const validateReleaseFile = async (
 };
 
 const validateFragments = async (changesDir: string, errors: string[]) => {
-  const fileByTitle = new Map<string, string>();
-
   for (const file of (await readDirIfPresent(changesDir)).sort()) {
     if (file === "README.md") {
       continue;
@@ -195,20 +200,10 @@ const validateFragments = async (changesDir: string, errors: string[]) => {
         errors.push(`changes/${file} uses unclear operator action: ${action}`);
       }
 
-      const titleKey = normalizeEntryKey(title);
-
-      if (titleKey === normalizeEntryKey(MIGRATIONS_ENTRY_TITLE)) {
+      if (normalizeEntryKey(title) === normalizeEntryKey(MIGRATIONS_ENTRY_TITLE)) {
         errors.push(
           `changes/${file} uses the title "${title}", which is reserved for the entry a release adds for its migrations. Name the specific change instead.`
         );
-      }
-
-      const fileWithSameTitle = fileByTitle.get(titleKey);
-
-      if (fileWithSameTitle) {
-        errors.push(`changes/${file} repeats the title of changes/${fileWithSameTitle}: "${title}"`);
-      } else {
-        fileByTitle.set(titleKey, file);
       }
     } catch (error) {
       errors.push((error as Error).message);

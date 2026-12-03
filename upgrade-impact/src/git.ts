@@ -54,7 +54,7 @@ export const getPreviousReleasedTag = (tag: string, releasedVersions: ReadonlySe
 
 export const getTagDate = (tag: string) => runGit(["log", "-1", "--format=%cI", tag]);
 
-export const getChangedFiles = (from: string, to: string) =>
+const getChangedFiles = (from: string, to: string) =>
   // Without --no-renames git can pair a new fragment with one the last release deleted and call it
   // a rename, which hides the add.
   runGit(["diff", "--name-status", "--no-renames", from, to])

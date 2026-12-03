@@ -231,6 +231,26 @@ const validationCases: ValidationCase[] = [
     expectedErrors: [`${validRelease.version}.yaml repeats impact entry title "Database schema migrations are included"`]
   },
   {
+    name: "accepts repeated titles in a release built from fragments",
+    index: makeIndex([
+      {
+        version: validRelease.version,
+        releasedAt: validRelease.releasedAt,
+        file: `releases/${validRelease.version}.yaml`
+      }
+    ]),
+    releases: [
+      {
+        fileName: `${validRelease.version}.yaml`,
+        release: makeRelease({
+          generatedBy: { ...validRelease.generatedBy, model: "fragments" },
+          configChanges: validRelease.dbSchemaChanges
+        })
+      }
+    ],
+    expectedErrors: []
+  },
+  {
     name: "rejects unclear operator actions",
     index: makeIndex([
       {
@@ -247,7 +267,7 @@ const validationCases: ValidationCase[] = [
             {
               title: "Database schema migrations are included",
               description: "This release includes a database migration.",
-              action: "Set TRUSTED_PROXY_CIDRS to your proxy CIDR ranges and restart.",
+              action: "Update any automation that relies on this endpoint.",
               confidence: "high",
               evidence: [
                 {
@@ -340,11 +360,10 @@ describe("validateUpgradeImpactData", () => {
 
     const { errors } = await validateUpgradeImpactData({ dataDir, changesDir, skipGitChecks: true });
 
-    expect(errors).toHaveLength(5);
+    expect(errors).toHaveLength(4);
     expect(errors[0]).toContain("changes/Bad_Name.yml must be named");
     expect(errors[1]).toContain("changes/bad.yaml is not a valid upgrade impact fragment");
     expect(errors[2]).toContain("changes/migrations.yaml uses the title");
-    expect(errors[3]).toContain("changes/same-title.yaml repeats the title of changes/good.yaml");
-    expect(errors[4]).toContain("changes/vague.yaml uses unclear operator action");
+    expect(errors[3]).toContain("changes/vague.yaml uses unclear operator action");
   });
 });

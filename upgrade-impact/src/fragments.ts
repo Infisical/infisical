@@ -19,13 +19,15 @@ import {
 } from "./git.js";
 import { Evidence, ImpactEntry, ImpactLevelSchema, ReleaseImpact } from "./schema.js";
 
-export const REPO_URL = "https://github.com/Infisical/infisical";
+const REPO_URL = "https://github.com/Infisical/infisical";
 export const MIGRATIONS_DIR = "backend/src/db/migrations/";
-export const FRAGMENTS_DIR = "upgrade-impact/changes";
+const FRAGMENTS_DIR = "upgrade-impact/changes";
 export const FRAGMENT_FILE_NAME = /^[a-z0-9][a-z0-9-]*\.yaml$/;
+// generatedBy.model of a release built from fragments. The Helm bump script matches on it.
+export const FRAGMENTS_SOURCE = "fragments";
 export const MIGRATIONS_ENTRY_TITLE = "Database migrations run at startup";
 
-export const FragmentSchema = z
+const FragmentSchema = z
   .object({
     category: z.enum(["breaking", "config", "deployment", "database", "known-issue"]),
     impactLevel: ImpactLevelSchema.exclude(["none"]),

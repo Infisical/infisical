@@ -5,14 +5,18 @@ import { fileURLToPath } from "node:url";
 
 import { parse, stringify } from "yaml";
 
-import { collectFragmentRelease, FragmentRelease, removeReleasedFragmentFiles } from "../src/fragments.js";
-import { readDirIfPresent } from "../src/fs.js";
+import {
+  collectFragmentRelease,
+  FragmentRelease,
+  FRAGMENTS_SOURCE,
+  removeReleasedFragmentFiles
+} from "../src/fragments.js";
+import { readDirIfPresent, readFileIfPresent } from "../src/fs.js";
 import { compareVersions, getFilesAtRef, isStableVersion } from "../src/git.js";
 import { ReleaseImpact, ReleaseImpactSchema, ReleaseIndex, ReleaseIndexSchema } from "../src/schema.js";
 
 const GENERATOR_NAME = "@infisical/upgrade-impact";
 const GENERATOR_VERSION = "2";
-const FRAGMENTS_SOURCE = "fragments";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(packageRoot, "..");
@@ -55,15 +59,11 @@ const assembleReleaseImpact = ({ tag, previousTag, releasedAt, draft }: Fragment
   });
 
 const readIndex = async (): Promise<ReleaseIndex> => {
-  try {
-    return ReleaseIndexSchema.parse(parse(await fs.readFile(indexPath, "utf8")));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { schemaVersion: 1, generatedAt: new Date().toISOString(), versions: [] };
-    }
+  const content = await readFileIfPresent(indexPath);
 
-    throw error;
-  }
+  return content === null
+    ? { schemaVersion: 1, generatedAt: new Date().toISOString(), versions: [] }
+    : ReleaseIndexSchema.parse(parse(content));
 };
 
 const writeReleaseImpact = async (releaseImpact: ReleaseImpact) => {
@@ -103,7 +103,7 @@ const listReleasedVersions = async (dataRef?: string) => {
   );
 };
 
-export const generateReleaseImpact = async (tag: string, dataRef?: string) => {
+const generateReleaseImpact = async (tag: string, dataRef?: string) => {
   const release = collectFragmentRelease(tag, await listReleasedVersions(dataRef));
 
   return { fragments: release.fragments, releaseImpact: assembleReleaseImpact(release) };
@@ -137,11 +137,7 @@ const main = async () => {
   process.stdout.write(`Wrote upgrade impact data for ${releaseImpact.version}\n`);
 };
 
-const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-
-if (isDirectRun) {
-  main().catch((error) => {
-    console.error(error);
-    process.exit(1);
-  });
-}
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
