@@ -238,24 +238,6 @@ describe("certificateApprovalService issuing an approved request", () => {
     }
   );
 
-  test("refuses an approved request with no TTL whose profile moved to a CA that requires one", async () => {
-    deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
-      id: "aws-pca-id",
-      projectId: "project-id",
-      externalCa: { id: "external-ca-id", type: CaType.AWS_PCA }
-    });
-    deps.certificateIssuanceQueue = { queueCertificateIssuance: vi.fn() };
-    deps.certificateRequestDAL.findById.mockResolvedValue(
-      storedRequest({ ttl: null, caId: "adcs-id", commonName: "example.com", enrollmentType: EnrollmentType.API })
-    );
-    const service = certificateApprovalServiceFactory(deps as unknown as TIssueCertificateFromApprovedRequestDeps);
-
-    await expect(service.issueCertificate("request-id")).rejects.toThrow(
-      "its certificate profile now uses a certificate authority that requires one"
-    );
-    expect(deps.certificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
-  });
-
   describe("persisting the issued certificate", () => {
     const issuanceTx = { isTransaction: true };
 

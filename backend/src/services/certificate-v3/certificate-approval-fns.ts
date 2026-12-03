@@ -663,15 +663,6 @@ export const certificateApprovalServiceFactory = (
 
     const caType = (targetCa.externalCa?.type as CaType) ?? CaType.INTERNAL;
 
-    // A request can be held without a TTL only for a CA whose template decides validity, so one
-    // whose profile has since moved to a CA that needs a TTL cannot be issued as submitted.
-    if (!ttl && certRequest.caId && certRequest.caId !== targetCa.id && !caAllowsOrderWithoutTtl(caType)) {
-      throw new BadRequestError({
-        message:
-          "This request has no TTL, and its certificate profile now uses a certificate authority that requires one. Submit a new certificate request."
-      });
-    }
-
     if (!caUsesExternalIssuanceQueue(caType)) {
       return null;
     }
