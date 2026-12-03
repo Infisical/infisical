@@ -41,7 +41,7 @@ type TPamSessionChunkServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry" | "incrementBy">;
+  keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiryNX" | "incrementBy">;
 };
 
 export type TPamSessionChunkServiceFactory = ReturnType<typeof pamSessionChunkServiceFactory>;
@@ -69,8 +69,9 @@ export const pamSessionChunkServiceFactory = ({
     const cached = await keyStore.getItem(key);
     if (cached !== null) return Number(cached);
     const total = await pamSessionEventChunkDAL.sumPostgresBytesBySessionId(sessionId);
-    await keyStore.setItemWithExpiry(key, KeyStoreTtls.PamPostgresRecordingSessionBytesInSeconds, total);
-    return total;
+    // Set only if absent: a racing fill must never overwrite an increment another upload already applied.
+    await keyStore.setItemWithExpiryNX(key, KeyStoreTtls.PamPostgresRecordingSessionBytesInSeconds, total);
+    return Number((await keyStore.getItem(key)) ?? total);
   };
 
   const resolveRecordingConfig = async (accountId: string): Promise<TPamRecordingResolvedConfig | null> => {
