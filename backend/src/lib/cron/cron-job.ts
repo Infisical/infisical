@@ -33,6 +33,7 @@ export const CronJobName = {
   TelemetryInstanceStats: "telemetry-instance-stats",
   TelemetryAggregatedEvents: "telemetry-aggregated-events",
   TelemetryPkiOrgUsage: "telemetry-pki-org-usage",
+  TelemetryPamOrgUsage: "telemetry-pam-org-usage",
   DigiCertOrderPolling: "digicert-order-polling",
   ProjectEnvHardDelete: "project-env-hard-delete",
   ProjectHardDelete: "project-hard-delete",

@@ -1,7 +1,8 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { TableName, TPamAccounts } from "@app/db/schemas";
+import { ProjectType, TableName, TPamAccounts } from "@app/db/schemas";
+import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify } from "@app/lib/knex";
 
@@ -20,6 +21,14 @@ import { PamAccountType, PamHeartbeatStatus } from "../pam/pam-enums";
 import { ACCOUNT_TYPE_CONFIGS, accountTypeRequiresCredential } from "./pam-account-schemas";
 
 const ROTATABLE_TYPE_VALUES = ROTATABLE_ACCOUNT_TYPES as readonly string[];
+
+export type TPamRootOrgUsage = {
+  rootOrgId: string;
+  accounts: number;
+  accountsByType: Record<string, number>;
+  rotatingAccounts: number;
+  accountsWithSessionsLast30Days: number;
+};
 
 export type TPamRotationCandidate = {
   id: string;
@@ -423,6 +432,82 @@ export const pamAccountDALFactory = (db: TDbClient) => {
     return Number(result[0]?.count ?? 0);
   };
 
+  // Counts roll up to the root org, so a sub-org's accounts land on its parent. Root orgs with a live PAM project in
+  // their tree show up even at zero, so one that removes every account gets zeros instead of stale counts.
+  const getUsageByRootOrg = async (): Promise<TPamRootOrgUsage[]> => {
+    const reader = db.replicaNode();
+    const orgColumns = [`${TableName.Organization}.rootOrgId`, `${TableName.Organization}.id`];
+    const rootOrgIdSql = reader.raw(`COALESCE(??, ??)`, orgColumns);
+    const rootOrgIdSelect = reader.raw(`COALESCE(??, ??) as "rootOrgId"`, orgColumns);
+
+    try {
+      const orgRows = (await reader(TableName.Project)
+        .join(TableName.Organization, `${TableName.Project}.orgId`, `${TableName.Organization}.id`)
+        .where(`${TableName.Project}.type`, ProjectType.PAM)
+        .whereNull(`${TableName.Project}.deleteAfter`)
+        .distinct(rootOrgIdSelect)) as { rootOrgId: string }[];
+
+      const accounts = reader(TableName.PamAccount)
+        .select("id", "projectId", "templateId", reader.raw(`(${ACCOUNT_WILL_ROTATE_SQL}) as "willRotate"`))
+        .as("accounts");
+
+      const typeRows = (await reader
+        .from(accounts)
+        .join(TableName.Project, "accounts.projectId", `${TableName.Project}.id`)
+        .join(TableName.Organization, `${TableName.Project}.orgId`, `${TableName.Organization}.id`)
+        .join(TableName.PamAccountTemplate, "accounts.templateId", `${TableName.PamAccountTemplate}.id`)
+        .whereNull(`${TableName.Project}.deleteAfter`)
+        .groupBy(rootOrgIdSql)
+        .groupBy(`${TableName.PamAccountTemplate}.type`)
+        .select(rootOrgIdSelect, { accountType: `${TableName.PamAccountTemplate}.type` })
+        .select(reader.raw(`count(*)::int as "accounts"`))
+        .select(reader.raw(`(count(*) filter (where accounts."willRotate"))::int as "rotatingAccounts"`))) as {
+        rootOrgId: string;
+        accountType: string;
+        accounts: number;
+        rotatingAccounts: number;
+      }[];
+
+      const sessionRows = (await reader(TableName.PamSession)
+        .join(TableName.PamAccount, `${TableName.PamSession}.accountId`, `${TableName.PamAccount}.id`)
+        .join(TableName.Project, `${TableName.PamAccount}.projectId`, `${TableName.Project}.id`)
+        .join(TableName.Organization, `${TableName.Project}.orgId`, `${TableName.Organization}.id`)
+        .whereNull(`${TableName.Project}.deleteAfter`)
+        .whereRaw(`${TableName.PamSession}."createdAt" > now() - interval '30 days'`)
+        .groupBy(rootOrgIdSql)
+        .select(rootOrgIdSelect)
+        .select(reader.raw(`count(distinct ${TableName.PamSession}."accountId")::int as "accounts"`))) as {
+        rootOrgId: string;
+        accounts: number;
+      }[];
+
+      const usageByRootOrgId = new Map<string, TPamRootOrgUsage>();
+      const getRow = (rootOrgId: string) => {
+        let row = usageByRootOrgId.get(rootOrgId);
+        if (!row) {
+          row = { rootOrgId, accounts: 0, accountsByType: {}, rotatingAccounts: 0, accountsWithSessionsLast30Days: 0 };
+          usageByRootOrgId.set(rootOrgId, row);
+        }
+        return row;
+      };
+
+      orgRows.forEach(({ rootOrgId }) => getRow(rootOrgId));
+      typeRows.forEach(({ rootOrgId, accountType, accounts: count, rotatingAccounts }) => {
+        const row = getRow(rootOrgId);
+        row.accounts += count;
+        row.rotatingAccounts += rotatingAccounts;
+        row.accountsByType[accountType] = count;
+      });
+      sessionRows.forEach(({ rootOrgId, accounts: count }) => {
+        getRow(rootOrgId).accountsWithSessionsLast30Days = count;
+      });
+
+      return [...usageByRootOrgId.values()];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Get PAM usage by root org" });
+    }
+  };
+
   const findRotationCandidates = async (
     projectId: string,
     accessibleFolderIds: string[],
@@ -575,6 +660,7 @@ export const pamAccountDALFactory = (db: TDbClient) => {
     reconcileHeartbeatScheduleForAccount,
     findRecordingConnectionOverridesByTemplateId,
     countByOrgId,
+    getUsageByRootOrg,
     findRotationCandidates,
     reconcileRotationScheduleForTemplate,
     reconcileRotationScheduleForAccount,

@@ -1478,6 +1478,7 @@ export const registerRoutes = async (
     keyStore,
     telemetryDAL,
     certManagerService,
+    pamAccountDAL,
     cronJob,
     telemetryService
   });
@@ -5216,6 +5217,7 @@ export const registerRoutes = async (
   telemetryQueue.startTelemetryCheck();
   telemetryQueue.startAggregatedEventsJob();
   telemetryQueue.startPkiOrgUsageJob();
+  telemetryQueue.startPamOrgUsageJob();
   updateCheckService.init();
   dailyResourceCleanUp.init();
   projectEnvQueue.init();
