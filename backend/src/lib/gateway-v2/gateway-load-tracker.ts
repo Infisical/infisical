@@ -16,7 +16,7 @@ export type TGatewayScore = {
   reported: boolean;
 };
 
-type TGatewayLoadTracker = {
+export type TGatewayLoadTracker = {
   recordReportedLoad: (gatewayId: string, activeChannels: number) => Promise<void>;
   reserve: (gatewayId: string) => Promise<void>;
   claimLeastLoaded: (candidates: { id: string; base: number }[]) => Promise<string | undefined>;
