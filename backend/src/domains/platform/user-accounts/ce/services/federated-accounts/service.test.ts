@@ -990,6 +990,46 @@ describe("FederatedAccountService.queryOrgMemberAccounts", () => {
   });
 });
 
+describe("FederatedAccountService.listLinkedAccounts", () => {
+  test("should list each account with its verified aliases of the type, leaving ghosts out", async () => {
+    // Setup
+    const accounts = arrange();
+    const [linked, unlinked, ghost] = [
+      accounts.userStore.add(),
+      accounts.userStore.add(),
+      accounts.userStore.add({ isGhost: true })
+    ];
+    accounts.userAliasStore.add(linked.id, {
+      externalId: "101",
+      aliasType: UserAliasType.GITHUB,
+      isEmailVerified: true
+    });
+    accounts.userAliasStore.add(unlinked.id, {
+      externalId: "102",
+      aliasType: UserAliasType.GITHUB,
+      isEmailVerified: false
+    });
+    accounts.userAliasStore.add(unlinked.id, { externalId: "103", orgId: "org", isEmailVerified: true });
+    accounts.userAliasStore.add(ghost.id, {
+      externalId: "104",
+      aliasType: UserAliasType.GITHUB,
+      isEmailVerified: true
+    });
+
+    // Action
+    const result = await accounts.federatedAccountService.listLinkedAccounts({
+      userIds: [linked.id, unlinked.id, ghost.id, linked.id],
+      aliasType: UserAliasType.GITHUB
+    });
+
+    // Assert
+    expect(result.map(({ user, externalIds }) => [user.id, externalIds])).toEqual([
+      [linked.id, ["101"]],
+      [unlinked.id, []]
+    ]);
+  });
+});
+
 describe("FederatedAccountService.findAlias", () => {
   test("should find the alias of that type in that org, and nothing for another org or type", async () => {
     // Setup

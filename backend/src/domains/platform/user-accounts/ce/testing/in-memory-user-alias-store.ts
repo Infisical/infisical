@@ -76,6 +76,12 @@ export class InMemoryUserAliasStore implements TUserAliasStore {
       .map((alias) => UserAlias.restore(alias));
   }
 
+  async listVerifiedByUserIds({ userIds, aliasType }: { userIds: string[]; aliasType: string }) {
+    return this.aliases
+      .filter((alias) => userIds.includes(alias.userId) && alias.aliasType === aliasType && alias.isEmailVerified)
+      .map((alias) => UserAlias.restore(alias));
+  }
+
   async insert(alias: UserAlias): Promise<UserAlias> {
     const record = alias.toJSON();
     const isTaken =

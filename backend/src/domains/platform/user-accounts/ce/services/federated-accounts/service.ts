@@ -1,4 +1,5 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
+import { TReadOptions } from "@app/domains/lib/data-access";
 import {
   EntityNotFoundError,
   ExternalSystemError,
@@ -128,7 +129,15 @@ export type TFederatedAccountService = {
     orgId: string;
     rootOrgId?: string | null;
   }): Promise<TOrgMemberAccounts>;
+  // The accounts of these users, ghosts left out, each with the provider ids of its verified aliases of the type (none
+  // when it has no such alias). For a sync that matches a provider's members to accounts by the provider's id.
+  listLinkedAccounts(
+    input: { userIds: string[]; aliasType: UserAliasType },
+    options?: TReadOptions
+  ): Promise<TLinkedAccount[]>;
 };
+
+export type TLinkedAccount = { user: TUserRecord; externalIds: string[] };
 
 const aliasLockKey = ({ aliasType, externalId, orgId }: TExternalAccountRef) =>
   `user-alias:${aliasType}:${orgId ?? ""}:${externalId}`;
@@ -290,6 +299,24 @@ export class FederatedAccountService implements TFederatedAccountService {
       if (user) resolved.set(identifier, user);
     });
     return { resolved, ambiguousIdentifiers };
+  }
+
+  async listLinkedAccounts(
+    { userIds, aliasType }: { userIds: string[]; aliasType: UserAliasType },
+    options?: TReadOptions
+  ): Promise<TLinkedAccount[]> {
+    const ids = unique(userIds);
+    if (!ids.length) return [];
+    const users = await this.userStore.listByIds(ids, options);
+    const aliases = await this.userAliasStore.listVerifiedByUserIds(
+      { userIds: users.map((user) => user.id), aliasType },
+      options
+    );
+    const externalIdsByUserId = new Map<string, string[]>();
+    aliases.forEach((alias) => {
+      externalIdsByUserId.set(alias.userId, [...(externalIdsByUserId.get(alias.userId) ?? []), alias.externalId]);
+    });
+    return users.map((user) => ({ user: user.toJSON(), externalIds: externalIdsByUserId.get(user.id) ?? [] }));
   }
 
   private async resolveAliasedAccount(

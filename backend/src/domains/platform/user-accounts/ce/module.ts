@@ -140,6 +140,7 @@ export type {
   TExternalAccountResolution,
   TExternalSignIn,
   TFederatedAccountService,
+  TLinkedAccount,
   TOrgMemberAccounts,
   TProviderLink,
   TResolveExternalAccountInput,

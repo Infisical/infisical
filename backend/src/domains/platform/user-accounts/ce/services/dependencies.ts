@@ -146,6 +146,8 @@ export type TUserAliasStore = {
     input: { externalIds: string[]; orgIds: string[] },
     options?: TReadOptions
   ): Promise<UserAlias[]>;
+  // The verified aliases of this type the users hold, of any org or none.
+  listVerifiedByUserIds(input: { userIds: string[]; aliasType: string }, options?: TReadOptions): Promise<UserAlias[]>;
   // A social alias another sign-in inserted first is a StateConflictError (the unique index on social aliases).
   insert(alias: UserAlias): Promise<UserAlias>;
   saveEmailVerified(alias: UserAlias): Promise<UserAlias>;

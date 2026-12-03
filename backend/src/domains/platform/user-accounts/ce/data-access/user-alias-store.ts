@@ -75,6 +75,22 @@ export class UserAliasStore implements TUserAliasStore {
     }
   }
 
+  async listVerifiedByUserIds(
+    { userIds, aliasType }: { userIds: string[]; aliasType: string },
+    options?: TReadOptions
+  ): Promise<UserAlias[]> {
+    if (!userIds.length) return [];
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.UserAliases)
+        .where({ aliasType, isEmailVerified: true })
+        .whereIn("userId", userIds)) as TUserAliases[];
+      return rows.map((row) => UserAlias.restore(row));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find verified user aliases by user ids" });
+    }
+  }
+
   async insert(alias: UserAlias): Promise<UserAlias> {
     try {
       const [row] = (await this.connection

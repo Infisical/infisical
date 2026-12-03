@@ -1,5 +1,6 @@
 import { RESOURCE_SCOPE, AccessScope } from "@app/db/schemas";
 import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
+import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
@@ -63,7 +64,11 @@ export type TMembershipService = {
   getMember(scope: TMembershipScope, actor: Actor): Promise<Membership | null>;
   // Whether the actor itself holds any membership carrying the project: project or resource scope, active or not.
   hasDirectMembershipInProject(input: { orgId: string; projectId: string; actor: Actor }): Promise<boolean>;
-  listMembers(scope: TMembershipScope, filter?: { actorType?: Actor["type"] }): Promise<Membership[]>;
+  listMembers(
+    scope: TMembershipScope,
+    filter?: { actorType?: Actor["type"] },
+    options?: TReadOptions
+  ): Promise<Membership[]>;
   getMembersByIds(
     scope: TMembershipScope,
     ids: string[],
@@ -281,8 +286,12 @@ export class MembershipService implements TMembershipService {
     return (await this.membershipStore.findDirectInProject(input)).length > 0;
   }
 
-  listMembers(scope: TMembershipScope, filter: { actorType?: Actor["type"] } = {}): Promise<Membership[]> {
-    return this.membershipStore.listByScope(scope, filter);
+  listMembers(
+    scope: TMembershipScope,
+    filter: { actorType?: Actor["type"] } = {},
+    options?: TReadOptions
+  ): Promise<Membership[]> {
+    return this.membershipStore.listByScope(scope, filter, options);
   }
 
   getMembersByIds(

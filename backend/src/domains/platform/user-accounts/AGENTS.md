@@ -86,7 +86,8 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   `signInAuditsOf(error)` before answering. Keep cookie names, passport keys and session prefixes verbatim.
 - **`federatedAccountService`** is the port identity providers sign people in through: `findExternalAccount`,
   `resolveExternalAccount`, `signInWithExternalAccount`, and `queryOrgMemberAccounts` for invite and removal paths
-  that name people by IdP identifier. Every provider difference is a value the caller passes (`mailboxTrust`,
+  that name people by IdP identifier, and `listLinkedAccounts` (accounts with their verified aliases of one type,
+  ghosts left out) for the GitHub team sync. Every provider difference is a value the caller passes (`mailboxTrust`,
   `admission`, `adoptPlaceholder`, `providerLink`, `profileSync`, `verificationMailFailure`); never branch on the
   provider inside it. Rules that must hold:
   - `resolveExternalAccount` writes the user and alias in this domain's transaction, then admits the user through

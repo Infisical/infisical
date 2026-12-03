@@ -729,6 +729,48 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       expect(aliases.map((alias) => alias.id)).toEqual([saml.id]);
     });
 
+    test("should list only the verified aliases of the given type held by the given users", async () => {
+      // Setup
+      const { userAliasStore, newUser, newOrg } = await setup();
+      const [userId, otherUserId, outsiderId, orgId] = [
+        await newUser(),
+        await newUser(),
+        await newUser(),
+        await newOrg()
+      ];
+      const insert = (
+        forUserId: string,
+        aliasType: UserAliasType,
+        isEmailVerified: boolean,
+        aliasOrgId = null as string | null
+      ) =>
+        userAliasStore.insert(
+          UserAlias.create({
+            userId: forUserId,
+            aliasType,
+            externalId: `external-${randomUUID()}`,
+            emails: [],
+            orgId: aliasOrgId,
+            isEmailVerified
+          })
+        );
+      const github = await insert(userId, UserAliasType.GITHUB, true);
+      const otherGithub = await insert(otherUserId, UserAliasType.GITHUB, true);
+      await insert(otherUserId, UserAliasType.SAML, true, orgId);
+      await insert(outsiderId, UserAliasType.GITHUB, true);
+      const unverifiedUserId = await newUser();
+      await insert(unverifiedUserId, UserAliasType.GITHUB, false);
+
+      // Action
+      const aliases = await userAliasStore.listVerifiedByUserIds({
+        userIds: [userId, otherUserId, unverifiedUserId],
+        aliasType: UserAliasType.GITHUB
+      });
+
+      // Assert
+      expect(aliases.map((alias) => alias.id).sort()).toEqual([github.id, otherGithub.id].sort());
+    });
+
     test("should save the verification and the emails of an alias", async () => {
       // Setup
       const { userAliasStore, newUser, newOrg } = await setup();

@@ -1,4 +1,5 @@
 import { Actor, TGroupMemberKind } from "@app/domains/lib/actor-context";
+import { TReadOptions } from "@app/domains/lib/data-access";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
@@ -9,8 +10,11 @@ import { GroupMembersTransaction, TGroupMembersTransaction } from "./group-membe
 // Who is in a group. Writes join the caller's transaction only: a member add or removal is always part of a larger
 // use case (a route that resolved the group and user, a SCIM replace, an IdP sync) that owns the transaction.
 export type TGroupMemberService = {
-  // Reads the replica, pending members included.
-  findMembers(input: { groupId: string; actors: Actor<TGroupMemberKind>[] }): Promise<GroupMember[]>;
+  // Reads the replica unless options say otherwise, pending members included.
+  findMembers(
+    input: { groupId: string; actors: Actor<TGroupMemberKind>[] },
+    options?: TReadOptions
+  ): Promise<GroupMember[]>;
   within(tx: TTransaction): TGroupMembersTransaction;
 };
 
@@ -21,8 +25,8 @@ export class GroupMemberService implements TGroupMemberService {
     private readonly eventEmitterService: TEventEmitterService
   ) {}
 
-  findMembers(input: { groupId: string; actors: Actor<TGroupMemberKind>[] }) {
-    return this.groupMemberStore.findMembers(input);
+  findMembers(input: { groupId: string; actors: Actor<TGroupMemberKind>[] }, options?: TReadOptions) {
+    return this.groupMemberStore.findMembers(input, options);
   }
 
   within(tx: TTransaction): TGroupMembersTransaction {
