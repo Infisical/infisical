@@ -26,8 +26,8 @@ import it directly.
     Accounts' sign-in router).
   - ee SCIM protocol (`scim-router.ts`, `/scim/ServiceProviderConfig`, `/scim/Users`, `/scim/Groups`):
     `ScimUserService` (list, get, create) and `ScimGroupService` (list, get, create, replace, patch). A user create
-    provisions only through `resolveExternalAccount` with an invited admission. Group writes run under
-    `ScimGroupLocks` first, then read the group and every member they add or remove inside that transaction, and
+    provisions only through `resolveExternalAccount` with an invited admission. Group replace and patch run under
+    `ScimGroupLocks` first (create relies on the `(orgId, name)` unique index), then read the group and every member they add or remove inside that transaction, and
     change members through User Accounts' `userGroupMemberships.within(tx)` (never strict), the group through
     `groupManagementService.within(tx)` and invited members' mapped roles through `membershipService.within(tx)`.
     `scim_events` rows are written after the commit. A refusal the router answers in the SCIM error body carries
