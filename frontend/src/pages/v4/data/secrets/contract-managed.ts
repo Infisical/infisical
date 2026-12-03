@@ -24,7 +24,10 @@ import type {
   TViewSecretRotationGeneratedCredentialsResponse
 } from "@app/hooks/api/secretRotationsV2/types";
 import type { SecretSync } from "@app/hooks/api/secretSyncs/enums";
-import type { TSecretSyncRecursiveConflict } from "@app/hooks/api/secretSyncs/queries";
+import type {
+  TSecretSyncRecursiveConflict,
+  TSecretSyncRecursiveFolder
+} from "@app/hooks/api/secretSyncs/queries";
 import type {
   TCreateSecretSyncDTO,
   TDeleteSecretSyncDTO,
@@ -106,7 +109,10 @@ export type SecretsManagedAdapter = SecretsOptionsAdapter &
         keySchema?: string;
       },
       options?: { enabled?: boolean }
-    ) => V4QueryResult<{ conflicts: TSecretSyncRecursiveConflict[] }>;
+    ) => V4QueryResult<{
+      conflicts: TSecretSyncRecursiveConflict[];
+      folders: TSecretSyncRecursiveFolder[];
+    }>;
     useCreateSecretSync: V4Mutation<TCreateSecretSyncDTO, TSecretSync>;
     useUpdateSecretSync: V4Mutation<TUpdateSecretSyncDTO, TSecretSync>;
     useDeleteSecretSync: V4Mutation<TDeleteSecretSyncDTO>;
