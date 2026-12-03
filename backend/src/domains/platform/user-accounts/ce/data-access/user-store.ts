@@ -5,6 +5,7 @@ import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
+import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { selectAllTableCols, sqlNestRelationships } from "@app/lib/knex";
 
 import { User } from "../models/user";
@@ -266,6 +267,72 @@ export class UserStore implements TUserStore {
   async saveVerification(user: User): Promise<User> {
     const { id, isAccepted, isEmailVerified } = user.toJSON();
     return this.update(id, { isAccepted, isEmailVerified }, "Save user verification");
+  }
+
+  async saveSignupCompletion(user: User): Promise<User> {
+    const { id, firstName, lastName, hashedPassword, isAccepted } = user.toJSON();
+    return this.update(id, { firstName, lastName, hashedPassword, isAccepted }, "Save user signup completion");
+  }
+
+  async saveProviderVerification(user: User): Promise<User> {
+    const { id, isAccepted, isEmailVerified, isGoogleVerified, isGitHubVerified, isGitLabVerified } = user.toJSON();
+    return this.update(
+      id,
+      { isAccepted, isEmailVerified, isGoogleVerified, isGitHubVerified, isGitLabVerified },
+      "Save user provider verification"
+    );
+  }
+
+  async saveServerAdmin(user: User): Promise<User> {
+    const { id, superAdmin } = user.toJSON();
+    return this.update(id, { superAdmin }, "Save user server admin access");
+  }
+
+  async countServerAdmins(options?: TReadOptions): Promise<number> {
+    try {
+      const result = (await this.connection
+        .reader(options)(TableName.Users)
+        .where("superAdmin", true)
+        .count({ count: "*" })
+        .first()) as { count?: string | number } | undefined;
+      return Number(result?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count server admins" });
+    }
+  }
+
+  async listForServerAdmin(
+    {
+      limit,
+      offset,
+      searchTerm,
+      adminsOnly
+    }: { limit: number; offset: number; searchTerm: string; adminsOnly: boolean },
+    options?: TReadOptions
+  ): Promise<{ users: TUsers[]; total: number }> {
+    try {
+      let query = this.connection.reader(options)(TableName.Users).where("isGhost", "=", false);
+      if (searchTerm) {
+        query = query.where((qb) => {
+          void qb
+            .whereILike("email", `%${sanitizeSqlLikeString(searchTerm)}%`)
+            .orWhereILike("firstName", `%${sanitizeSqlLikeString(searchTerm)}%`)
+            .orWhereILike("lastName", `%${sanitizeSqlLikeString(searchTerm)}%`)
+            .orWhereRaw('lower("username") like ?', `%${sanitizeSqlLikeString(searchTerm)}%`);
+        });
+      }
+      if (adminsOnly) query = query.where("superAdmin", true);
+      const countQuery = query.clone();
+      const [users, totalResult] = await Promise.all([
+        query.orderBy("username").limit(limit).offset(offset).select(selectAllTableCols(TableName.Users)) as Promise<
+          TUsers[]
+        >,
+        countQuery.count("*", { as: "count" }).first() as Promise<{ count?: string | number } | undefined>
+      ]);
+      return { users, total: Number(totalResult?.count || 0) };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List users for server admin" });
+    }
   }
 
   async saveDevices(user: User): Promise<User> {

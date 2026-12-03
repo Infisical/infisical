@@ -536,3 +536,43 @@ describe("EmailDomainService.hasVerifiedDomain", () => {
     expect(result).toBe(false);
   });
 });
+
+describe("EmailDomainService.isDomainSsoEnforced", () => {
+  const addDomain = (store: InMemoryEmailDomainStore, orgId: string, domain: string, status: EmailDomainStatus) => {
+    const record = { ...EmailDomain.create({ orgId, domain }).toJSON(), status };
+    store.rows.set(record.id, record);
+  };
+
+  test("should be true for a domain verified by an org that enforces SSO, whatever its case", async () => {
+    // Setup
+    const { service, store } = await arrange();
+    const orgId = randomUUID();
+    store.authEnforcedOrgs.add(orgId);
+    addDomain(store, orgId, "corp.com", EmailDomainStatus.Verified);
+
+    // Action
+    const result = await service.isDomainSsoEnforced("Corp.COM");
+
+    // Assert
+    expect(result).toBe(true);
+  });
+
+  test("should be false for a domain only pending at an enforcing org, or verified by an org that doesn't enforce", async () => {
+    // Setup
+    const { service, store } = await arrange();
+    const [enforcingOrgId, lenientOrgId] = [randomUUID(), randomUUID()];
+    store.authEnforcedOrgs.add(enforcingOrgId);
+    addDomain(store, enforcingOrgId, "pending.com", EmailDomainStatus.Pending);
+    addDomain(store, lenientOrgId, "lenient.com", EmailDomainStatus.Verified);
+
+    // Action
+    const results = await Promise.all([
+      service.isDomainSsoEnforced("pending.com"),
+      service.isDomainSsoEnforced("lenient.com"),
+      service.isDomainSsoEnforced("unknown.com")
+    ]);
+
+    // Assert
+    expect(results).toEqual([false, false, false]);
+  });
+});

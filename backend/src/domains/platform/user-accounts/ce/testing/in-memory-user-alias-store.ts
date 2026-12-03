@@ -55,6 +55,11 @@ export class InMemoryUserAliasStore implements TUserAliasStore {
     return row ? UserAlias.restore(row) : null;
   }
 
+  async findOfUser({ id, userId }: { id: string; userId: string }): Promise<UserAlias | null> {
+    const row = this.aliases.find((alias) => alias.id === id && alias.userId === userId);
+    return row ? UserAlias.restore(row) : null;
+  }
+
   async findAnyByUserId(userId: string): Promise<UserAlias | null> {
     const row = this.aliases.find((alias) => alias.userId === userId);
     return row ? UserAlias.restore(row) : null;

@@ -381,7 +381,7 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
 
     test("should delete only the accounts a provisioning step left behind", async () => {
       // Setup
-      const { userStore, newUser, addMembership, addGroupMembership } = await setup();
+      const { userStore, newUser, newAlias, addMembership, addGroupMembership } = await setup();
       const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
       const orphan = { isAccepted: false, hashedPassword: null, updatedAt: old };
       const [swept, accepted, withPassword, ghost, admin, recent, member, groupMember] = await Promise.all([
@@ -396,6 +396,8 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       ]);
       await addMembership(member);
       await addGroupMembership(groupMember);
+      await userStore.ensureKeyPlaceholder(swept);
+      await newAlias(swept);
 
       // Action
       await userStore.deleteOrphans({ updatedBefore: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000), limit: 1000 });
@@ -421,6 +423,95 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       // Assert
       expect(deleted).toBe(2);
       expect(await userStore.listByIds(ids)).toHaveLength(1);
+    });
+
+    test("should save a completed signup and an account a provider's signup verified, each without other columns", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const [emailSignupId, providerSignupId] = await Promise.all([
+        newUser({
+          isAccepted: false,
+          isEmailVerified: false,
+          firstName: "Old",
+          lastName: "Name",
+          authMethods: [AuthMethod.EMAIL]
+        }),
+        newUser({ isAccepted: false, isEmailVerified: false, firstName: "Kept", isGitHubVerified: false })
+      ]);
+      const emailSignup = (await userStore.findById(emailSignupId))!;
+      emailSignup.completeSignup({ firstName: "Ada", hashedPassword: "hash" });
+      emailSignup.markEmailVerified();
+      const providerSignup = (await userStore.findById(providerSignupId))!;
+      providerSignup.confirmProviderSignup(AuthMethod.GITHUB);
+      providerSignup.rename({ firstName: "Unsaved", lastName: "Unsaved" });
+
+      // Action
+      await userStore.saveSignupCompletion(emailSignup);
+      await userStore.saveProviderVerification(providerSignup);
+
+      // Assert
+      expect((await userStore.findById(emailSignupId))!.toJSON()).toMatchObject({
+        firstName: "Ada",
+        lastName: "Name",
+        hashedPassword: "hash",
+        isAccepted: true,
+        isEmailVerified: false,
+        authMethods: [AuthMethod.EMAIL]
+      });
+      expect((await userStore.findById(providerSignupId))!.toJSON()).toMatchObject({
+        isAccepted: true,
+        isEmailVerified: true,
+        isGitHubVerified: true,
+        firstName: "Kept"
+      });
+    });
+
+    test("should save the server admin flag alone and count the server admins", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const userId = await newUser({ firstName: "Kept" });
+      const before = await userStore.countServerAdmins();
+      const user = (await userStore.findById(userId))!;
+      user.grantServerAdmin();
+      user.rename({ firstName: "Unsaved", lastName: "Unsaved" });
+
+      // Action
+      await userStore.saveServerAdmin(user);
+      const granted = await userStore.countServerAdmins();
+      user.revokeServerAdmin();
+      await userStore.saveServerAdmin(user);
+
+      // Assert
+      expect(granted).toBe(before + 1);
+      expect(await userStore.countServerAdmins()).toBe(before);
+      expect((await userStore.findById(userId))!.toJSON()).toMatchObject({ superAdmin: false, firstName: "Kept" });
+    });
+
+    test("should list non-ghost users for a server admin by search term, admins only on request, ordered by username", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const term = randomUUID();
+      const [admin, byLastName] = await Promise.all([
+        newUser({ username: `a-${term}@example.com`, email: `a-${term}@example.com`, superAdmin: true }),
+        newUser({ username: `b-${randomUUID()}@example.com`, lastName: `Last ${term.toUpperCase()}` }),
+        newUser({ username: `c-${term}@example.com`, email: `c-${term}@example.com`, isGhost: true })
+      ]);
+
+      // Action
+      const all = await userStore.listForServerAdmin({ limit: 10, offset: 0, searchTerm: term, adminsOnly: false });
+      const admins = await userStore.listForServerAdmin({ limit: 10, offset: 0, searchTerm: term, adminsOnly: true });
+      const secondPage = await userStore.listForServerAdmin({
+        limit: 1,
+        offset: 1,
+        searchTerm: term,
+        adminsOnly: false
+      });
+
+      // Assert
+      expect(all.users.map((user) => user.id)).toEqual([admin, byLastName]);
+      expect(all.total).toBe(2);
+      expect(admins.users.map((user) => user.id)).toEqual([admin]);
+      expect(secondPage).toMatchObject({ users: [expect.objectContaining({ id: byLastName })], total: 2 });
     });
 
     test("should give an account one key placeholder however often it is asked", async () => {
@@ -481,7 +572,7 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       expect(await aliasCount(userId)).toBe(0);
       expect(await aliasCount(otherUserId)).toBe(1);
     });
-    test("should find an alias by its external id, in one org or any, and by its user", async () => {
+    test("should find an alias by its external id, in one org or any, by its user, and by id for its user", async () => {
       // Setup
       const { userAliasStore, newUser, newOrg } = await setup();
       const [userId, orgId, otherOrgId] = [await newUser(), await newOrg(), await newOrg()];
@@ -507,11 +598,15 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       const inAnyOrg = await userAliasStore.findByExternalId({ externalId, aliasType: UserAliasType.OIDC });
       const otherType = await userAliasStore.findByExternalId({ externalId, aliasType: UserAliasType.SAML, orgId });
       const byUser = await userAliasStore.findAnyByUserId(userId);
+      const ofUser = await userAliasStore.findOfUser({ id: alias.id, userId });
+      const ofOtherUser = await userAliasStore.findOfUser({ id: alias.id, userId: await newUser() });
 
       // Assert
       expect(inOrg?.toJSON()).toMatchObject({ id: alias.id, userId, orgId, emails: ["a@example.com"] });
       expect(inOtherOrg).toBeNull();
       expect(inAnyOrg?.id).toBe(alias.id);
+      expect(ofUser?.id).toBe(alias.id);
+      expect(ofOtherUser).toBeNull();
       expect(otherType).toBeNull();
       expect(byUser?.id).toBe(alias.id);
       expect(await userAliasStore.findAnyByUserId(await newUser())).toBeNull();

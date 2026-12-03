@@ -319,6 +319,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     mailer: deps.mailer,
     managedEmailPolicy: organizationsEe.emailDomainService,
     emailDomainOwnership: organizationsEe.emailDomainService,
+    ssoEnforcedDomains: organizationsEe.emailDomainService,
     secretsActivation: {
       orgMaxAgeMonths: deps.envConfig.SECRETS_ACTIVATION_ORG_MAX_AGE_MONTHS,
       orgMaxMembers: deps.envConfig.SECRETS_ACTIVATION_ORG_MAX_MEMBERS
@@ -362,6 +363,12 @@ export const createDomains = async (deps: TDomainDeps) => {
       siteUrl: deps.envConfig.SITE_URL,
       isCloud: deps.envConfig.isCloud,
       isSmtpConfigured: deps.envConfig.isSmtpConfigured,
+      authSecret: deps.envConfig.AUTH_SECRET,
+      signupTokenLifetime: deps.envConfig.JWT_SIGNUP_LIFETIME
+    },
+    signup: {
+      siteUrl: deps.envConfig.SITE_URL,
+      isCloud: deps.envConfig.isCloud,
       authSecret: deps.envConfig.AUTH_SECRET,
       signupTokenLifetime: deps.envConfig.JWT_SIGNUP_LIFETIME
     },

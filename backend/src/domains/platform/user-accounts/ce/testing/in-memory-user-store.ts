@@ -227,6 +227,48 @@ export class InMemoryUserStore implements TUserStore {
     return this.update(id, { isAccepted, isEmailVerified });
   }
 
+  async saveSignupCompletion(user: User): Promise<User> {
+    const { id, firstName, lastName, hashedPassword, isAccepted } = user.toJSON();
+    return this.update(id, { firstName, lastName, hashedPassword, isAccepted });
+  }
+
+  async saveProviderVerification(user: User): Promise<User> {
+    const { id, isAccepted, isEmailVerified, isGoogleVerified, isGitHubVerified, isGitLabVerified } = user.toJSON();
+    return this.update(id, { isAccepted, isEmailVerified, isGoogleVerified, isGitHubVerified, isGitLabVerified });
+  }
+
+  async saveServerAdmin(user: User): Promise<User> {
+    const { id, superAdmin } = user.toJSON();
+    return this.update(id, { superAdmin });
+  }
+
+  async countServerAdmins(): Promise<number> {
+    return [...this.rows.values()].filter((row) => row.superAdmin).length;
+  }
+
+  async listForServerAdmin({
+    limit,
+    offset,
+    searchTerm,
+    adminsOnly
+  }: {
+    limit: number;
+    offset: number;
+    searchTerm: string;
+    adminsOnly: boolean;
+  }): Promise<{ users: TUsers[]; total: number }> {
+    const term = searchTerm.toLowerCase();
+    const matches = [...this.rows.values()]
+      .filter((row) => !row.isGhost && (!adminsOnly || row.superAdmin))
+      .filter(
+        (row) =>
+          !term ||
+          [row.email, row.firstName, row.lastName, row.username].some((field) => field?.toLowerCase().includes(term))
+      )
+      .sort((a, b) => a.username.localeCompare(b.username));
+    return { users: matches.slice(offset, offset + limit).map((row) => ({ ...row })), total: matches.length };
+  }
+
   async saveDevices(user: User): Promise<User> {
     const { id, devices } = user.toJSON();
     return this.update(id, { devices });

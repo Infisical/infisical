@@ -38,6 +38,7 @@ import {
   TOneTimeTokenStores,
   TSecretsActivationStores,
   TSessionStores,
+  TSignupStores,
   TSsoDirectory,
   TUserActionStores
 } from "../services/dependencies";
@@ -51,8 +52,10 @@ import { MfaSessionService } from "../services/mfa-session/service";
 import { OneTimeTokenService } from "../services/one-time-tokens/service";
 import { PasskeyService } from "../services/passkeys/service";
 import { SecretsActivationService, TSecretsActivationConfig } from "../services/secrets-activation/service";
+import { ServerAdminService } from "../services/server-admins/service";
 import { SessionService } from "../services/sessions/service";
 import { SignInService, TSignInConfig } from "../services/sign-in/service";
+import { SignupService, TSignupConfig } from "../services/signup/service";
 import { SocialSignInService } from "../services/social-sign-in/service";
 import { UserEngagementService } from "../services/user-engagement/service";
 import { UserService } from "../services/users/service";
@@ -61,7 +64,9 @@ import { FakeCaptchaClient } from "./fake-captcha-client";
 import { FakeEmailDispatchMetrics } from "./fake-email-dispatch-metrics";
 import { FakeEmailDomainOwnership } from "./fake-email-domain-ownership";
 import { FakeManagedEmailPolicy } from "./fake-managed-email-policy";
+import { FakeSsoEnforcedDomains } from "./fake-sso-enforced-domains";
 import { FakeUserEngagementClient } from "./fake-user-engagement-client";
+import { InMemoryOnboardingResponseStore } from "./in-memory-onboarding-response-store";
 import { InMemoryOneTimeTokenStore } from "./in-memory-one-time-token-store";
 import { InMemoryRecoveryCodeStore } from "./in-memory-recovery-code-store";
 import { InMemorySecretsActivationStore } from "./in-memory-secrets-activation-store";
@@ -115,6 +120,13 @@ const ssoSessionNotGiven = new Proxy({} as TSsoSessionService, {
   }
 });
 
+export const TEST_SIGNUP_CONFIG: TSignupConfig = {
+  siteUrl: "https://app.infisical.test",
+  isCloud: false,
+  authSecret: TEST_AUTH_SECRET,
+  signupTokenLifetime: "15m"
+};
+
 export const TEST_SIGN_IN_CONFIG: TSignInConfig = {
   authSecret: TEST_AUTH_SECRET,
   accessTokenLifetime: "1d",
@@ -164,7 +176,7 @@ export const buildUserAccounts = ({
   keyStore?: InMemoryKeyStore;
   mailer?: FakeMailer;
   kmsCore?: FakeKmsCore;
-  licenseService?: Pick<TLicenseService, "getPlan">;
+  licenseService?: Pick<TLicenseService, "getPlan" | "getInstanceEntitlements">;
   ssoDirectory?: FakeSsoDirectory;
   invitations?: Partial<TInvitationConfig>;
   mfa?: { isSmtpConfigured?: boolean; siteUrl?: string; isFipsEnabled?: () => boolean };
@@ -184,6 +196,8 @@ export const buildUserAccounts = ({
   const breachedPasswordClient = new FakeBreachedPasswordClient();
   const emailDispatchMetrics = new FakeEmailDispatchMetrics();
   const managedEmailPolicy = new FakeManagedEmailPolicy();
+  const ssoEnforcedDomains = new FakeSsoEnforcedDomains();
+  const onboardingResponseStore = new InMemoryOnboardingResponseStore();
   const mfaState = {
     snapshot: () => [
       userStore.snapshot(),
@@ -311,8 +325,35 @@ export const buildUserAccounts = ({
     mailer,
     { ...TEST_INVITATION_CONFIG, ...invitations }
   );
+  const signupService = new SignupService(
+    userStore,
+    new InMemoryTransactionRunner<TSignupStores>(
+      {
+        snapshot: () => ({ users: userStore.snapshot(), aliases: userAliasStore.snapshot() }),
+        restore: (snapshot) => {
+          const state = snapshot as { users: unknown; aliases: unknown };
+          userStore.restore(state.users);
+          userAliasStore.restore(state.aliases);
+        }
+      },
+      (locks) => ({ userStore, userAliasStore, locks })
+    ),
+    onboardingResponseStore,
+    oneTimeTokenService,
+    emailDispatchService,
+    captchaService,
+    emailDispatchMetrics,
+    instanceConfigService,
+    ssoEnforcedDomains,
+    mailer,
+    TEST_SIGNUP_CONFIG
+  );
   return {
     signInService,
+    signupService,
+    serverAdminService: new ServerAdminService(userStore, licenseService),
+    ssoEnforcedDomains,
+    onboardingResponseStore,
     federatedAccountService,
     invitationService,
     ssoDirectory,

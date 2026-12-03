@@ -5,6 +5,7 @@ import { TStoreLocks } from "@app/domains/lib/transactions";
 import { EmailDispatchPurpose } from "../models/email-dispatch";
 import { InviteQuota } from "../models/invite-quota";
 import { MfaSession } from "../models/mfa-session";
+import { TOnboardingAnswers } from "../models/onboarding-answers";
 import { OneTimeToken, TokenType } from "../models/one-time-token";
 import { RecoveryCodeSet } from "../models/recovery-code-set";
 import { SecretsActivation } from "../models/secrets-activation";
@@ -75,6 +76,19 @@ export type TUserStore = {
   listByIds(userIds: string[], options?: TReadOptions): Promise<User[]>;
   // Exact (case-sensitive) usernames, ghosts included.
   listByUsernames(usernames: string[], options?: TReadOptions): Promise<User[]>;
+  // The name, the password hash and isAccepted, written when an email signup completes.
+  saveSignupCompletion(user: User): Promise<User>;
+  // isAccepted, isEmailVerified and the provider verification flags, written when a provider's signup completes.
+  saveProviderVerification(user: User): Promise<User>;
+  // Only superAdmin.
+  saveServerAdmin(user: User): Promise<User>;
+  countServerAdmins(options?: TReadOptions): Promise<number>;
+  // Non-ghost users, by username, whose email, names or username contain the search term (case-insensitive). Read from
+  // the replica.
+  listForServerAdmin(
+    input: { limit: number; offset: number; searchTerm: string; adminsOnly: boolean },
+    options?: TReadOptions
+  ): Promise<{ users: TUsers[]; total: number }>;
   // Inserts the invited placeholder, or returns the account that already holds its username with updatedAt touched,
   // so the orphan sweep leaves an account an invitation is reusing alone.
   findOrInsertInvited(user: User): Promise<User>;
@@ -116,6 +130,8 @@ export type TUserAliasStore = {
     input: { externalId: string; aliasType: string; orgId?: string },
     options?: TReadOptions
   ): Promise<UserAlias | null>;
+  // The alias with this id, only when it is the user's.
+  findOfUser(input: { id: string; userId: string }, options?: TReadOptions): Promise<UserAlias | null>;
   // Any alias of the user, of any type and org.
   findAnyByUserId(userId: string, options?: TReadOptions): Promise<UserAlias | null>;
   // The org-scoped (SSO) aliases with one of these external ids in one of these orgs.
@@ -128,6 +144,26 @@ export type TUserAliasStore = {
   saveEmailVerified(alias: UserAlias): Promise<UserAlias>;
   // The emails and isEmailVerified.
   saveEmails(alias: UserAlias): Promise<UserAlias>;
+};
+
+export type TSignupStores = {
+  userStore: TUserStore;
+  userAliasStore: TUserAliasStore;
+  locks: TStoreLocks;
+};
+
+export type TOnboardingResponseStore = {
+  // One row per user and org: the given answers replace those stored, the rest are kept.
+  merge(input: { userId: string; orgId: string; answers: TOnboardingAnswers }): Promise<void>;
+  find(
+    input: { userId: string; orgId: string },
+    options?: TReadOptions
+  ): Promise<(TOnboardingAnswers & { userId: string; orgId: string }) | null>;
+};
+
+// Organizations EE's verified email domains: an address on one an SSO-enforcing org verified signs in only through it.
+export type TSsoEnforcedDomains = {
+  isDomainSsoEnforced(domain: string): Promise<boolean>;
 };
 
 export type TInvitationStores = {
@@ -404,7 +440,12 @@ export type TBreachedPasswordClient = {
   isBreached(password: string): Promise<boolean>;
 };
 
-export type TEmailDispatchOutcome = "sent" | "no-recipient" | "mailbox-capped" | "captcha-rejected";
+export type TEmailDispatchOutcome =
+  | "sent"
+  | "no-recipient"
+  | "mailbox-capped"
+  | "captcha-rejected"
+  | "existing-account";
 
 export type TEmailDispatchMetrics = {
   recordRequest(input: { purpose: EmailDispatchPurpose; email: string; outcome: TEmailDispatchOutcome }): void;

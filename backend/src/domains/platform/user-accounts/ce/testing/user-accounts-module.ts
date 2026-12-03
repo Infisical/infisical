@@ -13,6 +13,7 @@ import { UserAccountsModule } from "../module";
 import { TInvitationConfig } from "../services/invitations/service";
 import { FakeEmailDomainOwnership } from "./fake-email-domain-ownership";
 import { FakeManagedEmailPolicy } from "./fake-managed-email-policy";
+import { FakeSsoEnforcedDomains } from "./fake-sso-enforced-domains";
 
 export const TEST_AUTH_SECRET = "user-accounts-integration-secret";
 
@@ -54,6 +55,7 @@ export const buildUserAccountsModule = (
     mailer,
     managedEmailPolicy,
     emailDomainOwnership,
+    ssoEnforcedDomains: new FakeSsoEnforcedDomains(),
     secretsActivation: { orgMaxAgeMonths: 3, orgMaxMembers: 5 },
     sessions: { authSecret: TEST_AUTH_SECRET, accessTokenLifetime: "1d", refreshTokenLifetime: "90d" },
     oneTimeTokens: { authSecret: TEST_AUTH_SECRET, saltRounds: 4, emailSignupOtpTtlInSeconds: 300 },
@@ -85,6 +87,12 @@ export const buildUserAccountsModule = (
       authSecret: TEST_AUTH_SECRET,
       signupTokenLifetime: "15m",
       ...invitations
+    },
+    signup: {
+      siteUrl: "https://app.infisical.test",
+      isCloud: false,
+      authSecret: TEST_AUTH_SECRET,
+      signupTokenLifetime: "15m"
     },
     cronJob: { register: () => {} },
     isSecondaryInstance: false

@@ -36,6 +36,17 @@ export class UserAliasStore implements TUserAliasStore {
     }
   }
 
+  async findOfUser({ id, userId }: { id: string; userId: string }, options?: TReadOptions): Promise<UserAlias | null> {
+    try {
+      const row = (await this.connection.reader(options)(TableName.UserAliases).where({ id, userId }).first()) as
+        | TUserAliases
+        | undefined;
+      return row ? UserAlias.restore(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find user alias of user" });
+    }
+  }
+
   async findAnyByUserId(userId: string, options?: TReadOptions): Promise<UserAlias | null> {
     try {
       const row = (await this.connection.reader(options)(TableName.UserAliases).where({ userId }).first()) as

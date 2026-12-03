@@ -31,6 +31,7 @@ import { InviteQuotaCache } from "./data-access/invite-quota-cache";
 import { MfaChallengeCache } from "./data-access/mfa-challenge-cache";
 import { MfaLockoutCache } from "./data-access/mfa-lockout-cache";
 import { MfaSessionCache } from "./data-access/mfa-session-cache";
+import { OnboardingResponseStore } from "./data-access/onboarding-response-store";
 import { OneTimeTokenStore } from "./data-access/one-time-token-store";
 import { RecoveryCodeStore } from "./data-access/recovery-code-store";
 import { RefreshGraceCache } from "./data-access/refresh-grace-cache";
@@ -54,6 +55,8 @@ import {
   TOneTimeTokenStores,
   TSecretsActivationStores,
   TSessionStores,
+  TSignupStores,
+  TSsoEnforcedDomains,
   TUserAccountsDependents,
   TUserActionStores
 } from "./services/dependencies";
@@ -72,8 +75,10 @@ import {
   TSecretsActivationConfig,
   TSecretsActivationService
 } from "./services/secrets-activation/service";
+import { ServerAdminService, TServerAdminService } from "./services/server-admins/service";
 import { SessionService, TSessionConfig, TSessionService } from "./services/sessions/service";
 import { SignInService, TSignInConfig, TSignInService } from "./services/sign-in/service";
+import { SignupService, TSignupConfig, TSignupService } from "./services/signup/service";
 import { SocialSignInService, TSocialSignInService } from "./services/social-sign-in/service";
 import { TUserEngagementService, UserEngagementService } from "./services/user-engagement/service";
 import { TUserService, UserService } from "./services/users/service";
@@ -100,6 +105,10 @@ export {
   registerUserV2Router
 } from "./router/user-router";
 export { registerAuthRouter, registerSessionV2Router } from "./router/session-router";
+export { registerServerAdminUserRouter } from "./router/server-admin-router";
+export type { TServerAdminRouterDeps } from "./router/server-admin-router";
+export { registerSignupRouter } from "./router/signup-router";
+export type { TSignupOnboardingAnswers, TSignupRouterDeps, TSignupTelemetry } from "./router/signup-router";
 export { recordSignInAudits } from "./router/helpers/sign-in-audits";
 export type { TSignInAuditDeps } from "./router/helpers/sign-in-audits";
 export { registerSignInMfaRouter } from "./router/sign-in-mfa-router";
@@ -114,6 +123,7 @@ export type {
   TEmailDomainOwnership,
   TManagedEmailPolicy,
   TSsoDirectory,
+  TSsoEnforcedDomains,
   TUserAccount,
   TUserAccountsDependents,
   TUserProfile
@@ -149,6 +159,8 @@ export type {
 export type { TOneTimeTokenService } from "./services/one-time-tokens/service";
 export type { TPasskeyService } from "./services/passkeys/service";
 export type { TSecretsActivationService, TSecretsActivationStatus } from "./services/secrets-activation/service";
+export type { TServerAdminService } from "./services/server-admins/service";
+export type { TSignupConfig, TSignupService, TSignupTransaction } from "./services/signup/service";
 export type {
   TAuthenticatedSession,
   TRefreshRotation,
@@ -185,6 +197,7 @@ export type TUserAccountsDeps = {
   mailer: TDomainMailer;
   managedEmailPolicy: TManagedEmailPolicy;
   emailDomainOwnership: TEmailDomainOwnership;
+  ssoEnforcedDomains: TSsoEnforcedDomains;
   secretsActivation: TSecretsActivationConfig;
   sessions: TSessionConfig;
   oneTimeTokens: TOneTimeTokenConfig;
@@ -195,6 +208,7 @@ export type TUserAccountsDeps = {
   captcha: TCaptchaConfig;
   signIn: TSignInConfig;
   invitations: TInvitationConfig;
+  signup: TSignupConfig;
   cronJob: TDomainCron;
   // A secondary instance runs no crons.
   isSecondaryInstance: boolean;
@@ -239,6 +253,10 @@ export class UserAccountsModule {
 
   readonly orphanSweepService: TOrphanSweepService;
 
+  readonly signupService: TSignupService;
+
+  readonly serverAdminService: TServerAdminService;
+
   private readonly cronJob: TDomainCron;
 
   private readonly isSecondaryInstance: boolean;
@@ -261,6 +279,7 @@ export class UserAccountsModule {
     mailer,
     managedEmailPolicy,
     emailDomainOwnership,
+    ssoEnforcedDomains,
     secretsActivation,
     sessions,
     oneTimeTokens,
@@ -271,6 +290,7 @@ export class UserAccountsModule {
     captcha,
     signIn,
     invitations,
+    signup,
     cronJob,
     isSecondaryInstance,
     pylonApiKey
@@ -472,6 +492,24 @@ export class UserAccountsModule {
       invitations
     );
     this.orphanSweepService = new OrphanSweepService(userStore);
+    this.signupService = new SignupService(
+      userStore,
+      new TransactionRunner<TSignupStores>(db, (trx, locks) => ({
+        userStore: new UserStore(singleStoreConnection(trx)),
+        userAliasStore: new UserAliasStore(singleStoreConnection(trx)),
+        locks
+      })),
+      new OnboardingResponseStore(connection),
+      this.oneTimeTokenService,
+      this.emailDispatchService,
+      this.captchaService,
+      new OtelEmailDispatchMetrics(),
+      instanceConfigService,
+      ssoEnforcedDomains,
+      mailer,
+      signup
+    );
+    this.serverAdminService = new ServerAdminService(userStore, licenseService);
   }
 
   // User Federation is built after this module, so createDomains hands over what is read from it here, once.

@@ -204,6 +204,45 @@ export class User {
     this.record = { ...this.record, isEmailVerified: true };
   }
 
+  // Completing an email signup names the person, sets the password and accepts the account. A last name left out keeps
+  // the one stored.
+  completeSignup({
+    firstName,
+    lastName,
+    hashedPassword
+  }: {
+    firstName: string;
+    lastName?: string;
+    hashedPassword: string;
+  }): void {
+    this.record = {
+      ...this.record,
+      firstName,
+      ...(lastName !== undefined ? { lastName } : {}),
+      hashedPassword,
+      isAccepted: true
+    };
+  }
+
+  // Completing a signup a provider started proves the address by code: the email is verified, the provider's own flag
+  // is set and the account is accepted.
+  confirmProviderSignup(authMethod: string): void {
+    const flag = PROVIDER_VERIFIED_FLAGS[authMethod];
+    this.record = { ...this.record, isEmailVerified: true, isAccepted: true, ...(flag ? { [flag]: true } : {}) };
+  }
+
+  get isServerAdmin(): boolean {
+    return Boolean(this.record.superAdmin);
+  }
+
+  grantServerAdmin(): void {
+    this.record = { ...this.record, superAdmin: true };
+  }
+
+  revokeServerAdmin(): void {
+    this.record = { ...this.record, superAdmin: false };
+  }
+
   // A sign-in through a provider the account doesn't use yet adds it, takes the provider's name for the person
   // (an invite leaves it empty), and records whether the provider verified the address.
   linkProvider({

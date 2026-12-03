@@ -21,7 +21,8 @@ const OUTCOMES: Record<TEmailDispatchOutcome, EmailDispatchOutcome> = {
   sent: EmailDispatchOutcome.SENT,
   "no-recipient": EmailDispatchOutcome.NO_RECIPIENT,
   "mailbox-capped": EmailDispatchOutcome.MAILBOX_CAPPED,
-  "captcha-rejected": EmailDispatchOutcome.CAPTCHA_REJECTED
+  "captcha-rejected": EmailDispatchOutcome.CAPTCHA_REJECTED,
+  "existing-account": EmailDispatchOutcome.EXISTING_ACCOUNT
 };
 
 export class OtelEmailDispatchMetrics implements TEmailDispatchMetrics {
