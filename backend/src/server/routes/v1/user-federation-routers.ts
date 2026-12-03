@@ -45,7 +45,12 @@ export const registerUserFederationRouters = async (server: FastifyZodProvider, 
   await server.register(registerSocialSignInRouter, {
     prefix: "/sso",
     socialSignInService: domains.userFederation.socialSignInService,
-    instanceConfigService: domains.instanceConfigCore.instanceConfigService,
+    // The social router loads its OAuth strategies while registering, which the OpenAPI spec generator stubs on
+    // server.services, so this is read per call too.
+    instanceConfigService: {
+      getOverridableEnv: () => server.services.instanceConfigService.getOverridableEnv(),
+      getSettings: () => server.services.instanceConfigService.getSettings()
+    },
     organizationsService: domains.organizations.organizationsService,
     auditLogRecorderService,
     actorContextService,
