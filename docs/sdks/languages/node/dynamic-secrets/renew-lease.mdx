@@ -23,7 +23,7 @@ description: "Keep a lease's credentials valid for longer with the Node.js SDK."
       The path of the folder that the dynamic secret is in.
     </ResponseField>
     <ResponseField name="ttl" type="string">
-      How much time to add to the lease's current expiry time, such as `1h`. Defaults to the dynamic secret's default TTL.
+      How much time to add to the lease's current expiry time, such as `1h`. Defaults to the dynamic secret's default TTL. A renewal fails if it would make the lease last longer than the dynamic secret's max TTL, counted from when the lease was created.
     </ResponseField>
   </Expandable>
 </ResponseField>
