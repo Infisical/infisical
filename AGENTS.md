@@ -223,6 +223,11 @@ An `ai` condition has the organization's AI model judge the request against the 
 only when the rest of its rule passed and no earlier rule approved, and anything but a clean approval falls
 through to the approvers. See AI Features below.
 
+A `device-posture` condition has no settings: it checks the requester's device against the resource's own device
+posture policy (for PAM, the account template's). Only a resource with `supportsDevicePosture` can hold one, and that
+resource supplies the device check and the policy to judge it by through `getAutoApprovalDevice`; the engine evaluates
+it like any deterministic condition and fails closed without one.
+
 A policy on the global approval system can hand its requests to a delegated approval system (ServiceNow)
 through `backend/src/services/delegated-approval/`, which owns the `delegated_approval_policies` and
 `delegated_approval_requests` rows. Secret access policies opt in with `delegatedApproval: { type, connectionId }`
