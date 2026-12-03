@@ -3,7 +3,6 @@ import { Knex } from "knex";
 
 import {
   AccessScope,
-  OrganizationActionScope,
   OrgMembershipRole,
   OrgMembershipStatus,
   TableName,
@@ -15,11 +14,6 @@ import {
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import {
-  OrgPermissionActions,
-  OrgPermissionSubjects,
-  TOrgPermissionService
-} from "@app/domains/platform/organizations/ce/module";
 import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import {
   clearPersonalValuesInProjects,
@@ -40,15 +34,11 @@ import {
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { TScimDALFactory } from "@app/ee/services/scim/scim-dal";
 import { PgSqlLock } from "@app/keystore/keystore";
-import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
-import { crypto } from "@app/lib/crypto";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
-import { BadRequestError, DatabaseError, NotFoundError, ScimRequestError, UnauthorizedError } from "@app/lib/errors";
+import { BadRequestError, DatabaseError, ScimRequestError, UnauthorizedError } from "@app/lib/errors";
 import { unique } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
-import { logger } from "@app/lib/logger";
-import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
@@ -112,7 +102,7 @@ const verifyEmailDomainOwnership = async (args: {
 };
 
 type TScimServiceFactoryDep = {
-  scimDAL: Pick<TScimDALFactory, "create" | "find" | "findById" | "deleteById" | "findExpiringTokens" | "update">;
+  scimDAL: Pick<TScimDALFactory, "findById">;
   userDAL: Pick<
     TUserDALFactory,
     "find" | "findOne" | "create" | "transaction" | "findUserEncKeyByUserIdsBatch" | "findById" | "updateById"
@@ -165,7 +155,6 @@ type TScimServiceFactoryDep = {
   projectBotDAL: Pick<TProjectBotDALFactory, "findOne">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  orgPermissionService: TOrgPermissionService;
   smtpService: Pick<TSmtpService, "sendMail">;
   externalGroupOrgRoleMappingDAL: TExternalGroupOrgRoleMappingDALFactory;
   additionalPrivilegeDAL: TAdditionalPrivilegeDALFactory;
@@ -176,7 +165,7 @@ type TScimServiceFactoryDep = {
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "findLiveByOrgAndUserIds" | "update">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
-  scimEventsDAL: Pick<TScimEventsDALFactory, "create" | "findEventsByOrgId">;
+  scimEventsDAL: Pick<TScimEventsDALFactory, "create">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   eventEmitter: TEventEmitter;
@@ -195,7 +184,6 @@ export const scimServiceFactory = ({
   userGroupMembershipDAL,
   projectKeyDAL,
   projectBotDAL,
-  orgPermissionService,
   smtpService,
   externalGroupOrgRoleMappingDAL,
   membershipGroupDAL,
@@ -218,98 +206,6 @@ export const scimServiceFactory = ({
   agentVaultPersonalValueDAL
 }: TScimServiceFactoryDep): TScimServiceFactory => {
   const pamSessionDeps = { pamPermissionService, pamAccountDAL, pamSessionDAL, userDAL, gatewayV2Service };
-
-  const createScimToken: TScimServiceFactory["createScimToken"] = async ({ actor, orgId, description, ttlDays }) => {
-    const permission = await orgPermissionService.getOrgPermission({
-      actor,
-      orgId,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-    permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Scim });
-
-    const plan = await licenseService.getPlan(orgId);
-    if (!plan.has(PlanFeature.Scim))
-      throw new BadRequestError({
-        message: "Failed to create a SCIM token due to plan restriction. Upgrade plan to create a SCIM token."
-      });
-
-    const appCfg = getConfig();
-
-    const scimTokenData = await scimDAL.create({
-      orgId,
-      description,
-      ttlDays
-    });
-
-    const scimToken = crypto.jwt().sign(
-      {
-        scimTokenId: scimTokenData.id,
-        authTokenType: AuthTokenType.SCIM_TOKEN
-      },
-      appCfg.AUTH_SECRET
-    );
-
-    return { scimToken };
-  };
-
-  const listScimTokens: TScimServiceFactory["listScimTokens"] = async ({ actor, orgId }) => {
-    const permission = await orgPermissionService.getOrgPermission({
-      actor,
-      orgId,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Scim });
-
-    const scimTokens = await scimDAL.find({ orgId });
-    return scimTokens;
-  };
-
-  const deleteScimToken: TScimServiceFactory["deleteScimToken"] = async ({ scimTokenId, actor }) => {
-    let scimToken = isUuidV4(scimTokenId) ? await scimDAL.findById(scimTokenId) : undefined;
-    // Another organization's token reads as missing, so its id cannot be confirmed by probing.
-    if (!scimToken || scimToken.orgId !== actor.org.id) {
-      throw new NotFoundError({ message: `SCIM token with ID '${scimTokenId}' not found` });
-    }
-
-    const permission = await orgPermissionService.getOrgPermission({
-      actor,
-      orgId: scimToken.orgId,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-    permission.assert({ action: OrgPermissionActions.Delete, subject: OrgPermissionSubjects.Scim });
-
-    scimToken = await scimDAL.deleteById(scimTokenId);
-
-    return scimToken;
-  };
-
-  const listScimEvents: TScimServiceFactory["listScimEvents"] = async ({
-    actor,
-    orgId,
-    since = "1d",
-    limit = 30,
-    offset = 0
-  }) => {
-    const permission = await orgPermissionService.getOrgPermission({
-      actor,
-      orgId,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Scim });
-
-    const plan = await licenseService.getPlan(orgId);
-    if (!plan.has(PlanFeature.Scim))
-      throw new BadRequestError({
-        message: "Failed to get SCIM events due to plan restriction. Upgrade plan to get SCIM events."
-      });
-
-    // Calculate date to fetch from (default: last 30 days)
-    const fromDateTime = Number(new Date()) - ms(since);
-
-    const scimEvents = await scimEventsDAL.findEventsByOrgId(orgId, new Date(fromDateTime), limit, offset);
-
-    return scimEvents;
-  };
 
   // SCIM server endpoints
   const listScimUsers: TScimServiceFactory["listScimUsers"] = async ({
@@ -1891,70 +1787,6 @@ export const scimServiceFactory = ({
     return { scimTokenId: scimToken.id, orgId: scimToken.orgId };
   };
 
-  const notifyExpiringTokens: TScimServiceFactory["notifyExpiringTokens"] = async () => {
-    const appCfg = getConfig();
-    let processedCount = 0;
-    let hasMoreRecords = true;
-    let offset = 0;
-    const batchSize = 500;
-
-    while (hasMoreRecords) {
-      // eslint-disable-next-line no-await-in-loop
-      const expiringTokens = await scimDAL.findExpiringTokens(undefined, batchSize, offset);
-
-      if (expiringTokens.length === 0) {
-        hasMoreRecords = false;
-        break;
-      }
-
-      const successfullyNotifiedTokenIds: string[] = [];
-
-      // eslint-disable-next-line no-await-in-loop
-      await Promise.all(
-        expiringTokens.map(async (token) => {
-          try {
-            if (token.adminEmails.length === 0) {
-              // Still mark as notified to avoid repeated checks
-              successfullyNotifiedTokenIds.push(token.id);
-              return;
-            }
-
-            const createdOn = new Date(token.createdAt);
-            const expiringOn = new Date(createdOn.getTime() + Number(token.ttlDays) * 86400 * 1000);
-
-            await smtpService.sendMail({
-              recipients: token.adminEmails,
-              subjectLine: "SCIM Token Expiry Notice",
-              template: SmtpTemplates.ScimTokenExpired,
-              substitutions: {
-                tokenDescription: token.description,
-                orgName: token.orgName,
-                url: `${appCfg.SITE_URL}/organizations/${token.orgId}/settings?selectedTab=provisioning-settings`,
-                createdOn,
-                expiringOn
-              }
-            });
-
-            successfullyNotifiedTokenIds.push(token.id);
-          } catch (error) {
-            logger.error(error, `Failed to send expiration notification for SCIM token ${token.id}:`);
-          }
-        })
-      );
-
-      // Batch update all successfully notified tokens in a single query
-      if (successfullyNotifiedTokenIds.length > 0) {
-        // eslint-disable-next-line no-await-in-loop
-        await scimDAL.update({ $in: { id: successfullyNotifiedTokenIds } }, { expiryNotificationSent: true });
-      }
-
-      processedCount += expiringTokens.length;
-      offset += batchSize;
-    }
-
-    return processedCount;
-  };
-
   const withScimMetric =
     <TArgs extends [{ orgId?: string }, ...unknown[]], TReturn>(
       operation: ScimOperation,
@@ -1974,10 +1806,6 @@ export const scimServiceFactory = ({
     };
 
   return {
-    createScimToken,
-    listScimTokens,
-    deleteScimToken,
-    listScimEvents,
     listScimUsers,
     getScimUser,
     createScimUser: withScimMetric(ScimOperation.CreateUser, createScimUser),
@@ -1990,7 +1818,6 @@ export const scimServiceFactory = ({
     deleteScimGroup: withScimMetric(ScimOperation.DeleteGroup, deleteScimGroup),
     replaceScimGroup: withScimMetric(ScimOperation.ReplaceGroup, replaceScimGroup),
     updateScimGroup: withScimMetric(ScimOperation.UpdateGroup, updateScimGroup),
-    fnValidateScimToken,
-    notifyExpiringTokens
+    fnValidateScimToken
   };
 };

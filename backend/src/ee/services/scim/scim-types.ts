@@ -1,8 +1,5 @@
 import { ScimPatchOperation } from "scim-patch";
 
-import { TScimEvents, TScimTokens } from "@app/db/schemas";
-import { TActorInput } from "@app/lib/types";
-
 export enum ScimEvent {
   LIST_USERS = "list-users",
   GET_USER = "get-user",
@@ -18,23 +15,6 @@ export enum ScimEvent {
   REPLACE_GROUP = "replace-group",
   DELETE_GROUP = "delete-group"
 }
-
-export type TCreateScimTokenDTO = {
-  description: string;
-  ttlDays: number;
-  orgId: string;
-} & TActorInput;
-
-export type TDeleteScimTokenDTO = {
-  scimTokenId: string;
-} & TActorInput;
-
-export type TListScimEventsDTO = {
-  since?: string;
-  limit?: number;
-  offset?: number;
-  orgId: string;
-} & TActorInput;
 
 // SCIM server endpoint types
 
@@ -185,30 +165,7 @@ export type TScimGroup = {
   };
 };
 
-export type TExpiringScimToken = {
-  id: string;
-  ttlDays: number;
-  description: string;
-  orgId: string;
-  createdAt: Date;
-  orgName: string;
-  adminEmails: string[];
-};
-
 export type TScimServiceFactory = {
-  createScimToken: (arg: TCreateScimTokenDTO) => Promise<{
-    scimToken: string;
-  }>;
-  listScimTokens: (arg: { orgId: string } & TActorInput) => Promise<TScimTokens[]>;
-  deleteScimToken: (arg: TDeleteScimTokenDTO) => Promise<{
-    orgId: string;
-    id: string;
-    createdAt: Date;
-    updatedAt: Date;
-    description: string;
-    ttlDays: number;
-  }>;
-  listScimEvents: (arg: TListScimEventsDTO) => Promise<TScimEvents[]>;
   listScimUsers: (arg: TListScimUsersDTO) => Promise<TListScimUsers>;
   getScimUser: (arg: TGetScimUserDTO) => Promise<TScimUser>;
   createScimUser: (arg: TCreateScimUserDTO) => Promise<TScimUser>;
@@ -238,5 +195,4 @@ export type TScimServiceFactory = {
     scimTokenId: string;
     orgId: string;
   }>;
-  notifyExpiringTokens: () => Promise<number>;
 };

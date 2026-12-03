@@ -2,6 +2,7 @@ import {
   registerLdapConfigRouter,
   registerOidcConfigRouter,
   registerSamlConfigRouter,
+  registerScimTokenRouter,
   TDomains
 } from "@app/domains/domains";
 import {
@@ -14,7 +15,7 @@ import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 export const registerUserFederationRouters = async (server: FastifyZodProvider, domains: TDomains) => {
   const { auditLogRecorderService } = domains.auditLog;
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
-  const { samlService, oidcService, ldapService } = domains.userFederationEe;
+  const { samlService, oidcService, ldapService, scimService } = domains.userFederationEe;
 
   await server.register(registerOrgSsoSettingsRouter, {
     prefix: "/organization",
@@ -60,4 +61,5 @@ export const registerUserFederationRouters = async (server: FastifyZodProvider, 
     telemetry,
     isLegacyPath: true
   });
+  await server.register(registerScimTokenRouter, { prefix: "/scim", scimService });
 };

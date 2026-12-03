@@ -22,6 +22,7 @@ import { SsoConfigGuards } from "../services/helpers/sso-config-guards";
 import { LdapService } from "../services/ldap/service";
 import { OidcService } from "../services/oidc/service";
 import { SamlService } from "../services/saml/service";
+import { ScimService } from "../services/scim/service";
 import { SsoMethodService } from "../services/sso-methods/service";
 import { InMemoryGithubOrgSyncConfigStore } from "./in-memory-github-org-sync-config-store";
 import { InMemoryLdapConfigStore } from "./in-memory-ldap-config-store";
@@ -33,6 +34,8 @@ import { InMemoryScimGroupLocks } from "./in-memory-scim-group-locks";
 import { InMemoryScimTokenStore } from "./in-memory-scim-token-store";
 
 export const SITE_URL = "https://app.example.com";
+
+export const AUTH_SECRET = "test-auth-secret";
 
 // Refuses the URLs a test lists, as the instance refuses internal addresses, and fails to resolve the hosts it lists.
 class FakeUrlPolicy implements Pick<TOidcClient, "assertUrlAllowed"> {
@@ -104,6 +107,7 @@ export const buildUserFederationEe = () => {
   const verifiedEmailDomains = { hasVerifiedDomain: async (orgId: string) => !unverifiedOrgs.has(orgId) };
   // Its verify answers isConnected.
   const smtpHealth = new FakeMailer();
+  const mailer = new FakeMailer();
   const urlPolicy = new FakeUrlPolicy();
   const metrics: { provider: string; action: SsoConfigChange; orgId: string }[] = [];
   const ssoMethodService = new SsoMethodService(samlConfigStore, oidcConfigStore, ldapConfigStore);
@@ -158,6 +162,7 @@ export const buildUserFederationEe = () => {
     organizationsService,
     unverifiedOrgs,
     smtpHealth,
+    mailer,
     urlPolicy,
     metrics,
     setAbility,
@@ -198,6 +203,10 @@ export const buildUserFederationEe = () => {
       guards,
       recorder,
       ldapClient
-    )
+    ),
+    scimService: new ScimService(scimTokenStore, scimEventStore, orgPermissionService, licenseService, mailer, {
+      authSecret: AUTH_SECRET,
+      siteUrl: SITE_URL
+    })
   };
 };

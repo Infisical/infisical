@@ -4,6 +4,7 @@ import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/c
 import { TLdapService } from "../services/ldap/service";
 import { TOidcService } from "../services/oidc/service";
 import { TSamlService } from "../services/saml/service";
+import { TScimService } from "../services/scim/service";
 
 // What the EE routes need, handed in where the routers are mounted. Routes never read from server.services.
 export type TUserFederationEeRouterDeps = {
@@ -22,3 +23,5 @@ export type TLdapConfigRouterDeps = TUserFederationEeRouterDeps & {
   ldapService: TLdapService;
   isLegacyPath?: boolean;
 };
+
+export type TScimTokenRouterDeps = { scimService: TScimService };

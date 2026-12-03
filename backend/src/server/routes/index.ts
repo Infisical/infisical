@@ -1376,7 +1376,6 @@ export const registerRoutes = async (
 
   const scimService = scimServiceFactory({
     membershipService: domains.accessControl.membershipService,
-    orgPermissionService,
     licenseService,
     usageMeteringService,
     scimDAL,
@@ -4030,7 +4029,7 @@ export const registerRoutes = async (
 
   // DAILY
   const dailyResourceCleanUp = dailyResourceCleanUpQueueServiceFactory({
-    scimService,
+    scimService: domains.userFederationEe.scimService,
     auditLogDAL,
     auditLogService,
     cronJob,

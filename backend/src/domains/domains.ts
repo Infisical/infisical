@@ -185,17 +185,14 @@ export { registerOrgPlanRouter } from "./platform/billing/ee/router/org-plan-rou
 export { BlockScope } from "./platform/blocklist/ee/module";
 export type { TBlocklistService } from "./platform/blocklist/ee/module";
 
-// User Federation's pure helpers for the legacy SSO and machine-identity LDAP code, which never import ee/.
-export {
-  isValidLdapFilter,
-  sanitizeLdapConfigAuditFields,
-  sanitizeOidcConfigAuditUrls
-} from "./platform/user-federation/ee/module";
+// User Federation's pure helper for the legacy LDAP sign-in and machine-identity LDAP code, which never import ee/.
+export { isValidLdapFilter } from "./platform/user-federation/ee/module";
 // User Federation's EE routers, for the same reason as Organizations'.
 export {
   registerLdapConfigRouter,
   registerOidcConfigRouter,
-  registerSamlConfigRouter
+  registerSamlConfigRouter,
+  registerScimTokenRouter
 } from "./platform/user-federation/ee/module";
 export type {
   TGithubClient,
@@ -204,7 +201,8 @@ export type {
   TLdapClient,
   TLdapGroup,
   TLdapServer,
-  TOidcClient
+  TOidcClient,
+  TScimService
 } from "./platform/user-federation/ee/module";
 
 // Only file outside a domain that imports ee/.
@@ -377,6 +375,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     orgSsoSettingsService: userFederation.orgSsoSettingsService,
     verifiedEmailDomains: organizationsEe.emailDomainService,
     smtpHealth: deps.mailer,
+    mailer: deps.mailer,
     groupManagementService: accessControlEe.groupManagementService
   });
   userFederation.register({ ssoMethodDirectory: userFederationEe.ssoMethodService });
