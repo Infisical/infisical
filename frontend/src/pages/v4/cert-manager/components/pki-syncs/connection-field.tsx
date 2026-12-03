@@ -82,6 +82,7 @@ export function PkiSyncConnectionField({ onChange }: { onChange?: () => void }) 
         <Combobox
           label={label}
           value={field.value?.id ?? ""}
+          selectedLabel={field.value?.name}
           loading={isPending}
           placeholder="Select a connection"
           emptyText={`No ${appNames} connections yet.`}

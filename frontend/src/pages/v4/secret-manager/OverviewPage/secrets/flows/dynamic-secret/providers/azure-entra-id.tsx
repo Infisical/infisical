@@ -133,6 +133,9 @@ function AzureEntraIdFields({
                   label: `${user.name} (${user.email})`
                 }))}
                 value={(field.value ?? []).map((user) => user.id)}
+                selectedLabels={Object.fromEntries(
+                  (field.value ?? []).map((user) => [user.id, `${user.name} (${user.email})`])
+                )}
                 onChange={(ids) => field.onChange(users.filter((user) => ids.includes(user.id)))}
               />
             </Field>
