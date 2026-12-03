@@ -12,24 +12,21 @@ import type { TLdapClient } from "@app/domains/domains";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import {
-  PlanFeature,
-  PlanLimit,
-  TLicenseService,
-  TUsageMeteringService
-} from "@app/domains/platform/license/ce/module";
+import { PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import type { TSignInService } from "@app/domains/platform/user-accounts/ce/module";
-import { TOneTimeTokenService, TokenType, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
+import {
+  TFederatedAccountService,
+  UserAliasType,
+  withSignInAudits
+} from "@app/domains/platform/user-accounts/ce/module";
 import {
   clearPersonalValuesInProjects,
   TClearPersonalValuesInProjectsDeps
 } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
-import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { addUsersToGroupByUserIds, removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
@@ -63,17 +60,12 @@ import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email"
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
-import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { getDefaultOrgMembershipRole } from "@app/services/org/org-role-fns";
 import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
 import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
-import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
-import { ensureSsoAccountVerified, isStaleSsoAlias, syncSsoUserProfile } from "@app/services/user-alias/user-alias-fns";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TEmailDomainDALFactory } from "../email-domain/email-domain-dal";
@@ -98,11 +90,14 @@ import { TLdapGroupMapDALFactory } from "./ldap-group-map-dal";
 
 type TLdapConfigServiceFactoryDep = {
   ldapClient: TLdapClient;
+  federatedAccountService: Pick<
+    TFederatedAccountService,
+    "findExternalAccount" | "resolveExternalAccount" | "signInWithExternalAccount"
+  >;
   instanceConfigService: TInstanceConfigService;
   ldapConfigDAL: Pick<TLdapConfigDALFactory, "create" | "update" | "findOne" | "deleteById" | "transaction">;
   samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
   oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
-  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   ldapGroupMapDAL: Pick<TLdapGroupMapDALFactory, "find" | "create" | "delete" | "findLdapGroupMapsByLdapConfigId">;
   orgDAL: Pick<
     TOrgDALFactory,
@@ -111,7 +106,6 @@ type TLdapConfigServiceFactoryDep = {
   groupDAL: Pick<TGroupDALFactory, "find" | "findOne" | "findGroupOrgIds">;
   membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find">;
   pamPermissionService: Pick<TPamPermissionService, "within">;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create">;
   projectKeyDAL: Pick<TProjectKeyDALFactory, "find" | "findLatestProjectKey" | "insertMany" | "delete">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
   eventEmitter: TEventEmitter;
@@ -132,15 +126,11 @@ type TLdapConfigServiceFactoryDep = {
     | "find"
     | "findUserEncKeyByUserId"
   >;
-  userAliasDAL: Pick<TUserAliasDALFactory, "create" | "findOne" | "updateById">;
   orgPermissionService: TOrgPermissionService;
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
-  smtpService: Pick<TSmtpService, "sendMail">;
   kmsDataKeyService: TKmsDataKeyService;
-  signInService: Pick<TSignInService, "issueProviderSession">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
@@ -154,17 +144,16 @@ export type TLdapConfigServiceFactory = ReturnType<typeof ldapConfigServiceFacto
 
 export const ldapConfigServiceFactory = ({
   ldapClient,
+  federatedAccountService,
   samlConfigDAL,
   oidcConfigDAL,
   instanceConfigService,
   ldapConfigDAL,
-  auditLogService,
   ldapGroupMapDAL,
   orgDAL,
   groupDAL,
   membershipGroupDAL,
   pamPermissionService,
-  membershipRoleDAL,
   projectKeyDAL,
   alertChannelRecipientDAL,
   eventEmitter,
@@ -172,15 +161,11 @@ export const ldapConfigServiceFactory = ({
   projectBotDAL,
   userGroupMembershipDAL,
   userDAL,
-  userAliasDAL,
   additionalPrivilegeDAL,
   orgPermissionService,
   licenseService,
   usageMeteringService,
-  oneTimeTokenService,
-  smtpService,
   kmsDataKeyService,
-  signInService,
   emailDomainDAL,
   telemetryService,
   pamAccountDAL,
@@ -574,11 +559,8 @@ export const ldapConfigServiceFactory = ({
     const sanitizedEmail = sanitizeEmail(email);
     validateEmail(sanitizedEmail);
 
-    let userAlias = await userAliasDAL.findOne({
-      externalId,
-      orgId,
-      aliasType: UserAliasType.LDAP
-    });
+    const ref = { aliasType: UserAliasType.LDAP, externalId, orgId };
+    const account = await federatedAccountService.findExternalAccount(ref, sanitizedEmail);
 
     const organization = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
     if (!organization) throw new NotFoundError({ message: `Organization with ID '${orgId}' not found` });
@@ -589,143 +571,34 @@ export const ldapConfigServiceFactory = ({
     const isIdpAuthoritative = isIdpAuthoritativeForDomain({ isAuthEnforced: organization.authEnforced, ownedDomain });
     const skipEmailVerification = isIdpAuthoritative || loginPolicy.trustsLdapEmails();
 
-    // A stale, still-unverified alias may point at another user's account. Don't mutate that
-    // account's org membership / group state until the IdP proves control of it (the
-    // email-verification fallback below issues no session). Resolved against the existing alias
-    // before any mutation; freshly created aliases are never stale.
-    let isStaleAlias = false;
-    if (userAlias) {
-      // Verify the existing user's stored email domain + cross-org check
-      const existingUser = await userDAL.findOne({ id: userAlias.userId });
-      if (existingUser) {
-        await verifyEmailDomainOwnership({
-          email: existingUser.username,
-          orgId,
-          emailDomainDAL
-        });
-        isStaleAlias = isStaleSsoAlias({ user: existingUser, userAlias, assertedEmail: sanitizedEmail });
-      }
-      // An alias whose membership was removed, or never written, admits the user again: count the seat it takes.
-      const plan = await licenseService.getPlan(orgId);
-      const seatUsage =
-        !isStaleAlias && plan.isLimited(PlanLimit.Identities) ? await licenseService.getSeatUsage(orgId) : null;
-      if (!isStaleAlias)
-        await userDAL.transaction(async (tx) => {
-          const [orgMembership] = await orgDAL.findMembership(
-            {
-              [`${TableName.Membership}.actorUserId` as "actorUserId"]: userAlias.userId,
-              [`${TableName.Membership}.scopeOrgId` as "scopeOrgId"]: orgId,
-              [`${TableName.Membership}.scope` as "scope"]: AccessScope.Organization
-            },
-            { tx }
-          );
-          if (!orgMembership) {
-            seatUsage?.assertAvailable(plan, UserAliasType.LDAP);
+    // Verify the existing user's stored email domain + cross-org check
+    if (account.alias && account.user) {
+      await verifyEmailDomainOwnership({ email: account.user.username, orgId, emailDomainDAL });
+    }
 
-            const { role, roleId } = await getDefaultOrgMembershipRole(organization.defaultMembershipRole);
+    // A stale, still-unverified alias may point at another user's account, so the port writes nothing to it and the
+    // group sync below skips it until the IdP proves control of it (the email-verification fallback issues no session).
+    const resolution = await federatedAccountService.resolveExternalAccount({
+      ref,
+      email: sanitizedEmail,
+      firstName,
+      lastName,
+      mailboxTrust: skipEmailVerification,
+      newUser: { authMethods: [] },
+      newAlias: { orgId, username: sanitizedEmail },
+      fillMissingName: true,
+      admission: {
+        orgId,
+        status: OrgMembershipStatus.Invited,
+        refuseInactive: true,
+        seatCheck: UserAliasType.LDAP,
+        inviteEmail: account.alias ? undefined : sanitizedEmail
+      },
+      skipWritesWhenStale: true
+    });
 
-            const membership = await orgDAL.createMembership(
-              {
-                actorUserId: userAlias.userId,
-                scopeOrgId: orgId,
-                scope: AccessScope.Organization,
-                status: OrgMembershipStatus.Invited,
-                isActive: true
-              },
-              tx
-            );
-            await membershipRoleDAL.create(
-              {
-                membershipId: membership.id,
-                role,
-                customRoleId: roleId
-              },
-              tx
-            );
-          } else if (!orgMembership.isActive) {
-            throw new ForbiddenRequestError({ message: "User organization membership is inactive" });
-          }
-        });
-    } else {
-      let isNewUser = false;
-      const plan = await licenseService.getPlan(orgId);
-      const seatUsage = plan.isLimited(PlanLimit.Identities) ? await licenseService.getSeatUsage(orgId) : null;
-      userAlias = await userDAL.transaction(async (tx) => {
-        let newUser: TUsers | undefined;
-
-        newUser = await userDAL.findOne({ username: sanitizedEmail }, tx);
-
-        if (!newUser) {
-          newUser = await userDAL.create(
-            {
-              username: sanitizedEmail,
-              email: sanitizedEmail,
-              firstName,
-              lastName,
-              authMethods: [],
-              isGhost: false,
-              isEmailVerified: skipEmailVerification,
-              isAccepted: skipEmailVerification
-            },
-            tx
-          );
-          isNewUser = true;
-        } else if (!newUser.firstName && firstName) {
-          newUser = await userDAL.updateById(newUser.id, { firstName, ...(lastName ? { lastName } : {}) }, tx);
-        }
-
-        const newUserAlias = await userAliasDAL.create(
-          {
-            userId: newUser.id,
-            username: sanitizedEmail,
-            aliasType: UserAliasType.LDAP,
-            externalId,
-            emails: [sanitizedEmail],
-            orgId,
-            isEmailVerified: skipEmailVerification
-          },
-          tx
-        );
-
-        const [orgMembership] = await orgDAL.findMembership(
-          {
-            [`${TableName.Membership}.actorUserId` as "actorUserId"]: newUserAlias.userId,
-            [`${TableName.Membership}.scopeOrgId` as "scopeOrgId"]: orgId,
-            [`${TableName.Membership}.scope` as "scope"]: AccessScope.Organization
-          },
-          { tx }
-        );
-
-        if (!orgMembership) {
-          seatUsage?.assertAvailable(plan, UserAliasType.LDAP);
-
-          const { role, roleId } = await getDefaultOrgMembershipRole(organization.defaultMembershipRole);
-          const membership = await orgDAL.createMembership(
-            {
-              actorUserId: newUser.id,
-              scopeOrgId: orgId,
-              scope: AccessScope.Organization,
-              status: OrgMembershipStatus.Invited,
-              isActive: true,
-              inviteEmail: sanitizedEmail
-            },
-            tx
-          );
-          await membershipRoleDAL.create(
-            {
-              membershipId: membership.id,
-              role,
-              customRoleId: roleId
-            },
-            tx
-          );
-          // Only update the membership to Accepted if the user account is already completed.
-        }
-
-        return newUserAlias;
-      });
-
-      if (isNewUser) {
+    try {
+      if (resolution.isNewUser) {
         void telemetryService.sendPostHogEvents({
           event: PostHogEventTypes.UserSignedUp,
           distinctId: sanitizedEmail,
@@ -737,171 +610,132 @@ export const ldapConfigServiceFactory = ({
           }
         });
       }
-    }
-    await usageMeteringService.syncSeats(organization.id);
+      await usageMeteringService.syncSeats(organization.id);
 
-    const pamCancellations: (() => void)[] = [];
-    let user = await userDAL.transaction(async (tx) => {
-      const newUser = await userDAL.findOne({ id: userAlias.userId }, tx);
-      if (groups && !isStaleAlias) {
-        const allLdapGroupMaps = await ldapGroupMapDAL.find({ ldapConfigId }, { tx });
+      const userId = resolution.user.id;
+      const pamCancellations: (() => void)[] = [];
+      if (groups && !resolution.isStale) {
+        await userDAL.transaction(async (tx) => {
+          const allLdapGroupMaps = await ldapGroupMapDAL.find({ ldapConfigId }, { tx });
 
-        // cn equality in LDAP is case-insensitive (caseIgnoreMatch).
-        const userLdapGroupCns = new Set(groups.map((group) => group.cn.toLowerCase()));
-        const ldapGroupIdsToBePartOf = allLdapGroupMaps
-          .filter((groupMap) => userLdapGroupCns.has(groupMap.ldapGroupCN.toLowerCase()))
-          .map((groupMap) => groupMap.groupId);
+          // cn equality in LDAP is case-insensitive (caseIgnoreMatch).
+          const userLdapGroupCns = new Set(groups.map((group) => group.cn.toLowerCase()));
+          const ldapGroupIdsToBePartOf = allLdapGroupMaps
+            .filter((groupMap) => userLdapGroupCns.has(groupMap.ldapGroupCN.toLowerCase()))
+            .map((groupMap) => groupMap.groupId);
 
-        const groupsToBePartOf = await groupDAL.find(
-          {
-            orgId,
-            $in: {
-              id: ldapGroupIdsToBePartOf
-            }
-          },
-          { tx }
-        );
-        const toBePartOfGroupIdsSet = new Set(groupsToBePartOf.map((groupToBePartOf) => groupToBePartOf.id));
-
-        const ldapGroupIdsCurrentlyPartOf = (
-          await userGroupMembershipDAL.find(
+          const groupsToBePartOf = await groupDAL.find(
             {
-              userId: newUser.id,
+              orgId,
               $in: {
-                groupId: allLdapGroupMaps.map((groupMap) => groupMap.groupId)
+                id: ldapGroupIdsToBePartOf
               }
             },
             { tx }
-          )
-        ).map((userGroupMembership) => userGroupMembership.groupId);
+          );
+          const toBePartOfGroupIdsSet = new Set(groupsToBePartOf.map((groupToBePartOf) => groupToBePartOf.id));
 
-        const userGroupMembershipGroupIdsSet = new Set(ldapGroupIdsCurrentlyPartOf);
+          const ldapGroupIdsCurrentlyPartOf = (
+            await userGroupMembershipDAL.find(
+              {
+                userId,
+                $in: {
+                  groupId: allLdapGroupMaps.map((groupMap) => groupMap.groupId)
+                }
+              },
+              { tx }
+            )
+          ).map((userGroupMembership) => userGroupMembership.groupId);
 
-        for await (const group of groupsToBePartOf) {
-          if (!userGroupMembershipGroupIdsSet.has(group.id)) {
-            // add user to group that they should be part of
-            await addUsersToGroupByUserIds({
-              group,
-              userIds: [newUser.id],
-              userDAL,
-              userGroupMembershipDAL,
-              orgDAL,
-              projectKeyDAL,
-              projectDAL,
-              projectBotDAL,
-              membershipGroupDAL,
-              usageMeteringService,
-              tx
-            });
-          }
-        }
+          const userGroupMembershipGroupIdsSet = new Set(ldapGroupIdsCurrentlyPartOf);
 
-        const groupsCurrentlyPartOf = await groupDAL.find(
-          {
-            orgId,
-            $in: {
-              id: ldapGroupIdsCurrentlyPartOf
+          for await (const group of groupsToBePartOf) {
+            if (!userGroupMembershipGroupIdsSet.has(group.id)) {
+              // add user to group that they should be part of
+              await addUsersToGroupByUserIds({
+                group,
+                userIds: [userId],
+                userDAL,
+                userGroupMembershipDAL,
+                orgDAL,
+                projectKeyDAL,
+                projectDAL,
+                projectBotDAL,
+                membershipGroupDAL,
+                usageMeteringService,
+                tx
+              });
             }
-          },
-          { tx }
-        );
-
-        const removedGroupProjectIds = new Set<string>();
-        for await (const group of groupsCurrentlyPartOf) {
-          if (!toBePartOfGroupIdsSet.has(group.id)) {
-            // remove user from group that they should no longer be part of
-            const { sendPamCancellations, projectIds } = await removeUsersFromGroupByUserIds({
-              group,
-              userIds: [newUser.id],
-              userDAL,
-              userGroupMembershipDAL,
-              identityGroupMembershipDAL,
-              agentVaultPersonalValueDAL,
-              membershipGroupDAL,
-              groupDAL,
-              projectKeyDAL,
-              additionalPrivilegeDAL,
-              usageMeteringService,
-              alertChannelRecipientDAL,
-              eventEmitter,
-              pamPermissionService,
-              pamAccountDAL,
-              pamSessionDAL,
-              gatewayV2Service,
-              deferPersonalValueClear: true,
-              tx
-            });
-            pamCancellations.push(sendPamCancellations);
-            projectIds.forEach((projectId) => removedGroupProjectIds.add(projectId));
           }
-        }
 
-        // After every group's rows are locked, so the row locks come before the cleanup lock like every other removal.
-        await clearPersonalValuesInProjects(
-          { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
-          { projectIds: [...removedGroupProjectIds], userIds: [newUser.id] },
-          tx
-        );
+          const groupsCurrentlyPartOf = await groupDAL.find(
+            {
+              orgId,
+              $in: {
+                id: ldapGroupIdsCurrentlyPartOf
+              }
+            },
+            { tx }
+          );
+
+          const removedGroupProjectIds = new Set<string>();
+          for await (const group of groupsCurrentlyPartOf) {
+            if (!toBePartOfGroupIdsSet.has(group.id)) {
+              // remove user from group that they should no longer be part of
+              const { sendPamCancellations, projectIds } = await removeUsersFromGroupByUserIds({
+                group,
+                userIds: [userId],
+                userDAL,
+                userGroupMembershipDAL,
+                identityGroupMembershipDAL,
+                agentVaultPersonalValueDAL,
+                membershipGroupDAL,
+                groupDAL,
+                projectKeyDAL,
+                additionalPrivilegeDAL,
+                usageMeteringService,
+                alertChannelRecipientDAL,
+                eventEmitter,
+                pamPermissionService,
+                pamAccountDAL,
+                pamSessionDAL,
+                gatewayV2Service,
+                deferPersonalValueClear: true,
+                tx
+              });
+              pamCancellations.push(sendPamCancellations);
+              projectIds.forEach((projectId) => removedGroupProjectIds.add(projectId));
+            }
+          }
+
+          // After every group's rows are locked, so the row locks come before the cleanup lock like every other removal.
+          await clearPersonalValuesInProjects(
+            { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
+            { projectIds: [...removedGroupProjectIds], userIds: [userId] },
+            tx
+          );
+        });
       }
+      pamCancellations.forEach((send) => send());
 
-      return newUser;
-    });
-    pamCancellations.forEach((send) => send());
-
-    // When SSO is enforced, mark the user + alias as verified/accepted before issuing a session.
-    if (skipEmailVerification) {
-      ({ user, userAlias } = await ensureSsoAccountVerified({
-        user,
-        userAlias,
-        assertedEmail: sanitizedEmail,
-        userDAL,
-        userAliasDAL
-      }));
-    }
-
-    user = await syncSsoUserProfile({
-      user,
-      userAlias,
-      assertedEmail: sanitizedEmail,
-      assertedFirstName: firstName,
-      assertedLastName: lastName,
-      orgId,
-      isIdpAuthoritative,
-      userDAL,
-      userAliasDAL,
-      emailDomainDAL,
-      auditLogService
-    });
-
-    if (user.email && (!userAlias.isEmailVerified || !user.isAccepted)) {
-      const token = await oneTimeTokenService.issue({
-        type: TokenType.TOKEN_EMAIL_VERIFICATION,
-        userId: user.id,
-        aliasId: userAlias.id
+      // When SSO is enforced or the instance trusts LDAP emails, the account is verified before a session is issued.
+      const { user: _user, alias: _alias, ...session } = await federatedAccountService.signInWithExternalAccount({
+        account: resolution,
+        email: sanitizedEmail,
+        authMethod: AuthMethod.LDAP,
+        organizationId: organization.id,
+        markVerified: skipEmailVerification,
+        profileSync: isIdpAuthoritative ? { orgId, firstName, lastName } : undefined,
+        requireAcceptedAccount: true,
+        ip,
+        userAgent,
+        callbackPort
       });
 
-      await smtpService.sendMail({
-        template: SmtpTemplates.EmailVerification,
-        subjectLine: `Infisical confirmation code: ${token}`,
-        recipients: [user.email],
-        substitutions: {
-          code: token
-        }
-      });
+      return { ...session, audits: [...resolution.audits, ...session.audits] };
+    } catch (error) {
+      throw withSignInAudits(error, resolution.audits);
     }
-
-    const callbackResult = await signInService.issueProviderSession({
-      user,
-      authMethod: AuthMethod.LDAP,
-      isEmailVerified: Boolean(userAlias.isEmailVerified),
-      aliasId: userAlias.id,
-      ip,
-      userAgent,
-      organizationId: organization.id,
-      callbackPort
-    });
-
-    return callbackResult;
   };
 
   const ldapLogin = async (dto: TLdapLoginDTO) => {

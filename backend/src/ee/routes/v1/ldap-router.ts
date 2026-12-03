@@ -13,7 +13,7 @@ import { z } from "zod";
 
 import { LdapGroupMapsSchema } from "@app/db/schemas";
 import { isValidLdapFilter, sanitizeLdapConfigAuditFields } from "@app/domains/domains";
-import { recordSignInAudits } from "@app/domains/platform/user-accounts/ce/module";
+import { recordSignInAudits, signInAuditsOf } from "@app/domains/platform/user-accounts/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { LDAP_CONFIG_AUDIT_FIELDS, TLDAPConfig } from "@app/ee/services/ldap-config/ldap-config-types";
 import { ApiDocsTags, LdapSso } from "@app/lib/api-docs";
@@ -117,6 +117,13 @@ export const registerLdapRouter = async (
           return cb(null, loginResult);
         } catch (error) {
           logger.error(error);
+          await recordSignInAudits(
+            {
+              auditLogRecorderService: server.services.auditLogRecorderService,
+              actorContextService: server.services.actorContextService
+            },
+            signInAuditsOf(error)
+          );
           return cb(error, false);
         }
       }
