@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import { seedData1 } from "@app/db/seed-data";
 import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
 import { OauthDelegationMode } from "@app/lib/auth/oauth";
-import { OauthGrantType, OauthTokenType } from "@app/services/oauth-client/oauth-client-types";
+import { OauthGrantType, OauthTokenType } from "@app/lib/auth/oauth";
 
 const TOKEN_EXCHANGE_GRANT = OauthGrantType.TokenExchange;
 

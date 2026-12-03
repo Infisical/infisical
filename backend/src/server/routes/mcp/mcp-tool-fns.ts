@@ -6,6 +6,7 @@ import { zodToJsonSchema } from "zod-to-json-schema";
 
 import { OrganizationActionScope } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
+import type { TOauthAuthorizationService } from "@app/domains/platform/oauth-server/ce/module";
 import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import {
   BadRequestError,
@@ -16,6 +17,7 @@ import {
 } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
+import { toHttpError } from "@app/server/lib/domain-errors";
 import { getPermissionDenialDetails } from "@app/server/plugins/audit-log-permission-denied";
 import { TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
@@ -58,7 +60,8 @@ export const createMcpToolContext = (
   server: FastifyZodProvider,
   req: FastifyRequest,
   mcpServer: McpServer,
-  scopes: string[]
+  scopes: string[],
+  mcpAccess: Pick<TOauthAuthorizationService, "assertOrgMcpAccess">
 ) => {
   const actor = { actor: req.actor };
   const auditLogInfo = { ...req.auditLogInfo, userAgentType: UserAgentType.REMOTE_MCP };
@@ -84,11 +87,12 @@ export const createMcpToolContext = (
       });
 
       // Checked on every call because turning MCP access off keeps existing connections. It is the org's setting, not
-      // a refusal of this user, so it isn't recorded as a permission denial.
+      // a refusal of this user, so it isn't recorded as a permission denial. Its refusal carries no permission check,
+      // so it is reported in HTTP terms, which the error message reads.
       try {
-        await server.services.oauthClient.assertOrgMcpAccess(req.actor.orgId);
+        await mcpAccess.assertOrgMcpAccess(req.actor);
       } catch (error) {
-        return toToolError(error);
+        return toToolError(error instanceof Error ? toHttpError(error) : error);
       }
 
       try {

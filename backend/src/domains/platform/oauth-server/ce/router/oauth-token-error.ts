@@ -1,15 +1,15 @@
 import jwt from "jsonwebtoken";
 
 import { AuthenticationRefusedError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { OauthGrantRefusalCode, OauthGrantRefusedError } from "@app/domains/platform/oauth-server/ce/module";
-import { BadRequestError, ForbiddenRequestError, UnauthorizedError } from "@app/lib/errors";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 
-import { OauthGrantType } from "./oauth-client-types";
+import { OauthGrantRefusalCode, OauthGrantRefusedError } from "../models/oauth-grant-refused-error";
+import { OauthIssuanceFailedError } from "../models/oauth-issuance-failed-error";
 
-// The token endpoint answers in the shape RFC 6749 §5.2 defines, extended by `invalid_target` from
-// RFC 8693 §2.2.2. Generic OAuth client libraries branch on the `error` code, so the house envelope
-// (`{ statusCode, message, error: "UnauthorizedError" }`) leaves them unable to tell "rotate the client
-// secret" from "re-authenticate the user" from "retry later". It is the only endpoint that does this.
+// The token endpoint answers in the shape RFC 6749 section 5.2 defines, extended by `invalid_target` from RFC 8693
+// section 2.2.2. Generic OAuth client libraries branch on the `error` code, so the house envelope
+// (`{ statusCode, message, error: "UnauthorizedError" }`) leaves them unable to tell "rotate the client secret" from
+// "re-authenticate the user" from "retry later". It is the only endpoint that does this.
 export enum OauthTokenErrorCode {
   InvalidRequest = "invalid_request",
   InvalidClient = "invalid_client",
@@ -21,9 +21,8 @@ export enum OauthTokenErrorCode {
   ServerError = "server_error"
 }
 
-// RFC 6749 §5.2 puts every code at 400 and allows 401 for `invalid_client` alone. `server_error` is not
-// in that list (it belongs to the authorization endpoint), but 500 is what tells a client to retry
-// rather than rewrite.
+// RFC 6749 section 5.2 puts every code at 400 and allows 401 for `invalid_client` alone. `server_error` is not in that
+// list (it belongs to the authorization endpoint), but 500 is what tells a client to retry rather than rewrite.
 const STATUS_CODE_BY_ERROR_CODE: Record<OauthTokenErrorCode, number> = {
   [OauthTokenErrorCode.InvalidRequest]: 400,
   [OauthTokenErrorCode.InvalidClient]: 401,
@@ -35,9 +34,9 @@ const STATUS_CODE_BY_ERROR_CODE: Record<OauthTokenErrorCode, number> = {
   [OauthTokenErrorCode.ServerError]: 500
 };
 
-// RFC 6749 §5.2 allows only printable ASCII without `"` or `\`. Messages are written for a human
-// reading a terminal, so normalise at the boundary rather than constraining every throw site. The cap is
-// for schema failures, whose issue list is otherwise unbounded.
+// RFC 6749 section 5.2 allows only printable ASCII without `"` or `\`. Messages are written for a human reading a
+// terminal, so normalise at the boundary rather than constraining every throw site. The cap is for schema failures,
+// whose issue list is otherwise unbounded.
 const MAX_ERROR_DESCRIPTION_LENGTH = 512;
 const DISALLOWED_DESCRIPTION_CHARS = /[^\x20-\x21\x23-\x5B\x5D-\x7E]/g;
 
@@ -77,46 +76,39 @@ const CODE_BY_REFUSAL: Record<OauthGrantRefusalCode, OauthTokenErrorCode> = {
   [OauthGrantRefusalCode.InvalidTarget]: OauthTokenErrorCode.InvalidTarget
 };
 
-// RFC 8693 §2.2.2 overrides RFC 6749 for token exchange: a `subject_token` "invalid for any reason, or
-// unacceptable based on policy" MUST be answered with `invalid_request`, where the same failure on the
-// redirect and refresh grants is `invalid_grant`. So a rejected grant's code depends on the grant.
+// RFC 8693 section 2.2.2 overrides RFC 6749 for token exchange: a `subject_token` "invalid for any reason, or
+// unacceptable based on policy" MUST be answered with `invalid_request`, where the same failure on the redirect and
+// refresh grants is `invalid_grant`. So a rejected grant's code depends on the grant.
 const REJECTED_GRANT_CODE_BY_GRANT_TYPE: Record<OauthGrantType, OauthTokenErrorCode> = {
   [OauthGrantType.AuthorizationCode]: OauthTokenErrorCode.InvalidGrant,
   [OauthGrantType.RefreshToken]: OauthTokenErrorCode.InvalidGrant,
   [OauthGrantType.TokenExchange]: OauthTokenErrorCode.InvalidRequest
 };
 
-// Translates whatever escaped the token endpoint into an RFC code, keying off the error class and never
-// the message text. Sites where the class default is wrong throw `OauthTokenError` directly and pass
-// through untouched.
+// Translates whatever escaped the token endpoint into an RFC code, keying off the error class and never the message
+// text. `OauthTokenError` the route throws itself passes through untouched.
 //
-// `UnauthorizedError` and `ForbiddenRequestError` both mean a grant we will not act on (a bad
-// authorization code, refresh token or subject token, or a subject we cannot resolve to a usable
-// account), so they take whichever code that grant owes. Both are needed because the exchange refuses an
-// unusable subject in two vocabularies: its own membership checks raise the first, while
-// `getOrgPermission` raises the second (as the domain's `PermissionDeniedError`) for the same kind of refusal, and mapping only one would answer
-// half of them with an unexplained 500. Client authentication throws `invalid_client` explicitly instead,
-// because there it is the client that failed rather than the token. Anything else is a bug or an outage,
-// so it becomes a generic `server_error`: its message was written for a different envelope and could
-// carry internals.
+// `AuthenticationRefusedError` and `PermissionDeniedError` both mean a grant we will not act on (a bad authorization
+// code, refresh token or subject token, or a subject we cannot resolve to a usable account), so they take whichever code
+// that grant owes. Both are needed because the exchange refuses an unusable subject in two vocabularies: its own
+// membership checks raise the first, while the org's sign-in policy and permission check raise the second for the same
+// kind of refusal, and mapping only one would answer half of them with an unexplained 500. A refusal whose code is not
+// the grant's (an unauthenticated client, a mismatched redirect URI) is an `OauthGrantRefusedError` naming it. An
+// `OauthIssuanceFailedError` is a `server_error` whose message is written for the caller. Anything else is a bug or an
+// outage, so it becomes a generic `server_error`: its message was written for a different envelope and could carry
+// internals.
 export const toOauthTokenError = (error: unknown, grantType?: OauthGrantType): OauthTokenError => {
   if (error instanceof OauthTokenError) return error;
 
-  if (
-    error instanceof UnauthorizedError ||
-    error instanceof AuthenticationRefusedError ||
-    error instanceof ForbiddenRequestError ||
-    error instanceof PermissionDeniedError
-  ) {
-    const code = grantType ? REJECTED_GRANT_CODE_BY_GRANT_TYPE[grantType] : OauthTokenErrorCode.InvalidGrant;
+  const rejectedGrantCode = grantType ? REJECTED_GRANT_CODE_BY_GRANT_TYPE[grantType] : OauthTokenErrorCode.InvalidGrant;
 
-    return new OauthTokenError({ code, message: error.message, error });
+  if (error instanceof AuthenticationRefusedError || error instanceof PermissionDeniedError) {
+    return new OauthTokenError({ code: rejectedGrantCode, message: error.message, error });
   }
 
   if (error instanceof jwt.JsonWebTokenError) {
-    const code = grantType ? REJECTED_GRANT_CODE_BY_GRANT_TYPE[grantType] : OauthTokenErrorCode.InvalidGrant;
     return new OauthTokenError({
-      code,
+      code: rejectedGrantCode,
       message: "The token presented with this grant is expired or invalid. Obtain a new one.",
       error
     });
@@ -126,8 +118,12 @@ export const toOauthTokenError = (error: unknown, grantType?: OauthGrantType): O
     return new OauthTokenError({ code: CODE_BY_REFUSAL[error.code], message: error.message, error });
   }
 
-  if (error instanceof BadRequestError || error instanceof RuleViolationError) {
+  if (error instanceof RuleViolationError) {
     return new OauthTokenError({ code: OauthTokenErrorCode.InvalidRequest, message: error.message, error });
+  }
+
+  if (error instanceof OauthIssuanceFailedError) {
+    return new OauthTokenError({ code: OauthTokenErrorCode.ServerError, message: error.message, error });
   }
 
   return new OauthTokenError({

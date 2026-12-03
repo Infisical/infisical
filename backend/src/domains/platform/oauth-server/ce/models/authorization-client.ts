@@ -1,6 +1,6 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 import { OauthGrantRefusalCode, OauthGrantRefusedError } from "./oauth-grant-refused-error";
 import { RedirectUri } from "./redirect-uri";
@@ -13,6 +13,13 @@ const SESSION_USER_AGENT_PREFIX = "Infisical OAuth - ";
 export abstract class AuthorizationClient {
   // The longest client ID whose session label still fits auth_token_sessions.userAgent (varchar 255).
   static readonly MAX_CLIENT_ID_LENGTH = 255 - SESSION_USER_AGENT_PREFIX.length;
+
+  // The redirect flow. A registered client created without naming its grants gets these, so callers written before
+  // grants could be chosen keep registering redirect-flow applications; a public client always has them.
+  static readonly DEFAULT_GRANT_TYPES: readonly OauthGrantType[] = [
+    OauthGrantType.AuthorizationCode,
+    OauthGrantType.RefreshToken
+  ];
 
   abstract get clientId(): string;
 

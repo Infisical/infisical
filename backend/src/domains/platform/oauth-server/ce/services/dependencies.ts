@@ -1,4 +1,5 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
+import { TStoreLocks } from "@app/domains/lib/transactions";
 
 import { AuthorizationCode } from "../models/authorization-code";
 import { OauthClient } from "../models/oauth-client";
@@ -36,4 +37,25 @@ export type TClientMetadataDocumentClient = {
   // The public client its metadata document describes, refused when the document cannot be loaded or is not one for this
   // client.
   fetch(clientId: string): Promise<PublicOauthClient>;
+};
+
+export type TOauthServerStores = {
+  oauthClientStore: TOauthClientStore;
+  locks: TStoreLocks;
+};
+
+// Checks an RFC 8693 subject token against the org's OIDC SSO issuer. OIDC is EE, so User Federation EE implements
+// this and `domains.ts` passes it in.
+export type TSubjectTokenVerifier = {
+  // Why the org cannot verify subject tokens (no OIDC config, or a disabled one), in words for its admin; null when it
+  // can.
+  findSubjectTokenVerificationBlocker(orgId: string): Promise<string | null>;
+  // The token's subject and issuer. Refuses a token it will not accept (expired, wrong audience or issuer, bad
+  // signature) with `AuthenticationRefusedError`, and throws `ExternalSystemError` when the issuer cannot be reached or
+  // the org's config cannot verify anything.
+  verifySubjectToken(input: {
+    orgId: string;
+    subjectToken: string;
+    expectedAudience: string;
+  }): Promise<{ subject: string; issuer: string }>;
 };

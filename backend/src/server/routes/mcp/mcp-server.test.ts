@@ -1,6 +1,6 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 
-import { OauthScope } from "@app/services/oauth-client/oauth-scope";
+import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 import { createMcpServer } from "./mcp-server";
 
@@ -24,7 +24,6 @@ const callMcp = async <T>(
       },
       telemetry: { sendPostHogEvents: vi.fn().mockResolvedValue(undefined) },
       orgPermissionService: { getOrgPermission: vi.fn().mockResolvedValue({}) },
-      oauthClient: { assertOrgMcpAccess: vi.fn().mockResolvedValue(undefined) },
       ...services
     }
   };
@@ -34,7 +33,11 @@ const callMcp = async <T>(
     auth: { actor: "user", user: { username: "user@example.com" } },
     auditLogInfo: {}
   };
-  const handler = createMcpHandler(() => createMcpServer(server as never, req as never, scopes));
+  const handler = createMcpHandler(() =>
+    createMcpServer(server as never, req as never, scopes, {
+      assertOrgMcpAccess: vi.fn().mockResolvedValue(undefined)
+    })
+  );
   try {
     const response = await handler.fetch(
       new Request("http://localhost/api/mcp", {

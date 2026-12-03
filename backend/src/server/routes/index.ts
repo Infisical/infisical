@@ -449,8 +449,6 @@ import { projectAccessRevokeServiceFactory } from "@app/services/membership/proj
 import { microsoftTeamsIntegrationDALFactory } from "@app/services/microsoft-teams/microsoft-teams-integration-dal";
 import { microsoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
 import { projectMicrosoftTeamsConfigDALFactory } from "@app/services/microsoft-teams/project-microsoft-teams-config-dal";
-import { oauthClientDALFactory } from "@app/services/oauth-client/oauth-client-dal";
-import { oauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
 import { objectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
 import { offlineUsageReportDALFactory } from "@app/services/offline-usage-report/offline-usage-report-dal";
 import { offlineUsageReportServiceFactory } from "@app/services/offline-usage-report/offline-usage-report-service";
@@ -866,8 +864,6 @@ export const registerRoutes = async (
     identityGroupMembershipDAL
   });
 
-  const oauthClientDAL = oauthClientDALFactory(db);
-
   const alertChannelRecipientDAL = alertChannelRecipientDALFactory(db);
 
   const projectAccessRevokeService = projectAccessRevokeServiceFactory({
@@ -1235,19 +1231,6 @@ export const registerRoutes = async (
     projectAccessRevokeService,
     auditLogService,
     keyStore
-  });
-
-  const oauthClientService = oauthClientServiceFactory({
-    actorContextService,
-    ssoSessionService,
-    orgPermissionService,
-    oauthClientDAL,
-    keyStore,
-    sessionService,
-    orgDAL,
-    userDAL,
-    oidcConfigDAL,
-    userAliasDAL
   });
 
   const secretChangePolicyService = secretChangePolicyServiceFactory({
@@ -4949,7 +4932,6 @@ export const registerRoutes = async (
     oidc: oidcService,
     session: sessionService,
     oneTimeToken: oneTimeTokenService,
-    oauthClient: oauthClientService,
     oidcIssuer: oidcIssuerService,
     superAdmin: superAdminService,
     cronJob,

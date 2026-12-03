@@ -1,8 +1,4 @@
-import {
-  DEFAULT_OAUTH_GRANT_TYPES,
-  OauthGrantType,
-  PUBLIC_OAUTH_CLIENT_ACCESS_TOKEN_TTL_SECONDS
-} from "@app/services/oauth-client/oauth-client-types";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 
 import { AuthorizationClient } from "./authorization-client";
 
@@ -16,6 +12,9 @@ export type TPublicOauthClientRecord = {
 // its metadata (OAuth Client ID Metadata Documents). It has no secret: PKCE proves it started the flow it finishes, and
 // only it holds its refresh token. Its access tokens stay short, since no admin set a lifetime for them.
 export class PublicOauthClient extends AuthorizationClient {
+  // No admin set a lifetime and there is no secret, so access tokens stay short; the refresh token keeps it signed in.
+  static readonly ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
+
   private constructor(private readonly record: TPublicOauthClientRecord) {
     super();
   }
@@ -68,12 +67,12 @@ export class PublicOauthClient extends AuthorizationClient {
 
   // eslint-disable-next-line class-methods-use-this
   get grantTypes(): OauthGrantType[] {
-    return [...DEFAULT_OAUTH_GRANT_TYPES];
+    return [...AuthorizationClient.DEFAULT_GRANT_TYPES];
   }
 
   // eslint-disable-next-line class-methods-use-this
   get accessTokenTTL(): number {
-    return PUBLIC_OAUTH_CLIENT_ACCESS_TOKEN_TTL_SECONDS;
+    return PublicOauthClient.ACCESS_TOKEN_TTL_SECONDS;
   }
 
   // The consent screen names where the client's details came from, since nobody in the org vetted them.

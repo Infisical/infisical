@@ -309,7 +309,7 @@ Auth extraction happens in `src/server/plugins/auth/`:
 - **IDENTITY_ACCESS_TOKEN** — machine-to-machine identity tokens
   A TLS Certificate Auth token may carry an RFC 8705 `cnf` (`x5t#S256`) claim. `fnValidateIdentityAccessTokenFast` and renewal then reject it unless the proxy-forwarded client certificate matches (`assertCertificateBinding`).
 - **SCIM_TOKEN** — SCIM provisioning tokens
-- **OAUTH** — delegated user tokens from the `oauth-client` module. Same JWT shape and session binding as
+- **OAUTH**: delegated user tokens the OAuth Server domain issues. Same JWT shape and session binding as
   `JWT`, told apart by an `oauthClientId` claim. See [Delegated OAuth tokens](#delegated-oauth-tokens).
 
 **Deprecated auth modes (do not use in new code):**
@@ -429,7 +429,7 @@ above rather than by its own exception. Two of those reasons still generalize, s
 **product** route does the same thing:
 
 - **A route that leaves behind something able to authenticate later can't accept a delegated token.**
-  Revocation reaches only the sessions tagged with `getOauthClientSessionUserAgent`, so a credential or an
+  Revocation reaches only the sessions tagged with the client's `sessionUserAgent`, so a credential or an
   auth method bound to a key the caller holds survives deleting the application and rotating its secret,
   and authenticates as a principal no OAuth scope intersects. Whether the route hands secret material back
   is beside the point, so start any new route that writes a trust anchor (bound issuer, signing key, CA,
@@ -439,47 +439,32 @@ above rather than by its own exception. Two of those reasons still generalize, s
   delegated caller would exit with a first-party session.
 
 **Delegation markers.** A token carries `scopes` or `delegation: "full"`, never both
-(`oauth-client-types.ts`). The org and project permissions intersect the user's rules with `scopes`
+(`TDelegatedTokenClaims`, signed only by User Accounts' `sessionService.issueDelegatedTokens`). The org and project permissions intersect the user's rules with `scopes`
 (`OrgPermission.fromGrants`, `ProjectPermission.build`, through `RuleSet.narrowTo`), and a delegated
 token holds no roles (`hasRole` is false). `inject-identity.ts` sets
 `RequestContextKey.OauthScopes` for every scope-narrowed token (even `[]`, which denies everything) and
 leaves it unset only for full delegation. Matching full delegation **positively** is what makes a dropped
 claim fail closed instead of promoting the token.
 
-**The token endpoint answers in RFC 6749 §5.2 shape** through `OauthTokenError` (`oauth-token-error.ts`),
-not the house envelope. Every `return` in its handler's `try` must be awaited, and a new way to refuse a
-subject must throw `UnauthorizedError` or `ForbiddenRequestError`, which `toOauthTokenError` maps by class
-(the grant's rejected-grant code: `invalid_grant` on redirect and refresh, `invalid_request` on token
-exchange); `BadRequestError` maps to `invalid_request`, and anything else becomes an opaque `server_error`.
-Throw `OauthTokenError` directly where that default is wrong (`invalid_client`, `unauthorized_client`,
-PKCE or redirect-URI mismatch, `invalid_scope`, `invalid_target`).
+**The OAuth provider itself** (clients, consent, the grants, the token endpoint's RFC 6749 error body, the
+subject token exchange) is the OAuth Server domain: read
+[`src/domains/platform/oauth-server/AGENTS.md`](src/domains/platform/oauth-server/AGENTS.md) before changing how a
+delegated token is issued, refreshed or revoked.
 
-**Public clients and the MCP endpoint.** A `client_id` that is an https URL (`isClientMetadataDocumentUrl`) is a
-public client such as Claude, described by an OAuth Client ID Metadata Document fetched through `safeRequest` on every
-authorization request: no row, no secret, PKCE required, and it is granted the consenting session's org. A public client
-can only be granted the MCP endpoint (`resource` = `getMcpOauthUrls().mcpResource`), and the token carries that
-resource as `aud`. That address is `MCP_SERVER_URL` when a proxy serves the endpoint elsewhere, so take it from
-`getMcpOauthUrls()`, never from `SITE_URL`. Scopes marked `mcpOnly` in `OAUTH_SCOPE_DEFINITIONS` are only granted with that resource, so OAuth
-applications using the REST API still only get `secrets:read`. `inject-identity.ts` rejects a token with `aud` everywhere but `MCP_ENDPOINT_PATH`, and
+**Public clients and the MCP endpoint.** A `client_id` that is an https URL (`PublicOauthClient.isMetadataDocumentUrl`)
+is a public client such as Claude, described by an OAuth Client ID Metadata Document: no row, no secret, PKCE required,
+and it is granted the consenting session's org. A public client can only be granted the MCP endpoint, and the token
+carries that resource as `aud`. That address is `MCP_SERVER_URL` when a proxy serves the endpoint elsewhere, so take it
+from `oauthAuthorizationService.getServerUrls()`, never from `SITE_URL`. MCP-only scopes (`OauthScopeRequest`) are only
+granted with that resource, so OAuth applications using the REST API still only get `secrets:read`. `inject-identity.ts` rejects a token with `aud` everywhere but `MCP_ENDPOINT_PATH`, and
 the MCP route rejects OAuth tokens without it; keep both, or an MCP client becomes a delegated client of the whole API. The MCP route accepts user logins only (`AuthMode.OAUTH`), so a tool may
 only do what a route accepting `AuthMode.OAUTH` does. The tools call services directly, so each does what its REST
 route does (audit log with `UserAgentType.REMOTE_MCP`, secret read activity, the same PostHog event). Each product's tools
 live in `server/routes/mcp/tools/<product>.ts` and are registered in `PRODUCT_TOOLS` (`mcp-server.ts`) with that
 product's scopes, so a connection only lists the tools of products it was granted; register through the context's
 `registerTool`, which applies the scope check, the organization's MCP access switch (`mcpEnabled`, checked by
-`assertOrgMcpAccess` because turning it off keeps existing connections) and the denial audit every tool needs.
-
-**Token exchange** (`oauth-token-exchange-fns.ts`) trusts the org's OIDC SSO config plus the client's
-`tokenExchangeAudience`. `getOrgPermission` is **not** a membership check (it ignores `isActive` and
-`status`), so `exchangeSubjectToken` checks membership itself, as must any future non-interactive way of
-minting a user token. A new client field that carries federation trust goes in both
-`hasWithdrawnTokenExchangeTrust` and `hasClientAuthorityChanged`, so narrowing it revokes issued tokens.
-
-**The exchange re-reads the client after creating its own session** (`findByIdForUpdate` +
-`hasClientAuthorityChanged`, re-running the sweep), because a withdrawal's `revokeSessionsByUserAgent` sweep
-only reaps sessions that already exist. Keep that read locking and on the primary, and keep each withdrawal's
-client write and its sweep in one transaction: a plain read sees the pre-withdrawal row until that transaction
-commits, after its sweep has already scanned past the new session.
+`oauthAuthorizationService.assertOrgMcpAccess` because turning it off keeps existing connections) and the denial audit
+every tool needs.
 
 ### User Aliases: Provisioning Identifiers and IdP Profile Sync
 

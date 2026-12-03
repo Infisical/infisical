@@ -1,11 +1,29 @@
 import { TDbClient } from "@app/db";
-import { poolStoreConnection } from "@app/domains/lib/data-access";
+import { ActorContextMemo, TActorContextBase } from "@app/domains/lib/actor-context";
+import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
+import { TransactionRunner } from "@app/domains/lib/transactions";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import {
+  TActorContextService,
+  TOrganizationSettings,
+  TOrganizationsService,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
+import { TFederatedAccountService, TSessionService, TUserService } from "@app/domains/platform/user-accounts/ce/module";
 
 import { ClientMetadataDocumentClient } from "./clients/client-metadata-document/client";
 import { AuthorizationCodeCache } from "./data-access/authorization-code-cache";
 import { OauthClientStore } from "./data-access/oauth-client-store";
-import { TAuthorizationCodeCache, TClientMetadataDocumentClient, TOauthClientStore } from "./services/dependencies";
+import {
+  TAuthorizationCodeCache,
+  TClientMetadataDocumentClient,
+  TOauthClientStore,
+  TOauthServerStores,
+  TSubjectTokenVerifier
+} from "./services/dependencies";
+import { OauthAuthorizationService, TOauthAuthorizationService } from "./services/oauth-authorization/service";
+import { OauthClientService, TOauthClientService } from "./services/oauth-clients/service";
 
 export { AuthorizationClient } from "./models/authorization-client";
 export { AuthorizationCode } from "./models/authorization-code";
@@ -18,34 +36,95 @@ export type {
   TRegisterOauthClientInput
 } from "./models/oauth-client";
 export { OauthGrantRefusalCode, OauthGrantRefusedError } from "./models/oauth-grant-refused-error";
+export { OauthIssuanceFailedError } from "./models/oauth-issuance-failed-error";
 export { OauthScopeRequest } from "./models/oauth-scope-request";
 export { PublicOauthClient } from "./models/public-oauth-client";
 export type { TPublicOauthClientRecord } from "./models/public-oauth-client";
 export { RedirectUri } from "./models/redirect-uri";
+export { registerOauthRouter, registerOauthServerMetadataRouter } from "./router/oauth-router";
+export { OauthTokenError, OauthTokenErrorCode, toErrorDescription } from "./router/oauth-token-error";
+export type { TOauthRouterDeps, TOauthServerMetadataRouterDeps } from "./router/types";
 export type {
   TAuthorizationCodeCache,
   TClientMetadataDocumentClient,
-  TOauthClientStore
+  TOauthClientStore,
+  TSubjectTokenVerifier
 } from "./services/dependencies";
+export type {
+  TAuthorizeInfo,
+  TConsent,
+  TExchangedToken,
+  TIssuedTokens,
+  TOauthAuthorizationService,
+  TOauthServerUrls
+} from "./services/oauth-authorization/service";
+export type { TOauthClientService, TOauthClientWithSecret } from "./services/oauth-clients/service";
 
 export type TOauthServerDeps = {
   db: TDbClient;
   keyStore: TDomainKeyStore;
+  organizationsService: Pick<TOrganizationsService, "findOrganizationSettings">;
+  actorContextService: Pick<TActorContextService<TActorContextBase>, "forSession">;
+  orgPermissionService: TOrgPermissionService;
+  membershipService: Pick<TMembershipService, "findEffectiveOrgMembership">;
+  userService: Pick<TUserService, "findUser">;
+  federatedAccountService: Pick<TFederatedAccountService, "findAlias">;
+  sessionService: TSessionService;
+  // User Federation EE's OIDC service; the OIDC config is EE.
+  subjectTokenVerifier: TSubjectTokenVerifier;
+  config: {
+    siteUrl?: string;
+    mcpServerUrl?: string;
+    accessTokenLifetime: string;
+    refreshTokenLifetime: string;
+    saltRounds: number;
+  };
 };
 
-// Infisical as an OAuth 2.0 provider. Built after User Accounts, and nothing depends on it: lint bans importing it from
-// any domain. So far it holds the models, store, cache and client; the services and routes still live in
-// `services/oauth-client`.
+// Infisical as an OAuth 2.0 provider. Built after User Accounts and User Federation, and nothing depends on it: lint
+// bans importing it from any domain.
 export class OauthServerModule {
-  readonly oauthClientStore: TOauthClientStore;
+  readonly oauthClientService: TOauthClientService;
 
-  readonly authorizationCodeCache: TAuthorizationCodeCache;
-
-  readonly clientMetadataDocumentClient: TClientMetadataDocumentClient;
+  readonly oauthAuthorizationService: TOauthAuthorizationService;
 
   constructor(deps: TOauthServerDeps) {
-    this.oauthClientStore = new OauthClientStore(poolStoreConnection(deps.db));
-    this.authorizationCodeCache = new AuthorizationCodeCache(deps.keyStore);
-    this.clientMetadataDocumentClient = new ClientMetadataDocumentClient();
+    const oauthClientStore: TOauthClientStore = new OauthClientStore(poolStoreConnection(deps.db));
+    const authorizationCodeCache: TAuthorizationCodeCache = new AuthorizationCodeCache(deps.keyStore);
+    const clientMetadataDocumentClient: TClientMetadataDocumentClient = new ClientMetadataDocumentClient();
+    const transactionRunner = new TransactionRunner<TOauthServerStores>(deps.db, (trx, locks) => ({
+      oauthClientStore: new OauthClientStore(singleStoreConnection(trx)),
+      locks
+    }));
+
+    this.oauthClientService = new OauthClientService(
+      oauthClientStore,
+      transactionRunner,
+      deps.orgPermissionService,
+      deps.organizationsService,
+      deps.subjectTokenVerifier,
+      deps.sessionService,
+      { accessTokenLifetime: deps.config.accessTokenLifetime, saltRounds: deps.config.saltRounds }
+    );
+    this.oauthAuthorizationService = new OauthAuthorizationService(
+      oauthClientStore,
+      authorizationCodeCache,
+      clientMetadataDocumentClient,
+      deps.organizationsService,
+      deps.actorContextService,
+      deps.orgPermissionService,
+      deps.membershipService,
+      deps.userService,
+      deps.federatedAccountService,
+      deps.sessionService,
+      deps.subjectTokenVerifier,
+      new ActorContextMemo<TOrganizationSettings | null>(),
+      {
+        siteUrl: deps.config.siteUrl,
+        mcpServerUrl: deps.config.mcpServerUrl,
+        accessTokenLifetime: deps.config.accessTokenLifetime,
+        refreshTokenLifetime: deps.config.refreshTokenLifetime
+      }
+    );
   }
 }

@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { asDate } from "@app/lib/fn/dates";
-import { DEFAULT_OAUTH_ACCESS_TOKEN_TTL_SECONDS, OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 import { AuthorizationClient } from "./authorization-client";
 
@@ -77,6 +77,12 @@ type TTokenExchangeTrust = {
 // An application an org admin registered: an OAuth client with a secret, redirect URIs, and the grants it may use. Each
 // grant makes a different subset of its fields meaningful (RFC 7591), which `register` and `reconfigure` enforce.
 export class OauthClient extends AuthorizationClient {
+  static readonly DEFAULT_ACCESS_TOKEN_TTL_SECONDS = 86400;
+
+  static readonly MIN_ACCESS_TOKEN_TTL_SECONDS = 60;
+
+  static readonly MAX_ACCESS_TOKEN_TTL_SECONDS = 90 * 24 * 60 * 60;
+
   private constructor(private record: TOauthClientRecord) {
     super();
   }
@@ -109,7 +115,7 @@ export class OauthClient extends AuthorizationClient {
       grantTypes: [...input.grantTypes],
       tokenExchangeAudience: isTokenExchange ? (input.tokenExchangeAudience ?? null) : null,
       tokenExchangeIdpSatisfiesMfa: isTokenExchange ? (input.tokenExchangeIdpSatisfiesMfa ?? false) : false,
-      accessTokenTTL: input.accessTokenTTL ?? DEFAULT_OAUTH_ACCESS_TOKEN_TTL_SECONDS,
+      accessTokenTTL: input.accessTokenTTL ?? OauthClient.DEFAULT_ACCESS_TOKEN_TTL_SECONDS,
       createdAt: now,
       updatedAt: now
     });

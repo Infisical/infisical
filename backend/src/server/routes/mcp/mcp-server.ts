@@ -1,7 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { FastifyRequest } from "fastify";
 
-import { OauthScope } from "@app/services/oauth-client/oauth-scope";
+import type { TOauthAuthorizationService } from "@app/domains/platform/oauth-server/ce/module";
+import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 import { createMcpToolContext, TMcpToolContext } from "./mcp-tool-fns";
 import { registerSecretManagerTools } from "./tools/secret-manager";
@@ -26,7 +27,12 @@ const $getInstructions = (scopes: string[], productInstructions: string[]) =>
   ].join("\n");
 
 // One server per request, holding the caller's identity.
-export const createMcpServer = (server: FastifyZodProvider, req: FastifyRequest, scopes: string[]) => {
+export const createMcpServer = (
+  server: FastifyZodProvider,
+  req: FastifyRequest,
+  scopes: string[],
+  mcpAccess: Pick<TOauthAuthorizationService, "assertOrgMcpAccess">
+) => {
   const products = PRODUCT_TOOLS.filter((product) => product.scopes.some((scope) => scopes.includes(scope)));
 
   const mcpServer = new McpServer(
@@ -41,7 +47,7 @@ export const createMcpServer = (server: FastifyZodProvider, req: FastifyRequest,
     }
   );
 
-  const ctx = createMcpToolContext(server, req, mcpServer, scopes);
+  const ctx = createMcpToolContext(server, req, mcpServer, scopes, mcpAccess);
   products.forEach((product) => product.register(ctx));
 
   return mcpServer;

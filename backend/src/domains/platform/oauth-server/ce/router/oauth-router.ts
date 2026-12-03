@@ -1,33 +1,31 @@
+import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { OauthClientsSchema } from "@app/db/schemas";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { AuthMode } from "@app/lib/auth/actor-types";
-import { BadRequestError } from "@app/lib/errors";
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { ActorType, AuthMethod, AuthMode } from "@app/lib/auth/actor-types";
+import { OauthGrantType, OauthTokenType } from "@app/lib/auth/oauth";
+import { OauthScope } from "@app/lib/auth/oauth-scopes";
+import { logger } from "@app/lib/logger";
 import { authRateLimit, publicJwksLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import {
-  getMcpOauthUrls,
-  isAllowedRedirectUri,
-  MAX_OAUTH_CLIENT_ID_LENGTH,
-  parseBasicAuthHeader
-} from "@app/services/oauth-client/oauth-client-fns";
-import {
-  ACCEPTED_SUBJECT_TOKEN_TYPES,
-  DEFAULT_OAUTH_ACCESS_TOKEN_TTL_SECONDS,
-  DEFAULT_OAUTH_GRANT_TYPES,
-  MAX_OAUTH_ACCESS_TOKEN_TTL_SECONDS,
-  MIN_OAUTH_ACCESS_TOKEN_TTL_SECONDS,
-  OauthGrantType,
-  OauthTokenType
-} from "@app/services/oauth-client/oauth-client-types";
-import { OauthScope } from "@app/services/oauth-client/oauth-scope";
-import { OauthTokenError, OauthTokenErrorCode, toOauthTokenError } from "@app/services/oauth-client/oauth-token-error";
+
+import { AuthorizationClient } from "../models/authorization-client";
+import { OauthClient } from "../models/oauth-client";
+import { RedirectUri } from "../models/redirect-uri";
+import { TSubjectTokenExchangeAudit } from "../services/oauth-authorization/service";
+import { parseBasicAuthHeader } from "./helpers/basic-auth";
+import { OauthTokenError, OauthTokenErrorCode, toOauthTokenError } from "./oauth-token-error";
+import { TOauthRouterDeps, TOauthServerMetadataRouterDeps } from "./types";
 
 const SanitizedOauthClientSchema = OauthClientsSchema.omit({ clientSecretHash: true });
 
 const SUPPORTED_GRANT_TYPES = Object.values(OauthGrantType).join(", ");
+
+// Both are verified identically, as a signed JWT from the org's OIDC SSO issuer.
+const ACCEPTED_SUBJECT_TOKEN_TYPES: readonly OauthTokenType[] = [OauthTokenType.Jwt, OauthTokenType.IdToken];
 
 const isBodyParserError = (error: unknown) => {
   const code = (error as { code?: unknown } | null)?.code;
@@ -38,7 +36,7 @@ const redirectUriSchema = z
   .string()
   .url()
   .refine(
-    isAllowedRedirectUri,
+    (uri) => RedirectUri.parse(uri)?.isPermitted === true,
     "Redirect URI must use https:// (http:// is only allowed for loopback addresses such as localhost)"
   );
 
@@ -70,8 +68,8 @@ const tokenExchangeAudienceSchema = z
 const accessTokenTtlSchema = z
   .number()
   .int()
-  .min(MIN_OAUTH_ACCESS_TOKEN_TTL_SECONDS)
-  .max(MAX_OAUTH_ACCESS_TOKEN_TTL_SECONDS)
+  .min(OauthClient.MIN_ACCESS_TOKEN_TTL_SECONDS)
+  .max(OauthClient.MAX_ACCESS_TOKEN_TTL_SECONDS)
   .describe(
     "How long, in seconds, the access tokens this application issues stay valid. Cannot exceed the instance's login session lifetime. The organization's session length still applies on top, so the issued token's 'expires_in' is the shorter of the two."
   );
@@ -82,8 +80,8 @@ const tokenExchangeIdpSatisfiesMfaSchema = z
     "Declares that authentication at the identity provider satisfies this organization's MFA requirement. Required for token exchange in an organization that enforces MFA."
   );
 
-// The zod validator compiler hands Fastify the raw ZodError, whose `message` is the whole issue list
-// stringified as JSON. Summarise it instead, so error_description names the offending fields.
+// The zod validator compiler hands Fastify the raw ZodError, whose `message` is the whole issue list stringified as
+// JSON. Summarise it instead, so error_description names the offending fields.
 const describeValidationError = (error: Error) => {
   if (!(error instanceof z.ZodError)) return error.message;
 
@@ -92,11 +90,76 @@ const describeValidationError = (error: Error) => {
     .join("; ");
 };
 
-export const registerOAuthRouter = async (server: FastifyZodProvider) => {
+const clientAuditMetadata = (client: OauthClient) => ({
+  clientDbId: client.id,
+  clientId: client.clientId,
+  name: client.name
+});
+
+const clientConfigurationAuditMetadata = (client: OauthClient) => ({
+  ...clientAuditMetadata(client),
+  grantTypes: client.grantTypes,
+  accessTokenTTL: client.accessTokenTTL,
+  tokenExchangeAudience: client.tokenExchangeAudience,
+  tokenExchangeIdpSatisfiesMfa: client.tokenExchangeIdpSatisfiesMfa
+});
+
+// The applications an org admin registers, and the OAuth 2.0 endpoints (authorize, consent, token). Mounted at
+// /api/v1/oauth.
+export const registerOauthRouter = async (
+  server: FastifyZodProvider,
+  { oauthClientService, oauthAuthorizationService, auditLogRecorderService, actorContextService }: TOauthRouterDeps
+) => {
   // The token endpoint answers an empty JSON body with its RFC 6749 "body could not be read" invalid_request error,
   // so this scope keeps Fastify's default JSON parser instead of the app-wide one that reads an empty body as {}.
   server.removeContentTypeParser("application/json");
   server.addContentTypeParser("application/json", { parseAs: "string" }, server.getDefaultJsonParser("error", "error"));
+
+  // An exchange has no request actor, so its event is recorded on a context for the user it issued a token to. The
+  // token is already issued, so a failure to record is logged rather than failing the request.
+  const recordTokenExchange = async (req: FastifyRequest, audit: TSubjectTokenExchangeAudit) => {
+    try {
+      const actor = await actorContextService.forPrincipal({
+        principal: {
+          type: ActorType.USER,
+          id: audit.user.id,
+          username: audit.user.username,
+          email: audit.user.email,
+          authMethod: AuthMethod.OIDC,
+          isSuperAdmin: false
+        },
+        orgId: audit.orgId
+      });
+      await auditLogRecorderService.record(actor, {
+        actor: {
+          type: ActorType.USER,
+          metadata: {
+            userId: audit.user.id,
+            email: audit.user.email,
+            username: audit.user.username,
+            authMethod: AuthMethod.OIDC,
+            oauthClientId: audit.client.clientId
+          }
+        },
+        event: {
+          type: EventType.OAUTH_CLIENT_TOKEN_EXCHANGE,
+          metadata: {
+            clientDbId: audit.client.id,
+            clientId: audit.client.clientId,
+            clientName: audit.client.name,
+            subjectUserId: audit.user.id,
+            subjectExternalId: audit.subjectExternalId,
+            tokenVersionId: audit.tokenVersionId
+          }
+        },
+        ipAddress: req.realIp,
+        userAgent: req.headers["user-agent"],
+        userAgentType: getUserAgentType(req.headers["user-agent"])
+      });
+    } catch (error) {
+      logger.error(error, `oauth: failed to record token exchange audit log [orgId=${audit.orgId}]`);
+    }
+  };
 
   server.route({
     method: "POST",
@@ -109,10 +172,10 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
       body: z.object({
         name: z.string().trim().min(1).max(64),
         description: z.string().trim().max(256).optional(),
-        grantTypes: grantTypesSchema.default([...DEFAULT_OAUTH_GRANT_TYPES]),
+        grantTypes: grantTypesSchema.default([...AuthorizationClient.DEFAULT_GRANT_TYPES]),
         redirectUris: redirectUriSchema.array().max(32).default([]),
         requirePkce: z.boolean().optional(),
-        accessTokenTTL: accessTokenTtlSchema.default(DEFAULT_OAUTH_ACCESS_TOKEN_TTL_SECONDS),
+        accessTokenTTL: accessTokenTtlSchema.default(OauthClient.DEFAULT_ACCESS_TOKEN_TTL_SECONDS),
         tokenExchangeAudience: tokenExchangeAudienceSchema.optional(),
         tokenExchangeIdpSatisfiesMfa: tokenExchangeIdpSatisfiesMfaSchema.optional()
       }),
@@ -125,26 +188,13 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const { client, clientSecret } = await server.services.oauthClient.createOauthClient(req.body, req.actor);
+      const { client, clientSecret } = await oauthClientService.createClient({ actor: req.actor, ...req.body });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.CREATE_OAUTH_CLIENT,
-          metadata: {
-            clientDbId: client.id,
-            clientId: client.clientId,
-            name: client.name,
-            grantTypes: client.grantTypes,
-            accessTokenTTL: client.accessTokenTTL,
-            tokenExchangeAudience: client.tokenExchangeAudience,
-            tokenExchangeIdpSatisfiesMfa: client.tokenExchangeIdpSatisfiesMfa
-          }
-        }
+      await auditLogRecorderService.record(req.actor, {
+        event: { type: EventType.CREATE_OAUTH_CLIENT, metadata: clientConfigurationAuditMetadata(client) }
       });
 
-      return { client, clientSecret };
+      return { client: client.toSanitizedJSON(), clientSecret };
     }
   });
 
@@ -164,8 +214,8 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const clients = await server.services.oauthClient.listOauthClients(req.actor);
-      return { clients };
+      const clients = await oauthClientService.listClients(req.actor);
+      return { clients: clients.map((client) => client.toSanitizedJSON()) };
     }
   });
 
@@ -188,8 +238,8 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const client = await server.services.oauthClient.getOauthClientById(req.params.clientDbId, req.actor);
-      return { client };
+      const client = await oauthClientService.getClient({ actor: req.actor, clientDbId: req.params.clientDbId });
+      return { client: client.toSanitizedJSON() };
     }
   });
 
@@ -222,29 +272,17 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const client = await server.services.oauthClient.updateOauthClient(
-        { clientDbId: req.params.clientDbId, ...req.body },
-        req.actor
-      );
-
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.UPDATE_OAUTH_CLIENT,
-          metadata: {
-            clientDbId: client.id,
-            clientId: client.clientId,
-            name: client.name,
-            grantTypes: client.grantTypes,
-            accessTokenTTL: client.accessTokenTTL,
-            tokenExchangeAudience: client.tokenExchangeAudience,
-            tokenExchangeIdpSatisfiesMfa: client.tokenExchangeIdpSatisfiesMfa
-          }
-        }
+      const client = await oauthClientService.updateClient({
+        actor: req.actor,
+        clientDbId: req.params.clientDbId,
+        ...req.body
       });
 
-      return { client };
+      await auditLogRecorderService.record(req.actor, {
+        event: { type: EventType.UPDATE_OAUTH_CLIENT, metadata: clientConfigurationAuditMetadata(client) }
+      });
+
+      return { client: client.toSanitizedJSON() };
     }
   });
 
@@ -268,25 +306,16 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const { client, clientSecret } = await server.services.oauthClient.rotateOauthClientSecret(
-        req.params.clientDbId,
-        req.actor
-      );
-
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.ROTATE_OAUTH_CLIENT_SECRET,
-          metadata: {
-            clientDbId: client.id,
-            clientId: client.clientId,
-            name: client.name
-          }
-        }
+      const { client, clientSecret } = await oauthClientService.rotateClientSecret({
+        actor: req.actor,
+        clientDbId: req.params.clientDbId
       });
 
-      return { client, clientSecret };
+      await auditLogRecorderService.record(req.actor, {
+        event: { type: EventType.ROTATE_OAUTH_CLIENT_SECRET, metadata: clientAuditMetadata(client) }
+      });
+
+      return { client: client.toSanitizedJSON(), clientSecret };
     }
   });
 
@@ -309,22 +338,13 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const client = await server.services.oauthClient.deleteOauthClient(req.params.clientDbId, req.actor);
+      const client = await oauthClientService.deleteClient({ actor: req.actor, clientDbId: req.params.clientDbId });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.DELETE_OAUTH_CLIENT,
-          metadata: {
-            clientDbId: client.id,
-            clientId: client.clientId,
-            name: client.name
-          }
-        }
+      await auditLogRecorderService.record(req.actor, {
+        event: { type: EventType.DELETE_OAUTH_CLIENT, metadata: clientAuditMetadata(client) }
       });
 
-      return { client };
+      return { client: client.toSanitizedJSON() };
     }
   });
 
@@ -337,7 +357,7 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
     schema: {
       querystring: z.object({
         response_type: z.literal("code"),
-        client_id: z.string().max(MAX_OAUTH_CLIENT_ID_LENGTH),
+        client_id: z.string().max(AuthorizationClient.MAX_CLIENT_ID_LENGTH),
         redirect_uri: z.string().url(),
         state: z.string().optional(),
         code_challenge: z.string().optional(),
@@ -347,18 +367,12 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
       })
     },
     handler: async (req, res) => {
-      // Validates client + redirect URI before redirecting (never redirect to an
-      // unregistered URI per RFC 6749 §3.1.2.4)
-      const info = await server.services.oauthClient.getAuthorizeInfo({
+      await oauthAuthorizationService.assertAuthorizationRedirect({
         clientId: req.query.client_id,
         redirectUri: req.query.redirect_uri,
-        resource: req.query.resource
+        resource: req.query.resource,
+        codeChallenge: req.query.code_challenge
       });
-
-      // Surface the PKCE requirement up front rather than after the user has consented
-      if (info.requirePkce && !req.query.code_challenge) {
-        throw new BadRequestError({ message: "This OAuth client requires PKCE (code_challenge is missing)" });
-      }
 
       // Not URLSearchParams: it encodes spaces as "+", which the frontend router does not decode, so a multi-scope
       // request would reach the consent page as one unknown scope.
@@ -379,7 +393,7 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
     },
     schema: {
       querystring: z.object({
-        client_id: z.string().max(MAX_OAUTH_CLIENT_ID_LENGTH),
+        client_id: z.string().max(AuthorizationClient.MAX_CLIENT_ID_LENGTH),
         redirect_uri: z.string().url(),
         scope: z.string().optional(),
         resource: resourceSchema
@@ -395,7 +409,7 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const info = await server.services.oauthClient.getAuthorizeInfo({
+      const info = await oauthAuthorizationService.getAuthorizeInfo({
         clientId: req.query.client_id,
         redirectUri: req.query.redirect_uri,
         scope: req.query.scope,
@@ -420,7 +434,7 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
     },
     schema: {
       body: z.object({
-        client_id: z.string().max(MAX_OAUTH_CLIENT_ID_LENGTH),
+        client_id: z.string().max(AuthorizationClient.MAX_CLIENT_ID_LENGTH),
         redirect_uri: z.string().url(),
         state: z.string().optional(),
         code_challenge: z.string().optional(),
@@ -436,9 +450,9 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      if (req.auth.authMode !== AuthMode.JWT) throw new BadRequestError({ message: "Invalid auth mode" });
+      if (req.auth.authMode !== AuthMode.JWT) throw new RuleViolationError({ message: "Invalid auth mode" });
 
-      const { callbackUrl, clientName, orgId, scopes, resource } = await server.services.oauthClient.authorizeConsent({
+      const { callbackUrl, clientName, orgId, scopes, resource } = await oauthAuthorizationService.authorizeConsent({
         clientId: req.body.client_id,
         redirectUri: req.body.redirect_uri,
         state: req.body.state,
@@ -456,9 +470,12 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
         ip: req.realIp
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId,
+      // Recorded in the org the client was granted, which for a registered client can differ from the session's.
+      const actor =
+        orgId === req.actor.org.id
+          ? req.actor
+          : await actorContextService.forPrincipal({ principal: req.actor.principal, orgId });
+      await auditLogRecorderService.record(actor, {
         event: {
           type: EventType.OAUTH_CLIENT_AUTHORIZE,
           metadata: {
@@ -551,41 +568,48 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
 
       try {
         if (req.body.grant_type === OauthGrantType.AuthorizationCode) {
-          if (!req.body.code) throw new BadRequestError({ message: "Missing authorization code" });
+          if (!req.body.code) throw new RuleViolationError({ message: "Missing authorization code" });
 
-          return await server.services.oauthClient.exchangeToken({
-            grantType: OauthGrantType.AuthorizationCode,
+          const tokens = await oauthAuthorizationService.redeemAuthorizationCode({
             code: req.body.code,
             redirectUri: req.body.redirect_uri,
             codeVerifier: req.body.code_verifier,
             clientId,
             clientSecret
           });
+
+          return {
+            access_token: tokens.accessToken,
+            token_type: "Bearer" as const,
+            expires_in: tokens.expiresIn,
+            ...(tokens.refreshToken ? { refresh_token: tokens.refreshToken } : {}),
+            scope: tokens.scope
+          };
         }
 
         if (req.body.grant_type === OauthGrantType.TokenExchange) {
           if (!req.body.subject_token) {
-            throw new BadRequestError({ message: "Missing 'subject_token'" });
+            throw new RuleViolationError({ message: "Missing 'subject_token'" });
           }
 
           if (!req.body.subject_token_type) {
-            throw new BadRequestError({ message: "Missing 'subject_token_type'" });
+            throw new RuleViolationError({ message: "Missing 'subject_token_type'" });
           }
 
           if (!ACCEPTED_SUBJECT_TOKEN_TYPES.includes(req.body.subject_token_type)) {
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message: `Unsupported 'subject_token_type'. Supported values are: ${ACCEPTED_SUBJECT_TOKEN_TYPES.join(", ")}`
             });
           }
 
           if (req.body.requested_token_type && req.body.requested_token_type !== OauthTokenType.AccessToken) {
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message: `Unsupported 'requested_token_type'. Only '${OauthTokenType.AccessToken}' can be issued.`
             });
           }
 
           if (req.body.actor_token || req.body.actor_token_type) {
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message:
                 "The 'actor_token' and 'actor_token_type' parameters are not supported. This grant issues a token that acts as the user in the subject token, and does not record the application as a separate acting party."
             });
@@ -607,32 +631,38 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
             });
           }
 
-          const { token, auditLog } = await server.services.oauthClient.exchangeTokenForSubjectToken({
-            grantType: OauthGrantType.TokenExchange,
+          const { accessToken, expiresIn, audit } = await oauthAuthorizationService.exchangeSubjectToken({
             subjectToken: req.body.subject_token,
             clientId,
             clientSecret,
             ip: req.realIp
           });
 
-          await server.services.auditLog.createAuditLog({
-            ipAddress: req.realIp,
-            userAgent: req.headers["user-agent"],
-            userAgentType: getUserAgentType(req.headers["user-agent"]),
-            ...auditLog
-          });
+          await recordTokenExchange(req, audit);
 
-          return token;
+          return {
+            access_token: accessToken,
+            issued_token_type: OauthTokenType.AccessToken,
+            token_type: "Bearer" as const,
+            expires_in: expiresIn
+          };
         }
 
-        if (!req.body.refresh_token) throw new BadRequestError({ message: "Missing refresh token" });
+        if (!req.body.refresh_token) throw new RuleViolationError({ message: "Missing refresh token" });
 
-        return await server.services.oauthClient.exchangeToken({
-          grantType: OauthGrantType.RefreshToken,
+        const tokens = await oauthAuthorizationService.refreshTokens({
           refreshToken: req.body.refresh_token,
           clientId,
           clientSecret
         });
+
+        return {
+          access_token: tokens.accessToken,
+          token_type: "Bearer" as const,
+          expires_in: tokens.expiresIn,
+          ...(tokens.refreshToken ? { refresh_token: tokens.refreshToken } : {}),
+          scope: tokens.scope
+        };
       } catch (error) {
         const tokenError = toOauthTokenError(error, req.body.grant_type);
         if (tokenError !== error && tokenError.oauthErrorCode === OauthTokenErrorCode.ServerError) {
@@ -657,8 +687,8 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
         })
       }
     },
-    // Token introspection for OAuth clients: accepts the delegated OAuth access token. Reaching the
-    // handler means injectIdentity already verified the signature and the underlying session.
+    // Token introspection for OAuth clients: accepts the delegated OAuth access token. Reaching the handler means
+    // injectIdentity already verified the signature and the underlying session.
     onRequest: verifyAuth([AuthMode.OAUTH]),
     handler: () => ({ active: true as const })
   });
@@ -666,7 +696,10 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
 
 // RFC 8414 metadata, which MCP clients read to find the endpoints above. Shaped by the RFC, not the house envelope,
 // and registered at the root: clients build its URL by putting the well-known path in front of the issuer's path.
-export const registerOauthServerMetadataRouter = async (server: FastifyZodProvider) => {
+export const registerOauthServerMetadataRouter = async (
+  server: FastifyZodProvider,
+  { oauthAuthorizationService }: TOauthServerMetadataRouterDeps
+) => {
   server.route({
     method: "GET",
     url: "/api/v1/oauth",
@@ -691,7 +724,7 @@ export const registerOauthServerMetadataRouter = async (server: FastifyZodProvid
       }
     },
     handler: () => {
-      const { issuer } = getMcpOauthUrls();
+      const { issuer } = oauthAuthorizationService.getServerUrls();
       return {
         issuer,
         authorization_endpoint: `${issuer}/authorize`,

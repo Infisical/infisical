@@ -165,7 +165,6 @@ import { TMembershipGroupServiceFactory } from "@app/services/membership-group/m
 import { TMembershipIdentityServiceFactory } from "@app/services/membership-identity/membership-identity-service";
 import { TMembershipUserServiceFactory } from "@app/services/membership-user/membership-user-service";
 import { TMicrosoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
-import { TOauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
 import { TOfflineUsageReportServiceFactory } from "@app/services/offline-usage-report/offline-usage-report-service";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TOrgProductStatsServiceFactory } from "@app/services/org-product-stats/org-product-stats-service";
@@ -339,7 +338,6 @@ declare module "fastify" {
     signup: TAuthSignupFactory;
     session: TSessionService;
     oneTimeToken: TOneTimeTokenService;
-    oauthClient: TOauthClientServiceFactory;
     oidcIssuer: TOidcIssuerServiceFactory;
     org: TOrgServiceFactory;
     orgDeletion: TOrgDeletionServiceFactory;

@@ -1,4 +1,5 @@
 import type { TDomains } from "@app/domains/domains";
+import { registerOauthRouter } from "@app/domains/platform/oauth-server/ce/module";
 import {
   registerOrganizationRouter,
   registerOrgGroupMembershipRouter
@@ -91,7 +92,6 @@ import { registerIntegrationAuthRouter } from "./integration-auth-router";
 import { registerIntegrationRouter } from "./integration-router";
 import { registerInviteOrgRouter } from "./invite-org-router";
 import { registerMicrosoftTeamsRouter } from "./microsoft-teams-router";
-import { registerOAuthRouter } from "./oauth-router";
 import { registerOidcIssuerRouter } from "./oidc-issuer-router";
 import { registerOrgIdentityRouter } from "./org-identity-router";
 import { registerOrgAiConfigRouter } from "./organization-ai-config-router";
@@ -168,7 +168,16 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     prefix: "/account-recovery",
     credentialService: domains.userAccounts.credentialService
   });
-  await server.register(registerOAuthRouter, { prefix: "/oauth" });
+  await server.register(registerOauthRouter, {
+    prefix: "/oauth",
+    oauthClientService: domains.oauthServer.oauthClientService,
+    oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService,
+    auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+    // Read per call: routes register before the services exist when the OpenAPI spec is generated.
+    actorContextService: {
+      forPrincipal: (input) => server.services.actorContextService.forPrincipal(input)
+    }
+  });
   await server.register(registerOidcIssuerRouter, { prefix: "/oidc-issuer" });
   await server.register(
     async (orgRouter) => {

@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, test, vi } from "vitest";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 import { OauthClient, TOauthClientRecord, TRegisterOauthClientInput } from "./oauth-client";
 

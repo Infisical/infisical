@@ -61,6 +61,12 @@ OIDC and LDAP login, the SCIM protocol, GitHub team sync) is still in the legacy
   `SamlAssertion` (replay window). Plan checks and anything needing a decrypted value stay with the caller, which
   passes the verdict in (`secretsChanged`, `hasCertificate`).
 - **Encrypted columns stay encrypted** in the models and stores. Callers decrypt with the org's data key.
+- **Verifies subject tokens for the OAuth Server:** `oidcService` implements the OAuth Server's `TSubjectTokenVerifier`
+  (`findSubjectTokenVerificationBlocker`, `verifySubjectToken`) and `domains.ts` passes it in, because the OIDC config
+  is EE. Verification goes through `SubjectTokenClient` (`ee/clients/oidc/`), which fetches discovery documents and
+  JWKS through the SSRF-safe fetcher. It refuses a token it will not accept with `AuthenticationRefusedError` and an
+  org config or provider it cannot verify with at all with `ExternalSystemError`, whose message reaches the token
+  endpoint's caller, so keep transport errors out of it.
 - **Registers with User Accounts:** `domains.ts` passes `oidcService` as the `ssoDirectory` of
   `userAccounts.register`, so User Accounts can tell whether an org's OIDC config manages group memberships without
   importing this domain.

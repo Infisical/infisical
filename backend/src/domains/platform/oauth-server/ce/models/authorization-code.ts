@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
-
 import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib/errors";
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
+import { computePkceChallenge } from "@app/lib/auth/oauth";
 import { crypto } from "@app/lib/crypto/cryptography";
 
 import { OauthGrantRefusalCode, OauthGrantRefusedError } from "./oauth-grant-refused-error";
@@ -51,7 +50,7 @@ export class AuthorizationCode {
 
   // The S256 challenge of a verifier (RFC 7636 section 4.2).
   static challengeFor(codeVerifier: string): string {
-    return Buffer.from(createHash("sha256").update(codeVerifier).digest()).toString("base64url");
+    return computePkceChallenge(codeVerifier);
   }
 
   // The value the client presents at the token endpoint, and the key the code is stored under.

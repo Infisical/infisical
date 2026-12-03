@@ -72,6 +72,7 @@ export type TDomainDeps = {
     | "isDevelopmentMode"
     | "ALLOW_INTERNAL_IP_CONNECTIONS"
     | "SITE_URL"
+    | "MCP_SERVER_URL"
     | "isSmtpConfigured"
     | "isProductionMode"
     | "isTestMode"
@@ -479,7 +480,25 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
 
   // Infisical as an OAuth provider. Nothing depends on it.
-  const oauthServer = new OauthServerModule({ db: deps.db, keyStore: deps.keyStore });
+  const oauthServer = new OauthServerModule({
+    db: deps.db,
+    keyStore: deps.keyStore,
+    organizationsService,
+    actorContextService: organizations.actorContextService,
+    orgPermissionService: organizations.orgPermissionService,
+    membershipService: accessControl.membershipService,
+    userService: userAccounts.userService,
+    federatedAccountService: userAccounts.federatedAccountService,
+    sessionService: userAccounts.sessionService,
+    subjectTokenVerifier: userFederationEe.oidcService,
+    config: {
+      siteUrl: deps.envConfig.SITE_URL,
+      mcpServerUrl: deps.envConfig.MCP_SERVER_URL,
+      accessTokenLifetime: deps.envConfig.JWT_AUTH_LIFETIME,
+      refreshTokenLifetime: deps.envConfig.JWT_REFRESH_LIFETIME,
+      saltRounds: deps.envConfig.SALT_ROUNDS
+    }
+  });
 
   // What License needs from the domains built after it, in one call. Name every meter instead of spreading a
   // product's counters: a missing key fails to compile either way, but only named keys also refuse a duplicate or a

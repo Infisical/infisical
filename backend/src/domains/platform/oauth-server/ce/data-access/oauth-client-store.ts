@@ -1,8 +1,8 @@
 import { TableName, TOauthClients } from "@app/db/schemas";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 import { DatabaseError } from "@app/lib/errors";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 import { OauthClient } from "../models/oauth-client";
 import { TOauthClientStore } from "../services/dependencies";

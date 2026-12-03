@@ -1,11 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import {
-  DEFAULT_OAUTH_GRANT_TYPES,
-  OauthGrantType,
-  PUBLIC_OAUTH_CLIENT_ACCESS_TOKEN_TTL_SECONDS
-} from "@app/services/oauth-client/oauth-client-types";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 
 import { AuthorizationClient } from "./authorization-client";
 import { OauthClient } from "./oauth-client";
@@ -186,8 +182,8 @@ describe("PublicOauthClient", () => {
     expect(client.orgId).toBeNull();
     expect(client.description).toBeNull();
     expect(client.requirePkce).toBe(true);
-    expect(client.grantTypes).toEqual([...DEFAULT_OAUTH_GRANT_TYPES]);
+    expect(client.grantTypes).toEqual([OauthGrantType.AuthorizationCode, OauthGrantType.RefreshToken]);
     expect(client.issuesRefreshTokens).toBe(true);
-    expect(client.accessTokenTTL).toBe(PUBLIC_OAUTH_CLIENT_ACCESS_TOKEN_TTL_SECONDS);
+    expect(client.accessTokenTTL).toBe(3600);
   });
 });

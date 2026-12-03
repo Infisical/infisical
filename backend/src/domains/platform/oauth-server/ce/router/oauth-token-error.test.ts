@@ -1,16 +1,16 @@
 import jwt from "jsonwebtoken";
 
-import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { OauthGrantRefusalCode, OauthGrantRefusedError } from "@app/domains/platform/oauth-server/ce/module";
 import {
-  BadRequestError,
-  ForbiddenRequestError,
-  NotFoundError,
-  PermissionBoundaryError,
-  UnauthorizedError
-} from "@app/lib/errors";
+  AuthenticationRefusedError,
+  EntityNotFoundError,
+  ExternalSystemError,
+  PermissionDeniedError,
+  RuleViolationError
+} from "@app/domains/lib/errors";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 
-import { OauthGrantType } from "./oauth-client-types";
+import { OauthGrantRefusalCode, OauthGrantRefusedError } from "../models/oauth-grant-refused-error";
+import { OauthIssuanceFailedError } from "../models/oauth-issuance-failed-error";
 import { OauthTokenError, OauthTokenErrorCode, toErrorDescription, toOauthTokenError } from "./oauth-token-error";
 
 describe("OauthTokenError", () => {
@@ -54,7 +54,7 @@ describe("toOauthTokenError", () => {
   });
 
   test("maps a rejected grant to invalid_grant on the redirect and refresh grants", () => {
-    const rejected = new UnauthorizedError({ message: "Invalid or expired authorization code" });
+    const rejected = new AuthenticationRefusedError({ message: "Invalid or expired authorization code" });
 
     expect(toOauthTokenError(rejected, OauthGrantType.AuthorizationCode).oauthErrorCode).toBe(
       OauthTokenErrorCode.InvalidGrant
@@ -68,7 +68,7 @@ describe("toOauthTokenError", () => {
   // MUST be answered with invalid_request rather than the invalid_grant RFC 6749 would suggest.
   test("maps a rejected subject token to invalid_request on the exchange grant", () => {
     const mapped = toOauthTokenError(
-      new UnauthorizedError({ message: "The subject token has expired." }),
+      new AuthenticationRefusedError({ message: "The subject token has expired." }),
       OauthGrantType.TokenExchange
     );
 
@@ -77,50 +77,25 @@ describe("toOauthTokenError", () => {
     expect(mapped.message).toBe("The subject token has expired.");
   });
 
-  // getOrgPermission refuses a subject with ForbiddenRequestError where the exchange's own membership
-  // checks refuse it with UnauthorizedError. Both are the user being unable to act, not an outage.
-  test("maps a forbidden subject the same way as a rejected one", () => {
-    const forbidden = new ForbiddenRequestError({
+  // getOrgPermission and the org's sign-in policy refuse a subject with PermissionDeniedError where the exchange's own
+  // membership checks refuse it with AuthenticationRefusedError. Both are the user being unable to act, not an outage.
+  test("maps a permission refusal the same way as a rejected grant", () => {
+    const refused = new PermissionDeniedError({
       message: "You are not a member of this organization with ID 8f2c."
     });
 
-    const onExchange = toOauthTokenError(forbidden, OauthGrantType.TokenExchange);
+    const onExchange = toOauthTokenError(refused, OauthGrantType.TokenExchange);
     expect(onExchange.oauthErrorCode).toBe(OauthTokenErrorCode.InvalidRequest);
     expect(onExchange.statusCode).toBe(400);
     expect(onExchange.message).toBe("You are not a member of this organization with ID 8f2c.");
 
-    expect(toOauthTokenError(forbidden, OauthGrantType.AuthorizationCode).oauthErrorCode).toBe(
+    expect(toOauthTokenError(refused, OauthGrantType.AuthorizationCode).oauthErrorCode).toBe(
       OauthTokenErrorCode.InvalidGrant
     );
   });
 
-  // PermissionBoundaryError extends ForbiddenRequestError, so the one instanceof has to cover it.
-  test("maps a permission boundary failure the same way", () => {
-    const mapped = toOauthTokenError(
-      new PermissionBoundaryError({ message: "Insufficient permissions" }),
-      OauthGrantType.TokenExchange
-    );
-
-    expect(mapped.oauthErrorCode).toBe(OauthTokenErrorCode.InvalidRequest);
-    expect(mapped.statusCode).toBe(400);
-  });
-
-  // getOrgPermission refuses non-members with the domain error, which must map like the HTTP one, not to
-  // server_error.
-  test("maps the domain's permission refusal and rule violation like their HTTP counterparts", () => {
-    const refused = toOauthTokenError(
-      new PermissionDeniedError({ message: "You are not a member of this organization with ID 8f2c." }),
-      OauthGrantType.TokenExchange
-    );
-    const invalid = toOauthTokenError(new RuleViolationError({ message: "Invalid actor provided" }));
-
-    expect([refused.oauthErrorCode, refused.statusCode]).toEqual([OauthTokenErrorCode.InvalidRequest, 400]);
-    expect(refused.message).toBe("You are not a member of this organization with ID 8f2c.");
-    expect(invalid.oauthErrorCode).toBe(OauthTokenErrorCode.InvalidRequest);
-  });
-
-  // jsonwebtoken raises these out of validateRefreshToken. An expired or malformed refresh token is the
-  // client presenting a token we will not act on, not an outage, so it must not fall through to a 500.
+  // jsonwebtoken raises these out of refresh token validation. An expired or malformed refresh token is the client
+  // presenting a token we will not act on, not an outage, so it must not fall through to a 500.
   test("maps an expired or malformed refresh token to invalid_grant", () => {
     const expired = new jwt.TokenExpiredError("jwt expired", new Date(0));
     const onRefresh = toOauthTokenError(expired, OauthGrantType.RefreshToken);
@@ -153,17 +128,36 @@ describe("toOauthTokenError", () => {
     ).toBe(OauthTokenErrorCode.InvalidRequest);
   });
 
-  test("maps a bad request to invalid_request, keeping its message", () => {
-    const mapped = toOauthTokenError(new BadRequestError({ message: "Missing 'subject_token'" }));
+  test("maps a rule violation to invalid_request, keeping its message", () => {
+    const mapped = toOauthTokenError(new RuleViolationError({ message: "Missing 'subject_token'" }));
 
     expect(mapped.oauthErrorCode).toBe(OauthTokenErrorCode.InvalidRequest);
     expect(mapped.message).toBe("Missing 'subject_token'");
   });
 
+  // Its message was written for the caller, unlike that of any other fault.
+  test("maps an issuance failure to server_error, keeping its message", () => {
+    const original = new OauthIssuanceFailedError({
+      message: "The organization's OIDC provider could not be reached to verify the subject token."
+    });
+    const mapped = toOauthTokenError(original, OauthGrantType.TokenExchange);
+
+    expect(mapped.oauthErrorCode).toBe(OauthTokenErrorCode.ServerError);
+    expect(mapped.statusCode).toBe(500);
+    expect(mapped.message).toBe(original.message);
+    expect(mapped.error).toBe(original);
+  });
+
   // Anything else escaped a path that was never meant to answer this endpoint, so its message was
   // written for a different envelope and could carry internals.
-  test("maps anything else to a generic server_error and keeps the original for logging", () => {
-    const original = new NotFoundError({ message: "auth_token_sessions row 41 not found" });
+  test.each([
+    ["a missing entity", new EntityNotFoundError({ message: "auth_token_sessions row 41 not found" })],
+    [
+      "an external failure that is not an issuance failure",
+      new ExternalSystemError({ message: "auth_token_sessions" })
+    ],
+    ["a plain error", new Error("auth_token_sessions row 41 not found")]
+  ])("maps %s to a generic server_error and keeps the original for logging", (_case, original) => {
     const mapped = toOauthTokenError(original);
 
     expect(mapped.oauthErrorCode).toBe(OauthTokenErrorCode.ServerError);

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 
 import { OauthClient } from "../models/oauth-client";
 import { TOauthClientStore } from "../services/dependencies";

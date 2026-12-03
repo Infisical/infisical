@@ -37,7 +37,10 @@ below.
   guarded by `RefreshGraceCache`: a pending entry before the swap, settled to the grace period after it, so a request
   that loses the race is a grace hit and a token with no entry is reuse (`TokenReuse`, the session is revoked). Grace
   entries are read from the key store primary. Sessions never join a caller's transaction: a caller revokes or
-  creates them after its own commit.
+  creates them after its own commit. `issueDelegatedTokens` is the only signer of an OAuth application's tokens: the
+  OAuth Server passes the claims (`TDelegatedTokenClaims`: `scopes` or `delegation: "full"`, never both) and the
+  lifetimes, on a session it found or created, and reads users and aliases through `userService.findUser` and
+  `federatedAccountService.findAlias`.
 - **`oneTimeTokenService`** owns `auth_tokens`: one live token per user, type and org, only its hash stored, lifetimes
   and tries per `TokenType` on the `OneTimeToken` model (`policyFor`). `consume` reads the primary and compares against
   a dummy hash when no token exists. Email signup codes live in the key store (`EmailSignupOtpCache`), not the table.
@@ -52,7 +55,7 @@ below.
   markers in the key store, which are keyed by the login session (`tokenVersionId`), never by user alone.
   `mfaSessionService` owns step-up sessions (`MfaSession` model, `authorizes` is the one guard every consumer gates
   on) and `getStepUpMethod` / `getFactorEnrollmentStepUpMethods`. `MfaPolicy` is the pure rule set over an org's MFA
-  settings (required, allowed methods, SSO trust, which challenge to raise). Legacy callers (`org-service`, `oauth-client-service`, PAM, the v2 `mfa-router`) take `Pick<TMfaFactorService, ...>` and `MfaPolicy`, and catch the domain
+  settings (required, allowed methods, SSO trust, which challenge to raise). Legacy callers (`org-service`, PAM, the v2 `mfa-router`) take `Pick<TMfaFactorService, ...>` and `MfaPolicy`, and catch the domain
   error kinds (`EntityNotFoundError`, `RuleViolationError`), never the legacy error classes. A `SESSION_MFA_REQUIRED`
   refusal is a `RuleViolationError` with that `name` and `details: { mfaSessionId, mfaMethod }`.
   Tests build everything with `testing/arrange-mfa.ts` (`arrangeMfa`, `arrangeMfaScenario`); the stores have contract

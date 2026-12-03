@@ -4,6 +4,7 @@ import { z } from "zod";
 import { registerBillingRouter, registerOrgPlanRouter, TDomains } from "@app/domains/domains";
 import { registerInAppNotificationsRouter } from "@app/domains/platform/in-app-notifications/ce/module";
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { registerOauthServerMetadataRouter } from "@app/domains/platform/oauth-server/ce/module";
 import { registerCertificateEstRouter } from "@app/ee/routes/est/certificate-est-router";
 import { registerMicrosoftAutoenrollmentRouter } from "@app/ee/routes/microsoft-autoenrollment/microsoft-autoenrollment-router";
 import { registerPkiScepRouter } from "@app/ee/routes/scep/pki-scep-router";
@@ -17,7 +18,6 @@ import { logger } from "@app/lib/logger";
 import { readLimit } from "@app/server/config/rateLimiter";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 import { registerMcpResourceMetadataRouter, registerMcpRouter } from "@app/server/routes/mcp/mcp-router";
-import { registerOauthServerMetadataRouter } from "@app/server/routes/v1/oauth-router";
 
 import { registerV1Routes } from "./v1";
 import { registerV2Routes } from "./v2";
@@ -104,9 +104,18 @@ export const registerApiRoutes = async (
   if (isApiRunModeEnabled) {
     // register special routes
     await server.register(registerCertificateEstRouter, { prefix: "/.well-known/est" });
-    await server.register(registerOauthServerMetadataRouter, { prefix: "/.well-known/oauth-authorization-server" });
-    await server.register(registerMcpResourceMetadataRouter, { prefix: "/.well-known/oauth-protected-resource" });
-    await server.register(registerMcpRouter, { prefix: MCP_ENDPOINT_PATH });
+    await server.register(registerOauthServerMetadataRouter, {
+      prefix: "/.well-known/oauth-authorization-server",
+      oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService
+    });
+    await server.register(registerMcpResourceMetadataRouter, {
+      prefix: "/.well-known/oauth-protected-resource",
+      oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService
+    });
+    await server.register(registerMcpRouter, {
+      prefix: MCP_ENDPOINT_PATH,
+      oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService
+    });
     await server.register(registerPkiScepRouter, { prefix: "/scep" });
     await server.register(registerMicrosoftAutoenrollmentRouter);
 

@@ -1,4 +1,4 @@
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 
 import { PublicOauthClient } from "./public-oauth-client";
 

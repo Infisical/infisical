@@ -1,8 +1,8 @@
 import { createMongoAbility, ForbiddenError } from "@casl/ability";
 import { z } from "zod";
 
+import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
 import { ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { assertOrgAllowsMcp } from "@app/services/oauth-client/oauth-client-fns";
 
 import { createMcpToolContext } from "./mcp-tool-fns";
 
@@ -17,7 +17,7 @@ const callTool = async ({
 }: {
   run: () => Promise<unknown>;
   getOrgPermission?: () => Promise<unknown>;
-  assertOrgMcpAccess?: () => Promise<unknown>;
+  assertOrgMcpAccess?: () => Promise<void>;
 }) => {
   const recordPermissionDenied = vi.fn().mockResolvedValue(undefined);
   let handler: ((args: Record<string, unknown>) => Promise<TToolResult>) | undefined;
@@ -29,8 +29,7 @@ const callTool = async ({
   const server = {
     services: {
       auditLog: { recordPermissionDenied },
-      orgPermissionService: { getOrgPermission },
-      oauthClient: { assertOrgMcpAccess }
+      orgPermissionService: { getOrgPermission }
     }
   };
   const req = {
@@ -39,7 +38,9 @@ const callTool = async ({
     actor: { type: "user", id: "user-id", orgId: "org-id", authMethod: null }
   };
 
-  const { registerTool } = createMcpToolContext(server as never, req as never, mcpServer as never, []);
+  const { registerTool } = createMcpToolContext(server as never, req as never, mcpServer as never, [], {
+    assertOrgMcpAccess
+  });
   registerTool("create-project", { description: "", inputSchema: z.object({}), annotations: {} }, run);
 
   const result = await handler!({ projectId: "project-id" });
@@ -113,7 +114,13 @@ describe("MCP tool refusals", () => {
     const run = vi.fn();
     const { result, recordPermissionDenied } = await callTool({
       run,
-      assertOrgMcpAccess: async () => assertOrgAllowsMcp({ name: "Acme Corp", mcpEnabled: false })
+      assertOrgMcpAccess: () =>
+        Promise.reject(
+          new PermissionDeniedError({
+            message:
+              "MCP access is turned off for the organization Acme Corp. An organization admin can turn it back on in Organization Settings."
+          })
+        )
     });
 
     expect(run).not.toHaveBeenCalled();
@@ -127,5 +134,20 @@ describe("MCP tool refusals", () => {
       isError: true
     });
     expect(recordPermissionDenied).not.toHaveBeenCalled();
+  });
+
+  test("an org that no longer exists is reported by name, not as a failure", async () => {
+    const run = vi.fn();
+    const { result } = await callTool({
+      run,
+      assertOrgMcpAccess: () =>
+        Promise.reject(new EntityNotFoundError({ message: "Organization with ID 'org-id' not found" }))
+    });
+
+    expect(run).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      content: [{ type: "text", text: "Organization with ID 'org-id' not found" }],
+      isError: true
+    });
   });
 });

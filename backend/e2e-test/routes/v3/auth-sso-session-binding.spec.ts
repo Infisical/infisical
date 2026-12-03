@@ -7,8 +7,8 @@ import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TableName } from "
 import { seedData1 } from "@app/db/seed-data";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMethod } from "@app/lib/auth/actor-types";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 import { loginUser, selectOrg } from "../../testUtils/auth";
 import { cleanupEmailDomains, seedVerifiedEmailDomain } from "../../testUtils/email-domains";
