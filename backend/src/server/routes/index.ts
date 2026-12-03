@@ -4922,7 +4922,6 @@ export const registerRoutes = async (
 
   // inject all services
   server.decorate<FastifyZodProvider["services"]>("services", {
-    socialSignIn: domains.userAccounts.socialSignInService,
     invitation: domains.userAccounts.invitationService,
     signup: signupService,
     userDeletion: userDeletionService,

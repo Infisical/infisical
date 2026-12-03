@@ -57,7 +57,6 @@ import { ServerAdminService } from "../services/server-admins/service";
 import { SessionService } from "../services/sessions/service";
 import { SignInService, TSignInConfig } from "../services/sign-in/service";
 import { SignupService, TSignupConfig } from "../services/signup/service";
-import { SocialSignInService } from "../services/social-sign-in/service";
 import { UserEngagementService } from "../services/user-engagement/service";
 import { UserService } from "../services/users/service";
 import { FakeBreachedPasswordClient } from "./fake-breached-password-client";
@@ -361,13 +360,6 @@ export const buildUserAccounts = ({
     invitationService,
     ssoDirectory,
     googleSsoLogins,
-    socialSignInService: new SocialSignInService(
-      federatedAccountService,
-      instanceConfigService,
-      organizationsService,
-      membershipService,
-      { isCloud: false }
-    ),
     emailDomainOwnership,
     instanceConfigService,
     inAppNotificationService,

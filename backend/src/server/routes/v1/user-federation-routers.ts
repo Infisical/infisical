@@ -8,7 +8,8 @@ import {
 } from "@app/domains/domains";
 import {
   registerExternalGroupRoleMappingRouter,
-  registerOrgSsoSettingsRouter
+  registerOrgSsoSettingsRouter,
+  registerSocialSignInRouter
 } from "@app/domains/platform/user-federation/ce/module";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 
@@ -17,6 +18,28 @@ export const registerUserFederationRouters = async (server: FastifyZodProvider, 
   const { auditLogRecorderService } = domains.auditLog;
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
   const { samlService, oidcService, ldapService, scimService, githubOrgSyncService } = domains.userFederationEe;
+  // Read per call: routes register before the services exist when the OpenAPI spec is generated.
+  const actorContextService = {
+    forPrincipal: (input: Parameters<typeof server.services.actorContextService.forPrincipal>[0]) =>
+      server.services.actorContextService.forPrincipal(input),
+    system: (input: Parameters<typeof server.services.actorContextService.system>[0]) =>
+      server.services.actorContextService.system(input)
+  };
+
+  await server.register(registerSocialSignInRouter, {
+    prefix: "/sso",
+    socialSignInService: domains.userFederation.socialSignInService,
+    instanceConfigService: domains.instanceConfigCore.instanceConfigService,
+    organizationsService: domains.organizations.organizationsService,
+    auditLogRecorderService,
+    actorContextService,
+    telemetry: {
+      identifyUser: (...args) => server.services.telemetry.identifyUser(...args),
+      sendLoopsEvent: (...args) => server.services.telemetry.sendLoopsEvent(...args),
+      sendHubSpotSignupEvent: (...args) => server.services.telemetry.sendHubSpotSignupEvent(...args),
+      sendPostHogEvents: (...args) => server.services.telemetry.sendPostHogEvents(...args)
+    }
+  });
 
   await server.register(registerOrgSsoSettingsRouter, {
     prefix: "/organization",

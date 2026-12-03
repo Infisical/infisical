@@ -14,7 +14,7 @@ import { TTestSmtpService } from "../../mocks/smtp";
 const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 const smtp = () => (globalThis as unknown as { testSmtp: TTestSmtpService }).testSmtp;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const getServices = () => (globalThis as any).testServices;
+const getDomains = () => (globalThis as any).testDomains;
 
 const findEmailTo = (recipient: string) =>
   smtp()
@@ -31,7 +31,7 @@ const oauthLogin = (opts: {
   authMethod?: AuthMethod;
   providerUserId?: string;
 }) =>
-  getServices().socialSignIn.signIn({
+  getDomains().userFederation.socialSignInService.signIn({
     email: opts.email,
     firstName: "OAuth",
     lastName: "Test",

@@ -25,6 +25,9 @@ const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getServices = () => (globalThis as any).testServices;
 const getDomains = () => (globalThis as unknown as { testDomains: TDomains }).testDomains;
+// Untyped like getServices: the sign-in cases pass loosely typed inputs.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const getUntypedDomains = () => (globalThis as any).testDomains;
 
 describe("Auth IdP Service-Level Tests", () => {
   const createdUserIds: string[] = [];
@@ -691,7 +694,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const providerUserId = `github-${crypto.randomUUID()}`;
       const email = `githubuser-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result = await getServices().socialSignIn.signIn({
+      const result = await getUntypedDomains().userFederation.socialSignInService.signIn({
         email,
         firstName: "GitHub",
         lastName: "User",
@@ -709,7 +712,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const providerUserId = `github-reuse-${crypto.randomUUID()}`;
       const email = `githubreuse-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result1 = await getServices().socialSignIn.signIn({
+      const result1 = await getUntypedDomains().userFederation.socialSignInService.signIn({
         email,
         firstName: "GitHub",
         lastName: "Reuse",
@@ -720,7 +723,7 @@ describe("Auth IdP Service-Level Tests", () => {
       });
       createdUserIds.push(result1.user.id);
 
-      const result2 = await getServices().socialSignIn.signIn({
+      const result2 = await getUntypedDomains().userFederation.socialSignInService.signIn({
         email,
         firstName: "GitHub",
         lastName: "Reuse",

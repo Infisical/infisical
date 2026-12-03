@@ -388,7 +388,12 @@ export const createDomains = async (deps: TDomainDeps) => {
     db: deps.db,
     orgPermissionService: organizations.orgPermissionService,
     licenseService: license.licenseService,
-    roleService: accessControl.roleService
+    roleService: accessControl.roleService,
+    federatedAccountService: userAccounts.federatedAccountService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    organizationsService,
+    membershipService: accessControl.membershipService,
+    isCloud: deps.envConfig.isCloud
   });
   // User Federation EE syncs SSO group memberships through it, and it reads the SSO directory only once registered.
   const userAccountsEe = new UserAccountsEeModule({

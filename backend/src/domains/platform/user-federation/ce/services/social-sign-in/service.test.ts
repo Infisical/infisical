@@ -5,13 +5,13 @@ import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/modul
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { actorOrg } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
+import { buildUserAccounts } from "@app/domains/platform/user-accounts/ce/testing/build-user-accounts";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
 
-import { UserAliasType } from "../../models/user-alias";
-import { buildUserAccounts } from "../../testing/build-user-accounts";
-import { TSocialSignInInput } from "./service";
+import { SocialSignInService, TSocialSignInInput } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
@@ -44,6 +44,13 @@ const arrange = (settings: TSettings | ((orgId: string) => TSettings) = {}) => {
     orgMembershipService,
     instanceConfigService: new FakeInstanceConfigService(typeof settings === "function" ? settings(org.id) : settings)
   });
+  const socialSignInService = new SocialSignInService(
+    accounts.federatedAccountService,
+    accounts.instanceConfigService,
+    organizations.organizationsService!,
+    accessControl.membershipService,
+    { isCloud: false }
+  );
   organizationStore.add(org);
   organizationStore.setDefaultMembershipRole(org.id, OrgMembershipRole.Member);
 
@@ -69,7 +76,7 @@ const arrange = (settings: TSettings | ((orgId: string) => TSettings) = {}) => {
       (row) => row.scopeOrgId === org.id && row.actorUserId === userId && row.scope === AccessScope.Organization
     );
 
-  return { ...accounts, organizationStore, org, addMember, orgMembershipOf };
+  return { ...accounts, socialSignInService, organizationStore, org, addMember, orgMembershipOf };
 };
 
 const googleLogin = (overrides: Partial<TSocialSignInInput> = {}): TSocialSignInInput => ({

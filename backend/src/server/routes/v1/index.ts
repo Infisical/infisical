@@ -118,7 +118,6 @@ import { registerSecretTagRouter } from "./secret-tag-router";
 import { registerSignerMembershipRoutes } from "./signer-membership-routers";
 import { registerSignerRouter } from "./signer-routers";
 import { registerSlackRouter } from "./slack-router";
-import { registerSsoRouter } from "./sso-router";
 import { registerUserAccountsEeRouters } from "./user-accounts-ee-routers";
 import { registerUserFederationRouters } from "./user-federation-routers";
 import { registerUserRouter } from "./user-router";
@@ -136,7 +135,6 @@ const projectsRouterDeps = (server: FastifyZodProvider, domains: TDomains): TPro
 });
 
 export const registerV1Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
-  await server.register(registerSsoRouter, { prefix: "/sso" });
   await server.register(
     async (authRouter) => {
       await authRouter.register(registerAuthRouter, {

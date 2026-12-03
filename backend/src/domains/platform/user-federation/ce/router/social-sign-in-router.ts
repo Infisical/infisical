@@ -13,16 +13,15 @@ import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import { Strategy as OAuth2Strategy } from "passport-oauth2";
 import { z } from "zod";
 
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import type { TOverridableEnvConfig } from "@app/domains/platform/instance-config-core/ce/module";
 // All the any rules are disabled because passport typesense with fastify is really poor
 import { recordSignInAudits } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { INFISICAL_PROVIDER_GITHUB_ACCESS_TOKEN } from "@app/lib/config/const";
 import { getConfig } from "@app/lib/config/env";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
-import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
 import { fetchGithubEmails, fetchGithubUser, selectGithubLoginEmail } from "@app/lib/requests/github";
 import {
   AuthAttemptAuthMethod,
@@ -35,6 +34,8 @@ import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
 import { OrgAuthMethod } from "@app/services/org/org-types";
 import { PostHogEventTypes, SignupAttributionType, SignupSource } from "@app/services/telemetry/telemetry-types";
+
+import { TSocialSignInRouterDeps } from "./types";
 
 const passport = new Authenticator({ key: "sso", userProperty: "passportUser" });
 
@@ -88,7 +89,11 @@ const getOAuthCallbackUrl = (req: { protocol: string; host: string }, path: stri
   return `${req.protocol}://${req.host}${path}`;
 };
 
-const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLoginConfig) => {
+const registerOauthMiddlewares = (
+  server: FastifyZodProvider,
+  deps: TSocialSignInRouterDeps,
+  oauthCfg: TOauthLoginConfig
+) => {
   const appCfg = getConfig();
   if (registeredOauthServer !== server) {
     ["google", "github", "gitlab"].forEach((strategy) => passport.unuse(strategy));
@@ -125,7 +130,7 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
           // they go to passport through the callback instead.
           const email = profile?.emails?.[0]?.value;
           if (!email) {
-            cb(new NotFoundError({ message: "Email not found", name: "OauthGoogleRegister" }), false);
+            cb(new EntityNotFoundError({ message: "Email not found", name: "OauthGoogleRegister" }), false);
             return;
           }
 
@@ -135,7 +140,7 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
           const isEmailVerifiedByProvider = String(profile?.emails?.[0]?.verified) === "true";
 
           try {
-            const loginResult = await server.services.socialSignIn.signIn({
+            const loginResult = await deps.socialSignInService.signIn({
               email,
               firstName: profile?.name?.givenName || "",
               lastName: profile?.name?.familyName || "",
@@ -150,7 +155,7 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
 
             const googleDistinctId = loginResult.user.username ?? loginResult.user.email ?? "";
             if (googleDistinctId) {
-              void server.services.telemetry.identifyUser(
+              void deps.telemetry.identifyUser(
                 googleDistinctId,
                 {
                   email: loginResult.user.email ?? undefined,
@@ -173,8 +178,8 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
                 "infisical.organization.name": loginResult.orgName,
                 "infisical.auth.method": AuthAttemptAuthMethod.GOOGLE,
                 "infisical.auth.result": AuthAttemptAuthResult.SUCCESS,
-                "client.address": requestContext.get(RequestContextKey.Ip),
-                "user_agent.original": requestContext.get(RequestContextKey.UserAgent)
+                "client.address": requestContext.get("ip"),
+                "user_agent.original": requestContext.get("userAgent")
               });
             }
 
@@ -191,8 +196,8 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
                 "infisical.user.email": email,
                 "infisical.auth.method": AuthAttemptAuthMethod.GOOGLE,
                 "infisical.auth.result": AuthAttemptAuthResult.FAILURE,
-                "client.address": requestContext.get(RequestContextKey.Ip),
-                "user_agent.original": requestContext.get(RequestContextKey.UserAgent)
+                "client.address": requestContext.get("ip"),
+                "user_agent.original": requestContext.get("userAgent")
               });
             }
             recordAuthAttemptMetric({
@@ -240,11 +245,11 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
             ghEmails = await fetchGithubEmails(accessToken);
           } catch (err) {
             logger.error(err, "Failed to fetch GitHub account emails");
-            return done(new BadRequestError({ message: "Failed to read the emails of the GitHub account" }), false);
+            return done(new RuleViolationError({ message: "Failed to read the emails of the GitHub account" }), false);
           }
           const selectedEmail = selectGithubLoginEmail(ghEmails);
           if (!selectedEmail) {
-            return done(new BadRequestError({ message: "No email found for GitHub account" }), false);
+            return done(new RuleViolationError({ message: "No email found for GitHub account" }), false);
           }
           const { email, isEmailVerifiedByProvider } = selectedEmail;
 
@@ -254,7 +259,7 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
 
             const callbackPort = req.session.get("callbackPort");
 
-            const loginResult = await server.services.socialSignIn.signIn({
+            const loginResult = await deps.socialSignInService.signIn({
               email,
               firstName: githubUser.name || githubUser.login,
               lastName: "",
@@ -268,7 +273,7 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
 
             const githubDistinctId = loginResult.user.username ?? loginResult.user.email ?? "";
             if (githubDistinctId) {
-              void server.services.telemetry.identifyUser(
+              void deps.telemetry.identifyUser(
                 githubDistinctId,
                 {
                   email: loginResult.user.email ?? undefined,
@@ -291,8 +296,8 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
                 "infisical.organization.name": loginResult.orgName,
                 "infisical.auth.method": AuthAttemptAuthMethod.GITHUB,
                 "infisical.auth.result": AuthAttemptAuthResult.SUCCESS,
-                "client.address": requestContext.get(RequestContextKey.Ip),
-                "user_agent.original": requestContext.get(RequestContextKey.UserAgent)
+                "client.address": requestContext.get("ip"),
+                "user_agent.original": requestContext.get("userAgent")
               });
             }
 
@@ -308,8 +313,8 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
                 "infisical.user.email": email,
                 "infisical.auth.method": AuthAttemptAuthMethod.GITHUB,
                 "infisical.auth.result": AuthAttemptAuthResult.FAILURE,
-                "client.address": requestContext.get(RequestContextKey.Ip),
-                "user_agent.original": requestContext.get(RequestContextKey.UserAgent)
+                "client.address": requestContext.get("ip"),
+                "user_agent.original": requestContext.get("userAgent")
               });
             }
             recordAuthAttemptMetric({
@@ -352,7 +357,7 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
           const authMetricStartTime = performance.now();
           const email = profile.emails?.[0]?.value;
           if (!email) {
-            cb(new BadRequestError({ message: "No email found for GitLab account" }), false);
+            cb(new RuleViolationError({ message: "No email found for GitLab account" }), false);
             return;
           }
           // GitLab's /user API exposes confirmed_at as a non-empty ISO timestamp when the email is
@@ -365,7 +370,7 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
           try {
             const callbackPort = req.session.get("callbackPort");
 
-            const loginResult = await server.services.socialSignIn.signIn({
+            const loginResult = await deps.socialSignInService.signIn({
               email,
               firstName: profile.displayName || profile.username || "",
               lastName: "",
@@ -379,7 +384,7 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
 
             const gitlabDistinctId = loginResult.user.username ?? loginResult.user.email ?? "";
             if (gitlabDistinctId) {
-              void server.services.telemetry.identifyUser(
+              void deps.telemetry.identifyUser(
                 gitlabDistinctId,
                 {
                   email: loginResult.user.email ?? undefined,
@@ -402,8 +407,8 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
                 "infisical.organization.name": loginResult.orgName,
                 "infisical.auth.method": AuthAttemptAuthMethod.GITLAB,
                 "infisical.auth.result": AuthAttemptAuthResult.SUCCESS,
-                "client.address": requestContext.get(RequestContextKey.Ip),
-                "user_agent.original": requestContext.get(RequestContextKey.UserAgent)
+                "client.address": requestContext.get("ip"),
+                "user_agent.original": requestContext.get("userAgent")
               });
             }
 
@@ -419,8 +424,8 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
                 "infisical.user.email": email,
                 "infisical.auth.method": AuthAttemptAuthMethod.GITLAB,
                 "infisical.auth.result": AuthAttemptAuthResult.FAILURE,
-                "client.address": requestContext.get(RequestContextKey.Ip),
-                "user_agent.original": requestContext.get(RequestContextKey.UserAgent)
+                "client.address": requestContext.get("ip"),
+                "user_agent.original": requestContext.get("userAgent")
               });
             }
 
@@ -445,7 +450,7 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
   registeredOauthServer = server;
 };
 
-const ensureOauthStrategies = async (server: FastifyZodProvider) => {
+const ensureOauthStrategies = async (server: FastifyZodProvider, deps: TSocialSignInRouterDeps) => {
   const {
     CLIENT_ID_GOOGLE_LOGIN,
     CLIENT_SECRET_GOOGLE_LOGIN,
@@ -454,9 +459,9 @@ const ensureOauthStrategies = async (server: FastifyZodProvider) => {
     CLIENT_ID_GITLAB_LOGIN,
     CLIENT_SECRET_GITLAB_LOGIN,
     CLIENT_GITLAB_LOGIN_URL
-  } = await server.services.instanceConfigService.getOverridableEnv();
+  } = await deps.instanceConfigService.getOverridableEnv();
 
-  registerOauthMiddlewares(server, {
+  registerOauthMiddlewares(server, deps, {
     CLIENT_ID_GOOGLE_LOGIN,
     CLIENT_SECRET_GOOGLE_LOGIN,
     CLIENT_ID_GITHUB_LOGIN,
@@ -476,7 +481,7 @@ const withOAuthTokenErrorAsBadRequest =
       return await authenticate(req, res);
     } catch (error) {
       if ((error as { name?: string })?.name === "TokenError") {
-        throw new BadRequestError({
+        throw new RuleViolationError({
           message: `${provider} did not accept the login's authorization code. Start the login again.`
         });
       }
@@ -484,7 +489,8 @@ const withOAuthTokenErrorAsBadRequest =
     }
   };
 
-export const registerSsoRouter = async (server: FastifyZodProvider) => {
+// Mounted at /api/v1/sso: sign-in through Google, GitHub and GitLab.
+export const registerSocialSignInRouter = async (server: FastifyZodProvider, deps: TSocialSignInRouterDeps) => {
   const appCfg = getConfig();
 
   const redisStore = new RedisStore({
@@ -504,7 +510,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
   await server.register(passport.initialize());
   await server.register(passport.secureSession());
 
-  await ensureOauthStrategies(server);
+  await ensureOauthStrategies(server, deps);
 
   server.route({
     url: "/redirect/google",
@@ -522,7 +528,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
     },
     preValidation: [
       async (req, res) => {
-        await ensureOauthStrategies(server);
+        await ensureOauthStrategies(server, deps);
         const {
           callback_port: callbackPort,
           is_admin_login: isAdminLogin,
@@ -564,13 +570,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
     const passportResult = req.passportUser;
     const cbPort = passportResult.callbackPort;
     const reqOrigin = getOAuthCallbackUrl(req, "") || appCfg.SITE_URL;
-    await recordSignInAudits(
-      {
-        auditLogRecorderService: server.services.auditLogRecorderService,
-        actorContextService: server.services.actorContextService
-      },
-      passportResult.audits
-    );
+    await recordSignInAudits(deps, passportResult.audits);
 
     if (passportResult.result === ProviderAuthResult.SESSION) {
       // This login completed the user's signup (provider-verified email), so it never goes
@@ -581,8 +581,8 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
         // parity with the complete-account route that this provider-verified flow bypasses.
         const signupMethod = passportResult.wasInvited ? "invite" : passportResult.authMethod;
         if (user.email) {
-          void server.services.telemetry.sendLoopsEvent(user.email, user.firstName || "", user.lastName || "");
-          void server.services.telemetry.sendHubSpotSignupEvent(
+          void deps.telemetry.sendLoopsEvent(user.email, user.firstName || "", user.lastName || "");
+          void deps.telemetry.sendHubSpotSignupEvent(
             user.email,
             signupMethod,
             user.firstName || "",
@@ -590,7 +590,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
             typeof req.cookies?.hubspotutk === "string" ? req.cookies.hubspotutk.slice(0, 512) : undefined
           );
         }
-        void server.services.telemetry.sendPostHogEvents({
+        void deps.telemetry.sendPostHogEvents({
           event: PostHogEventTypes.UserSignedUp,
           distinctId: user.username ?? "",
           ...(passportResult.orgId ? { organizationId: passportResult.orgId } : {}),
@@ -623,7 +623,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
     }
 
     if (passportResult.result === ProviderAuthResult.SIGNUP_REQUIRED) {
-      const { defaultAuthOrgId } = await server.services.instanceConfigService.getSettings();
+      const { defaultAuthOrgId } = await deps.instanceConfigService.getSettings();
       const signupUrl = new URL("/signup/sso", reqOrigin);
       signupUrl.searchParams.set("token", passportResult.signupToken);
       if (defaultAuthOrgId && !appCfg.isCloud) signupUrl.searchParams.set("defaultOrgAllowed", "true");
@@ -631,7 +631,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
       return res.redirect(signupUrl.toString());
     }
 
-    throw new BadRequestError({ message: "Unexpected auth result" });
+    throw new RuleViolationError({ message: "Unexpected auth result" });
   };
 
   server.route({
@@ -650,7 +650,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
     },
     preValidation: [
       withOAuthTokenErrorAsBadRequest("Google", async (req: any, res: any) => {
-        await ensureOauthStrategies(server);
+        await ensureOauthStrategies(server, deps);
         return (
           passport.authenticate("google", {
             session: false,
@@ -679,7 +679,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
     },
     preValidation: [
       async (req, res) => {
-        await ensureOauthStrategies(server);
+        await ensureOauthStrategies(server, deps);
         const { callback_port: callbackPort, is_admin_login: isAdminLogin } = req.query as {
           callback_port?: string;
           is_admin_login?: boolean;
@@ -723,7 +723,10 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
       })
     },
     handler: async (req, res) => {
-      const org = await server.services.org.findOrgBySlug(req.params.orgSlug);
+      const org = await deps.organizationsService.findRootOrganizationBySlug(req.params.orgSlug);
+      if (!org) {
+        throw new EntityNotFoundError({ message: `Organization with slug '${req.params.orgSlug}' not found` });
+      }
       if (org.orgAuthMethod === OrgAuthMethod.SAML) {
         return res.redirect(
           `${appCfg.SITE_URL}/api/v1/sso/redirect/saml2/organizations/${org.slug}?${
@@ -740,7 +743,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
         );
       }
 
-      throw new BadRequestError({
+      throw new RuleViolationError({
         message: "The organization does not have any SSO configured."
       });
     }
@@ -762,7 +765,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
     },
     preValidation: [
       withOAuthTokenErrorAsBadRequest("GitHub", async (req: any, res: any) => {
-        await ensureOauthStrategies(server);
+        await ensureOauthStrategies(server, deps);
         return (
           passport.authenticate("github", {
             session: false,
@@ -802,7 +805,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
     },
     preValidation: [
       async (req, res) => {
-        await ensureOauthStrategies(server);
+        await ensureOauthStrategies(server, deps);
         const { callback_port: callbackPort, is_admin_login: isAdminLogin } = req.query as {
           callback_port?: string;
           is_admin_login?: boolean;
@@ -847,7 +850,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
     },
     preValidation: [
       withOAuthTokenErrorAsBadRequest("GitLab", async (req: any, res: any) => {
-        await ensureOauthStrategies(server);
+        await ensureOauthStrategies(server, deps);
         return (
           passport.authenticate("gitlab", {
             session: false,
@@ -874,7 +877,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
       })
     },
     handler: async () => {
-      throw new BadRequestError({
+      throw new RuleViolationError({
         message: "Token exchange is no longer supported. Please update your client."
       });
     }

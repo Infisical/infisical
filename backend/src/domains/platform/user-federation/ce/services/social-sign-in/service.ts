@@ -8,13 +8,15 @@ import {
   TInstanceConfigService
 } from "@app/domains/platform/instance-config-core/ce/module";
 import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
+import {
+  TExternalAccountResolution,
+  TFederatedAccountService,
+  TProviderSession,
+  TUserRecord,
+  UserAliasType
+} from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
-
-import { TUserRecord } from "../../models/user";
-import { UserAliasType } from "../../models/user-alias";
-import { TExternalAccountResolution, TFederatedAccountService } from "../federated-accounts/service";
-import { TProviderSession } from "../sign-in/service";
 
 export type TSocialSignInInput = {
   email: string;

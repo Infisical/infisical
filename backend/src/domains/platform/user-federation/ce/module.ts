@@ -1,9 +1,11 @@
 import { TDbClient } from "@app/db";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import { TransactionRunner } from "@app/domains/lib/transactions";
-import { TRoleService } from "@app/domains/platform/access-control/ce/module";
+import { TMembershipService, TRoleService } from "@app/domains/platform/access-control/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import { TOrganizationsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
 
 import { PostgresExternalGroupRoleMappingLocks } from "./data-access/external-group-role-mapping-locks";
 import { ExternalGroupRoleMappingStore } from "./data-access/external-group-role-mapping-store";
@@ -15,12 +17,19 @@ import {
 } from "./services/external-group-role-mappings/service";
 import { UserFederationDependents } from "./services/helpers/user-federation-dependents";
 import { OrgSsoSettingsService, TOrgSsoSettingsService } from "./services/org-sso-settings/service";
+import { SocialSignInService, TSocialSignInService } from "./services/social-sign-in/service";
 
 export * from "./models/external-group-role-mappings";
 export * from "./models/org-sso-settings";
 export { registerExternalGroupRoleMappingRouter } from "./router/external-group-role-mapping-router";
 export { registerOrgSsoSettingsRouter } from "./router/org-sso-settings-router";
-export type { TExternalGroupRoleMappingRouterDeps, TOrgSsoSettingsRouterDeps } from "./router/types";
+export { registerSocialSignInRouter } from "./router/social-sign-in-router";
+export type {
+  TExternalGroupRoleMappingRouterDeps,
+  TOrgSsoSettingsRouterDeps,
+  TSocialSignInRouterDeps,
+  TSocialSignInTelemetry
+} from "./router/types";
 export type { TSsoMethodDirectory, TUserFederationDependents } from "./services/dependencies";
 export type {
   TExternalGroupRoleMappingRequest,
@@ -32,12 +41,18 @@ export type {
   TOrgSsoSettingsView,
   TSignInSettingsChange
 } from "./services/org-sso-settings/service";
+export type { TSocialSignIn, TSocialSignInInput, TSocialSignInService } from "./services/social-sign-in/service";
 
 export type TUserFederationDeps = {
   db: TDbClient;
   orgPermissionService: TOrgPermissionService;
   licenseService: TLicenseService;
   roleService: TRoleService;
+  federatedAccountService: TFederatedAccountService;
+  instanceConfigService: TInstanceConfigService;
+  organizationsService: TOrganizationsService;
+  membershipService: TMembershipService;
+  isCloud: boolean;
 };
 
 export class UserFederationModule {
@@ -45,9 +60,21 @@ export class UserFederationModule {
 
   readonly externalGroupRoleMappingsService: TExternalGroupRoleMappingsService;
 
+  readonly socialSignInService: TSocialSignInService;
+
   private readonly dependents = new UserFederationDependents();
 
-  constructor({ db, orgPermissionService, licenseService, roleService }: TUserFederationDeps) {
+  constructor({
+    db,
+    orgPermissionService,
+    licenseService,
+    roleService,
+    federatedAccountService,
+    instanceConfigService,
+    organizationsService,
+    membershipService,
+    isCloud
+  }: TUserFederationDeps) {
     const connection = poolStoreConnection(db);
     const transactionRunner = new TransactionRunner<TUserFederationStores>(db, (trx, locks) => ({
       orgSsoSettingsStore: new OrgSsoSettingsStore(singleStoreConnection(trx)),
@@ -68,6 +95,13 @@ export class UserFederationModule {
       orgPermissionService,
       licenseService,
       roleService
+    );
+    this.socialSignInService = new SocialSignInService(
+      federatedAccountService,
+      instanceConfigService,
+      organizationsService,
+      membershipService,
+      { isCloud }
     );
   }
 

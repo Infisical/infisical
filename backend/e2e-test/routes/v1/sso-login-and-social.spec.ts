@@ -10,6 +10,8 @@ import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 // that routes/index.ts sets when NODE_ENV=test.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const services = () => (globalThis as any).testServices;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const domains = () => (globalThis as any).testDomains;
 
 const ORG_ID = seedData1.organization.id;
 const DOMAIN = "login.example.local";
@@ -32,7 +34,7 @@ const oidcLogin = (opts: { externalId: string; email: string }) =>
   });
 
 const socialLogin = (opts: { email: string; providerUserId: string; authMethod?: AuthMethod }) =>
-  services().socialSignIn.signIn({
+  domains().userFederation.socialSignInService.signIn({
     email: opts.email,
     firstName: "Social",
     lastName: "User",

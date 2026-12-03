@@ -18,8 +18,7 @@ import type {
   TInvitationService,
   TOneTimeTokenService,
   TProviderSession,
-  TSessionService,
-  TSocialSignInService
+  TSessionService
 } from "@app/domains/platform/user-accounts/ce/module";
 import { TSecretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { TSecretAccessApprovalRequestServiceFactory } from "@app/ee/services/access-approval-request/access-approval-request-service";
@@ -333,7 +332,6 @@ declare module "fastify" {
   // Kept as named interfaces, not inline object types: an inline type in the generic FastifyInstance is copied per
   // instantiation, and comparing those copies resolves every service type on each route check (~3s per edit in the LSP).
   interface FastifyServices {
-    socialSignIn: TSocialSignInService;
     invitation: TInvitationService;
     signup: TAuthSignupFactory;
     session: TSessionService;
