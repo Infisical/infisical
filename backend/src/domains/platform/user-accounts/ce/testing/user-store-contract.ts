@@ -345,16 +345,16 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       providerEmail.applyIdentity({ email: held });
 
       // Action
-      const refusals = [
+      const refusals = await Promise.allSettled([
         userStore.saveEmail(changingEmail),
         userStore.saveUsername(takingEmail),
         userStore.saveProviderEmail(providerEmail)
-      ];
+      ]);
 
       // Assert
-      for (const refused of refusals) {
-        // eslint-disable-next-line no-await-in-loop
-        await expect(refused).rejects.toThrow(StateConflictError);
+      for (const refusal of refusals) {
+        expect(refusal.status).toBe("rejected");
+        expect((refusal as PromiseRejectedResult).reason).toBeInstanceOf(StateConflictError);
       }
       expect((await userStore.findById(userId))!.username).toBe(before.username);
     });

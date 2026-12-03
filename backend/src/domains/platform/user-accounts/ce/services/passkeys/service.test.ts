@@ -235,6 +235,30 @@ describe("PasskeyService authentication", () => {
     ).resolves.not.toThrow();
   });
 
+  test("refuses an assertion whose passkey was removed while it was verified, and issues no token", async () => {
+    // Setup
+    const { passkeyService, webAuthnCredentialStore, oneTimeTokenService, addUser, addPasskeys } = arrangeMfa();
+    const user = addUser();
+    await addPasskeys(user.id);
+    const credentialId = `credential-${user.id}-0`;
+    await passkeyService.generateAuthenticationOptions(user.id);
+    const issue = vi.spyOn(oneTimeTokenService, "issue");
+    verifier.verifyAuthenticationResponse.mockImplementation(async () => {
+      await webAuthnCredentialStore.delete((await webAuthnCredentialStore.findByCredentialId(credentialId))!);
+      return { verified: true, authenticationInfo: { newCounter: 5 } };
+    });
+
+    // Action
+    const result = passkeyService.verifyAuthentication({
+      userId: user.id,
+      authenticationResponse: authenticationResponse(credentialId)
+    });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
+    expect(issue).not.toHaveBeenCalled();
+  });
+
   test("refuses a credential that belongs to another user", async () => {
     const { passkeyService, addUser, addPasskeys } = arrangeMfa();
     const owner = addUser();
@@ -345,6 +369,27 @@ describe("PasskeyService.list, rename and remove", () => {
       EntityNotFoundError
     );
     expect(await webAuthnCredentialStore.listByUser(owner.id)).toHaveLength(1);
+  });
+
+  test("refuses to rename a passkey removed after it was read", async () => {
+    // Setup
+    const { passkeyService, webAuthnCredentialStore, addUser, addPasskeys } = arrangeMfa();
+    const user = addUser();
+    await addPasskeys(user.id);
+    const [credential] = await webAuthnCredentialStore.listByUser(user.id);
+    const findById = webAuthnCredentialStore.findById.bind(webAuthnCredentialStore);
+    vi.spyOn(webAuthnCredentialStore, "findById").mockImplementationOnce(async (id) => {
+      const read = await findById(id);
+      await webAuthnCredentialStore.delete(read!);
+      return read;
+    });
+
+    // Action
+    const result = passkeyService.rename({ userId: user.id, id: credential.id, name: "Phone" });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
+    expect(await webAuthnCredentialStore.listByUser(user.id)).toEqual([]);
   });
 
   test("removing one of several passkeys leaves the selected method alone", async () => {
