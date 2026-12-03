@@ -1,0 +1,43 @@
+import { TReadOptions } from "@app/domains/lib/data-access";
+import { TStoreLocks } from "@app/domains/lib/transactions";
+
+import { ExternalGroupRoleMappings } from "../models/external-group-role-mappings";
+import { OrgSsoSettings } from "../models/org-sso-settings";
+
+// Over the SSO columns of `organizations` (see ../../AGENTS.md). Each save writes only the columns its change touches,
+// since legacy org code still writes the rest of the row. A save returns nothing for an org that no longer exists.
+export type TOrgSsoSettingsStore = {
+  findByOrgId(orgId: string, options?: TReadOptions): Promise<OrgSsoSettings | null>;
+  // authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled and ssoMfaTrust.
+  saveSignInSettings(settings: OrgSsoSettings): Promise<OrgSsoSettings | null>;
+  saveScimEnabled(settings: OrgSsoSettings): Promise<void>;
+  // authEnforced and scimEnabled, after the active SSO config changed or went.
+  saveEnforcementDisabled(settings: OrgSsoSettings): Promise<void>;
+  saveGoogleSsoLastUsed(settings: OrgSsoSettings): Promise<void>;
+};
+
+export type TExternalGroupRoleMappingStore = {
+  // An org without mappings has an empty set.
+  findByOrgId(orgId: string, options?: TReadOptions): Promise<ExternalGroupRoleMappings>;
+  // Writes the difference by group name: deletes what `next` drops, changes the role of what both hold, inserts the
+  // rest. Run it under lockOrgMappings, with `current` read in the same transaction.
+  replace(input: {
+    current: ExternalGroupRoleMappings;
+    next: ExternalGroupRoleMappings;
+  }): Promise<ExternalGroupRoleMappings>;
+  // A SCIM group renamed in the identity provider keeps its mapping.
+  renameGroup(input: { orgId: string; from: string; to: string }): Promise<void>;
+};
+
+// Frozen keys a legacy writer may still take; see data-access/external-group-role-mapping-locks.ts.
+export type TExternalGroupRoleMappingLocks = {
+  // Serializes replacing an org's mappings, until the transaction ends.
+  lockOrgMappings(orgId: string): Promise<void>;
+};
+
+export type TUserFederationStores = {
+  orgSsoSettingsStore: TOrgSsoSettingsStore;
+  externalGroupRoleMappingStore: TExternalGroupRoleMappingStore;
+  externalGroupRoleMappingLocks: TExternalGroupRoleMappingLocks;
+  locks: TStoreLocks;
+};
