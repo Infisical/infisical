@@ -174,6 +174,10 @@ export const BrowseGrid = ({
           )
         ]);
         if (request !== requestRef.current) return -1;
+        setOffset(next.offset);
+        setPageSize(next.pageSize);
+        setFilters(next.filters);
+        setSorts(next.sorts);
         // Masked keys repeat across rows, so those rows get an id of their own
         const rows = data.rows.map((values, index) => ({
           key:
@@ -197,7 +201,7 @@ export const BrowseGrid = ({
         if (request === requestRef.current) setIsLoading(false);
       }
     },
-    [tableDetail, executeQuery, connectionId, schema, table, primaryKeys, dialect]
+    [tableDetail, executeQuery, connectionId, schema, table, primaryKeys, dialect, setPageSize]
   );
 
   useEffect(() => {
@@ -252,12 +256,7 @@ export const BrowseGrid = ({
   const query = { offset, pageSize, filters, sorts };
   const reload = async (patch: Partial<typeof query> = {}) => {
     if (!(await discardFirst())) return -1;
-    const next = { ...query, ...patch };
-    setOffset(next.offset);
-    setPageSize(next.pageSize);
-    setFilters(next.filters);
-    setSorts(next.sorts);
-    return load(next);
+    return load({ ...query, ...patch });
   };
 
   const columns = useMemo<GridColumn<GridRow>[]>(() => {
