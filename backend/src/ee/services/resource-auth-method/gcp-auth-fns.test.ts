@@ -1,5 +1,5 @@
+import { validateIamIdentity, validateIdTokenIdentity } from "@app/lib/credential-checks/gcp";
 import { UnauthorizedError } from "@app/lib/errors";
-import { validateIamIdentity, validateIdTokenIdentity } from "@app/services/identity-gcp-auth/identity-gcp-auth-fns";
 
 import { assertIamTokenLifetime, validateGcpAllowlists, verifyGcpTokenAndExtractCaller } from "./gcp-auth-fns";
 import { GcpAuthType } from "./resource-auth-method-fns";
@@ -148,7 +148,7 @@ describe("validateGcpAllowlists", () => {
   });
 });
 
-vi.mock("@app/services/identity-gcp-auth/identity-gcp-auth-fns", () => ({
+vi.mock("@app/lib/credential-checks/gcp", () => ({
   validateIdTokenIdentity: vi.fn(),
   validateIamIdentity: vi.fn()
 }));

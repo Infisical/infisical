@@ -7,7 +7,7 @@ import {
   getKubernetesServerName,
   getKubernetesStatusForLog,
   withKubernetesHostScheme
-} from "./identity-kubernetes-auth-fns";
+} from "./kubernetes-fns";
 
 describe("getJwtFingerprintForLog", () => {
   const jwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJzeXN0ZW06c2VydmljZWFjY291bnQifQ.c2lnbmF0dXJlLWJ5dGVz";
