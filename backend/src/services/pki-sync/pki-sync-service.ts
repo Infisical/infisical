@@ -22,7 +22,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { deepEqual } from "@app/lib/fn/object";
-import { PKCS12_ASCII_REQUIREMENT } from "@app/lib/validator/password-policy";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
@@ -40,14 +39,13 @@ import { TPkiSyncDALFactory } from "./pki-sync-dal";
 import { HEALTH_CHECK_COMMAND_OPTION_KEY, PkiSync, PkiSyncStatus } from "./pki-sync-enums";
 import {
   EXPORT_PASSWORD_BLANK_MESSAGE,
+  getPkcs12PasswordUpdateError,
   getUnusedKeystoreOptionMessage,
   isBlankExportPassword,
   isExportFormatBlockedByFips,
   isKeystoreExportFormat,
-  isNonAsciiPkcs12Password,
   JKS_FIPS_UNSUPPORTED_MESSAGE,
-  KEYSTORE_PASSWORD_REQUIRED_MESSAGE,
-  PkiSyncExportFormat
+  KEYSTORE_PASSWORD_REQUIRED_MESSAGE
 } from "./pki-sync-export-fns";
 import { hasAnyPkiSyncFilter, PKI_SYNC_FILTER_KINDS, PKI_SYNC_PREVIEW_PAGE_SIZE } from "./pki-sync-filter-fns";
 import {
@@ -1016,24 +1014,24 @@ export const pkiSyncServiceFactory = ({
       throw new BadRequestError({ message: EXPORT_PASSWORD_BLANK_MESSAGE });
     }
 
-    // A switch to PKCS#12 that keeps the stored password checks that one, since JKS accepts non-ASCII passwords
-    const isSwitchingToPkcs12 =
-      effectiveSyncOptions?.exportFormat === PkiSyncExportFormat.Pkcs12 &&
-      storedSyncOptions?.exportFormat !== PkiSyncExportFormat.Pkcs12;
-    const exportPasswordToCheck =
-      credentials?.exportPassword ??
-      (isSwitchingToPkcs12 && pkiSync.encryptedCredentials
-        ? (
-            await decryptPkiSyncCredentials({
-              orgId: actor.org.id,
-              projectId: pkiSync.projectId,
-              encryptedCredentials: pkiSync.encryptedCredentials,
-              kmsDataKeyService
-            })
-          ).exportPassword
-        : undefined);
-    if (isNonAsciiPkcs12Password(effectiveSyncOptions?.exportFormat, exportPasswordToCheck)) {
-      throw new BadRequestError({ message: PKCS12_ASCII_REQUIREMENT.validationMessage });
+    const pkcs12PasswordError = await getPkcs12PasswordUpdateError({
+      exportFormat: effectiveSyncOptions?.exportFormat,
+      storedExportFormat: storedSyncOptions?.exportFormat,
+      newPassword: credentials?.exportPassword,
+      readStoredPassword: async () =>
+        pkiSync.encryptedCredentials
+          ? (
+              await decryptPkiSyncCredentials({
+                orgId: actor.org.id,
+                projectId: pkiSync.projectId,
+                encryptedCredentials: pkiSync.encryptedCredentials,
+                kmsDataKeyService
+              })
+            ).exportPassword
+          : undefined
+    });
+    if (pkcs12PasswordError) {
+      throw new BadRequestError({ message: pkcs12PasswordError });
     }
 
     const encryptedCredentials =

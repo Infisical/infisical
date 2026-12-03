@@ -46,6 +46,31 @@ export const isNonAsciiPkcs12Password = (format: unknown, password: string | und
   password !== undefined &&
   !doesPasswordMeetRequirement(password, PKCS12_ASCII_REQUIREMENT);
 
+export const STORED_PKCS12_PASSWORD_NOT_ASCII_MESSAGE =
+  "PKCS#12 (.p12/.pfx) keystores need an ASCII-only password, and this sync's saved password has characters like ä, é or €. Enter a new password to switch to PKCS#12.";
+
+export const getPkcs12PasswordUpdateError = async ({
+  exportFormat,
+  storedExportFormat,
+  newPassword,
+  readStoredPassword
+}: {
+  exportFormat: unknown;
+  storedExportFormat: unknown;
+  newPassword: string | undefined;
+  readStoredPassword: () => Promise<string | undefined>;
+}): Promise<string | undefined> => {
+  if (exportFormat !== PkiSyncExportFormat.Pkcs12) return undefined;
+  if (newPassword !== undefined) {
+    return isNonAsciiPkcs12Password(exportFormat, newPassword) ? PKCS12_ASCII_REQUIREMENT.validationMessage : undefined;
+  }
+  // A switch to PKCS#12 that keeps the stored password checks that one, since JKS and PEM syncs store it unchecked
+  if (storedExportFormat === PkiSyncExportFormat.Pkcs12) return undefined;
+  return isNonAsciiPkcs12Password(exportFormat, await readStoredPassword())
+    ? STORED_PKCS12_PASSWORD_NOT_ASCII_MESSAGE
+    : undefined;
+};
+
 export const JKS_KEYSTORE_SUFFIX = ".jks";
 export const JKS_TRUSTSTORE_SUFFIX = ".truststore.jks";
 
