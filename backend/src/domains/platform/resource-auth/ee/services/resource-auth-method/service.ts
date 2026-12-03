@@ -1,3 +1,4 @@
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -31,6 +32,8 @@ import {
   TResourceAuthBindingStore,
   TResourceAuthStores
 } from "../dependencies";
+
+const bindingLockKey = (resource: TResourceRef) => `resource-auth-binding:${resource.type}:${resource.id}`;
 
 const UNREACHABLE_PROXY_MESSAGE =
   "The gateway selected to review Kubernetes tokens is not reachable. It must be enrolled and connected before another gateway can authenticate through it.";
@@ -160,7 +163,9 @@ export class ResourceAuthMethodService implements TResourceAuthMethodService {
 
     let encryptedKubernetesSecrets: TEncryptedKubernetesSecrets = {};
     if (authMethod.method === ResourceAuthMethodType.Kubernetes) {
-      const current = await this.resourceAuthBindingStore.findByResource(resource);
+      // Primary: a replica that has not seen a just-created binding would read as a method change and drop the
+      // stored secrets.
+      const current = await this.resourceAuthBindingStore.findByResource(resource, { readFrom: ReadFrom.Primary });
 
       // Switching in from another method has no stored secret to preserve, so omitted means null.
       const isMethodChange = current?.method !== ResourceAuthMethodType.Kubernetes;
@@ -211,6 +216,8 @@ export class ResourceAuthMethodService implements TResourceAuthMethodService {
 
     const bindInput = toBindInput(authMethod, encryptedKubernetesSecrets);
     const saved = await this.transactionRunner.run(async ({ stores }) => {
+      // Two first saves for the same resource would both insert and one would hit the unique index.
+      await stores.locks.acquire(bindingLockKey(resource));
       const existing = await stores.resourceAuthBindingStore.findByResource(resource);
       if (!existing) {
         await stores.resourceAuthBindingStore.insert(

@@ -242,7 +242,7 @@ Calling another domain is a last resort. Before adding one:
 Domains don't share a transaction by default. A shared one keeps one domain's row locks held while another
 works, and with a pool of ~10 connections you get deadlocks Postgres can't see. A cross-domain use case is a
 sequence of short, repeatable calls; the exceptions are in "Sharing a transaction", "KMS Core joins
-transactions" and "Events joins transactions" below.
+transactions", "Events joins transactions" and "Resource Auth joins owner transactions" below.
 
 ```ts
 async createSecret(input: TCreateSecretInput) {
@@ -338,8 +338,8 @@ a single-use enrollment token, and both have to commit with the owner's own row:
 log in, and a token consumed without the owner's `tokenVersion` bump could be replayed.
 
 - `resourceAuthMethodService.within(tx)` returns `TResourceAuthTransaction`: `bind`, `consumeEnrollmentToken`,
-  `dropPendingTokens`. Each is one insert or delete on Resource Auth's tables, with no lock, no network call and no KMS
-  call. Encrypt Kubernetes secrets (`encryptKubernetesSecrets`) and run the preflight before the transaction.
+  `dropPendingTokens`. Each is an insert or delete on Resource Auth's tables (`dropPendingTokens` reads the binding
+  first), with no lock, no network call and no KMS call. Encrypt Kubernetes secrets (`encryptKubernetesSecrets`) and run the preflight before the transaction.
 - `setMethod`, the `verify*` logins and `mintEnrollmentToken` never join a transaction: they call the network or open
   their own.
 - Token versions live on the owner's table and the owner bumps them; Resource Auth never reads or writes owner tables.
