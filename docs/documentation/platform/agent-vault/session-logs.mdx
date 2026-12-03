@@ -240,7 +240,7 @@ Infisical prices each request at the provider's list API price, so the estimate 
 
 The estimate leaves out the following requests, and **Estimated Cost** shows how many it excluded:
 
-- If the proxy can't read a request's tokens, the request's row shows **Usage unknown**, and hovering over it shows the reason
+- If the proxy can't read a request's tokens, hovering over the request's path shows **Usage unknown** and the reason
 - If Infisical has no list price for a request's model, or for the speed, service tier, or region the request ran with, the request's tokens count but its cost doesn't
 
 OpenAI reports usage for a streamed Chat Completions request only if the request asks for it. To count those requests, set `stream_options.include_usage` to `true` in the agent's OpenAI client.

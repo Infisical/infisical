@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { ArrowDownIcon, ArrowUpIcon, InfoIcon, SparklesIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, SparklesIcon } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
 import { ServiceIcon } from "@app/components/agent-vault/ServiceIconStack";
@@ -37,24 +37,6 @@ export const CodeText = ({ text }: { text: string }) => (
       )
     )}
   </>
-);
-
-export const EstimatedCostHint = ({ className }: { className?: string }) => (
-  <Tooltip>
-    <TooltipTrigger asChild>
-      <button
-        type="button"
-        aria-label="About the estimated cost"
-        className={twMerge(
-          "flex shrink-0 rounded-sm text-muted outline-hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
-          className
-        )}
-      >
-        <InfoIcon className="size-3.5" />
-      </button>
-    </TooltipTrigger>
-    <TooltipContent className="max-w-sm">{ESTIMATED_COST_NOTE}</TooltipContent>
-  </Tooltip>
 );
 
 const TokenDirection = ({
@@ -258,7 +240,6 @@ export const SessionLlmCostDetail = ({ usage }: { usage: TAgentVaultSessionLlmUs
           )}
         </button>
       </SessionAccessHoverCard>
-      <EstimatedCostHint />
     </span>
   );
 };
