@@ -1,5 +1,3 @@
-import { Knex } from "knex";
-
 import { TDbClient } from "@app/db";
 import { AccessScope, TableName, TUserEncryptionKeys } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
@@ -116,77 +114,6 @@ export const orgMembershipDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findRecentInvitedMemberships = async () => {
-    try {
-      const now = new Date();
-      const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      const oneMonthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-      const twelveMonthsAgo = new Date(now.getTime() - 360 * 24 * 60 * 60 * 1000);
-
-      const memberships = await db
-        .replicaNode()(TableName.Membership)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .whereNotNull(`${TableName.Membership}.actorUserId`)
-        .where("status", "invited")
-        .where((qb) => {
-          // lastInvitedAt is null AND createdAt is between 1 week and 12 months ago
-          void qb
-            .whereNull(`${TableName.Membership}.lastInvitedAt`)
-            .whereBetween(`${TableName.Membership}.createdAt`, [twelveMonthsAgo, oneWeekAgo]);
-          // lastInvitedAt is older than 1 week ago AND createdAt is younger than 1 month ago
-          void qb.orWhere((qbInner) => {
-            void qbInner
-              .where(`${TableName.Membership}.lastInvitedAt`, "<", oneWeekAgo)
-              .where(`${TableName.Membership}.createdAt`, ">", oneMonthAgo);
-          });
-        });
-
-      return memberships;
-    } catch (error) {
-      throw new DatabaseError({
-        error,
-        name: "Find recent invited memberships"
-      });
-    }
-  };
-
-  // Everyone holding one of the org's identity seats: every user with an org membership (accepted or
-  // still invited) plus every machine identity created in the org or its sub-orgs. Sub-org members are
-  // always root members, so counting the root's memberships counts each person once.
-  const countSeatHolders = async (orgId: string, tx?: Knex) => {
-    try {
-      const conn = tx || db;
-      const [users] = await conn(TableName.Membership)
-        .join(TableName.Users, `${TableName.Users}.id`, `${TableName.Membership}.actorUserId`)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .where(`${TableName.Membership}.scopeOrgId`, orgId)
-        .where(`${TableName.Users}.isGhost`, false)
-        .countDistinct<{ count: string }[]>(`${TableName.Membership}.actorUserId as count`);
-      const [identities] = await conn(TableName.Identity)
-        .whereIn("orgId", conn(TableName.Organization).select("id").where("id", orgId).orWhere("rootOrgId", orgId))
-        .count<{ count: string }[]>("id as count");
-      return Number(users?.count ?? 0) + Number(identities?.count ?? 0);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Count org seat holders" });
-    }
-  };
-
-  const updateLastInvitedAtByIds = async (membershipIds: string[]) => {
-    try {
-      if (membershipIds.length === 0) return;
-      await db(TableName.Membership)
-        .whereIn("id", membershipIds)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .whereNotNull(`${TableName.Membership}.actorUserId`)
-        .update({ lastInvitedAt: new Date() });
-    } catch (error) {
-      throw new DatabaseError({
-        error,
-        name: "Update last invited at by ids"
-      });
-    }
-  };
-
   const findOrgMembershipsWithUsersByOrgId = async (orgId: string) => {
     try {
       const members = await db
@@ -245,9 +172,6 @@ export const orgMembershipDALFactory = (db: TDbClient) => {
 
   return {
     findOrgMembershipById,
-    findRecentInvitedMemberships,
-    countSeatHolders,
-    updateLastInvitedAtByIds,
     findOrgMembershipsWithUsersByOrgId
   };
 };

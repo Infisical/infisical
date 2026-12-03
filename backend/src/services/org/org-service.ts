@@ -1,17 +1,11 @@
 import slugify from "@sindresorhus/slugify";
 import { Knex } from "knex";
 
-import {
-  AccessScope,
-  OrganizationActionScope,
-  OrgMembershipRole,
-  OrgMembershipStatus,
-  TableName
-} from "@app/db/schemas";
+import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   FOREIGN_SSO_SESSION_ERROR_NAME,
@@ -27,7 +21,7 @@ import {
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
 import type { TSignInService } from "@app/domains/platform/user-accounts/ce/module";
-import { MfaPolicy, TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
+import { MfaPolicy, TOneTimeTokenService } from "@app/domains/platform/user-accounts/ce/module";
 import { TOrgSsoSettingsService } from "@app/domains/platform/user-federation/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
@@ -38,17 +32,12 @@ import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-s
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { TSamlConfigDALFactory } from "@app/ee/services/saml-config/saml-config-dal";
 import { bootstrapSecretScanningProject } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-project-bootstrap";
-import { ActorType, AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
+import { ActorType, AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { generateUserSrpKeys } from "@app/lib/crypto/srp";
-import { applyJitter } from "@app/lib/dates";
-import { delay as delayMs } from "@app/lib/delay";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
-import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
-import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { TOrgMembershipDALFactory } from "@app/services/org-membership/org-membership-dal";
 import { getDefaultOrgMembershipRoleForUpdateOrg } from "@app/services/org/org-role-fns";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
@@ -64,12 +53,11 @@ import { TProjectMembershipDALFactory } from "../project-membership/project-memb
 import { TProjectDALFactory } from "../project/project-dal";
 import { TRoleDALFactory } from "../role/role-dal";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
-import { SmtpTemplates, TSmtpService } from "../smtp/smtp-service";
+import { TSmtpService } from "../smtp/smtp-service";
 import { TUserDALFactory } from "../user/user-dal";
 import { TOrgDALFactory } from "./org-dal";
 import { TOrgDeletionServiceFactory } from "./org-deletion-service";
 import { deleteOrgMembershipsFn } from "./org-fns";
-import { TOrgInviteQuota } from "./org-invite-quota";
 import {
   TDeleteOrgMembershipDTO,
   TDeleteOrgMembershipsDTO,
@@ -78,10 +66,8 @@ import {
   TGetOrgGroupsDTO,
   TGetOrgMembershipDTO,
   TListProjectMembershipsByOrgMembershipIdDTO,
-  TResendOrgMemberInvitationDTO,
   TUpdateOrgDTO,
-  TUpdateOrgMembershipDTO,
-  TVerifyUserToOrgDTO
+  TUpdateOrgMembershipDTO
 } from "./org-types";
 
 type TOrgServiceFactoryDep = {
@@ -95,7 +81,6 @@ type TOrgServiceFactoryDep = {
   userDAL: TUserDALFactory;
   groupDAL: TGroupDALFactory;
   projectDAL: TProjectDALFactory;
-  membershipUserDAL: TMembershipUserDALFactory;
   membershipDAL: TMembershipDALFactory;
   projectMembershipDAL: Pick<
     TProjectMembershipDALFactory,
@@ -103,14 +88,10 @@ type TOrgServiceFactoryDep = {
   >;
   orgMembershipDAL: Pick<
     TOrgMembershipDALFactory,
-    "findOrgMembershipById" | "findRecentInvitedMemberships" | "updateLastInvitedAtByIds"
+    "findOrgMembershipById"
   >;
   membershipRoleDAL: TMembershipRoleDALFactory;
-  samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
-  oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
   orgSsoSettingsService: Pick<TOrgSsoSettingsService, "authorizeScimToggle">;
-  smtpService: TSmtpService;
-  oneTimeTokenService: Pick<TOneTimeTokenService, "issue" | "issueMany" | "consume">;
   orgPermissionService: TOrgPermissionService;
   actorContextService: TActorContextService;
   ssoSessionService: TSsoSessionService;
@@ -123,8 +104,6 @@ type TOrgServiceFactoryDep = {
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
   certificatePolicyDAL: Pick<TCertificatePolicyDALFactory, "create">;
-  orgInviteQuota: Pick<TOrgInviteQuota, "admit">;
-  instanceConfigService: TInstanceConfigService;
 };
 
 export type TOrgServiceFactory = ReturnType<typeof orgServiceFactory>;
@@ -142,28 +121,21 @@ export const orgServiceFactory = ({
   orgPermissionService,
   actorContextService,
   ssoSessionService,
-  smtpService,
   projectDAL,
   projectMembershipDAL,
   orgMembershipDAL,
-  oneTimeTokenService,
   licenseService,
   usageMeteringService,
-  samlConfigDAL,
-  oidcConfigDAL,
   orgSsoSettingsService,
   signInService,
   membershipRoleDAL,
-  membershipUserDAL,
   membershipDAL,
   projectAccessRevokeService,
   membershipService,
   auditLogService,
   certificatePolicyDAL,
   pamSessionDAL,
-  gatewayV2Service,
-  orgInviteQuota,
-  instanceConfigService
+  gatewayV2Service
 }: TOrgServiceFactoryDep) => {
   // For token refresh: the session has no request context in its org.
   const findOrganizationByIdForUser = async ({
@@ -652,257 +624,6 @@ export const orgServiceFactory = ({
     return membership;
   };
 
-  const $getEnforcedSsoLoginUrl = async (orgId: string, orgSlug: string) => {
-    const appCfg = getConfig();
-
-    const [oidcConfig, samlConfig] = await Promise.all([
-      oidcConfigDAL.findOne({ orgId, isActive: true }).catch(() => null),
-      samlConfigDAL.findOne({ orgId, isActive: true }).catch(() => null)
-    ]);
-
-    if (oidcConfig) {
-      return `${appCfg.SITE_URL}/api/v1/sso/oidc/login?orgSlug=${encodeURIComponent(orgSlug)}`;
-    }
-    if (samlConfig) {
-      return `${appCfg.SITE_URL}/api/v1/sso/redirect/saml2/organizations/${encodeURIComponent(orgSlug)}`;
-    }
-    // LDAP is credential-based with no SSO redirect endpoint (and a safe fallback for any other
-    // enforced method) — send invitees to the login page to sign in with their org credentials.
-    return `${appCfg.SITE_URL}/login`;
-  };
-
-  const $isEmailLoginEnabled = async () => {
-    const loginPolicy = await instanceConfigService.getLoginPolicy();
-    return loginPolicy.allows(LoginMethod.EMAIL);
-  };
-
-  const resendOrgMemberInvitation = async ({ orgId, actor, membershipId }: TResendOrgMemberInvitationDTO) => {
-    const appCfg = getConfig();
-    const permission = await orgPermissionService.getOrgPermission({
-      actor,
-      orgId,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-
-    permission.assert({ action: OrgPermissionMemberActions.Create, subject: OrgPermissionSubjects.Member });
-
-    const invitingUser = await userDAL.findOne({ id: actor.principal.id });
-
-    const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
-
-    const [inviteeOrgMembership] = await orgDAL.findMembership({
-      [`${TableName.Membership}.scopeOrgId` as "scopeOrgId"]: orgId,
-      [`${TableName.Membership}.scope` as "scope"]: AccessScope.Organization,
-      [`${TableName.Membership}.id` as "id"]: membershipId
-    });
-
-    if (!inviteeOrgMembership) {
-      throw new NotFoundError({ message: `Organization membership with ID '${membershipId}' not found` });
-    }
-
-    if (inviteeOrgMembership.status !== OrgMembershipStatus.Invited) {
-      throw new BadRequestError({
-        message: "Organization invitation already accepted"
-      });
-    }
-
-    const inviteePermissions = await orgPermissionService.getGrantPermissions({
-      actor: {
-        type: ActorType.USER,
-        id: inviteeOrgMembership.actorUserId as string,
-        name: inviteeOrgMembership.username ?? ""
-      },
-      orgId
-    });
-    if (inviteePermissions.length) {
-      permission.assertBounds({
-        actions: OrgPermissionMemberActions.GrantPrivileges,
-        subject: OrgPermissionSubjects.Member,
-        targets: inviteePermissions.map((grant) => ({ permission: grant })),
-        message: "Failed to resend the invitation of this org member"
-      });
-    }
-
-    if (!org?.authEnforced && !(await $isEmailLoginEnabled())) {
-      const inviteeRole = await membershipRoleDAL.findOne({ membershipId: inviteeOrgMembership.id });
-      if (inviteeRole?.role !== OrgMembershipRole.Admin) {
-        throw new BadRequestError({
-          message:
-            "Failed to resend the invitation because email login is disabled on this instance. The invitee can join by signing in with one of the enabled login methods."
-        });
-      }
-    }
-
-    // Only a mailed invitation counts: without SMTP the caller gets the link instead. A step that fails before
-    // the mail goes out gives the reservation back.
-    const reservation = appCfg.isSmtpConfigured ? await orgInviteQuota.admit(orgId, 1) : undefined;
-    const releaseOnFailure = async <T>(step: () => Promise<T>) => {
-      try {
-        return await step();
-      } catch (error) {
-        await reservation?.release();
-        throw error;
-      }
-    };
-
-    if (org?.authEnforced) {
-      const ssoLoginUrl = await releaseOnFailure(() => $getEnforcedSsoLoginUrl(org.id, org.slug));
-
-      if (!appCfg.isSmtpConfigured) {
-        return {
-          signupToken: {
-            email: inviteeOrgMembership.email as string,
-            link: ssoLoginUrl
-          }
-        };
-      }
-
-      await releaseOnFailure(() =>
-        smtpService.sendMail({
-          template: SmtpTemplates.OrgInvite,
-          subjectLine: "Infisical organization invitation",
-          recipients: [inviteeOrgMembership.email as string],
-          substitutions: {
-            inviterFirstName: invitingUser.firstName,
-            inviterUsername: invitingUser.email,
-            organizationName: org?.name,
-            callback_url: ssoLoginUrl
-          }
-        })
-      );
-
-      await membershipUserDAL.updateById(inviteeOrgMembership.id, {
-        lastInvitedAt: new Date()
-      });
-
-      return { signupToken: undefined };
-    }
-
-    const token = await releaseOnFailure(() =>
-      oneTimeTokenService.issue({
-        type: TokenType.TOKEN_EMAIL_ORG_INVITATION,
-        userId: inviteeOrgMembership.actorUserId as string,
-        orgId
-      })
-    );
-
-    if (!appCfg.isSmtpConfigured) {
-      return {
-        signupToken: {
-          email: inviteeOrgMembership.email as string,
-          link: `${appCfg.SITE_URL}/signupinvite?token=${token}&to=${inviteeOrgMembership.email}&organization_id=${org?.id}`
-        }
-      };
-    }
-
-    await releaseOnFailure(() =>
-      smtpService.sendMail({
-        template: SmtpTemplates.OrgInvite,
-        subjectLine: "Infisical organization invitation",
-        recipients: [inviteeOrgMembership.email as string],
-        substitutions: {
-          inviterFirstName: invitingUser.firstName,
-          inviterUsername: invitingUser.email,
-          organizationName: org?.name,
-          callback_url: `${appCfg.SITE_URL}/signupinvite?token=${token}&to=${encodeURIComponent(
-            inviteeOrgMembership.email as string
-          )}&organization_id=${org?.id}`
-        }
-      })
-    );
-
-    await membershipUserDAL.updateById(inviteeOrgMembership.id, {
-      lastInvitedAt: new Date()
-    });
-
-    return { signupToken: undefined };
-  };
-
-  /**
-   * Organization invitation step 2: Verify that code [code] was sent to email [email] as part of
-   * magic link and issue a temporary signup token for user to complete setting up their account
-   */
-  const verifyUserToOrg = async ({ orgId, email, code }: TVerifyUserToOrgDTO) => {
-    const user = await userDAL.findOne({ username: email });
-    if (!user) {
-      throw new NotFoundError({ message: "User not found" });
-    }
-
-    const [orgMembership] = await orgDAL.findMembership({
-      [`${TableName.Membership}.actorUserId` as "actorUserId"]: user.id,
-      scope: AccessScope.Organization,
-      status: OrgMembershipStatus.Invited,
-      [`${TableName.Membership}.scopeOrgId` as "scopeOrgId"]: orgId
-    });
-
-    if (!orgMembership) {
-      // Check if user is already a member
-      const [acceptedMembership] = await orgDAL.findMembership({
-        [`${TableName.Membership}.actorUserId` as "actorUserId"]: user.id,
-        scope: AccessScope.Organization,
-        status: OrgMembershipStatus.Accepted,
-        [`${TableName.Membership}.scopeOrgId` as "scopeOrgId"]: orgId
-      });
-
-      if (acceptedMembership) {
-        throw new BadRequestError({
-          message: "User is already a member of this organization"
-        });
-      }
-
-      throw new NotFoundError({
-        message: "No pending invitation found"
-      });
-    }
-
-    await oneTimeTokenService.consume({
-      type: TokenType.TOKEN_EMAIL_ORG_INVITATION,
-      userId: user.id,
-      orgId: orgMembership.scopeOrgId,
-      code
-    });
-
-    const organization = await requestMemoize(requestMemoKeys.orgFindById(orgId), () => orgDAL.findById(orgId));
-
-    await userDAL.updateById(user.id, {
-      isEmailVerified: true
-    });
-
-    // If user already completed signup, they'll be promoted to Accepted
-    // when they authenticate via selectOrganization or issueProviderSession
-    if (user.isAccepted) {
-      return { user, organizationName: organization.name };
-    }
-
-    const membershipRole = await membershipRoleDAL.findOne({ membershipId: orgMembership.id });
-    const isAdminInvite = membershipRole.role === OrgMembershipRole.Admin;
-
-    if (!isAdminInvite && !(await $isEmailLoginEnabled())) {
-      return { user, organizationName: organization.name };
-    }
-
-    if (organization.authEnforced && !(organization.bypassOrgAuthEnabled && isAdminInvite)) {
-      return { user, organizationName: organization.name };
-    }
-
-    const appCfg = getConfig();
-    const token = crypto.jwt().sign(
-      {
-        authTokenType: AuthTokenType.SIGNUP_TOKEN,
-        userId: user.id,
-        // the invite this signup was started from, so completing the account can attribute it to
-        // this org rather than guess among every org that invited the user
-        organizationId: orgMembership.scopeOrgId
-      },
-      appCfg.AUTH_SECRET,
-      {
-        expiresIn: appCfg.JWT_SIGNUP_LIFETIME
-      }
-    );
-
-    return { token, user, organizationName: organization.name };
-  };
-
   const getOrgMembership = async ({ membershipId, orgId, actor }: TGetOrgMembershipDTO) => {
     const permission = await orgPermissionService.getOrgPermission({ actor, orgId });
     permission.assert({ action: OrgPermissionMemberActions.Read, subject: OrgPermissionSubjects.Member });
@@ -989,105 +710,11 @@ export const orgServiceFactory = ({
     });
   };
 
-  /**
-   * Re-send emails to users who haven't accepted an invite yet
-   */
-  const notifyInvitedUsers = async () => {
-    logger.info(`daily-resource-cleanup: notify invited users started`);
-
-    const invitedUsers = await orgMembershipDAL.findRecentInvitedMemberships();
-    const appCfg = getConfig();
-
-    const orgCache: Record<
-      string,
-      { name: string; id: string; slug: string; authEnforced?: boolean | null } | undefined
-    > = {};
-    const notifiedUsers: string[] = [];
-
-    const resolvedInvites: {
-      invitedUser: (typeof invitedUsers)[number];
-      org: { name: string; id: string; slug: string; authEnforced?: boolean | null };
-    }[] = [];
-    for (const invitedUser of invitedUsers) {
-      let org = orgCache[invitedUser.scopeOrgId];
-      if (!org) {
-        // eslint-disable-next-line no-await-in-loop
-        org = await requestMemoize(requestMemoKeys.orgFindById(invitedUser.scopeOrgId), () =>
-          orgDAL.findById(invitedUser.scopeOrgId)
-        );
-        orgCache[invitedUser.scopeOrgId] = org;
-      }
-
-      if (org && invitedUser.actorUserId && invitedUser.inviteEmail) {
-        resolvedInvites.push({ invitedUser, org });
-      }
-    }
-
-    const ssoLoginUrlByOrg = new Map<string, string>();
-    await Promise.all(
-      [...new Map(resolvedInvites.map(({ org }) => [org.id, org])).values()]
-        .filter((org) => org.authEnforced)
-        .map(async (org) => {
-          ssoLoginUrlByOrg.set(org.id, await $getEnforcedSsoLoginUrl(org.id, org.slug));
-        })
-    );
-
-    const tokens = await oneTimeTokenService.issueMany(
-      resolvedInvites
-        .filter(({ org }) => !org.authEnforced)
-        .map(({ invitedUser, org }) => ({
-          type: TokenType.TOKEN_EMAIL_ORG_INVITATION,
-          userId: invitedUser.actorUserId as string,
-          orgId: org.id
-        }))
-    );
-    const tokenByUserOrg = new Map(tokens.map((t) => [`${t.userId}:${t.orgId}`, t.token]));
-
-    await Promise.all(
-      resolvedInvites.map(async ({ invitedUser, org }) => {
-        let callbackUrl: string;
-        if (org.authEnforced) {
-          const ssoLoginUrl = ssoLoginUrlByOrg.get(org.id);
-          if (!ssoLoginUrl) return;
-          callbackUrl = ssoLoginUrl;
-        } else {
-          const token = tokenByUserOrg.get(`${invitedUser.actorUserId}:${org.id}`);
-          if (!token) return;
-          callbackUrl = `${appCfg.SITE_URL}/signupinvite?token=${token}&to=${encodeURIComponent(
-            invitedUser.inviteEmail as string
-          )}&organization_id=${org.id}`;
-        }
-
-        await delayMs(Math.max(0, applyJitter(0, 2000)));
-
-        try {
-          await smtpService.sendMail({
-            template: SmtpTemplates.OrgInvite,
-            subjectLine: `Reminder: You have been invited to ${org.name} on Infisical`,
-            recipients: [invitedUser.inviteEmail as string],
-            substitutions: {
-              organizationName: org.name,
-              callback_url: callbackUrl
-            }
-          });
-          notifiedUsers.push(invitedUser.id);
-        } catch (err) {
-          logger.error(err, `daily-resource-cleanup: notify invited users failed to send email`);
-        }
-      })
-    );
-
-    await orgMembershipDAL.updateLastInvitedAtByIds(notifiedUsers);
-
-    logger.info(`daily-resource-cleanup: notify invited users completed`);
-  };
-
   return {
     findOrganizationByIdForUser,
     findAllOrgMembers,
     listOrgUserAccess,
     findIdentityOrganization,
-    verifyUserToOrg,
     updateOrg,
     createOrganization,
     deleteOrganizationById,
@@ -1100,8 +727,6 @@ export const orgServiceFactory = ({
     getOrgGroups,
     listProjectMembershipsByOrgMembershipId,
     findOrgBySlug,
-    resendOrgMemberInvitation,
-    notifyInvitedUsers,
     bulkDeleteOrgMemberships
   };
 };

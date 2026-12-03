@@ -1,4 +1,4 @@
-import { AccessScope, IdentityAuthMethod, OrgMembershipRole, OrgMembershipStatus, TUsers } from "@app/db/schemas";
+import { AccessScope, IdentityAuthMethod, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
@@ -18,7 +18,12 @@ import {
 } from "@app/domains/platform/license/ce/module";
 import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import type { TSignInService } from "@app/domains/platform/user-accounts/ce/module";
-import { TOneTimeTokenService, TokenType, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
+import {
+  TInvitationService,
+  TOneTimeTokenService,
+  TokenType,
+  UserAliasType
+} from "@app/domains/platform/user-accounts/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
@@ -65,8 +70,7 @@ import {
   TAdminGetUsersDTO,
   TAdminSignUpDTO,
   TCreateOrganizationDTO,
-  TGetOrganizationsDTO,
-  TResendOrgInviteDTO
+  TGetOrganizationsDTO
 } from "./super-admin-types";
 
 type TSuperAdminServiceFactoryDep = {
@@ -97,6 +101,7 @@ type TSuperAdminServiceFactoryDep = {
   invalidateCacheQueue: TInvalidateCacheQueueFactory;
   smtpService: Pick<TSmtpService, "sendMail">;
   oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
+  invitationService: Pick<TInvitationService, "within">;
 };
 
 export type TSuperAdminServiceFactory = ReturnType<typeof superAdminServiceFactory>;
@@ -128,7 +133,8 @@ export const superAdminServiceFactory = ({
   projectAccessRevokeService,
   membershipService,
   orgMembershipService,
-  auditLogService
+  auditLogService,
+  invitationService
 }: TSuperAdminServiceFactoryDep) => {
   const updateServerCfg = async (data: TInstanceConfigPatch, userId: string) => {
     // The lockout guard protects a user admin. A machine identity admin signs in with none of these
@@ -601,51 +607,16 @@ export const superAdminServiceFactory = ({
     const { organization, users: usersToEmail } = await orgDAL.transaction(async (tx) => {
       const org = await orgService.createOrganization({ orgName: name }, tx);
 
-      const users: Pick<TUsers, "id" | "firstName" | "lastName" | "email" | "username" | "isAccepted">[] = [];
-
-      for await (const inviteeEmail of inviteAdminEmails) {
-        let inviteeUser = await userDAL.findOne({ username: inviteeEmail }, tx);
-        // if the user doesn't exist we create the user with the email
-        if (!inviteeUser) {
-          inviteeUser = await userDAL.create(
-            {
-              isAccepted: false,
-              email: inviteeEmail,
-              username: inviteeEmail,
-              authMethods: [AuthMethod.EMAIL],
-              isGhost: false
-            },
-            tx
-          );
-        }
-
-        const inviteeUserId = inviteeUser?.id;
-        const existingEncryptionKey = await userDAL.findUserEncKeyByUserId(inviteeUserId, tx);
-
-        // when user is missing the encrytion keys
-        // this could happen either if user doesn't exist or user didn't find step 3 of generating the encryption keys of srp
-        // So what we do is we generate a random secure password and then encrypt it with a random pub-private key
-        // Then when user sign in (as login is not possible as isAccepted is false) we rencrypt the private key with the user password
-        if (!inviteeUser || (inviteeUser && !inviteeUser?.isAccepted && !existingEncryptionKey)) {
-          await userDAL.createUserEncryption(
-            {
-              userId: inviteeUserId,
-              encryptionVersion: 2
-            },
-            tx
-          );
-        }
-
+      const users = await invitationService.within(sealKnexTransaction(tx)).findOrCreateInvitees(inviteAdminEmails);
+      for await (const inviteeUser of users) {
         await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
           orgId: org.id,
           actor: Actor.user(inviteeUser.id),
           roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
           customRoleIds: new Map(),
           status: inviteeUser.isAccepted ? OrgMembershipStatus.Accepted : OrgMembershipStatus.Invited,
-          inviteEmail: inviteeEmail
+          inviteEmail: inviteeUser.username
         });
-
-        users.push(inviteeUser);
       }
 
       return { organization: org, users };
@@ -780,61 +751,6 @@ export const superAdminServiceFactory = ({
     });
 
     return orgMembership;
-  };
-
-  const resendOrgInvite = async ({ organizationId, membershipId }: TResendOrgInviteDTO, actor: OrgServiceActor) => {
-    const orgMembership = await membershipUserDAL.findOne({
-      id: membershipId,
-      scopeOrgId: organizationId,
-      scope: AccessScope.Organization
-    });
-
-    if (!orgMembership) {
-      throw new NotFoundError({ name: "Organization Membership", message: "Organization membership not found" });
-    }
-
-    if (orgMembership.status === OrgMembershipStatus.Accepted) {
-      throw new BadRequestError({
-        message: "This user has already accepted their invitation."
-      });
-    }
-
-    if (!orgMembership.actorUserId) {
-      throw new NotFoundError({ message: "Cannot find user associated with Org Membership." });
-    }
-
-    if (!orgMembership.inviteEmail) {
-      throw new BadRequestError({ message: "No invite email associated with user." });
-    }
-
-    const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgMembership.scopeOrgId), () =>
-      orgDAL.findOrgById(orgMembership.scopeOrgId)
-    );
-
-    const appCfg = getConfig();
-    const serverAdmin = await userDAL.findById(actor.id);
-
-    const token = await oneTimeTokenService.issue({
-      type: TokenType.TOKEN_EMAIL_ORG_INVITATION,
-      userId: orgMembership.actorUserId,
-      orgId: orgMembership.scopeOrgId
-    });
-
-    await smtpService.sendMail({
-      template: SmtpTemplates.OrgInvite,
-      subjectLine: "Infisical organization invitation",
-      recipients: [orgMembership.inviteEmail],
-      substitutions: {
-        inviterFirstName: serverAdmin?.firstName,
-        inviterUsername: serverAdmin?.email,
-        organizationName: org?.name,
-        callback_url: `${appCfg.SITE_URL}/signupinvite?token=${token}&to=${encodeURIComponent(
-          orgMembership.inviteEmail
-        )}&organization_id=${orgMembership.scopeOrgId}`
-      }
-    });
-
-    return { ...orgMembership, orgId: organizationId, role: "" };
   };
 
   const getIdentities = async ({ offset, limit, searchTerm }: TAdminGetIdentitiesDTO) => {
@@ -978,7 +894,6 @@ export const superAdminServiceFactory = ({
     deleteUsers,
     createOrganization,
     joinOrganization,
-    resendOrgInvite,
     getEmailDomains,
     createEmailDomain,
     deleteEmailDomain

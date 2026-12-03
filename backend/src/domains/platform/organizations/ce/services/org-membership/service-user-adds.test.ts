@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { packRules } from "@casl/ability/extra";
+
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
@@ -8,6 +10,7 @@ import { SeatUsage } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { enterprisePlan } from "@app/domains/platform/license/ce/testing/test-features";
 
+import { OrgPermissionMemberActions, OrgPermissionSubjects } from "../../models/permissions/org-permission-set";
 import { actorContext, actorOrg, userPrincipal } from "../../testing/actor-context-fixture";
 import { buildOrganizations } from "../../testing/build-organizations";
 
@@ -362,5 +365,88 @@ describe("OrgMembershipService.addUserMember for invitations", () => {
 
     // Assert
     expect(result).toEqual({ addedUserIds: [] });
+  });
+});
+
+// An invitation always carries a role, so member:create alone never gets it through, except for No Access, which grants
+// nothing and so cannot escalate anything.
+describe("OrgMembershipService.authorizeUserAdd privilege boundary", () => {
+  const arrangeActor = async ({
+    actions,
+    newPrivilegeSystem = true
+  }: {
+    actions: OrgPermissionMemberActions[];
+    newPrivilegeSystem?: boolean;
+  }) => {
+    const fixture = await arrange();
+    const org = actorOrg({ shouldUseNewPrivilegeSystem: newPrivilegeSystem });
+    fixture.organizationStore.add(org);
+    const role = await fixture.seed.role({
+      owner: { orgId: org.id },
+      slug: "inviter",
+      permissions: packRules([{ action: actions, subject: OrgPermissionSubjects.Member }])
+    });
+    const actorId = randomUUID();
+    await fixture.seed.membership({
+      scope: AccessScope.Organization,
+      orgId: org.id,
+      actor: { userId: actorId },
+      roles: [{ role: OrgMembershipRole.Custom, customRoleId: role.id }]
+    });
+    const add = (inviteRole: string) =>
+      fixture.service.authorizeUserAdd({
+        actor: actorContext({ principal: userPrincipal({ id: actorId }), org }),
+        role: inviteRole,
+        newMembers: [],
+        newUserEmails: ["new@example.com"],
+        assertInvitees: noCheck
+      });
+    return { add };
+  };
+
+  const createOnly = [OrgPermissionMemberActions.Read, OrgPermissionMemberActions.Create];
+
+  test("should refuse an actor holding only member:create a real role on the new system", async () => {
+    // Setup
+    const creator = await arrangeActor({ actions: createOnly });
+    const granter = await arrangeActor({ actions: [...createOnly, OrgPermissionMemberActions.GrantPrivileges] });
+
+    // Action
+    const refused = creator.add(OrgMembershipRole.Member);
+    const allowed = granter.add(OrgMembershipRole.Member);
+
+    // Assert
+    await expect(refused).rejects.toBeInstanceOf(PermissionDeniedError);
+    await expect(allowed).resolves.toMatchObject({
+      roles: [expect.objectContaining({ role: OrgMembershipRole.Member })]
+    });
+  });
+
+  test("should let an actor holding only member:create invite with No Access on either system", async () => {
+    // Setup
+    const newSystem = await arrangeActor({ actions: createOnly });
+    const legacySystem = await arrangeActor({ actions: createOnly, newPrivilegeSystem: false });
+
+    // Action
+    const results = await Promise.all([
+      newSystem.add(OrgMembershipRole.NoAccess),
+      legacySystem.add(OrgMembershipRole.NoAccess)
+    ]);
+
+    // Assert
+    results.forEach((addition) =>
+      expect(addition.roles).toEqual([expect.objectContaining({ role: OrgMembershipRole.NoAccess })])
+    );
+  });
+
+  test("should refuse an actor holding only member:create an admin role on the legacy system", async () => {
+    // Setup
+    const { add } = await arrangeActor({ actions: createOnly, newPrivilegeSystem: false });
+
+    // Action
+    const result = add(OrgMembershipRole.Admin);
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
   });
 });

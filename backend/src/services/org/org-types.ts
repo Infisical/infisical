@@ -42,17 +42,6 @@ export type TInviteUserToOrgDTO = {
   orgId: string;
 } & TActorInput;
 
-export type TResendOrgMemberInvitationDTO = {
-  membershipId: string;
-  orgId: string;
-} & TActorInput;
-
-export type TVerifyUserToOrgDTO = {
-  email: string;
-  orgId: string;
-  code: string;
-};
-
 export type TFindAllWorkspacesDTO = {
   orgId: string;
 } & TActorInput;

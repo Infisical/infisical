@@ -466,7 +466,6 @@ import { orgAccessReconcileConsumerFactory } from "@app/services/org/org-access-
 import { orgAccessSweepQueueFactory } from "@app/services/org/org-access-sweep-queue";
 import { orgDALFactory } from "@app/services/org/org-dal";
 import { orgDeletionServiceFactory } from "@app/services/org/org-deletion-service";
-import { orgInviteQuotaFactory } from "@app/services/org/org-invite-quota";
 import { orgServiceFactory } from "@app/services/org/org-service";
 import { pkiAlertChannelDALFactory } from "@app/services/pki-alert-v2/pki-alert-channel-dal";
 import { pkiAlertHistoryDALFactory } from "@app/services/pki-alert-v2/pki-alert-history-dal";
@@ -1221,35 +1220,24 @@ export const registerRoutes = async (
 
   const oidcIssuerService = oidcIssuerServiceFactory({ kmsKeyService, keyStore, auditLogService });
 
-  const orgInviteQuota = orgInviteQuotaFactory({ keyStore, licenseService, orgMembershipDAL });
   const membershipUserService = membershipUserServiceFactory({
     federatedAccountService: domains.userAccounts.federatedAccountService,
     membershipService: domains.accessControl.membershipService,
     projectMembershipService: domains.projectManagement.projectMembershipService,
     orgPermissionService,
     secretsPermissionService,
-    orgInviteQuota,
-    licenseService,
-    instanceConfigService,
     usageMeteringService,
-    membershipRoleDAL,
     alertChannelRecipientDAL,
     membershipUserDAL,
     orgDAL,
-    roleDAL,
     userDAL,
     projectDAL,
     smtpService,
-    oneTimeTokenService,
     userAliasDAL,
-    userGroupMembershipDAL,
     projectAccessRequestDAL,
     applicationMembershipCleanupService,
     projectAccessRevokeService,
     auditLogService,
-    emailDomainDAL,
-    oidcConfigDAL,
-    samlConfigDAL,
     keyStore
   });
 
@@ -1544,30 +1532,23 @@ export const registerRoutes = async (
     organizationsService,
     orgMembershipService: domains.organizations.orgMembershipService,
     membershipService: domains.accessControl.membershipService,
-    instanceConfigService,
     orgPermissionService,
     actorContextService,
     ssoSessionService,
-    orgInviteQuota,
     userAliasDAL,
     secretV2BridgeDAL,
     licenseService,
     usageMeteringService,
     orgDeletionService,
-    samlConfigDAL,
     orgDAL,
-    oneTimeTokenService,
     projectDAL,
     projectMembershipDAL,
     orgMembershipDAL,
-    smtpService,
     userDAL,
     groupDAL,
-    oidcConfigDAL,
     orgSsoSettingsService: domains.userFederation.orgSsoSettingsService,
     signInService,
     membershipRoleDAL,
-    membershipUserDAL,
     membershipDAL,
     roleDAL,
     projectAccessRevokeService,
@@ -1639,7 +1620,8 @@ export const registerRoutes = async (
     pamSessionDAL,
     gatewayV2Service: deferredGatewayV2Service,
     projectAccessRevokeService,
-    auditLogService
+    auditLogService,
+    invitationService: domains.userAccounts.invitationService
   });
 
   const offlineUsageReportService = offlineUsageReportServiceFactory({

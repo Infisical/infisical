@@ -55,11 +55,6 @@ export type TCreateOrganizationDTO = {
   inviteAdminEmails: string[];
 };
 
-export type TResendOrgInviteDTO = {
-  organizationId: string;
-  membershipId: string;
-};
-
 export enum SuperAdminErrorCode {
   AuthMethodLockout = "SUPER_ADMIN_AUTH_METHOD_LOCKOUT",
   InvalidSetupToken = "SUPER_ADMIN_INVALID_SETUP_TOKEN",
