@@ -3,9 +3,9 @@ import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { randomId } from "@app/domains/lib/testing/integration/run";
 
-import { ResourceAuthMethodType } from "../models/auth-method";
+import { ResourceAuthMethodType } from "../../ce/models/auth-method";
+import { ResourceType } from "../../ce/models/resource-ref";
 import { ResourceAuthBinding } from "../models/resource-auth-binding";
-import { ResourceType } from "../models/resource-ref";
 import { describeEnrollmentTokenStoreContract } from "../testing/enrollment-token-store-contract";
 import { EnrollmentTokenStore } from "./enrollment-token-store";
 import { ResourceAuthBindingStore } from "./resource-auth-binding-store";

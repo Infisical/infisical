@@ -3,7 +3,7 @@ import RE2 from "re2";
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
 import { extractPrincipalArn } from "@app/lib/credential-checks/aws";
 
-import { LoginFailureReason } from "./auth-method";
+import { LoginFailureReason } from "../../ce/models/auth-method";
 
 export type TAwsAuthConfigRecord = {
   id?: string;
@@ -21,36 +21,62 @@ const splitCsv = (value: string) =>
 
 // Who may enroll a resource over AWS: the account ids and principal ARN patterns the caller's STS identity must match.
 export class AwsAuthConfig {
-  readonly id?: string;
+  private constructor(
+    private readonly idValue: string | undefined,
+    private readonly allowedPrincipalArnsValue: string,
+    private readonly allowedAccountIdsValue: string,
+    private readonly createdAtValue: Date | undefined,
+    private readonly updatedAtValue: Date | undefined
+  ) {}
 
-  readonly allowedPrincipalArns: string;
+  // Empty allowlists are accepted here on purpose: assertCallerAllowed refuses them at login with a reason the
+  // operator can act on.
+  static create(record: TAwsAuthConfigRecord): AwsAuthConfig {
+    return AwsAuthConfig.restore(record);
+  }
 
-  readonly allowedAccountIds: string;
+  static restore({
+    id,
+    allowedPrincipalArns,
+    allowedAccountIds,
+    createdAt,
+    updatedAt
+  }: TAwsAuthConfigRecord): AwsAuthConfig {
+    return new AwsAuthConfig(id, allowedPrincipalArns, allowedAccountIds, createdAt, updatedAt);
+  }
 
-  readonly createdAt?: Date;
+  get id(): string | undefined {
+    return this.idValue;
+  }
 
-  readonly updatedAt?: Date;
+  get allowedPrincipalArns(): string {
+    return this.allowedPrincipalArnsValue;
+  }
 
-  constructor(record: TAwsAuthConfigRecord) {
-    this.id = record.id;
-    this.allowedPrincipalArns = record.allowedPrincipalArns;
-    this.allowedAccountIds = record.allowedAccountIds;
-    this.createdAt = record.createdAt;
-    this.updatedAt = record.updatedAt;
+  get allowedAccountIds(): string {
+    return this.allowedAccountIdsValue;
+  }
+
+  get createdAt(): Date | undefined {
+    return this.createdAtValue;
+  }
+
+  get updatedAt(): Date | undefined {
+    return this.updatedAtValue;
   }
 
   // A config with no allowlist must never authenticate: the route schema requires one, but a binding can be built
   // elsewhere, and an unrestricted config would let any AWS caller in.
   assertCallerAllowed({ account, arn }: { account: string; arn: string }, errorContext: Record<string, unknown>): void {
-    if (!this.allowedAccountIds?.trim() && !this.allowedPrincipalArns?.trim()) {
+    if (!this.allowedAccountIdsValue?.trim() && !this.allowedPrincipalArnsValue?.trim()) {
       throw new AuthenticationRefusedError({
         message: "Access denied: AWS auth method has no allowlist configured.",
         details: { reasonCode: LoginFailureReason.NoAllowlistConfigured, ...errorContext }
       });
     }
 
-    if (this.allowedAccountIds) {
-      const isAccountAllowed = splitCsv(this.allowedAccountIds).some((accountId) => accountId === account);
+    if (this.allowedAccountIdsValue) {
+      const isAccountAllowed = splitCsv(this.allowedAccountIdsValue).some((accountId) => accountId === account);
       if (!isAccountAllowed) {
         throw new AuthenticationRefusedError({
           message: "Access denied: AWS account ID not allowed.",
@@ -64,9 +90,9 @@ export class AwsAuthConfig {
       }
     }
 
-    if (this.allowedPrincipalArns) {
+    if (this.allowedPrincipalArnsValue) {
       const formattedArn = extractPrincipalArn(arn);
-      const isArnAllowed = splitCsv(this.allowedPrincipalArns).some((principalArn) => {
+      const isArnAllowed = splitCsv(this.allowedPrincipalArnsValue).some((principalArn) => {
         const regex = new RE2(`^${principalArn.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*")}$`);
         return regex.test(formattedArn) || regex.test(extractPrincipalArn(arn, true));
       });
@@ -87,11 +113,11 @@ export class AwsAuthConfig {
 
   toJSON(): TAwsAuthConfigRecord {
     return {
-      id: this.id,
-      allowedPrincipalArns: this.allowedPrincipalArns,
-      allowedAccountIds: this.allowedAccountIds,
-      createdAt: this.createdAt,
-      updatedAt: this.updatedAt
+      id: this.idValue,
+      allowedPrincipalArns: this.allowedPrincipalArnsValue,
+      allowedAccountIds: this.allowedAccountIdsValue,
+      createdAt: this.createdAtValue,
+      updatedAt: this.updatedAtValue
     };
   }
 }

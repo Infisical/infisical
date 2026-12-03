@@ -1,12 +1,12 @@
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
 
-import { KubernetesTokenReviewMode } from "./auth-method";
+import { KubernetesTokenReviewMode } from "../../ce/models/auth-method";
 import { KubernetesAuthConfig, TKubernetesAuthConfigRecord } from "./kubernetes-auth-config";
 
 const context = { resourceId: "gw-1", orgId: "org-1" };
 
 const build = (overrides: Partial<TKubernetesAuthConfigRecord> = {}) =>
-  new KubernetesAuthConfig({
+  KubernetesAuthConfig.create({
     kubernetesHost: "https://cluster.example.com",
     tokenReviewMode: KubernetesTokenReviewMode.Api,
     gatewayV2Id: null,

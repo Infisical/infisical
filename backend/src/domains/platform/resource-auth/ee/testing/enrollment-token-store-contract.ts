@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { ResourceType } from "../../ce/models/resource-ref";
 import { EnrollmentToken } from "../models/enrollment-token";
-import { ResourceType } from "../models/resource-ref";
 import { TEnrollmentTokenStore } from "../services/dependencies";
 import { InMemoryEnrollmentTokenStore } from "./in-memory-enrollment-token-store";
 
@@ -37,9 +37,9 @@ export const describeEnrollmentTokenStoreContract = (
       // Assert
       expect(found?.toJSON()).toEqual({
         ...token.toJSON(),
-        expiresAt: expect.any(Date),
-        createdAt: expect.any(Date),
-        updatedAt: expect.any(Date)
+        expiresAt: expect.any(Date) as Date,
+        createdAt: expect.any(Date) as Date,
+        updatedAt: expect.any(Date) as Date
       });
       expect(found?.bindingId).toBe(binding.bindingId);
       expect(found?.expiresAt.getTime()).toBe(token.expiresAt.getTime());

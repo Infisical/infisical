@@ -1,9 +1,10 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 
+import { TResourceRef } from "../../ce/models/resource-ref";
+import { TKubernetesExecutorTarget, TKubernetesRequestExecutor } from "../../ce/services/dependencies";
 import { EnrollmentToken } from "../models/enrollment-token";
 import { ResourceAuthBinding } from "../models/resource-auth-binding";
-import { TResourceRef } from "../models/resource-ref";
 
 // One binding per resource (partial unique index per FK column). The binding holds its method's config row, so a store
 // call reads or writes resource_auth_methods together with resource_{aws,gcp,kubernetes}_auths.
@@ -40,33 +41,6 @@ export type TResourceAuthStores = {
   enrollmentTokenStore: TEnrollmentTokenStore;
   locks: TStoreLocks;
 };
-
-// One shape for both routes to a Kubernetes API server: straight out from Infisical, or tunnelled through a gateway.
-export type TKubernetesRequestExecutor = <T = unknown>(
-  method: "get" | "post",
-  path: string,
-  body?: object,
-  headers?: Record<string, string>
-) => Promise<{ status: number; data: T }>;
-
-export type TKubernetesExecutorTarget = {
-  executor: TKubernetesRequestExecutor;
-  // What error messages name as the destination.
-  target: string;
-};
-
-// Builds the executor for a review proxied through a gateway or pool. Gateway owns it: it checks the gateway or pool
-// belongs to the org and resolves connection details. RA calls it only for a proxied config, and refuses a proxied
-// config when the caller passed none.
-export type TKubernetesProxyResolver = (input: {
-  orgId: string;
-  gatewayV2Id: string | null;
-  gatewayPoolId: string | null;
-  // Absent in gateway review mode, where the gateway calls its own API server.
-  kubernetesHost?: string;
-  caCertificate?: string;
-  verifyTlsCertificate: boolean;
-}) => Promise<TKubernetesExecutorTarget>;
 
 export type TKubernetesClient = {
   // Refuses a host that resolves to a private or internal address. Does a DNS lookup.

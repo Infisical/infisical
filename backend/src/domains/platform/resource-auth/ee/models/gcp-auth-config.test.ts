@@ -1,7 +1,7 @@
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
 
-import { GcpAuthType } from "./auth-method";
-import { GcpAuthConfig } from "./gcp-auth-config";
+import { GcpAuthType } from "../../ce/models/auth-method";
+import { GcpAuthConfig, TGcpAuthConfigRecord } from "./gcp-auth-config";
 
 const context = { resourceId: "gw-1", orgId: "org-1" };
 const gce = {
@@ -9,8 +9,8 @@ const gce = {
   computeEngineDetails: { project_id: "proj-one", zone: "us-central1-a" }
 };
 
-const build = (overrides: Partial<ConstructorParameters<typeof GcpAuthConfig>[0]> = {}) =>
-  new GcpAuthConfig({
+const build = (overrides: Partial<TGcpAuthConfigRecord> = {}) =>
+  GcpAuthConfig.create({
     type: GcpAuthType.Gce,
     allowedServiceAccounts: "",
     allowedProjects: "",

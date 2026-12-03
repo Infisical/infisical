@@ -14,12 +14,12 @@ import {
   KubernetesTokenReviewMode,
   ResourceAuthMethodType,
   TSettableAuthMethod
-} from "../models/auth-method";
+} from "../../ce/models/auth-method";
+import { ResourceType, TResourceRef } from "../../ce/models/resource-ref";
 import { AwsAuthConfig } from "../models/aws-auth-config";
 import { GcpAuthConfig } from "../models/gcp-auth-config";
 import { KubernetesAuthConfig } from "../models/kubernetes-auth-config";
 import { ResourceAuthBinding, TAuthConfig } from "../models/resource-auth-binding";
-import { ResourceType, TResourceRef } from "../models/resource-ref";
 import { TResourceAuthBindingStore } from "../services/dependencies";
 
 // Each resource type has its own nullable FK column on resource_auth_methods.
@@ -47,7 +47,7 @@ const configFrom = (method: string, authMethodId: string, rows: TConfigRows): TA
   if (method === ResourceAuthMethodType.Aws) {
     const row = rows.aws.get(authMethodId);
     return row
-      ? new AwsAuthConfig({
+      ? AwsAuthConfig.restore({
           id: row.id,
           allowedPrincipalArns: row.allowedPrincipalArns,
           allowedAccountIds: row.allowedAccountIds,
@@ -59,7 +59,7 @@ const configFrom = (method: string, authMethodId: string, rows: TConfigRows): TA
   if (method === ResourceAuthMethodType.Gcp) {
     const row = rows.gcp.get(authMethodId);
     return row
-      ? new GcpAuthConfig({
+      ? GcpAuthConfig.restore({
           id: row.id,
           type: row.type as GcpAuthType,
           allowedServiceAccounts: row.allowedServiceAccounts,
@@ -73,7 +73,7 @@ const configFrom = (method: string, authMethodId: string, rows: TConfigRows): TA
   if (method === ResourceAuthMethodType.Kubernetes) {
     const row = rows.kubernetes.get(authMethodId);
     return row
-      ? new KubernetesAuthConfig({
+      ? KubernetesAuthConfig.restore({
           id: row.id,
           kubernetesHost: row.kubernetesHost ?? null,
           tokenReviewMode: row.tokenReviewMode as KubernetesTokenReviewMode,

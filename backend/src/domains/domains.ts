@@ -37,6 +37,7 @@ import { OrganizationsEeModule } from "./platform/organizations/ee/module";
 import { ProjectManagementModule } from "./platform/project-management/ce/module";
 import { ProjectManagementEeModule } from "./platform/project-management/ee/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
+import { ResourceAuthEeModule } from "./platform/resource-auth/ee/module";
 import { UserAccountsModule } from "./platform/user-accounts/ce/module";
 import { UserAccountsEeModule } from "./platform/user-accounts/ee/module";
 import { UserFederationModule } from "./platform/user-federation/ce/module";
@@ -270,6 +271,12 @@ export const createDomains = async (deps: TDomainDeps) => {
     db: deps.db,
     readKnex: () => deps.db.replicaNode(),
     kmsDataKeyService: kmsCore.kmsDataKeyService
+  });
+
+  const resourceAuthEe = new ResourceAuthEeModule({
+    db: deps.db,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    envConfig: deps.envConfig
   });
 
   const instanceConfigCore = await InstanceConfigCoreModule.create({
@@ -623,7 +630,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     certManager,
     codeSigning,
     kms,
-    agentVault
+    agentVault,
+    resourceAuthEe
   };
 };
 

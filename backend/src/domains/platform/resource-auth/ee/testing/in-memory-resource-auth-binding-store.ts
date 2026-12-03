@@ -2,18 +2,18 @@ import { randomUUID } from "node:crypto";
 
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
-import { ResourceAuthMethodType } from "../models/auth-method";
+import { ResourceAuthMethodType } from "../../ce/models/auth-method";
+import { TResourceRef } from "../../ce/models/resource-ref";
 import { AwsAuthConfig } from "../models/aws-auth-config";
 import { GcpAuthConfig } from "../models/gcp-auth-config";
 import { KubernetesAuthConfig } from "../models/kubernetes-auth-config";
 import { ResourceAuthBinding, TAuthConfig, TResourceAuthBindingRecord } from "../models/resource-auth-binding";
-import { TResourceRef } from "../models/resource-ref";
 import { TResourceAuthBindingStore } from "../services/dependencies";
 
 const withId = (config: TAuthConfig | null, id: string): TAuthConfig | null => {
-  if (config instanceof AwsAuthConfig) return new AwsAuthConfig({ ...config.toJSON(), id });
-  if (config instanceof GcpAuthConfig) return new GcpAuthConfig({ ...config.toJSON(), id });
-  if (config instanceof KubernetesAuthConfig) return new KubernetesAuthConfig({ ...config.toJSON(), id });
+  if (config instanceof AwsAuthConfig) return AwsAuthConfig.restore({ ...config.toJSON(), id });
+  if (config instanceof GcpAuthConfig) return GcpAuthConfig.restore({ ...config.toJSON(), id });
+  if (config instanceof KubernetesAuthConfig) return KubernetesAuthConfig.restore({ ...config.toJSON(), id });
   return null;
 };
 
