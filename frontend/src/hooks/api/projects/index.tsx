@@ -21,7 +21,6 @@ export {
   useGetUserProjectsByType,
   useGetUserWorkspaceMemberships,
   useGetWorkspaceById,
-  useGetWorkspaceIndexStatus,
   useGetWorkspaceIntegrations,
   useGetWorkspaceUserDetails,
   useGetWorkspaceUsers,

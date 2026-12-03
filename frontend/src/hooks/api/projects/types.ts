@@ -75,14 +75,6 @@ export type ProjectDeletedEnv = ProjectEnv & {
 
 export type ProjectTag = { id: string; name: string; slug: string };
 
-export type NameWorkspaceSecretsDTO = {
-  projectId: string;
-  secretsToUpdate: {
-    secretName: string;
-    secretId: string;
-  }[];
-};
-
 // mutation dto
 export type CreateWorkspaceDTO = {
   projectName: string;

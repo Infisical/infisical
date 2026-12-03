@@ -54,14 +54,6 @@ export const fetchProjectById = async (projectId: string) => {
   return data.project;
 };
 
-const fetchWorkspaceIndexStatus = async (projectId: string) => {
-  const { data } = await apiRequest.get<boolean>(
-    `/api/v3/projects/${projectId}/secrets/blind-index-status`
-  );
-
-  return data;
-};
-
 export const fetchUserWorkspaces = async (includeRoles?: boolean, type?: ProjectType | "all") => {
   const { data } = await apiRequest.get<{ projects: Project[] }>("/api/v1/projects", {
     params: {
@@ -70,14 +62,6 @@ export const fetchUserWorkspaces = async (includeRoles?: boolean, type?: Project
     }
   });
   return data.projects;
-};
-
-export const useGetWorkspaceIndexStatus = (projectId: string) => {
-  return useQuery({
-    queryKey: projectKeys.getProjectIndexStatus(projectId),
-    queryFn: () => fetchWorkspaceIndexStatus(projectId),
-    enabled: true
-  });
 };
 
 export const useGetWorkspaceById = (

@@ -6,8 +6,6 @@ export const projectKeys = {
   allProjectQueries: () => ["projects"] as const,
   getProjectById: (projectId: string) =>
     [...projectKeys.allProjectQueries(), { projectId }] as const,
-  getProjectSecrets: (projectId: string) => [{ projectId }, "project-secrets"] as const,
-  getProjectIndexStatus: (projectId: string) => [{ projectId }, "project-index-status"] as const,
   getProjectMemberships: (orgId: string) => [{ orgId }, "project-memberships"],
   getProjectAuthorization: (projectId: string) => [{ projectId }, "project-authorizations"],
   getProjectIntegrations: (projectId: string) => [{ projectId }, "project-integrations"],
