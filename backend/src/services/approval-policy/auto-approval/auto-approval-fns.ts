@@ -1,6 +1,7 @@
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { TAiJudgeResult } from "@app/services/ai/ai-types";
+import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import {
   AUTO_APPROVAL_AI_CONSTRAINT,
@@ -10,7 +11,9 @@ import {
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AUTO_APPROVAL_UNUSED_CONSTRAINT,
   AUTO_APPROVAL_UNUSED_CONSTRAINT_LABEL,
+  AutoApprovalConstraintValue,
   TAutoApprovalAvailability,
+  TAutoApprovalConstraint,
   TAutoApprovalContext,
   TAutoApprovalEvidence,
   TAutoApprovalOutcome,
@@ -76,7 +79,55 @@ export const createOptionsErrorWrapper =
     }
   };
 
-export const describeAutoApprovalCondition = (subjectLabel: string, constraintLabel: string, values: string[]) =>
+const formatTime = (date: Date) => `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
+const testCreatedRelativeToChange = (
+  { appName, noun, id, createdAt: created }: { appName: string; noun: string; id: string; createdAt: string | null },
+  ctx: TAutoApprovalContext,
+  expected: "before" | "after"
+): TAutoApprovalTestResult => {
+  const createdAt = created ? new Date(created) : null;
+  if (!createdAt || Number.isNaN(createdAt.getTime())) {
+    return { pass: false, reason: `${appName} didn't say when ${id} was created` };
+  }
+
+  const changeRequestedAt = ctx.changeRequestedAt ? new Date(ctx.changeRequestedAt) : null;
+  if (!changeRequestedAt || Number.isNaN(changeRequestedAt.getTime())) {
+    return { pass: false, reason: "Couldn't tell when the secret change was requested" };
+  }
+
+  const difference = createdAt.getTime() - changeRequestedAt.getTime();
+  if (expected === "after" ? difference > 0 : difference < 0) return { pass: true };
+
+  let actual = "at the same time as";
+  if (difference > 0) actual = "after";
+  if (difference < 0) actual = "before";
+  return {
+    pass: false,
+    reason: `${id} was created ${actual} the secret change (${noun} created ${formatTime(createdAt)}, change requested ${formatTime(changeRequestedAt)})`
+  };
+};
+
+export const createCreatedRelativeToChangeConstraints = <TFacts>({
+  appName,
+  noun,
+  getRecord
+}: {
+  appName: string;
+  noun: string;
+  getRecord: (facts: TFacts) => { id: string; createdAt: string | null };
+}): Record<"after" | "before", TAutoApprovalConstraint<unknown, TFacts>> => {
+  const build = (expected: "before" | "after"): TAutoApprovalConstraint<unknown, TFacts> => ({
+    label: `was created ${expected} the secret change`,
+    value: AutoApprovalConstraintValue.None,
+    policyTypes: [ApprovalPolicyType.SecretChange],
+    test: (facts, _values, ctx) =>
+      testCreatedRelativeToChange({ appName, noun, ...getRecord(facts) }, ctx, expected)
+  });
+  return { after: build("after"), before: build("before") };
+};
+
+export const describeAutoApprovalCondition =(subjectLabel: string, constraintLabel: string, values: string[]) =>
   [subjectLabel, constraintLabel, values.join(" or ")].filter(Boolean).join(" ");
 
 const describeValues = (

@@ -16,11 +16,11 @@ import {
   TJiraConnection,
   TJiraIssue
 } from "@app/services/app-connection/jira";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import {
   anyOf,
   AUTO_APPROVAL_MAX_OPTIONS as MAX_OPTIONS,
+  createCreatedRelativeToChangeConstraints,
   createOptionsErrorWrapper,
   includesIgnoreCase,
   testValueIsOneOf
@@ -30,8 +30,7 @@ import {
   TAutoApprovalContext,
   TAutoApprovalOption,
   TAutoApprovalProvider,
-  TAutoApprovalProviderDeps,
-  TAutoApprovalTestResult
+  TAutoApprovalProviderDeps
 } from "../auto-approval-types";
 import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./jira-auto-approval-constants";
 
@@ -161,34 +160,11 @@ const readLatestApproval = async (
   }
 };
 
-const formatTime = (date: Date) => `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
-
-const testCreatedRelativeToChange = (
-  facts: TJiraTicketFacts,
-  ctx: TAutoApprovalContext,
-  expected: "before" | "after"
-): TAutoApprovalTestResult => {
-  const createdAt = facts.createdAt ? new Date(facts.createdAt) : null;
-  if (!createdAt || Number.isNaN(createdAt.getTime())) {
-    return { pass: false, reason: `Jira didn't say when ${facts.key} was created` };
-  }
-
-  const changeRequestedAt = ctx.changeRequestedAt ? new Date(ctx.changeRequestedAt) : null;
-  if (!changeRequestedAt || Number.isNaN(changeRequestedAt.getTime())) {
-    return { pass: false, reason: "Couldn't tell when the secret change was requested" };
-  }
-
-  const difference = createdAt.getTime() - changeRequestedAt.getTime();
-  if (expected === "after" ? difference > 0 : difference < 0) return { pass: true };
-
-  let actual = "at the same time as";
-  if (difference > 0) actual = "after";
-  if (difference < 0) actual = "before";
-  return {
-    pass: false,
-    reason: `${facts.key} was created ${actual} the secret change (ticket created ${formatTime(createdAt)}, change requested ${formatTime(changeRequestedAt)})`
-  };
-};
+const createdRelativeToChange = createCreatedRelativeToChangeConstraints<TJiraTicketFacts>({
+  appName: "Jira",
+  noun: "ticket",
+  getRecord: ({ key, createdAt }) => ({ id: key, createdAt })
+});
 
 export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection> = {
   app: AppConnection.Jira,
@@ -299,18 +275,8 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
             return { pass: false, reason: `doesn't have label ${anyOf(values)}` };
           }
         },
-        [JiraTicketConstraint.CreatedAfterChange]: {
-          label: "was created after the secret change",
-          value: AutoApprovalConstraintValue.None,
-          policyTypes: [ApprovalPolicyType.SecretChange],
-          test: (facts: TJiraTicketFacts, _values, ctx) => testCreatedRelativeToChange(facts, ctx, "after")
-        },
-        [JiraTicketConstraint.CreatedBeforeChange]: {
-          label: "was created before the secret change",
-          value: AutoApprovalConstraintValue.None,
-          policyTypes: [ApprovalPolicyType.SecretChange],
-          test: (facts: TJiraTicketFacts, _values, ctx) => testCreatedRelativeToChange(facts, ctx, "before")
-        }
+        [JiraTicketConstraint.CreatedAfterChange]: createdRelativeToChange.after,
+        [JiraTicketConstraint.CreatedBeforeChange]: createdRelativeToChange.before
       }
     }
   }

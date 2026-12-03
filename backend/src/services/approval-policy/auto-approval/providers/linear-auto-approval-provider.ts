@@ -17,11 +17,11 @@ import {
   TLinearIssue,
   TLinearWorkflowState
 } from "@app/services/app-connection/linear";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import {
   anyOf,
   AUTO_APPROVAL_MAX_OPTIONS as MAX_OPTIONS,
+  createCreatedRelativeToChangeConstraints,
   createOptionsErrorWrapper,
   includesIgnoreCase,
   testValueIsOneOf
@@ -30,8 +30,7 @@ import {
   AutoApprovalConstraintValue,
   TAutoApprovalContext,
   TAutoApprovalProvider,
-  TAutoApprovalProviderDeps,
-  TAutoApprovalTestResult
+  TAutoApprovalProviderDeps
 } from "../auto-approval-types";
 import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "./linear-auto-approval-constants";
 
@@ -217,34 +216,11 @@ const readStatusNames = async (conn: TLinearConnection, ids: string[], deps: TAu
 const describeStatusValues = (facts: TLinearIssueFacts, values: string[]) =>
   values.map((value) => facts.statusNames?.[value] ?? value);
 
-const formatTime = (date: Date) => `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
-
-const testCreatedRelativeToChange = (
-  facts: TLinearIssueFacts,
-  ctx: TAutoApprovalContext,
-  expected: "before" | "after"
-): TAutoApprovalTestResult => {
-  const createdAt = facts.createdAt ? new Date(facts.createdAt) : null;
-  if (!createdAt || Number.isNaN(createdAt.getTime())) {
-    return { pass: false, reason: `Linear didn't say when ${facts.identifier} was created` };
-  }
-
-  const changeRequestedAt = ctx.changeRequestedAt ? new Date(ctx.changeRequestedAt) : null;
-  if (!changeRequestedAt || Number.isNaN(changeRequestedAt.getTime())) {
-    return { pass: false, reason: "Couldn't tell when the secret change was requested" };
-  }
-
-  const difference = createdAt.getTime() - changeRequestedAt.getTime();
-  if (expected === "after" ? difference > 0 : difference < 0) return { pass: true };
-
-  let actual = "at the same time as";
-  if (difference > 0) actual = "after";
-  if (difference < 0) actual = "before";
-  return {
-    pass: false,
-    reason: `${facts.identifier} was created ${actual} the secret change (issue created ${formatTime(createdAt)}, change requested ${formatTime(changeRequestedAt)})`
-  };
-};
+const createdRelativeToChange = createCreatedRelativeToChangeConstraints<TLinearIssueFacts>({
+  appName: "Linear",
+  noun: "issue",
+  getRecord: ({ identifier, createdAt }) => ({ id: identifier, createdAt })
+});
 
 const toNameOptions = (names: string[]) => names.slice(0, MAX_OPTIONS).map((name) => ({ value: name, label: name }));
 
@@ -398,18 +374,8 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
               : { pass: false, reason: `status wasn't set by ${anyOf(values)}` };
           }
         },
-        [LinearIssueConstraint.CreatedAfterChange]: {
-          label: "was created after the secret change",
-          value: AutoApprovalConstraintValue.None,
-          policyTypes: [ApprovalPolicyType.SecretChange],
-          test: (facts: TLinearIssueFacts, _values, ctx) => testCreatedRelativeToChange(facts, ctx, "after")
-        },
-        [LinearIssueConstraint.CreatedBeforeChange]: {
-          label: "was created before the secret change",
-          value: AutoApprovalConstraintValue.None,
-          policyTypes: [ApprovalPolicyType.SecretChange],
-          test: (facts: TLinearIssueFacts, _values, ctx) => testCreatedRelativeToChange(facts, ctx, "before")
-        }
+        [LinearIssueConstraint.CreatedAfterChange]: createdRelativeToChange.after,
+        [LinearIssueConstraint.CreatedBeforeChange]: createdRelativeToChange.before
       }
     }
   }

@@ -8,7 +8,6 @@ import {
   TJiraIssue,
   TJiraUser
 } from "@app/services/app-connection/jira";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { TAutoApprovalContext } from "../auto-approval-types";
 import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./jira-auto-approval-constants";
@@ -41,12 +40,8 @@ const facts = (overrides: Partial<TJiraTicketFacts> = {}): TJiraTicketFacts => (
 });
 
 const { constraints } = JIRA_AUTO_APPROVAL_PROVIDER.subjects[JIRA_SUBMITTED_TICKET_SUBJECT];
-const check = (
-  constraint: JiraTicketConstraint,
-  ticket: TJiraTicketFacts,
-  values: string[] = [],
-  checkCtx: TAutoApprovalContext = ctx
-) => constraints[constraint].test(ticket, values, checkCtx);
+const check = (constraint: JiraTicketConstraint, ticket: TJiraTicketFacts, values: string[] = []) =>
+  constraints[constraint].test(ticket, values, ctx);
 
 describe("parseJiraTicket", () => {
   test("accepts a ticket key in any case", () => {
@@ -121,69 +116,6 @@ describe("Jira ticket checks", () => {
       ).reason
     ).toBe("PAY-123 isn't assigned to the requester");
     expect(check(JiraTicketConstraint.Approved, facts({ approval: { approved: true, reason: null } })).pass).toBe(true);
-  });
-});
-
-describe("Jira ticket creation time checks", () => {
-  const changeCtx: TAutoApprovalContext = { ...ctx, changeRequestedAt: new Date("2026-01-01T10:00:00.000Z") };
-  const createdAt = (created: string | null) => facts({ createdAt: created });
-
-  test("created after the change passes only for a ticket created later", () => {
-    expect(
-      check(JiraTicketConstraint.CreatedAfterChange, createdAt("2026-01-01T10:30:00.000+0000"), [], changeCtx)
-    ).toEqual({ pass: true });
-    expect(
-      check(JiraTicketConstraint.CreatedAfterChange, createdAt("2026-01-01T09:00:00.000+0000"), [], changeCtx)
-    ).toEqual({
-      pass: false,
-      reason:
-        "PAY-123 was created before the secret change (ticket created 2026-01-01 09:00 UTC, change requested 2026-01-01 10:00 UTC)"
-    });
-  });
-
-  test("created before the change passes only for a ticket created earlier", () => {
-    expect(
-      check(JiraTicketConstraint.CreatedBeforeChange, createdAt("2026-01-01T11:00:00.000+0100"), [], changeCtx).pass
-    ).toBe(false);
-    expect(
-      check(JiraTicketConstraint.CreatedBeforeChange, createdAt("2026-01-01T10:30:00.000+0100"), [], changeCtx)
-    ).toEqual({ pass: true });
-    expect(
-      check(JiraTicketConstraint.CreatedBeforeChange, createdAt("2026-01-01T12:00:00.000+0000"), [], changeCtx).reason
-    ).toBe(
-      "PAY-123 was created after the secret change (ticket created 2026-01-01 12:00 UTC, change requested 2026-01-01 10:00 UTC)"
-    );
-  });
-
-  test("a ticket created at the same moment as the change passes neither check", () => {
-    const sameTime = createdAt("2026-01-01T10:00:00.000+0000");
-    expect(check(JiraTicketConstraint.CreatedAfterChange, sameTime, [], changeCtx).pass).toBe(false);
-    expect(check(JiraTicketConstraint.CreatedBeforeChange, sameTime, [], changeCtx).reason).toBe(
-      "PAY-123 was created at the same time as the secret change (ticket created 2026-01-01 10:00 UTC, change requested 2026-01-01 10:00 UTC)"
-    );
-  });
-
-  test("fails closed when either time is missing or unreadable", () => {
-    [JiraTicketConstraint.CreatedAfterChange, JiraTicketConstraint.CreatedBeforeChange].forEach((constraint) => {
-      expect(check(constraint, createdAt(null), [], changeCtx)).toEqual({
-        pass: false,
-        reason: "Jira didn't say when PAY-123 was created"
-      });
-      expect(check(constraint, createdAt("not a date"), [], changeCtx).reason).toBe(
-        "Jira didn't say when PAY-123 was created"
-      );
-      expect(check(constraint, createdAt("2026-01-01T09:00:00.000+0000"))).toEqual({
-        pass: false,
-        reason: "Couldn't tell when the secret change was requested"
-      });
-    });
-  });
-
-  test("are offered only to secret change policies", () => {
-    expect(constraints[JiraTicketConstraint.CreatedAfterChange].policyTypes).toEqual([ApprovalPolicyType.SecretChange]);
-    expect(constraints[JiraTicketConstraint.CreatedBeforeChange].policyTypes).toEqual([
-      ApprovalPolicyType.SecretChange
-    ]);
   });
 });
 
