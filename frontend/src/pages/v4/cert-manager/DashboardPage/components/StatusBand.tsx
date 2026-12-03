@@ -1,6 +1,5 @@
 import { Grid } from "@infisical/cipher/ui/layout";
 import { StatCard, type StatCardProps } from "@infisical/cipher/ui/stat-card";
-import { StatCardChart } from "@infisical/cipher/ui/stat-card-chart";
 import { useParams } from "@tanstack/react-router";
 import { BanIcon } from "lucide-react";
 
@@ -9,6 +8,7 @@ import type { TDashboardStats } from "@app/hooks/api/certificates/types";
 import type { TCertStatusHistory } from "../../../data/certificates/status-history.mock";
 import { v4Path } from "../../../links";
 import { formatShare, type InventoryFilters } from "./dashboard.utils";
+import { HalftoneSparkline } from "./HalftoneSparkline";
 
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 2 });
 
@@ -28,14 +28,21 @@ const metrics: {
   label: string;
   icon: StatCardProps["icon"];
   tone?: StatCardProps["tone"];
+  color: string;
   filters?: InventoryFilters;
 }[] = [
-  { key: "total", label: "Total certificates", icon: "cert" },
+  {
+    key: "total",
+    label: "Total certificates",
+    icon: "cert",
+    color: "var(--cipher-hue-icon, var(--chart-1))"
+  },
   {
     key: "active",
     label: "Active",
     icon: "check-c",
     tone: "ok",
+    color: "var(--cipher-ok)",
     filters: { filterStatus: "active" }
   },
   {
@@ -43,6 +50,7 @@ const metrics: {
     label: "Expiring soon",
     icon: "clock",
     tone: "warn",
+    color: "var(--cipher-warn)",
     filters: { filterStatus: "active", filterExpiresDays: "30" }
   },
   {
@@ -50,9 +58,16 @@ const metrics: {
     label: "Expired",
     icon: "alert-c",
     tone: "bad",
+    color: "var(--cipher-bad)",
     filters: { filterStatus: "expired" }
   },
-  { key: "revoked", label: "Revoked", icon: BanIcon, filters: { filterStatus: "revoked" } }
+  {
+    key: "revoked",
+    label: "Revoked",
+    icon: BanIcon,
+    color: "var(--cipher-text2)",
+    filters: { filterStatus: "revoked" }
+  }
 ];
 
 export const StatusBandLoading = () => (
@@ -99,7 +114,11 @@ export const StatusBand = ({
             }
             chart={
               series?.some((point) => point > 0) ? (
-                <StatCardChart data={series} label={`${metric.label} over 30 days`} />
+                <HalftoneSparkline
+                  data={series}
+                  label={`${metric.label} over 30 days`}
+                  color={metric.color}
+                />
               ) : undefined
             }
             chartPlacement="bleed"
