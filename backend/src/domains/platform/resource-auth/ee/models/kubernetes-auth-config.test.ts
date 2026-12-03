@@ -1,4 +1,4 @@
-import { AuthenticationRefusedError } from "@app/domains/lib/errors";
+import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib/errors";
 
 import { KubernetesTokenReviewMode } from "../../ce/models/auth-method";
 import { KubernetesAuthConfig, TKubernetesAuthConfigRecord } from "./kubernetes-auth-config";
@@ -30,6 +30,20 @@ const refusal = (fn: () => void) => {
 };
 
 const sa = { namespace: "infra", serviceAccountName: "gateway", audiences: ["infisical"] };
+
+describe("KubernetesAuthConfig.create", () => {
+  test("should refuse an unknown review mode", () => {
+    // Setup
+    const tokenReviewMode = "sidecar" as KubernetesTokenReviewMode;
+
+    // Action
+    const err = refusal(() => build({ tokenReviewMode }));
+
+    // Assert
+    expect(err).toBeInstanceOf(RuleViolationError);
+    expect(err.message).toBe('Unknown Kubernetes token review mode "sidecar"');
+  });
+});
 
 describe("KubernetesAuthConfig getters", () => {
   test("should report proxying, gateway review and a stored reviewer token", () => {

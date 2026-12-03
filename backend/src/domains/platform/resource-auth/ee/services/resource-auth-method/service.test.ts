@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 
 import { GcpAuthType, KubernetesTokenReviewMode, ResourceAuthMethodType } from "../../../ce/models/auth-method";
 import { ResourceType, TResourceRef } from "../../../ce/models/resource-ref";
 import { TBindAuthMethodInput, TKubernetesConfigInput } from "../../../ce/services/dependencies";
+import { ResourceAuthBinding } from "../../models/resource-auth-binding";
 import { buildResourceAuth, recordingProxyResolver } from "../../testing/build-resource-auth";
 
 vi.mock("@app/lib/logger", () => ({
@@ -172,6 +173,27 @@ describe("ResourceAuthMethodService.getView", () => {
     });
     expect(gcpView?.config).toHaveProperty("id");
     expect(tokenView).toEqual({ method: ResourceAuthMethodType.Token, config: {} });
+  });
+
+  test.each([
+    [ResourceAuthMethodType.Aws, "AWS auth config missing for gateway"],
+    [ResourceAuthMethodType.Gcp, "GCP auth config missing for gateway"],
+    [ResourceAuthMethodType.Kubernetes, "Kubernetes auth config missing for gateway"]
+  ] as const)("should refuse a %s binding whose config is missing", async (method, message) => {
+    // Setup
+    const { h } = setup();
+    const resource = gateway();
+    const now = new Date();
+    await h.resourceAuthBindingStore.insert(
+      ResourceAuthBinding.restore({ id: randomUUID(), resource, method, config: null, createdAt: now, updatedAt: now })
+    );
+
+    // Action
+    const view = h.resourceAuthMethodService.getView({ resource, orgId: ORG_ID, legacyIdentityId: null });
+
+    // Assert
+    await expect(view).rejects.toBeInstanceOf(EntityNotFoundError);
+    await expect(view).rejects.toThrow(message);
   });
 });
 

@@ -1,4 +1,4 @@
-import { AuthenticationRefusedError } from "@app/domains/lib/errors";
+import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib/errors";
 
 import { GcpAuthType } from "../../ce/models/auth-method";
 import { GcpAuthConfig, TGcpAuthConfigRecord } from "./gcp-auth-config";
@@ -26,6 +26,20 @@ const refusal = (fn: () => void) => {
   }
   throw new Error("expected a refusal");
 };
+
+describe("GcpAuthConfig.create", () => {
+  test("should refuse an unknown type", () => {
+    // Setup
+    const type = "workload" as GcpAuthType;
+
+    // Action
+    const err = refusal(() => build({ type }));
+
+    // Assert
+    expect(err).toBeInstanceOf(RuleViolationError);
+    expect(err.message).toBe('Unknown GCP auth type "workload"');
+  });
+});
 
 describe("GcpAuthConfig.assertCallerAllowed", () => {
   test("should allow a caller matching every allowlist", () => {

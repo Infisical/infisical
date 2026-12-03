@@ -106,17 +106,11 @@ describe("ResourceAuthBinding.restore", () => {
     const binding = ResourceAuthBinding.create({ resource, method: ResourceAuthMethodType.Gcp, config: gcp() });
 
     // Action
-    const restored = ResourceAuthBinding.restore({
-      id: binding.id,
-      resource: binding.resource,
-      method: binding.method,
-      config: binding.config,
-      createdAt: binding.createdAt,
-      updatedAt: binding.updatedAt
-    });
+    const restored = ResourceAuthBinding.restore(binding.toJSON());
 
     // Assert
     expect(restored.toJSON()).toEqual(binding.toJSON());
-    expect(binding.toJSON().config).toMatchObject({ type: "iam" });
+    expect(restored.gcpConfig).toBeInstanceOf(GcpAuthConfig);
+    expect(restored.toJSON().config).toMatchObject({ type: "iam" });
   });
 });
