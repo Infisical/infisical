@@ -56,8 +56,8 @@ export const HookUsedBy = ({ usedBy }: { usedBy: TAgentVaultHook["usedBy"] }) =>
   const { hostPatterns, nativeServices } = useMemo(
     () => ({
       hostPatterns: usedBy
-        .filter((service) => !isNativeServiceType(service.type) && service.hostPattern)
-        .map((service) => service.hostPattern as string),
+        .filter((service) => !isNativeServiceType(service.type))
+        .map((service) => service.hostPattern ?? service.name),
       nativeServices: usedBy
         .filter((service) => isNativeServiceType(service.type))
         .map((service) => ({ name: service.name, type: service.type }))
