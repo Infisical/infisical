@@ -200,9 +200,10 @@ export type TFnSecretBulkInsert = {
   folderId: string;
   orgId: string;
   tx?: Knex;
-  // Only for writes of values a provider generated after it already changed the credential (secret rotation):
-  // refusing them there would leave the provider and the stored secret out of sync, with nothing to undo it.
-  skipSizeLimits?: boolean;
+  // Only for values a provider generated after it already changed the credential (secret rotation): refusing them
+  // for folder size would leave the provider and the stored secret out of sync with nothing to undo it, so the folder
+  // limit is skipped and the value limit never goes below PROVIDER_GENERATED_VALUE_MIN_LIMIT_BYTES.
+  providerGeneratedValues?: boolean;
   // Set by an operation that applies several writes to one folder in one transaction (inserts before the deletes that
   // make room for them): it checks the folder size itself once all of them ran, see startDeferredFolderSizeCheck.
   deferFolderSizeCheck?: boolean;
@@ -275,9 +276,10 @@ export type TFnSecretBulkUpdate = {
   // Required because the folder size check runs after the update and relies on the rollback to undo it.
   tx: Knex;
   commitChanges?: TCommitResourceChangeDTO[];
-  // Only for writes of values a provider generated after it already changed the credential (secret rotation):
-  // refusing them there would leave the provider and the stored secret out of sync, with nothing to undo it.
-  skipSizeLimits?: boolean;
+  // Only for values a provider generated after it already changed the credential (secret rotation): refusing them
+  // for folder size would leave the provider and the stored secret out of sync with nothing to undo it, so the folder
+  // limit is skipped and the value limit never goes below PROVIDER_GENERATED_VALUE_MIN_LIMIT_BYTES.
+  providerGeneratedValues?: boolean;
   // Set by an operation that applies several writes to one folder in one transaction (inserts before the deletes that
   // make room for them): it checks the folder size itself once all of them ran, see startDeferredFolderSizeCheck.
   deferFolderSizeCheck?: boolean;

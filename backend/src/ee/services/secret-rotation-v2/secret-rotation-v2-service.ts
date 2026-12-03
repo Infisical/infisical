@@ -757,7 +757,7 @@ export const secretRotationV2ServiceFactory = ({
               type: actor.principal.type,
               actorId: actor.principal.id
             },
-            skipSizeLimits: true
+            providerGeneratedValues: true
           });
 
           await secretRotationV2DAL.insertSecretMappings(
@@ -1517,7 +1517,7 @@ export const secretRotationV2ServiceFactory = ({
               },
               secretTagDAL,
               resourceMetadataDAL,
-              skipSizeLimits: true
+              providerGeneratedValues: true
             });
 
             const currentTime = new Date();
@@ -2241,7 +2241,7 @@ export const secretRotationV2ServiceFactory = ({
             actor: { type: ActorType.PLATFORM },
             secretTagDAL,
             resourceMetadataDAL,
-            skipSizeLimits: true
+            providerGeneratedValues: true
           });
 
           isRecovery = await $markRotationSucceeded(rotationId, tx);

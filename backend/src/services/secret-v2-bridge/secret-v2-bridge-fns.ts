@@ -83,7 +83,7 @@ export const fnSecretBulkInsert = async ({
   eventScope,
   actor,
   tx,
-  skipSizeLimits,
+  providerGeneratedValues,
   deferFolderSizeCheck
 }: TFnSecretBulkInsert) => {
   const sanitizedInputSecrets = inputSecrets.map(
@@ -117,9 +117,9 @@ export const fnSecretBulkInsert = async ({
   const identityActorId = actor && actor.type === ActorType.IDENTITY ? actor.actorId : undefined;
   const actorType = actor?.type || ActorType.PLATFORM;
 
-  if (!skipSizeLimits) {
-    assertSecretValuesWithinSizeLimit(sanitizedInputSecrets);
-    const addingBytes = sanitizedInputSecrets
+  assertSecretValuesWithinSizeLimit(sanitizedInputSecrets, { providerGenerated: providerGeneratedValues });
+  if (!providerGeneratedValues) {
+    const addingBytes = inputSecrets
       .filter(({ type }) => isSharedSecretType(type))
       .reduce((total, secret) => total + secretFolderBytes(secret), 0);
     if (addingBytes > 0 && !deferFolderSizeCheck) {
@@ -272,7 +272,7 @@ export const fnSecretBulkUpdate = async ({
   eventEmitter,
   eventScope,
   actor,
-  skipSizeLimits,
+  providerGeneratedValues,
   deferFolderSizeCheck
 }: TFnSecretBulkUpdate) => {
   const userActorId = actor && actor?.type === ActorType.USER ? actor?.actorId : undefined;
@@ -304,35 +304,30 @@ export const fnSecretBulkUpdate = async ({
     })
   );
 
-  if (!skipSizeLimits) {
-    assertSecretValuesWithinSizeLimit(
-      sanitizedInputSecrets.map(({ filter, data }) => ({
-        key: data.key ?? filter.key,
-        encryptedValue: data.encryptedValue
-      }))
-    );
-  }
+  assertSecretValuesWithinSizeLimit(
+    sanitizedInputSecrets.map(({ filter, data }) => ({
+      key: data.key ?? filter.key,
+      encryptedValue: data.encryptedValue
+    })),
+    { providerGenerated: providerGeneratedValues }
+  );
   // Which row a filter matches is only known after the update, so compare the folder's size before and after it
   // and let the transaction roll the update back.
   const changesFolderSize =
-    !skipSizeLimits &&
+    !providerGeneratedValues &&
     !deferFolderSizeCheck &&
-    sanitizedInputSecrets.some(
-      ({ data }) => data.encryptedValue !== undefined || data.encryptedComment !== undefined || data.key !== undefined
+    inputSecrets.some(
+      ({ data }) =>
+        data.encryptedValue !== undefined ||
+        data.encryptedComment !== undefined ||
+        data.key !== undefined ||
+        data.secretMetadata !== undefined
     );
   const folderBytesBefore = changesFolderSize ? await secretDAL.sumSharedSecretBytesInFolder(folderId, tx) : 0;
 
   // const allHaveIds = sanitizedInputSecrets.every((s): s is typeof s & { filter: { id: string } } => !!s.filter.id);
   const newSecrets = await secretDAL.bulkUpdate(sanitizedInputSecrets, tx);
 
-  if (changesFolderSize) {
-    const folderBytesAfter = await secretDAL.sumSharedSecretBytesInFolder(folderId, tx);
-    assertFolderSizeWithinLimit({
-      used: folderBytesBefore,
-      adding: folderBytesAfter - folderBytesBefore,
-      scope: eventScope
-    });
-  }
   const versionData = newSecrets.map(
     (
       {
@@ -445,6 +440,16 @@ export const fnSecretBulkUpdate = async ({
     }),
     tx
   );
+
+  // After the metadata is replaced too, since it counts toward the folder.
+  if (changesFolderSize) {
+    const folderBytesAfter = await secretDAL.sumSharedSecretBytesInFolder(folderId, tx);
+    assertFolderSizeWithinLimit({
+      used: folderBytesBefore,
+      adding: folderBytesAfter - folderBytesBefore,
+      scope: eventScope
+    });
+  }
 
   const secretsWithTags = await secretDAL.find(
     {

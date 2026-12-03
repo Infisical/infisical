@@ -16,13 +16,22 @@ type TSizedSecret = {
   key: string;
   encryptedValue?: Buffer | null;
   encryptedComment?: Buffer | null;
+  secretMetadata?: { key: string; value?: string | null; encryptedValue?: Buffer | null }[];
 };
 
 // What a secret adds to its folder's size: the same fields sumSharedSecretBytesInFolder adds up in SQL.
-export const secretFolderBytes = ({ key, encryptedValue, encryptedComment }: TSizedSecret) =>
+export const secretFolderBytes = ({ key, encryptedValue, encryptedComment, secretMetadata }: TSizedSecret) =>
   Buffer.byteLength(key, "utf8") +
   encryptedSecretFieldBytes(encryptedValue) +
-  encryptedSecretFieldBytes(encryptedComment);
+  encryptedSecretFieldBytes(encryptedComment) +
+  (secretMetadata ?? []).reduce(
+    (total, meta) =>
+      total +
+      Buffer.byteLength(meta.key, "utf8") +
+      Buffer.byteLength(meta.value ?? "", "utf8") +
+      encryptedSecretFieldBytes(meta.encryptedValue),
+    0
+  );
 
 // The read payload also carries the ids of referenced secrets (appended last by withReferencedSecretIds in getSecrets)
 // for reference reporting, and the response leaves them out, so their bytes are taken off.
@@ -44,10 +53,17 @@ export const formatByteSize = (bytes: number) => {
   return `${Number.isInteger(value) ? value : value.toFixed(1)} ${units[unit]}`;
 };
 
+// Values a provider generated (secret rotation) are never held below this, so lowering SECRET_VALUE_MAX_BYTES under
+// the size of a real credential can't fail a rotation after the provider already changed it, while a provider that
+// returns an absurd value is still refused.
+export const PROVIDER_GENERATED_VALUE_MIN_LIMIT_BYTES = 65_536;
+
 export const assertSecretValuesWithinSizeLimit = (
-  secrets: { key?: string | null; encryptedValue?: Buffer | null }[]
+  secrets: { key?: string | null; encryptedValue?: Buffer | null }[],
+  { providerGenerated = false }: { providerGenerated?: boolean } = {}
 ) => {
-  const max = getConfig().SECRET_VALUE_MAX_BYTES;
+  const configured = getConfig().SECRET_VALUE_MAX_BYTES;
+  const max = providerGenerated ? Math.max(configured, PROVIDER_GENERATED_VALUE_MIN_LIMIT_BYTES) : configured;
   for (const { key, encryptedValue } of secrets) {
     const bytes = encryptedSecretFieldBytes(encryptedValue);
     if (bytes > max) {

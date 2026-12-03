@@ -395,7 +395,7 @@ const envSchema = z
       .min(1)
       .default(1_048_576)
       .describe(
-        "Largest total size of the shared secrets in one folder (names, values and comments, not counting subfolders), in bytes. A write that would grow a folder past it is refused; a folder already over it can still be read, shrunk and deleted"
+        "Largest total size of the shared secrets in one folder (names, values, comments and metadata, not counting subfolders), in bytes. A write that would grow a folder past it is refused; a folder already over it can still be read, shrunk and deleted"
       ),
     SECRET_READ_LARGE_RESPONSE_BYTES: z.coerce
       .number()

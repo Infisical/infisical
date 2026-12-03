@@ -574,16 +574,29 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
   // Reads the primary without a transaction, since it guards a write and a lagging replica would undercount.
   const sumSharedSecretBytesInFolder = async (folderId: string, tx?: Knex) => {
     try {
+      const conn = tx || db;
       const fieldBytes = (column: string) =>
-        `GREATEST(COALESCE(octet_length("${column}"), 0) - ${SECRET_CIPHERTEXT_OVERHEAD_BYTES}, 0)`;
-      const row = (await (tx || db)(TableName.SecretV2)
-        .where({ folderId, type: SecretType.Shared })
-        .first(
-          db.raw(
-            `COALESCE(SUM(octet_length("key") + ${fieldBytes("encryptedValue")} + ${fieldBytes("encryptedComment")}), 0)::bigint AS "total"`
+        `GREATEST(COALESCE(octet_length(${column}), 0) - ${SECRET_CIPHERTEXT_OVERHEAD_BYTES}, 0)`;
+      // Metadata is returned with every secret and stored per secret, so it counts toward the folder like the value.
+      const [secretsRow, metadataRow] = (await Promise.all([
+        conn(TableName.SecretV2)
+          .where({ folderId, type: SecretType.Shared })
+          .first(
+            db.raw(
+              `COALESCE(SUM(octet_length("key") + ${fieldBytes(`"encryptedValue"`)} + ${fieldBytes(`"encryptedComment"`)}), 0)::bigint AS "total"`
+            )
+          ),
+        conn(TableName.ResourceMetadata)
+          .join(TableName.SecretV2, `${TableName.SecretV2}.id`, `${TableName.ResourceMetadata}.secretId`)
+          .where(`${TableName.SecretV2}.folderId`, folderId)
+          .where(`${TableName.SecretV2}.type`, SecretType.Shared)
+          .first(
+            db.raw(
+              `COALESCE(SUM(octet_length("${TableName.ResourceMetadata}"."key") + COALESCE(octet_length("${TableName.ResourceMetadata}"."value"), 0) + ${fieldBytes(`"${TableName.ResourceMetadata}"."encryptedValue"`)}), 0)::bigint AS "total"`
+            )
           )
-        )) as { total: string | number } | undefined;
-      return Number(row?.total ?? 0);
+      ])) as ({ total: string | number } | undefined)[];
+      return Number(secretsRow?.total ?? 0) + Number(metadataRow?.total ?? 0);
     } catch (error) {
       throw new DatabaseError({ error, name: "sum shared secret bytes in folder" });
     }

@@ -230,7 +230,7 @@ Example values:
 
 Infisical limits the size of each secret value and the total size of the secrets in one folder. If a change would go past either limit, Infisical refuses the change with an error that says which limit it would exceed.
 
-When a [secret rotation](/documentation/platform/secret-rotation/overview) changes a credential, Infisical always stores the new credential, even if it goes past a limit, so the stored secret keeps matching the credential at the provider. Creating a rotation is still refused if the names of its secrets don't fit in the folder.
+When a [secret rotation](/documentation/platform/secret-rotation/overview) changes a credential, Infisical stores the new credential even if it takes the folder past its limit, so the stored secret keeps matching the credential at the provider. A rotated credential is still refused if it's larger than 64 KB or `SECRET_VALUE_MAX_BYTES`, whichever is higher, and creating a rotation is refused if the names of its secrets don't fit in the folder.
 
 If secrets already exceed a limit you lower, they keep working:
 
@@ -244,7 +244,7 @@ If secrets already exceed a limit you lower, they keep working:
 </ParamField>
 
 <ParamField query="SECRET_FOLDER_MAX_BYTES" type="int" default="1048576" optional>
-  The largest total size, in bytes, of the shared secrets in one folder, counting each secret's name, value, and comment. Secrets in subfolders and personal overrides don't count toward the total.
+  The largest total size, in bytes, of the shared secrets in one folder, counting each secret's name, value, comment, and metadata. Secrets in subfolders and personal overrides don't count toward the total.
 </ParamField>
 
 ## CORS
