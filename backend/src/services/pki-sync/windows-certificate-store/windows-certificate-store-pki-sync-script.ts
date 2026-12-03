@@ -105,14 +105,23 @@ Write-Output ('${STORE_SYNC_RESULT_MARKER}' + (ConvertTo-Json -InputObject $Resu
 const REMOVE_STEPS = String.raw`
 $Managed = @($In.managed | Where-Object { $_ })
 $release = @($In.release)
+# Read before anything is released: bindings without SNI on one address and port share an HTTP.sys entry, so
+# releasing the first would make the rest look as if they never held the sync's certificate.
+$heldManaged = @{}
+foreach ($b in $release) {
+  if (-not $b) { continue }
+  $k = Get-SslKey $b
+  if (-not $heldManaged.ContainsKey($k)) { $e = Get-SslEntry $k; $heldManaged[$k] = [bool]($e -and ($Managed -contains $e.Thumb)) }
+}
 for ($i = 0; $i -lt $release.Count; $i++) {
   $b = $release[$i]
   if (-not $b) { continue }
   $key = Get-SslKey $b
-  $entry = Get-SslEntry $key
-  if ($entry -and ($Managed -contains $entry.Thumb)) {
-    $r = Invoke-Netsh @('http', 'delete', 'sslcert', $key)
-    if ($r.Code -ne 0) { throw ('HTTP.sys did not remove the certificate from binding ' + (Get-Label $b) + ': ' + $r.Out) }
+  if ($heldManaged[$key]) {
+    if (Get-SslEntry $key) {
+      $r = Invoke-Netsh @('http', 'delete', 'sslcert', $key)
+      if ($r.Code -ne 0) { throw ('HTTP.sys did not remove the certificate from binding ' + (Get-Label $b) + ': ' + $r.Out) }
+    }
     if ($b.created) {
       Import-Module WebAdministration
       $wb = Get-WebBindingFor $b

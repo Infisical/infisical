@@ -171,6 +171,15 @@ describe("Windows Certificate Store scripts", () => {
     expect(script).toContain("if (-not $created -and -not $hadCertificate[$sslKey]) { $Result.unboundBindings += $i }");
   });
 
+  test("the removal script reads which bindings hold the sync's certificate before it releases any", () => {
+    const script = buildStoreRemoveScript({ retire: [], release: [], managed: [] });
+    const read = script.indexOf("$heldManaged[$k] = [bool]($e -and ($Managed -contains $e.Thumb))");
+    const firstRelease = script.indexOf("for ($i = 0; $i -lt $release.Count; $i++)", read);
+    expect(read).toBeGreaterThan(-1);
+    expect(firstRelease).toBeGreaterThan(read);
+    expect(script).toContain("if ($heldManaged[$key]) {");
+  });
+
   test("the removal script carries the certificates to retire and the bindings to release", () => {
     const script = buildStoreRemoveScript({
       retire: [{ thumbprint: "AB".repeat(20), store: "WebHosting" }],
