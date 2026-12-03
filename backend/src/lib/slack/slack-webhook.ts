@@ -16,10 +16,13 @@ export type TSlackBlock =
     }
   | {
       type: "actions";
+      block_id?: string;
       elements: Array<{
         type: "button";
         text: { type: "plain_text"; text: string; emoji?: boolean };
-        url: string;
+        url?: string;
+        action_id?: string;
+        value?: string;
         style?: "primary" | "danger";
       }>;
     };

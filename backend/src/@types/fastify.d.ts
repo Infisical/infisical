@@ -92,11 +92,13 @@ import { TSecretScanningServiceFactory } from "@app/ee/services/secret-scanning/
 import { TSubOrgServiceFactory } from "@app/ee/services/sub-org/sub-org-service";
 import { TTrustedIpServiceFactory } from "@app/ee/services/trusted-ip/trusted-ip-types";
 import { ActorAuthMethod, ActorType, MfaMethod } from "@app/lib/auth/actor-types";
+import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
 import { TCronJobFactory } from "@app/lib/cron/cron-job";
 import { RequestMemoizer } from "@app/lib/request-context/request-memoizer";
 import type { TRequestActor } from "@app/lib/types";
 import { RateLimitConfiguration } from "@app/server/config/rateLimiter";
 import { TAuthMode } from "@app/server/plugins/auth/inject-identity";
+import { TSecretsOrgBudget } from "@app/server/plugins/secrets-org-budget";
 import { TAccountRecoveryServiceFactory } from "@app/services/account-recovery/account-recovery-service";
 import { TAdditionalPrivilegeServiceFactory } from "@app/services/additional-privilege/additional-privilege-service";
 import { TAiServiceFactory } from "@app/services/ai/ai-service";
@@ -106,6 +108,7 @@ import { TAnnouncementServiceFactory } from "@app/services/announcement/announce
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TAppConnectionCredentialRotationServiceFactory } from "@app/services/app-connection/credential-rotation";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
+import { TApprovalSlackInteractionService } from "@app/services/approval-policy/slack-direct-message/approval-slack-interaction-service";
 import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
 import { TAuthLoginFactory } from "@app/services/auth/auth-login-service";
 import { TAuthPasswordFactory } from "@app/services/auth/auth-password-service";
@@ -190,7 +193,6 @@ import { TProjectServiceFactory } from "@app/services/project/project-service";
 import { TReminderServiceFactory } from "@app/services/reminder/reminder-types";
 import { TResourceMetadataServiceFactory } from "@app/services/resource-metadata/resource-metadata-service";
 import { TRoleServiceFactory } from "@app/services/role/role-service";
-import { TSecretBlindIndexServiceFactory } from "@app/services/secret-blind-index/secret-blind-index-service";
 import { TSecretFolderServiceFactory } from "@app/services/secret-folder/secret-folder-service";
 import { TSecretImportServiceFactory } from "@app/services/secret-import/secret-import-service";
 import { TSecretReplicationServiceFactory } from "@app/services/secret-replication/secret-replication-service";
@@ -303,6 +305,7 @@ declare module "fastify" {
     shouldForwardWritesToPrimaryInstance: boolean;
     actor: TRequestActor;
     rateLimits: RateLimitConfiguration;
+    rateLimitPlanSlug: string | null;
     passportUser: TProviderAuthCallback;
     passportMachineIdentity: {
       identityId: string;
@@ -335,6 +338,8 @@ declare module "fastify" {
     // this is exclusive use for middlewares in which we need to inject data
     // everywhere else access using service layer
     store: FastifyStore;
+    secretReadSlot: (req: FastifyRequest, reply?: FastifyReply) => TConcurrencySlot;
+    secretsOrgBudget: (req: FastifyRequest, reply?: FastifyReply) => TSecretsOrgBudget;
   }
 
   // Kept as named interfaces, not inline object types: an inline type in the generic FastifyInstance is copied per
@@ -460,7 +465,6 @@ declare module "fastify" {
     orgPermissionService: TOrgPermissionService;
     memberPermissionAudit: TMemberPermissionAuditServiceFactory;
     trustedIp: TTrustedIpServiceFactory;
-    secretBlindIndex: TSecretBlindIndexServiceFactory;
     telemetry: TTelemetryServiceFactory;
     updateCheck: TUpdateCheckServiceFactory;
     dynamicSecret: TDynamicSecretServiceFactory;
@@ -472,6 +476,7 @@ declare module "fastify" {
     externalKms: TExternalKmsServiceFactory;
     orgAdmin: TOrgAdminServiceFactory;
     slack: TSlackServiceFactory;
+    approvalSlackInteraction: TApprovalSlackInteractionService;
     workflowIntegration: TWorkflowIntegrationServiceFactory;
     cmek: TCmekServiceFactory;
     migration: TExternalMigrationServiceFactory;

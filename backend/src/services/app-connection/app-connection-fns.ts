@@ -13,6 +13,7 @@ import {
   validateOCIConnectionCredentials
 } from "@app/ee/services/app-connections/oci";
 import { getOracleDBConnectionListItem, OracleDBConnectionMethod } from "@app/ee/services/app-connections/oracledb";
+import { TGatewayPoolMemberFilter } from "@app/ee/services/gateway-pool/gateway-pool-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import { getSecretRotationConnectionApps } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-maps";
@@ -38,7 +39,12 @@ import {
   OnePassConnectionMethod,
   validateOnePassConnectionCredentials
 } from "./1password";
-import { ADCSConnectionMethod, getADCSConnectionListItem, validateADCSConnectionCredentials } from "./adcs";
+import {
+  ADCS_KERBEROS_GATEWAY_POOL_FILTER,
+  ADCSConnectionMethod,
+  getADCSConnectionListItem,
+  validateADCSConnectionCredentials
+} from "./adcs";
 import {
   AnthropicConnectionMethod,
   getAnthropicConnectionListItem,
@@ -72,6 +78,11 @@ import {
   TAzureAppConfigurationConnectionConfig,
   validateAzureAppConfigurationConnectionCredentials
 } from "./azure-app-configuration";
+import {
+  AzureBlobStorageConnectionMethod,
+  getAzureBlobStorageConnectionListItem,
+  validateAzureBlobStorageConnectionCredentials
+} from "./azure-blob-storage";
 import { AzureClientSecretsConnectionMethod, TAzureClientSecretsConnectionConfig } from "./azure-client-secrets";
 import {
   getAzureClientSecretsConnectionListItem,
@@ -575,6 +586,7 @@ export const listAppConnectionOptions = async (
     getRedfishConnectionListItem(),
     getServiceNowConnectionListItem(),
     getS3CompatibleConnectionListItem(),
+    getAzureBlobStorageConnectionListItem(),
     getJiraConnectionListItem(),
     getClickHouseConnectionListItem(),
     getIncidentIoConnectionListItem(),
@@ -705,7 +717,7 @@ export const decryptAppConnectionConfiguration = async ({
 
 export const validateAppConnectionCredentials = async (
   appConnection: TAppConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">,
   deps: {
     identityUaDAL: Pick<TIdentityUaDALFactory, "findOne">;
     gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
@@ -885,6 +897,8 @@ export const validateAppConnectionCredentials = async (
         config as TS3CompatibleConnectionConfig,
         deps.instanceConfigService
       )) as TAppConnectionCredentialsValidator,
+    [AppConnection.AzureBlobStorage]:
+      validateAzureBlobStorageConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Jira]: validateJiraConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.ClickHouse]: validateClickHouseConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.IncidentIo]: validateIncidentIoConnectionCredentials as TAppConnectionCredentialsValidator,
@@ -895,7 +909,10 @@ export const validateAppConnectionCredentials = async (
   return VALIDATE_APP_CONNECTION_CREDENTIALS_MAP[appConnection.app](appConnection, gatewayV2Service);
 };
 
-export const getAppConnectionMethodName = (method: TAppConnection["method"]) => {
+export const getAppConnectionMethodName = (method: TAppConnection["method"], app?: AppConnection) => {
+  // ADCS shares the "username-password" value with other apps, but that method signs in with NTLM.
+  if (app === AppConnection.ADCS && method === ADCSConnectionMethod.UsernamePassword) return "NTLM";
+
   switch (method) {
     case GitHubConnectionMethod.App:
     case GitHubRadarConnectionMethod.App:
@@ -920,6 +937,7 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"]) => 
     case AwsConnectionMethod.AccessKey:
     case OCIConnectionMethod.AccessKey:
     case S3CompatibleConnectionMethod.AccessKey:
+    case AzureBlobStorageConnectionMethod.AccessKey:
       return "Access Key";
     case AwsConnectionMethod.AssumeRole:
       return "Assume Role";
@@ -960,6 +978,7 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"]) => 
     case AzureDnsConnectionMethod.ClientSecret:
     case AzureEntraIdConnectionMethod.ClientSecret:
     case MicrosoftIntuneConnectionMethod.ClientSecret:
+    case AzureBlobStorageConnectionMethod.ClientSecret:
       return "Client Secret";
     case PostgresConnectionMethod.UsernameAndPassword:
     case MsSqlConnectionMethod.UsernameAndPassword:
@@ -967,7 +986,6 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"]) => 
     case OracleDBConnectionMethod.UsernameAndPassword:
     case UltraDNSConnectionMethod.UsernamePassword:
     case AzureADCSConnectionMethod.UsernamePassword:
-    case ADCSConnectionMethod.UsernamePassword:
     case WinRMConnectionMethod.UsernamePassword:
     case RedisConnectionMethod.UsernameAndPassword:
     case MongoDBConnectionMethod.UsernameAndPassword:
@@ -1047,6 +1065,8 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"]) => 
       return "Managed Identity";
     case OVHConnectionMethod.Token:
       return "Token";
+    case ADCSConnectionMethod.Kerberos:
+      return "Kerberos";
     default:
       // eslint-disable-next-line @typescript-eslint/restrict-template-expressions
       throw new Error(`Unhandled App Connection Method: ${method}`);
@@ -1276,11 +1296,21 @@ export const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Record<
   [AppConnection.Redfish]: platformManagedCredentialsNotSupported,
   [AppConnection.ServiceNow]: platformManagedCredentialsNotSupported,
   [AppConnection.S3Compatible]: platformManagedCredentialsNotSupported,
+  [AppConnection.AzureBlobStorage]: platformManagedCredentialsNotSupported,
   [AppConnection.Jira]: platformManagedCredentialsNotSupported,
   [AppConnection.ClickHouse]: platformManagedCredentialsNotSupported,
   [AppConnection.IncidentIo]: platformManagedCredentialsNotSupported,
   [AppConnection.Linear]: platformManagedCredentialsNotSupported,
   [AppConnection.Rfc2136]: platformManagedCredentialsNotSupported
+};
+
+/** Narrows the pool members a connection's create or update validation may run on. */
+export const getAppConnectionGatewayPoolFilter = (
+  app: AppConnection,
+  method: TAppConnection["method"]
+): { filter: TGatewayPoolMemberFilter; unavailableMessage: string } | undefined => {
+  if (app === AppConnection.ADCS && method === ADCSConnectionMethod.Kerberos) return ADCS_KERBEROS_GATEWAY_POOL_FILTER;
+  return undefined;
 };
 
 export const enterpriseAppCheck = async (

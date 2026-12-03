@@ -2692,7 +2692,13 @@ export const CERTIFICATES = {
   },
   DELETE: {
     id: "The ID of the certificate to delete.",
-    serialNumber: "The serial number of the certificate to delete."
+    serialNumber: "The serial number of the certificate to delete.",
+    serialNumberRes: "The serial number of the certificate.",
+    message:
+      "A readable explanation that the certificate's Application requires approval to delete it, so it isn't deleted yet.",
+    status:
+      "pending_approval when a deletion approval policy covers the certificate's profile. An approval request was created, and the certificate isn't deleted until the request is approved. A certificate that was deleted right away returns HTTP 200 with the deleted certificate instead.",
+    approvalRequestId: "The ID of the approval request created for the deletion."
   },
   GET_CERT: {
     id: "The ID of the certificate to get the certificate body and certificate chain for.",
@@ -3487,6 +3493,15 @@ export const AppConnections = {
   ROTATE_CREDENTIALS: (app: AppConnection) => ({
     connectionId: `The ID of the ${APP_CONNECTION_NAME_MAP[app]} Connection to rotate credentials for.`
   }),
+  GITLAB: {
+    LIST_GROUP_SERVICE_ACCOUNTS: {
+      connectionId: "The ID of the GitLab Connection to list service accounts with.",
+      groupId: "The numeric ID of the GitLab group whose service accounts to list.",
+      id: "The GitLab user ID of the service account.",
+      username: "The GitLab username of the service account.",
+      name: "The display name of the service account."
+    }
+  },
   KEEPER: {
     LIST_SHARED_FOLDERS: {
       connectionId: "The ID of the Keeper Connection to list shared folders from.",
@@ -3833,6 +3848,13 @@ export const AppConnections = {
       apiUrl: "The Spacelift API URL to connect with (e.g., 'https://mycorp.app.spacelift.io').",
       apiKeyId: "The API Key ID used to authenticate with Spacelift.",
       apiKeySecret: "The API Key Secret used to authenticate with Spacelift."
+    },
+    AZURE_BLOB_STORAGE: {
+      accountName: "The name of the Azure storage account, such as 'mystorageaccount'.",
+      tenantId: "The ID of the Microsoft Entra tenant the app registration belongs to.",
+      clientId: "The client ID of the Microsoft Entra app registration.",
+      clientSecret: "The client secret of the Microsoft Entra app registration.",
+      accountKey: "An access key of the storage account."
     },
     S3_COMPATIBLE: {
       endpoint:
@@ -4471,6 +4493,22 @@ export const SecretRotations = {
       permissions:
         "The permissions granted to the generated Stripe API key. Stripe has no wildcard permission, so this is the full list of what the key may do."
     },
+    GITLAB_SERVICE_ACCOUNT_TOKEN: {
+      groupId: "The ID of the GitLab group that owns the service account.",
+      serviceAccountId: "The user ID of the GitLab service account to create tokens for.",
+      name: "The name for the generated GitLab token. Infisical appends a timestamp so each rotated token is distinct.",
+      description: "An optional description for the generated GitLab token.",
+      scopes: "The scopes to grant the generated GitLab token, for example 'api', 'read_api', or 'read_repository'."
+    },
+    GITLAB_GROUP_ACCESS_TOKEN: {
+      groupId: "The ID of the GitLab group to create group access tokens for.",
+      name: "The name for the generated group access token. Infisical appends a timestamp so each rotated token is distinct.",
+      description: "An optional description for the generated group access token.",
+      scopes:
+        "The scopes to grant the generated group access token, for example 'api', 'read_api', or 'read_repository'. The 'read_user' scope is not available to group access tokens.",
+      accessLevel:
+        "The role of the generated group access token in the group: 10 (Guest), 15 (Planner), 20 (Reporter), 25 (Security Manager), 30 (Developer), or 40 (Maintainer). The Owner role isn't allowed. Defaults to 40."
+    },
     GCP_SERVICE_ACCOUNT_KEY: {
       serviceAccountEmail:
         "The email of the GCP service account whose keys will be rotated, e.g. my-app@my-project.iam.gserviceaccount.com. The connection's service account needs the Service Account Key Admin role (roles/iam.serviceAccountKeyAdmin) on it."
@@ -4584,6 +4622,29 @@ export const SecretRotations = {
     CLICKHOUSE_CREDENTIALS: {
       username: "The name of the secret that the active username will be mapped to.",
       password: "The name of the secret that the generated password will be mapped to."
+    },
+    GITLAB_SERVICE_ACCOUNT_TOKEN: {
+      tokenId: "The name of the secret that the rotated GitLab token ID will be mapped to.",
+      token: "The name of the secret that the rotated GitLab token value will be mapped to."
+    },
+    GITLAB_GROUP_ACCESS_TOKEN: {
+      tokenId: "The name of the secret that the rotated group access token ID will be mapped to.",
+      token: "The name of the secret that the rotated group access token value will be mapped to."
+    }
+  },
+  GENERATED_CREDENTIALS: {
+    GITLAB_TOKEN: {
+      tokenId: "The GitLab ID of the generated token.",
+      token: "The value of the generated token.",
+      settings:
+        "The settings the token was created with. Infisical rotates the token in place while these match the rotation's parameters, and replaces it with a new token when they don't. Absent for tokens created before Infisical recorded them.",
+      name: "The token name, without the timestamp Infisical appends.",
+      description: "The token description, if one was set.",
+      scopes: "The scopes granted to the token, sorted alphabetically.",
+      accessLevel:
+        "The token's role in the group, for group access tokens: 10 (Guest), 15 (Planner), 20 (Reporter), 25 (Security Manager), 30 (Developer), or 40 (Maintainer). Absent for service account tokens.",
+      instanceUrl:
+        "The GitLab instance the token was issued on. Infisical only sends the token to this instance, and refuses to revoke or rotate it while the connection points to another one. Absent for tokens created before Infisical recorded it."
     }
   }
 };
@@ -4788,7 +4849,7 @@ export const OidcSSo = {
 export const ORG_SSO_SETTINGS = {
   orgId: "The ID of the organization the settings belong to.",
   authEnforced:
-    "Whether members must sign in through the organization's SAML or OIDC provider. Can only be turned on after someone has signed in through the active SAML or OIDC configuration.",
+    "Whether members must sign in through the organization's SAML, OIDC or LDAP provider. Can only be turned on after someone has signed in through the active SAML, OIDC or LDAP configuration.",
   googleSsoAuthEnforced:
     "Whether members must sign in with Google. Cannot be on at the same time as authEnforced, or while a SAML, OIDC or LDAP configuration is active.",
   bypassOrgAuthEnabled:
@@ -5136,18 +5197,21 @@ export const ENCRYPTION_KEY_ROTATION = {
     active: {
       label:
         "Non-reversible label of the key this instance is running with. Record it next to the archived key so a backup can be matched later.",
+      name: "Optional human-readable name assigned to the active key.",
       activatedAt: "When this key took effect, which is the first time an instance started with it."
     },
     staged: {
       description:
         "A generated key that has not been applied yet. Null until you generate one. Nothing changes until an instance starts with it.",
       label: "Label of the staged key, so you can confirm the value you are about to deploy is the one you copied.",
+      name: "Optional human-readable name assigned to the staged key.",
       createdAt: "When this key was generated."
     },
     expiring: {
       description:
         "The key this instance used before the current one. Null if none is still accepted. It still starts an instance so a fleet can finish rolling over, and is removed automatically once the retention window passes.",
       label: "Label of the previous key. Pass it when you remove that key.",
+      name: "Optional human-readable name assigned to the previous key.",
       supersededAt: "When the current key took effect.",
       expiresAt:
         "When this key becomes eligible for automatic removal. An instance starting on it restarts this clock, since that is evidence one still needs it. The weekly cleanup removes the key on its first run after this time, so the key may outlive it by a few days.",
@@ -5161,6 +5225,7 @@ export const ENCRYPTION_KEY_ROTATION = {
     offset: "How many rotations to skip before the first returned.",
     limit: "How many rotations to return.",
     label: "A non-reversible label derived from the key. Match it to the label you stored with an archived key.",
+    name: "Optional human-readable name assigned to this key.",
     activatedAt: "When this key took effect.",
     supersededAt: "When the next key took effect. Null on the key currently in use.",
     retiredAt: "When this key stopped being accepted and was removed. Null while it still starts an instance.",
@@ -5171,11 +5236,18 @@ export const ENCRYPTION_KEY_ROTATION = {
       "Generate a new value for ENCRYPTION_KEY. The key is returned once and never stored, and nothing changes until an instance starts with it.",
     replaceStaged:
       "Replace an already-generated key that has not been applied yet. The replaced key stops working immediately.",
+    name: "Optional human-readable name to help identify this key in rotation history.",
     label:
       "A non-reversible label derived from the new key. Record it alongside the key so a backup can be matched to it later.",
     key: "The new value for ENCRYPTION_KEY, a base64-encoded 256-bit key. Shown only in this response and never recoverable. Store it before closing.",
     removesExpiringKey:
       "Present when the previous rotation's key has not been removed yet. Applying this key removes it immediately, so any instance still running it will fail to restart."
+  },
+  UPDATE: {
+    description:
+      "Set or clear the human-readable name for a root encryption key. Works for staged, active, expiring, and removed keys.",
+    label: "Label of the encryption key to rename.",
+    name: "Human-readable name for the key, or null to clear it."
   },
   DELETE_STAGED: {
     description:

@@ -107,6 +107,9 @@ import {
   TAlertSlackMessages,
   TAlertSlackMessagesInsert,
   TAlertSlackMessagesUpdate,
+  TApprovalRequestSlackMessages,
+  TApprovalRequestSlackMessagesInsert,
+  TApprovalRequestSlackMessagesUpdate,
   TAlerts,
   TAlertsInsert,
   TAlertsUpdate,
@@ -758,6 +761,9 @@ import {
   TSlackIntegrations,
   TSlackIntegrationsInsert,
   TSlackIntegrationsUpdate,
+  TSmtpOauthRefreshTokens,
+  TSmtpOauthRefreshTokensInsert,
+  TSmtpOauthRefreshTokensUpdate,
   TSuperAdmin,
   TSuperAdminInsert,
   TSuperAdminUpdate,
@@ -1208,6 +1214,11 @@ declare module "knex/types/tables" {
       TSignupOnboardingResponsesInsert,
       TSignupOnboardingResponsesUpdate
     >;
+    [TableName.SmtpOAuthRefreshToken]: KnexOriginal.CompositeTableType<
+      TSmtpOauthRefreshTokens,
+      TSmtpOauthRefreshTokensInsert,
+      TSmtpOauthRefreshTokensUpdate
+    >;
     [TableName.SuperAdmin]: KnexOriginal.CompositeTableType<TSuperAdmin, TSuperAdminInsert, TSuperAdminUpdate>;
     [TableName.Project]: KnexOriginal.CompositeTableType<TProjects, TProjectsInsert, TProjectsUpdate>;
     [TableName.Environment]: KnexOriginal.CompositeTableType<
@@ -1644,6 +1655,11 @@ declare module "knex/types/tables" {
       TAlertSlackMessages,
       TAlertSlackMessagesInsert,
       TAlertSlackMessagesUpdate
+    >;
+    [TableName.ApprovalRequestSlackMessage]: KnexOriginal.CompositeTableType<
+      TApprovalRequestSlackMessages,
+      TApprovalRequestSlackMessagesInsert,
+      TApprovalRequestSlackMessagesUpdate
     >;
     [TableName.AppConnection]: KnexOriginal.CompositeTableType<
       TAppConnections,

@@ -29,7 +29,7 @@ describe("SsoSessionService.findSsoSessionRefusal", () => {
 
     // Assert
     expect(refusal?.name).toBe(SSO_REQUIRED_ERROR_NAME);
-    expect(refusal?.message).toMatch(/Login with SAML SSO/);
+    expect(refusal?.message).toMatch(/Login with your organization's SSO/);
     expect(orgPermissionService.bypassLookups).toEqual([]);
   });
 

@@ -98,6 +98,7 @@ import {
   TAutoApprovalConfig,
   TAutoApprovalEvidence
 } from "./auto-approval/auto-approval-types";
+import { TApprovalSlackDmStores } from "./slack-direct-message/approval-slack-dm-fns";
 
 type TApprovalPolicyServiceFactoryDep = {
   approvalPolicyDAL: TApprovalPolicyDALFactory;
@@ -112,6 +113,7 @@ type TApprovalPolicyServiceFactoryDep = {
   userGroupMembershipDAL: TUserGroupMembershipDALFactory;
   slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
   kmsDataKeyService: TKmsDataKeyService;
+  slackDirectMessageStores: TApprovalSlackDmStores;
   inAppNotificationService: TInAppNotificationService;
   orgPermissionService: TOrgPermissionService;
   projectPermissionService: TProjectPermissionService;
@@ -158,7 +160,9 @@ export const toApprovalActorContext = (actor: TActorContext): TApprovalActorCont
 });
 
 const isCertificatePolicyType = (policyType: ApprovalPolicyType) =>
-  policyType === ApprovalPolicyType.CertRequest || policyType === ApprovalPolicyType.CertRevocation;
+  policyType === ApprovalPolicyType.CertRequest ||
+  policyType === ApprovalPolicyType.CertRevocation ||
+  policyType === ApprovalPolicyType.CertDeletion;
 
 export const approvalPolicyServiceFactory = ({
   approvalPolicyDAL,
@@ -173,6 +177,7 @@ export const approvalPolicyServiceFactory = ({
   userGroupMembershipDAL,
   slackIntegrationDAL,
   kmsDataKeyService,
+  slackDirectMessageStores,
   inAppNotificationService,
   orgPermissionService,
   projectPermissionService,
@@ -202,7 +207,9 @@ export const approvalPolicyServiceFactory = ({
     inAppNotificationService,
     smtpService,
     slackIntegrationDAL,
-    kmsDataKeyService
+    kmsDataKeyService,
+    slackDirectMessageStores,
+    eventEmitter
   };
 
   const $notify = (args: {
@@ -766,7 +773,7 @@ export const approvalPolicyServiceFactory = ({
       policyType
     );
 
-    // Certificate issuance and revocation only: code signing follows pkiCodeSigning and PAM has its own
+    // Certificate issuance, revocation and deletion only: code signing follows pkiCodeSigning and PAM has its own
     // product entitlement.
     if (isCertificatePolicyType(policyType)) {
       const plan = await licenseService.getPlan(actor.orgId);

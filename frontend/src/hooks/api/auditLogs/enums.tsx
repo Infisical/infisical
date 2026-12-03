@@ -20,6 +20,7 @@ export enum UserAgentType {
   NODE_SDK = "InfisicalNodeSDK",
   PYTHON_SDK = "InfisicalPythonSDK",
   REMOTE_MCP = "remote-mcp",
+  SLACK = "slack",
   OTHER = "other"
 }
 
@@ -106,6 +107,9 @@ export enum EventType {
   REVOKE_CERT = "revoke-cert",
   REQUEST_CERT_REVOCATION = "request-cert-revocation",
   CERT_REVOCATION_FAILED = "cert-revocation-failed",
+  REQUEST_CERT_DELETION = "request-cert-deletion",
+  CERT_DELETION_FAILED = "cert-deletion-failed",
+  CERTIFICATE_CLEANUP_COMPLETED = "certificate-cleanup-completed",
   RENEW_CERTIFICATE = "renew-certificate",
   AUTOMATED_RENEW_CERTIFICATE = "automated-renew-certificate",
   AUTOMATED_RENEW_CERTIFICATE_FAILED = "automated-renew-certificate-failed",
