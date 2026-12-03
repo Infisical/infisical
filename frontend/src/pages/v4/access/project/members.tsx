@@ -23,6 +23,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import type { TWorkspaceUser } from "@app/hooks/api/users/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
@@ -240,7 +241,6 @@ export const ProjectMembersTab = () => {
         }
       />
       <DataTable
-        filtered={searching}
         label={`${accessLabel(scope.projectType, "users")}`}
         rows={list.pageRows}
         columns={columns}
@@ -256,10 +256,12 @@ export const ProjectMembersTab = () => {
             <EmptyState ghost={false} size="sm" icon="alert" title="Couldn't load users" />
           )) ||
           (searching ? (
-            <EmptyState
-              size="sm"
-              icon="search"
-              title={`No ${accessLabel(scope.projectType, "users").toLowerCase()} match search`}
+            <NoResultsState
+              filters={roleFilter.length > 0}
+              onClear={() => {
+                list.setSearch("");
+                setFilters([]);
+              }}
             />
           ) : (
             <EmptyState

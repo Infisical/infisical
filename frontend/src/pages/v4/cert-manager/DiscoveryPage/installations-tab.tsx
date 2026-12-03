@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
@@ -14,6 +13,7 @@ import type { TPkiInstallation } from "@app/hooks/api/pkiDiscovery/types";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { RESTRICTED } from "../../access/ui";
+import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
@@ -140,19 +140,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
         description={error instanceof Error ? error.message : undefined}
       />
     );
-  else if (debouncedSearch)
-    empty = (
-      <EmptyState
-        size="sm"
-        icon="search"
-        title="No installations match this search"
-        actions={
-          <Button variant="link" onClick={() => setSearch("")}>
-            Clear search
-          </Button>
-        }
-      />
-    );
+  else if (debouncedSearch) empty = <NoResultsState onClear={() => setSearch("")} />;
 
   return (
     <Stack gap="toolbar">
@@ -167,7 +155,6 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
         }}
       />
       <DataTable
-        filtered={Boolean(debouncedSearch)}
         label="Installations"
         rows={rows}
         columns={columns}

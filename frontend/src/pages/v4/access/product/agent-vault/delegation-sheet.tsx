@@ -32,6 +32,7 @@ import { Heading } from "@infisical/cipher/ui/text";
 import { Trash2Icon, UsersRoundIcon } from "lucide-react";
 
 import { AgentVaultDelegationScope, AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../../data/adapters";
 import { useDebounced } from "../../org/use-debounced";
@@ -234,6 +235,22 @@ const Content = ({ identity }: { identity: Identity }) => {
     }
   ];
 
+  const candidatesEmpty = searching ? (
+    <NoResultsState
+      filters={Boolean(typeFilter)}
+      onClear={() => {
+        setSearch("");
+        setFilters([]);
+      }}
+    />
+  ) : (
+    <EmptyState
+      size="sm"
+      icon="user"
+      title="Every user and group in this project is already in the delegation"
+    />
+  );
+
   return (
     <>
       <SheetHeader>
@@ -320,7 +337,13 @@ const Content = ({ identity }: { identity: Identity }) => {
                   loadingRows={3}
                   empty={
                     searching ? (
-                      <EmptyState size="sm" icon="search" title="No users or groups match search" />
+                      <NoResultsState
+                        filters={Boolean(typeFilter)}
+                        onClear={() => {
+                          setSearch("");
+                          setFilters([]);
+                        }}
+                      />
                     ) : (
                       <EmptyState
                         size="sm"
@@ -353,15 +376,7 @@ const Content = ({ identity }: { identity: Identity }) => {
                         title="Couldn't load the users and groups you can add"
                       />
                     ) : (
-                      <EmptyState
-                        size="sm"
-                        icon={searching ? "search" : "user"}
-                        title={
-                          searching
-                            ? "No users or groups outside the delegation match search"
-                            : "Every user and group in this project is already in the delegation"
-                        }
-                      />
+                      candidatesEmpty
                     )
                   }
                 />

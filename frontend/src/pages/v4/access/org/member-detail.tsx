@@ -50,6 +50,7 @@ import {
 } from "@app/context/OrgPermissionContext/types";
 import type { TGroupWithProjectMemberships } from "@app/hooks/api/groups/types";
 import type { OrgUser } from "@app/hooks/api/users/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { OrgAccessControlTabSections } from "@app/types/org";
 
 import { copyText } from "../../clipboard";
@@ -233,10 +234,9 @@ const UserGroupsSection = ({ username }: { username: string }) => {
           sort={list.sort}
           onSortChange={list.setSort}
           pagination={list.pagination}
-          filtered={groups.length > 0}
           empty={
             groups.length ? (
-              <EmptyState size="sm" icon="search" title="No groups match this search" />
+              <NoResultsState onClear={() => list.setSearch("")} />
             ) : (
               <EmptyState
                 size="sm"

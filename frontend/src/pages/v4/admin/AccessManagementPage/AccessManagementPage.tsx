@@ -26,6 +26,7 @@ import { InstanceUserManagementUpgradeIntent } from "@app/components/license/Upg
 import { PageTitle } from "@app/components/PageTitle";
 import { useDebounce } from "@app/hooks";
 import type { User } from "@app/hooks/api/users/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { saved } from "../../access/toast";
 import { Muted } from "../../access/ui";
@@ -131,7 +132,6 @@ export const AccessManagementPage = () => {
           }
         />
         <DataTable
-          filtered={Boolean(debouncedSearch)}
           label="Server admins"
           rows={users}
           columns={columns}
@@ -191,7 +191,12 @@ export const AccessManagementPage = () => {
           }
           empty={
             debouncedSearch ? (
-              <EmptyState size="sm" icon="search" title="No server admins match search" />
+              <NoResultsState
+                onClear={() => {
+                  setSearch("");
+                  setPage(1);
+                }}
+              />
             ) : (
               <EmptyState size="sm" icon="user" title="No users found" />
             )

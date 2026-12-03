@@ -49,6 +49,7 @@ import { useOrgPermission } from "../../access/permissions";
 import { failed, saved as savedToast } from "../../access/toast";
 import { AccessRestricted, ListToolbar, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
+import { NoResultsState } from "../../components/no-results-state";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref } from "../../links";
@@ -307,7 +308,13 @@ const IncidentContactsTable = ({
       render: (row) => new Date(row.createdAt).toISOString().slice(0, 10)
     }
   ];
-  return isPending || rows.length > 0 ? (
+  if (!isPending && !rows.length)
+    return contacts.length ? (
+      <NoResultsState />
+    ) : (
+      <EmptyState size="sm" icon="search" title="No incident contacts" />
+    );
+  return (
     <DataTable
       label="Incident contacts"
       rows={rows}
@@ -328,12 +335,6 @@ const IncidentContactsTable = ({
           </DropdownMenuItem>
         )
       }}
-    />
-  ) : (
-    <EmptyState
-      size="sm"
-      icon="search"
-      title={contacts.length ? "No contacts match" : "No incident contacts"}
     />
   );
 };

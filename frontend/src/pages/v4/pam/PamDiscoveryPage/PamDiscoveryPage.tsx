@@ -27,6 +27,7 @@ import { PageTitle } from "@app/components/PageTitle";
 import type { TPamDiscoverySource } from "@app/hooks/api/pam";
 import { useDebounce } from "@app/hooks/useDebounce";
 import { PamSheetTab, usePamSheetState } from "@app/hooks/usePamSheetState";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { failed, saved } from "../../access/toast";
@@ -194,7 +195,6 @@ export const PamDiscoveryPage = () => {
           }
         />
         <DataTable
-          filtered={Boolean(query)}
           label="Discovery sources"
           rows={rows}
           columns={columns}
@@ -240,17 +240,7 @@ export const PamDiscoveryPage = () => {
           }}
           empty={
             query ? (
-              <EmptyState
-                size="sm"
-                media="bare"
-                icon="search"
-                title="No sources match your search"
-                actions={
-                  <Button variant="outline" onClick={() => setSearch("")}>
-                    Clear search
-                  </Button>
-                }
-              />
+              <NoResultsState onClear={() => setSearch("")} />
             ) : (
               <EmptyState
                 size="sm"

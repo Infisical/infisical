@@ -25,6 +25,7 @@ import type { TWorkspaceUser } from "@app/hooks/api/users/types";
 
 import { useOrgId, useProjectPermission } from "../../../access/permissions";
 import { usePagedList } from "../../../access/ui";
+import { NoResultsState } from "../../../components/no-results-state";
 import { useV4Adapter } from "../../../data/adapters";
 import { useUpgradeGate } from "../../../license";
 import { PolicySheet, type PolicyRecord } from "./policy-sheet";
@@ -416,7 +417,6 @@ export const ApprovalPolicies = ({
         </Alert>
       )}
       <DataTable
-        filtered={searching && policies.length > 0}
         label="Approval policies"
         rows={list.pageRows}
         columns={columns}
@@ -459,11 +459,13 @@ export const ApprovalPolicies = ({
             />
           )) ||
           (searching && policies.length ? (
-            <EmptyState
-              size="sm"
-              icon="search"
-              title="No policies match search"
-              description="Try adjusting your search or filters."
+            <NoResultsState
+              filters={filters.length > 0}
+              onClear={() => {
+                setFilters([]);
+                list.setSearch("");
+                list.resetPage();
+              }}
             />
           ) : (
             <EmptyState

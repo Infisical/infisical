@@ -17,6 +17,7 @@ import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useDebounce } from "@app/hooks/useDebounce";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useProjectPermission } from "../../access/permissions";
 import { usePageSize } from "../../components/use-page-size";
@@ -123,22 +124,12 @@ const Services = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
     );
   else if (isFiltered)
     empty = (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="search"
-        title="No services match these filters"
-        actions={
-          <Button
-            variant="outline"
-            onClick={() => {
-              setSearch("");
-              setRequiringSetup(false);
-            }}
-          >
-            Clear filters
-          </Button>
-        }
+      <NoResultsState
+        filters={onlyRequiringSetup}
+        onClear={() => {
+          setSearch("");
+          setRequiringSetup(false);
+        }}
       />
     );
   else if (canManageServices)
@@ -224,7 +215,6 @@ const Services = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
             setPage(1);
           }}
           empty={empty}
-          filtered={isFiltered}
           pagination={
             totalCount > 0 ? (
               <Pagination

@@ -34,6 +34,7 @@ import {
   KmipClientOrderBy,
   type TKmipClient
 } from "@app/hooks/api/kmip/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useDebounced } from "../../access/org/use-debounced";
 import { useOrgId, useProjectPermission } from "../../access/permissions";
@@ -146,19 +147,7 @@ export const KmipPage = () => {
         description={error instanceof Error ? error.message : undefined}
       />
     );
-  else if (debouncedSearch)
-    empty = (
-      <EmptyState
-        size="sm"
-        icon="search"
-        title="No KMIP clients match this search"
-        actions={
-          <Button variant="link" onClick={() => setSearch("")}>
-            Clear search
-          </Button>
-        }
-      />
-    );
+  else if (debouncedSearch) empty = <NoResultsState onClear={() => setSearch("")} />;
 
   return (
     <TooltipProvider>
@@ -196,7 +185,6 @@ export const KmipPage = () => {
               }}
             />
             <DataTable
-              filtered={Boolean(debouncedSearch)}
               label="KMIP clients"
               rows={clients}
               columns={columns}

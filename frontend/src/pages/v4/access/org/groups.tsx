@@ -32,6 +32,7 @@ import {
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import type { TGroupOrgMembership } from "@app/hooks/api/groups/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
@@ -326,7 +327,6 @@ export const OrgGroupsTab = () => {
         }
       />
       <DataTable
-        filtered={searching || roleFilter.length > 0}
         label="Organization groups"
         rows={groups}
         columns={columns}
@@ -342,10 +342,13 @@ export const OrgGroupsTab = () => {
         }}
         empty={
           searching || roleFilter.length ? (
-            <EmptyState
-              size="sm"
-              icon="search"
-              title={`No ${orgWord} groups match ${searching ? "search" : "filter criteria"}`}
+            <NoResultsState
+              filters={roleFilter.length > 0}
+              onClear={() => {
+                setSearch("");
+                setFilters([]);
+                setPage(1);
+              }}
             />
           ) : (
             <EmptyState size="sm" icon="user" title={`No ${orgWord} groups found`} />

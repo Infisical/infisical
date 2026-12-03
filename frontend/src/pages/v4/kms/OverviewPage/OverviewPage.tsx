@@ -20,6 +20,7 @@ import { FileSignatureIcon, LockOpenIcon } from "lucide-react";
 import { KmsKeyUsage, type TCmek } from "@app/hooks/api/cmeks/types";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { useDebounce } from "@app/hooks/useDebounce";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { failed, saved, toast } from "../../access/toast";
 import { AccessRestricted } from "../../access/ui";
@@ -513,7 +514,6 @@ export const OverviewPage = () => {
           }}
         />
         <DataTable
-          filtered={filtered}
           label={projectName ? `Keys in ${projectName}` : "Keys"}
           rows={keys}
           columns={columns}
@@ -551,21 +551,11 @@ export const OverviewPage = () => {
           onSortChange={setSort}
           empty={
             filtered ? (
-              <EmptyState
-                size="sm"
-                icon="search"
-                title="No keys match"
-                actions={
-                  <Button
-                    variant="link"
-                    onClick={() => {
-                      setSearch("");
-                      changePage(1);
-                    }}
-                  >
-                    Clear search
-                  </Button>
-                }
+              <NoResultsState
+                onClear={() => {
+                  setSearch("");
+                  changePage(1);
+                }}
               />
             ) : (
               <EmptyState

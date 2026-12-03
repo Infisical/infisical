@@ -3,7 +3,6 @@ import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
-import { EmptyState } from "@infisical/cipher/ui/empty";
 import { HeaderSearch } from "@infisical/cipher/ui/header-search";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Select } from "@infisical/cipher/ui/select";
@@ -19,6 +18,7 @@ import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { BanIcon, CheckIcon, ShieldIcon, SplitIcon } from "lucide-react";
 
 import type { ProjectType, TPermissionAuditSource } from "@app/hooks/api/projects/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../data/adapters";
 import { Muted } from "../ui";
@@ -268,11 +268,12 @@ export const PermissionAuditSheet = ({
                 getRowId={(row) => row.key}
                 rowLabel={(row) => row.label}
                 empty={
-                  <EmptyState
-                    size="sm"
-                    icon="search"
-                    title="No matching permissions"
-                    description="Clear the search or access filter."
+                  <NoResultsState
+                    filters={state !== "all"}
+                    onClear={() => {
+                      setSearch("");
+                      setState("all");
+                    }}
                   />
                 }
               />

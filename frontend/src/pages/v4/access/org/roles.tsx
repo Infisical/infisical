@@ -40,6 +40,7 @@ import {
 } from "@app/context/OrgPermissionContext/types";
 import { isCustomOrgRole } from "@app/helpers/roles";
 import type { TOrgRole } from "@app/hooks/api/roles/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";
@@ -349,7 +350,6 @@ export const OrgRolesTab = () => {
         }
       />
       <DataTable
-        filtered={roles.length > 0}
         label="Organization roles"
         rows={list.pageRows}
         columns={columns}
@@ -362,7 +362,7 @@ export const OrgRolesTab = () => {
         onSortChange={list.setSort}
         empty={
           roles.length ? (
-            <EmptyState size="sm" icon="search" title="No organization roles match search" />
+            <NoResultsState onClear={() => list.setSearch("")} />
           ) : (
             <EmptyState size="sm" icon="key" title="This organization does not have any roles" />
           )

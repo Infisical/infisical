@@ -26,6 +26,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultProductMemberOf } from "@app/hooks/api/agentVault/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../../data/adapters";
 import { useV4Session } from "../../../data/session/contract";
@@ -138,7 +139,6 @@ export const AgentVaultMembersTab = () => {
         }
       />
       <DataTable
-        filtered={list.searching}
         label="Users"
         rows={list.rows}
         columns={columns}
@@ -166,7 +166,7 @@ export const AgentVaultMembersTab = () => {
             <EmptyState ghost={false} size="sm" icon="alert" title="Couldn't load users" />
           )) ||
           (list.searching ? (
-            <EmptyState size="sm" icon="search" title="No users match search" />
+            <NoResultsState onClear={() => list.setSearch("")} />
           ) : (
             <EmptyState size="sm" icon="user" title="No users yet" />
           ))

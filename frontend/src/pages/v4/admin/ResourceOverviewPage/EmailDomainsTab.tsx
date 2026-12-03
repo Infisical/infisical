@@ -20,6 +20,7 @@ import { StatusText } from "@infisical/cipher/ui/text";
 
 import type { AdminEmailDomain } from "@app/hooks/api/admin/types";
 import { useDebounce } from "@app/hooks/useDebounce";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
@@ -202,7 +203,6 @@ export const EmailDomainsTab = () => {
         }
       />
       <DataTable
-        filtered={Boolean(debouncedSearch)}
         label="Email domains"
         rows={emailDomains}
         columns={columns}
@@ -221,7 +221,12 @@ export const EmailDomainsTab = () => {
         }}
         empty={
           debouncedSearch ? (
-            <EmptyState size="sm" icon="search" title="No email domains match search" />
+            <NoResultsState
+              onClear={() => {
+                setSearch("");
+                paging.setPage(1);
+              }}
+            />
           ) : (
             <EmptyState size="sm" icon="globe" title="No email domains found" />
           )

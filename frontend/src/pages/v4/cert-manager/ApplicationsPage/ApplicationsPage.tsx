@@ -21,6 +21,7 @@ import { formatDate } from "../../access/roles";
 import { saved } from "../../access/toast";
 import { RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
+import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
@@ -129,19 +130,7 @@ const Page = () => {
         description={error instanceof Error ? error.message : undefined}
       />
     );
-  else if (searching)
-    empty = (
-      <EmptyState
-        size="sm"
-        icon="search"
-        title="No applications match this search"
-        actions={
-          <Button variant="link" onClick={() => setSearch("")}>
-            Clear search
-          </Button>
-        }
-      />
-    );
+  else if (searching) empty = <NoResultsState onClear={() => setSearch("")} />;
 
   return (
     <TooltipProvider>
@@ -173,7 +162,6 @@ const Page = () => {
           }}
         />
         <DataTable
-          filtered={searching}
           label="Applications"
           rows={rows}
           columns={columns}

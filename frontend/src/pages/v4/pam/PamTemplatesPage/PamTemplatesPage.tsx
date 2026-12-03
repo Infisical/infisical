@@ -47,6 +47,7 @@ import {
 } from "@app/hooks/api/pam";
 import { PamSheetTab, usePamSheetState } from "@app/hooks/usePamSheetState";
 import { slugSchema } from "@app/lib/schemas";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { failed, saved, toast } from "../../access/toast";
@@ -409,7 +410,6 @@ export const PamTemplatesPage = () => {
           }
         />
         <DataTable
-          filtered={isFiltered}
           label="Account templates"
           rows={rows}
           columns={columns}
@@ -451,22 +451,12 @@ export const PamTemplatesPage = () => {
           }}
           empty={
             isFiltered ? (
-              <EmptyState
-                size="sm"
-                media="bare"
-                icon="search"
-                title="No templates match your filters"
-                actions={
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setSearch("");
-                      setFilters([]);
-                    }}
-                  >
-                    Clear filters
-                  </Button>
-                }
+              <NoResultsState
+                filters={filters.length > 0}
+                onClear={() => {
+                  setSearch("");
+                  setFilters([]);
+                }}
               />
             ) : (
               <EmptyState

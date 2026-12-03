@@ -27,6 +27,7 @@ import { useOrgPermission } from "../../access/permissions";
 import { toast } from "../../access/toast";
 import { AccessRestricted, RESTRICTED, usePagedList } from "../../access/ui";
 import { copyText } from "../../clipboard";
+import { NoResultsState } from "../../components/no-results-state";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
 import { ConfirmDialog } from "../../networking/confirm-dialog";
@@ -253,7 +254,6 @@ export const GatewaysPanel = ({
         />
       ) : (
         <DataTable
-          filtered={gateways.length > 0}
           label="Gateways"
           rows={list.pageRows}
           loading={isPending}
@@ -308,16 +308,7 @@ export const GatewaysPanel = ({
           }}
           empty={
             gateways.length ? (
-              <EmptyState
-                size="sm"
-                icon="search"
-                title="No gateways match your search"
-                actions={
-                  <Button variant="link" onClick={() => list.setSearch("")}>
-                    Clear search
-                  </Button>
-                }
-              />
+              <NoResultsState onClear={() => list.setSearch("")} />
             ) : (
               <EmptyState size="sm" icon="server" title="No gateways yet" />
             )

@@ -47,6 +47,7 @@ import {
   type MachineAuthTemplateUsage,
   MachineIdentityAuthMethod
 } from "@app/hooks/api/identityAuthTemplates/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
@@ -556,7 +557,6 @@ export const AuthTemplatesSection = () => {
             }}
           />
           <DataTable
-            filtered={searching}
             label="Machine identity auth templates"
             rows={rows}
             columns={columns}
@@ -567,7 +567,14 @@ export const AuthTemplatesSection = () => {
             loadingRows={3}
             sort={sort}
             onSortChange={setSort}
-            empty={<EmptyState size="sm" icon="search" title="No templates match search filter" />}
+            empty={
+              <NoResultsState
+                onClear={() => {
+                  setSearch("");
+                  setPage(1);
+                }}
+              />
+            }
             pagination={
               !loading && totalCount > 0 ? (
                 <Pagination

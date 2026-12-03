@@ -30,6 +30,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 
 import { useProjectPermission } from "../../../access/permissions";
 import { failed, toast } from "../../../access/toast";
+import { NoResultsState } from "../../../components/no-results-state";
 import { usePageSize } from "../../../components/use-page-size";
 import { useV4Adapter } from "../../../data/adapters";
 import { useV4Session } from "../../../data/session/contract";
@@ -326,23 +327,13 @@ export const ChangeRequests = ({
   );
   if (isFiltered)
     empty = (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="search"
-        title="No change requests match these filters"
-        actions={
-          <Button
-            variant="outline"
-            onClick={() => {
-              setFilters([]);
-              setSearch("");
-              refilter();
-            }}
-          >
-            Clear filters
-          </Button>
-        }
+      <NoResultsState
+        filters={filters.length > 0}
+        onClear={() => {
+          setFilters([]);
+          setSearch("");
+          refilter();
+        }}
       />
     );
   if (error)
@@ -418,7 +409,6 @@ export const ChangeRequests = ({
         }
       />
       <DataTable
-        filtered={isFiltered}
         label={isOpen ? "Open change requests" : "Closed change requests"}
         rows={requests}
         columns={columns}

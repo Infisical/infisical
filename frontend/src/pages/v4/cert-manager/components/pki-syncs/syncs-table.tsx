@@ -1,7 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { FilterBar, type FilterBarFilter } from "@infisical/cipher/patterns/filter-bar";
 import { Badge } from "@infisical/cipher/ui/badge";
-import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
@@ -17,6 +16,7 @@ import { PkiSync, PkiSyncStatus } from "@app/hooks/api/pkiSyncs/enums";
 import type { TPkiSync } from "@app/hooks/api/pkiSyncs/types";
 
 import { RESTRICTED, type Sort } from "../../../access/ui";
+import { NoResultsState } from "../../../components/no-results-state";
 import { ProviderIcon } from "../../../components/provider-icon";
 import { providerMedia } from "../../../components/provider-label";
 import { usePageSize } from "../../../components/use-page-size";
@@ -214,23 +214,13 @@ export const PkiSyncsTable = ({
     );
   else if (isFiltered && syncs.length)
     emptyState = (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="search"
-        title="No syncs match your filters"
-        actions={
-          <Button
-            variant="outline"
-            onClick={() => {
-              setQuery("");
-              setFilters([]);
-              setPage(1);
-            }}
-          >
-            Clear filters
-          </Button>
-        }
+      <NoResultsState
+        filters={filters.some((filter) => filter.values.length > 0)}
+        onClear={() => {
+          setQuery("");
+          setFilters([]);
+          setPage(1);
+        }}
       />
     );
 
@@ -310,7 +300,6 @@ export const PkiSyncsTable = ({
         actions={actions}
       />
       <DataTable
-        filtered={isFiltered && syncs.length > 0}
         label={label}
         rows={filtered.slice((current - 1) * pageSize, current * pageSize)}
         columns={columns}

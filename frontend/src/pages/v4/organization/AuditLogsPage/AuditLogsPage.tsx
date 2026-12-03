@@ -56,6 +56,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { useDebounced } from "../../access/org/use-debounced";
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { AccessRestricted } from "../../access/ui";
+import { NoResultsState } from "../../components/no-results-state";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { useUpgradeGate } from "../../license";
@@ -664,6 +665,16 @@ const LogsTable = ({
       }
     />
   );
+  if (filtered && !actorId)
+    empty = (
+      <NoResultsState
+        filters
+        onClear={() => {
+          setFilters([]);
+          reset();
+        }}
+      />
+    );
   if (onUpgrade)
     empty = (
       <EmptyState
@@ -728,7 +739,6 @@ const LogsTable = ({
   );
   const table = (
     <DataTable<AuditLog>
-      filtered
       key={[active.from, active.to, JSON.stringify(filters)].join()}
       label={`Audit log, ${active.title}`}
       rows={rows}

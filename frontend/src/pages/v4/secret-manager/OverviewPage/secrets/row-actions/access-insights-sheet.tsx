@@ -37,6 +37,7 @@ import {
 import { accessLinks } from "../../../../access/links";
 import { useOrgPermission, useProjectPermission } from "../../../../access/permissions";
 import { useProjectScope } from "../../../../access/project/scope";
+import { NoResultsState } from "../../../../components/no-results-state";
 import { useV4Adapter } from "../../../../data/adapters";
 import type { TSecretAccessList } from "../../../../data/secrets/contract-flows";
 import { useV4Session } from "../../../../data/session/contract";
@@ -272,7 +273,17 @@ export function AccessInsightsSheet({
     />
   );
   if (showAll) empty = <EmptyState icon={UsersIcon} title="This project has no members" />;
-  if (filtered) empty = <EmptyState icon="search" title="No matching members" />;
+  if (filtered)
+    empty = (
+      <NoResultsState
+        size="default"
+        filters={types.size > 0}
+        onClear={() => {
+          setSearch("");
+          if (types.size > 0) setFilters([]);
+        }}
+      />
+    );
   const columns: DataTableColumn<AccessRow>[] = [
     {
       id: "name",
@@ -406,7 +417,6 @@ export function AccessInsightsSheet({
                 loadingRows={4}
                 rowActions={{ renderMenu: (row) => menu(row, setPrivilegeTarget) }}
                 empty={empty}
-                filtered={filtered}
                 ghost={false}
               />
             </FrameScope>

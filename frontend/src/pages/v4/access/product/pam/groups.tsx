@@ -29,6 +29,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import type { TGroupMembership } from "@app/hooks/api/groups/types";
 import { ProjectMembershipRole } from "@app/hooks/api/roles/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { OrgAccessControlTabSections } from "@app/types/org";
 
 import { useV4Adapter } from "../../../data/adapters";
@@ -281,7 +282,6 @@ export const PamGroupsTab = () => {
         }
       />
       <DataTable
-        filtered={Boolean(list.search.trim())}
         label="Groups"
         rows={list.pageRows}
         columns={columns}
@@ -297,7 +297,7 @@ export const PamGroupsTab = () => {
             <EmptyState ghost={false} size="sm" icon="alert" title="Couldn't load groups" />
           )) ||
           (list.search.trim() ? (
-            <EmptyState size="sm" icon="search" title="No groups match search" />
+            <NoResultsState onClear={() => list.setSearch("")} />
           ) : (
             <EmptyState size="sm" icon="user" title="No groups found" />
           ))

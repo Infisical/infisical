@@ -34,6 +34,7 @@ import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Select } from "@infisical/cipher/ui/select";
 
 import { ProjectType, ProjectVersion } from "@app/hooks/api/projects/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { RoleSelect } from "../../components/role-select";
@@ -512,8 +513,7 @@ export const ProjectMembershipsSection = ({
 
   let empty = <EmptyState size="sm" icon="folder" title={text.emptyTitle} />;
   if (error) empty = <EmptyState size="sm" icon="alert" title="Could not load products" />;
-  else if (searching)
-    empty = <EmptyState size="sm" icon="search" title="No memberships match this search" />;
+  else if (searching) empty = <NoResultsState onClear={() => list.setSearch("")} />;
 
   return (
     <>
@@ -553,7 +553,6 @@ export const ProjectMembershipsSection = ({
           sort={list.sort}
           onSortChange={list.setSort}
           pagination={list.pagination}
-          filtered={searching}
           empty={empty}
         />
       </Card>

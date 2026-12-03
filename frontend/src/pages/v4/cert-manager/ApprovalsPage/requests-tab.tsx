@@ -4,7 +4,6 @@ import {
   type FilterBarField,
   type FilterBarFilter
 } from "@infisical/cipher/patterns/filter-bar";
-import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Input } from "@infisical/cipher/ui/input";
@@ -19,6 +18,7 @@ import {
   type TApprovalRequest
 } from "@app/hooks/api/approvalRequests/types";
 
+import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
@@ -156,7 +156,6 @@ export const RequestsTab = ({ orgId, projectId }: { orgId: string; projectId: st
         }
       />
       <DataTable
-        filtered={requests.length > 0}
         label="Certificate approval requests"
         rows={rows.slice((page - 1) * pageSize, page * pageSize)}
         loading={isPending}
@@ -165,22 +164,13 @@ export const RequestsTab = ({ orgId, projectId }: { orgId: string; projectId: st
         rowLabel={(request) => request.requesterName || request.id}
         empty={
           filtered && requests.length ? (
-            <EmptyState
-              size="sm"
-              icon="search"
-              title="No certificate approval requests match"
-              actions={
-                <Button
-                  variant="link"
-                  onClick={() => {
-                    setQuery("");
-                    setFilters(openOnly);
-                    setPage(1);
-                  }}
-                >
-                  Clear filters
-                </Button>
-              }
+            <NoResultsState
+              filters={status !== ApprovalRequestStatus.Pending}
+              onClear={() => {
+                setQuery("");
+                setFilters(openOnly);
+                setPage(1);
+              }}
             />
           ) : (
             <EmptyState size="sm" icon="inbox" title="No certificate approval requests found" />

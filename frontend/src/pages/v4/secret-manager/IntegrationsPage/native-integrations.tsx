@@ -25,6 +25,7 @@ import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 import { useProjectPermission } from "../../access/permissions";
 import { formatDateTime } from "../../access/roles";
 import { AccessRestricted, RESTRICTED, type Sort } from "../../access/ui";
+import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { useGo } from "../../links";
@@ -210,23 +211,13 @@ export const NativeIntegrationsTab = ({
     );
   else if (isFiltered && integrations.length)
     empty = (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="search"
-        title="No integrations match your filters"
-        actions={
-          <Button
-            variant="outline"
-            onClick={() => {
-              setQuery("");
-              setFilters([]);
-              setPage(1);
-            }}
-          >
-            Clear filters
-          </Button>
-        }
+      <NoResultsState
+        filters={filters.some((filter) => filter.values.length > 0)}
+        onClear={() => {
+          setQuery("");
+          setFilters([]);
+          setPage(1);
+        }}
       />
     );
 
@@ -340,7 +331,6 @@ export const NativeIntegrationsTab = ({
         }
       />
       <DataTable
-        filtered={isFiltered && integrations.length > 0}
         label="Native integrations"
         rows={filtered.slice((current - 1) * pageSize, current * pageSize)}
         columns={columns}

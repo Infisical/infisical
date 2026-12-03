@@ -11,6 +11,7 @@ import { UserCogIcon } from "lucide-react";
 
 import type { Identity } from "@app/hooks/api/identities/types";
 import { useDebounce } from "@app/hooks/useDebounce";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
@@ -78,7 +79,6 @@ export const IdentitiesTab = () => {
         }
       />
       <DataTable
-        filtered={Boolean(debouncedSearch)}
         label="Machine identities"
         rows={identities}
         columns={columns}
@@ -99,7 +99,12 @@ export const IdentitiesTab = () => {
         }}
         empty={
           debouncedSearch ? (
-            <EmptyState size="sm" icon="search" title="No machine identities match search" />
+            <NoResultsState
+              onClear={() => {
+                setSearch("");
+                paging.setPage(1);
+              }}
+            />
           ) : (
             <EmptyState size="sm" icon="machine" title="No identities found" />
           )

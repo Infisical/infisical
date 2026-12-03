@@ -37,6 +37,7 @@ import { OauthGrantType, type TOauthClient } from "@app/hooks/api/oauthClients/t
 import { useOrgPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
 import { AccessRestricted, Muted, RESTRICTED } from "../../access/ui";
+import { NoResultsState } from "../../components/no-results-state";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { v4Path } from "../../links";
@@ -204,7 +205,6 @@ const OauthClientsList = ({
         }
       />
       <DataTable
-        filtered={oauthClients.length > 0}
         label="OAuth applications"
         rows={rows}
         columns={columns}
@@ -215,7 +215,7 @@ const OauthClientsList = ({
         loadingRows={3}
         empty={
           oauthClients.length ? (
-            <EmptyState size="sm" icon="search" title="No OAuth applications match search" />
+            <NoResultsState onClear={() => setSearch("")} />
           ) : (
             <EmptyState
               size="sm"

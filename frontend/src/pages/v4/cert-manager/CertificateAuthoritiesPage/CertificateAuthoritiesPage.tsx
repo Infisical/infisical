@@ -34,6 +34,7 @@ import type {
 import { CertKeySource } from "@app/hooks/api/signers/types";
 
 import { AccessRestricted, ListToolbar } from "../../access/ui";
+import { NoResultsState } from "../../components/no-results-state";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
@@ -90,12 +91,13 @@ const useListState = <T extends TUnifiedCertificateAuthority>(
         current.includes(value) ? current.filter((entry) => entry !== value) : [...current, value]
       )
   };
-  const filtered = Boolean(search.trim()) || statuses.length > 0;
+  const hasFilters = statuses.length > 0;
+  const filtered = Boolean(search.trim()) || hasFilters;
   const clear = () => {
     setSearch("");
     setStatuses([]);
   };
-  return { search, setSearch, sort, setSort, visible, filter, filtered, clear };
+  return { search, setSearch, sort, setSort, visible, filter, filtered, hasFilters, clear };
 };
 
 const internalText = (ca: TInternalCertificateAuthority) => [
@@ -263,16 +265,7 @@ const InternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
           onSortChange={list.setSort}
           empty={
             list.filtered ? (
-              <EmptyState
-                size="sm"
-                icon="search"
-                title="No internal CAs match"
-                actions={
-                  <Button variant="link" onClick={list.clear}>
-                    Clear filters
-                  </Button>
-                }
-              />
+              <NoResultsState filters={list.hasFilters} onClear={list.clear} />
             ) : (
               <EmptyState
                 size="sm"
@@ -442,16 +435,7 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
           }
           empty={
             list.filtered ? (
-              <EmptyState
-                size="sm"
-                icon="search"
-                title="No external CAs match"
-                actions={
-                  <Button variant="link" onClick={list.clear}>
-                    Clear filters
-                  </Button>
-                }
-              />
+              <NoResultsState filters={list.hasFilters} onClear={list.clear} />
             ) : (
               <EmptyState
                 size="sm"

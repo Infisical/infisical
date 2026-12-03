@@ -37,6 +37,7 @@ import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 
 import { errorMessage, failed, toast } from "../../../../access/toast";
 import { copyText } from "../../../../clipboard";
+import { NoResultsState } from "../../../../components/no-results-state";
 import { usePageSize } from "../../../../components/use-page-size";
 import { useV4Adapter } from "../../../../data/adapters";
 import { v4Path } from "../../../../links";
@@ -758,6 +759,8 @@ function ResultsArea({
   searchLimit,
   error,
   onRetry,
+  hasFilters,
+  onClear,
   table
 }: {
   results?: Results;
@@ -766,6 +769,8 @@ function ResultsArea({
   searchLimit?: number;
   error?: unknown;
   onRetry?: () => void;
+  hasFilters: boolean;
+  onClear: () => void;
   table: Omit<Parameters<typeof ResultsTable>[0], "results" | "loading">;
 }) {
   if (error && !loading)
@@ -793,11 +798,7 @@ function ResultsArea({
         description={`Try removing a condition or matching any. Search checks up to ${searchLimit ?? 100} candidates per metadata query.`}
       />
     ) : (
-      <EmptyState
-        icon="search"
-        title="No matching resources"
-        description="Try a different search or remove a filter."
-      />
+      <NoResultsState size="default" filters={hasFilters} onClear={onClear} />
     );
   return <ResultsTable {...table} results={results ?? { hits: [], total: 0 }} loading={loading} />;
 }
@@ -889,6 +890,11 @@ function SearchResults({
             searchLimit={searchLimit}
             error={error}
             onRetry={retry}
+            hasFilters={activeCount > 0}
+            onClear={() => {
+              setQuery("");
+              setFilters(INITIAL_FILTERS);
+            }}
             table={{
               orgId,
               projectId,

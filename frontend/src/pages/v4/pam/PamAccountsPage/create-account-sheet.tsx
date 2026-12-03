@@ -27,6 +27,7 @@ import {
   PamResourcePermissionActions,
   type TPamAccountTemplateWithCount
 } from "@app/hooks/api/pam";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { useOrgId } from "../../access/permissions";
@@ -295,14 +296,13 @@ export const CreateAccountSheet = ({
           </InlineGrow>
           {manageTemplates}
         </Inline>
-        {visibleTemplates.length === 0 ? (
-          <EmptyState
-            size="sm"
-            media="bare"
-            icon={templates.length ? "search" : "file"}
-            title={templates.length ? "No templates match your search" : "No templates yet"}
-          />
-        ) : (
+        {visibleTemplates.length === 0 && templates.length > 0 && (
+          <NoResultsState onClear={() => setTemplateSearch("")} />
+        )}
+        {templates.length === 0 && (
+          <EmptyState size="sm" media="bare" icon="file" title="No templates yet" />
+        )}
+        {visibleTemplates.length > 0 && (
           <RadioGroup aria-label="Account template" value={templateId} onValueChange={pickTemplate}>
             {visibleTemplates.map((candidate) => {
               const meta = typeMap.get(candidate.type);

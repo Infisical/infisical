@@ -23,6 +23,7 @@ import {
   type TPamFolderWithCount
 } from "@app/hooks/api/pam";
 import { useDebounce } from "@app/hooks/useDebounce";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
@@ -196,20 +197,7 @@ export const PamAccountsPage = () => {
       description="Ask your PAM admin to grant you access to a folder or account."
     />
   );
-  if (filterActive)
-    empty = (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="search"
-        title="No accounts match your search"
-        actions={
-          <Button variant="outline" onClick={() => setSearchInput("")}>
-            Clear search
-          </Button>
-        }
-      />
-    );
+  if (filterActive) empty = <NoResultsState onClear={() => setSearchInput("")} />;
   else if (canManage)
     empty = (
       <EmptyState
@@ -278,7 +266,6 @@ export const PamAccountsPage = () => {
           }
         />
         <DataTable
-          filtered={filterActive}
           label="Accounts"
           rows={folders.length || filterActive ? rows : []}
           columns={columns}

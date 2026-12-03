@@ -31,6 +31,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { ProjectMembershipRole } from "@app/hooks/api/roles/types";
 import type { TWorkspaceUser } from "@app/hooks/api/users/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../../data/adapters";
 import { useV4Session } from "../../../data/session/contract";
@@ -327,7 +328,6 @@ export const PamMembersTab = () => {
         }
       />
       <DataTable
-        filtered={Boolean(list.search.trim())}
         label="Members"
         rows={list.pageRows}
         columns={columns}
@@ -343,7 +343,7 @@ export const PamMembersTab = () => {
             <EmptyState ghost={false} size="sm" icon="alert" title="Couldn't load members" />
           )) ||
           (list.search.trim() ? (
-            <EmptyState size="sm" icon="search" title="No members match search" />
+            <NoResultsState onClear={() => list.setSearch("")} />
           ) : (
             <EmptyState size="sm" icon="user" title="No members found" />
           ))

@@ -21,6 +21,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { useOrgId } from "../../access/permissions";
 import { failed } from "../../access/toast";
 import { RESTRICTED } from "../../access/ui";
+import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
@@ -173,19 +174,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
         description={error instanceof Error ? error.message : undefined}
       />
     );
-  else if (debouncedSearch)
-    empty = (
-      <EmptyState
-        size="sm"
-        icon="search"
-        title="No discovery jobs match this search"
-        actions={
-          <Button variant="link" onClick={() => setSearch("")}>
-            Clear search
-          </Button>
-        }
-      />
-    );
+  else if (debouncedSearch) empty = <NoResultsState onClear={() => setSearch("")} />;
 
   return (
     <Stack gap="toolbar">
@@ -210,7 +199,6 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
         </Button>
       </Inline>
       <DataTable
-        filtered={Boolean(debouncedSearch)}
         label="Discovery jobs"
         rows={rows}
         columns={columns}

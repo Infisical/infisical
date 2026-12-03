@@ -27,6 +27,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { toast } from "../../access/toast";
 import { AccessRestricted } from "../../access/ui";
 import { copyText } from "../../clipboard";
+import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 
@@ -191,7 +192,6 @@ export const ScanHistoryTab = ({ dataSource }: { dataSource: TSecretScanningData
         }
       />
       <DataTable
-        filtered={scans.length > 0}
         label="Scan history"
         rows={filtered.slice((page - 1) * pageSize, page * pageSize)}
         columns={columns}
@@ -218,7 +218,12 @@ export const ScanHistoryTab = ({ dataSource }: { dataSource: TSecretScanningData
         }}
         empty={
           scans.length ? (
-            <EmptyState size="sm" media="bare" icon="search" title="No scans match your search" />
+            <NoResultsState
+              onClear={() => {
+                setQuery("");
+                setPage(1);
+              }}
+            />
           ) : (
             <EmptyState
               size="sm"

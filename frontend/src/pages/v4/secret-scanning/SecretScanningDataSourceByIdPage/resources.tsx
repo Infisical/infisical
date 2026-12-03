@@ -68,6 +68,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { errorMessage, failed, toast } from "../../access/toast";
 import { AccessRestricted, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
+import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
@@ -180,22 +181,15 @@ const AddResourceSheet = ({
           }
         />
       );
+    if (!available.length && hasExcluded) return <NoResultsState onClear={() => setQuery("")} />;
     if (!available.length)
       return (
         <EmptyState
           size="sm"
           media="bare"
-          icon={hasExcluded ? "search" : "git"}
-          title={
-            hasExcluded
-              ? `No ${resource.pluralNoun} match your search`
-              : `No ${resource.pluralNoun} left to add`
-          }
-          description={
-            hasExcluded
-              ? undefined
-              : `Every ${resource.singularNoun} this connection can access is already scanned.`
-          }
+          icon="git"
+          title={`No ${resource.pluralNoun} left to add`}
+          description={`Every ${resource.singularNoun} this connection can access is already scanned.`}
         />
       );
     return (
@@ -430,7 +424,6 @@ export const ResourcesTab = ({ dataSource }: { dataSource: TSecretScanningDataSo
         }
       />
       <DataTable
-        filtered={Boolean(debounced)}
         label={resource.pluralTitle}
         rows={rows}
         columns={columns}
@@ -490,12 +483,7 @@ export const ResourcesTab = ({ dataSource }: { dataSource: TSecretScanningDataSo
         }}
         empty={
           debounced ? (
-            <EmptyState
-              size="sm"
-              media="bare"
-              icon="search"
-              title={`No ${resource.pluralNoun} match your search`}
-            />
+            <NoResultsState onClear={() => setQuery("")} />
           ) : (
             <EmptyState
               size="sm"

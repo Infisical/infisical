@@ -38,6 +38,7 @@ import {
 } from "@app/hooks/api/pam";
 import { useDebounce } from "@app/hooks/useDebounce";
 import { PamSheetTab } from "@app/hooks/usePamSheetState";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { failed, saved } from "../../access/toast";
@@ -173,16 +174,16 @@ const StagedTab = ({
           })
         }
         empty={
-          <EmptyState
-            size="sm"
-            media="bare"
-            icon={paging.params.search ? "search" : "radar"}
-            title={
-              paging.params.search
-                ? "No accounts match your search"
-                : "No staged accounts. Run a scan to discover accounts."
-            }
-          />
+          paging.params.search ? (
+            <NoResultsState onClear={() => paging.setSearch("")} />
+          ) : (
+            <EmptyState
+              size="sm"
+              media="bare"
+              icon="radar"
+              title="No staged accounts. Run a scan to discover accounts."
+            />
+          )
         }
         pagination={paging.pagination(data?.totalCount ?? 0, "Staged account pages")}
         actionBar={
@@ -289,16 +290,16 @@ const StaleTab = ({
         getRowId={(row) => row.id}
         rowLabel={(row) => row.name}
         empty={
-          <EmptyState
-            size="sm"
-            media="bare"
-            icon={paging.params.search ? "search" : "check-c"}
-            title={
-              paging.params.search
-                ? "No accounts match your search"
-                : "No stale accounts. The latest scan found everything imported from this source."
-            }
-          />
+          paging.params.search ? (
+            <NoResultsState onClear={() => paging.setSearch("")} />
+          ) : (
+            <EmptyState
+              size="sm"
+              media="bare"
+              icon="check-c"
+              title="No stale accounts. The latest scan found everything imported from this source."
+            />
+          )
         }
         pagination={paging.pagination(data?.totalCount ?? 0, "Stale account pages")}
       />

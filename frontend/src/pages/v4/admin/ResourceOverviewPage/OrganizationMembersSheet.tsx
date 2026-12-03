@@ -23,6 +23,7 @@ import { MailIcon, UserMinusIcon } from "lucide-react";
 import { OrgMembershipRole } from "@app/helpers/roles";
 import type { OrganizationWithProjects } from "@app/hooks/api/admin/types";
 import { OrgMembershipStatus } from "@app/hooks/api/organization/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
@@ -198,15 +199,16 @@ export const OrganizationMembersSheet = ({
               sort={sort}
               onSortChange={setSort}
               empty={
-                <EmptyState
-                  size="sm"
-                  icon={members.length ? "search" : "user"}
-                  title={
-                    members.length
-                      ? "No organization users match search"
-                      : "No organization users found"
-                  }
-                />
+                members.length ? (
+                  <NoResultsState
+                    onClear={() => {
+                      setSearch("");
+                      setPage(1);
+                    }}
+                  />
+                ) : (
+                  <EmptyState size="sm" icon="user" title="No organization users found" />
+                )
               }
               pagination={
                 filtered.length > 0 ? (

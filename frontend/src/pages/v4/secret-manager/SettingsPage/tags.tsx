@@ -44,6 +44,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { saved } from "../../access/toast";
 import { AccessRestricted, ListToolbar, Muted, RESTRICTED, usePagedList } from "../../access/ui";
+import { NoResultsState } from "../../components/no-results-state";
 import { useV4Adapter } from "../../data/adapters";
 
 import styles from "./tags.module.css";
@@ -316,12 +317,14 @@ export const TagsSettings = () => {
               pagination={loading ? undefined : list.pagination}
             />
           ) : (
-            <EmptyState
-              size="sm"
-              icon={searching ? "search" : "tag"}
-              title={searching ? "No tags match search" : "No tags"}
-              description={searching ? undefined : "Tags group secrets across environments."}
-            />
+            (searching && <NoResultsState onClear={() => list.setSearch("")} />) || (
+              <EmptyState
+                size="sm"
+                icon="tag"
+                title="No tags"
+                description="Tags group secrets across environments."
+              />
+            )
           ))}
       </Card>
       <TagDialog

@@ -17,6 +17,7 @@ import { UserCogIcon } from "lucide-react";
 import { InstanceUserManagementUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
 import type { User } from "@app/hooks/api/users/types";
 import { useDebounce } from "@app/hooks/useDebounce";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
@@ -154,7 +155,6 @@ export const UsersTab = () => {
         }
       />
       <DataTable
-        filtered={Boolean(debouncedSearch) || adminsOnly}
         label="Users"
         rows={users}
         columns={columns}
@@ -189,7 +189,14 @@ export const UsersTab = () => {
         }
         empty={
           debouncedSearch || adminsOnly ? (
-            <EmptyState size="sm" icon="search" title="No users match these filters" />
+            <NoResultsState
+              filters={adminsOnly}
+              onClear={() => {
+                setSearch("");
+                setFilters([]);
+                paging.setPage(1);
+              }}
+            />
           ) : (
             <EmptyState size="sm" icon="user" title="No users found" />
           )

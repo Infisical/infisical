@@ -26,6 +26,7 @@ import {
 import { formatDate, formatDateTime } from "../../access/roles";
 import { failed, toast } from "../../access/toast";
 import { RESTRICTED } from "../../access/ui";
+import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import type { PkiApplicationPermission } from "../../data/pki-applications/contract";
@@ -305,7 +306,6 @@ export const RequestsTab = ({
         />
       )}
       <DataTable
-        filtered={filtered}
         label={`Certificate requests in ${application.name}`}
         rows={rows}
         loading={isPending}
@@ -370,22 +370,13 @@ export const RequestsTab = ({
             />
           )) ||
           (filtered ? (
-            <EmptyState
-              size="sm"
-              icon="search"
-              title="No certificate requests match"
-              actions={
-                <Button
-                  variant="link"
-                  onClick={() => {
-                    setQuery("");
-                    setFilters([]);
-                    setPage(1);
-                  }}
-                >
-                  Clear filters
-                </Button>
-              }
+            <NoResultsState
+              filters={filters.some((filter) => filter.values.length > 0)}
+              onClear={() => {
+                setQuery("");
+                setFilters([]);
+                setPage(1);
+              }}
             />
           ) : (
             <EmptyState size="sm" icon="inbox" title="No certificate requests yet" />

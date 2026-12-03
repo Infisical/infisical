@@ -47,6 +47,7 @@ import {
 } from "@app/hooks/api/identities/types";
 import { OrgIdentityOrderBy } from "@app/hooks/api/organization/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { ProviderLabel } from "../../components/provider-label";
@@ -451,16 +452,8 @@ export const OrgIdentitiesTab = () => {
       )
   };
 
-  const scopeLabel = scope === "project" ? "project" : "organization";
   let empty = { title: "No machine identities have been added to this organization" };
-  if (searching)
-    empty = {
-      title:
-        scope === "all"
-          ? "No machine identities match your search"
-          : `No ${scopeLabel} machine identities match your search`
-    };
-  else if (scope === "project") empty = { title: "No project machine identities found" };
+  if (scope === "project") empty = { title: "No project machine identities found" };
   const allCount = (counts?.organization ?? 0) + (counts?.project ?? 0) || undefined;
 
   return (
@@ -515,7 +508,6 @@ export const OrgIdentitiesTab = () => {
           }
         />
         <DataTable
-          filtered={searching}
           label="Organization machine identities"
           rows={rows}
           columns={columns}
@@ -530,18 +522,16 @@ export const OrgIdentitiesTab = () => {
             setPage(1);
           }}
           empty={
-            <EmptyState
-              size="sm"
-              icon={searching ? "search" : "machine"}
-              title={empty.title}
-              actions={
-                searching ? (
-                  <Button variant="link" onClick={() => setSearch("")}>
-                    Clear search
-                  </Button>
-                ) : undefined
-              }
-            />
+            searching ? (
+              <NoResultsState
+                onClear={() => {
+                  setSearch("");
+                  setPage(1);
+                }}
+              />
+            ) : (
+              <EmptyState size="sm" icon="machine" title={empty.title} />
+            )
           }
           pagination={
             !isPending && totalCount > 0 ? (

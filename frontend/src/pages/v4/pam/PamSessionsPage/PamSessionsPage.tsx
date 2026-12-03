@@ -10,7 +10,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
-import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
@@ -34,6 +33,7 @@ import {
 } from "@app/hooks/api/pam";
 import { useDebounce } from "@app/hooks/useDebounce";
 import { usePamSheetState } from "@app/hooks/usePamSheetState";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { failed, saved } from "../../access/toast";
@@ -322,7 +322,6 @@ export const PamSessionsPage = () => {
           }
         />
         <DataTable
-          filtered={isFiltered}
           label="Sessions"
           rows={sessions}
           columns={columns}
@@ -343,23 +342,13 @@ export const PamSessionsPage = () => {
           }}
           empty={
             isFiltered ? (
-              <EmptyState
-                size="sm"
-                media="bare"
-                icon="search"
-                title="No sessions match your filters"
-                actions={
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setSearch("");
-                      setFilters([]);
-                      setPage(1);
-                    }}
-                  >
-                    Clear filters
-                  </Button>
-                }
+              <NoResultsState
+                filters={filters.length > 0}
+                onClear={() => {
+                  setSearch("");
+                  setFilters([]);
+                  setPage(1);
+                }}
               />
             ) : (
               <EmptyState

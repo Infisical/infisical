@@ -37,6 +37,7 @@ import { IdentityAuthMethod } from "@app/hooks/api/identities/enums";
 import { useOrgPermission } from "../../access/permissions";
 import { toast } from "../../access/toast";
 import { RESTRICTED, usePagedList } from "../../access/ui";
+import { NoResultsState } from "../../components/no-results-state";
 import { ProviderLabel, providerOf } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -366,8 +367,7 @@ export const PoolsTable = ({
   });
 
   let empty = <EmptyState size="sm" icon="server" title="No gateway pools yet" />;
-  if (pools.length)
-    empty = <EmptyState size="sm" icon="search" title="No gateway pools match your search" />;
+  if (pools.length) empty = <NoResultsState />;
   if (!isEnterprise)
     empty = (
       <EmptyState
@@ -427,7 +427,6 @@ export const PoolsTable = ({
   return (
     <>
       <DataTable
-        filtered={pools.length > 0}
         label="Gateway pools"
         rows={list.pageRows}
         loading={isEnterprise && isPending}

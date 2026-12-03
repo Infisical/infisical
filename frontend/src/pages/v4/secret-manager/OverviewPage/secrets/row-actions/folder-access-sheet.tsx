@@ -55,6 +55,7 @@ import {
 } from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
 
 import { NoExpiry } from "../../../../components/no-expiry";
+import { NoResultsState } from "../../../../components/no-results-state";
 import { Gate } from "../flows/shared";
 import {
   type AccessMember,
@@ -882,10 +883,8 @@ const rosterOf = (
   };
 };
 
-const emptyStateOf = (rosterCount: number, isFiltering: boolean, manageBlock?: string) => {
+const emptyStateOf = (rosterCount: number, manageBlock?: string) => {
   if (manageBlock) return { title: "Access restricted", description: `${manageBlock}.` };
-  if (isFiltering && rosterCount > 0)
-    return { title: "No matching access", description: "Clear a filter, or check another page." };
   if (rosterCount === 0) return { title: "No project members" };
   return {
     title: "No access on this page",
@@ -951,7 +950,7 @@ export function FolderAccessSheet({
     filter
   );
 
-  const emptyState = emptyStateOf(rosterCount, isFiltering, manageBlock);
+  const emptyState = emptyStateOf(rosterCount, manageBlock);
 
   const writeGrant = (actor: Actor, grant: FolderGrant | null, member?: Partial<AccessMember>) =>
     onChange((current) => {
@@ -1045,15 +1044,26 @@ export function FolderAccessSheet({
                 }
               />
 
-              {!actors.length && !isSearching && (
-                <EmptyState
-                  icon="user"
-                  title={emptyState.title}
-                  description={emptyState.description}
-                />
+              {!actors.length && !isSearching && isFiltering && rosterCount > 0 && !manageBlock && (
+                <NoResultsState filters onClear={() => setFilters([])} />
               )}
+              {!actors.length &&
+                !isSearching &&
+                !(isFiltering && rosterCount > 0 && !manageBlock) && (
+                  <EmptyState
+                    icon="user"
+                    title={emptyState.title}
+                    description={emptyState.description}
+                  />
+                )}
               {isSearching && !actors.length && !candidates.length && !orgCandidates.length && (
-                <SmallText muted>No members match your search and filters.</SmallText>
+                <NoResultsState
+                  filters={isFiltering}
+                  onClear={() => {
+                    setSearch("");
+                    setFilters([]);
+                  }}
+                />
               )}
 
               {actors.length > 0 && (

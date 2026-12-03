@@ -25,6 +25,7 @@ import type { PkiSync } from "@app/hooks/api/pkiSyncs/enums";
 
 import { formatDate } from "../../../../access/roles";
 import { toast } from "../../../../access/toast";
+import { NoResultsState } from "../../../../components/no-results-state";
 import { useV4Adapter } from "../../../../data/adapters";
 import { usePkiSyncOption, usePkiSyncScope } from "../shared";
 
@@ -242,16 +243,16 @@ export const CertificateManagementDialog = ({
               onSelectionChange={changeSelection}
               selectionDisabledReason={selectionBlock}
               empty={
-                <EmptyState
-                  size="sm"
-                  media="bare"
-                  icon={search ? "search" : "cert"}
-                  title={
-                    search
-                      ? "No certificates match your search"
-                      : "No certificates available for sync"
-                  }
-                />
+                search ? (
+                  <NoResultsState onClear={() => setSearch("")} />
+                ) : (
+                  <EmptyState
+                    size="sm"
+                    media="bare"
+                    icon="cert"
+                    title="No certificates available for sync"
+                  />
+                )
               }
               pagination={
                 totalCount > PAGE_SIZE ? (

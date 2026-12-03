@@ -16,6 +16,7 @@ import type { TUnusedAccessActor } from "@app/hooks/api/secretInsights/types";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { errorMessage } from "../../access/toast";
+import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { updatesIn } from "./insights.utils";
@@ -163,7 +164,14 @@ export const UnusedAccessCard = ({
       />
     );
   else if (debouncedSearch)
-    empty = <EmptyState size="sm" icon="search" title="No matching identity" />;
+    empty = (
+      <NoResultsState
+        onClear={() => {
+          setSearch("");
+          setPage(1);
+        }}
+      />
+    );
   else if (!isJudging && data)
     empty = (
       <EmptyState
