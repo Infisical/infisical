@@ -1,12 +1,9 @@
 import RE2 from "re2";
 
 import { request } from "@app/lib/config/request";
+import { extractPrincipalArn, parseSignedGetCallerIdentityRequest } from "@app/lib/credential-checks/aws";
 import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import {
-  extractPrincipalArn,
-  parseSignedGetCallerIdentityRequest
-} from "@app/services/identity-aws-auth/identity-aws-auth-fns";
 
 import { TGetCallerIdentityResponse } from "./aws-auth-types";
 

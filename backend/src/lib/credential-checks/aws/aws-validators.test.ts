@@ -5,7 +5,7 @@ import {
   validateAccountIdsForUpdate,
   validatePrincipalArns,
   validatePrincipalArnsForUpdate
-} from "./identity-aws-auth-validators";
+} from "./aws-validators";
 
 describe("AWS allow list validators", () => {
   test("an omitted list stays undefined on update, so the stored value is kept", () => {
