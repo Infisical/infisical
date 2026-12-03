@@ -147,7 +147,7 @@ describe("GatewayConnectionService.getPlatformConnectionDetailsByGatewayId", () 
     const certificate = new x509.X509Certificate(details!.gateway.clientCertificate);
     const cas = await orgGatewayCaService.getOrgCas(orgId);
     expect(certificate.subject).toBe(`O=${orgId}, OU=gateway-client, CN=platform:${gatewayId}`);
-    expect(certificate.issuer).toBe(new x509.X509Certificate(cas.gatewayClientCaCertificate).subject);
+    expect(certificate.issuer).toBe(new x509.X509Certificate(new Uint8Array(cas.gatewayClientCaCertificate)).subject);
     expect(certificate.notAfter.getTime() - certificate.notBefore.getTime()).toBe((5 + 4) * 60 * 1000);
     expect(jsonExtension(certificate, GATEWAY_ROUTING_INFO_OID)).toEqual({
       targetHost: "db.internal",

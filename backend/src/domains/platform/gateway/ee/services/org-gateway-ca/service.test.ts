@@ -28,9 +28,9 @@ describe("OrgGatewayCaService.getOrgCas", () => {
     const cas = await orgGatewayCaService.getOrgCas(orgId);
 
     // Assert
-    const root = new x509.X509Certificate(cas.rootGatewayCaCertificate);
-    const server = new x509.X509Certificate(cas.gatewayServerCaCertificate);
-    const client = new x509.X509Certificate(cas.gatewayClientCaCertificate);
+    const root = new x509.X509Certificate(new Uint8Array(cas.rootGatewayCaCertificate));
+    const server = new x509.X509Certificate(new Uint8Array(cas.gatewayServerCaCertificate));
+    const client = new x509.X509Certificate(new Uint8Array(cas.gatewayClientCaCertificate));
     expect(root.subject).toBe(`O=${orgId}, CN=Infisical Gateway Root CA`);
     expect([server.issuer, client.issuer]).toEqual([root.subject, root.subject]);
     expect(cas.gatewayServerCaCertificateChain.toString()).toBe(root.toString("pem"));

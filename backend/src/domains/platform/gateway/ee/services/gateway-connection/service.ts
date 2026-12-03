@@ -44,9 +44,9 @@ const issueClientCertificate = async ({
   extensions: x509.Extension[];
 }) => {
   const alg = keyAlgorithmToAlgCfg(CertKeyAlgorithm.RSA_2048);
-  const rootCaCert = new x509.X509Certificate(cas.rootGatewayCaCertificate);
-  const clientCaCert = new x509.X509Certificate(cas.gatewayClientCaCertificate);
-  const serverCaCert = new x509.X509Certificate(cas.gatewayServerCaCertificate);
+  const rootCaCert = new x509.X509Certificate(new Uint8Array(cas.rootGatewayCaCertificate));
+  const clientCaCert = new x509.X509Certificate(new Uint8Array(cas.gatewayClientCaCertificate));
+  const serverCaCert = new x509.X509Certificate(new Uint8Array(cas.gatewayServerCaCertificate));
 
   const clientCaKey = await crypto.nativeCrypto.subtle.importKey(
     "pkcs8",

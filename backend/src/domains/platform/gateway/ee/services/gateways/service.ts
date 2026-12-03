@@ -646,9 +646,9 @@ export class GatewayService implements TGatewayService {
     gateway: { id: string; name: string; directAddress: string | null };
   }): Promise<TGatewayAgentCredentials> {
     const alg = keyAlgorithmToAlgCfg(CertKeyAlgorithm.RSA_2048);
-    const serverCaCert = new x509.X509Certificate(orgCas.gatewayServerCaCertificate);
-    const rootCaCert = new x509.X509Certificate(orgCas.rootGatewayCaCertificate);
-    const clientCaCert = new x509.X509Certificate(orgCas.gatewayClientCaCertificate);
+    const serverCaCert = new x509.X509Certificate(new Uint8Array(orgCas.gatewayServerCaCertificate));
+    const rootCaCert = new x509.X509Certificate(new Uint8Array(orgCas.rootGatewayCaCertificate));
+    const clientCaCert = new x509.X509Certificate(new Uint8Array(orgCas.gatewayClientCaCertificate));
     const serverCaKey = await crypto.nativeCrypto.subtle.importKey(
       "pkcs8",
       crypto.nativeCrypto
