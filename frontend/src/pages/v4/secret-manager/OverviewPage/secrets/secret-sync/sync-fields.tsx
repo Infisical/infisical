@@ -177,6 +177,7 @@ export function ConnectionField({ onChange }: { onChange?: () => void }) {
             <Combobox
               label={label}
               value={field.value?.id ?? ""}
+              selectedLabel={field.value?.name}
               onValueChange={(id) => {
                 if (id === getValues("connection")?.id) return;
                 field.onChange(available.find((connection) => connection.id === id) ?? null);

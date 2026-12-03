@@ -275,6 +275,7 @@ function ConfigurationFields({
             <Combobox
               label={connectionLabel}
               value={field.value?.id ?? ""}
+              selectedLabel={field.value?.name}
               onValueChange={(id) =>
                 field.onChange(
                   available.find((entry) => entry.id === id) ??
