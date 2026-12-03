@@ -296,7 +296,8 @@ would otherwise hand session content to people PAM never let view it.
 `pamPostgresRecordingStorageGbPerOrgLimit`. `assertPostgresRecordingQuota` checks it only when a session starts
 (CLI access and the web access ticket), before MFA, together with `pamActivePostgresRecordingSessionsPerOrgLimit`,
 which bounds how many sessions can overshoot the quota at once. A running session's chunks are always accepted. The only
-per-session limit is the `PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION` backstop, far above any real session.
+per-session limit is the `PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION` backstop, far above any real session. Reaching
+it terminates the session and signals the gateway, so the session never continues unrecorded.
 
 ## Resource Caps
 
