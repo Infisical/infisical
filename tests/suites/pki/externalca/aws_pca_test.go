@@ -100,7 +100,7 @@ func TestAwsPcaCA_Issue(t *testing.T) {
 
 		// Assert
 		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-		require.Equal(t, "Certificate issuance requires a valid TTL", apierr.Message(res.Body))
+		require.Equal(t, "Certificate issuance requires a validity period. Pass ttl, or set a default TTL on the certificate profile.", apierr.Message(res.Body))
 		require.Zero(t, pki.Requests(t, proj, o.Profile))
 		require.Empty(t, pca.Acct.ACMPCA.State(t).Authorities[pca.ARN].Issued)
 	})
