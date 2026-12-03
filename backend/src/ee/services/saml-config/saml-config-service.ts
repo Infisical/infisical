@@ -5,7 +5,6 @@ import RE2 from "re2";
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TGroups, TSamlConfigs } from "@app/db/schemas";
 import type { TUserGroupMembershipService } from "@app/domains/domains";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
@@ -18,38 +17,25 @@ import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
-import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import {
-  clearPersonalValuesInProjects,
-  TClearPersonalValuesInProjectsDeps
-} from "../agent-vault-personal-value/agent-vault-personal-value-fns";
 import { TEmailDomainDALFactory } from "../email-domain/email-domain-dal";
 import {
   findOrgIdByVerifiedDomain,
   isIdpAuthoritativeForDomain,
   verifyEmailDomainOwnership
 } from "../email-domain/email-domain-fns";
-import { TGatewayV2ServiceFactory } from "../gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "../group/group-dal";
-import { removeUsersFromGroupByUserIds } from "../group/group-fns";
-import { TIdentityGroupMembershipDALFactory } from "../group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "../group/user-group-membership-dal";
-import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
-import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
 import { getSamlAssertionReplayDetails, getSamlAssertionReplayWindow } from "./saml-assertion-fns";
 import { TSamlConfigDALFactory } from "./saml-config-dal";
 import { buildSamlAcsUrl, getSamlSpEntityId } from "./saml-config-fns";
@@ -80,9 +66,7 @@ type TSamlConfigServiceFactoryDep = {
     TOrgDALFactory,
     "createMembership" | "findMembership" | "findOrgById" | "findOne" | "updateById" | "lockActorsForOrgAccess"
   >;
-  pamPermissionService: Pick<TPamPermissionService, "within">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create">;
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   kmsDataKeyService: TKmsDataKeyService;
@@ -91,18 +75,10 @@ type TSamlConfigServiceFactoryDep = {
     "find" | "delete" | "transaction" | "insertMany" | "filterProjectsByUserMembership"
   >;
   groupDAL: Pick<TGroupDALFactory, "create" | "findOne" | "find" | "transaction" | "findGroupOrgIds">;
-  projectKeyDAL: Pick<TProjectKeyDALFactory, "find" | "delete" | "findLatestProjectKey" | "insertMany">;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
-  eventEmitter: TEventEmitter;
   membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find" | "create">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
-  pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
-  pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
-  identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
-  agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
   userGroupMembershipService: Pick<TUserGroupMembershipService, "within" | "resolveRootOrgId">;
 };
 
@@ -114,24 +90,14 @@ export const samlConfigServiceFactory = ({
   userDAL,
   groupDAL,
   userGroupMembershipDAL,
-  projectKeyDAL,
-  alertChannelRecipientDAL,
-  eventEmitter,
-  additionalPrivilegeDAL,
   licenseService,
   usageMeteringService,
   kmsDataKeyService,
-  pamPermissionService,
   membershipRoleDAL,
   membershipGroupDAL,
   emailDomainDAL,
   telemetryService,
   keyStore,
-  pamAccountDAL,
-  pamSessionDAL,
-  gatewayV2Service,
-  identityGroupMembershipDAL,
-  agentVaultPersonalValueDAL,
   userGroupMembershipService
 }: TSamlConfigServiceFactoryDep): TSamlConfigServiceFactory => {
   const parseSamlGroups = (groupsValue: string): string[] => {
@@ -170,7 +136,6 @@ export const samlConfigServiceFactory = ({
     samlGroups: string[];
     tx?: Knex;
   }) => {
-    const pamCancellations: (() => void)[] = [];
     const rootOrgId = await userGroupMembershipService.resolveRootOrgId(orgId);
 
     const processGroupSync = async (transaction: Knex) => {
@@ -243,46 +208,19 @@ export const samlConfigServiceFactory = ({
         }
       }
 
-      const removedGroupProjectIds = new Set<string>();
       // eslint-disable-next-line no-await-in-loop
       for (const groupName of groupsToRemove) {
         if (groupName) {
           const group = orgGroupsMap.get(groupName);
           if (group) {
-            const { sendPamCancellations, projectIds } = await removeUsersFromGroupByUserIds({
+            await userGroupMembershipService.within(sealKnexTransaction(transaction)).removeUsers({
+              group: { id: group.id, orgId: group.orgId, rootOrgId, slug: group.slug },
               userIds: [userId],
-              group,
-              userDAL,
-              userGroupMembershipDAL,
-              identityGroupMembershipDAL,
-              agentVaultPersonalValueDAL,
-              membershipGroupDAL,
-              groupDAL,
-              projectKeyDAL,
-              additionalPrivilegeDAL,
-              usageMeteringService,
-              alertChannelRecipientDAL,
-              eventEmitter,
-              pamPermissionService,
-              pamAccountDAL,
-              pamSessionDAL,
-              gatewayV2Service,
-              shouldFailOnMissingMembers: false,
-              deferPersonalValueClear: true,
-              tx: transaction
+              strict: false
             });
-            pamCancellations.push(sendPamCancellations);
-            projectIds.forEach((projectId) => removedGroupProjectIds.add(projectId));
           }
         }
       }
-
-      // After every group's rows are locked, so the row locks come before the cleanup lock like every other removal.
-      await clearPersonalValuesInProjects(
-        { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
-        { projectIds: [...removedGroupProjectIds], userIds: [userId] },
-        transaction
-      );
     };
 
     if (tx) {
@@ -290,8 +228,6 @@ export const samlConfigServiceFactory = ({
     } else {
       await userDAL.transaction(processGroupSync);
     }
-
-    return () => pamCancellations.forEach((send) => send());
   };
 
   const getSaml: TSamlConfigServiceFactory["getSaml"] = async (dto) => {
@@ -484,12 +420,11 @@ export const samlConfigServiceFactory = ({
 
     try {
       if (shouldSyncGroups && metadata && !resolution.isStale) {
-        const sendPamCancellations = await syncUserGroupMemberships({
+        await syncUserGroupMemberships({
           userId: resolution.user.id,
           orgId,
           samlGroups: groupsMetadata?.value ? parseSamlGroups(groupsMetadata.value) : []
         });
-        sendPamCancellations();
       }
 
       if (resolution.isNewUser) {

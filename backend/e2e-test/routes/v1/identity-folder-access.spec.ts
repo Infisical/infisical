@@ -26,6 +26,8 @@ import { membershipGroupDALFactory } from "@app/services/membership-group/member
 import { membershipDALFactory } from "@app/services/membership/membership-dal";
 import { userDALFactory } from "@app/services/user/user-dal";
 
+import { settleGroupMembershipConsumers } from "../../testUtils/groups";
+
 const projectId = seedData1.project.id;
 const orgId = seedData1.organization.id;
 // the seed identity is a project admin; admins cannot receive folder grants, so tests grant to a
@@ -401,6 +403,7 @@ describe("Identity folder access CRUD", () => {
         headers: authHeaders()
       });
       expect(res.statusCode).toBe(200);
+      await settleGroupMembershipConsumers();
     };
 
     beforeAll(async () => {

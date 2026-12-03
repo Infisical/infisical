@@ -1,23 +1,16 @@
 import { Knex } from "knex";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import { AccessScope } from "@app/db/schemas";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
 import { AuditLogInfo } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { GROUP_MEMBERSHIP_REMOVED_EVENT } from "@app/services/org/org-membership-events";
 
 import { githubOrgSyncServiceFactory } from "./github-org-sync-service";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
-}));
-
-const { clearPersonalValuesInProjects } = vi.hoisted(() => ({ clearPersonalValuesInProjects: vi.fn() }));
-vi.mock("@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns", () => ({
-  clearPersonalValuesInProjects
 }));
 
 const github = vi.hoisted(() => ({ userTeams: [] as string[], orgTeams: [] as { name: string; logins: string[] }[] }));
@@ -38,15 +31,14 @@ const githubClient = {
 };
 
 const ORG_ID = "org-1";
-const SUB_ORG_ID = "sub-org-1";
 const TX = { sentinel: "tx", executionPromise: Promise.resolve() } as unknown as Knex;
 const auditLogInfo = {} as AuditLogInfo;
 
 const createService = () => {
-  const emit = vi.fn().mockResolvedValue(undefined);
   const addUsers = vi.fn().mockResolvedValue([]);
+  const removeUsers = vi.fn().mockResolvedValue([]);
   const userGroupMembershipService = {
-    within: vi.fn(() => ({ addUsers })),
+    within: vi.fn(() => ({ addUsers, removeUsers })),
     resolveRootOrgId: vi.fn().mockResolvedValue(ORG_ID)
   };
   const groupDAL = {
@@ -54,23 +46,18 @@ const createService = () => {
     find: vi.fn(),
     insertMany: vi.fn(async (rows: { name: string; slug: string }[]) =>
       rows.map((row) => ({ ...row, id: `new-${row.name}` }))
-    ),
-    findGroupOrgIds: vi.fn(async () => [ORG_ID, SUB_ORG_ID])
+    )
   };
   const orgMembershipDAL = { findOrgMembershipsWithUsersByOrgId: vi.fn() };
   const userAliasDAL = { find: vi.fn() };
   const userGroupMembershipDAL = {
     find: vi.fn(),
     findGroupMembershipsByUserIdInOrg: vi.fn(),
-    findGroupMembershipsByGroupIdInOrg: vi.fn(),
-    delete: vi.fn().mockResolvedValue([])
+    findGroupMembershipsByGroupIdInOrg: vi.fn()
   };
   const membershipGroupDAL = {
-    insertMany: vi.fn(async (rows: unknown[]) => rows.map((row, index) => ({ ...(row as object), id: `m-${index}` }))),
-    find: vi.fn().mockResolvedValue([{ scopeProjectId: "p-1" }, { scopeProjectId: "p-2" }, { scopeProjectId: "p-1" }])
+    insertMany: vi.fn(async (rows: unknown[]) => rows.map((row, index) => ({ ...(row as object), id: `m-${index}` })))
   };
-  const identityGroupMembershipDAL = { find: vi.fn() };
-  const agentVaultPersonalValueDAL = { deleteForActorsWithoutGrant: vi.fn(), findProjectIdsWithValues: vi.fn() };
   const licenseService = new FakeLicenseService().setPlan(ORG_ID, { githubOrgSync: true });
 
   const service = githubOrgSyncServiceFactory({
@@ -90,20 +77,11 @@ const createService = () => {
     groupDAL: groupDAL as never,
     membershipRoleDAL: { insertMany: vi.fn().mockResolvedValue([]) } as never,
     membershipGroupDAL: membershipGroupDAL as never,
-    identityGroupMembershipDAL: identityGroupMembershipDAL as never,
-    agentVaultPersonalValueDAL: agentVaultPersonalValueDAL as never,
     licenseService,
     usageMeteringService: new FakeUsageMeteringService(),
     orgMembershipDAL: orgMembershipDAL as never,
     userAliasDAL: userAliasDAL as never,
-    alertChannelRecipientDAL: { pruneOutOfScopeRecipients: vi.fn().mockResolvedValue(undefined) } as never,
     auditLogService: { createAuditLog: vi.fn().mockResolvedValue(undefined) } as never,
-    pamPermissionService: {} as never,
-    pamAccountDAL: {} as never,
-    pamSessionDAL: { find: vi.fn().mockResolvedValue([]), update: vi.fn() } as never,
-    userDAL: {} as never,
-    gatewayV2Service: {} as never,
-    eventEmitter: { emit },
     userGroupMembershipService: userGroupMembershipService as never
   });
 
@@ -113,53 +91,22 @@ const createService = () => {
     userGroupMembershipDAL,
     orgMembershipDAL,
     userAliasDAL,
-    membershipGroupDAL,
-    identityGroupMembershipDAL,
-    agentVaultPersonalValueDAL,
     userGroupMembershipService,
     addUsers,
-    emit
+    removeUsers
   };
 };
 
-// The clear needs the group rows gone first, in the same transaction, so it sees who still reaches each bundle.
-const expectPersonalValuesClearedAfterDelete = (
-  {
-    userGroupMembershipDAL,
-    membershipGroupDAL,
-    identityGroupMembershipDAL,
-    agentVaultPersonalValueDAL
-  }: Pick<
-    ReturnType<typeof createService>,
-    "userGroupMembershipDAL" | "membershipGroupDAL" | "identityGroupMembershipDAL" | "agentVaultPersonalValueDAL"
-  >,
-  { groupIds, userIds }: { groupIds: string[]; userIds: string[] }
-) => {
-  expect(membershipGroupDAL.find).toHaveBeenCalledWith(
-    { scope: AccessScope.Project, $in: { actorGroupId: groupIds } },
-    { tx: TX }
-  );
-  expect(clearPersonalValuesInProjects).toHaveBeenCalledTimes(1);
-  expect(clearPersonalValuesInProjects).toHaveBeenCalledWith(
-    { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
-    { projectIds: ["p-1", "p-2"], userIds },
-    TX
-  );
-  expect(clearPersonalValuesInProjects.mock.invocationCallOrder[0]).toBeGreaterThan(
-    userGroupMembershipDAL.delete.mock.invocationCallOrder[0]
-  );
-};
-
-describe("GitHub org sync and org access reconcile", () => {
+describe("GitHub org sync membership changes", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  test("login sync emits a group membership removal per group the user left, and adds through User Accounts", async () => {
-    const deps = createService();
-    const { service, groupDAL, userGroupMembershipDAL, userGroupMembershipService, addUsers, emit } = deps;
+  test("login sync removes the user from each group they left and adds them to the rest through User Accounts", async () => {
+    const { service, groupDAL, userGroupMembershipDAL, userGroupMembershipService, addUsers, removeUsers } =
+      createService();
     github.userTeams = ["kept", "existing", "brand-new"];
     userGroupMembershipDAL.findGroupMembershipsByUserIdInOrg.mockResolvedValue([
-      { groupId: "g-kept", groupName: "kept" },
-      { groupId: "g-left", groupName: "left" }
+      { groupId: "g-kept", groupName: "kept", groupSlug: "kept" },
+      { groupId: "g-left", groupName: "left", groupSlug: "left" }
     ]);
     groupDAL.find.mockResolvedValue([{ id: "g-existing", name: "existing", slug: "existing" }]);
 
@@ -171,25 +118,16 @@ describe("GitHub org sync and org access reconcile", () => {
       auditLogInfo
     });
 
-    expect(emit).toHaveBeenCalledTimes(1);
-    expect(emit).toHaveBeenCalledWith(
+    expect(userGroupMembershipService.resolveRootOrgId).toHaveBeenCalledWith(ORG_ID);
+    expect(removeUsers.mock.calls).toEqual([
       [
         {
-          id: expect.any(String) as string,
-          type: GROUP_MEMBERSHIP_REMOVED_EVENT,
-          data: {
-            groupId: "g-left",
-            orgIds: [ORG_ID, SUB_ORG_ID],
-            members: [{ actorType: ActorType.USER, actorId: "user-1" }]
-          }
+          group: { id: "g-left", orgId: ORG_ID, rootOrgId: ORG_ID, slug: "left" },
+          userIds: ["user-1"],
+          strict: false
         }
-      ],
-      TX
-    );
-    expect(groupDAL.findGroupOrgIds).toHaveBeenCalledWith("g-left", TX);
-    expectPersonalValuesClearedAfterDelete(deps, { groupIds: ["g-left"], userIds: ["user-1"] });
-
-    expect(userGroupMembershipService.resolveRootOrgId).toHaveBeenCalledWith(ORG_ID);
+      ]
+    ]);
     expect(addUsers.mock.calls).toEqual([
       [
         {
@@ -208,9 +146,9 @@ describe("GitHub org sync and org access reconcile", () => {
     ]);
   });
 
-  test("manual sync emits the removed members of each team, and adds the joined ones through User Accounts", async () => {
-    const deps = createService();
-    const { service, groupDAL, userGroupMembershipDAL, orgMembershipDAL, userAliasDAL, addUsers, emit } = deps;
+  test("manual sync removes the members who left each team and adds the ones who joined through User Accounts", async () => {
+    const { service, groupDAL, userGroupMembershipDAL, orgMembershipDAL, userAliasDAL, addUsers, removeUsers } =
+      createService();
     // GitHub ids match the user ids' digits: u1 stays, u2 left the team, u3 joined it.
     github.orgTeams = [{ name: "team", logins: ["u1", "u3"] }];
     orgMembershipDAL.findOrgMembershipsWithUsersByOrgId.mockResolvedValue(
@@ -239,29 +177,11 @@ describe("GitHub org sync and org access reconcile", () => {
       auditLogInfo
     } as never);
 
-    expect(userGroupMembershipDAL.delete).toHaveBeenCalledWith({ $in: { id: ["ugm-2"] } }, TX);
-    expectPersonalValuesClearedAfterDelete(deps, { groupIds: ["g-team"], userIds: ["user-2"] });
-    expect(emit).toHaveBeenCalledTimes(1);
-    expect(emit).toHaveBeenCalledWith(
-      [
-        {
-          id: expect.any(String) as string,
-          type: GROUP_MEMBERSHIP_REMOVED_EVENT,
-          data: {
-            groupId: "g-team",
-            orgIds: [ORG_ID, SUB_ORG_ID],
-            members: [{ actorType: ActorType.USER, actorId: "user-2" }]
-          }
-        }
-      ],
-      TX
-    );
-
-    expect(addUsers).toHaveBeenCalledTimes(1);
-    expect(addUsers).toHaveBeenCalledWith({
-      group: { id: "g-team", orgId: ORG_ID, rootOrgId: ORG_ID, slug: "team" },
-      userIds: ["user-3"],
-      strict: false
-    });
+    expect(removeUsers.mock.calls).toEqual([
+      [{ group: { id: "g-team", orgId: ORG_ID, rootOrgId: ORG_ID, slug: "team" }, userIds: ["user-2"], strict: false }]
+    ]);
+    expect(addUsers.mock.calls).toEqual([
+      [{ group: { id: "g-team", orgId: ORG_ID, rootOrgId: ORG_ID, slug: "team" }, userIds: ["user-3"], strict: false }]
+    ]);
   });
 });

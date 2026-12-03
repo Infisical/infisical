@@ -4,9 +4,13 @@ import { TableName } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { setupIntegration, TIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { GroupMembershipAddedEvent } from "@app/domains/platform/access-control/ce/module";
+import {
+  GROUP_MEMBERSHIP_REMOVED_EVENT,
+  GroupMembershipAddedEvent,
+  GroupMembershipRemovedPayloadSchema
+} from "@app/domains/platform/access-control/ce/module";
 import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
-import { EventResultStatus, EventsModule, TEvent } from "@app/domains/platform/events/ce/module";
+import { EventResultStatus, EventsModule, TEvent, TEventConsumer } from "@app/domains/platform/events/ce/module";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 
@@ -46,6 +50,34 @@ const arrange = async (h: TIntegration) => {
     groupRef: { id: group.id, orgId: org.id, rootOrgId: org.id, slug: group.slug as string },
     orgUser,
     rows
+  };
+};
+
+// Records what a consumer of the given event would be handed, so a test sees exactly what the outbox delivers.
+const probeEvents = (h: TIntegration, type: string, dataSchema: TEventConsumer["dataSchema"]) => {
+  const events = new EventsModule({
+    db: h.db,
+    queueService: {} as never,
+    cronJob: {} as never,
+    isSecondaryInstance: false,
+    isGeneralWorkerRunModeEnabled: false,
+    isTelemetryEnabled: false
+  });
+  const delivered: TEvent[] = [];
+  const name = `group-member-probe-${randomUUID()}`;
+  events.registerConsumer({
+    name,
+    dataSchema,
+    subscribesTo: (eventType) => eventType === type,
+    handle: async (batch) => {
+      delivered.push(...batch);
+      return batch.map((event) => ({ id: event.id, status: EventResultStatus.Delivered }));
+    }
+  });
+  return {
+    eventEmitterService: events.eventEmitterService,
+    delivered: () => delivered.map((event) => [event.type, event.data]),
+    drain: () => events.eventDeliveryService.drain(name)
   };
 };
 
@@ -102,26 +134,8 @@ describe("UserGroupMembershipService on Postgres", () => {
   // reach a consumer only once drained.
   test("should deliver the added event for the accepted users through the outbox, after the add commits", async () => {
     // Setup
-    const events = new EventsModule({
-      db: h.db,
-      queueService: {} as never,
-      cronJob: {} as never,
-      isSecondaryInstance: false,
-      isGeneralWorkerRunModeEnabled: false,
-      isTelemetryEnabled: false
-    });
-    const delivered: TEvent[] = [];
-    const consumerName = `group-join-probe-${randomUUID()}`;
-    events.registerConsumer({
-      name: consumerName,
-      dataSchema: GroupMembershipAddedEvent.data,
-      subscribesTo: (type) => type === GroupMembershipAddedEvent.type,
-      handle: async (batch) => {
-        delivered.push(...batch);
-        return batch.map((event) => ({ id: event.id, status: EventResultStatus.Delivered }));
-      }
-    });
-    const service = build(h, events.eventEmitterService);
+    const probe = probeEvents(h, GroupMembershipAddedEvent.type, GroupMembershipAddedEvent.data);
+    const service = build(h, probe.eventEmitterService);
     const { org, group, groupRef, orgUser } = await arrange(h);
     const accepted = await orgUser();
     const invited = await orgUser({ isAccepted: false });
@@ -132,16 +146,64 @@ describe("UserGroupMembershipService on Postgres", () => {
         .within(sealKnexTransaction(trx))
         .addUsers({ group: groupRef, userIds: [accepted.id, invited.id], strict: true })
     );
-    const beforeDrain = delivered.length;
-    await events.eventDeliveryService.drain(consumerName);
+    const beforeDrain = probe.delivered();
+    await probe.drain();
 
     // Assert
-    expect(beforeDrain).toBe(0);
-    expect(delivered.map((event) => [event.type, event.data])).toEqual([
+    expect(beforeDrain).toEqual([]);
+    expect(probe.delivered()).toEqual([
       [
         GroupMembershipAddedEvent.type,
         { groupId: group.id, orgId: org.id, members: [{ actorType: ActorType.USER, actorId: accepted.id }] }
       ]
     ]);
+  });
+
+  // Privileges, legacy keys, Agent Vault values, alert recipients and PAM sessions are cleaned up by this delivery,
+  // so it carries every removed user, pending ones included, and nothing when the removal rolls back.
+  test("should deliver the removed event for every removed user through the outbox, and none for a rolled back removal", async () => {
+    // Setup
+    const probe = probeEvents(h, GROUP_MEMBERSHIP_REMOVED_EVENT, GroupMembershipRemovedPayloadSchema);
+    const service = build(h, probe.eventEmitterService);
+    const { org, group, groupRef, orgUser, rows } = await arrange(h);
+    const accepted = await orgUser();
+    const invited = await orgUser({ isAccepted: false });
+    const outsider = await orgUser();
+    await h.db(TableName.UserGroupMembership).insert([
+      { groupId: group.id, userId: accepted.id, isPending: false },
+      { groupId: group.id, userId: invited.id, isPending: true }
+    ]);
+
+    // Action
+    const refused = h.db.transaction((trx) =>
+      service
+        .within(sealKnexTransaction(trx))
+        .removeUsers({ group: groupRef, userIds: [accepted.id, outsider.id], strict: true })
+    );
+    await expect(refused).rejects.toThrow(`User(s) are not part of the group ${groupRef.slug}`);
+    await h.db.transaction((trx) =>
+      service
+        .within(sealKnexTransaction(trx))
+        .removeUsers({ group: groupRef, userIds: [accepted.id, invited.id], strict: true })
+    );
+    const beforeDrain = probe.delivered();
+    await probe.drain();
+
+    // Assert
+    expect(beforeDrain).toEqual([]);
+    expect(await rows()).toEqual([]);
+    const delivered = probe.delivered();
+    expect(delivered).toHaveLength(1);
+    const [[type, data]] = delivered as [string, { groupId: string; orgIds: string[]; members: unknown[] }][];
+    expect(type).toBe(GROUP_MEMBERSHIP_REMOVED_EVENT);
+    expect(data.groupId).toBe(group.id);
+    expect(data.orgIds).toEqual([org.id]);
+    expect(data.members).toEqual(
+      expect.arrayContaining([
+        { actorType: ActorType.USER, actorId: accepted.id },
+        { actorType: ActorType.USER, actorId: invited.id }
+      ])
+    );
+    expect(data.members).toHaveLength(2);
   });
 });

@@ -25,7 +25,7 @@ const GroupUserSchema = SanitizedUserSchema.pick({
 });
 
 // Mounted at /api/v1/groups, beside the Organizations group router and the legacy one that still serves group
-// deletion, the member lists, user removal and machine identity members.
+// deletion, the member lists and machine identity members.
 export const registerUserGroupMemberRouter = async (
   server: FastifyZodProvider,
   { userGroupMembershipService, auditLogRecorderService, telemetry }: TUserGroupMemberRouterDeps
@@ -70,6 +70,54 @@ export const registerUserGroupMemberRouter = async (
 
       telemetry.record(req, {
         event: PostHogEventTypes.GroupMemberAdded,
+        organizationId: req.actor.orgId,
+        properties: { groupId: group.id, memberType: "user" }
+      });
+
+      return user;
+    }
+  });
+
+  server.route({
+    method: "DELETE",
+    url: "/:id/users/:username",
+    config: {
+      rateLimit: writeLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    schema: {
+      hide: false,
+      operationId: "removeUserFromGroup",
+      tags: [ApiDocsTags.Groups],
+      params: z.object({
+        id: z.string().trim().uuid().describe(GROUPS.DELETE_USER.id),
+        username: z.string().trim().describe(GROUPS.DELETE_USER.username)
+      }),
+      response: {
+        200: GroupUserSchema
+      }
+    },
+    handler: async (req) => {
+      const { user, group } = await userGroupMembershipService.removeUserFromGroup({
+        actor: req.actor,
+        groupId: req.params.id,
+        username: req.params.username
+      });
+
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.REMOVE_USER_FROM_GROUP,
+          metadata: {
+            groupId: group.id,
+            groupName: group.name,
+            userId: user.id,
+            username: user.username
+          }
+        }
+      });
+
+      telemetry.record(req, {
+        event: PostHogEventTypes.GroupMemberRemoved,
         organizationId: req.actor.orgId,
         properties: { groupId: group.id, memberType: "user" }
       });

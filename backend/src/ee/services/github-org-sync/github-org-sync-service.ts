@@ -1,11 +1,9 @@
 /* eslint-disable @typescript-eslint/return-await */
 /* eslint-disable no-await-in-loop */
-import { Knex } from "knex";
 
 import { AccessScope, OrganizationActionScope, OrgMembershipRole } from "@app/db/schemas";
 import type { TGithubClient, TGithubTeamMember, TUserGroupMembershipService } from "@app/domains/domains";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
@@ -14,29 +12,16 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
-import {
-  clearPersonalValuesInProjects,
-  TClearPersonalValuesInProjectsDeps
-} from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
-import { terminatePamSessionsLosingGroupAccess } from "@app/ee/services/pam-session/pam-session-access-fns";
-import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { BadRequestError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
-import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
-import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgMembershipDALFactory } from "@app/services/org-membership/org-membership-dal";
-import { emitGroupMembershipRemoved, toOrgMembershipActors } from "@app/services/org/org-membership-events";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
-import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TGroupDALFactory } from "../group/group-dal";
-import { TIdentityGroupMembershipDALFactory } from "../group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "../group/user-group-membership-dal";
 import { TGithubOrgSyncDALFactory } from "./github-org-sync-dal";
 import { TSyncAllTeamsDTO, TSyncResult, TSyncUserGroupsDTO } from "./github-org-sync-types";
@@ -185,25 +170,16 @@ type TGithubOrgSyncServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   userGroupMembershipDAL: Pick<
     TUserGroupMembershipDALFactory,
-    "find" | "findGroupMembershipsByUserIdInOrg" | "findGroupMembershipsByGroupIdInOrg" | "insertMany" | "delete"
+    "find" | "findGroupMembershipsByUserIdInOrg" | "findGroupMembershipsByGroupIdInOrg"
   >;
-  groupDAL: Pick<TGroupDALFactory, "insertMany" | "transaction" | "find" | "findGroupOrgIds">;
+  groupDAL: Pick<TGroupDALFactory, "insertMany" | "transaction" | "find">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany">;
-  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "insertMany" | "find">;
-  identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
-  agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
+  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "insertMany">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   orgMembershipDAL: Pick<TOrgMembershipDALFactory, "findOrgMembershipById" | "findOrgMembershipsWithUsersByOrgId">;
   userAliasDAL: Pick<TUserAliasDALFactory, "find">;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  eventEmitter: TEventEmitter;
-  pamPermissionService: Pick<TPamPermissionService, "within">;
-  pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
-  pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
-  userDAL: Pick<TUserDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
   userGroupMembershipService: Pick<TUserGroupMembershipService, "within" | "resolveRootOrgId">;
 };
 
@@ -222,41 +198,9 @@ export const githubOrgSyncServiceFactory = ({
   userAliasDAL,
   membershipRoleDAL,
   membershipGroupDAL,
-  alertChannelRecipientDAL,
   auditLogService,
-  eventEmitter,
-  pamPermissionService,
-  pamAccountDAL,
-  pamSessionDAL,
-  userDAL,
-  gatewayV2Service,
-  identityGroupMembershipDAL,
-  agentVaultPersonalValueDAL,
   userGroupMembershipService
 }: TGithubOrgSyncServiceFactoryDep) => {
-  const pamSessionDeps = { pamPermissionService, pamAccountDAL, pamSessionDAL, userDAL, gatewayV2Service };
-
-  // Run after the users' group rows are deleted in `tx`, so the clear keeps only the values of users who still hold
-  // the bundle another way.
-  const clearPersonalValuesForGroupExit = async (
-    { groupIds, userIds }: { groupIds: string[]; userIds: string[] },
-    tx: Knex
-  ) => {
-    if (!groupIds.length || !userIds.length) return;
-    const groupProjectMemberships = await membershipGroupDAL.find(
-      { scope: AccessScope.Project, $in: { actorGroupId: groupIds } },
-      { tx }
-    );
-    await clearPersonalValuesInProjects(
-      { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
-      {
-        projectIds: [...new Set(groupProjectMemberships.map((membership) => membership.scopeProjectId as string))],
-        userIds
-      },
-      tx
-    );
-  };
-
   const syncUserGroups = async ({
     orgId,
     userId,
@@ -370,33 +314,15 @@ export const githubOrgSyncServiceFactory = ({
       }
 
       if (removeFromTeams.length) {
-        const sendPamCancellations = await groupDAL.transaction(async (tx) => {
-          await userGroupMembershipDAL.delete(
-            { userId, $in: { groupId: removeFromTeams.map((el) => el.groupId) } },
-            tx
-          );
-          await clearPersonalValuesForGroupExit(
-            { groupIds: removeFromTeams.map((el) => el.groupId), userIds: [userId] },
-            tx
-          );
-
-          await alertChannelRecipientDAL.pruneOutOfScopeRecipients({ userIds: [userId] }, tx);
-
-          for await (const { groupId } of removeFromTeams) {
-            await emitGroupMembershipRemoved(
-              eventEmitter,
-              {
-                groupId,
-                orgIds: await groupDAL.findGroupOrgIds(groupId, tx),
-                actors: toOrgMembershipActors({ userIds: [userId] })
-              },
-              tx
-            );
+        await groupDAL.transaction(async (tx) => {
+          for (const { groupId, groupSlug } of removeFromTeams) {
+            await userGroupMembershipService.within(sealKnexTransaction(tx)).removeUsers({
+              group: { id: groupId, orgId, rootOrgId, slug: groupSlug },
+              userIds: [userId],
+              strict: false
+            });
           }
-
-          return terminatePamSessionsLosingGroupAccess({ userIds: [userId], ...pamSessionDeps, tx });
         });
-        sendPamCancellations();
 
         await createGithubOrgSyncAuditLogs({
           auditLogService,
@@ -629,51 +555,25 @@ export const githubOrgSyncServiceFactory = ({
             updatedTeams.add(teamName);
           }
 
-          if (membershipsToRemove.length > 0) {
-            await userGroupMembershipDAL.delete(
-              {
-                $in: {
-                  id: membershipsToRemove.map((m) => m.id)
-                }
-              },
-              tx
-            );
-
-            const removedUserIds = membershipsToRemove
-              .map((membership) => activeMembersById.get(membership.orgMembershipId)?.user?.id)
-              .filter(Boolean) as string[];
-            await clearPersonalValuesForGroupExit({ groupIds: [team.id], userIds: removedUserIds }, tx);
-            await alertChannelRecipientDAL.pruneOutOfScopeRecipients({ userIds: removedUserIds }, tx);
-            await emitGroupMembershipRemoved(
-              eventEmitter,
-              {
-                groupId: team.id,
-                orgIds: await groupDAL.findGroupOrgIds(team.id, tx),
-                actors: toOrgMembershipActors({ userIds: removedUserIds })
-              },
-              tx
-            );
-
-            updatedTeams.add(teamName);
-          }
-
           const removedUserIds = membershipsToRemove
             .map((membership) => activeMembersById.get(membership.orgMembershipId)?.user?.id)
             .filter(Boolean) as string[];
 
+          if (removedUserIds.length > 0) {
+            await userGroupMembershipService.within(sealKnexTransaction(tx)).removeUsers({
+              group: { id: team.id, orgId: orgPermission.org.id, rootOrgId, slug: team.slug },
+              userIds: removedUserIds,
+              strict: false
+            });
+            updatedTeams.add(teamName);
+          }
+
           return {
             usersToAdd,
             removedUserIds,
-            removedMembershipCount: membershipsToRemove.length,
-            sendPamCancellations: await terminatePamSessionsLosingGroupAccess({
-              userIds: removedUserIds,
-              actorId: orgPermission.principal.id,
-              ...pamSessionDeps,
-              tx
-            })
+            removedMembershipCount: membershipsToRemove.length
           };
         });
-        membershipChanges.sendPamCancellations();
         totalRemovedMemberships += membershipChanges.removedMembershipCount;
 
         await createGithubOrgSyncAuditLogs({

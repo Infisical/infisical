@@ -24,7 +24,6 @@ import {
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
-import { removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
 import { reapDeletedGroupFolderGrants } from "@app/ee/services/group/group-folder-grant-fns";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
@@ -61,7 +60,6 @@ import { deleteOrgMembershipsFn } from "@app/services/org/org-fns";
 import { emitGroupRemoved, toOrgMembershipActors } from "@app/services/org/org-membership-events";
 import { getDefaultOrgMembershipRole } from "@app/services/org/org-role-fns";
 import { OrgAuthMethod } from "@app/services/org/org-types";
-import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
@@ -150,7 +148,6 @@ type TScimServiceFactoryDep = {
     | "findGroupMembershipsByUserIdInOrg"
     | "findGroupMembershipsByGroupIdInOrg"
   >;
-  projectKeyDAL: Pick<TProjectKeyDALFactory, "delete">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   smtpService: Pick<TSmtpService, "sendMail">;
@@ -180,7 +177,6 @@ export const scimServiceFactory = ({
   orgDAL,
   groupDAL,
   userGroupMembershipDAL,
-  projectKeyDAL,
   smtpService,
   externalGroupOrgRoleMappingDAL,
   membershipGroupDAL,
@@ -1361,8 +1357,6 @@ export const scimServiceFactory = ({
       tx?: Knex;
     }
   ) => {
-    let sendPamCancellations = () => {};
-
     const processReplacement = async (tx: Knex) => {
       let group = isUuidV4(groupId)
         ? await groupDAL.findOne(
@@ -1424,23 +1418,11 @@ export const scimServiceFactory = ({
       }
 
       if (toRemoveUserIds.length) {
-        ({ sendPamCancellations } = await removeUsersFromGroupByUserIds({
-          usageMeteringService,
-          group,
+        await userGroupMembershipService.within(sealKnexTransaction(tx)).removeUsers({
+          group: { id: group.id, orgId, rootOrgId, slug: group.slug },
           userIds: toRemoveUserIds,
-          userGroupMembershipDAL,
-          identityGroupMembershipDAL,
-          agentVaultPersonalValueDAL,
-          membershipGroupDAL,
-          groupDAL,
-          projectKeyDAL,
-          additionalPrivilegeDAL,
-          alertChannelRecipientDAL,
-          eventEmitter,
-          ...pamSessionDeps,
-          tx,
-          shouldFailOnMissingMembers
-        }));
+          strict: shouldFailOnMissingMembers
+        });
       }
 
       if (group.name !== displayName) {
@@ -1500,7 +1482,7 @@ export const scimServiceFactory = ({
       });
     }
 
-    return { group: updatedGroup, sendPamCancellations };
+    return { group: updatedGroup };
   };
 
   const replaceScimGroup: TScimServiceFactory["replaceScimGroup"] = async ({
@@ -1529,11 +1511,11 @@ export const scimServiceFactory = ({
         status: 403
       });
 
-    const { updatedGroup, appliedMembers, sendPamCancellations } = await groupDAL.transaction(async (tx) => {
+    const { updatedGroup, appliedMembers } = await groupDAL.transaction(async (tx) => {
       // Acquire advisory lock to serialize concurrent SCIM PUT requests for the same group
       await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.ScimGroupUpdate(groupId)]);
 
-      const { group, sendPamCancellations: sendCancellations } = await $replaceGroupDAL(groupId, orgId, {
+      const { group } = await $replaceGroupDAL(groupId, orgId, {
         displayName,
         members,
         shouldFailOnMissingMembers: false,
@@ -1541,10 +1523,8 @@ export const scimServiceFactory = ({
         tx
       });
       const groupMembers = await userGroupMembershipDAL.findGroupMembershipsByGroupIdInOrg(group.id, orgId, tx);
-      return { updatedGroup: group, appliedMembers: groupMembers, sendPamCancellations: sendCancellations };
+      return { updatedGroup: group, appliedMembers: groupMembers };
     });
-
-    sendPamCancellations();
 
     await scimEventsDAL.create({
       orgId,
@@ -1591,7 +1571,7 @@ export const scimServiceFactory = ({
         status: 403
       });
 
-    const { scimGroup, updatedScimMembers, sendPamCancellations } = await groupDAL.transaction(async (tx) => {
+    const { scimGroup, updatedScimMembers } = await groupDAL.transaction(async (tx) => {
       // Acquire advisory lock to serialize concurrent SCIM PATCH requests for the same group
       await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.ScimGroupUpdate(groupId)]);
 
@@ -1625,7 +1605,7 @@ export const scimServiceFactory = ({
       applyScimPatch(patchedScimGroup, operations);
 
       // Apply the patched state with idempotent operations
-      const { sendPamCancellations: sendCancellations } = await $replaceGroupDAL(groupId, orgId, {
+      await $replaceGroupDAL(groupId, orgId, {
         displayName: patchedScimGroup.displayName,
         members: patchedScimGroup.members,
         shouldFailOnMissingMembers: false,
@@ -1635,10 +1615,8 @@ export const scimServiceFactory = ({
 
       const finalMembers = await userGroupMembershipDAL.findGroupMembershipsByGroupIdInOrg(group.id, orgId, tx);
 
-      return { scimGroup: patchedScimGroup, updatedScimMembers: finalMembers, sendPamCancellations: sendCancellations };
+      return { scimGroup: patchedScimGroup, updatedScimMembers: finalMembers };
     });
-
-    sendPamCancellations();
 
     await scimEventsDAL.create({
       orgId,

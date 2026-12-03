@@ -3,7 +3,6 @@ import { Knex } from "knex";
 import { OrgMembershipStatus } from "@app/db/schemas";
 import type { TLdapClient, TUserGroupMembershipService } from "@app/domains/domains";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
@@ -12,21 +11,11 @@ import {
   UserAliasType,
   withSignInAudits
 } from "@app/domains/platform/user-accounts/ce/module";
-import {
-  clearPersonalValuesInProjects,
-  TClearPersonalValuesInProjectsDeps
-} from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
-import { removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
-import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
-import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { dataKeysOn } from "@app/lib/knex/kms-core-tx";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
@@ -37,11 +26,7 @@ import {
   recordAuthAttemptMetric
 } from "@app/lib/telemetry/metrics";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
-import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -66,11 +51,6 @@ type TLdapConfigServiceFactoryDep = {
     "createMembership" | "findMembership" | "findOrgById" | "findOne" | "updateById" | "lockActorsForOrgAccess"
   >;
   groupDAL: Pick<TGroupDALFactory, "find" | "findOne" | "findGroupOrgIds">;
-  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find">;
-  pamPermissionService: Pick<TPamPermissionService, "within">;
-  projectKeyDAL: Pick<TProjectKeyDALFactory, "find" | "findLatestProjectKey" | "insertMany" | "delete">;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
-  eventEmitter: TEventEmitter;
   userGroupMembershipDAL: Pick<
     TUserGroupMembershipDALFactory,
     "find" | "transaction" | "insertMany" | "filterProjectsByUserMembership" | "delete"
@@ -86,16 +66,10 @@ type TLdapConfigServiceFactoryDep = {
     | "find"
     | "findUserEncKeyByUserId"
   >;
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
   usageMeteringService: TUsageMeteringService;
   kmsDataKeyService: TKmsDataKeyService;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
-  pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
-  pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
-  identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
-  agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
   userGroupMembershipService: Pick<TUserGroupMembershipService, "within" | "resolveRootOrgId">;
 };
 
@@ -109,23 +83,12 @@ export const ldapConfigServiceFactory = ({
   ldapGroupMapDAL,
   orgDAL,
   groupDAL,
-  membershipGroupDAL,
-  pamPermissionService,
-  projectKeyDAL,
-  alertChannelRecipientDAL,
-  eventEmitter,
   userGroupMembershipDAL,
   userDAL,
-  additionalPrivilegeDAL,
   usageMeteringService,
   kmsDataKeyService,
   emailDomainDAL,
   telemetryService,
-  pamAccountDAL,
-  pamSessionDAL,
-  gatewayV2Service,
-  identityGroupMembershipDAL,
-  agentVaultPersonalValueDAL,
   userGroupMembershipService
 }: TLdapConfigServiceFactoryDep) => {
   const getLdapCfg = async (filter: { orgId: string; isActive?: boolean; id?: string }, tx?: Knex) => {
@@ -290,7 +253,6 @@ export const ldapConfigServiceFactory = ({
       await usageMeteringService.syncSeats(organization.id);
 
       const userId = resolution.user.id;
-      const pamCancellations: (() => void)[] = [];
       if (groups && !resolution.isStale) {
         const rootOrgId = await userGroupMembershipService.resolveRootOrgId(orgId);
         await userDAL.transaction(async (tx) => {
@@ -348,45 +310,18 @@ export const ldapConfigServiceFactory = ({
             { tx }
           );
 
-          const removedGroupProjectIds = new Set<string>();
           for await (const group of groupsCurrentlyPartOf) {
             if (!toBePartOfGroupIdsSet.has(group.id)) {
               // remove user from group that they should no longer be part of
-              const { sendPamCancellations, projectIds } = await removeUsersFromGroupByUserIds({
-                group,
+              await userGroupMembershipService.within(sealKnexTransaction(tx)).removeUsers({
+                group: { id: group.id, orgId: group.orgId, rootOrgId, slug: group.slug },
                 userIds: [userId],
-                userDAL,
-                userGroupMembershipDAL,
-                identityGroupMembershipDAL,
-                agentVaultPersonalValueDAL,
-                membershipGroupDAL,
-                groupDAL,
-                projectKeyDAL,
-                additionalPrivilegeDAL,
-                usageMeteringService,
-                alertChannelRecipientDAL,
-                eventEmitter,
-                pamPermissionService,
-                pamAccountDAL,
-                pamSessionDAL,
-                gatewayV2Service,
-                deferPersonalValueClear: true,
-                tx
+                strict: true
               });
-              pamCancellations.push(sendPamCancellations);
-              projectIds.forEach((projectId) => removedGroupProjectIds.add(projectId));
             }
           }
-
-          // After every group's rows are locked, so the row locks come before the cleanup lock like every other removal.
-          await clearPersonalValuesInProjects(
-            { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
-            { projectIds: [...removedGroupProjectIds], userIds: [userId] },
-            tx
-          );
         });
       }
-      pamCancellations.forEach((send) => send());
 
       // When SSO is enforced or the instance trusts LDAP emails, the account is verified before a session is issued.
       const {
