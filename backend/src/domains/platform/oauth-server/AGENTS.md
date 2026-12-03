@@ -37,7 +37,8 @@ outside `src/domains` reach it.
   schemas, rate limits, status codes, cookies, redirects, and audit event types and metadata are the legacy ones; keep
   them verbatim. CRUD and consent audits are recorded on `req.actor` (or, for consent granting another org, on
   `actorContextService.forPrincipal`); the token exchange audit has no request actor and is recorded with an explicit
-  actor record. Audit failures are logged, never returned.
+  actor record. A failure to record the exchange audit fails the request with `server_error`, as it always has: the
+  client never receives a token whose issuance went unrecorded.
 - **The token endpoint answers in RFC 6749 section 5.2 shape** through `OauthTokenError` (`router/oauth-token-error.ts`),
   which the global error handler renders. `toOauthTokenError` maps by class, never by message:
   `AuthenticationRefusedError` and `PermissionDeniedError` take the grant's rejected-grant code (`invalid_grant` on

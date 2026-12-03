@@ -7,7 +7,6 @@ import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { ActorType, AuthMethod, AuthMode } from "@app/lib/auth/actor-types";
 import { OauthGrantType, OauthTokenType } from "@app/lib/auth/oauth";
 import { OauthScope } from "@app/lib/auth/oauth-scopes";
-import { logger } from "@app/lib/logger";
 import { authRateLimit, publicJwksLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -115,50 +114,46 @@ export const registerOauthRouter = async (
   server.removeContentTypeParser("application/json");
   server.addContentTypeParser("application/json", { parseAs: "string" }, server.getDefaultJsonParser("error", "error"));
 
-  // An exchange has no request actor, so its event is recorded on a context for the user it issued a token to. The
-  // token is already issued, so a failure to record is logged rather than failing the request.
+  // An exchange has no request actor, so its event is recorded on a context for the user it issued a token to. A
+  // failure to record fails the request with server_error, so no client holds a token whose issuance went unrecorded.
   const recordTokenExchange = async (req: FastifyRequest, audit: TSubjectTokenExchangeAudit) => {
-    try {
-      const actor = await actorContextService.forPrincipal({
-        principal: {
-          type: ActorType.USER,
-          id: audit.user.id,
-          username: audit.user.username,
+    const actor = await actorContextService.forPrincipal({
+      principal: {
+        type: ActorType.USER,
+        id: audit.user.id,
+        username: audit.user.username,
+        email: audit.user.email,
+        authMethod: AuthMethod.OIDC,
+        isSuperAdmin: false
+      },
+      orgId: audit.orgId
+    });
+    await auditLogRecorderService.record(actor, {
+      actor: {
+        type: ActorType.USER,
+        metadata: {
+          userId: audit.user.id,
           email: audit.user.email,
+          username: audit.user.username,
           authMethod: AuthMethod.OIDC,
-          isSuperAdmin: false
-        },
-        orgId: audit.orgId
-      });
-      await auditLogRecorderService.record(actor, {
-        actor: {
-          type: ActorType.USER,
-          metadata: {
-            userId: audit.user.id,
-            email: audit.user.email,
-            username: audit.user.username,
-            authMethod: AuthMethod.OIDC,
-            oauthClientId: audit.client.clientId
-          }
-        },
-        event: {
-          type: EventType.OAUTH_CLIENT_TOKEN_EXCHANGE,
-          metadata: {
-            clientDbId: audit.client.id,
-            clientId: audit.client.clientId,
-            clientName: audit.client.name,
-            subjectUserId: audit.user.id,
-            subjectExternalId: audit.subjectExternalId,
-            tokenVersionId: audit.tokenVersionId
-          }
-        },
-        ipAddress: req.realIp,
-        userAgent: req.headers["user-agent"],
-        userAgentType: getUserAgentType(req.headers["user-agent"])
-      });
-    } catch (error) {
-      logger.error(error, `oauth: failed to record token exchange audit log [orgId=${audit.orgId}]`);
-    }
+          oauthClientId: audit.client.clientId
+        }
+      },
+      event: {
+        type: EventType.OAUTH_CLIENT_TOKEN_EXCHANGE,
+        metadata: {
+          clientDbId: audit.client.id,
+          clientId: audit.client.clientId,
+          clientName: audit.client.name,
+          subjectUserId: audit.user.id,
+          subjectExternalId: audit.subjectExternalId,
+          tokenVersionId: audit.tokenVersionId
+        }
+      },
+      ipAddress: req.realIp,
+      userAgent: req.headers["user-agent"],
+      userAgentType: getUserAgentType(req.headers["user-agent"])
+    });
   };
 
   server.route({
