@@ -1,4 +1,4 @@
-import { TRelayProbeClient, TRelayProbeInput } from "../services/helpers/relay-probe-types";
+import { TRelayProbeClient, TRelayProbeInput } from "../services/dependencies";
 
 // Records every probe. Add a host to `unreachable` to make its probe fail with that message.
 export class FakeRelayProbeClient implements TRelayProbeClient {

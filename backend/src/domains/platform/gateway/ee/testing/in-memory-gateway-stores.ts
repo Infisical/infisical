@@ -4,8 +4,9 @@ import { TGatewayStores } from "../services/dependencies";
 import { InMemoryGatewayLocks } from "./in-memory-gateway-locks";
 import { InMemoryGatewayPoolStore } from "./in-memory-gateway-pool-store";
 import { InMemoryGatewayStore } from "./in-memory-gateway-store";
+import { InMemoryInstanceRelayCaStore } from "./in-memory-instance-relay-ca-store";
 import { InMemoryOrgGatewayCaStore } from "./in-memory-org-gateway-ca-store";
-import { InMemoryRelayCaStore } from "./in-memory-relay-ca-store";
+import { InMemoryOrgRelayCaStore } from "./in-memory-org-relay-ca-store";
 import { InMemoryRelayStore } from "./in-memory-relay-store";
 
 // Every gateway store in memory, bundled like the module bundles the Postgres ones, with a runner that rolls them all
@@ -15,8 +16,16 @@ export const buildInMemoryGatewayStores = () => {
   const orgGatewayCaStore = new InMemoryOrgGatewayCaStore();
   const gatewayPoolStore = new InMemoryGatewayPoolStore(gatewayStore);
   const relayStore = new InMemoryRelayStore();
-  const relayCaStore = new InMemoryRelayCaStore();
-  const snapshotted = [gatewayStore, orgGatewayCaStore, gatewayPoolStore, relayStore, relayCaStore];
+  const instanceRelayCaStore = new InMemoryInstanceRelayCaStore();
+  const orgRelayCaStore = new InMemoryOrgRelayCaStore();
+  const snapshotted = [
+    gatewayStore,
+    orgGatewayCaStore,
+    gatewayPoolStore,
+    relayStore,
+    instanceRelayCaStore,
+    orgRelayCaStore
+  ];
   const transactionRunner = new InMemoryTransactionRunner<TGatewayStores>(
     {
       snapshot: () => snapshotted.map((store) => store.snapshot()),
@@ -27,9 +36,18 @@ export const buildInMemoryGatewayStores = () => {
       orgGatewayCaStore,
       gatewayPoolStore,
       relayStore,
-      relayCaStore,
+      instanceRelayCaStore,
+      orgRelayCaStore,
       gatewayLocks: new InMemoryGatewayLocks(locks)
     })
   );
-  return { gatewayStore, orgGatewayCaStore, gatewayPoolStore, relayStore, relayCaStore, transactionRunner };
+  return {
+    gatewayStore,
+    orgGatewayCaStore,
+    gatewayPoolStore,
+    relayStore,
+    instanceRelayCaStore,
+    orgRelayCaStore,
+    transactionRunner
+  };
 };

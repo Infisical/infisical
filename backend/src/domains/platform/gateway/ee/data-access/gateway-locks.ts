@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { pgAdvisoryLockHashText } from "@app/lib/crypto/hashtext";
+import { DatabaseError } from "@app/lib/errors";
 
 import { TGatewayLocks } from "../services/dependencies";
 
@@ -38,7 +39,11 @@ export class PostgresGatewayLocks implements TGatewayLocks {
   }
 
   private async acquire(id: number) {
-    await this.trx.raw("SELECT pg_advisory_xact_lock(?)", [id]);
+    try {
+      await this.trx.raw("SELECT pg_advisory_xact_lock(?)", [id]);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "AcquireGatewayLock" });
+    }
   }
 }
 

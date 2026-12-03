@@ -5,18 +5,14 @@ import * as x509 from "@peculiar/x509";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { crypto } from "@app/lib/crypto";
-import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { Relay } from "../../models/relay";
+import { FakeHostValidationClient } from "../../testing/fake-host-validation-client";
 import { buildInMemoryGatewayStores } from "../../testing/in-memory-gateway-stores";
 import { RelayCaService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
-}));
-
-vi.mock("@app/lib/validator/validate-host", () => ({
-  verifyHostInputValidity: vi.fn(async ({ host }: { host: string }) => [host])
 }));
 
 // ssh-keygen is not on every machine that runs unit tests. The SSH material is opaque to these tests.
@@ -51,19 +47,22 @@ const PLACEHOLDER_ID = "00000000-0000-0000-0000-000000000000";
 const setup = () => {
   const memory = buildInMemoryGatewayStores();
   const kms = new FakeKmsCore();
+  const hostValidationClient = new FakeHostValidationClient();
   const relayCaService = new RelayCaService(
     memory.transactionRunner,
     memory.relayStore,
-    memory.relayCaStore,
+    memory.instanceRelayCaStore,
+    memory.orgRelayCaStore,
     kms.kmsRootKeyService,
-    kms.kmsDataKeyService
+    kms.kmsDataKeyService,
+    hostValidationClient
   );
   const addRelay = async (input: { name: string; host: string; orgId: string | null }) => {
     const relay = Relay.create(input);
     await memory.relayStore.insert(relay);
     return relay;
   };
-  return { ...memory, relayCaService, addRelay };
+  return { ...memory, relayCaService, hostValidationClient, addRelay };
 };
 
 const certificate = (pem: string) => new x509.X509Certificate(pem);
@@ -74,7 +73,7 @@ const firstOfChain = (pem: string) =>
 describe("RelayCaService.issueRelayServerCredentials", () => {
   test("should create the instance CAs on first use and sign an instance relay's server certificate with them", async () => {
     // Setup
-    const { relayCaService, relayCaStore } = setup();
+    const { relayCaService, instanceRelayCaStore } = setup();
 
     // Action
     const credentials = await relayCaService.issueRelayServerCredentials({ host: "relay.example.com", orgId: null });
@@ -83,12 +82,12 @@ describe("RelayCaService.issueRelayServerCredentials", () => {
     const server = certificate(credentials.pki.serverCertificate);
     expect(server.subject).toBe("CN=relay.example.com, O=Infisical, OU=Relay");
     expect(server.issuer).toBe("O=Infisical, CN=Infisical Instance Relay Server CA");
-    expect(await relayCaStore.findInstance()).not.toBeNull();
+    expect(await instanceRelayCaStore.find()).not.toBeNull();
   });
 
   test("should sign an org relay's server certificate with an org CA chained to the instance org relay CA", async () => {
     // Setup
-    const { relayCaService, relayCaStore } = setup();
+    const { relayCaService, orgRelayCaStore } = setup();
     const orgId = randomUUID();
 
     // Action
@@ -100,12 +99,12 @@ describe("RelayCaService.issueRelayServerCredentials", () => {
     expect(firstOfChain(credentials.pki.clientCertificateChain).issuer).toBe(
       "O=Infisical, CN=Infisical Organization Relay CA"
     );
-    expect(await relayCaStore.findByOrg(orgId)).not.toBeNull();
+    expect(await orgRelayCaStore.findByOrg(orgId)).not.toBeNull();
   });
 
   test("should store one instance row and one org row when first uses race", async () => {
     // Setup
-    const { relayCaService, relayCaStore } = setup();
+    const { relayCaService, instanceRelayCaStore, orgRelayCaStore } = setup();
     const orgId = randomUUID();
 
     // Action
@@ -116,8 +115,8 @@ describe("RelayCaService.issueRelayServerCredentials", () => {
 
     // Assert
     expect(a.pki.clientCertificateChain).toBe(b.pki.clientCertificateChain);
-    expect((relayCaStore.snapshot() as { orgs: unknown[] }).orgs).toHaveLength(1);
-    expect(await relayCaStore.findInstance()).not.toBeNull();
+    expect(orgRelayCaStore.count()).toBe(1);
+    expect(await instanceRelayCaStore.find()).not.toBeNull();
   });
 
   test("should reuse the stored org CAs on the next call", async () => {
@@ -237,12 +236,9 @@ describe("RelayCaService.getCredentialsForClient", () => {
 
   test("should check the relay host on every call and refuse one the check rejects", async () => {
     // Setup
-    const { relayCaService, addRelay } = setup();
+    const { relayCaService, hostValidationClient, addRelay } = setup();
     const relay = await addRelay({ name: "r1", host: "localhost", orgId: null });
-    const refusal = Object.assign(new Error("Local host IP addresses (localhost) are not allowed."), {
-      name: "BadRequest"
-    });
-    vi.mocked(verifyHostInputValidity).mockRejectedValueOnce(refusal);
+    hostValidationClient.refused.set("localhost", "Local host IP addresses (localhost) are not allowed.");
 
     // Action
     const result = relayCaService.getCredentialsForClient({
@@ -257,12 +253,12 @@ describe("RelayCaService.getCredentialsForClient", () => {
     await expect(result).rejects.toThrow(
       new RuleViolationError({ message: "Local host IP addresses (localhost) are not allowed." })
     );
-    expect(verifyHostInputValidity).toHaveBeenLastCalledWith({ host: "localhost", isDynamicSecret: false });
+    expect(hostValidationClient.checkedRelayHosts).toEqual(["localhost"]);
   });
 
   test("should issue an instance relay's certificate from the instance CAs without creating org CAs", async () => {
     // Setup
-    const { relayCaService, relayCaStore, addRelay } = setup();
+    const { relayCaService, orgRelayCaStore, addRelay } = setup();
     const relay = await addRelay({ name: "r1", host: "relay.example.com", orgId: null });
 
     // Action
@@ -279,6 +275,6 @@ describe("RelayCaService.getCredentialsForClient", () => {
     expect(certificate(credentials.clientCertificate).issuer).toBe(
       "O=Infisical, CN=Infisical Instance Relay Client CA"
     );
-    expect(await relayCaStore.findByOrg(PLACEHOLDER_ID)).toBeNull();
+    expect(await orgRelayCaStore.findByOrg(PLACEHOLDER_ID)).toBeNull();
   });
 });

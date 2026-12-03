@@ -7,7 +7,7 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
-import { Relay, RELAY_HEARTBEAT_STALE_AFTER_MS } from "../models/relay";
+import { Relay } from "../models/relay";
 import { TRelayListFilter, TRelayStore } from "../services/dependencies";
 
 const pgCode = (error: unknown) => (error as { code?: string } | undefined)?.code;
@@ -78,7 +78,7 @@ export class RelayStore implements TRelayStore {
   async listHeartbeatStale(options?: TReadOptions): Promise<Relay[]> {
     try {
       const knex = this.connection.reader(options);
-      const staleBefore = new Date(Date.now() - RELAY_HEARTBEAT_STALE_AFTER_MS);
+      const staleBefore = new Date(Date.now() - Relay.HEARTBEAT_STALE_AFTER_MS);
       const rows = await knex(TableName.Relay)
         .whereNotNull(`${TableName.Relay}.heartbeat`)
         .where(`${TableName.Relay}.heartbeat`, "<", staleBefore)

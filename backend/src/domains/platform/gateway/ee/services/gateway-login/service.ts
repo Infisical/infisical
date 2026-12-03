@@ -124,11 +124,8 @@ export class GatewayLoginService implements TGatewayLoginService {
     private readonly resourceAuthMethodService: TResourceAuthMethodService,
     private readonly resourceLoginService: TResourceLoginService,
     private readonly resourceTokenService: TResourceTokenService,
-    private readonly gatewayAttachService: Pick<
-      TGatewayAttachService,
-      "assertKubernetesProxyAttachable" | "buildKubernetesProxyResolver"
-    >,
-    private readonly kubernetesGatewayReview: Pick<TKubernetesGatewayReview, "assertNoProxyCycle">
+    private readonly gatewayAttachService: TGatewayAttachService,
+    private readonly kubernetesGatewayReview: TKubernetesGatewayReview
   ) {}
 
   async loginWithAws({
@@ -291,16 +288,9 @@ export class GatewayLoginService implements TGatewayLoginService {
 
       // A reviewer gateway was only allowed through the gateway review exemption, so it is not carried into another
       // review mode as a kept attachment.
-      const previous = await this.resourceAuthMethodService.getView({
-        resource,
-        orgId: actor.org.id,
-        legacyIdentityId: null
-      });
+      const previous = await this.resourceAuthMethodService.findKubernetesProxyOf(resource);
       const previousGatewayV2Id =
-        previous?.method === ResourceAuthMethodType.Kubernetes &&
-        previous.config.tokenReviewMode !== KubernetesTokenReviewMode.Gateway
-          ? previous.config.gatewayId
-          : undefined;
+        previous && previous.tokenReviewMode !== KubernetesTokenReviewMode.Gateway ? previous.gatewayV2Id : undefined;
 
       await this.gatewayAttachService.assertKubernetesProxyAttachable({
         actor,

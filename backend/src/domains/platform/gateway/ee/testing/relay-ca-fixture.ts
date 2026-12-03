@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 
-import { TInstanceRelayCaKeys, TOrgRelayCaKeys } from "../models/relay-ca";
+import { TInstanceRelayCaKeys } from "../models/instance-relay-ca";
+import { TOrgRelayCaKeys } from "../models/org-relay-ca";
 
 const INSTANCE_RELAY_CA_COLUMNS = [
   "encryptedRootRelayPkiCaPrivateKey",

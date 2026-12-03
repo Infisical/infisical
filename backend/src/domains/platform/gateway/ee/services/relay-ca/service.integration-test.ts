@@ -11,9 +11,11 @@ import { crypto } from "@app/lib/crypto";
 import { GATEWAY_LOCK_IDS, PostgresGatewayLocks } from "../../data-access/gateway-locks";
 import { GatewayPoolStore } from "../../data-access/gateway-pool-store";
 import { GatewayStore } from "../../data-access/gateway-store";
+import { InstanceRelayCaStore } from "../../data-access/instance-relay-ca-store";
 import { OrgGatewayCaStore } from "../../data-access/org-gateway-ca-store";
-import { RelayCaStore } from "../../data-access/relay-ca-store";
+import { OrgRelayCaStore } from "../../data-access/org-relay-ca-store";
 import { RelayStore } from "../../data-access/relay-store";
+import { FakeHostValidationClient } from "../../testing/fake-host-validation-client";
 import { TGatewayStores } from "../dependencies";
 import { decryptInstanceRelayCaSet } from "./relay-pki";
 import { RelayCaService } from "./service";
@@ -79,27 +81,30 @@ describe("RelayCaService first use", () => {
         orgGatewayCaStore: new OrgGatewayCaStore(connection),
         gatewayPoolStore: new GatewayPoolStore(connection),
         relayStore: new RelayStore(connection),
-        relayCaStore: new RelayCaStore(connection),
+        instanceRelayCaStore: new InstanceRelayCaStore(connection),
+        orgRelayCaStore: new OrgRelayCaStore(connection),
         gatewayLocks: new PostgresGatewayLocks(trx)
       };
     });
     const connection = poolStoreConnection(h.db, () => h.db);
-    const relayCaStore = new RelayCaStore(connection);
+    const instanceRelayCaStore = new InstanceRelayCaStore(connection);
     const kms = new FakeKmsCore();
     const relayCaService = new RelayCaService(
       transactionRunner,
       new RelayStore(connection),
-      relayCaStore,
+      instanceRelayCaStore,
+      new OrgRelayCaStore(connection),
       kms.kmsRootKeyService,
-      kms.kmsDataKeyService
+      kms.kmsDataKeyService,
+      new FakeHostValidationClient()
     );
-    return { relayCaService, relayCaStore, kms };
+    return { relayCaService, instanceRelayCaStore, kms };
   };
 
   test("should store one instance row and one org row when two first uses race", async () => {
     // Setup
     await h.db(TableName.InstanceRelayConfig).delete();
-    const { relayCaService, relayCaStore, kms } = buildService();
+    const { relayCaService, instanceRelayCaStore, kms } = buildService();
     const org = await h.factories.organization();
     let calls!: Promise<Awaited<ReturnType<typeof relayCaService.issueRelayServerCredentials>>[]>;
 
@@ -119,7 +124,7 @@ describe("RelayCaService first use", () => {
     expect(await h.db(TableName.OrgRelayConfig).where({ orgId: org.id })).toHaveLength(1);
     expect(second.pki.clientCertificateChain).toBe(first.pki.clientCertificateChain);
     const storedInstance = decryptInstanceRelayCaSet(
-      (await relayCaStore.findInstance())!,
+      (await instanceRelayCaStore.find())!,
       kms.kmsRootKeyService.decryptWithRootKey()
     );
     const instanceOrgRelayCa = new x509.X509Certificate(storedInstance.orgRelayPkiCaCertificate);

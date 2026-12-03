@@ -149,6 +149,27 @@ describe("GatewayUsageRegistry reads", () => {
     });
   });
 
+  test("should read only the asked kind's provider for one gateway", async () => {
+    // Setup
+    const registry = new GatewayUsageRegistry();
+    const providers = registerAll(registry, {
+      [GatewayUsageKind.AppConnections]: { byGateway: { "gw-1": [{ id: "conn-1" }] } }
+    });
+    for (const { provider: other } of providers) {
+      if (other.kind !== GatewayUsageKind.AppConnections) {
+        other.findByGateway = async () => {
+          throw new Error(`${other.kind} should not be read`);
+        };
+      }
+    }
+
+    // Action
+    const connections = await registry.listKindForGateway(GatewayUsageKind.AppConnections, "gw-1");
+
+    // Assert
+    expect(connections).toEqual([{ id: "conn-1" }]);
+  });
+
   test("should return exactly the pool kinds for a pool", async () => {
     // Setup
     const registry = new GatewayUsageRegistry();

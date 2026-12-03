@@ -11,10 +11,13 @@ import {
   TOrganizationSettings,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
+import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { KubernetesTokenReviewMode, TKubernetesProxyResolver } from "@app/domains/platform/resource-auth/ce/module";
 
 import { Gateway } from "../../models/gateway";
 import { GatewayPool } from "../../models/gateway-pool";
+import { FakeKubernetesGatewayReview } from "../../testing/fake-kubernetes-gateway-review";
 import { InMemoryGatewayPoolStore } from "../../testing/in-memory-gateway-pool-store";
 import { InMemoryGatewayStore } from "../../testing/in-memory-gateway-store";
 import { GatewayAttachService } from "./service";
@@ -48,12 +51,11 @@ const setup = ({
   const events: string[] = [];
 
   const permissionCalls: Parameters<TOrgPermissionService["getOrgPermission"]>[0][] = [];
-  const orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission"> = {
-    getOrgPermission: async (input) => {
-      events.push("permission");
-      permissionCalls.push(input);
-      return ActorPermission.of({ rules: rules.rules, usesNewPrivilegeSystem: true }) as never;
-    }
+  const orgPermissionService = new FakeOrgPermissionService();
+  orgPermissionService.getOrgPermission = async (input) => {
+    events.push("permission");
+    permissionCalls.push(input);
+    return ActorPermission.of({ rules: rules.rules, usesNewPrivilegeSystem: true }) as never;
   };
 
   const licenseService = new FakeLicenseService().setPlan(ORG_ID, { gatewayPool });
@@ -64,18 +66,18 @@ const setup = ({
   };
 
   const settingsReads: string[] = [];
-  const organizationsService = {
-    findOrganizationSettings: async (orgId: string) => {
-      settingsReads.push(orgId);
-      return orgId === ORG_ID ? ({ id: ORG_ID, requireGatewayPools } as TOrganizationSettings) : null;
-    }
+  const organizationsService = new FakeOrganizationsService();
+  organizationsService.findOrganizationSettings = async (orgId: string) => {
+    settingsReads.push(orgId);
+    return orgId === ORG_ID ? ({ id: ORG_ID, requireGatewayPools } as TOrganizationSettings) : null;
   };
 
   const resolver: TKubernetesProxyResolver = async () => ({
     executor: async () => ({ status: 200, data: {} }) as never,
     target: "the Kubernetes API server via the selected gateway"
   });
-  const kubernetesGatewayReview = { buildProxyResolver: () => resolver };
+  const kubernetesGatewayReview = new FakeKubernetesGatewayReview();
+  kubernetesGatewayReview.resolver = resolver;
 
   const attachService = new GatewayAttachService(
     gatewayStore,

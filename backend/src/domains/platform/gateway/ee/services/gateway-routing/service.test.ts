@@ -4,7 +4,7 @@ import { markAttemptTransportFailure, markAttemptTunnelEstablished } from "@app/
 import { TGatewayScore } from "@app/lib/gateway-v2/gateway-load-tracker";
 import { TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 
-import { TGetPlatformConnectionDetailsInput } from "../../../ce/services/dependencies";
+import { TGatewayConnectionService, TGetPlatformConnectionDetailsInput } from "../../../ce/services/dependencies";
 import { Gateway } from "../../models/gateway";
 import { GatewayPool } from "../../models/gateway-pool";
 import { InMemoryGatewayPoolStore } from "../../testing/in-memory-gateway-pool-store";
@@ -40,10 +40,13 @@ const setup = ({
   const gatewayPoolStore = new InMemoryGatewayPoolStore(gatewayStore);
   const tracker = fakeTracker();
   const connectionCalls: TGetPlatformConnectionDetailsInput[] = [];
-  const connectionService = {
+  const connectionService: TGatewayConnectionService = {
     getPlatformConnectionDetailsByGatewayId: async (input: TGetPlatformConnectionDetailsInput) => {
       connectionCalls.push(input);
       return { gatewayId: input.gatewayId } as unknown as TGatewayV2ConnectionDetails;
+    },
+    getPAMConnectionDetails: async () => {
+      throw new Error("not used by GatewayRoutingService");
     }
   };
   const routingService = new GatewayRoutingService(gatewayPoolStore, connectionService, () =>

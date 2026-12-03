@@ -16,12 +16,12 @@ import { assertGatewayPoolsOnPlan } from "../helpers/assert-gateway-pools-on-pla
 
 export class GatewayAttachService implements TGatewayAttachService {
   constructor(
-    private readonly gatewayStore: Pick<TGatewayStore, "findInOrg">,
-    private readonly gatewayPoolStore: Pick<TGatewayPoolStore, "findInOrg">,
-    private readonly orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">,
-    private readonly licenseService: Pick<TLicenseService, "getPlan">,
-    private readonly organizationsService: Pick<TOrganizationsService, "findOrganizationSettings">,
-    private readonly kubernetesGatewayReview: Pick<TKubernetesGatewayReview, "buildProxyResolver">
+    private readonly gatewayStore: TGatewayStore,
+    private readonly gatewayPoolStore: TGatewayPoolStore,
+    private readonly orgPermissionService: TOrgPermissionService,
+    private readonly licenseService: TLicenseService,
+    private readonly organizationsService: TOrganizationsService,
+    private readonly kubernetesGatewayReview: TKubernetesGatewayReview
   ) {}
 
   // Does not require a healthy member: a pool may be attached before its gateways connect.

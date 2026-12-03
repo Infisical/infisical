@@ -17,8 +17,9 @@ import {
 import { PostgresGatewayLocks } from "../../data-access/gateway-locks";
 import { GatewayPoolStore } from "../../data-access/gateway-pool-store";
 import { GatewayStore } from "../../data-access/gateway-store";
+import { InstanceRelayCaStore } from "../../data-access/instance-relay-ca-store";
 import { OrgGatewayCaStore } from "../../data-access/org-gateway-ca-store";
-import { RelayCaStore } from "../../data-access/relay-ca-store";
+import { OrgRelayCaStore } from "../../data-access/org-relay-ca-store";
 import { RelayStore } from "../../data-access/relay-store";
 import { Gateway } from "../../models/gateway";
 import { TGatewayStores } from "../dependencies";
@@ -27,6 +28,10 @@ import { GatewayHealthService } from "./service";
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
+
+const notUsed = async (): Promise<never> => {
+  throw new Error("not used by GatewayHealthService");
+};
 
 describe("GatewayHealthService on Postgres", () => {
   const h = setupIntegration();
@@ -58,7 +63,8 @@ describe("GatewayHealthService on Postgres", () => {
         gatewayPoolStore: new GatewayPoolStore(txConnection),
         orgGatewayCaStore: new OrgGatewayCaStore(txConnection),
         relayStore: new RelayStore(txConnection),
-        relayCaStore: new RelayCaStore(txConnection),
+        instanceRelayCaStore: new InstanceRelayCaStore(txConnection),
+        orgRelayCaStore: new OrgRelayCaStore(txConnection),
         gatewayLocks: new PostgresGatewayLocks(trx)
       };
     });
@@ -72,7 +78,12 @@ describe("GatewayHealthService on Postgres", () => {
       events.eventEmitterService,
       organizationsService,
       inAppNotificationService,
-      { listServerAdminEmails: async () => [] },
+      {
+        listServerAdminEmails: async () => [],
+        listUsers: notUsed,
+        grantServerAdmin: notUsed,
+        revokeServerAdmin: notUsed
+      },
       new FakeMailer()
     );
 

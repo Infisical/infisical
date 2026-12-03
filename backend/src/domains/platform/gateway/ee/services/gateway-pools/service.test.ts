@@ -9,6 +9,7 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
 import { ResourceAuthMethodType, ResourceType, TResourceRef } from "@app/domains/platform/resource-auth/ce/module";
 import { FakeResourceAuthMethodService } from "@app/domains/platform/resource-auth/ce/testing/fake-resource-auth-method-service";
 
@@ -17,6 +18,7 @@ import { Gateway } from "../../models/gateway";
 import { GatewayPool } from "../../models/gateway-pool";
 import { InMemoryGatewayPoolStore } from "../../testing/in-memory-gateway-pool-store";
 import { InMemoryGatewayStore } from "../../testing/in-memory-gateway-store";
+import { TGatewayUsageReader } from "../dependencies";
 import { GatewayPoolService } from "./service";
 
 const ORG_ID = "org-id";
@@ -49,12 +51,11 @@ const setup = ({
   const events: string[] = [];
 
   const permissionCalls: Parameters<TOrgPermissionService["getOrgPermission"]>[0][] = [];
-  const orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission"> = {
-    getOrgPermission: async (input) => {
-      events.push("permission");
-      permissionCalls.push(input);
-      return ActorPermission.of({ rules: abilityFor(actions).rules, usesNewPrivilegeSystem: true }) as never;
-    }
+  const orgPermissionService = new FakeOrgPermissionService();
+  orgPermissionService.getOrgPermission = async (input) => {
+    events.push("permission");
+    permissionCalls.push(input);
+    return ActorPermission.of({ rules: abilityFor(actions).rules, usesNewPrivilegeSystem: true }) as never;
   };
 
   const licenseService = new FakeLicenseService().setPlan(ORG_ID, { gatewayPool });
@@ -67,12 +68,18 @@ const setup = ({
   const countCalls: string[][] = [];
   const usageCounts = new Map<string, number>();
   const usageResources = new Map<string, TGatewayPoolConnectedResources>();
-  const usageReader = {
+  const notUsed = async (): Promise<never> => {
+    throw new Error("not used by GatewayPoolService");
+  };
+  const usageReader: TGatewayUsageReader = {
     countForPools: async (poolIds: string[]) => {
       countCalls.push(poolIds);
       return new Map(poolIds.map((id) => [id, usageCounts.get(id) ?? 0]));
     },
-    listForPool: async (poolId: string) => usageResources.get(poolId) ?? emptyPoolResources()
+    listForPool: async (poolId: string) => usageResources.get(poolId) ?? emptyPoolResources(),
+    listForGateway: notUsed,
+    listKindForGateway: notUsed,
+    countForGateways: notUsed
   };
 
   const resourceAuthMethodService = new FakeResourceAuthMethodService();

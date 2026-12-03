@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import { Relay, RELAY_HEARTBEAT_STALE_AFTER_MS } from "./relay";
+import { RuleViolationError } from "@app/domains/lib/errors";
+
+import { Relay } from "./relay";
 
 const NOW = new Date("2026-06-01T12:00:00.000Z");
 const ago = (ms: number) => new Date(NOW.getTime() - ms);
@@ -48,6 +50,28 @@ describe("Relay.create", () => {
     expect(relay.isInstanceRelay()).toBe(true);
     expect(relay.identityId).toBeNull();
   });
+
+  test("should refuse an empty name", () => {
+    // Setup
+    const input = { name: "", host: "relay.example.com", orgId: randomUUID() };
+
+    // Action
+    const create = () => Relay.create(input);
+
+    // Assert
+    expect(create).toThrow(new RuleViolationError({ message: "Relay name is required" }));
+  });
+
+  test("should refuse an empty host", () => {
+    // Setup
+    const input = { name: "relay", host: "", orgId: randomUUID() };
+
+    // Action
+    const create = () => Relay.create(input);
+
+    // Assert
+    expect(create).toThrow(new RuleViolationError({ message: "Relay host is required" }));
+  });
 });
 
 describe("Relay.restore", () => {
@@ -70,7 +94,7 @@ describe("Relay.restore", () => {
 });
 
 describe("Relay.isHeartbeatStale", () => {
-  const HOUR = RELAY_HEARTBEAT_STALE_AFTER_MS;
+  const HOUR = Relay.HEARTBEAT_STALE_AFTER_MS;
 
   test.each([
     { label: "no heartbeat", heartbeat: null, healthAlertedAt: null, stale: false },

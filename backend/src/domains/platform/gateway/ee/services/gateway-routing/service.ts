@@ -24,11 +24,8 @@ const NO_HEALTHY_GATEWAYS_MESSAGE = "Gateway pool has no healthy gateways.";
 
 export class GatewayRoutingService implements TGatewayRoutingService {
   constructor(
-    private readonly gatewayPoolStore: Pick<TGatewayPoolStore, "findById" | "listHealthyMembers">,
-    private readonly gatewayConnectionService: Pick<
-      TGatewayConnectionService,
-      "getPlatformConnectionDetailsByGatewayId"
-    >,
+    private readonly gatewayPoolStore: TGatewayPoolStore,
+    private readonly gatewayConnectionService: TGatewayConnectionService,
     private readonly getLoadTracker: TGetLoadTracker
   ) {}
 

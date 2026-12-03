@@ -22,12 +22,9 @@ export class KubernetesGatewayReviewService implements TKubernetesGatewayReview 
   constructor(
     private readonly gatewayStore: TGatewayStore,
     private readonly gatewayPoolStore: TGatewayPoolStore,
-    private readonly resourceAuthMethodService: Pick<
-      TResourceAuthMethodService,
-      "listKubernetesReviewers" | "findKubernetesProxyOf"
-    >,
+    private readonly resourceAuthMethodService: TResourceAuthMethodService,
     private readonly gatewayConnectionService: TGatewayConnectionService,
-    private readonly gatewayRoutingService: Pick<TGatewayRoutingService, "selectGatewayFromPool">,
+    private readonly gatewayRoutingService: TGatewayRoutingService,
     private readonly kubernetesTunnelClient: TKubernetesTunnelClient
   ) {}
 

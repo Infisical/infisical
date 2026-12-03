@@ -1,5 +1,5 @@
 import { TableName, TGatewayPoolMemberships, TGatewayPools, TGatewaysV2 } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
@@ -77,8 +77,8 @@ export class GatewayPoolStore implements TGatewayPoolStore {
       })[];
       return rows.map(({ memberCount, healthyMemberCount, memberGatewayIds, ...pool }) => ({
         ...GatewayPool.restore(pool).toJSON(),
-        memberCount: Number(memberCount ?? 0),
-        healthyMemberCount: Number(healthyMemberCount ?? 0),
+        memberCount: toCount(memberCount),
+        healthyMemberCount: toCount(healthyMemberCount),
         memberGatewayIds: memberGatewayIds ?? []
       }));
     } catch (error) {

@@ -2,11 +2,13 @@ import { createMongoAbility } from "@casl/ability";
 import { Knex } from "knex";
 
 import { TableName } from "@app/db/schemas";
+import { TActorContext } from "@app/domains/lib/actor-context";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { randomId } from "@app/domains/lib/testing/integration/run";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import { ActorPermission } from "@app/domains/platform/access-control/ce/module";
+import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { OrgPermissionGatewayActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -17,15 +19,19 @@ import {
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
 import { ResourceAuthMethodType } from "@app/domains/platform/resource-auth/ce/module";
 import { FakeResourceAuthMethodService } from "@app/domains/platform/resource-auth/ce/testing/fake-resource-auth-method-service";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { FakeGatewayAttachService } from "../../../ce/testing/fake-gateway-attach-service";
 import { FakeGatewayConnectionService } from "../../../ce/testing/fake-gateway-connection-service";
 import { GATEWAY_LOCK_IDS, PostgresGatewayLocks } from "../../data-access/gateway-locks";
 import { GatewayPoolStore } from "../../data-access/gateway-pool-store";
 import { GatewayStore } from "../../data-access/gateway-store";
+import { InstanceRelayCaStore } from "../../data-access/instance-relay-ca-store";
 import { OrgGatewayCaStore } from "../../data-access/org-gateway-ca-store";
-import { RelayCaStore } from "../../data-access/relay-ca-store";
+import { OrgRelayCaStore } from "../../data-access/org-relay-ca-store";
 import { RelayStore } from "../../data-access/relay-store";
+import { FakeHostValidationClient } from "../../testing/fake-host-validation-client";
+import { FakeKubernetesGatewayReview } from "../../testing/fake-kubernetes-gateway-review";
 import { FakeRelayCredentialIssuer } from "../../testing/fake-relay-credential-issuer";
 import { TGatewayStores, TGatewayUsageReader } from "../dependencies";
 import { OrgGatewayCaService } from "../org-gateway-ca/service";
@@ -45,10 +51,10 @@ const waitForAdvisoryWaiters = async (db: Knex, key: number, count: number) => {
 };
 
 const unused = async (): Promise<never> => {
-  throw new Error("not used by createGateway");
+  throw new Error("not used by these tests");
 };
 
-describe("GatewayService.createGateway on Postgres", () => {
+describe("GatewayService on Postgres", () => {
   const h = setupIntegration();
 
   const build = () => {
@@ -59,7 +65,8 @@ describe("GatewayService.createGateway on Postgres", () => {
         gatewayPoolStore: new GatewayPoolStore(connection),
         orgGatewayCaStore: new OrgGatewayCaStore(connection),
         relayStore: new RelayStore(connection),
-        relayCaStore: new RelayCaStore(connection),
+        instanceRelayCaStore: new InstanceRelayCaStore(connection),
+        orgRelayCaStore: new OrgRelayCaStore(connection),
         gatewayLocks: new PostgresGatewayLocks(trx)
       };
     });
@@ -75,11 +82,12 @@ describe("GatewayService.createGateway on Postgres", () => {
       }) as never;
     const usageReader: TGatewayUsageReader = {
       listForGateway: unused,
+      listKindForGateway: unused,
       countForGateways: unused,
       listForPool: unused,
       countForPools: unused
     };
-    return new GatewayService(
+    const service = new GatewayService(
       transactionRunner,
       new GatewayStore(connection),
       new RelayStore(connection),
@@ -90,18 +98,19 @@ describe("GatewayService.createGateway on Postgres", () => {
       new FakeRelayCredentialIssuer(),
       usageReader,
       new FakeGatewayAttachService(),
-      { buildProxyResolver: () => unused, listReviewDependentNames: async () => [] },
+      new FakeKubernetesGatewayReview(),
       kms.kmsDataKeyService,
       () => undefined,
       { probe: unused },
-      { assertDirectAddressDialable: async () => {} },
+      new FakeHostValidationClient(),
       false
     );
+    return { service, kms };
   };
 
-  test("should let only one of two concurrent creates take the last slot under the limit", async () => {
+  test("should let only one of two concurrent createGateway calls take the last slot under the limit", async () => {
     // Setup
-    const service = build();
+    const { service } = build();
     const org = await h.factories.organization();
     await h
       .db(TableName.GatewayV2)
@@ -127,5 +136,38 @@ describe("GatewayService.createGateway on Postgres", () => {
     });
     const [{ count }] = await h.db(TableName.GatewayV2).where({ orgId: org.id }).count("id");
     expect(Number(count)).toBe(MAX_GATEWAYS_PER_ORG);
+  });
+
+  test("should store one PAM session key and return it to both of two concurrent first getPamSessionKey calls", async () => {
+    // Setup
+    const { service, kms } = build();
+    const org = await h.factories.organization();
+    const [gateway] = await h
+      .db(TableName.GatewayV2)
+      .insert({ orgId: org.id, name: `gw-${randomId()}` })
+      .returning("id");
+    const gatewayId = gateway.id as string;
+    const actor = {
+      ...actorContext({ principal: userPrincipal(), org: actorOrg({ id: org.id, name: org.name }) }),
+      principal: { type: ActorType.GATEWAY, id: gatewayId }
+    } as TActorContext;
+
+    // Action: both calls queue on the gateway's key lock, then run once it is released.
+    let calls: Promise<Buffer[]> = Promise.resolve([]);
+    await h.db.transaction(async (trx) => {
+      await new PostgresGatewayLocks(trx).pamSessionKey(gatewayId);
+      calls = Promise.all([service.getPamSessionKey({ actor }), service.getPamSessionKey({ actor })]);
+      await waitForAdvisoryWaiters(h.db, GATEWAY_LOCK_IDS.pamSessionKey(gatewayId), 2);
+    });
+    const [first, second] = await calls;
+
+    // Assert
+    expect(second.equals(first)).toBe(true);
+    const stored = await h.db(TableName.GatewayV2).where({ id: gatewayId }).first();
+    const { decryptor } = await kms.kmsDataKeyService.createCipherPairWithDataKey({
+      type: KmsDataKey.Organization,
+      orgId: org.id
+    });
+    expect(decryptor({ cipherTextBlob: stored!.encryptedPamSessionKey! }).equals(first)).toBe(true);
   });
 });

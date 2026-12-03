@@ -9,6 +9,12 @@ export { GatewayUsageKind, POOL_USAGE_KINDS } from "./models/gateway-usage";
 export type { TPoolUsageKind } from "./models/gateway-usage";
 export type {
   TGatewayAttachService,
+  TGatewayConnectedAppConnection,
+  TGatewayConnectedDynamicSecret,
+  TGatewayConnectedKubernetesAuth,
+  TGatewayConnectedPamAccount,
+  TGatewayConnectedPamAccountTemplate,
+  TGatewayConnectedPkiDiscoveryConfig,
   TGatewayConnectedResources,
   TGatewayConnectionService,
   TGatewayPoolConnectedResources,

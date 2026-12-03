@@ -15,7 +15,11 @@ const capture = (isSecondaryInstance: boolean) => {
     }
   } as TDomainCron;
   const runHealthChecks = vi.fn(async () => undefined);
-  registerHealthAlertCron(cron, isSecondaryInstance, { runHealthChecks });
+  registerHealthAlertCron(cron, isSecondaryInstance, {
+    runHealthChecks,
+    notifyOfflineGateways: vi.fn(async () => undefined),
+    notifyStaleRelays: vi.fn(async () => undefined)
+  });
   return { registered, runHealthChecks };
 };
 

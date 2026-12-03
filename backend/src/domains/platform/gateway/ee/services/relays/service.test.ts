@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { ActorPermission } from "@app/domains/platform/access-control/ce/module";
 import { OrgPermissionRelayActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
@@ -10,13 +11,17 @@ import {
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
-import { ResourceAuthMethodType, ResourceType } from "@app/domains/platform/resource-auth/ce/module";
+import {
+  ResourceAuthMethodType,
+  ResourceType,
+  TResourceAuthMethodService
+} from "@app/domains/platform/resource-auth/ce/module";
 import { FakeResourceAuthMethodService } from "@app/domains/platform/resource-auth/ce/testing/fake-resource-auth-method-service";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { Gateway } from "../../models/gateway";
 import { Relay } from "../../models/relay";
+import { FakeHostValidationClient } from "../../testing/fake-host-validation-client";
 import { FakeRelayCaService } from "../../testing/fake-relay-ca-service";
 import { FakeRelayProbeClient } from "../../testing/fake-relay-probe-client";
 import { buildInMemoryGatewayStores } from "../../testing/in-memory-gateway-stores";
@@ -24,10 +29,6 @@ import { RelayService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
-}));
-
-vi.mock("@app/lib/validator/validate-host", () => ({
-  verifyHostInputValidity: vi.fn(async ({ host }: { host: string }) => [host])
 }));
 
 const PLACEHOLDER_ID = "00000000-0000-0000-0000-000000000000";
@@ -51,6 +52,7 @@ const setup = ({ actions = ALL_RELAY_ACTIONS }: { actions?: OrgPermissionRelayAc
   const resourceAuthMethodService = new FakeResourceAuthMethodService();
   const relayCaService = new FakeRelayCaService(memory.relayStore);
   const relayProbeClient = new FakeRelayProbeClient();
+  const hostValidationClient = new FakeHostValidationClient();
   const relayService = new RelayService(
     memory.transactionRunner,
     memory.relayStore,
@@ -58,7 +60,8 @@ const setup = ({ actions = ALL_RELAY_ACTIONS }: { actions?: OrgPermissionRelayAc
     relayCaService,
     orgPermissionService,
     resourceAuthMethodService,
-    relayProbeClient
+    relayProbeClient,
+    hostValidationClient
   );
   const org = actorOrg();
   const user = () => actorContext({ principal: userPrincipal(), org });
@@ -78,6 +81,7 @@ const setup = ({ actions = ALL_RELAY_ACTIONS }: { actions?: OrgPermissionRelayAc
     relayService,
     relayCaService,
     relayProbeClient,
+    hostValidationClient,
     resourceAuthMethodService,
     permissionLookups,
     org,
@@ -147,10 +151,8 @@ describe("RelayService.registerRelay", () => {
 
   test("should check the host before anything else", async () => {
     // Setup
-    const { relayService, relayStore, permissionLookups } = setup();
-    vi.mocked(verifyHostInputValidity).mockRejectedValueOnce(
-      Object.assign(new Error("Invalid host"), { name: "BadRequest" })
-    );
+    const { relayService, relayStore, permissionLookups, hostValidationClient } = setup();
+    hostValidationClient.refused.set("localhost", "Invalid host");
 
     // Action
     const result = relayService.registerRelay({ host: "localhost", name: "shared" });
@@ -182,6 +184,28 @@ describe("RelayService.createRelay", () => {
       resourceAuthMethodService.state.findBinding({ type: ResourceType.Relay, id: result.relay.id })
     ).not.toBeNull();
     expect(result.canRevoke).toBe(false);
+  });
+
+  test("should read the new auth method from the primary, since the bind just committed", async () => {
+    // Setup
+    const { relayService, resourceAuthMethodService, user } = setup();
+    const reads: (ReadFrom | undefined)[] = [];
+    const getView = resourceAuthMethodService.getView.bind(resourceAuthMethodService);
+    resourceAuthMethodService.getView = async (input: Parameters<TResourceAuthMethodService["getView"]>[0]) => {
+      reads.push(input.readFrom);
+      return getView(input);
+    };
+
+    // Action
+    await relayService.createRelay({
+      name: "r1",
+      host: "relay.example.com",
+      authMethod: { method: ResourceAuthMethodType.Token },
+      actor: user()
+    });
+
+    // Assert
+    expect(reads).toEqual([ReadFrom.Primary]);
   });
 
   test("should refuse a duplicate name and bind nothing", async () => {
