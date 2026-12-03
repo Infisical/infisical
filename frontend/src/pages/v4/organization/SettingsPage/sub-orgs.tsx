@@ -46,6 +46,7 @@ import { useOrgPermission } from "../../access/permissions";
 import { formatDate } from "../../access/roles";
 import { failed, saved } from "../../access/toast";
 import { Gate, ListToolbar } from "../../access/ui";
+import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
@@ -430,11 +431,14 @@ export const SubOrgsTab = () => {
             }
           />
         ) : (
-          <EmptyState
-            size="sm"
-            icon={searching ? "search" : "building"}
-            title={searching ? "No sub-organizations match this search" : "No sub-organizations"}
-          />
+          (searching && (
+            <NoResultsState
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+            />
+          )) || <EmptyState size="sm" icon="building" title="No sub-organizations" />
         )}
       </Card>
       {editing && (

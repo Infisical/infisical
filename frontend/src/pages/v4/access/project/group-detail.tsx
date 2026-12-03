@@ -49,6 +49,7 @@ import {
   GroupMemberType,
   type TGroup
 } from "@app/hooks/api/groups/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { copyText } from "../../clipboard";
@@ -323,10 +324,16 @@ const GroupMembersCard = ({
               />
             ) : undefined
           }
-          filtered={filtered}
           empty={
             filtered ? (
-              <EmptyState size="sm" icon="search" title="No group members match your filters" />
+              <NoResultsState
+                filters={typeFilter.length > 0}
+                onClear={() => {
+                  setSearch("");
+                  setTypeFilter([]);
+                  setPage(1);
+                }}
+              />
             ) : (
               <EmptyState
                 size="sm"

@@ -100,6 +100,7 @@ import { normalizeFolderPath } from "@app/pages/secret-manager/OverviewPage/comp
 import { useProjectPermission } from "../../access/permissions";
 import { dismissToast, errorMessage, toast, warned } from "../../access/toast";
 import { copyText } from "../../clipboard";
+import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import type { ScopeState } from "../../data/secrets/contract";
@@ -2018,18 +2019,7 @@ export const OverviewPage = () => {
           }
         />
       );
-    if (isFiltered)
-      return (
-        <EmptyState
-          icon="search"
-          title="No resources match these filters"
-          actions={
-            <Button variant="outline" onClick={clearFilters}>
-              Clear filters
-            </Button>
-          }
-        />
-      );
+    if (isFiltered) return <NoResultsState size="default" filters onClear={clearFilters} />;
     if (createBlock) return <EmptyState icon="key" title="This table is empty" />;
     return (
       <SecretDropzone

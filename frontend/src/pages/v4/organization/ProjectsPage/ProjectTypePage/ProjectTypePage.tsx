@@ -78,6 +78,7 @@ import { useOrgPermission } from "../../../access/permissions";
 import { failed, saved } from "../../../access/toast";
 import { RESTRICTED } from "../../../access/ui";
 import { KmsCombobox } from "../../../components/kms-combobox";
+import { NoResultsState } from "../../../components/no-results-state";
 import { usePageSize } from "../../../components/use-page-size";
 import { useV4Adapter } from "../../../data/adapters";
 import type { TSearchedProject } from "../../../data/projects/contract";
@@ -346,8 +347,6 @@ const NoProjects = ({
   return layout === "cards" ? <Grid columns={3} gap={16} empty={empty} /> : empty;
 };
 
-const NoMatch = () => <EmptyState size="sm" icon="search" title="No projects match your search" />;
-
 type ListProps = {
   orgId: string;
   projectType: ProjectType;
@@ -456,7 +455,6 @@ const MyProjects = ({
   } else if (viewMode === ProjectsViewMode.LIST) {
     body = (
       <DataTable
-        filtered
         label={`${getProjectTitle(projectType)} projects`}
         rows={rows}
         columns={columns}
@@ -465,7 +463,7 @@ const MyProjects = ({
         rowLabel={(row) => row.name}
         sort={sort}
         onSortChange={setSort}
-        empty={<NoMatch />}
+        empty={<NoResultsState onClear={() => setSearch("")} />}
         pagination={pagination}
       />
     );
@@ -478,7 +476,7 @@ const MyProjects = ({
       </Grid>
     );
   } else if (!filtered.length) {
-    body = <NoMatch />;
+    body = <NoResultsState onClear={() => setSearch("")} />;
   } else {
     body = (
       <Stack gap={16}>
@@ -782,7 +780,6 @@ const AllProjects = ({
         />
       ) : (
         <DataTable
-          filtered
           label={`All ${getProjectTitle(projectType)} projects`}
           rows={data?.projects ?? []}
           columns={columns}
@@ -794,7 +791,14 @@ const AllProjects = ({
             setSort(next);
             setPage(1);
           }}
-          empty={<NoMatch />}
+          empty={
+            <NoResultsState
+              onClear={() => {
+                setSearch("");
+                setPage(1);
+              }}
+            />
+          }
           pagination={
             totalCount > 0 ? (
               <Pagination

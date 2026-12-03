@@ -34,6 +34,7 @@ import { formatDate } from "../../access/roles";
 import { failed, saved, toast } from "../../access/toast";
 import { ListToolbar } from "../../access/ui";
 import { copyText } from "../../clipboard";
+import { NoResultsState } from "../../components/no-results-state";
 import { useV4Adapter } from "../../data/adapters";
 import type { HsmPlan } from "../../data/cert-manager-settings/contract-hsm";
 import { orgHref, useGo } from "../../links";
@@ -277,7 +278,7 @@ const ConnectorsCard = ({ orgId, plan }: { orgId: string; plan: HsmPlan }) => {
           onSortChange={setSort}
           empty={
             search.trim() ? (
-              <EmptyState size="sm" icon="search" title="No HSM connectors match your search" />
+              <NoResultsState onClear={() => setSearch("")} />
             ) : (
               <EmptyState
                 size="sm"

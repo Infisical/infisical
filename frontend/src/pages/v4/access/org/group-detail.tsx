@@ -56,6 +56,7 @@ import {
   type TGroupMember
 } from "@app/hooks/api/groups/types";
 import { SearchIdentitiesScope } from "@app/hooks/api/identities/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { OrgAccessControlTabSections } from "@app/types/org";
 
 import { copyText } from "../../clipboard";
@@ -423,10 +424,16 @@ const GroupMembersSection = ({
               />
             ) : undefined
           }
-          filtered={filtered}
           empty={
             filtered ? (
-              <EmptyState size="sm" icon="search" title="No members match this search" />
+              <NoResultsState
+                filters={kinds.length > 0}
+                onClear={() => {
+                  setSearch("");
+                  setKinds([]);
+                  setPage(1);
+                }}
+              />
             ) : (
               <EmptyState size="sm" icon="user" title="This group does not have any members" />
             )

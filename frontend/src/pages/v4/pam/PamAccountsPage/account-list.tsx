@@ -1,12 +1,12 @@
 import { type ReactNode, useMemo, useState } from "react";
 import { FilterBar, type FilterBarFilter } from "@infisical/cipher/patterns/filter-bar";
-import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Input } from "@infisical/cipher/ui/input";
 
 import type { TPamAccountListItem, TPamAccountTypeMetadata } from "@app/hooks/api/pam";
 import { useDebounce } from "@app/hooks/useDebounce";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../data/adapters";
 import { AccessState, AccountMenu, AccountName, type useAccountOverlays } from "./account-rows";
@@ -112,7 +112,6 @@ export const AccountList = ({
         }
       />
       <DataTable
-        filtered={filters.active}
         label={label}
         rows={accounts}
         columns={columns}
@@ -144,17 +143,7 @@ export const AccountList = ({
         }}
         empty={
           filters.active ? (
-            <EmptyState
-              size="sm"
-              media="bare"
-              icon="search"
-              title="No accounts match your filters"
-              actions={
-                <Button variant="outline" onClick={filters.clear}>
-                  Clear filters
-                </Button>
-              }
-            />
+            <NoResultsState filters={filters.filters.length > 0} onClear={filters.clear} />
           ) : (
             <EmptyState
               size="sm"

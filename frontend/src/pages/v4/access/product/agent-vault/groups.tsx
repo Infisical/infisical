@@ -25,6 +25,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultProductMemberOf } from "@app/hooks/api/agentVault/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../../data/adapters";
 import { useProjectPermission } from "../../permissions";
@@ -100,7 +101,6 @@ export const AgentVaultGroupsTab = () => {
         }
       />
       <DataTable
-        filtered={list.searching}
         label="Groups"
         rows={list.rows}
         columns={columns}
@@ -127,7 +127,7 @@ export const AgentVaultGroupsTab = () => {
             <EmptyState ghost={false} size="sm" icon="alert" title="Couldn't load groups" />
           )) ||
           (list.searching ? (
-            <EmptyState size="sm" icon="search" title="No groups match search" />
+            <NoResultsState onClear={() => list.setSearch("")} />
           ) : (
             <EmptyState size="sm" icon="user" title="No groups yet" />
           ))

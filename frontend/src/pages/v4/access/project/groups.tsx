@@ -19,6 +19,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import type { TGroupMembership } from "@app/hooks/api/groups/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";
@@ -134,7 +135,6 @@ export const ProjectGroupsTab = () => {
         }
       />
       <DataTable
-        filtered={Boolean(list.search.trim())}
         label={`${accessLabel(scope.projectType, "groups")}`}
         rows={list.pageRows}
         columns={columns}
@@ -150,11 +150,7 @@ export const ProjectGroupsTab = () => {
             <EmptyState ghost={false} size="sm" icon="alert" title="Couldn't load groups" />
           )) ||
           (list.search.trim() ? (
-            <EmptyState
-              size="sm"
-              icon="search"
-              title={`No ${accessLabel(scope.projectType, "groups").toLowerCase()} match search`}
-            />
+            <NoResultsState onClear={() => list.setSearch("")} />
           ) : (
             <EmptyState
               size="sm"

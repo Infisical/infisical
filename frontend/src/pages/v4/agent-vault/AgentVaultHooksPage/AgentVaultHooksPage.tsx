@@ -27,6 +27,7 @@ import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent"
 import { useAgentVaultSheetState } from "@app/hooks/useAgentVaultSheetState";
 import { useDebounce } from "@app/hooks/useDebounce";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useProjectPermission } from "../../access/permissions";
 import { AccessRestricted } from "../../access/ui";
@@ -187,20 +188,7 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
         }
       />
     );
-  else if (searchTerm)
-    empty = (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="search"
-        title="No hooks match your search"
-        actions={
-          <Button variant="outline" onClick={() => setSearch("")}>
-            Clear search
-          </Button>
-        }
-      />
-    );
+  else if (searchTerm) empty = <NoResultsState onClear={() => setSearch("")} />;
 
   return (
     <>
@@ -229,7 +217,6 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
           }}
         />
         <DataTable
-          filtered={Boolean(searchTerm)}
           label="Hooks"
           rows={hooks}
           columns={columns}

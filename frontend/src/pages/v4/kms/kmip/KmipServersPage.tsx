@@ -17,6 +17,7 @@ import {
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import type { TKmipServer } from "@app/hooks/api/kmipServers/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { formatDate } from "../../access/roles";
@@ -108,19 +109,7 @@ export const KmipServersPage = () => {
         description={error instanceof Error ? error.message : undefined}
       />
     );
-  else if (servers.length)
-    empty = (
-      <EmptyState
-        size="sm"
-        icon="search"
-        title="No KMIP servers match this search"
-        actions={
-          <Button variant="link" onClick={() => setSearch("")}>
-            Clear search
-          </Button>
-        }
-      />
-    );
+  else if (servers.length) empty = <NoResultsState onClear={() => setSearch("")} />;
 
   return (
     <TooltipProvider>
@@ -149,7 +138,6 @@ export const KmipServersPage = () => {
           onChange={(event) => setSearch(event.target.value)}
         />
         <DataTable
-          filtered={servers.length > 0}
           label="KMIP servers"
           rows={rows}
           columns={columns}

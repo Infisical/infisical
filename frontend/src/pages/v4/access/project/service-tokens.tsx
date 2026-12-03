@@ -28,6 +28,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import type { ServiceToken } from "@app/hooks/api/serviceTokens/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { NoExpiry } from "../../components/no-expiry";
 import { useV4Adapter } from "../../data/adapters";
@@ -170,7 +171,6 @@ export const ServiceTokensTab = () => {
         }
       />
       <DataTable
-        filtered={Boolean(list.search.trim())}
         label="Service tokens"
         rows={list.pageRows}
         columns={columns}
@@ -183,7 +183,7 @@ export const ServiceTokensTab = () => {
         onSortChange={list.setSort}
         empty={
           list.search.trim() ? (
-            <EmptyState size="sm" icon="search" title="No service tokens match search" />
+            <NoResultsState onClear={() => list.setSearch("")} />
           ) : (
             <EmptyState size="sm" icon="key" title="No service tokens found" />
           )

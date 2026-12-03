@@ -42,6 +42,7 @@ import { failed } from "../../access/toast";
 import { Muted, RESTRICTED } from "../../access/ui";
 import { ApprovalSteps } from "../../components/approval-steps";
 import { NoExpiry } from "../../components/no-expiry";
+import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
@@ -461,16 +462,7 @@ const RequestsCard = ({
         rowLabel={(request) => requester(request).label}
         empty={
           filters.length ? (
-            <EmptyState
-              size="sm"
-              icon="search"
-              title="No requests match these filters"
-              actions={
-                <Button variant="link" onClick={() => setFilters([])}>
-                  Clear filters
-                </Button>
-              }
-            />
+            <NoResultsState filters onClear={() => setFilters([])} />
           ) : (
             <EmptyState
               size="sm"

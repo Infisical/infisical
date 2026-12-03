@@ -54,6 +54,7 @@ import type {
 } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useDebounce } from "@app/hooks/useDebounce";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useProjectPermission } from "../../access/permissions";
 import { NoExpiry } from "../../components/no-expiry";
@@ -411,6 +412,7 @@ const SessionsEmpty = ({
   projectId,
   canManageServices,
   isFiltered,
+  hasFilters,
   canStartSession,
   onClearFilters
 }: {
@@ -418,23 +420,11 @@ const SessionsEmpty = ({
   projectId: string;
   canManageServices: boolean;
   isFiltered: boolean;
+  hasFilters: boolean;
   canStartSession: boolean;
   onClearFilters: () => void;
 }) => {
-  if (isFiltered)
-    return (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="search"
-        title="No sessions match these filters"
-        actions={
-          <Button variant="outline" onClick={onClearFilters}>
-            Clear filters
-          </Button>
-        }
-      />
-    );
+  if (isFiltered) return <NoResultsState filters={hasFilters} onClear={onClearFilters} />;
   if (canStartSession)
     return (
       <EmptyState
@@ -724,7 +714,6 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
         />
         {metadataFilterError && <Alert tone="bad">{metadataFilterError}</Alert>}
         <DataTable
-          filtered={isFiltered}
           label="Sessions"
           rows={sessions}
           columns={columns}
@@ -740,6 +729,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
               projectId={projectId}
               canManageServices={canManageServices}
               isFiltered={isFiltered}
+              hasFilters={filters.length > 0}
               canStartSession={canStartSession}
               onClearFilters={() => {
                 setSearch("");

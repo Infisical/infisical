@@ -28,6 +28,7 @@ import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import type { TProjectPermission } from "@app/hooks/api/roles/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { Gate, ListToolbar, Muted } from "../ui";
 import { AccessTreeSheet } from "./access-tree-sheet";
@@ -507,13 +508,18 @@ export const RuleTable = (props: RuleTableProps) => {
             />
           }
           selectionDisabledReason={() => (editable ? undefined : reason)}
-          filtered={filtering}
           empty={
-            <EmptyState
-              size="sm"
-              icon="lock"
-              title={filtering ? "No rules match" : "No rules yet"}
-            />
+            filtering ? (
+              <NoResultsState
+                filters={filter.length > 0}
+                onClear={() => {
+                  setSearch("");
+                  setFilter([]);
+                }}
+              />
+            ) : (
+              <EmptyState size="sm" icon="lock" title="No rules yet" />
+            )
           }
         />
       </Card>

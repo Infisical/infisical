@@ -34,6 +34,7 @@ import { useOrgId, useOrgPermission, useProjectPermission } from "../access/perm
 import { failed, saved } from "../access/toast";
 import { AccessRestricted, RESTRICTED, type Sort } from "../access/ui";
 import { copyText } from "../clipboard";
+import { NoResultsState } from "../components/no-results-state";
 import { ProviderLabel, providerMedia } from "../components/provider-label";
 import { usePageSize } from "../components/use-page-size";
 import { useV4Adapter } from "../data/adapters";
@@ -343,6 +344,7 @@ const EmptyConnections = ({
   isProject,
   error,
   filtered,
+  hasFilters,
   createBlock,
   onAdd,
   onClear
@@ -350,6 +352,7 @@ const EmptyConnections = ({
   isProject: boolean;
   error: unknown;
   filtered: boolean;
+  hasFilters: boolean;
   createBlock?: string;
   onAdd: () => void;
   onClear: () => void;
@@ -365,20 +368,7 @@ const EmptyConnections = ({
         description={error instanceof Error ? error.message : undefined}
       />
     );
-  if (filtered)
-    return (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="search"
-        title="No connections match your filters"
-        actions={
-          <Button variant="outline" onClick={onClear}>
-            Clear filters
-          </Button>
-        }
-      />
-    );
+  if (filtered) return <NoResultsState filters={hasFilters} onClear={onClear} />;
   if (!isProject) return <EmptyState size="sm" icon="cable" title="No app connections yet" />;
   return (
     <EmptyState
@@ -614,7 +604,6 @@ export const AppConnectionsTable = ({
         }
       />
       <DataTable
-        filtered={scoped.length > 0}
         label="App connections"
         rows={visible.slice((current - 1) * pageSize, current * pageSize)}
         columns={columns}
@@ -654,6 +643,7 @@ export const AppConnectionsTable = ({
             isProject={isProject}
             error={error}
             filtered={scoped.length > 0}
+            hasFilters={filters.some((filter) => filter.values.length > 0)}
             createBlock={createBlock}
             onAdd={() => setAdding({})}
             onClear={clearFilters}

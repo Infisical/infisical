@@ -30,6 +30,7 @@ import { InfisicalProjectTemplate, type TProjectTemplate } from "@app/hooks/api/
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
 import { failed, saved } from "../../../access/toast";
 import { ListToolbar, RESTRICTED, usePagedList } from "../../../access/ui";
+import { NoResultsState } from "../../../components/no-results-state";
 import { useV4Adapter } from "../../../data/adapters";
 import { useUpgradeGate } from "../../../license";
 import { useGo } from "../../../links";
@@ -221,14 +222,19 @@ export const ProjectTemplatesSection = ({
             }}
           />
         ) : (
-          <EmptyState
-            size="sm"
-            icon={ofType.length ? "search" : "layout-grid"}
-            title={
-              (!licensed && "Project templates are not included in your plan") ||
-              (ofType.length ? "No templates match search" : "No project templates")
-            }
-          />
+          (licensed && ofType.length > 0 && (
+            <NoResultsState onClear={() => list.setSearch("")} />
+          )) || (
+            <EmptyState
+              size="sm"
+              icon="layout-grid"
+              title={
+                licensed
+                  ? "No project templates"
+                  : "Project templates are not included in your plan"
+              }
+            />
+          )
         )}
       </SettingsCard>
       {creating && (

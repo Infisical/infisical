@@ -27,6 +27,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultProductMemberOf } from "@app/hooks/api/agentVault/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../../data/adapters";
 import { useV4Session } from "../../../data/session/contract";
@@ -153,7 +154,6 @@ export const AgentVaultIdentitiesTab = () => {
         }
       />
       <DataTable
-        filtered={list.searching}
         label="Machine identities"
         rows={list.rows}
         columns={columns}
@@ -185,7 +185,7 @@ export const AgentVaultIdentitiesTab = () => {
             />
           )) ||
           (list.searching ? (
-            <EmptyState size="sm" icon="search" title="No machine identities match search" />
+            <NoResultsState onClear={() => list.setSearch("")} />
           ) : (
             <EmptyState size="sm" icon="machine" title="No machine identities yet" />
           ))

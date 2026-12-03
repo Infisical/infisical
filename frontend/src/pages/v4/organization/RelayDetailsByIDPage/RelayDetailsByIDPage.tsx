@@ -282,7 +282,6 @@ const ConnectedGatewaysCard = ({ relayId }: { relayId: string }) => {
         loading={isPending}
         getRowId={(row) => row.id}
         rowLabel={(row) => row.name}
-        filtered={false}
         empty={<EmptyState size="sm" media="bare" icon="server" title="No connected gateways" />}
       />
     </Card>

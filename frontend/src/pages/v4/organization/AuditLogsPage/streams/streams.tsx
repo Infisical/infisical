@@ -37,6 +37,7 @@ import type { TAuditLogStream } from "@app/hooks/api/auditLogStreams/types";
 import { useOrgPermission } from "../../../access/permissions";
 import { failed, saved } from "../../../access/toast";
 import { AccessRestricted, RESTRICTED, type Sort } from "../../../access/ui";
+import { NoResultsState } from "../../../components/no-results-state";
 import { providerMedia } from "../../../components/provider-label";
 import { ResourceAlertAction } from "../../../components/resource-alerts";
 import { usePageSize } from "../../../components/use-page-size";
@@ -250,7 +251,6 @@ export const AuditLogStreamsTab = () => {
         }
       />
       <DataTable
-        filtered={isFiltered && streams.length > 0}
         label="Audit log streams"
         rows={filtered.slice((current - 1) * pageSize, current * pageSize)}
         columns={columns}
@@ -288,23 +288,13 @@ export const AuditLogStreamsTab = () => {
         }}
         empty={
           isFiltered && streams.length ? (
-            <EmptyState
-              size="sm"
-              media="bare"
-              icon="search"
-              title="No log streams match your filters"
-              actions={
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setQuery("");
-                    setFilters([]);
-                    setPage(1);
-                  }}
-                >
-                  Clear filters
-                </Button>
-              }
+            <NoResultsState
+              filters={filters.length > 0}
+              onClear={() => {
+                setQuery("");
+                setFilters([]);
+                setPage(1);
+              }}
             />
           ) : (
             <EmptyState

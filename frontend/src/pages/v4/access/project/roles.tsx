@@ -34,6 +34,7 @@ import {
 import { isCustomProjectRole } from "@app/helpers/roles";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../data/adapters";
 import { UpgradeGate } from "../../license";
@@ -238,7 +239,6 @@ export const ProjectRolesTab = () => {
         }
       />
       <DataTable
-        filtered={roles.length > 0}
         label={`${accessLabel(scope.projectType, "roles")}`}
         rows={list.pageRows}
         columns={columns}
@@ -251,11 +251,7 @@ export const ProjectRolesTab = () => {
         onSortChange={list.setSort}
         empty={
           roles.length ? (
-            <EmptyState
-              size="sm"
-              icon="search"
-              title={`No ${accessLabel(scope.projectType, "roles").toLowerCase()} match search`}
-            />
+            <NoResultsState onClear={() => list.setSearch("")} />
           ) : (
             <EmptyState size="sm" icon="id-badge" title="This project does not have any roles" />
           )

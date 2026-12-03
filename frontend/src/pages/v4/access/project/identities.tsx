@@ -26,6 +26,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { ProjectIdentityOrderBy } from "@app/hooks/api/projects/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { ProviderLabel } from "../../components/provider-label";
 import { usePageSize } from "../../components/use-page-size";
@@ -292,7 +293,6 @@ export const ProjectIdentitiesTab = () => {
         }
       />
       <DataTable
-        filtered={searching}
         label={`${accessLabel(scope.projectType, "machine identities")}`}
         rows={tableRows}
         columns={columns}
@@ -317,7 +317,14 @@ export const ProjectIdentitiesTab = () => {
             />
           )) ||
           (searching ? (
-            <EmptyState size="sm" icon="search" title="No machine identities match search" />
+            <NoResultsState
+              filters={roleFilter.length > 0}
+              onClear={() => {
+                setSearch("");
+                setFilters([]);
+                setPage(1);
+              }}
+            />
           ) : (
             <EmptyState
               size="sm"

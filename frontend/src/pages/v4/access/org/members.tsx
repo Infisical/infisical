@@ -38,6 +38,7 @@ import {
 import { findOrgMembershipRole } from "@app/helpers/roles";
 import type { TOrgRole } from "@app/hooks/api/roles/types";
 import type { TOrgUserAccess } from "@app/hooks/api/users/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
@@ -487,7 +488,6 @@ export const OrgMembersTab = () => {
         }
       />
       <DataTable
-        filtered={searching}
         label="Organization users"
         rows={list.pageRows}
         columns={columns}
@@ -523,7 +523,13 @@ export const OrgMembersTab = () => {
         selectionDisabledReason={(member) => (member.membership ? undefined : GROUP_ONLY)}
         empty={
           searching ? (
-            <EmptyState size="sm" icon="search" title={`No ${orgWord} users match search`} />
+            <NoResultsState
+              filters={roleFilter.length > 0}
+              onClear={() => {
+                list.setSearch("");
+                setFilters([]);
+              }}
+            />
           ) : (
             <EmptyState size="sm" icon="user" title={`No ${orgWord} users found`} />
           )

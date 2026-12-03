@@ -17,6 +17,7 @@ import { OrgMembershipRole } from "@app/helpers/roles";
 import type { OrganizationWithProjects } from "@app/hooks/api/admin/types";
 import { OrgMembershipStatus } from "@app/hooks/api/organization/types";
 import { useDebounce } from "@app/hooks/useDebounce";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { saved } from "../../access/toast";
 import { useV4Adapter, useV4Mode } from "../../data/adapters";
@@ -166,7 +167,6 @@ export const OrganizationsTab = () => {
         }
       />
       <DataTable
-        filtered={Boolean(debouncedSearch)}
         label="Organizations"
         rows={organizations}
         columns={columns}
@@ -178,7 +178,12 @@ export const OrganizationsTab = () => {
         onRowActivate={(organization) => setViewingId(organization.id)}
         empty={
           debouncedSearch ? (
-            <EmptyState size="sm" icon="search" title="No organizations match search" />
+            <NoResultsState
+              onClear={() => {
+                setSearch("");
+                paging.setPage(1);
+              }}
+            />
           ) : (
             <EmptyState size="sm" icon="building" title="No organizations found" />
           )

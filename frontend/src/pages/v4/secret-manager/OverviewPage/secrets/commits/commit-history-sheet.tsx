@@ -52,6 +52,7 @@ import { wasErrorReported } from "@app/hooks/api/reactQuery";
 
 import { errorMessage } from "../../../../access/toast";
 import { copyText } from "../../../../clipboard";
+import { NoResultsState } from "../../../../components/no-results-state";
 import { ShowMoreFooter } from "../../../../components/show-more-footer";
 import { useV4Adapter } from "../../../../data/adapters";
 import { kindTone } from "../../../resource-kind";
@@ -455,17 +456,27 @@ function HistoryGroups({
   groups,
   remaining,
   filtered,
+  searching,
+  onClear,
   onSelect,
   onLoadMore
 }: {
   groups: CommitGroup[];
   remaining: number;
   filtered: boolean;
+  searching: boolean;
+  onClear: () => void;
   onSelect: (id: string) => void;
   onLoadMore: () => void;
 }) {
   const shown = groups.reduce((total, group) => total + group.commits.length, 0);
-  return groups.length ? (
+  if (!groups.length)
+    return searching || filtered ? (
+      <NoResultsState filters={filtered} onClear={onClear} />
+    ) : (
+      <EmptyState icon="git" title="No commits found" />
+    );
+  return (
     <div className={styles.groups}>
       {groups.map((group) => (
         <section key={group.date} aria-label={group.date}>
@@ -492,8 +503,6 @@ function HistoryGroups({
         />
       )}
     </div>
-  ) : (
-    <EmptyState icon="git" title="No commits found" />
   );
 }
 
@@ -895,6 +904,11 @@ export function CommitHistorySheet({
           groups={groups}
           remaining={remaining}
           filtered={Boolean(author)}
+          searching={Boolean(search.trim())}
+          onClear={() => {
+            setSearch("");
+            setAuthor(undefined);
+          }}
           onSelect={openDetails}
           onLoadMore={() => history.fetchNextPage()}
         />

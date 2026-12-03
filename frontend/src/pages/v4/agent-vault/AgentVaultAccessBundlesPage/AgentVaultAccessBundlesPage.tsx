@@ -29,6 +29,7 @@ import type { TAgentVaultAccessBundleListItem } from "@app/hooks/api/agentVault/
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useDebounce } from "@app/hooks/useDebounce";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useProjectPermission } from "../../access/permissions";
 import { usePageSize } from "../../components/use-page-size";
@@ -238,20 +239,7 @@ const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string 
       description="Ask an admin to grant you an access bundle."
     />
   );
-  if (isFiltered)
-    empty = (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="search"
-        title="No access bundles match your search"
-        actions={
-          <Button variant="outline" onClick={() => setSearch("")}>
-            Clear search
-          </Button>
-        }
-      />
-    );
+  if (isFiltered) empty = <NoResultsState onClear={() => setSearch("")} />;
   else if (canCreateBundles)
     empty = (
       <EmptyState
@@ -324,7 +312,6 @@ const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string 
           }}
         />
         <DataTable
-          filtered={isFiltered}
           label="Access bundles"
           rows={bundles}
           columns={columns}

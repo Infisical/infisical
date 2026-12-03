@@ -36,6 +36,7 @@ import { useDebounced } from "../../access/org/use-debounced";
 import { useProjectPermission } from "../../access/permissions";
 import { errorMessage } from "../../access/toast";
 import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, useGo, v4Path } from "../../links";
@@ -459,7 +460,6 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
         />
         {band.dialogs}
         <DataTable
-          filtered
           label="Certificates"
           rows={rows}
           loading={isPending && !error}
@@ -491,15 +491,9 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
                 description={errorMessage(error) ?? "Reload the page to try again."}
               />
             ) : (
-              <EmptyState
-                size="sm"
-                icon="search"
-                title="No certificates match"
-                actions={
-                  <Button variant="link" onClick={clear}>
-                    Clear filters
-                  </Button>
-                }
+              <NoResultsState
+                filters={includeDeleted || filters.some((filter) => filter.values.length > 0)}
+                onClear={clear}
               />
             )
           }

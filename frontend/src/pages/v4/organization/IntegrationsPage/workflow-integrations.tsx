@@ -39,6 +39,7 @@ import {
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
 import { AccessRestricted, RESTRICTED, type Sort } from "../../access/ui";
+import { NoResultsState } from "../../components/no-results-state";
 import { ProviderIcon } from "../../components/provider-icon";
 import { useV4Adapter } from "../../data/adapters";
 import { PLATFORM_ICONS, PLATFORM_NAMES, PLATFORMS } from "./workflow-platforms";
@@ -259,7 +260,6 @@ export const WorkflowIntegrationsTab = () => {
         actions={<AddMenu canCreate={canCreate} onAdd={add} />}
       />
       <DataTable
-        filtered={isFiltered}
         label="Workflow integrations"
         rows={visible}
         loading={isPending || permissionPending}
@@ -303,21 +303,12 @@ export const WorkflowIntegrationsTab = () => {
         }}
         empty={
           isFiltered ? (
-            <EmptyState
-              size="sm"
-              icon="search"
-              title="No integrations match your search"
-              actions={
-                <Button
-                  variant="link"
-                  onClick={() => {
-                    setQuery("");
-                    setFilters([]);
-                  }}
-                >
-                  Clear filters
-                </Button>
-              }
+            <NoResultsState
+              filters={filters.length > 0}
+              onClear={() => {
+                setQuery("");
+                setFilters([]);
+              }}
             />
           ) : (
             <EmptyState

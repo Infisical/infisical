@@ -111,7 +111,6 @@ export const ConnectedResourcesCard = ({ gatewayId }: { gatewayId: string }) => 
         loading={isPending}
         getRowId={(row) => row.id}
         rowLabel={(row) => row.name}
-        filtered={false}
         empty={<EmptyState size="sm" media="bare" icon="link" title="No connected resources" />}
       />
     </Card>

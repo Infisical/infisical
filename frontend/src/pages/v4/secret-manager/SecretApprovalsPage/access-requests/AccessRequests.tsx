@@ -27,6 +27,7 @@ import {
 } from "@app/pages/secret-manager/SecretApprovalsPage/components/AccessApprovalRequest/AccessApprovalRequest.utils";
 
 import { useProjectPermission } from "../../../access/permissions";
+import { NoResultsState } from "../../../components/no-results-state";
 import { usePageSize } from "../../../components/use-page-size";
 import { useV4Adapter } from "../../../data/adapters";
 import { useV4Session } from "../../../data/session/contract";
@@ -406,7 +407,6 @@ export const AccessRequests = ({
         }
       />
       <DataTable
-        filtered={isFiltered}
         label="Access requests"
         rows={sorted.slice((page - 1) * perPage, page * perPage)}
         columns={columns}
@@ -420,17 +420,7 @@ export const AccessRequests = ({
         onRowActivate={(request) => onOpenRequest(request.id)}
         empty={
           isFiltered ? (
-            <EmptyState
-              size="sm"
-              media="bare"
-              icon="search"
-              title="No requests match these filters"
-              actions={
-                <Button variant="outline" onClick={clearFilters}>
-                  Clear filters
-                </Button>
-              }
-            />
+            <NoResultsState filters={filters.length > 0} onClear={clearFilters} />
           ) : (
             <EmptyState
               size="sm"

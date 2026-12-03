@@ -55,6 +55,7 @@ import type {
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useDebounce } from "@app/hooks/useDebounce";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
@@ -545,7 +546,6 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
         }
       />
       <DataTable
-        filtered={Boolean(searchTerm)}
         label={isPersonal ? "Personal variables" : "Global variables"}
         rows={variables}
         columns={columns}
@@ -560,12 +560,7 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
         }}
         empty={
           searchTerm ? (
-            <EmptyState
-              size="sm"
-              media="bare"
-              icon="search"
-              title="No variables match your search"
-            />
+            <NoResultsState onClear={() => setSearch("")} />
           ) : (
             <EmptyState
               size="sm"

@@ -16,6 +16,7 @@ import type {
 } from "@app/hooks/api/secretInsights/types";
 
 import { useOrgId } from "../../../access/permissions";
+import { NoResultsState } from "../../../components/no-results-state";
 import { v4Path } from "../../../links";
 
 const COLLAPSED_ROW_COUNT = 4;
@@ -97,8 +98,7 @@ export const ProjectsInsightsCard = ({
   const canShowMore = paged && (hasMore || !showAll);
 
   const empty = () => {
-    if (isSearching)
-      return <EmptyState size="sm" icon="search" title="No projects match your search" />;
+    if (isSearching) return <NoResultsState onClear={() => setSearch("")} />;
     if (data.totalProjects === 0)
       return <EmptyState size="sm" icon="folder" title="No secrets management projects" />;
     return <EmptyState size="sm" icon="check-c" title="All projects are healthy" />;

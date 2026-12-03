@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { FilterBar, type FilterBarFilter } from "@infisical/cipher/patterns/filter-bar";
 import { Badge } from "@infisical/cipher/ui/badge";
-import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Input } from "@infisical/cipher/ui/input";
@@ -14,6 +13,7 @@ import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { PamAccessType, type TPamAccessRequest } from "@app/hooks/api/pam";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { usePageSize } from "../../components/use-page-size";
@@ -182,7 +182,6 @@ export const PamApprovalRequestsPage = () => {
           }
         />
         <DataTable
-          filtered={filtering}
           label="Approval requests"
           rows={pageRows}
           columns={columns}
@@ -192,22 +191,12 @@ export const PamApprovalRequestsPage = () => {
           rowLabel={(request) => `${request.requesterName}, ${request.accountName ?? "account"}`}
           empty={
             filtering ? (
-              <EmptyState
-                size="sm"
-                media="bare"
-                icon="search"
-                title="No requests match your filters"
-                actions={
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setSearch("");
-                      setFilters([]);
-                    }}
-                  >
-                    Clear filters
-                  </Button>
-                }
+              <NoResultsState
+                filters={folderIds.length > 0}
+                onClear={() => {
+                  setSearch("");
+                  setFilters([]);
+                }}
               />
             ) : (
               <EmptyState

@@ -58,6 +58,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { errorMessage, failed, toast } from "../../access/toast";
 import { AccessRestricted, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
+import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { UpgradeGate } from "../../license";
@@ -564,7 +565,6 @@ const DataSources = ({ orgId, projectId }: { orgId: string; projectId: string })
           }
         />
         <DataTable
-          filtered={isFiltered && dataSources.length > 0}
           label="Data sources"
           rows={filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)}
           columns={columns}
@@ -610,23 +610,13 @@ const DataSources = ({ orgId, projectId }: { orgId: string; projectId: string })
           }}
           empty={
             isFiltered && dataSources.length ? (
-              <EmptyState
-                size="sm"
-                media="bare"
-                icon="search"
-                title="No data sources match your filters"
-                actions={
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setQuery("");
-                      setFilters([]);
-                      setPage(1);
-                    }}
-                  >
-                    Clear filters
-                  </Button>
-                }
+              <NoResultsState
+                filters={filters.length > 0}
+                onClear={() => {
+                  setQuery("");
+                  setFilters([]);
+                  setPage(1);
+                }}
               />
             ) : (
               <EmptyState

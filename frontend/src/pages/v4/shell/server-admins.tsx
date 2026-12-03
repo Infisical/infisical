@@ -10,6 +10,8 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Input } from "@infisical/cipher/ui/input";
 import { List, ListRow } from "@infisical/cipher/ui/list";
 
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
+
 import { useV4Adapter } from "../data/adapters";
 
 export const ServerAdminsDialog = ({
@@ -57,11 +59,11 @@ export const ServerAdminsDialog = ({
             variant="framed"
             loading={isPending}
             empty={
-              <EmptyState
-                size="sm"
-                icon="users"
-                title={admins.length ? "No server admins match your search" : "No server admins"}
-              />
+              admins.length ? (
+                <NoResultsState onClear={() => setSearch("")} />
+              ) : (
+                <EmptyState size="sm" icon="users" title="No server admins" />
+              )
             }
           >
             {shown.map((admin) => {

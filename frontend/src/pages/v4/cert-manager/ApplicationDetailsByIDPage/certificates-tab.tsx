@@ -16,6 +16,7 @@ import {
 } from "@app/hooks/api/pkiApplications/types";
 
 import { RESTRICTED } from "../../access/ui";
+import { NoResultsState } from "../../components/no-results-state";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import type { PkiApplicationPermission } from "../../data/pki-applications/contract";
@@ -225,7 +226,6 @@ export const CertificatesTab = ({
         />
       )}
       <DataTable
-        filtered={filtered}
         label={`Certificates in ${application.name}`}
         rows={rows}
         loading={isPending}
@@ -250,15 +250,9 @@ export const CertificatesTab = ({
         }}
         empty={
           filtered ? (
-            <EmptyState
-              size="sm"
-              icon="search"
-              title="No certificates match"
-              actions={
-                <Button variant="link" onClick={clear}>
-                  Clear filters
-                </Button>
-              }
+            <NoResultsState
+              filters={filters.some((filter) => filter.values.length > 0)}
+              onClear={clear}
             />
           ) : (
             <EmptyState

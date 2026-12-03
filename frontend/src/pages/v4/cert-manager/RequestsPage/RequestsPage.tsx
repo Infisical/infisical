@@ -23,6 +23,7 @@ import {
   type TApprovalRequest
 } from "@app/hooks/api/approvalRequests/types";
 
+import { NoResultsState } from "../../components/no-results-state";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, v4Path } from "../../links";
 import {
@@ -217,7 +218,6 @@ const RequestsTable = ({
         }
       />
       <DataTable
-        filtered={requests.length > 0}
         label={isSigning ? "Signing requests" : "Application requests"}
         rows={rows}
         loading={loading}
@@ -230,21 +230,12 @@ const RequestsTable = ({
         }
         empty={
           filtered && requests.length ? (
-            <EmptyState
-              size="sm"
-              icon="search"
-              title="No requests match"
-              actions={
-                <Button
-                  variant="link"
-                  onClick={() => {
-                    setQuery("");
-                    setFilters(pendingOnly);
-                  }}
-                >
-                  Clear filters
-                </Button>
-              }
+            <NoResultsState
+              filters={!onlyPending}
+              onClear={() => {
+                setQuery("");
+                setFilters(pendingOnly);
+              }}
             />
           ) : (
             <EmptyState

@@ -18,6 +18,7 @@ import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { useBlocker } from "@tanstack/react-router";
 
 import type { TGetEnvOverrides } from "@app/hooks/api/admin/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { failed, toast } from "../../access/toast";
 import { ListToolbar } from "../../access/ui";
@@ -93,13 +94,13 @@ const OverridesEditor = ({ overrides }: { overrides: TGetEnvOverrides }) => {
           });
         }}
       >
-        {visible.length === 0 ? (
-          <EmptyState
-            size="sm"
-            icon="search"
-            title={groups.length ? "No variables match" : "No environment variables to override"}
-          />
-        ) : (
+        {visible.length === 0 && groups.length > 0 && (
+          <NoResultsState onClear={() => setSearch("")} />
+        )}
+        {groups.length === 0 && (
+          <EmptyState size="sm" icon="search" title="No environment variables to override" />
+        )}
+        {visible.length > 0 && (
           <Accordion
             type="multiple"
             value={needle ? visible.map((group) => group.name) : open}

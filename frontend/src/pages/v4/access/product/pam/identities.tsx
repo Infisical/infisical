@@ -34,6 +34,7 @@ import { UNIVERSAL_AUTH_DEFAULTS } from "@app/hooks/api/identities/constants";
 import { SearchIdentitiesScope } from "@app/hooks/api/identities/types";
 import { pamKeys, type TPamIdentityMember } from "@app/hooks/api/pam";
 import { ProjectMembershipRole } from "@app/hooks/api/roles/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../../data/adapters";
 import { accessLinks } from "../../links";
@@ -416,7 +417,6 @@ export const PamIdentitiesTab = () => {
         }
       />
       <DataTable
-        filtered={Boolean(list.search.trim())}
         label="Machine identities"
         rows={list.pageRows}
         columns={columns}
@@ -432,7 +432,7 @@ export const PamIdentitiesTab = () => {
             <EmptyState ghost={false} size="sm" icon="alert" title="Couldn't load identities" />
           )) ||
           (list.search.trim() ? (
-            <EmptyState size="sm" icon="search" title="No machine identities match search" />
+            <NoResultsState onClear={() => list.setSearch("")} />
           ) : (
             <EmptyState size="sm" icon="machine" title="No machine identities found" />
           ))

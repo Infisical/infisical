@@ -27,6 +27,7 @@ import {
   type TPamSessionLog
 } from "@app/hooks/api/pam";
 import { isBrokenChunkMarker } from "@app/hooks/api/pam/session-playback/types";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { errorMessage } from "../../access/toast";
@@ -231,12 +232,16 @@ const SessionLogs = ({ session }: { session: TPamSession }) => {
         label="Session logs"
         loading={isPending && entries.length === 0}
         empty={
-          <EmptyState
-            size="sm"
-            media="bare"
-            icon={term ? "search" : "file-text"}
-            title={term ? "No logs match your search" : "No logs recorded for this session"}
-          />
+          term ? (
+            <NoResultsState onClear={() => setSearch("")} />
+          ) : (
+            <EmptyState
+              size="sm"
+              media="bare"
+              icon="file-text"
+              title="No logs recorded for this session"
+            />
+          )
         }
       >
         {groups.map((group) =>

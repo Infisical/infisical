@@ -29,6 +29,7 @@ import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent"
 import { useAgentVaultSheetState } from "@app/hooks/useAgentVaultSheetState";
 import { useDebounce } from "@app/hooks/useDebounce";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useProjectPermission } from "../../access/permissions";
 import { failed } from "../../access/toast";
@@ -215,7 +216,6 @@ const Skills = ({ projectId }: { projectId: string }) => {
           }}
         />
         <DataTable
-          filtered={Boolean(searchTerm)}
           label="Skills"
           rows={skills}
           columns={columns}
@@ -228,17 +228,7 @@ const Skills = ({ projectId }: { projectId: string }) => {
           focusedRowId={skillId}
           empty={
             searchTerm ? (
-              <EmptyState
-                size="sm"
-                media="bare"
-                icon="search"
-                title="No skills match your search"
-                actions={
-                  <Button variant="outline" onClick={() => setSearch("")}>
-                    Clear search
-                  </Button>
-                }
-              />
+              <NoResultsState onClear={() => setSearch("")} />
             ) : (
               <EmptyState
                 size="sm"

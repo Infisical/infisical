@@ -25,6 +25,7 @@ import type { TPkiSync } from "@app/hooks/api/pkiSyncs/types";
 
 import { useOrgId } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
+import { NoResultsState } from "../../components/no-results-state";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
@@ -159,15 +160,7 @@ const SyncsDialog = ({
           }
         />
       );
-    return (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="search"
-        title="No syncs match"
-        description="Try a different search term."
-      />
-    );
+    return <NoResultsState onClear={() => setSearch("")} />;
   };
 
   return (

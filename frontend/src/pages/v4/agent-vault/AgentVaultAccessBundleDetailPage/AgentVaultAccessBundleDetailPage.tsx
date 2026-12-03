@@ -54,6 +54,7 @@ import type {
 } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useAgentVaultSheetState } from "@app/hooks/useAgentVaultSheetState";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { Dash } from "../../access/org/detail-parts";
 import { useProjectPermission } from "../../access/permissions";
@@ -212,7 +213,6 @@ const BundleSkills = ({
         getRowId={(skill) => skill.id}
         rowLabel={(skill) => skill.name}
         rowActions={rowActions}
-        filtered={false}
         empty={
           <EmptyState
             size="sm"
@@ -526,15 +526,9 @@ const AccessBundleDetail = ({
                 loading={false}
                 sort={sort}
                 onSortChange={setSort}
-                filtered={accessBundle.services.length > 0}
                 empty={
                   accessBundle.services.length > 0 ? (
-                    <EmptyState
-                      size="sm"
-                      media="bare"
-                      icon="search"
-                      title="No services match your search"
-                    />
+                    <NoResultsState onClear={() => setSearch("")} />
                   ) : (
                     <EmptyState
                       size="sm"

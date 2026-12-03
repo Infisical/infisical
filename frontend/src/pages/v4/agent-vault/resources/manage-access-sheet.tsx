@@ -38,6 +38,7 @@ import { actorIdsPayload } from "@app/helpers/agentVaultMembers";
 import { AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultMember, TAgentVaultProductActor } from "@app/hooks/api/agentVault/types";
 import { useDebounce } from "@app/hooks/useDebounce";
+import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { PendingInvitationBadge } from "../../access/product/agent-vault/shared";
 import { failed, saved, toast } from "../../access/toast";
@@ -125,7 +126,6 @@ const ManageAccessContent = ({
   const isAvailableLoading =
     isAvailablePending ||
     (Boolean(isAvailablePlaceholder) && shownCandidates.length > 0 && !candidates.length);
-  const typeLabel = type === ALL ? "members" : `${MEMBER_KIND[type].label.toLowerCase()}s`;
 
   const grant = async (member: TAgentVaultProductActor) => {
     const name = memberDisplayName(member);
@@ -202,9 +202,17 @@ const ManageAccessContent = ({
     }
   ];
 
-  let noCandidates = "Everyone in this project already has this bundle.";
-  if (searchParam) noCandidates = `No ${typeLabel} without access match your search.`;
-  else if (type !== ALL) noCandidates = `No ${typeLabel} without access.`;
+  const noResults =
+    searchParam || type !== ALL ? (
+      <NoResultsState
+        filters={type !== ALL}
+        onClear={() => {
+          setSearch("");
+          setType(ALL);
+          setPage(1);
+        }}
+      />
+    ) : undefined;
 
   return (
     <>
@@ -273,16 +281,9 @@ const ManageAccessContent = ({
                     title="Couldn't load members with access"
                   />
                 ) : (
-                  <EmptyState
-                    size="sm"
-                    media="bare"
-                    icon={searchParam ? "search" : "users"}
-                    title={
-                      searchParam || type !== ALL
-                        ? `No ${typeLabel} with access match`
-                        : "No one has access yet"
-                    }
-                  />
+                  (noResults ?? (
+                    <EmptyState size="sm" media="bare" icon="users" title="No one has access yet" />
+                  ))
                 )
               }
               pagination={
@@ -321,7 +322,14 @@ const ManageAccessContent = ({
                     title="Couldn't load members without access"
                   />
                 ) : (
-                  <EmptyState size="sm" media="bare" icon="users" title={noCandidates} />
+                  (noResults ?? (
+                    <EmptyState
+                      size="sm"
+                      media="bare"
+                      icon="users"
+                      title="Everyone in this project already has this bundle."
+                    />
+                  ))
                 )
               }
               end={
