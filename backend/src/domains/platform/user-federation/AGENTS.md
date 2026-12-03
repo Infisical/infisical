@@ -4,9 +4,27 @@ How an org's members sign in through, and are provisioned by, an outside identit
 GitHub org sync, the external group to org role mappings, social login and the org's SSO settings. It sits above User
 Accounts; lint bans importing it from any domain (see "Wiring" in `../../AGENTS.md`).
 
-So far it holds the models, stores and clients. The legacy services in `ee/services/{saml-config,oidc,ldap-config,scim,
-github-org-sync,sso-config}` and `services/external-group-org-role-mapping` still serve every request and write every
-table below; they move here phase by phase, each with its callers.
+It holds the settings and configuration half: the services and routers below. The sign-in and provisioning half (SAML,
+OIDC and LDAP login, the SCIM protocol, GitHub team sync) is still in the legacy services in
+`ee/services/{saml-config,oidc,ldap-config,scim,github-org-sync}` and moves here next, with its callers.
+
+- **Services, each with its router in `{ce,ee}/router/`, mounted by `server/routes/v1/user-federation-routers.ts` with
+  the legacy URLs, operationIds and audit events.** Routers record the audit log (Audit Log's recorder) and telemetry
+  (`TTelemetryRecorder`); services never do.
+  - ce: `OrgSsoSettingsService` (`/organization/sso-settings`; `within(tx).disableEnforcement` for the config
+    services; `authorizeScimToggle` for the legacy org update), `ExternalGroupRoleMappingsService`
+    (`/scim/group-org-role-mappings`).
+  - ee: `SamlService` (`/sso/saml/config`, deprecated `/sso/config`), `OidcService` (`/sso/oidc/config`),
+    `LdapService` (`/sso/ldap/config` and deprecated `/ldap/config`, group maps, connection test), `ScimService`
+    (`/scim/scim-tokens`, `/scim/scim-events`, and `notifyExpiringTokens` for the daily resource notification cron),
+    `GithubOrgSyncService` (`/github-org-sync-config`; `/sync-all-teams` stays legacy). The legacy routers keep the
+    sign-in routes under the same prefixes, so each prefix is registered twice.
+  - SAML and OIDC turn enforcement and SCIM off through `orgSsoSettingsService.within(tx)` in the config write's
+    transaction when the model says the connection changed. LDAP never did, and still doesn't.
+  - The checks the config services share (org lookup with the Google SSO flag, a verified email domain, one active
+    method) are `SsoConfigGuards`, which read the primary because they guard a write.
+  - Never call LDAP, an identity provider or GitHub inside a transaction: `LdapService.updateConfig` binds before it
+    saves, and the GitHub and OIDC checks run before any write.
 
 - **Owned tables:** `saml_configs`, `oidc_configs`, `ldap_configs`, `ldap_group_maps`, `scim_tokens`, `scim_events`,
   `github_org_sync_configs` (ee), `external_group_org_role_mappings` (ce). Stores write only the columns a change
@@ -47,27 +65,30 @@ table below; they move here phase by phase, each with its callers.
   importing this domain.
 - **Declared readers elsewhere:** Organizations' `ExternalGroupRoleMappingStore` reads the mappings (to refuse
   deleting a mapped role), and its org reads take `saml_configs`/`oidc_configs` for `orgAuthMethod`.
-- **Deferred legacy writers:** `saml-config-service`, `oidc-config-service`, `ldap-config-service` (configs and group
-  maps), `scim-service` (tokens, events, the group rename on mappings), `github-org-sync-service`,
-  `external-group-org-role-mapping-service` (through `updateExternalGroupOrgRoleMappingForOrg`), and, for the
-  `organizations` columns, `org-service` (`updateOrg` for `scimEnabled`, `updateOrgSsoSettings`), the SSO config
-  services (turning enforcement off) and `auth-login-service` (`googleSsoAuthLastUsed`).
-- **Database node, for when callers move:** legacy reads these tables from the replica (ormify `find`, `findOne`,
-  `findById`), except `scimEventsDAL.findEventsByOrgId` and the mapping pre-read (primary), and the LDAP group maps read
-  during LDAP login (in the login's transaction). Stores read the replica unless the caller passes
-  `readFrom: ReadFrom.Primary` or runs them in a transaction; `ScimEventStore.listSince` and
-  `ExternalGroupRoleMappingStore.findByOrgId` take their read options as a required argument so the primary reads
-  can't be dropped by accident. `ExternalGroupRoleMappingStore.replace` writes several statements: run it in a
-  transaction under the mapping lock, after comparing the primary read with `assertUnchangedSince`.
+- **Deferred legacy writers, until the sign-in half moves:** `saml-config-service` and `oidc-config-service`
+  (`lastUsed` on sign-in), `scim-service` (`scim_events` from every SCIM request, the group rename on mappings), and,
+  for the `organizations` columns, `org-service` (`updateOrg` writes `scimEnabled` after `authorizeScimToggle`) and
+  `auth-login-service` (`googleSsoAuthLastUsed`). The login code also still reads these tables through the legacy DALs.
+- **Database node:** the services read the replica for a plain get or list, as legacy did, and the primary for a read an
+  update or delete writes from, the guards, the SCIM events list and the SCIM expiry listing (marked tokens must leave
+  the next page). Stores read the replica unless the caller passes `readFrom: ReadFrom.Primary` or runs them in a
+  transaction; `ScimEventStore.listSince` and `ExternalGroupRoleMappingStore.findByOrgId` take their read options as a
+  required argument so the primary reads can't be dropped by accident. `ExternalGroupRoleMappingStore.replace` writes
+  several statements: run it in a transaction under the mapping lock, after comparing the primary read with
+  `assertUnchangedSince`.
 - **Duplicates:** the SAML, OIDC and LDAP config stores refuse a second config with `StateConflictError` (the legacy
   409), `GithubOrgSyncConfigStore.insert` with `RuleViolationError` (the legacy 400), and `LdapGroupMapStore.insert`
-  returns null so its caller can name the group in the legacy `ConflictError` message.
+  returns null, which `LdapService.createGroupMap` turns into a `StateConflictError` naming the group (the legacy 409).
 - Tests: each store has a contract suite in `testing/` run in memory (`*.test.ts`) and on Postgres
-  (`*.integration-test.ts`).
-- **Clients (`ee/clients/`), built by `UserFederationEeModule` and handed to the legacy SSO services from
-  `server/routes/index.ts` until their callers move here.** Each takes only what it reads from the env config (`isCloud`,
+  (`*.integration-test.ts`). Service tests build everything over in-memory stores and fakes with
+  `buildUserFederation` (ce) and `buildUserFederationEe` (ee), which set the org up with SSO settings, a verified
+  email domain and admin permissions.
+- **Clients (`ee/clients/`), built by `UserFederationEeModule` for its services and also handed to the legacy sign-in
+  code from `server/routes/index.ts` until it moves here.** Each takes only what it reads from the env config (`isCloud`,
   `isDevelopmentMode`, `ALLOW_INTERNAL_IP_CONNECTIONS`), read per call, because `@app/lib/validator` reads the same
   values itself.
+  - `LdapClient` and `OidcClient` have `assertUrlAllowed`, the save-time check of a URL an admin enters, refused with a
+    `RuleViolationError` carrying the validator's message.
   - `LdapClient` (`testConnection`, `searchGroups`, `buildTlsOptions`, `pinTarget`). Every connection goes to an
     address `pinTarget` checked, since ldapjs resolves the host again when it connects. User search and bind is not
     here: `passport-ldapauth` does it from the options `pinTarget` returns (`LdapAuth` in the integration test shows
@@ -82,7 +103,8 @@ table below; they move here phase by phase, each with its callers.
     A refusal `@app/lib/validator` raises is passed through unchanged (it is the HTTP layer's 400 and a domain cannot
     name it, so `isRefusedRequest` in `ee/clients/ldap/errors.ts` recognises it), and a raw ldapjs or octokit error
     is not wrapped, because wrapping would change the 500 body.
-  - The pure helpers legacy routers need (`isValidLdapFilter`, `sanitizeLdapConfigAuditFields`,
-    `sanitizeOidcConfigAuditUrls`) are re-exported from `domains.ts`.
+  - `isValidLdapFilter` is re-exported from `domains.ts` for the legacy LDAP sign-in and machine-identity LDAP
+    routers. The audit sanitizers the config routers use (`sanitizeLdapConfigAuditFields`,
+    `sanitizeOidcConfigAuditUrls`) live in `ee/services/helpers/`, because a router may not import a client.
   - Tests: the LDAP client runs against a real OpenLDAP (`setupLdap`, `client.integration-test.ts`); the address
     checks run against sockets in `client.ssrf.test.ts`; GitHub against a fake Octokit factory.
