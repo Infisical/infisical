@@ -37,8 +37,8 @@ const decodeJwtPayload = (token: string): Record<string, unknown> => {
 };
 
 // SCIM-provisioned users currently land at /signup/sso (not /login/select-organization)
-// because gamma's SCIM service hardcodes user_aliases.isEmailVerified = false
-// (scim-service.ts:506) and User Accounts' signInService.issueProviderSession
+// because gamma's SCIM user create (User Federation's ScimUserService) provisions
+// with mailboxTrust: false, leaving user_aliases.isEmailVerified = false, and User Accounts' signInService.issueProviderSession
 // routes any !isEmailVerified through SIGNUP_REQUIRED. The signup token JWT is
 // the strongest verifiable signal that the full SAML flow worked for the
 // intended identity end-to-end — gamma trusted the IdP's signature, validated

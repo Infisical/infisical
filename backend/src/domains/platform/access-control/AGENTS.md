@@ -124,7 +124,8 @@ permission from what Access Control returns.
   `addUserMember`.
 - **Deferred legacy writers.** These still write membership rows through DALs and take the frozen locks themselves,
   until their own domain moves:
-  - User Accounts and federation: SCIM (`ee/services/scim`, except its org exit, which uses `deleteOrgMembershipsFn`),
+  - User Accounts and federation: SCIM user update and replace and group delete
+    (`ee/services/scim/scim-user-change-service.ts`; its user delete uses `deleteOrgMembershipsFn`),
     the SAML, OIDC and LDAP group sync (their org membership goes through Organizations' `addUserMember`), GitHub org
     sync, `auth-signup-service.completeAccount` (accepts the invitations).
   - Machine Identities: `identity-service` and `identity-v2/identity-service` create and update (membership, roles,

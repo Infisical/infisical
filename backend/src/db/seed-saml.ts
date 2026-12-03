@@ -137,7 +137,7 @@ const main = async () => {
       codeExpiresAt: new Date(Date.now() + ONE_YEAR_MS)
     });
 
-    // ---- Infisical: SCIM token (scim_tokens row + JWT signed with AUTH_SECRET, mirrors scim-service) ----
+    // ---- Infisical: SCIM token (scim_tokens row + JWT signed with AUTH_SECRET, mirrors User Federation's ScimService) ----
     // Regenerated each run; the Authentik SCIM provider is re-PATCHed with it below so the two never
     // drift (e.g. after an Infisical DB reset that leaves Authentik holding a now-dangling token).
     await db(TableName.ScimToken).where({ orgId: org.id }).del();

@@ -68,52 +68,15 @@ const verifyEmailDomainOwnership = async (args: {
 };
 
 type TScimUserChangeServiceFactoryDep = {
-  userDAL: Pick<
-    TUserDALFactory,
-    "find" | "findOne" | "create" | "transaction" | "findUserEncKeyByUserIdsBatch" | "findById" | "updateById"
-  >;
-  userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "create" | "delete" | "update" | "updateById" | "find">;
-  orgDAL: Pick<
-    TOrgDALFactory,
-    | "createMembership"
-    | "lockActorsForOrgAccess"
-    | "findById"
-    | "find"
-    | "findMembership"
-    | "findEffectiveOrgMembership"
-    | "findMembershipWithScimFilter"
-    | "countMembershipWithScimFilter"
-    | "transaction"
-    | "findOrgById"
-  >;
+  userDAL: Pick<TUserDALFactory, "findById" | "findOne" | "transaction" | "updateById">;
+  userAliasDAL: Pick<TUserAliasDALFactory, "delete" | "find" | "updateById">;
+  orgDAL: Pick<TOrgDALFactory, "find" | "findById" | "findMembership" | "findOrgById" | "transaction">;
   membershipUserDAL: TMembershipUserDALFactory;
-  groupDAL: Pick<
-    TGroupDALFactory,
-    | "create"
-    | "findGroupActorsAndOrgs"
-    | "findGroupOrgIds"
-    | "findOne"
-    | "findAllGroupPossibleUsers"
-    | "delete"
-    | "findGroups"
-    | "countGroups"
-    | "transaction"
-    | "updateById"
-    | "update"
-  >;
-  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find" | "create">;
+  groupDAL: Pick<TGroupDALFactory, "delete" | "findGroupActorsAndOrgs" | "findOne" | "transaction">;
+  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find" | "filterProjectsByIdentityMembership">;
   pamPermissionService: Pick<TPamPermissionService, "within">;
-  userGroupMembershipDAL: Pick<
-    TUserGroupMembershipDALFactory,
-    | "find"
-    | "transaction"
-    | "insertMany"
-    | "filterProjectsByUserMembership"
-    | "delete"
-    | "findGroupMembershipsByUserIdInOrg"
-    | "findGroupMembershipsByGroupIdInOrg"
-  >;
+  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find" | "filterProjectsByUserMembership">;
   usageMeteringService: TUsageMeteringService;
   additionalPrivilegeDAL: TAdditionalPrivilegeDALFactory;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;

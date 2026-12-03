@@ -9,9 +9,9 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
 
 - **Owned tables:** `users`, `user_actions`, `user_secret_activation`, `auth_token_sessions`, `auth_tokens`,
   `totp_configs`, `webauthn_credentials`, `user_mfa_recovery_codes`, `signup_onboarding_responses`
-  (`OnboardingResponseStore`), and `user_aliases` (`UserAlias` model, `UserAliasStore`). SCIM (`scim-service.ts`) and
-  `org-fns.ts` still write aliases through `userAliasDAL` until their phases; every sign-in writes them through the
-  port. `UserStore` writes only the columns a change touches (`saveName`, `saveAuthMethods`, `savePassword`,
+  (`OnboardingResponseStore`), and `user_aliases` (`UserAlias` model, `UserAliasStore`). SCIM user update, replace
+  and delete (`scim-user-change-service.ts`) and `org-fns.ts` still write aliases through `userAliasDAL` until their
+  phases; every sign-in and the SCIM user create write them through the port. `UserStore` writes only the columns a change touches (`saveName`, `saveAuthMethods`, `savePassword`,
   `savePasswordSetup`, `saveEmail`, `saveSignupCompletion`, `saveProviderVerification`, `saveServerAdmin`): legacy code still writes the rest of the row,
   so never add a whole-row save. Each save has a contract case that proves the other columns are left alone.
 - **`userService`** holds the account's own reads and changes: the profile (`getProfile`, the row with the user's key

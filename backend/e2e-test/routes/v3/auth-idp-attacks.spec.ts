@@ -11,8 +11,6 @@ const ORG_A_ID = seedData1.organization.id;
 const ORG_A_DOMAIN = "org-a-domain.local";
 
 const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const getServices = () => (globalThis as any).testServices;
 // Untyped: the sign-in cases pass loosely typed inputs.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getUntypedDomains = () => (globalThis as any).testDomains;
@@ -144,7 +142,7 @@ describe("Auth IdP Attack Vector Tests", () => {
       expect(membership.status).toBe("invited");
     });
 
-    test("SCIM createScimUser with cross-org domain email throws", async () => {
+    test("SCIM createUser with cross-org domain email throws", async () => {
       const db = getDb();
       // SCIM requires an SSO config to exist (orgAuthMethod is derived from saml_configs/oidc_configs join)
       await db(TableName.SamlConfig)
@@ -162,12 +160,13 @@ describe("Auth IdP Attack Vector Tests", () => {
 
       try {
         await expect(
-          getServices().scim.createScimUser({
+          getUntypedDomains().userFederationEe.scimUserService.createUser({
             externalId: `scim-cross-${crypto.randomUUID()}`,
             email: `scimattacker@${ORG_B_DOMAIN}`,
             firstName: "SCIM",
             lastName: "Attacker",
-            orgId: ORG_A_ID
+            orgId: ORG_A_ID,
+            active: true
           })
         ).rejects.toThrow(/domain/i);
       } finally {
@@ -176,7 +175,7 @@ describe("Auth IdP Attack Vector Tests", () => {
       }
     });
 
-    test("SCIM createScimUser with unverified domain email throws", async () => {
+    test("SCIM createUser with unverified domain email throws", async () => {
       const db = getDb();
       await db(TableName.SamlConfig)
         .insert({
@@ -193,12 +192,13 @@ describe("Auth IdP Attack Vector Tests", () => {
 
       try {
         await expect(
-          getServices().scim.createScimUser({
+          getUntypedDomains().userFederationEe.scimUserService.createUser({
             externalId: `scim-unverified-${crypto.randomUUID()}`,
             email: "scimuser@totally-unverified.example",
             firstName: "SCIM",
             lastName: "Unverified",
-            orgId: ORG_A_ID
+            orgId: ORG_A_ID,
+            active: true
           })
         ).rejects.toThrow(/domain/i);
       } finally {

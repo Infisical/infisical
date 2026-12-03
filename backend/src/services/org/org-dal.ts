@@ -30,7 +30,6 @@ import {
   TFindOpt,
   withTransaction
 } from "@app/lib/knex";
-import { applyScimComparison, generateKnexQueryFromScim, TScimAttributeResolver } from "@app/lib/knex/scim";
 import { OrderByDirection } from "@app/lib/types";
 
 import { OrgAuthMethod } from "./org-types";
@@ -40,8 +39,6 @@ export type TOrgDALFactory = ReturnType<typeof orgDALFactory>;
 interface CountResult {
   count: string;
 }
-
-const SCIM_USER_ALIAS = "scim_user_alias";
 
 type TOrgAccessActors = {
   userIds: Set<string>;
@@ -966,174 +963,6 @@ export const orgDALFactory = (db: TDbClient) => {
     }
   };
 
-  const $buildScimMembershipQuery = (
-    orgId: string,
-    scimFilter: string | undefined,
-    orgAuthMethod: string | undefined,
-    { tx, membershipId }: { tx?: Knex; membershipId?: string } = {}
-  ) => {
-    const conn = tx || db.replicaNode();
-    // Determine alias type from org auth method (default to saml for backwards compatibility)
-    const aliasType = orgAuthMethod === OrgAuthMethod.OIDC ? OrgAuthMethod.OIDC : OrgAuthMethod.SAML;
-
-    const resolveColumn = (attrPath: string) => {
-      switch (attrPath) {
-        case "id":
-          return `${TableName.Membership}.id`;
-        case "active":
-          return `${TableName.Membership}.isActive`;
-        case "name.givenName":
-          return `${TableName.Users}.firstName`;
-        case "name.familyName":
-          return `${TableName.Users}.lastName`;
-        case "email.value":
-          return `${TableName.Users}.email`;
-        default:
-          return null;
-      }
-    };
-
-    const resolveFilterAttribute: TScimAttributeResolver = (attrPath) => {
-      if (attrPath !== "userName") return resolveColumn(attrPath);
-      return (qb, op, value) => {
-        const matchingAliases = conn(TableName.UserAliases)
-          .select(conn.raw("1"))
-          .whereRaw("?? = ??", [`${TableName.UserAliases}.userId`, `${TableName.Membership}.actorUserId`])
-          .where(`${TableName.UserAliases}.orgId`, orgId)
-          .where(`${TableName.UserAliases}.aliasType`, aliasType);
-        if (op === "ne") {
-          applyScimComparison(matchingAliases, `${TableName.UserAliases}.externalId`, "eq", value);
-          void qb.whereNotExists(matchingAliases);
-        } else {
-          applyScimComparison(matchingAliases, `${TableName.UserAliases}.externalId`, op, value);
-          void qb.whereExists(matchingAliases);
-        }
-      };
-    };
-
-    const resolveDisplayAttribute: TScimAttributeResolver = (attrPath) =>
-      attrPath === "userName" ? `${SCIM_USER_ALIAS}.externalId` : resolveColumn(attrPath);
-
-    const query = conn(TableName.Membership)
-      .where(`${TableName.Membership}.scopeOrgId`, orgId)
-      .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-      .whereNotNull(`${TableName.Membership}.actorUserId`)
-      .where((qb) => {
-        if (membershipId) {
-          void qb.where(`${TableName.Membership}.id`, membershipId);
-        }
-        if (scimFilter) {
-          void generateKnexQueryFromScim(qb, scimFilter, resolveFilterAttribute);
-        }
-      })
-      .join(TableName.Users, `${TableName.Users}.id`, `${TableName.Membership}.actorUserId`)
-      .join(TableName.Organization, `${TableName.Organization}.id`, `${TableName.Membership}.scopeOrgId`)
-      .whereNull(`${TableName.Organization}.rootOrgId`)
-      .leftJoin(`${TableName.UserAliases} as ${SCIM_USER_ALIAS}`, function joinScimUserAlias() {
-        this.on(`${SCIM_USER_ALIAS}.userId`, "=", `${TableName.Membership}.actorUserId`)
-          .andOn(`${SCIM_USER_ALIAS}.orgId`, "=", conn.raw("?", [orgId]))
-          .andOn(`${SCIM_USER_ALIAS}.aliasType`, "=", conn.raw("?", [aliasType]));
-      })
-      .where({ isGhost: false });
-
-    const aliasRowMatchesFilter = scimFilter
-      ? conn
-          .queryBuilder()
-          .select(conn.raw("1"))
-          .where((qb) => {
-            void generateKnexQueryFromScim(qb, scimFilter, resolveDisplayAttribute);
-          })
-      : undefined;
-
-    return { query, aliasRowMatchesFilter };
-  };
-
-  const findMembershipWithScimFilter = async (
-    orgId: string,
-    scimFilter: string | undefined,
-    orgAuthMethod: string | undefined,
-    { offset, limit, sort, tx, membershipId }: TFindOpt<TMemberships> & { membershipId?: string } = {}
-  ): Promise<
-    (TMemberships & {
-      email: string | null;
-      isEmailVerified: boolean | null;
-      username: string;
-      firstName: string | null;
-      lastName: string | null;
-      scimEnabled: boolean | null;
-      defaultMembershipRole: string;
-      externalId: string | null;
-    })[]
-  > => {
-    try {
-      const conn = tx || db.replicaNode();
-      const { query: memberships, aliasRowMatchesFilter } = $buildScimMembershipQuery(
-        orgId,
-        scimFilter,
-        orgAuthMethod,
-        {
-          tx,
-          membershipId
-        }
-      );
-
-      const dedupedMemberships = memberships
-        .distinctOn(`${TableName.Membership}.id`)
-        .select(
-          selectAllTableCols(TableName.Membership),
-          db.ref("email").withSchema(TableName.Users),
-          db.ref("isEmailVerified").withSchema(TableName.Users),
-          db.ref("username").withSchema(TableName.Users),
-          db.ref("firstName").withSchema(TableName.Users),
-          db.ref("lastName").withSchema(TableName.Users),
-          db.ref("scimEnabled").withSchema(TableName.Organization),
-          db.ref("defaultMembershipRole").withSchema(TableName.Organization),
-          db.ref("externalId").withSchema(SCIM_USER_ALIAS)
-        )
-        .orderBy(`${TableName.Membership}.id`);
-
-      if (aliasRowMatchesFilter) {
-        void dedupedMemberships.orderByRaw("CASE WHEN EXISTS (?) THEN 0 ELSE 1 END", [aliasRowMatchesFilter]);
-      }
-
-      void dedupedMemberships.orderBy(`${SCIM_USER_ALIAS}.createdAt`, "desc", "last").as("scim_membership");
-
-      const query = conn.select("*").from(dedupedMemberships);
-
-      if (sort) {
-        void query.orderBy(sort.map(([column, order, nulls]) => ({ column: column as string, order, nulls })));
-      } else {
-        void query.orderBy("id");
-      }
-      if (limit) void query.limit(limit);
-      if (offset) void query.offset(offset);
-
-      const res = await query;
-
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-      return res;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find membership with scim filter" });
-    }
-  };
-
-  const countMembershipWithScimFilter = async (
-    orgId: string,
-    scimFilter: string | undefined,
-    orgAuthMethod: string | undefined,
-    tx?: Knex
-  ): Promise<number> => {
-    try {
-      const doc = await $buildScimMembershipQuery(orgId, scimFilter, orgAuthMethod, { tx })
-        .query.countDistinct(`${TableName.Membership}.id as count`)
-        .first();
-
-      return Number(doc?.count ?? 0);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Count membership with scim filter" });
-    }
-  };
-
   const findIdentityOrganization = async (
     identityId: string
   ): Promise<{ id: string; name: string; slug: string; role: string }> => {
@@ -1392,8 +1221,6 @@ export const orgDALFactory = (db: TDbClient) => {
     findActorsWithActiveOrgAccess,
     findOrphanedProjectActors,
     lockActorsForOrgAccess,
-    findMembershipWithScimFilter,
-    countMembershipWithScimFilter,
     createMembership,
     updateMembership,
     findIdentityOrganization,
