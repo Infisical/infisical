@@ -35,6 +35,7 @@ import { usePageSize } from "../../../components/use-page-size";
 import { ExportMenu } from "./export-menu";
 import { FilterPopover } from "./filter-popover";
 import type { ColumnInfo, QueryResult, TableDetail } from "./protocol";
+import { SortPopover } from "./sort-popover";
 import {
   buildCountQuery,
   buildDeleteQuery,
@@ -414,6 +415,11 @@ export const BrowseGrid = ({
             filters={filters}
             dialect={dialect}
             onFiltersChange={async (next) => (await reload({ filters: next, offset: 0 })) >= 0}
+          />
+          <SortPopover
+            columns={tableColumns}
+            sorts={sorts}
+            onSortsChange={async (next) => (await reload({ sorts: next, offset: 0 })) >= 0}
           />
           {canEditRows && selectedKeys.length > 0 && (
             <Button
