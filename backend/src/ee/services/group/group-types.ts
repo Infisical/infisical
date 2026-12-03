@@ -1,26 +1,4 @@
-import { Knex } from "knex";
-
-import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
-import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TClearPersonalValuesInProjectsDeps } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
-import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
-import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { OrderByDirection, TActorInput } from "@app/lib/types";
-import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
-import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
-import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
-import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
-import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { TUserDALFactory } from "@app/services/user/user-dal";
-
-import { TIdentityGroupMembershipDALFactory } from "./identity-group-membership-dal";
 
 export type TDeleteGroupDTO = {
   id: string;
@@ -67,117 +45,15 @@ export type TListProjectGroupUsersDTO = TListGroupUsersDTO & {
   projectId: string;
 };
 
-export type TAddUserToGroupDTO = {
-  id: string;
-  username: string;
-} & TActorInput;
-
 export type TAddMachineIdentityToGroupDTO = {
   id: string;
   identityId: string;
-} & TActorInput;
-
-export type TRemoveUserFromGroupDTO = {
-  id: string;
-  username: string;
 } & TActorInput;
 
 export type TRemoveMachineIdentityFromGroupDTO = {
   id: string;
   identityId: string;
 } & TActorInput;
-
-// group fns types
-
-export type TAddUsersToGroup = {
-  userIds: string[];
-  group: { id: string; name: string; slug: string; orgId: string };
-  userDAL: Pick<TUserDALFactory, "findUserEncKeyByUserIdsBatch">;
-  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find" | "transaction" | "insertMany">;
-  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find">;
-  projectKeyDAL: Pick<TProjectKeyDALFactory, "find" | "findLatestProjectKey" | "insertMany">;
-  projectDAL: Pick<TProjectDALFactory, "findProjectGhostUser" | "findById">;
-  projectBotDAL: Pick<TProjectBotDALFactory, "findOne">;
-  tx: Knex;
-};
-
-export type TAddUsersToGroupByUserIds = {
-  group: { id: string; name: string; slug: string; orgId: string };
-  userIds: string[];
-  userDAL: Pick<TUserDALFactory, "find" | "findUserEncKeyByUserIdsBatch" | "transaction">;
-  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find" | "transaction" | "insertMany">;
-  orgDAL: Pick<TOrgDALFactory, "findMembership" | "lockActorsForOrgAccess">;
-  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find">;
-  projectKeyDAL: Pick<TProjectKeyDALFactory, "find" | "findLatestProjectKey" | "insertMany">;
-  projectDAL: Pick<TProjectDALFactory, "findProjectGhostUser" | "findById">;
-  projectBotDAL: Pick<TProjectBotDALFactory, "findOne">;
-  tx?: Knex;
-  shouldFailOnMissingMembers?: boolean;
-  usageMeteringService: TUsageMeteringService;
-};
-
-export type TAddIdentitiesToGroup = {
-  group: { id: string; name: string; slug: string; orgId: string };
-  identityIds: string[];
-  identityDAL: Pick<TIdentityDALFactory, "transaction">;
-  identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find" | "insertMany">;
-  membershipDAL: Pick<TMembershipDALFactory, "find">;
-  orgDAL: Pick<TOrgDALFactory, "lockActorsForOrgAccess">;
-  usageMeteringService: TUsageMeteringService;
-};
-
-// Structural instead of Pick<TGroupDALFactory>, since group-dal.ts imports this file.
-type TGroupOrgIdsDAL = { findGroupOrgIds: (groupId: string, tx?: Knex) => Promise<string[]> };
-
-export type TRemoveUsersFromGroupByUserIds = {
-  group: { id: string; name: string; slug: string; orgId: string };
-  userIds: string[];
-  // The admin removing them, if any; SCIM and IdP group sync have none.
-  actorId?: string;
-  userDAL: Pick<TUserDALFactory, "find" | "findById" | "transaction">;
-  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find" | "filterProjectsByUserMembership" | "delete">;
-  identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
-  agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
-  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find">;
-  groupDAL: TGroupOrgIdsDAL;
-  projectKeyDAL: Pick<TProjectKeyDALFactory, "delete">;
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
-  tx?: Knex;
-  shouldFailOnMissingMembers?: boolean;
-  // Skip the Agent Vault personal value clear and return the group's project ids instead, for a caller that removes
-  // the same user from several groups in one transaction and clears once after every group's rows are locked.
-  deferPersonalValueClear?: boolean;
-  usageMeteringService: TUsageMeteringService;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
-  eventEmitter: TEventEmitter;
-  pamPermissionService: Pick<TPamPermissionService, "within">;
-  pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
-  pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
-};
-
-export type TRemoveIdentitiesFromGroup = {
-  group: { id: string; name: string; slug: string; orgId: string };
-  identityIds: string[];
-  actorId?: string;
-  identityDAL: Pick<TIdentityDALFactory, "find" | "transaction">;
-  membershipDAL: Pick<TMembershipDALFactory, "find">;
-  groupDAL: TGroupOrgIdsDAL;
-  identityGroupMembershipDAL: Pick<
-    TIdentityGroupMembershipDALFactory,
-    "find" | "delete" | "filterProjectsByIdentityMembership"
-  >;
-  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
-  agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
-  usageMeteringService: TUsageMeteringService;
-  eventEmitter: TEventEmitter;
-  pamPermissionService: Pick<TPamPermissionService, "within">;
-  pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
-  pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
-  userDAL: Pick<TUserDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
-};
 
 export enum FilterReturnedUsers {
   EXISTING_MEMBERS = "existingMembers",
