@@ -134,6 +134,11 @@ const refineTargetHost = (data: unknown, ctx: z.RefinementCtx) => {
   }
 };
 
+// Mirrors PKCS12_ASCII_REQUIREMENT in backend/src/lib/validator/password-policy.ts, which the API enforces
+const NON_ASCII_CHARACTER = /[^\x20-\x7E]/;
+const PKCS12_ASCII_PASSWORD_MESSAGE =
+  "PKCS#12 (.p12/.pfx) keystores need an ASCII-only password, with no characters like ä, é or €";
+
 const isServerDestination = (destination: PkiSync) =>
   destination === PkiSync.WindowsServer || destination === PkiSync.LinuxServer;
 
@@ -169,6 +174,11 @@ export const getKeystoreFieldIssues = (
       issues.push({
         path: ["credentials", "exportPassword"],
         message: result.error.issues[0]?.message ?? "Invalid export password"
+      });
+    } else if (exportFormat === PkiSyncExportFormat.Pkcs12 && NON_ASCII_CHARACTER.test(password)) {
+      issues.push({
+        path: ["credentials", "exportPassword"],
+        message: PKCS12_ASCII_PASSWORD_MESSAGE
       });
     }
   }

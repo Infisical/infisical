@@ -1,3 +1,5 @@
+import { PKCS12_ASCII_REQUIREMENT } from "@app/lib/validator/password-policy";
+
 import {
   CreateLinuxServerPkiSyncSchema,
   LinuxServerPkiSyncConfigSchema,
@@ -142,6 +144,14 @@ describe("Linux Server export password validation", () => {
     expect(parseCreate("jks", "   ").success).toBe(false);
     expect(parseCreate("pkcs12", "   ").success).toBe(false);
     expect(parseCreate("jks").success).toBe(false);
+  });
+
+  test("rejects a non-ASCII PKCS#12 password and keeps accepting one for JKS", () => {
+    expect(parseCreate("pkcs12", "P\u00e4ssw\u00f6rd-1234").error?.issues.map((issue) => issue.message)).toEqual([
+      PKCS12_ASCII_REQUIREMENT.validationMessage
+    ]);
+    expect(parseCreate("pkcs12", "Export-Pass-123!").success).toBe(true);
+    expect(parseCreate("jks", "P\u00e4ssw\u00f6rd-1234").success).toBe(true);
   });
 
   test("rejects a blank password for PEM too", () => {

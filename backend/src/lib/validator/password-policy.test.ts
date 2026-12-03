@@ -5,6 +5,7 @@ import {
   PASSWORD_POLICY,
   PasswordPolicyConfigSchema,
   PasswordPolicySchema,
+  PKCS12_ASCII_REQUIREMENT,
   PKCS12_PASSWORD_POLICY,
   Pkcs12PasswordSchema
 } from "./password-policy";
@@ -92,12 +93,9 @@ describe("PasswordPolicySchema", () => {
 });
 
 describe("Pkcs12PasswordSchema", () => {
-  test.each(["Horse-Battery-7", "Keystore#Pass9x", "密码安全密码安全密码安全-7"])(
-    "accepts a strong password: %s",
-    (password) => {
-      expect(Pkcs12PasswordSchema.safeParse(password).success).toBe(true);
-    }
-  );
+  test.each(["Horse-Battery-7", "Keystore#Pass9x"])("accepts a strong password: %s", (password) => {
+    expect(Pkcs12PasswordSchema.safeParse(password).success).toBe(true);
+  });
 
   test.each([
     ["too short", "Short-7"],
@@ -105,9 +103,18 @@ describe("Pkcs12PasswordSchema", () => {
     ["no special character", "HorseBattery7Staple"],
     ["no letter", "1234567890123!"],
     ["whitespace is not a special character", "Horse Battery 7"],
-    ["repeated characters", "Horse-Batttttery-7"]
+    ["repeated characters", "Horse-Batttttery-7"],
+    ["non-ASCII letters", "P\u00e4ssw\u00f6rd-1234"],
+    ["a euro sign", "Password-\u20ac-1234"],
+    ["an emoji", "Password-\u{1F511}-123"],
+    ["CJK characters", "\u5bc6\u7801\u5b89\u5168\u5bc6\u7801\u5b89\u5168\u5bc6\u7801\u5b89\u5168-7"]
   ])("rejects a password with %s", (_, password) => {
     expect(Pkcs12PasswordSchema.safeParse(password).success).toBe(false);
+  });
+
+  test("refuses non-ASCII with the PKCS#12 message", () => {
+    const result = Pkcs12PasswordSchema.safeParse("P\u00e4ssw\u00f6rd-12345!");
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([PKCS12_ASCII_REQUIREMENT.validationMessage]);
   });
 
   test("is stricter than the user password policy", () => {

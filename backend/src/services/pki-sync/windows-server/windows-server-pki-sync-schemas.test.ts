@@ -1,4 +1,10 @@
-import { WindowsServerPkiSyncConfigSchema, WindowsServerPkiSyncOptionsSchema } from "./windows-server-pki-sync-schemas";
+import { PKCS12_ASCII_REQUIREMENT } from "@app/lib/validator/password-policy";
+
+import {
+  CreateWindowsServerPkiSyncSchema,
+  WindowsServerPkiSyncConfigSchema,
+  WindowsServerPkiSyncOptionsSchema
+} from "./windows-server-pki-sync-schemas";
 
 const parseName = (certificateNameSchema: string) =>
   WindowsServerPkiSyncOptionsSchema.safeParse({ certificateNameSchema }).success;
@@ -91,5 +97,24 @@ describe("Windows Server postSyncCommand validation", () => {
 
   test("is optional", () => {
     expect(WindowsServerPkiSyncOptionsSchema.safeParse({ certificateNameSchema: "server" }).success).toBe(true);
+  });
+});
+
+describe("Windows Server export password validation", () => {
+  const parseCreate = (exportFormat: string, exportPassword: string) =>
+    CreateWindowsServerPkiSyncSchema.safeParse({
+      name: "sync",
+      connectionId: "connection",
+      destinationConfig: { destinationPath: "C:\\certs" },
+      syncOptions: { exportFormat, certificateNameSchema: "{{commonName}}" },
+      credentials: { exportPassword }
+    });
+
+  test("rejects a non-ASCII PKCS#12 password and keeps accepting one for JKS", () => {
+    expect(parseCreate("pkcs12", "P\u00e4ssw\u00f6rd-1234").error?.issues.map((issue) => issue.message)).toEqual([
+      PKCS12_ASCII_REQUIREMENT.validationMessage
+    ]);
+    expect(parseCreate("pkcs12", "Export-Pass-123!").success).toBe(true);
+    expect(parseCreate("jks", "P\u00e4ssw\u00f6rd-1234").success).toBe(true);
   });
 });

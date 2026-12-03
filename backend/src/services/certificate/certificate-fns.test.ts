@@ -8,6 +8,7 @@ import * as pkijs from "pkijs";
 import { daysToMillisecond } from "@app/lib/dates";
 import { BadRequestError } from "@app/lib/errors";
 import { toArrayBuffer } from "@app/lib/fn";
+import { PKCS12_ASCII_REQUIREMENT } from "@app/lib/validator/password-policy";
 
 import {
   assertCertificateMaterialAvailable,
@@ -783,12 +784,7 @@ describe("generatePkcs12FromCertificate", () => {
         password,
         alias: "leaf"
       })
-    ).rejects.toThrow(
-      new BadRequestError({
-        message:
-          "PKCS#12 (.p12/.pfx) keystores need an ASCII-only password: use only letters, numbers and symbols from a standard keyboard."
-      })
-    );
+    ).rejects.toThrow(new BadRequestError({ message: PKCS12_ASCII_REQUIREMENT.validationMessage }));
   });
 
   test("can be read by node-forge, which Infisical's own .p12 import uses", async () => {

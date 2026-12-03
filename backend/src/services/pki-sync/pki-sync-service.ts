@@ -22,6 +22,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { deepEqual } from "@app/lib/fn/object";
+import { PKCS12_ASCII_REQUIREMENT } from "@app/lib/validator/password-policy";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
@@ -43,6 +44,7 @@ import {
   isBlankExportPassword,
   isExportFormatBlockedByFips,
   isKeystoreExportFormat,
+  isNonAsciiPkcs12Password,
   JKS_FIPS_UNSUPPORTED_MESSAGE,
   KEYSTORE_PASSWORD_REQUIRED_MESSAGE
 } from "./pki-sync-export-fns";
@@ -1011,6 +1013,10 @@ export const pkiSyncServiceFactory = ({
       isBlankExportPassword(credentials?.exportPassword)
     ) {
       throw new BadRequestError({ message: EXPORT_PASSWORD_BLANK_MESSAGE });
+    }
+
+    if (isNonAsciiPkcs12Password(effectiveSyncOptions?.exportFormat, credentials?.exportPassword)) {
+      throw new BadRequestError({ message: PKCS12_ASCII_REQUIREMENT.validationMessage });
     }
 
     const encryptedCredentials =
