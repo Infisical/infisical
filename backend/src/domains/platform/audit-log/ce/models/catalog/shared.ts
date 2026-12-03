@@ -157,6 +157,7 @@ export type TAuditLogAppConnection =
   | "powerdns"
   | "spacelift"
   | "daytona"
+  | "deno-deploy"
   | "stripe"
   | "keeper"
   | "redfish"
@@ -322,6 +323,7 @@ export type TAuditLogSecretSync =
   | "cloud-66"
   | "spacelift"
   | "daytona"
+  | "deno-deploy"
   | "keeper-password-manager"
   | "jenkins"
   | "coolify";

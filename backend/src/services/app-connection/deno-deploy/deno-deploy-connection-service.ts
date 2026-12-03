@@ -1,5 +1,5 @@
+import { TActorContext } from "@app/domains/lib/actor-context";
 import { logger } from "@app/lib/logger";
-import { OrgServiceActor } from "@app/lib/types";
 
 import { AppConnection } from "../app-connection-enums";
 import { listDenoDeployApps, toDenoDeployProviderError } from "./deno-deploy-connection-fns";
@@ -8,11 +8,11 @@ import { TDenoDeployConnection } from "./deno-deploy-connection-types";
 type TGetAppConnectionFunc = (
   app: AppConnection,
   connectionId: string,
-  actor: OrgServiceActor
+  actor: TActorContext
 ) => Promise<TDenoDeployConnection>;
 
 export const denoDeployConnectionService = (getAppConnection: TGetAppConnectionFunc) => {
-  const listApps = async (connectionId: string, actor: OrgServiceActor) => {
+  const listApps = async (connectionId: string, actor: TActorContext) => {
     const appConnection = await getAppConnection(AppConnection.DenoDeploy, connectionId, actor);
 
     try {
