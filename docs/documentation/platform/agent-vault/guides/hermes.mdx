@@ -4,9 +4,90 @@ sidebarTitle: "Getting started"
 description: "Launch Hermes Agent with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials."
 ---
 
-import { AgentGuideInit } from "/snippets/agent-vault/AgentGuideInit.jsx";
-import QuickstartBody from "/snippets/agent-vault/QuickstartBody.mdx";
+import QuickstartPrereqs from "/snippets/agent-vault/QuickstartPrereqs.mdx";
+import QuickstartSetup from "/snippets/agent-vault/QuickstartSetup.mdx";
+import QuickstartShellNotes from "/snippets/agent-vault/QuickstartShellNotes.mdx";
+import QuickstartVerify from "/snippets/agent-vault/QuickstartVerify.mdx";
 
-<AgentGuideInit agent="hermes" />
+This guide walks you through using Agent Vault to launch Hermes Agent so it can call HTTP APIs and MCP servers without having access to their credentials.
 
-<QuickstartBody />
+<Tip>
+  This guide runs Hermes in your terminal. If you chat with Hermes through Slack, Telegram, or another messaging platform, follow [Agent Vault with the Hermes gateway](/documentation/platform/agent-vault/guides/hermes-gateway) instead. To host Hermes on a server and message it from Telegram, see [Deploy on a DigitalOcean Droplet](/documentation/platform/agent-vault/guides/hermes-droplet).
+</Tip>
+
+## Prerequisites
+
+<ul>
+  <QuickstartPrereqs />
+  <li>[Hermes Agent](https://hermes-agent.nousresearch.com/docs/getting-started/installation), with an API key for a model provider</li>
+</ul>
+
+<QuickstartSetup />
+
+## Step 2: Launch your agent
+
+Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-run), which sends the agent's HTTP traffic through the proxy. Calls to services in your access bundle leave the proxy with the real credential attached.
+
+<Tabs>
+  <Tab title="Shell">
+    Hermes reads its API keys from `~/.hermes/.env`, and it won't start without them. If the service you added holds one of those keys, such as your model provider's key, replace the key's value in that file with a placeholder, such as `agent-vault-openai`. The proxy attaches the real key, so Hermes only needs a value it accepts. If the service uses a [substitution](/documentation/platform/agent-vault/http-apis#substitutions), use the exact value you entered in **Replace** instead.
+
+    <Warning>
+      Hermes treats some values as an unset key, including `dummy`, `placeholder`, `changeme`, `none`, and values made only of `x` characters, such as `sk-xxxx`. If you use one of these values, Hermes reports the key as missing instead of sending it to the proxy.
+    </Warning>
+
+    Then paste the command you copied in the previous step. Replace `<proxy-host>` with the address of the proxy's host, and `<agent-command>` with `hermes --tui`:
+
+    ```bash
+    infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- hermes --tui
+    ```
+
+    <QuickstartShellNotes />
+  </Tab>
+  <Tab title="Docker">
+    Install [Docker](https://docs.docker.com/get-started/get-docker/) on the machine that will run the agent. The image includes the Infisical CLI and Hermes, so you don't need to install them on that machine.
+    <Steps>
+      <Step>
+        In a new directory, create a `Dockerfile` with the Infisical CLI and Hermes. Replace `<cli-version>` with the latest version from the [CLI releases](https://github.com/Infisical/cli/releases).
+
+        ```dockerfile Dockerfile
+        FROM debian:bookworm-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git xz-utils libatomic1 && rm -rf /var/lib/apt/lists/*
+        RUN curl -1sLf https://artifacts-cli.infisical.com/setup.deb.sh | bash && apt-get install -y infisical=<cli-version> && rm -rf /var/lib/apt/lists/*
+        RUN useradd -m hermes
+        USER hermes
+        WORKDIR /home/hermes
+        RUN curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --non-interactive
+        ENV PATH=/home/hermes/.local/bin:$PATH
+        ENTRYPOINT ["infisical", "agent-vault", "run", "--"]
+        CMD ["hermes", "--tui"]
+        ```
+      </Step>
+      <Step>
+        Build the image:
+
+        ```bash
+        docker build -t agent-vault-agent .
+        ```
+      </Step>
+      <Step>
+        Start Hermes in a container. This example uses Anthropic. Replace `<session-token>` with the session token from the command you copied, and `<proxy-host>` with the address of the proxy's host:
+
+        ```bash
+        docker run -it --rm \
+          -v hermes-home:/home/hermes/.hermes \
+          -e INFISICAL_AGENT_VAULT_SESSION_TOKEN=<session-token> \
+          -e INFISICAL_AGENT_VAULT_PROXY_ADDRESS=<proxy-host>:17323 \
+          -e ANTHROPIC_API_KEY=agent-vault \
+          agent-vault-agent hermes --tui --provider anthropic
+        ```
+
+        The proxy replaces the `agent-vault` placeholder with the key from your access bundle's Anthropic service. For another provider, set that provider's key variable and `--provider` instead. Hermes saves its settings in the `hermes-home` volume, so you keep them between runs.
+      </Step>
+    </Steps>
+
+    The [Docker guide](/documentation/platform/agent-vault/guides/docker) starts a new container for each task instead, with no internet access except through the proxy.
+  </Tab>
+</Tabs>
+
+<QuickstartVerify />

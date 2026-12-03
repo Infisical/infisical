@@ -83,13 +83,12 @@ export const AgentVaultGuides = ({ children }) => {
       parsed.push({
         title: link.textContent.trim(),
         href: base && rawHref.startsWith(`${base}/`) ? rawHref.slice(base.length) : rawHref,
-        example: (cells[1]?.textContent ?? "").trim().toLowerCase() === "example",
-        agents: splitNames(cells[2]),
-        compute: splitNames(cells[3]),
-        services: splitNames(cells[4]),
-        useCases: splitNames(cells[5]),
-        description: (cells[6]?.textContent ?? "").trim(),
-        featured: (cells[7]?.textContent ?? "").trim() !== ""
+        agents: splitNames(cells[1]),
+        compute: splitNames(cells[2]),
+        services: splitNames(cells[3]),
+        useCases: splitNames(cells[4]),
+        description: (cells[5]?.textContent ?? "").trim(),
+        featured: (cells[6]?.textContent ?? "").trim() !== ""
       });
     });
     if (parsed.length) setGuides(parsed);
@@ -196,11 +195,6 @@ export const AgentVaultGuides = ({ children }) => {
     );
     return (
       <Card key={guide.title} title={guide.title} icon={icon} href={guide.href}>
-        {guide.href.startsWith("https://github.com/") && (
-          <span className="ifx-avg__card-github" title="Opens on GitHub">
-            {serviceIcon("GitHub")}
-          </span>
-        )}
         {guide.description}.
         {guide.services.length > 0 && (
           <span className="ifx-avg__card-services" aria-label={`Services: ${guide.services.join(", ")}`}>
