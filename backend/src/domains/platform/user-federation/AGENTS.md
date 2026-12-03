@@ -15,7 +15,8 @@ table below; they move here phase by phase, each with its callers.
 - **Declared exception, columns of `organizations`:** `authEnforced`, `scimEnabled`, `googleSsoAuthEnforced`,
   `googleSsoAuthLastUsed`, `bypassOrgAuthEnabled` and `ssoMfaTrust` are this domain's. In the domain only
   `OrgSsoSettingsStore` (ce) writes them, one change's columns per statement, because legacy org code still writes
-  the rest of the row. Organizations reads `authEnforced` and owns the row; see its `AGENTS.md`.
+  the rest of the row. Organizations owns the row and reads `authEnforced`, `googleSsoAuthEnforced` and
+  `bypassOrgAuthEnabled` for its `SsoPolicy`; see its `AGENTS.md`.
 - **Declared exception, cascade from `organizations`:** every owned table but `ldap_group_maps` (which cascades from
   `ldap_configs`) has a foreign key to `organizations` with `ON DELETE CASCADE`, so deleting an org deletes its configs,
   tokens, events and mappings without this domain running. That stays until this domain consumes
@@ -32,8 +33,9 @@ table below; they move here phase by phase, each with its callers.
     around a group's member and name changes.
   - `SamlAssertionReplayCache` (`ee/data-access/saml-assertion-replay-cache.ts`): `KeyStorePrefixes.SamlAssertionReplay`
     with value `"1"`, claimed with NX for the assertion's own window (`SamlAssertion.assertReplayable`).
-  All three hash or spell the key exactly as `@app/keystore/keystore` does (advisory locks with `hashtext`, not the
-  `hashtextextended` generic domain locks use), and a test pins each to its legacy definition. Never change one.
+    The locks hash their keys exactly as `@app/keystore/keystore` does (`hashtext`, not the `hashtextextended` generic
+    domain locks use), and a test pins each to its `PgSqlLock` definition; the cache calls `KeyStorePrefixes` itself.
+    Never change one.
 - **Rules live on the models, with the legacy messages:** `OrgSsoSettings` (enforcing SSO or Google SSO, SCIM),
   `SsoMethodSelection` (one active SSO method per org), `SamlConfig`, `OidcConfig` and `LdapConfig` (what a change
   resets, certificates, mTLS pairing), `LdapGroupMap` (case-insensitive CN matching), `ScimToken` (expiry),
