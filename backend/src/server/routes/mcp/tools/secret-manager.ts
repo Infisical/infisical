@@ -1066,7 +1066,7 @@ export const registerSecretManagerTools = ({
     "list-audit-logs",
     {
       description:
-        "List a Secrets Management project's audit logs, newest first: who did what, when, and from where. Covers the start of yesterday (UTC) until now unless you pass dates. Needs a plan that includes audit logs.",
+        "List a Secrets Management project's audit logs, newest first: who did what, when, and from where. Covers the start of yesterday (UTC) until now unless you pass dates. Every call adds a View Audit Logs entry, so to read further pages pass the endDate this call returns, or newer entries shift the pages. Needs a plan that includes audit logs.",
       inputSchema: z
         .object({
           projectId: ProjectIdSchema,
@@ -1200,15 +1200,19 @@ export const registerSecretManagerTools = ({
         }
       });
 
-      return auditLogs.map(({ id, createdAt, event, actor: logActor, ipAddress, userAgent, userAgentType }) => ({
-        id,
-        createdAt,
-        event: { type: event.type, metadata: event.metadata },
-        actor: logActor,
-        ipAddress,
-        userAgent,
-        userAgentType
-      }));
+      return {
+        startDate,
+        endDate,
+        auditLogs: auditLogs.map(({ id, createdAt, event, actor: logActor, ipAddress, userAgent, userAgentType }) => ({
+          id,
+          createdAt,
+          event: { type: event.type, metadata: event.metadata },
+          actor: logActor,
+          ipAddress,
+          userAgent,
+          userAgentType
+        }))
+      };
     }
   );
 };

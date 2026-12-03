@@ -484,20 +484,34 @@ describe("list-audit-logs", () => {
       offset: 0,
       limit: 20
     });
-    expect(JSON.parse(result.content[0].text)).toEqual([
-      {
-        id: "log-id",
-        createdAt: createdAt.toISOString(),
-        event: { type: EventType.UPDATE_SECRET, metadata: { secretKey: "DB_PASSWORD" } },
-        actor: { type: "user", metadata: { email: "user@example.com" } },
-        ipAddress: "127.0.0.1",
-        userAgent: "agent",
-        userAgentType: "mcp"
-      }
-    ]);
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      startDate: "2026-05-01T00:00:00Z",
+      endDate: "2026-06-02T00:00:00Z",
+      auditLogs: [
+        {
+          id: "log-id",
+          createdAt: createdAt.toISOString(),
+          event: { type: EventType.UPDATE_SECRET, metadata: { secretKey: "DB_PASSWORD" } },
+          actor: { type: "user", metadata: { email: "user@example.com" } },
+          ipAddress: "127.0.0.1",
+          userAgent: "agent",
+          userAgentType: "mcp"
+        }
+      ]
+    });
     expect(createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({ projectId: "project-id", event: { type: EventType.VIEW_AUDIT_LOGS, metadata: {} } })
     );
+  });
+
+  // The view each call records is newer than the end date, so a page read with it can't be shifted by that view.
+  test("returns the end date it read up to, for the next pages to reuse", async () => {
+    const listAuditLogs = vi.fn().mockResolvedValue([]);
+
+    const result = await callListAuditLogs({}, { listAuditLogs });
+
+    const { endDate } = JSON.parse(result.content[0].text) as { endDate: string };
+    expect(endDate).toBe((listAuditLogs.mock.calls[0][0] as { filter: { endDate: string } }).filter.endDate);
   });
 
   test("records the view for a page after the first too", async () => {
