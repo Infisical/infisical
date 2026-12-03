@@ -26,7 +26,6 @@ export type TSentinelOneConnectionConfig = DiscriminativePick<
 
 export type TSentinelOneAgent = {
   id: string;
-  uuid: string | null;
   serialNumber: string;
   computerName: string | null;
   modelName: string | null;

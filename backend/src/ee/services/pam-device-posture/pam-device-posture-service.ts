@@ -21,13 +21,11 @@ import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permissi
 import { resolveAccessControls } from "../pam/pam-policies";
 import {
   PAM_DEVICE_POSTURE_CHECK_LABELS,
-  PAM_DEVICE_POSTURE_PROVIDER_NAMES,
   PAM_DEVICE_POSTURE_ERROR_MESSAGE,
   PAM_DEVICE_POSTURE_FAILED_MESSAGE,
   PAM_DEVICE_POSTURE_WRONG_DEVICE_MESSAGE,
   PAM_DEVICE_VERIFICATION_CODE_TTL_MS,
   PAM_DEVICE_VERIFICATION_VALIDITY_MS,
-  PamDevicePlatform,
   PamDevicePostureCheck,
   PamDevicePostureErrorCode,
   PamDevicePostureProvider,
@@ -336,9 +334,10 @@ export const pamDevicePostureServiceFactory = ({
   }) => {
     const templatePolicy = resolveAccessControls(account.templatePolicies).devicePosture;
     // A new request may come from any device; only using an existing grant is limited to the device it was approved for
-    const boundSerialNumbers = forRequest
-      ? null
-      : serialsOf(getBoundGrants(await findActiveGrants(account, userId, accessType)));
+    const boundSerialNumbers =
+      forRequest || !resolveAccessControls(account.templatePolicies).requiresApproval
+        ? null
+        : serialsOf(getBoundGrants(await findActiveGrants(account, userId, accessType)));
 
     const facts = await lookupFacts(templatePolicy ? [templatePolicy] : [], device.serialNumber);
     let status = PamDeviceVerificationStatus.Passed;
@@ -354,30 +353,6 @@ export const pamDevicePostureServiceFactory = ({
       } else if (!result.passed) {
         status = PamDeviceVerificationStatus.Failed;
       }
-    }
-
-    // A serial is printed on the hardware, so SentinelOne's agent ID (the Mac's hardware UUID) must match too
-    if (templatePolicy && status !== PamDeviceVerificationStatus.Error) {
-      const normalize = (id?: string | null) => id?.trim().toLowerCase().replaceAll("-", "") || null;
-      const reported = normalize(device.agentId);
-      templatePolicy.providers.forEach((config) => {
-        const entry = facts[config.connectionId];
-        if (!entry || "error" in entry || !entry.facts.found) return;
-        const known = normalize(entry.facts.agentId);
-        if (entry.facts.platform === PamDevicePlatform.Linux && !reported) return;
-        const matches = Boolean(reported && known && reported === known);
-        let detail = "This device's ID matches SentinelOne's record for this serial number.";
-        if (!reported) detail = "The Infisical CLI didn't send this device's ID. Update the CLI to the latest version.";
-        else if (!matches) detail = "This device's ID doesn't match SentinelOne's record for this serial number.";
-        checks.push({
-          provider: PAM_DEVICE_POSTURE_PROVIDER_NAMES[config.provider],
-          check: PamDevicePostureCheck.DeviceIdentity,
-          label: PAM_DEVICE_POSTURE_CHECK_LABELS[PamDevicePostureCheck.DeviceIdentity],
-          passed: matches,
-          detail
-        });
-        if (!matches) status = PamDeviceVerificationStatus.Failed;
-      });
     }
 
     if (boundSerialNumbers && status !== PamDeviceVerificationStatus.Error) {

@@ -159,18 +159,10 @@ test("compareVersions compares numerically", () => {
   expect(compareVersions("14.6.1", "15.0")).toBeLessThan(0);
 });
 
-describe("device identity inputs", () => {
-  test("keeps the SentinelOne agent ID in the facts", () => {
-    expect(facts({ uuid: "63709730-6D64-5007-A0F5-D02543316350" }).agentId).toBe(
-      "63709730-6D64-5007-A0F5-D02543316350"
-    );
-  });
-
+describe("device inputs", () => {
   test("rejects control characters in device fields", () => {
     expect(PamDeviceInfoSchema.safeParse({ serialNumber: "AB\u0000CD", platform: "macos" }).success).toBe(false);
     expect(PamDeviceInfoSchema.safeParse({ serialNumber: "AB\nCD", platform: "macos" }).success).toBe(false);
-    expect(
-      PamDeviceInfoSchema.safeParse({ serialNumber: "C02X", platform: "macos", agentId: "63709730" }).success
-    ).toBe(true);
+    expect(PamDeviceInfoSchema.safeParse({ serialNumber: "C02X", platform: "macos" }).success).toBe(true);
   });
 });

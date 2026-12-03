@@ -130,7 +130,6 @@ const pickAgent = (agents: TRawSentinelOneAgent[], serialNumber: string) =>
 
 const toSentinelOneAgent = (raw: TRawSentinelOneAgent): TSentinelOneAgent => ({
   id: String(raw.id ?? ""),
-  uuid: raw.uuid ?? null,
   serialNumber: String(raw.serialNumber ?? ""),
   computerName: raw.computerName ?? null,
   modelName: raw.modelName ?? null,

@@ -66,8 +66,7 @@ export const PamDeviceInfoSchema = z.object({
   model: auditSafeText(z.string().trim().max(256)).optional(),
   osName: auditSafeText(z.string().trim().max(128)).optional(),
   osVersion: auditSafeText(z.string().trim().max(64)).optional(),
-  hostname: auditSafeText(z.string().trim().max(256)).optional(),
-  agentId: auditSafeText(z.string().trim().max(128)).optional()
+  hostname: auditSafeText(z.string().trim().max(256)).optional()
 });
 
 export type TPamDeviceInfo = z.infer<typeof PamDeviceInfoSchema>;

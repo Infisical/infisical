@@ -8,7 +8,6 @@ export enum PamDevicePostureCheck {
   ProtectedDevice = "protected-device",
   DiskEncrypted = "disk-encrypted",
   MinimumOsVersion = "minimum-os-version",
-  DeviceIdentity = "device-identity",
   ApprovedDevice = "approved-device"
 }
 
@@ -56,7 +55,6 @@ export const PAM_DEVICE_POSTURE_CHECK_LABELS: Record<PamDevicePostureCheck, stri
   [PamDevicePostureCheck.ProtectedDevice]: "Protected Device",
   [PamDevicePostureCheck.DiskEncrypted]: "Disk Encrypted",
   [PamDevicePostureCheck.MinimumOsVersion]: "Minimum OS Version",
-  [PamDevicePostureCheck.DeviceIdentity]: "Device Identity",
   [PamDevicePostureCheck.ApprovedDevice]: "Approved Device"
 };
 

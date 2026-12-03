@@ -26,10 +26,10 @@ Users see only whether their device passed, not which checks failed or the devic
 
 ### Device identification
 
-The [Infisical CLI](/cli/overview) reads the computer's hardware serial number, and Infisical looks up the SentinelOne agent with that serial number. The CLI also sends the device's SentinelOne agent ID, which on macOS is the computer's hardware UUID, and the **Device Identity** check fails if it doesn't match the agent's record. Macs and Windows computers must pass this check. It doesn't apply to Linux devices. Everything else Infisical checks, such as threats, disk encryption, and the OS version, comes from SentinelOne, not from the computer. SentinelOne doesn't record who a device belongs to, so any user can pass on any company device that passes the checks. The CLI can read the serial number on macOS and Windows. On Linux, the serial number must be readable by the user who runs the CLI.
+The [Infisical CLI](/cli/overview) reads the computer's hardware serial number, and Infisical looks up the SentinelOne agent with that serial number. Everything else Infisical checks, such as threats, disk encryption, and the OS version, comes from SentinelOne, not from the computer. SentinelOne doesn't record who a device belongs to, so any user can pass on any company device that passes the checks. The CLI can read the serial number on macOS and Windows. On Linux, the serial number must be readable by the user who runs the CLI.
 
 <Warning>
-  Device checks aren't hardware-backed attestation. Infisical trusts the serial number and ID that the CLI sends from the user's computer. Unlike the serial number, the ID isn't printed on the device, but a user who learns both for another company device that passes the checks could send them. Treat a passed check as confirmation that a compliant company device exists, not as proof of which computer sent the request.
+  Device checks aren't hardware-backed attestation. Infisical trusts the serial number that the CLI sends from the user's computer, and serial numbers are often printed on the device. A user who learns the serial number of another company device that passes the checks could send it. Treat a passed check as confirmation that a compliant company device exists, not as proof of which computer sent the request.
 </Warning>
 
 ## Prerequisites
