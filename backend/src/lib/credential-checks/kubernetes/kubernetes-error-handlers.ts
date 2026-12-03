@@ -3,7 +3,7 @@ import { AxiosError } from "axios";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { BadRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 
-import { redactCredentialsFromText } from "./identity-kubernetes-auth-fns";
+import { redactCredentialsFromText } from "./kubernetes-fns";
 
 type ErrorContext = {
   host?: string;

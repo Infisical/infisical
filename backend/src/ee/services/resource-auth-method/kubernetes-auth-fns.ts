@@ -1,20 +1,18 @@
 import { AxiosError } from "axios";
 import picomatch from "picomatch";
 
+import {
+  extractK8sUsername,
+  getKubernetesServerName,
+  handleAxiosError,
+  KubernetesAuthErrorContext,
+  TCreateTokenReviewResponse,
+  withKubernetesHostScheme
+} from "@app/lib/credential-checks/kubernetes";
 import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
 import { safeRequest } from "@app/lib/validator/safe-request";
-import {
-  handleAxiosError,
-  KubernetesAuthErrorContext
-} from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-error-handlers";
-import {
-  extractK8sUsername,
-  getKubernetesServerName,
-  withKubernetesHostScheme
-} from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-fns";
-import { TCreateTokenReviewResponse } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-types";
 
 import { ResourceAuthLoginFailureReason } from "./resource-auth-method-fns";
 

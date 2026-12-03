@@ -1,4 +1,1 @@
-export {
-  validateAccountIds,
-  validatePrincipalArns
-} from "@app/services/identity-aws-auth/identity-aws-auth-validators";
+export { validateAccountIds, validatePrincipalArns } from "@app/lib/credential-checks/aws";

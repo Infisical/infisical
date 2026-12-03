@@ -31,6 +31,18 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
+import {
+  extractK8sUsername,
+  getJwtFingerprintForLog,
+  getKubernetesHostname,
+  getKubernetesServerName,
+  getKubernetesStatusForLog,
+  handleAxiosError,
+  isKnownError,
+  KubernetesAuthErrorContext,
+  TCreateTokenReviewResponse,
+  withKubernetesHostScheme
+} from "@app/lib/credential-checks/kubernetes";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { getMissingGatewayMessage, getRetiredGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
@@ -63,19 +75,9 @@ import { recordIdentityLastLoginDebounced } from "../membership-identity/members
 import { TOrgDALFactory } from "../org/org-dal";
 import { validateIdentityUpdateForSuperAdminPrivileges } from "../super-admin/super-admin-fns";
 import { TIdentityKubernetesAuthDALFactory } from "./identity-kubernetes-auth-dal";
-import { handleAxiosError, isKnownError, KubernetesAuthErrorContext } from "./identity-kubernetes-auth-error-handlers";
-import {
-  extractK8sUsername,
-  getJwtFingerprintForLog,
-  getKubernetesHostname,
-  getKubernetesServerName,
-  getKubernetesStatusForLog,
-  withKubernetesHostScheme
-} from "./identity-kubernetes-auth-fns";
 import {
   IdentityKubernetesAuthTokenReviewMode,
   TAttachKubernetesAuthDTO,
-  TCreateTokenReviewResponse,
   TGetKubernetesAuthDTO,
   TLoginKubernetesAuthDTO,
   TRevokeKubernetesAuthDTO,

@@ -1,8 +1,7 @@
+import { TGcpIdentityDetails, validateIamIdentity, validateIdTokenIdentity } from "@app/lib/credential-checks/gcp";
 import { crypto } from "@app/lib/crypto";
 import { UnauthorizedError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { validateIamIdentity, validateIdTokenIdentity } from "@app/services/identity-gcp-auth/identity-gcp-auth-fns";
-import { TGcpIdentityDetails } from "@app/services/identity-gcp-auth/identity-gcp-auth-types";
 
 import { GcpAuthType, ResourceAuthLoginFailureReason, TGcpAuthType } from "./resource-auth-method-fns";
 
