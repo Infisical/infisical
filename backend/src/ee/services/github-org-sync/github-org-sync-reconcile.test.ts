@@ -20,62 +20,22 @@ vi.mock("@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-
   clearPersonalValuesInProjects
 }));
 
-// The service builds its GitHub clients itself, so the fakes stand in for the SDK classes.
 const github = vi.hoisted(() => ({ userTeams: [] as string[], orgTeams: [] as { name: string; logins: string[] }[] }));
 
-// Constructors that return an object, since `new` on them yields that object.
-vi.mock("@octokit/rest", () => ({
-  Octokit: vi.fn(function OctokitRest() {
-    return {
-      rest: {
-        orgs: {
-          get: async () => ({}),
-          getMembershipForAuthenticatedUser: async () => ({ data: { user: { login: "gh-user" } } })
-        },
-        users: { getAuthenticated: async () => ({}) }
-      }
-    };
-  })
-}));
-
-vi.mock("@octokit/core", () => {
-  const page = <T>(nodes: T[]) => ({
-    totalCount: nodes.length,
-    edges: nodes.map((node) => ({ node })),
-    pageInfo: { hasNextPage: false, endCursor: null }
-  });
-  const Octokit = Object.assign(
-    vi.fn(function OctokitCore() {
-      return {
-        graphql: async () => ({
-          organization: {
-            teams: page(
-              github.orgTeams.map(({ name, logins }) => ({
-                slug: name,
-                name,
-                description: null,
-                members: page(logins.map((login) => ({ login, databaseId: Number(login.slice(1)) })))
-              }))
-            )
-          }
-        })
-      };
-    }),
-    {
-      plugin: () =>
-        vi.fn(function OctokitWithPaginate() {
-          return {
-            graphql: {
-              paginate: async () => ({
-                organization: { teams: page(github.userTeams.map((name) => ({ name, description: "" }))) }
-              })
-            }
-          };
-        })
-    }
-  );
-  return { Octokit };
-});
+const githubClient = {
+  assertStoredTokenUsable: vi.fn().mockResolvedValue(undefined),
+  listUserTeams: async () => ({
+    login: "gh-user",
+    teams: github.userTeams.map((name) => ({ name, description: "" }))
+  }),
+  listTeams: async () =>
+    github.orgTeams.map(({ name, logins }) => ({
+      slug: name,
+      name,
+      description: null,
+      members: logins.map((login) => ({ login, databaseId: Number(login.slice(1)) }))
+    }))
+};
 
 const ORG_ID = "org-1";
 const SUB_ORG_ID = "sub-org-1";
@@ -110,6 +70,7 @@ const createService = () => {
   const licenseService = new FakeLicenseService().setPlan(ORG_ID, { githubOrgSync: true });
 
   const service = githubOrgSyncServiceFactory({
+    githubClient: githubClient as never,
     githubOrgSyncDAL: {
       findOne: vi.fn().mockResolvedValue({ isActive: true, githubOrgName: "acme", encryptedGithubOrgAccessToken: "x" })
     } as never,

@@ -14,9 +14,9 @@ import LdapStrategy from "passport-ldapauth";
 import { z } from "zod";
 
 import { LdapGroupMapsSchema } from "@app/db/schemas";
+import { isValidLdapFilter, sanitizeLdapConfigAuditFields } from "@app/domains/domains";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { LDAP_CONFIG_AUDIT_FIELDS, TLDAPConfig } from "@app/ee/services/ldap-config/ldap-config-types";
-import { isValidLdapFilter, sanitizeLdapConfigAuditFields, searchGroups } from "@app/ee/services/ldap-config/ldap-fns";
 import { ApiDocsTags, LdapSso } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -81,7 +81,10 @@ export const registerLdapRouter = async (
               throw new Error("Generated LDAP search filter is invalid.");
             }
 
-            groups = await searchGroups(ldapConfig, groupSearchFilter, ldapConfig.groupSearchBase);
+            groups = await server.services.ldapClient.searchGroups(ldapConfig, {
+              filter: groupSearchFilter,
+              base: ldapConfig.groupSearchBase
+            });
           }
 
           const externalId = ldapConfig.uniqueUserAttribute ? user[ldapConfig.uniqueUserAttribute] : user.uidNumber;

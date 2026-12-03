@@ -1,127 +1,14 @@
-import { Octokit } from "@octokit/core";
 import { describe, expect, test, vi } from "vitest";
 
 import { AuditLogInfo, EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { BadRequestError } from "@app/lib/errors";
 
 import {
   assertGithubGroupMembersLinked,
   buildGithubMemberMatcher,
   createGithubOrgSyncAuditLogs,
-  fetchGithubOrgTeams,
   mapGithubTeamsByName
 } from "./github-org-sync-service";
-
-type TVariables = { cursor: string | null; slug?: string; teamsPageSize?: number; membersPageSize?: number };
-
-const page = <T>(nodes: T[], endCursor: string | null) => ({
-  edges: nodes.map((node) => ({ node })),
-  pageInfo: { hasNextPage: endCursor !== null, endCursor }
-});
-
-const team = (slug: string, members: string[], membersCursor: string | null = null) => ({
-  slug,
-  name: slug.toUpperCase(),
-  description: null,
-  members: page(
-    members.map((login) => ({ login, databaseId: Number(login.slice(1)) })),
-    membersCursor
-  )
-});
-
-const buildOctokit = (handler: (query: string, variables: TVariables) => unknown) => {
-  const graphql = vi.fn(async (query: string, variables: TVariables) => handler(query, variables));
-  return { octokit: { graphql } as unknown as Pick<Octokit, "graphql">, graphql };
-};
-
-describe("fetchGithubOrgTeams", () => {
-  test("follows the team cursor across pages and flattens members", async () => {
-    const { octokit, graphql } = buildOctokit((_query, { cursor }) => {
-      if (cursor === null) {
-        return { organization: { teams: page([team("a", ["u1", "u2"])], "c1") } };
-      }
-      return { organization: { teams: page([team("b", ["u3"])], null) } };
-    });
-
-    const teams = await fetchGithubOrgTeams(octokit, "acme");
-
-    expect(teams).toEqual([
-      {
-        slug: "a",
-        name: "A",
-        description: null,
-        members: [
-          { login: "u1", databaseId: 1 },
-          { login: "u2", databaseId: 2 }
-        ]
-      },
-      { slug: "b", name: "B", description: null, members: [{ login: "u3", databaseId: 3 }] }
-    ]);
-    expect(graphql).toHaveBeenCalledTimes(2);
-    expect(graphql.mock.calls[0][0]).toContain("databaseId");
-    expect(graphql.mock.calls[1][1]).toMatchObject({ cursor: "c1", org: "acme" });
-  });
-
-  test("paginates members separately for teams whose members exceed one page", async () => {
-    const { octokit, graphql } = buildOctokit((query, { cursor, slug }) => {
-      if (query.includes("query orgTeams")) {
-        return {
-          organization: {
-            teams: page([team("big", ["u1"], "m1"), team("small", ["u9"])], null)
-          }
-        };
-      }
-      expect(slug).toBe("big");
-      if (cursor === "m1") {
-        return { organization: { team: { members: page([{ login: "u2", databaseId: 2 }], "m2") } } };
-      }
-      return { organization: { team: { members: page([{ login: "u3", databaseId: 3 }], null) } } };
-    });
-
-    const teams = await fetchGithubOrgTeams(octokit, "acme");
-
-    expect(teams.find((t) => t.slug === "big")?.members).toEqual([
-      { login: "u1", databaseId: 1 },
-      { login: "u2", databaseId: 2 },
-      { login: "u3", databaseId: 3 }
-    ]);
-    expect(teams.find((t) => t.slug === "small")?.members).toEqual([{ login: "u9", databaseId: 9 }]);
-    expect(graphql).toHaveBeenCalledTimes(3);
-  });
-
-  test("fails instead of returning a partial member list when the team disappears mid-pagination", async () => {
-    const { octokit } = buildOctokit((query) => {
-      if (query.includes("query orgTeams")) {
-        return { organization: { teams: page([team("big", ["u1"], "m1")], null) } };
-      }
-      return { organization: { team: null } };
-    });
-
-    await expect(fetchGithubOrgTeams(octokit, "acme")).rejects.toThrow(BadRequestError);
-  });
-
-  test("passes a per-request abort signal", async () => {
-    const { octokit, graphql } = buildOctokit(() => ({ organization: { teams: page([], null) } }));
-
-    await fetchGithubOrgTeams(octokit, "acme");
-
-    const options = graphql.mock.calls[0][1] as unknown as { request: { signal: AbortSignal } };
-    expect(options.request.signal).toBeInstanceOf(AbortSignal);
-  });
-
-  test("counts the member page nested in the team response toward the page limit", async () => {
-    const { octokit, graphql } = buildOctokit((query) => {
-      if (query.includes("query orgTeams")) {
-        return { organization: { teams: page([team("big", ["u1"], "next")], null) } };
-      }
-      return { organization: { team: { members: page([], "next") } } };
-    });
-
-    await expect(fetchGithubOrgTeams(octokit, "acme")).rejects.toThrow(/50000 member limit/);
-    expect(graphql).toHaveBeenCalledTimes(500);
-  });
-});
 
 describe("mapGithubTeamsByName", () => {
   test("uses lowercase names as Infisical group keys", () => {

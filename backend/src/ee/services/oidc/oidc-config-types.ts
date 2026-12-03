@@ -17,15 +17,6 @@ export const OIDC_CONFIG_AUDIT_FIELDS = [
   "mfaAmrValues"
 ] as const;
 
-export const OIDC_CONFIG_AUDIT_URL_FIELDS = [
-  "discoveryURL",
-  "issuer",
-  "authorizationEndpoint",
-  "jwksUri",
-  "tokenEndpoint",
-  "userinfoEndpoint"
-] as const;
-
 export enum OIDCConfigurationType {
   CUSTOM = "custom",
   DISCOVERY_URL = "discoveryURL"

@@ -4,6 +4,7 @@ import { Issuer, Issuer as OpenIdIssuer, Strategy as OpenIdStrategy, TokenSet } 
 
 import { AccessScope, OrganizationActionScope, OrgMembershipStatus, TableName, TUsers } from "@app/db/schemas";
 import { TOidcConfigsUpdate } from "@app/db/schemas/oidc-configs";
+import type { TOidcClient } from "@app/domains/domains";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -101,9 +102,9 @@ import {
   TOidcLoginDTO,
   TUpdateOidcCfgDTO
 } from "./oidc-config-types";
-import { createSsrfSafeOidcClient, discoverOidcIssuer, secureOidcIssuer } from "./oidc-ssrf-fns";
 
 type TOidcConfigServiceFactoryDep = {
+  oidcClient: TOidcClient;
   instanceConfigService: TInstanceConfigService;
   userDAL: Pick<
     TUserDALFactory,
@@ -163,6 +164,7 @@ type TOidcConfigServiceFactoryDep = {
 export type TOidcConfigServiceFactory = ReturnType<typeof oidcConfigServiceFactory>;
 
 export const oidcConfigServiceFactory = ({
+  oidcClient,
   instanceConfigService,
   samlConfigDAL,
   ldapConfigDAL,
@@ -984,7 +986,7 @@ export const oidcConfigServiceFactory = ({
           message: "OIDC not configured correctly"
         });
       }
-      issuer = await discoverOidcIssuer(oidcCfg.discoveryURL);
+      issuer = await oidcClient.discoverIssuer(oidcCfg.discoveryURL);
     } else {
       if (
         !oidcCfg.issuer ||
@@ -1006,9 +1008,9 @@ export const oidcConfigServiceFactory = ({
       });
     }
 
-    await secureOidcIssuer(issuer);
+    await oidcClient.secureIssuer(issuer);
 
-    const client = createSsrfSafeOidcClient(issuer, {
+    const client = oidcClient.createClient(issuer, {
       client_id: oidcCfg.clientId,
       client_secret: oidcCfg.clientSecret,
       redirect_uris: [`${appCfg.SITE_URL}/api/v1/sso/oidc/callback`],

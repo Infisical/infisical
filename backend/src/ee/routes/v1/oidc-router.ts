@@ -12,8 +12,8 @@ import RedisStore from "connect-redis";
 import { z } from "zod";
 
 import { OidcConfigsSchema } from "@app/db/schemas";
+import { sanitizeOidcConfigAuditUrls } from "@app/domains/domains";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { sanitizeOidcConfigAuditUrls } from "@app/ee/services/oidc/oidc-config-fns";
 import {
   OIDC_CONFIG_AUDIT_FIELDS,
   OIDCConfigurationType,

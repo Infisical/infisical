@@ -4,7 +4,6 @@ import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
-import { testLDAPConfig } from "@app/ee/services/ldap-config/ldap-fns";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { ConflictError } from "@app/lib/errors";
 
@@ -18,9 +17,7 @@ vi.mock("../super-admin/super-admin-fns", () => ({
   validateIdentityUpdateForSuperAdminPrivileges: vi.fn()
 }));
 
-vi.mock("@app/ee/services/ldap-config/ldap-fns", () => ({
-  testLDAPConfig: vi.fn().mockResolvedValue(true)
-}));
+const ldapClient = { testConnection: vi.fn().mockResolvedValue(true) };
 
 const ORG_ID = "org-id";
 const IDENTITY_ID = "identity-id";
@@ -75,6 +72,7 @@ const createService = ({ identityAuthMethods = [] as string[] }: { identityAuthM
   };
 
   const service = identityLdapAuthServiceFactory({
+    ldapClient,
     identityAccessTokenDAL: { delete: vi.fn() },
     identityDAL: { findById: vi.fn(), findOne: vi.fn().mockResolvedValue({ id: IDENTITY_ID }) },
     identityLdapAuthDAL,
@@ -148,7 +146,7 @@ describe("identityLdapAuthServiceFactory template lock", () => {
   it("tests the LDAP connection before the transaction opens and locks the template before inserting", async () => {
     const { service, identityLdapAuthDAL, identityAuthTemplateDAL, templateRow } = createService();
     const order: string[] = [];
-    vi.mocked(testLDAPConfig).mockImplementation(async () => {
+    ldapClient.testConnection.mockImplementation(async () => {
       order.push("ldap-test");
       return true;
     });

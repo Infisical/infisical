@@ -8,6 +8,7 @@ import {
   TLdapConfigsUpdate,
   TUsers
 } from "@app/db/schemas";
+import type { TLdapClient } from "@app/domains/domains";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -94,10 +95,10 @@ import {
   TTestLdapConnectionDTO,
   TUpdateLdapCfgDTO
 } from "./ldap-config-types";
-import { buildLdapTlsOptions, pinLdapTarget, searchGroups, testLDAPConfig } from "./ldap-fns";
 import { TLdapGroupMapDALFactory } from "./ldap-group-map-dal";
 
 type TLdapConfigServiceFactoryDep = {
+  ldapClient: TLdapClient;
   instanceConfigService: TInstanceConfigService;
   ldapConfigDAL: Pick<TLdapConfigDALFactory, "create" | "update" | "findOne" | "deleteById" | "transaction">;
   samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
@@ -153,6 +154,7 @@ type TLdapConfigServiceFactoryDep = {
 export type TLdapConfigServiceFactory = ReturnType<typeof ldapConfigServiceFactory>;
 
 export const ldapConfigServiceFactory = ({
+  ldapClient,
   samlConfigDAL,
   oidcConfigDAL,
   instanceConfigService,
@@ -254,7 +256,7 @@ export const ldapConfigServiceFactory = ({
       orgId
     });
 
-    const isConnected = await testLDAPConfig({
+    const isConnected = await ldapClient.testConnection({
       bindDN,
       bindPass,
       caCert,
@@ -468,7 +470,7 @@ export const ldapConfigServiceFactory = ({
         });
       }
 
-      const isConnected = await testLDAPConfig(decryptedLdapCfg);
+      const isConnected = await ldapClient.testConnection(decryptedLdapCfg);
       if (!isConnected) {
         throw new BadRequestError({
           message: "Failed to establish connection to LDAP directory. Please verify that your credentials are correct."
@@ -531,7 +533,7 @@ export const ldapConfigServiceFactory = ({
       isActive: true
     });
 
-    const { url, tlsOptions } = await pinLdapTarget(ldapConfig.url, buildLdapTlsOptions(ldapConfig));
+    const { url, tlsOptions } = await ldapClient.pinTarget(ldapConfig.url, ldapClient.buildTlsOptions(ldapConfig));
     const opts = {
       server: {
         url,
@@ -998,7 +1000,10 @@ export const ldapConfigServiceFactory = ({
     }
 
     const groupSearchFilter = `(cn=${ldapGroupCN})`;
-    const groups = await searchGroups(ldapConfig, groupSearchFilter, ldapConfig.groupSearchBase);
+    const groups = await ldapClient.searchGroups(ldapConfig, {
+      filter: groupSearchFilter,
+      base: ldapConfig.groupSearchBase
+    });
 
     // cn equality in LDAP is case-insensitive (caseIgnoreMatch). Prefer an exact-case
     // match; fall back to a case-variant only when it is unambiguous, since distinct
@@ -1119,7 +1124,7 @@ export const ldapConfigServiceFactory = ({
       });
     }
 
-    return testLDAPConfig({
+    return ldapClient.testConnection({
       bindDN,
       bindPass,
       caCert,

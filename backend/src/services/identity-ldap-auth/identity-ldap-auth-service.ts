@@ -3,6 +3,7 @@ import { requestContext } from "@fastify/request-context";
 import slugify from "@sindresorhus/slugify";
 
 import { AccessScope, IdentityAuthMethod } from "@app/db/schemas";
+import type { TLdapClient } from "@app/domains/domains";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -14,7 +15,6 @@ import {
 import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { IdentityAuthTemplateMethod, TIdentityAuthTemplateDALFactory } from "@app/ee/services/identity-auth-template";
 import { assertTemplateUnchangedForLink } from "@app/ee/services/identity-auth-template/identity-auth-template-fns";
-import { testLDAPConfig } from "@app/ee/services/ldap-config/ldap-fns";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -71,6 +71,7 @@ import {
 } from "./identity-ldap-auth-types";
 
 type TIdentityLdapAuthServiceFactoryDep = {
+  ldapClient: TLdapClient;
   identityAccessTokenDAL: Pick<TIdentityAccessTokenDALFactory, "delete">;
   identityLdapAuthDAL: Pick<
     TIdentityLdapAuthDALFactory,
@@ -102,6 +103,7 @@ type TIdentityLdapAuthServiceFactoryDep = {
 export type TIdentityLdapAuthServiceFactory = ReturnType<typeof identityLdapAuthServiceFactory>;
 
 export const identityLdapAuthServiceFactory = ({
+  ldapClient,
   identityAccessTokenDAL,
   identityDAL,
   identityLdapAuthDAL,
@@ -483,7 +485,7 @@ export const identityLdapAuthServiceFactory = ({
       encryptedLdapCaCertificate = encryptedCertificate;
     }
 
-    const isConnected = await testLDAPConfig({
+    const isConnected = await ldapClient.testConnection({
       bindDN: ldapConfig.bindDN,
       bindPass: ldapConfig.bindPass,
       caCert: ldapConfig.ldapCaCertificate || "",
@@ -725,7 +727,7 @@ export const identityLdapAuthServiceFactory = ({
 
     const { ldapConfig } = await getLdapConfig(identityId);
 
-    const isConnected = await testLDAPConfig({
+    const isConnected = await ldapClient.testConnection({
       bindDN: config.bindDN || ldapConfig.bindDN,
       bindPass: config.bindPass || ldapConfig.bindPass,
       caCert: config.ldapCaCertificate || ldapConfig.caCert,

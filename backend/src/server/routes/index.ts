@@ -1417,6 +1417,7 @@ export const registerRoutes = async (
   });
 
   const githubOrgSyncConfigService = githubOrgSyncServiceFactory({
+    githubClient: domains.userFederationEe.githubClient,
     orgPermissionService,
     licenseService,
     usageMeteringService,
@@ -1547,6 +1548,7 @@ export const registerRoutes = async (
   });
 
   const ldapService = ldapConfigServiceFactory({
+    ldapClient: domains.userFederationEe.ldapClient,
     orgPermissionService,
     instanceConfigService,
     samlConfigDAL,
@@ -3020,6 +3022,7 @@ export const registerRoutes = async (
   });
 
   const identityLdapAuthService = identityLdapAuthServiceFactory({
+    ldapClient: domains.userFederationEe.ldapClient,
     orgPermissionService,
     projectPermissionService,
     secretsPermissionService,
@@ -3171,6 +3174,7 @@ export const registerRoutes = async (
   });
 
   const oidcService = oidcConfigServiceFactory({
+    oidcClient: domains.userFederationEe.oidcClient,
     orgPermissionService,
     instanceConfigService,
     samlConfigDAL,
@@ -5076,6 +5080,7 @@ export const registerRoutes = async (
     dynamicSecretLease: dynamicSecretLeaseService,
     saml: samlService,
     ldap: ldapService,
+    ldapClient: domains.userFederationEe.ldapClient,
     auditLog: auditLogService,
     auditLogRecorderService: domains.auditLog.auditLogRecorderService,
     auditLogStream: auditLogStreamService,

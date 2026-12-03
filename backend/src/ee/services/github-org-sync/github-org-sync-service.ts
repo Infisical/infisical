@@ -1,11 +1,9 @@
 /* eslint-disable @typescript-eslint/return-await */
 /* eslint-disable no-await-in-loop */
-import { Octokit } from "@octokit/core";
-import { paginateGraphql } from "@octokit/plugin-paginate-graphql";
-import { Octokit as OctokitRest } from "@octokit/rest";
 import { Knex } from "knex";
 
 import { AccessScope, OrganizationActionScope, OrgMembershipRole } from "@app/db/schemas";
+import type { TGithubClient, TGithubTeamMember } from "@app/domains/domains";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
@@ -27,7 +25,6 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
-import { retryWithBackoff } from "@app/lib/retry";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
@@ -52,182 +49,7 @@ import {
   TValidateGithubTokenDTO
 } from "./github-org-sync-types";
 
-const OctokitWithPlugin = Octokit.plugin(paginateGraphql);
-
-// The sync only reads from GitHub, so read:org is the whole requirement.
-const githubTeamAccessDeniedMessage = (githubOrgName: string) =>
-  `GitHub denied access to the teams in organization '${githubOrgName}'. A classic access token needs the 'read:org' scope. A fine-grained token needs Organization permissions > Members set to read, with the organization as its resource owner. GitHub also hides secret teams from anyone who is not an organization owner or a member of the team.`;
-
-// GitHub 502s when one page resolves too many nodes, and nesting members under teams multiplies it.
-const GITHUB_TEAMS_PAGE_SIZE = 20;
-const GITHUB_TEAM_MEMBERS_PAGE_SIZE = 100;
-const GITHUB_MAX_PAGES = 500;
-const GITHUB_REQUEST_TIMEOUT_MS = 30_000;
 const GITHUB_AUDIT_LOG_CONCURRENCY = 25;
-
-type TGithubPageInfo = { hasNextPage: boolean; endCursor: string | null };
-
-export type TGithubTeamMember = {
-  login: string;
-  databaseId: number | null;
-};
-
-type TGithubTeamMembersConnection = {
-  edges: { node: TGithubTeamMember }[];
-  pageInfo: TGithubPageInfo;
-};
-
-type TGithubOrgTeamsResponse = {
-  organization: {
-    teams: {
-      edges: {
-        node: {
-          slug: string;
-          name: string;
-          description: string | null;
-          members: TGithubTeamMembersConnection;
-        };
-      }[];
-      pageInfo: TGithubPageInfo;
-    };
-  };
-};
-
-type TGithubTeamMembersResponse = {
-  organization: {
-    team: { members: TGithubTeamMembersConnection } | null;
-  };
-};
-
-export type TGithubTeam = {
-  slug: string;
-  name: string;
-  description: string | null;
-  members: TGithubTeamMember[];
-};
-
-const ORG_TEAMS_QUERY = `
-  query orgTeams($org: String!, $cursor: String, $teamsPageSize: Int!, $membersPageSize: Int!) {
-    organization(login: $org) {
-      teams(first: $teamsPageSize, after: $cursor) {
-        edges {
-          node {
-            slug
-            name
-            description
-            members(first: $membersPageSize) {
-              edges {
-                node {
-                  login
-                  databaseId
-                }
-              }
-              pageInfo {
-                hasNextPage
-                endCursor
-              }
-            }
-          }
-        }
-        pageInfo {
-          hasNextPage
-          endCursor
-        }
-      }
-    }
-  }
-`;
-
-const TEAM_MEMBERS_QUERY = `
-  query teamMembers($org: String!, $slug: String!, $cursor: String, $membersPageSize: Int!) {
-    organization(login: $org) {
-      team(slug: $slug) {
-        members(first: $membersPageSize, after: $cursor) {
-          edges {
-            node {
-              login
-              databaseId
-            }
-          }
-          pageInfo {
-            hasNextPage
-            endCursor
-          }
-        }
-      }
-    }
-  }
-`;
-
-const nextCursor = (pageInfo: TGithubPageInfo) => (pageInfo.hasNextPage ? pageInfo.endCursor : null);
-
-export const fetchGithubOrgTeams = async (octokit: Pick<Octokit, "graphql">, org: string): Promise<TGithubTeam[]> => {
-  const graphql = <T>(query: string, variables: Record<string, string | number | null>) =>
-    retryWithBackoff(() =>
-      octokit.graphql<T>(query, {
-        ...variables,
-        request: { signal: AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS) }
-      })
-    );
-
-  const teams: (TGithubTeam & { membersCursor: string | null })[] = [];
-
-  let teamsCursor: string | null = null;
-  let teamsPage = 0;
-  do {
-    const data: TGithubOrgTeamsResponse = await graphql<TGithubOrgTeamsResponse>(ORG_TEAMS_QUERY, {
-      org,
-      cursor: teamsCursor,
-      teamsPageSize: GITHUB_TEAMS_PAGE_SIZE,
-      membersPageSize: GITHUB_TEAM_MEMBERS_PAGE_SIZE
-    });
-    const connection = data.organization.teams;
-    connection.edges.forEach(({ node }) => {
-      teams.push({
-        slug: node.slug,
-        name: node.name,
-        description: node.description,
-        members: node.members.edges.map((edge) => edge.node),
-        membersCursor: nextCursor(node.members.pageInfo)
-      });
-    });
-    teamsCursor = nextCursor(connection.pageInfo);
-    teamsPage += 1;
-  } while (teamsCursor && teamsPage < GITHUB_MAX_PAGES);
-
-  if (teamsCursor) {
-    logger.warn({ org, fetchedTeams: teams.length }, "GitHub org team sync hit the page cap; team list truncated");
-  }
-
-  for (const team of teams) {
-    let membersPage = 1;
-    while (team.membersCursor && membersPage < GITHUB_MAX_PAGES) {
-      const data: TGithubTeamMembersResponse = await graphql<TGithubTeamMembersResponse>(TEAM_MEMBERS_QUERY, {
-        org,
-        slug: team.slug,
-        cursor: team.membersCursor,
-        membersPageSize: GITHUB_TEAM_MEMBERS_PAGE_SIZE
-      });
-      const connection = data.organization.team?.members;
-      if (!connection) {
-        throw new BadRequestError({
-          message: `GitHub team '${team.slug}' was renamed or deleted while its members were being listed. Please run the sync again.`
-        });
-      }
-      team.members.push(...connection.edges.map((edge) => edge.node));
-      team.membersCursor = nextCursor(connection.pageInfo);
-      membersPage += 1;
-    }
-
-    if (team.membersCursor) {
-      throw new BadRequestError({
-        message: `GitHub team '${team.slug}' has more members than can be synced (${GITHUB_MAX_PAGES * GITHUB_TEAM_MEMBERS_PAGE_SIZE} member limit).`
-      });
-    }
-  }
-
-  return teams.map(({ slug, name, description, members }) => ({ slug, name, description, members }));
-};
 
 type TGithubAlias = {
   externalId: string;
@@ -313,17 +135,6 @@ export const createGithubOrgSyncAuditLogs = async ({
   }
 };
 
-// Type definitions for GitHub API errors
-interface GitHubApiError extends Error {
-  status?: number;
-  response?: {
-    status?: number;
-    headers?: {
-      "x-ratelimit-reset"?: string;
-    };
-  };
-}
-
 interface OrgMembershipWithUser {
   id: string;
   orgId: string;
@@ -376,6 +187,7 @@ export const assertGithubGroupMembersLinked = ({
 };
 
 type TGithubOrgSyncServiceFactoryDep = {
+  githubClient: TGithubClient;
   githubOrgSyncDAL: TGithubOrgSyncDALFactory;
   orgPermissionService: TOrgPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
@@ -406,6 +218,7 @@ type TGithubOrgSyncServiceFactoryDep = {
 export type TGithubOrgSyncServiceFactory = ReturnType<typeof githubOrgSyncServiceFactory>;
 
 export const githubOrgSyncServiceFactory = ({
+  githubClient,
   githubOrgSyncDAL,
   orgPermissionService,
   kmsDataKeyService,
@@ -478,17 +291,10 @@ export const githubOrgSyncServiceFactory = ({
         message: `Organization ${orgPermission.org.id} already has GitHub Organization sync config.`
       });
 
-    const octokit = new OctokitRest({
-      auth: githubOrgAccessToken,
-      request: {
-        signal: AbortSignal.timeout(5000)
-      }
+    await githubClient.assertOrganizationReadable({
+      accessToken: githubOrgAccessToken,
+      organizationName: githubOrgName
     });
-    const { data } = await octokit.rest.orgs.get({
-      org: githubOrgName
-    });
-    if (data.login.toLowerCase() !== githubOrgName.toLowerCase())
-      throw new BadRequestError({ message: "Invalid GitHub organisation" });
 
     const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
@@ -547,18 +353,10 @@ export const githubOrgSyncServiceFactory = ({
     };
 
     if (githubOrgName || githubOrgAccessToken) {
-      const octokit = new OctokitRest({
-        auth: newData.githubOrgAccessToken,
-        request: {
-          signal: AbortSignal.timeout(5000)
-        }
+      await githubClient.assertOrganizationReadable({
+        accessToken: newData.githubOrgAccessToken,
+        organizationName: newData.githubOrgName
       });
-      const { data } = await octokit.rest.orgs.get({
-        org: newData.githubOrgName
-      });
-
-      if (data.login.toLowerCase() !== newData.githubOrgName.toLowerCase())
-        throw new BadRequestError({ message: "Invalid GitHub organisation" });
     }
 
     const config = await githubOrgSyncDAL.updateById(existingConfig.id, {
@@ -630,71 +428,8 @@ export const githubOrgSyncServiceFactory = ({
     const infisicalUserGroups = await userGroupMembershipDAL.findGroupMembershipsByUserIdInOrg(userId, orgId);
     const infisicalUserGroupSet = new Set(infisicalUserGroups.map((el) => el.groupName));
 
-    const octoRest = new OctokitRest({
-      auth: accessToken,
-      request: {
-        signal: AbortSignal.timeout(5000)
-      }
-    });
-    const { data: userOrgMembershipDetails } = await octoRest.rest.orgs
-      .getMembershipForAuthenticatedUser({
-        org: config.githubOrgName
-      })
-      .catch((err) => {
-        logger.error(err, "User not part of GitHub synced organization");
-        throw new BadRequestError({ message: "User not part of GitHub synced organization" });
-      });
-    const username = userOrgMembershipDetails?.user?.login;
-    if (!username) throw new BadRequestError({ message: "User not part of GitHub synced organization" });
-
-    const octokit = new OctokitWithPlugin({
-      auth: accessToken,
-      request: {
-        signal: AbortSignal.timeout(5000)
-      }
-    });
-    const data = await octokit.graphql
-      .paginate<{
-        organization: { teams: { totalCount: number; edges: { node: { name: string; description: string } }[] } };
-      }>(
-        `
-      query orgTeams($cursor: String,$org: String!, $username: String!){
-        organization(login: $org) {
-          teams(first: 100, userLogins: [$username], after: $cursor) {
-            totalCount
-            edges {
-              node {
-                name
-                description
-              }
-            }
-            pageInfo {
-              hasNextPage
-              endCursor
-            }
-          }
-        }
-      }
-      `,
-        {
-          org: config.githubOrgName,
-          username
-        }
-      )
-      .catch((err) => {
-        if ((err as Error)?.message?.includes("Although you appear to have the correct authorization credential")) {
-          throw new BadRequestError({
-            message:
-              "Please check your organization have approved Infisical Oauth application. For more info: https://infisical.com/docs/documentation/platform/github-org-sync#troubleshooting"
-          });
-        }
-        throw new BadRequestError({ message: (err as Error)?.message });
-      });
-
-    const {
-      organization: { teams }
-    } = data;
-    const githubUserTeamsByName = mapGithubTeamsByName(teams?.edges?.map((el) => el.node) ?? []);
+    const { teams } = await githubClient.listUserTeams({ accessToken, organizationName: config.githubOrgName });
+    const githubUserTeamsByName = mapGithubTeamsByName(teams);
     const githubUserTeams = [...githubUserTeamsByName.keys()];
     const githubUserTeamSet = new Set(githubUserTeams);
     const githubUserTeamOnInfisical = await groupDAL.find({ orgId, $in: { name: githubUserTeams } });
@@ -865,66 +600,12 @@ export const githubOrgSyncServiceFactory = ({
       throw new BadRequestError({ message: "GitHub organization sync is not configured" });
     }
 
-    try {
-      const testOctokit = new OctokitRest({
-        auth: githubOrgAccessToken,
-        request: {
-          signal: AbortSignal.timeout(10000)
-        }
-      });
+    const organizationInfo = await githubClient.validateToken({
+      accessToken: githubOrgAccessToken,
+      organizationName: config.githubOrgName
+    });
 
-      const { data: org } = await testOctokit.rest.orgs.get({
-        org: config.githubOrgName
-      });
-
-      const octokitGraphQL = new OctokitWithPlugin({
-        auth: githubOrgAccessToken,
-        request: {
-          signal: AbortSignal.timeout(10000)
-        }
-      });
-
-      await octokitGraphQL.graphql(`query($org: String!) { organization(login: $org) { id name } }`, {
-        org: config.githubOrgName
-      });
-
-      return {
-        valid: true,
-        organizationInfo: {
-          id: org.id,
-          login: org.login,
-          name: org.name || org.login,
-          publicRepos: org.public_repos,
-          privateRepos: org.owned_private_repos || 0
-        }
-      };
-    } catch (error) {
-      logger.error(error, `GitHub token validation failed for org ${config.githubOrgName}`);
-
-      const gitHubError = error as GitHubApiError;
-      const statusCode = gitHubError.status || gitHubError.response?.status;
-      if (statusCode) {
-        if (statusCode === 401) {
-          throw new BadRequestError({
-            message: "GitHub access token is invalid or expired."
-          });
-        }
-        if (statusCode === 403) {
-          throw new BadRequestError({
-            message: githubTeamAccessDeniedMessage(config.githubOrgName)
-          });
-        }
-        if (statusCode === 404) {
-          throw new BadRequestError({
-            message: `Organization '${config.githubOrgName}' not found or access token does not have access to it.`
-          });
-        }
-      }
-
-      throw new BadRequestError({
-        message: `GitHub token validation failed: ${(error as Error).message}`
-      });
-    }
+    return { valid: true, organizationInfo };
   };
 
   const syncAllTeams = async ({ orgPermission, auditLogInfo }: TSyncAllTeamsDTO): Promise<TSyncResult> => {
@@ -961,24 +642,7 @@ export const githubOrgSyncServiceFactory = ({
 
     const orgAccessToken = decryptor({ cipherTextBlob: config.encryptedGithubOrgAccessToken }).toString();
 
-    try {
-      const testOctokit = new OctokitRest({
-        auth: orgAccessToken,
-        request: {
-          signal: AbortSignal.timeout(10000)
-        }
-      });
-
-      await testOctokit.rest.orgs.get({
-        org: config.githubOrgName
-      });
-
-      await testOctokit.rest.users.getAuthenticated();
-    } catch (error) {
-      throw new BadRequestError({
-        message: "Stored GitHub access token is invalid or expired. Please set a new token."
-      });
-    }
+    await githubClient.assertStoredTokenUsable({ accessToken: orgAccessToken, organizationName: config.githubOrgName });
 
     const allMembers = await orgMembershipDAL.findOrgMembershipsWithUsersByOrgId(orgPermission.org.id);
     const activeMembers = allMembers.filter(
@@ -1003,44 +667,9 @@ export const githubOrgSyncServiceFactory = ({
     const syncErrors: string[] = [];
     const unmatchedGithubUsers = new Set<string>();
 
-    const octokit = new Octokit({ auth: orgAccessToken });
-
-    const githubTeams = await fetchGithubOrgTeams(octokit, config.githubOrgName).catch((err) => {
-      if (err instanceof BadRequestError) throw err;
-      logger.error(err, "GitHub GraphQL error for batched team sync");
-
-      const gitHubError = err as GitHubApiError;
-      const statusCode = gitHubError.status || gitHubError.response?.status;
-      if (statusCode) {
-        if (statusCode === 401) {
-          throw new BadRequestError({
-            message: "GitHub access token is invalid or expired. Please provide a new token."
-          });
-        }
-        if (statusCode === 403) {
-          throw new BadRequestError({
-            message: githubTeamAccessDeniedMessage(config.githubOrgName)
-          });
-        }
-        if (statusCode === 404) {
-          throw new BadRequestError({
-            message: `Organization ${config.githubOrgName} not found or access token does not have sufficient permissions to read it.`
-          });
-        }
-        if (statusCode >= 500) {
-          throw new BadRequestError({
-            message: `GitHub did not respond in time while listing teams for organization ${config.githubOrgName}. Please try again later.`
-          });
-        }
-      }
-
-      if ((err as Error)?.message?.includes("Although you appear to have the correct authorization credential")) {
-        throw new BadRequestError({
-          message:
-            "Organization has restricted OAuth app access. Please check that: 1) Your organization has approved the Infisical OAuth application, 2) The token owner has sufficient organization permissions."
-        });
-      }
-      throw new BadRequestError({ message: `GitHub GraphQL query failed: ${(err as Error)?.message}` });
+    const githubTeams = await githubClient.listTeams({
+      accessToken: orgAccessToken,
+      organizationName: config.githubOrgName
     });
 
     const githubTeamsByName = mapGithubTeamsByName(githubTeams);

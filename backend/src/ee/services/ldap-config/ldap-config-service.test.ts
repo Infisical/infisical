@@ -8,18 +8,16 @@ import { OrgPermissionActions, OrgPermissionSubjects } from "@app/domains/platfo
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ldapConfigServiceFactory } from "./ldap-config-service";
-import { testLDAPConfig } from "./ldap-fns";
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({ isDevelopmentMode: false, ALLOW_INTERNAL_IP_CONNECTIONS: false })
 }));
 
-vi.mock("./ldap-fns", () => ({
-  testLDAPConfig: vi.fn().mockResolvedValue(true)
-}));
+const ldapClient = { testConnection: vi.fn().mockResolvedValue(true) };
 
 const createService = () =>
   ldapConfigServiceFactory({
+    ldapClient,
     orgPermissionService: {
       getOrgPermission: vi.fn().mockResolvedValue(
         Permission.fromRules({
@@ -48,7 +46,7 @@ describe("testLDAPConnection", () => {
 
   test("refuses a private address without connecting", async () => {
     await expect(testConnection("ldap://127.0.0.1:389")).rejects.toThrow("Local IPs not allowed as URL");
-    expect(testLDAPConfig).not.toHaveBeenCalled();
+    expect(ldapClient.testConnection).not.toHaveBeenCalled();
   });
 
   test("returns false without connecting when the hostname does not resolve", async () => {
@@ -57,11 +55,11 @@ describe("testLDAPConnection", () => {
     );
 
     await expect(testConnection("ldap://ldap.example.com:389")).resolves.toBe(false);
-    expect(testLDAPConfig).not.toHaveBeenCalled();
+    expect(ldapClient.testConnection).not.toHaveBeenCalled();
   });
 
   test("connects to a public address", async () => {
     await expect(testConnection("ldap://8.8.8.8:389")).resolves.toBe(true);
-    expect(testLDAPConfig).toHaveBeenCalledWith(expect.objectContaining({ url: "ldap://8.8.8.8:389" }));
+    expect(ldapClient.testConnection).toHaveBeenCalledWith(expect.objectContaining({ url: "ldap://8.8.8.8:389" }));
   });
 });
