@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
@@ -15,6 +15,13 @@ import { useFillHeight } from "./use-fill-height";
 import type { QueryTab } from "./use-tabs";
 
 const MAX_SQL_LENGTH = 50 * 1024;
+const DEFAULT_EDITOR_PERCENT = 35;
+const MIN_EDITOR_PERCENT = 15;
+const MAX_EDITOR_PERCENT = 80;
+const KEYBOARD_STEP_PERCENT = 5;
+
+const clampSplit = (percent: number) =>
+  Math.min(MAX_EDITOR_PERCENT, Math.max(MIN_EDITOR_PERCENT, percent));
 
 type ResultRow = { index: number; values: Record<string, unknown> };
 
@@ -88,6 +95,117 @@ const ResultsTable = ({ result }: { result: QueryResult }) => {
   );
 };
 
+const ResizableSplit = ({ top, bottom }: { top: ReactNode; bottom: ReactNode }) => {
+  const [split, setSplit] = useState(DEFAULT_EDITOR_PERCENT);
+  const [isResizing, setIsResizing] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
+  const isActive = isResizing || isFocused;
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+  const topPaneId = useId();
+
+  const splitFromPointer = (clientY: number) => {
+    const container = splitContainerRef.current;
+    if (!container) return;
+    const bounds = container.getBoundingClientRect();
+    if (bounds.height > 0) setSplit(clampSplit(((clientY - bounds.top) / bounds.height) * 100));
+  };
+
+  return (
+    <div
+      ref={splitContainerRef}
+      style={{
+        display: "flex",
+        flex: 1,
+        flexDirection: "column",
+        minHeight: 0,
+        userSelect: isResizing ? "none" : undefined
+      }}
+    >
+      <div
+        id={topPaneId}
+        style={{
+          height: `${split}%`,
+          flexShrink: 0,
+          minHeight: 0,
+          padding: "0 var(--cipher-space-12) var(--cipher-space-8)"
+        }}
+      >
+        {top}
+      </div>
+      <div
+        role="separator"
+        tabIndex={0}
+        aria-label="Resize the query editor"
+        aria-controls={topPaneId}
+        aria-orientation="horizontal"
+        aria-valuemin={MIN_EDITOR_PERCENT}
+        aria-valuemax={MAX_EDITOR_PERCENT}
+        aria-valuenow={Math.round(split)}
+        aria-valuetext={`Editor takes ${Math.round(split)}% of the height`}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setIsResizing(true);
+        }}
+        onPointerMove={(event) => {
+          if (isResizing) splitFromPointer(event.clientY);
+        }}
+        onPointerUp={(event) => {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+          setIsResizing(false);
+        }}
+        onPointerCancel={() => setIsResizing(false)}
+        onFocus={() => setIsFocused(true)}
+        onBlur={() => setIsFocused(false)}
+        onDoubleClick={() => setSplit(DEFAULT_EDITOR_PERCENT)}
+        onKeyDown={(event) => {
+          const next = {
+            ArrowUp: split - KEYBOARD_STEP_PERCENT,
+            ArrowDown: split + KEYBOARD_STEP_PERCENT,
+            Home: MIN_EDITOR_PERCENT,
+            End: MAX_EDITOR_PERCENT
+          }[event.key];
+          if (next === undefined) return;
+          event.preventDefault();
+          setSplit(clampSplit(next));
+        }}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          flexShrink: 0,
+          height: "var(--cipher-space-8)",
+          marginBlock: "calc(-1 * var(--cipher-space-4))",
+          position: "relative",
+          zIndex: 1,
+          cursor: "row-resize",
+          touchAction: "none",
+          outline: "none"
+        }}
+      >
+        <div
+          style={{
+            flex: 1,
+            height: isActive ? 2 : "var(--cipher-size-control-border)",
+            background: isActive ? "var(--cipher-accent-fg)" : "var(--cipher-line-soft)"
+          }}
+        />
+      </div>
+      <div
+        style={{
+          display: "flex",
+          flex: 1,
+          flexDirection: "column",
+          minHeight: 0,
+          padding: "var(--cipher-space-12)"
+        }}
+      >
+        {bottom}
+      </div>
+    </div>
+  );
+};
+
 export const QueryPanel = ({
   tab,
   dialect,
@@ -107,7 +225,6 @@ export const QueryPanel = ({
   const [result, setResult] = useState<QueryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState("");
-
   const run = async (sql: string) => {
     if (!sql.trim() || isRunning) return;
     setIsRunning(true);
@@ -227,31 +344,22 @@ export const QueryPanel = ({
         </div>
         {tab.isInTransaction && <Badge tone="warn">Transaction open</Badge>}
       </div>
-      <div style={{ padding: "0 var(--cipher-space-12)" }}>
-        <CodeEditor
-          aria-label={`${tab.title} SQL`}
-          value={tab.sql}
-          onChange={onSqlChange}
-          dialect={dialect}
-          onRun={run}
-          onSelectionChange={setSelected}
-          placeholder="Start writing SQL"
-          maxLength={MAX_SQL_LENGTH}
-          rows={10}
-          style={{ height: "26vh" }}
-        />
-      </div>
-      <div
-        style={{
-          display: "flex",
-          flex: 1,
-          flexDirection: "column",
-          minHeight: 0,
-          padding: "var(--cipher-space-12)"
-        }}
-      >
-        {renderResults()}
-      </div>
+      <ResizableSplit
+        top={
+          <CodeEditor
+            aria-label={`${tab.title} SQL`}
+            value={tab.sql}
+            onChange={onSqlChange}
+            dialect={dialect}
+            onRun={run}
+            onSelectionChange={setSelected}
+            placeholder="Start writing SQL"
+            maxLength={MAX_SQL_LENGTH}
+            style={{ height: "100%" }}
+          />
+        }
+        bottom={renderResults()}
+      />
       {!isRunning && result && !error && (
         <div
           style={{
