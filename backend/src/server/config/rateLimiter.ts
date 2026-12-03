@@ -233,7 +233,7 @@ export const pamDeviceCheckLimit: RateLimitOptions = {
   hook: "preValidation",
   max: 10,
   keyGenerator: (req) => {
-    const actorId = (req as { permission?: { id?: string } }).permission?.id;
+    const actorId = req.actor?.id;
     return actorId ? `pam-device-check:${actorId}` : req.realIp;
   }
 };
