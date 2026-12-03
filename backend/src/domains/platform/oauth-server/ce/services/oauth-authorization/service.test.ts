@@ -697,6 +697,33 @@ describe("OauthAuthorizationService.exchangeSubjectToken", () => {
     });
     expect(await sessionStore.listByUser(user.id)).toEqual([]);
   });
+  test("should reuse its application's session, but never one recorded as an MCP connection", async () => {
+    // Setup
+    const { exchange, exchangeClient, sessionService, oauthAuthorizationStore, user, org } = await arrangeExchange();
+    const mcpSession = await sessionService.createSession({
+      userId: user.id,
+      ip: "203.0.113.1",
+      userAgent: `Infisical OAuth - ${exchangeClient.clientId}`
+    });
+    await oauthAuthorizationStore.insert(
+      OauthAuthorization.create({
+        sessionId: mcpSession.id,
+        orgId: org.id,
+        clientName: "Acme Federation",
+        scopes: ["secrets:describe"],
+        resource: OauthAuthorizationResource.Mcp
+      })
+    );
+
+    // Action
+    const first = await exchange();
+    const second = await exchange();
+
+    // Assert
+    const sessionOf = (token: string) => (decode(token) as { tokenVersionId: string }).tokenVersionId;
+    expect(sessionOf(first.accessToken)).not.toBe(mcpSession.id);
+    expect(sessionOf(second.accessToken)).toBe(sessionOf(first.accessToken));
+  });
 });
 
 describe("OauthAuthorizationService.assertOrgMcpAccess", () => {
@@ -825,29 +852,6 @@ describe("OauthAuthorizationService recording MCP connections", () => {
     const sessions = await sessionStore.listByUser(user.id);
     expect(sessions).toHaveLength(2);
     expect((await recordedFor(context)).map(({ id }) => id)).toEqual([mcpSession.id]);
-  });
-
-  test("should let a token exchange reuse its application's session, but never an MCP one", async () => {
-    // Setup
-    const context = await arrange();
-    const { sessionService, oauthAuthorizationStore, org, user } = context;
-    const device = { userId: user.id, ip: "203.0.113.1", userAgent: "Infisical OAuth - exchange-client" };
-    const mcpSession = await sessionService.createSession(device);
-    await oauthAuthorizationStore.insert(
-      OauthAuthorization.create({
-        sessionId: mcpSession.id,
-        orgId: org.id,
-        clientName: "Exchange",
-        scopes: ["secrets:describe"],
-        resource: OauthAuthorizationResource.Mcp
-      })
-    );
-
-    // Action
-    const session = await sessionService.findOrCreateSession(device, { skipMcpSessions: true });
-
-    // Assert
-    expect(session.id).not.toBe(mcpSession.id);
   });
 
   test("should record nothing more when an MCP code is exchanged, since its consent already did", async () => {
