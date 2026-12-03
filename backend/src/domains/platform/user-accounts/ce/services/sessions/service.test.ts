@@ -664,6 +664,49 @@ describe("SessionService.refreshAccessToken", () => {
   });
 });
 
+describe("SessionService.assertSessionFresh", () => {
+  test("should read the session from the store the caller names and refuse a signed-out session", async () => {
+    // Setup
+    const { sessionService, sessionStore, accessToken, user } = arrange();
+    const token = await accessToken();
+    const findById = vi.spyOn(sessionStore, "findById");
+    const fresh = { userId: user.id, tokenVersionId: token.tokenVersionId, accessVersion: token.accessVersion };
+
+    // Action
+    const result = await sessionService.assertSessionFresh({ ...fresh, readFrom: ReadFrom.Primary });
+    await sessionService.signOutSession({ id: token.tokenVersionId, userId: user.id });
+    const afterSignOut = sessionService.assertSessionFresh(fresh);
+
+    // Assert
+    expect(result.user.id).toBe(user.id);
+    expect(findById).toHaveBeenCalledWith(expect.anything(), { readFrom: ReadFrom.Primary });
+    await expect(afterSignOut).rejects.toThrow("Your session is no longer valid, please re-authenticate");
+  });
+});
+
+describe("SessionService.refreshAccessToken without an org", () => {
+  test("should sign an access token with the configured lifetime and skip the org checks", async () => {
+    // Setup
+    const { sessionService, user } = arrange();
+    const session = await sessionService.createSession({ userId: user.id, ip: "127.0.0.1", userAgent: "ua" });
+    const decodedToken = refreshClaims({ userId: user.id, tokenVersionId: session.id });
+
+    // Action
+    const refreshed = await sessionService.refreshAccessToken({
+      decodedToken,
+      session,
+      isGraceHit: false,
+      user: user as never
+    });
+
+    // Assert
+    const access = crypto.jwt().verify(refreshed.token, TEST_AUTH_SECRET) as { exp: number; iat: number };
+    expect(access.exp - access.iat).toBe(24 * 3600);
+    expect(refreshed.organizationId).toBeUndefined();
+    expect(refreshed.refreshToken).toBeDefined();
+  });
+});
+
 describe("SessionService sessions", () => {
   test("should sign a session out on logout, so its access tokens stop working", async () => {
     // Setup

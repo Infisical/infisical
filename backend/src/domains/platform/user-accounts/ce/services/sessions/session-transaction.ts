@@ -7,7 +7,7 @@ import { TSessionDevice, TSessionStores } from "../dependencies";
 // sessions together with their own writes.
 export type TSessionTransaction = {
   findOrCreateSession(device: TSessionDevice): Promise<Session>;
-  revokeSessionsByUserAgent(userAgent: string): Promise<Session[]>;
+  revokeSessionsByUserAgent(userAgent: string): Promise<void>;
 };
 
 export class SessionTransaction implements TSessionTransaction {
@@ -20,7 +20,7 @@ export class SessionTransaction implements TSessionTransaction {
     );
   }
 
-  revokeSessionsByUserAgent(userAgent: string): Promise<Session[]> {
-    return this.transactionRunner.run(({ stores }) => stores.sessionStore.deleteByUserAgent(userAgent));
+  async revokeSessionsByUserAgent(userAgent: string): Promise<void> {
+    await this.transactionRunner.run(({ stores }) => stores.sessionStore.deleteByUserAgent(userAgent));
   }
 }

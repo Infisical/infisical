@@ -384,9 +384,9 @@ Who throws:
 - A client maps a failed call into an outcome or an `ExternalSystemError`; services never match on status codes.
 - A store that bounds its own wait (`lock_timeout`, `statement_timeout`, the pool's acquire timeout) throws
   `DependencyTimeoutError` with a message the user can act on.
-- The service that checks a credential (User Accounts' session and one-time token services) throws
+- The service that checks a credential (User Accounts' session service and signup codes) throws
   `AuthenticationRefusedError`. Keep a legacy `name` (`InvalidToken`, `TokenReuse`) where it exists: clients match on
-  it.
+  it. An error without a `name` reaches the client under the HTTP class's name (`UnauthorizedError`), as before.
 - A permission service throws `PermissionDeniedError`. A refused check goes through `permission.assert(...)`, never
   a hand-built error, so the denial is recorded with its action and subject.
 

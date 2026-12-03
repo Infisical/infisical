@@ -19,7 +19,7 @@ tokens. MFA, credentials, sign-in, signup and invites move here in later phases;
   `SecretsActivation` model under a row lock (`findForUpdate`), so the read-modify-write never races.
 - **`userEngagementService.fileWish`** files an in-app wish with Pylon (`clients/pylon/`). Without `PYLON_API_KEY` it
   refuses with `ExternalSystemError` "Pylon is not configured." (a 500, as before).
-- **`sessionService`** is the only writer of `auth_token_sessions`, because every access token carries the session's
+- **`sessionService`** is the only runtime writer of `auth_token_sessions`, because every access token carries the session's
   `accessVersion` and every refresh token its `refreshVersion`. `authenticateAccessToken` is the per-request hot path
   (`inject-identity.ts`): keep it at 2 queries with no org, 4 for a root org and 5 for a sub-org
   (`services/sessions/service.integration-test.ts` counts them), and keep the user it returns priming the
@@ -29,7 +29,8 @@ tokens. MFA, credentials, sign-in, signup and invites move here in later phases;
   guarded by `RefreshGraceCache`: a pending entry before the swap, settled to the grace period after it, so a request
   that loses the race is a grace hit and a token with no entry is reuse (`TokenReuse`, the session is revoked). Grace
   entries are read from the key store primary. A caller that writes inside its own transaction uses
-  `sessionService.within(sealKnexTransaction(tx))` (`TSessionTransaction`).
+  `sessionService.within(sealKnexTransaction(tx))` (`TSessionTransaction`: only `findOrCreateSession` and
+  `revokeSessionsByUserAgent`).
 - **`oneTimeTokenService`** owns `auth_tokens`: one live token per user, type and org, only its hash stored, lifetimes
   and tries per `TokenType` on the `OneTimeToken` model (`policyFor`). `consume` reads the primary and compares against
   a dummy hash when no token exists. Email signup codes live in the key store (`EmailSignupOtpCache`), not the table.
