@@ -306,7 +306,8 @@ export const writeKubernetesSecret = async (
       certificateIds,
       refreshOnly: false,
       // Only when every certificate imported: after a failed import the old links are all that is known.
-      replaceCertificateLinks: certificateIds.length === chains.length
+      replaceCertificateLinks: certificateIds.length === chains.length,
+      linksAccumulate: false
     },
     ctx,
     deps

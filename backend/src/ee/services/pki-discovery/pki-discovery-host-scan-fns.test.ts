@@ -137,10 +137,12 @@ describe("upsertInstallationWithLinks", () => {
   const writeOver = async ({
     storedLastSeenAt,
     replaceCertificateLinks,
+    linksAccumulate,
     newerScanWritesFirst = false
   }: {
     storedLastSeenAt: Date;
     replaceCertificateLinks: boolean;
+    linksAccumulate: boolean;
     newerScanWritesFirst?: boolean;
   }) => {
     const tx = { transaction: (callback: (trx: unknown) => unknown) => callback({}) };
@@ -176,14 +178,15 @@ describe("upsertInstallationWithLinks", () => {
     const installationId = await upsertInstallationWithLinks(
       {
         fingerprint: "fingerprint-1",
-        locationType: replaceCertificateLinks
-          ? PkiInstallationLocationType.KubernetesSecret
-          : PkiInstallationLocationType.Filesystem,
+        locationType: linksAccumulate
+          ? PkiInstallationLocationType.Filesystem
+          : PkiInstallationLocationType.KubernetesSecret,
         locationDetails: {},
         name: "web-01:/etc/ssl/app/bundle.pem",
         certificateIds: ["leaf", "standalone-ca"],
         refreshOnly: false,
-        replaceCertificateLinks
+        replaceCertificateLinks,
+        linksAccumulate
       },
       ctx,
       deps
@@ -191,8 +194,8 @@ describe("upsertInstallationWithLinks", () => {
     return { installationId, tx, updateUnlessSeenAfter, upsertCertLink, deleteLinksNotIn, upsertLink };
   };
 
-  test("keeps a newer scan's installation and links where links are replaced, and only links the job", async () => {
-    const result = await writeOver({ storedLastSeenAt: newer, replaceCertificateLinks: true });
+  test("keeps a newer scan's installation and links where links don't accumulate, and only links the job", async () => {
+    const result = await writeOver({ storedLastSeenAt: newer, replaceCertificateLinks: true, linksAccumulate: false });
 
     expect(result.installationId).toBe("installation-1");
     expect(result.updateUnlessSeenAfter).not.toHaveBeenCalled();
@@ -201,8 +204,16 @@ describe("upsertInstallationWithLinks", () => {
     expect(result.upsertLink).toHaveBeenCalledWith("job-1", "installation-1", scanTime, result.tx);
   });
 
+  test("keeps a newer scan's links even when this scan imported only some certificates", async () => {
+    const result = await writeOver({ storedLastSeenAt: newer, replaceCertificateLinks: false, linksAccumulate: false });
+
+    expect(result.updateUnlessSeenAfter).not.toHaveBeenCalled();
+    expect(result.upsertCertLink).not.toHaveBeenCalled();
+    expect(result.upsertLink).toHaveBeenCalledWith("job-1", "installation-1", scanTime, result.tx);
+  });
+
   test("still adds this scan's certificate links where links accumulate, without touching the installation", async () => {
-    const result = await writeOver({ storedLastSeenAt: newer, replaceCertificateLinks: false });
+    const result = await writeOver({ storedLastSeenAt: newer, replaceCertificateLinks: false, linksAccumulate: true });
 
     expect(result.installationId).toBe("installation-1");
     expect(result.updateUnlessSeenAfter).not.toHaveBeenCalled();
@@ -220,6 +231,7 @@ describe("upsertInstallationWithLinks", () => {
     const result = await writeOver({
       storedLastSeenAt: older,
       replaceCertificateLinks: true,
+      linksAccumulate: false,
       newerScanWritesFirst: true
     });
 
@@ -235,7 +247,7 @@ describe("upsertInstallationWithLinks", () => {
   });
 
   test("writes over an installation that an older scan wrote", async () => {
-    const result = await writeOver({ storedLastSeenAt: older, replaceCertificateLinks: true });
+    const result = await writeOver({ storedLastSeenAt: older, replaceCertificateLinks: true, linksAccumulate: false });
 
     expect(result.installationId).toBe("installation-1");
     expect(result.updateUnlessSeenAfter).toHaveBeenCalledTimes(1);

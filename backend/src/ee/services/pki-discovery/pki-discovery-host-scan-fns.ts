@@ -485,6 +485,7 @@ export const upsertInstallationWithLinks = async (
     certificateIds,
     refreshOnly,
     replaceCertificateLinks = false,
+    linksAccumulate = true,
     isGeneratedName
   }: {
     fingerprint: string;
@@ -497,6 +498,9 @@ export const upsertInstallationWithLinks = async (
     refreshOnly: boolean;
     // For a location read whole, where certificateIds is everything it holds now.
     replaceCertificateLinks?: boolean;
+    // Whether the location type keeps every certificate any scan found there (files and stores), rather than only what
+    // the latest scan read (Kubernetes secrets). Unlike replaceCertificateLinks, it doesn't depend on this read.
+    linksAccumulate?: boolean;
     // Says whether a stored name is one a scan generated, so it is replaced with `name` instead of kept.
     isGeneratedName?: (stored: {
       name: string | null;
@@ -523,11 +527,11 @@ export const upsertInstallationWithLinks = async (
       }
     };
     // A scan that started later already wrote this location, and its read is the newer one, so the installation keeps
-    // it. Where links are replaced, the newer scan's links are kept too. Where links only accumulate, as for files and
-    // stores, this scan still adds the certificates it found, because a job with other settings can find more.
+    // it. Where links accumulate, this scan still adds the certificates it found, because a job with other settings can
+    // find more. Elsewhere the newer scan's links are kept, even when this scan imported only some certificates.
     const writeBehindNewerScan = async (installationId: string) => {
       if (!(await linkToJob(installationId))) return undefined;
-      if (!replaceCertificateLinks) await addCertificateLinks(installationId);
+      if (linksAccumulate) await addCertificateLinks(installationId);
       return installationId;
     };
     const isBehindNewerScan = (existing: { lastSeenAt: Date }) => new Date(existing.lastSeenAt) > ctx.scanTime;
