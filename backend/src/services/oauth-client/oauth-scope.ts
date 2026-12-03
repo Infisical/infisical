@@ -1,6 +1,5 @@
-import { RuleSet, TRuleLike } from "@app/domains/platform/access-control/ce/module";
 import { ORG_OAUTH_SCOPE_RULES } from "@app/domains/platform/organizations/ce/module";
-import { narrowToProjectOauthScopes, PROJECT_OAUTH_SCOPE_RULES } from "@app/domains/platform/projects/ce/module";
+import { PROJECT_OAUTH_SCOPE_RULES } from "@app/domains/platform/projects/ce/module";
 import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 // Coarse, named OAuth delegation scopes. A delegated OAuth access token can never do more than the
@@ -81,9 +80,3 @@ export const parseOauthScopeString = (raw?: string): { granted: OauthScope[]; in
 
 export const getOauthScopeDescriptions = (scopes: OauthScope[]) =>
   scopes.map((scope) => ({ scope, description: OAUTH_SCOPE_DEFINITIONS[scope].description }));
-
-export const applyOauthScopeToOrgRules = <T extends TRuleLike>(rules: T[], scopes: OauthScope[]): T[] =>
-  RuleSet.of(rules).narrowTo(RuleSet.allowlistOf(scopes.flatMap((scope) => ORG_OAUTH_SCOPE_RULES[scope]))).rules;
-
-export const applyOauthScopeToProjectRules = <T extends TRuleLike>(rules: T[], scopes: OauthScope[]): T[] =>
-  narrowToProjectOauthScopes(RuleSet.of(rules), scopes).rules;

@@ -1,0 +1,198 @@
+import { createMongoAbility, subject } from "@casl/ability";
+
+import { RuleSet, TRuleLike } from "@app/domains/platform/access-control/ce/module";
+import { OauthScope } from "@app/lib/auth/oauth-scopes";
+
+import { narrowToProjectOauthScopes } from "./project-oauth-scopes";
+import { ProjectPermissionSecretActions, ProjectPermissionSub } from "./project-permission-set";
+
+const narrow = <T extends TRuleLike>(rules: T[], scopes: OauthScope[]) =>
+  narrowToProjectOauthScopes(RuleSet.of(rules), scopes).rules;
+
+describe("narrowToProjectOauthScopes", () => {
+  test("should drop rules whose subject is out of scope", () => {
+    // Setup
+    const rules = [
+      { action: ["read"], subject: ProjectPermissionSub.Secrets },
+      { action: ["read"], subject: ProjectPermissionSub.Member }
+    ];
+
+    // Action
+    const scoped = narrow(rules, [OauthScope.SecretsRead]);
+
+    // Assert
+    expect(scoped).toHaveLength(1);
+    expect(scoped[0].subject).toBe(ProjectPermissionSub.Secrets);
+  });
+
+  test("should narrow actions to the scope-permitted subset, never expanding them", () => {
+    // Setup
+    const rules = [
+      {
+        action: [
+          ProjectPermissionSecretActions.DescribeAndReadValue,
+          ProjectPermissionSecretActions.Create,
+          ProjectPermissionSecretActions.Edit
+        ],
+        subject: ProjectPermissionSub.Secrets
+      }
+    ];
+
+    // Action
+    const scoped = narrow(rules, [OauthScope.SecretsRead]);
+
+    // Assert
+    expect(scoped).toHaveLength(1);
+    expect(scoped[0].action).toEqual([ProjectPermissionSecretActions.DescribeAndReadValue]);
+  });
+
+  test("should expand a manage rule to exactly the scope-permitted actions", () => {
+    // Setup
+    const rules = [{ action: "manage", subject: ProjectPermissionSub.Secrets }];
+
+    // Action
+    const scoped = narrow(rules, [OauthScope.SecretsRead]);
+
+    // Assert
+    expect(scoped).toHaveLength(1);
+    expect(scoped[0].action).toEqual(
+      expect.arrayContaining([
+        ProjectPermissionSecretActions.DescribeAndReadValue,
+        ProjectPermissionSecretActions.DescribeSecret,
+        ProjectPermissionSecretActions.ReadValue
+      ])
+    );
+    expect(scoped[0].action).not.toContain(ProjectPermissionSecretActions.Create);
+  });
+
+  test("should fan an all-subjects admin rule out across the in-scope subjects only", () => {
+    // Setup
+    const rules = [{ action: "manage", subject: "all" }];
+
+    // Action
+    const scoped = narrow(rules, [OauthScope.SecretsRead]);
+
+    // Assert
+    const subjects = scoped.map((rule) => rule.subject);
+    expect(subjects).toEqual(
+      expect.arrayContaining([
+        ProjectPermissionSub.Secrets,
+        ProjectPermissionSub.SecretFolders,
+        ProjectPermissionSub.SecretImports
+      ])
+    );
+    expect(subjects).not.toContain(ProjectPermissionSub.Member);
+  });
+
+  test("should keep a rule's conditions while narrowing its actions", () => {
+    // Setup
+    const conditions = { environment: { $eq: "prod" } };
+    const rules = [{ action: "manage", subject: ProjectPermissionSub.Secrets, conditions }];
+
+    // Action
+    const scoped = narrow(rules, [OauthScope.SecretsRead]);
+
+    // Assert
+    expect(scoped[0]).toMatchObject({ conditions });
+  });
+
+  test("should leave inverted rules untouched", () => {
+    // Setup
+    const rules = [
+      { action: ["read"], subject: ProjectPermissionSub.Secrets },
+      { action: ["read"], subject: ProjectPermissionSub.Secrets, inverted: true, conditions: { secretPath: "/x" } }
+    ];
+
+    // Action
+    const scoped = narrow(rules, [OauthScope.SecretsRead]);
+
+    // Assert
+    expect(scoped.find((rule) => rule.inverted)).toMatchObject({ inverted: true, conditions: { secretPath: "/x" } });
+  });
+
+  test("should let secrets:describe list secret names without their values", () => {
+    // Setup
+    const rules = [
+      {
+        action: [
+          ProjectPermissionSecretActions.DescribeAndReadValue,
+          ProjectPermissionSecretActions.DescribeSecret,
+          ProjectPermissionSecretActions.ReadValue
+        ],
+        subject: ProjectPermissionSub.Secrets
+      }
+    ];
+
+    // Action
+    const scoped = narrow(rules, [OauthScope.SecretsDescribe]);
+
+    // Assert
+    expect(scoped).toHaveLength(1);
+    expect(scoped[0].action).toEqual([ProjectPermissionSecretActions.DescribeSecret]);
+  });
+
+  test("should keep the describe half of a legacy read rule for secrets:describe", () => {
+    // Setup
+    const rules = [
+      { action: [ProjectPermissionSecretActions.DescribeAndReadValue], subject: ProjectPermissionSub.Secrets }
+    ];
+
+    // Action
+    const scoped = narrow(rules, [OauthScope.SecretsDescribe]);
+
+    // Assert
+    expect(scoped).toHaveLength(1);
+    expect(scoped[0].action).toEqual([ProjectPermissionSecretActions.DescribeSecret]);
+  });
+
+  test("should keep a legacy read deny in force for secrets:describe", () => {
+    // Setup
+    const rules = [
+      { action: [ProjectPermissionSecretActions.DescribeAndReadValue], subject: ProjectPermissionSub.Secrets },
+      {
+        action: [ProjectPermissionSecretActions.DescribeAndReadValue],
+        subject: ProjectPermissionSub.Secrets,
+        inverted: true,
+        conditions: { environment: "prod" }
+      }
+    ];
+
+    // Action
+    const ability = createMongoAbility(narrow(rules, [OauthScope.SecretsDescribe]));
+    const canDescribe = (environment: string) =>
+      ability.can(
+        ProjectPermissionSecretActions.DescribeSecret,
+        subject(ProjectPermissionSub.Secrets, { environment })
+      );
+
+    // Assert
+    expect(canDescribe("dev")).toBe(true);
+    expect(canDescribe("prod")).toBe(false);
+  });
+
+  test("should grant writes without reads for secrets:write", () => {
+    // Setup
+    const rules = [{ action: "manage", subject: ProjectPermissionSub.Secrets }];
+
+    // Action
+    const scoped = narrow(rules, [OauthScope.SecretsWrite]);
+
+    // Assert
+    expect(scoped[0].action).toEqual([
+      ProjectPermissionSecretActions.Create,
+      ProjectPermissionSecretActions.Edit,
+      ProjectPermissionSecretActions.Delete
+    ]);
+  });
+
+  test("should deny everything for an empty scope list", () => {
+    // Setup
+    const rules = [{ action: "manage", subject: "all" }];
+
+    // Action
+    const scoped = narrow(rules, []);
+
+    // Assert
+    expect(scoped).toEqual([]);
+  });
+});

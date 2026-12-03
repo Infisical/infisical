@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { z } from "zod";
 
 import { TOauthClients, TOrganizations } from "@app/db/schemas";
+import { MCP_ENDPOINT_PATH } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 
@@ -173,8 +174,6 @@ export const OauthClientMetadataDocumentSchema = z
         : (document.token_endpoint_auth_method ?? "none") === "none",
     "The client must support token_endpoint_auth_method 'none'."
   );
-
-export const MCP_ENDPOINT_PATH = "/api/mcp";
 
 // The MCP endpoint is the only resource (RFC 8707) a token can be bound to. A bound token carries it as `aud`, and
 // is accepted there and nowhere else. Its address is MCP_SERVER_URL when a proxy serves it under another name; the

@@ -11,13 +11,13 @@ import { registerV1EERoutes } from "@app/ee/routes/v1";
 import { registerV2EERoutes } from "@app/ee/routes/v2";
 import { registerV3EERoutes } from "@app/ee/routes/v3";
 import { ApiDocsTags } from "@app/lib/api-docs";
+import { MCP_ENDPOINT_PATH } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 import { readLimit } from "@app/server/config/rateLimiter";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 import { registerMcpResourceMetadataRouter, registerMcpRouter } from "@app/server/routes/mcp/mcp-router";
 import { registerOauthServerMetadataRouter } from "@app/server/routes/v1/oauth-router";
-import { MCP_ENDPOINT_PATH } from "@app/services/oauth-client/oauth-client-fns";
 
 import { registerV1Routes } from "./v1";
 import { registerV2Routes } from "./v2";

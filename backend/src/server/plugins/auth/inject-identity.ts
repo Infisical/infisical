@@ -8,6 +8,7 @@ import type { TActorOrg } from "@app/domains/lib/actor-context";
 import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { TScimTokenJwtPayload } from "@app/ee/services/scim/scim-types";
 import { ActorType, AuthMethod, AuthMode, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
+import { MCP_ENDPOINT_PATH, OauthDelegationMode } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
@@ -24,8 +25,6 @@ import {
 } from "@app/services/auth/auth-type";
 import { readClientCertificateHeader } from "@app/services/identity-access-token/identity-access-token-fns";
 import { TIdentityAccessTokenJwtPayload } from "@app/services/identity-access-token/identity-access-token-types";
-import { MCP_ENDPOINT_PATH } from "@app/services/oauth-client/oauth-client-fns";
-import { OauthDelegationMode } from "@app/services/oauth-client/oauth-client-types";
 
 import { invalidSignatureMessage } from "./invalid-signature-message";
 

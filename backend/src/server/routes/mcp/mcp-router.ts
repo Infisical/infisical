@@ -4,10 +4,11 @@ import jwt from "jsonwebtoken";
 import { z } from "zod";
 
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { MCP_ENDPOINT_PATH } from "@app/lib/auth/oauth";
 import { ForbiddenRequestError, UnauthorizedError } from "@app/lib/errors";
 import { mcpLimit, publicJwksLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { getMcpOauthUrls, MCP_ENDPOINT_PATH } from "@app/services/oauth-client/oauth-client-fns";
+import { getMcpOauthUrls } from "@app/services/oauth-client/oauth-client-fns";
 import { OauthScope } from "@app/services/oauth-client/oauth-scope";
 
 import { createMcpServer } from "./mcp-server";

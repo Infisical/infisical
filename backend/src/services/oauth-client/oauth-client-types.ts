@@ -28,13 +28,6 @@ export enum OauthTokenType {
 // Both are verified identically, as a signed JWT from the org's OIDC SSO issuer.
 export const ACCEPTED_SUBJECT_TOKEN_TYPES: readonly OauthTokenType[] = [OauthTokenType.Jwt, OauthTokenType.IdToken];
 
-// Marks a token as carrying the user's authorization unnarrowed, unlike the consented scopes an
-// authorization-code token carries. A positive marker on purpose: absence has to keep meaning zero
-// permissions, so a dropped claim fails closed.
-export enum OauthDelegationMode {
-  Full = "full"
-}
-
 export const DEFAULT_OAUTH_ACCESS_TOKEN_TTL_SECONDS = 86400;
 export const MIN_OAUTH_ACCESS_TOKEN_TTL_SECONDS = 60;
 export const MAX_OAUTH_ACCESS_TOKEN_TTL_SECONDS = 90 * 24 * 60 * 60;

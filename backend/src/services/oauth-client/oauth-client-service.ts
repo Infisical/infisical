@@ -15,6 +15,7 @@ import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/a
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
+import { OauthDelegationMode } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
@@ -48,7 +49,6 @@ import {
   DEFAULT_OAUTH_ACCESS_TOKEN_TTL_SECONDS,
   DEFAULT_OAUTH_GRANT_TYPES,
   OauthAuthorizationCodePayloadSchema,
-  OauthDelegationMode,
   OauthGrantType,
   OauthTokenType,
   PUBLIC_OAUTH_CLIENT_ACCESS_TOKEN_TTL_SECONDS,
