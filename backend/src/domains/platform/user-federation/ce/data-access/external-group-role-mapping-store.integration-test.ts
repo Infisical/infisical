@@ -1,30 +1,15 @@
-import { Knex } from "knex";
-
 import { TableName } from "@app/db/schemas";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { PgSqlLock } from "@app/keystore/keystore";
 
 import { describeExternalGroupRoleMappingStoreContract } from "../testing/external-group-role-mapping-store-contract";
+import { waitForAdvisoryWaiter } from "../testing/wait-for-advisory-waiter";
 import {
   EXTERNAL_GROUP_ROLE_MAPPING_LOCK_IDS,
   PostgresExternalGroupRoleMappingLocks
 } from "./external-group-role-mapping-locks";
 import { ExternalGroupRoleMappingStore } from "./external-group-role-mapping-store";
-
-// Polls pg_locks until a session waits on the advisory key, so the test knows the lock is contended rather than
-// guessing with a sleep.
-const waitForAdvisoryWaiter = async (db: Knex, key: number) => {
-  for (let attempt = 0; attempt < 5000; attempt += 1) {
-    // eslint-disable-next-line no-await-in-loop
-    const waiting: { rows: unknown[] } = await db.raw(
-      `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objid = (?::bigint & x'ffffffff'::bigint)`,
-      [key]
-    );
-    if (waiting.rows.length) return;
-  }
-  throw new Error(`Nothing waited on advisory lock ${key}`);
-};
 
 describe("External group role mapping locks", () => {
   test("should take the exact key the legacy mapping writer takes", () => {
