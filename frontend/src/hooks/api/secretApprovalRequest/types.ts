@@ -120,6 +120,7 @@ export type TSecretApprovalRequest = {
     name: string;
   } | null;
   autoApproval?: TAutoApprovalOutcome;
+  autoApprovedAt?: string | null;
   canSubmitAutoApproval: boolean;
   hasFailedAutoApproval: boolean;
   autoApprovalInputs: TAutoApprovalInputDetails[];

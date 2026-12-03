@@ -309,6 +309,7 @@ export type TSecretChangeRequestListItem = TSecretChangeRequestBase &
     approvers: { userId: string }[];
     bypassers: { userId: string }[];
     canSubmitAutoApproval: boolean;
+    autoApprovedAt: Date | null;
   };
 
 export type TSecretChangeRequestListResult = { approvals: TSecretChangeRequestListItem[]; totalCount: number };

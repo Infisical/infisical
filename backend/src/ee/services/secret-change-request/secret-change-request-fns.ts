@@ -573,6 +573,7 @@ export const toSecretChangeRequestListItem = ({
     commits: commits.map(({ op, secretId }) => ({ op, secretId })),
     approvers,
     bypassers: bypasserUsers,
-    canSubmitAutoApproval
+    canSubmitAutoApproval,
+    autoApprovedAt: row.autoApprovedAt ?? null
   };
 };

@@ -233,7 +233,8 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
                 userId: z.string().nullable().optional()
               })
               .array(),
-            canSubmitAutoApproval: z.boolean().describe(SECRET_CHANGE_REQUESTS.canSubmitAutoApproval)
+            canSubmitAutoApproval: z.boolean().describe(SECRET_CHANGE_REQUESTS.canSubmitAutoApproval),
+            autoApprovedAt: z.date().nullable().describe(SECRET_CHANGE_REQUESTS.autoApprovedAt)
           }).array(),
           totalCount: z.number()
         })
