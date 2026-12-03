@@ -7,29 +7,24 @@ import {
   OrganizationActionScope,
   OrgMembershipRole,
   OrgMembershipStatus,
-  TableName,
   TGroups,
   TSamlConfigs,
-  TSamlConfigsUpdate,
-  TUsers
+  TSamlConfigsUpdate
 } from "@app/db/schemas";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import {
-  PlanFeature,
-  PlanLimit,
-  TLicenseService,
-  TUsageMeteringService
-} from "@app/domains/platform/license/ce/module";
+import { PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionSsoActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import type { TSignInService } from "@app/domains/platform/user-accounts/ce/module";
-import { TOneTimeTokenService, TokenType, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
-import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import {
+  TFederatedAccountService,
+  UserAliasType,
+  withSignInAudits
+} from "@app/domains/platform/user-accounts/ce/module";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto";
@@ -46,19 +41,14 @@ import { SsoProvider } from "@app/lib/types";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { TIdentityMetadataDALFactory } from "@app/services/identity/identity-metadata-dal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { getDefaultOrgMembershipRole } from "@app/services/org/org-role-fns";
 import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
 import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
-import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
-import { ensureSsoAccountVerified, isStaleSsoAlias, syncSsoUserProfile } from "@app/services/user-alias/user-alias-fns";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import {
@@ -91,6 +81,10 @@ import { SamlProviders, TSamlConfigServiceFactory } from "./saml-config-types";
 const GROUP_SYNC_SUPPORTED_PROVIDERS = [SamlProviders.GOOGLE_SAML] as SamlProviders[];
 
 type TSamlConfigServiceFactoryDep = {
+  federatedAccountService: Pick<
+    TFederatedAccountService,
+    "findExternalAccount" | "resolveExternalAccount" | "signInWithExternalAccount"
+  >;
   instanceConfigService: TInstanceConfigService;
   samlConfigDAL: Pick<
     TSamlConfigDALFactory,
@@ -98,7 +92,6 @@ type TSamlConfigServiceFactoryDep = {
   >;
   oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
   ldapConfigDAL: Pick<TLdapConfigDALFactory, "findOne">;
-  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   userDAL: Pick<
     TUserDALFactory,
     | "create"
@@ -110,20 +103,16 @@ type TSamlConfigServiceFactoryDep = {
     | "findUserEncKeyByUserId"
     | "findUserEncKeyByUserIdsBatch"
   >;
-  userAliasDAL: Pick<TUserAliasDALFactory, "create" | "findOne" | "updateById">;
   orgDAL: Pick<
     TOrgDALFactory,
     "createMembership" | "findMembership" | "findOrgById" | "findOne" | "updateById" | "lockActorsForOrgAccess"
   >;
-  identityMetadataDAL: Pick<TIdentityMetadataDALFactory, "delete" | "insertMany" | "transaction">;
   pamPermissionService: Pick<TPamPermissionService, "within">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create">;
   orgPermissionService: TOrgPermissionService;
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
-  smtpService: Pick<TSmtpService, "sendMail">;
   kmsDataKeyService: TKmsDataKeyService;
   userGroupMembershipDAL: Pick<
     TUserGroupMembershipDALFactory,
@@ -136,7 +125,6 @@ type TSamlConfigServiceFactoryDep = {
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
   eventEmitter: TEventEmitter;
   membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find" | "create">;
-  signInService: Pick<TSignInService, "issueProviderSession">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
@@ -148,14 +136,13 @@ type TSamlConfigServiceFactoryDep = {
 };
 
 export const samlConfigServiceFactory = ({
+  federatedAccountService,
   instanceConfigService,
   samlConfigDAL,
   oidcConfigDAL,
   ldapConfigDAL,
-  auditLogService,
   orgDAL,
   userDAL,
-  userAliasDAL,
   groupDAL,
   userGroupMembershipDAL,
   projectDAL,
@@ -167,14 +154,10 @@ export const samlConfigServiceFactory = ({
   orgPermissionService,
   licenseService,
   usageMeteringService,
-  oneTimeTokenService,
-  smtpService,
-  identityMetadataDAL,
   kmsDataKeyService,
   pamPermissionService,
   membershipRoleDAL,
   membershipGroupDAL,
-  signInService,
   emailDomainDAL,
   telemetryService,
   keyStore,
@@ -781,15 +764,11 @@ export const samlConfigServiceFactory = ({
       });
     }
 
-    let userAlias = await userAliasDAL.findOne({
-      externalId,
-      orgId,
-      aliasType: UserAliasType.SAML
-    });
-
+    const ref = { aliasType: UserAliasType.SAML, externalId, orgId };
     const ownedDomain = await verifyEmailDomainOwnership({ email, orgId, emailDomainDAL });
     const sanitizedEmail = sanitizeEmail(email);
     validateEmail(sanitizedEmail);
+    const account = await federatedAccountService.findExternalAccount(ref, sanitizedEmail);
 
     const organization = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
     if (!organization) throw new NotFoundError({ message: `Organization with ID '${orgId}' not found` });
@@ -805,261 +784,86 @@ export const samlConfigServiceFactory = ({
     const plan = await licenseService.getPlan(orgId);
     const shouldSyncGroups = !!samlConfig?.enableGroupSync && plan.has(PlanFeature.Groups);
 
-    let user: TUsers;
-    let isStaleAlias = false;
-    if (userAlias) {
-      const foundUser = await userDAL.findById(userAlias.userId);
-      // Verify the existing user's stored email domain + cross-org check
-      await verifyEmailDomainOwnership({
-        email: foundUser.username,
+    // Verify the existing user's stored email domain + cross-org check
+    if (account.alias && account.user) {
+      await verifyEmailDomainOwnership({ email: account.user.username, orgId, emailDomainDAL });
+    }
+
+    // A stale, still-unverified alias may point at another user's account, so the port writes nothing to it and the
+    // group sync below skips it until the IdP proves control of it (the email-verification fallback issues no session).
+    const resolution = await federatedAccountService.resolveExternalAccount({
+      ref,
+      email: sanitizedEmail,
+      firstName,
+      lastName,
+      mailboxTrust: isIdpAuthoritative,
+      newUser: { authMethods: [] },
+      newAlias: { orgId },
+      fillMissingName: true,
+      admission: {
         orgId,
-        emailDomainDAL
-      });
-      // A stale, still-unverified alias may point at another user's account. Don't mutate that
-      // account's org membership / identity metadata / group state until the IdP proves control of
-      // it (the email-verification fallback below issues no session). This guard must run before the
-      // mutations, not just before ensureSsoAccountVerified at the end.
-      isStaleAlias = isStaleSsoAlias({ user: foundUser, userAlias, assertedEmail: sanitizedEmail });
-      // An alias whose membership was removed, or never written, admits the user again: count the seat it takes.
-      const seatUsage =
-        !isStaleAlias && plan.isLimited(PlanLimit.Identities) ? await licenseService.getSeatUsage(orgId) : null;
-      user = await userDAL.transaction(async (tx) => {
-        if (isStaleAlias) {
-          return foundUser;
-        }
+        status: OrgMembershipStatus.Invited,
+        refuseInactive: true,
+        seatCheck: UserAliasType.SAML,
+        inviteEmail: sanitizedEmail,
+        attributes: metadata
+      },
+      skipWritesWhenStale: true
+    });
 
-        const [orgMembership] = await orgDAL.findMembership(
-          {
-            [`${TableName.Membership}.actorUserId` as "actorUserId"]: userAlias.userId,
-            [`${TableName.Membership}.scopeOrgId` as "scopeOrgId"]: orgId,
-            [`${TableName.Membership}.scope` as "scope"]: AccessScope.Organization
-          },
-          { tx }
-        );
+    try {
+      if (shouldSyncGroups && metadata && !resolution.isStale) {
+        const sendPamCancellations = await syncUserGroupMemberships({
+          userId: resolution.user.id,
+          orgId,
+          samlGroups: groupsMetadata?.value ? parseSamlGroups(groupsMetadata.value) : []
+        });
+        sendPamCancellations();
+      }
 
-        if (!orgMembership) {
-          seatUsage?.assertAvailable(plan, UserAliasType.SAML);
-
-          const { role, roleId } = await getDefaultOrgMembershipRole(organization.defaultMembershipRole);
-
-          const membership = await orgDAL.createMembership(
-            {
-              actorUserId: userAlias.userId,
-              inviteEmail: sanitizedEmail,
-              scopeOrgId: orgId,
-              scope: AccessScope.Organization,
-              status: OrgMembershipStatus.Invited,
-              isActive: true
-            },
-            tx
-          );
-          await membershipRoleDAL.create(
-            {
-              membershipId: membership.id,
-              role,
-              customRoleId: roleId
-            },
-            tx
-          );
-        } else if (!orgMembership.isActive) {
-          throw new ForbiddenRequestError({ message: "User organization membership is inactive" });
-        }
-
-        if (metadata && foundUser.id) {
-          await identityMetadataDAL.delete({ userId: foundUser.id, orgId }, tx);
-          if (metadata.length) {
-            await identityMetadataDAL.insertMany(
-              metadata.map(({ key, value }) => ({
-                userId: foundUser.id,
-                orgId,
-                key,
-                value
-              })),
-              tx
-            );
-          }
-        }
-
-        return foundUser;
-      });
-    } else {
-      let isNewUser = false;
-      const seatUsage = plan.isLimited(PlanLimit.Identities) ? await licenseService.getSeatUsage(orgId) : null;
-      user = await userDAL.transaction(async (tx) => {
-        let newUser: TUsers | undefined;
-
-        newUser = await userDAL.findOne({ username: sanitizedEmail }, tx);
-
-        if (!newUser) {
-          newUser = await userDAL.create(
-            {
-              username: sanitizedEmail,
-              email: sanitizedEmail,
-              isEmailVerified: isIdpAuthoritative,
-              isAccepted: isIdpAuthoritative,
-              firstName,
-              lastName,
-              authMethods: [],
-              isGhost: false
-            },
-            tx
-          );
-          isNewUser = true;
-        } else if (!newUser.firstName && firstName) {
-          newUser = await userDAL.updateById(newUser.id, { firstName, ...(lastName ? { lastName } : {}) }, tx);
-        }
-
-        userAlias = await userAliasDAL.create(
-          {
-            userId: newUser.id,
-            aliasType: UserAliasType.SAML,
-            externalId,
-            emails: sanitizedEmail ? [sanitizedEmail] : [],
-            orgId,
-            isEmailVerified: isIdpAuthoritative
-          },
-          tx
-        );
-
-        const [orgMembership] = await orgDAL.findMembership(
-          {
-            [`${TableName.Membership}.actorUserId` as "actorUserId"]: userAlias.userId,
-            [`${TableName.Membership}.scopeOrgId` as "scopeOrgId"]: orgId,
-            [`${TableName.Membership}.scope` as "scope"]: AccessScope.Organization
-          },
-          { tx }
-        );
-
-        if (!orgMembership) {
-          seatUsage?.assertAvailable(plan, UserAliasType.SAML);
-
-          const { role, roleId } = await getDefaultOrgMembershipRole(organization.defaultMembershipRole);
-
-          const membership = await orgDAL.createMembership(
-            {
-              actorUserId: newUser.id,
-              scopeOrgId: orgId,
-              scope: AccessScope.Organization,
-              status: OrgMembershipStatus.Invited,
-              isActive: true,
-              inviteEmail: sanitizedEmail
-            },
-            tx
-          );
-          await membershipRoleDAL.create(
-            {
-              membershipId: membership.id,
-              role,
-              customRoleId: roleId
-            },
-            tx
-          );
-        }
-
-        if (metadata && newUser.id) {
-          await identityMetadataDAL.delete({ userId: newUser.id, orgId }, tx);
-          if (metadata.length) {
-            await identityMetadataDAL.insertMany(
-              metadata.map(({ key, value }) => ({
-                userId: newUser?.id,
-                orgId,
-                key,
-                value
-              })),
-              tx
-            );
-          }
-        }
-
-        return newUser;
-      });
-
-      if (isNewUser) {
+      if (resolution.isNewUser) {
         void telemetryService.sendPostHogEvents({
           event: PostHogEventTypes.UserSignedUp,
-          distinctId: user.username ?? "",
+          distinctId: resolution.user.username ?? "",
           organizationId: orgId,
           properties: {
-            username: user.username,
-            email: user.email ?? "",
+            username: resolution.user.username,
+            email: resolution.user.email ?? "",
             signupMethod: "saml"
           }
         });
       }
-    }
 
-    // In its own transaction once the membership and attributes committed, as OIDC and LDAP sync groups: a failed sync
-    // fails the sign-in but leaves the membership in place for the next one to sync.
-    if (shouldSyncGroups && metadata && !isStaleAlias) {
-      const sendPamCancellations = await syncUserGroupMemberships({
+      await usageMeteringService.syncSeats(organization.id);
+
+      await samlConfigDAL.update({ orgId }, { lastUsed: new Date() });
+
+      // The IdP is authoritative for identity in an org that enforces SSO, so the account is verified and a mailbox or
+      // name changed there is carried onto it rather than left to go stale.
+      const { user, alias: _alias, ...session } = await federatedAccountService.signInWithExternalAccount({
+        account: resolution,
+        email: sanitizedEmail,
+        authMethod: authProvider as AuthMethod,
+        organizationId: organization.id,
+        markVerified: isIdpAuthoritative,
+        profileSync: isIdpAuthoritative ? { orgId, firstName, lastName } : undefined,
+        requireAcceptedAccount: true,
+        ip,
+        userAgent,
+        callbackPort,
+        idpMfa
+      });
+
+      return {
+        ...session,
+        audits: [...resolution.audits, ...session.audits],
         userId: user.id,
-        orgId,
-        samlGroups: groupsMetadata?.value ? parseSamlGroups(groupsMetadata.value) : []
-      });
-      sendPamCancellations();
+        orgId: organization.id,
+        orgName: organization.name
+      };
+    } catch (error) {
+      throw withSignInAudits(error, resolution.audits);
     }
-
-    await usageMeteringService.syncSeats(organization.id);
-
-    await samlConfigDAL.update({ orgId }, { lastUsed: new Date() });
-
-    // When the IdP is authoritative, mark the user + alias as verified/accepted before issuing a session.
-    if (isIdpAuthoritative) {
-      ({ user, userAlias } = await ensureSsoAccountVerified({
-        user,
-        userAlias,
-        assertedEmail: sanitizedEmail,
-        userDAL,
-        userAliasDAL
-      }));
-    }
-
-    // The IdP is authoritative for identity in an org that enforces SSO, so a mailbox or name
-    // changed there is carried onto the account rather than left to go stale.
-    user = await syncSsoUserProfile({
-      user,
-      userAlias,
-      assertedEmail: sanitizedEmail,
-      assertedFirstName: firstName,
-      assertedLastName: lastName,
-      orgId,
-      isIdpAuthoritative,
-      userDAL,
-      userAliasDAL,
-      emailDomainDAL,
-      auditLogService
-    });
-
-    if (user.email && (!userAlias.isEmailVerified || !user.isAccepted)) {
-      const token = await oneTimeTokenService.issue({
-        type: TokenType.TOKEN_EMAIL_VERIFICATION,
-        userId: user.id,
-        aliasId: userAlias.id
-      });
-
-      await smtpService.sendMail({
-        template: SmtpTemplates.EmailVerification,
-        subjectLine: `Infisical confirmation code: ${token}`,
-        recipients: [user.email],
-        substitutions: {
-          code: token
-        }
-      });
-    }
-
-    const callbackResult = await signInService.issueProviderSession({
-      user,
-      authMethod: authProvider as AuthMethod,
-      isEmailVerified: Boolean(userAlias.isEmailVerified),
-      aliasId: userAlias.id,
-      ip,
-      userAgent,
-      organizationId: organization.id,
-      callbackPort,
-      idpMfa
-    });
-
-    return { ...callbackResult, userId: user.id, orgId: organization.id, orgName: organization.name };
   };
 
   return {

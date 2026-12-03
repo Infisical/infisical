@@ -13,7 +13,11 @@ import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
 // All the any rules are disabled because passport typesense with fastify is really poor
-import { recordSignInAudits, TProviderSession } from "@app/domains/platform/user-accounts/ce/module";
+import {
+  recordSignInAudits,
+  signInAuditsOf,
+  TProviderSession
+} from "@app/domains/platform/user-accounts/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { extractSamlAuthnContextClassRefs } from "@app/ee/services/saml-config/saml-assertion-fns";
 import {
@@ -270,6 +274,13 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
           });
 
           logger.error(error);
+          await recordSignInAudits(
+            {
+              auditLogRecorderService: server.services.auditLogRecorderService,
+              actorContextService: server.services.actorContextService
+            },
+            signInAuditsOf(error)
+          );
           cb(error as Error);
         }
       },
