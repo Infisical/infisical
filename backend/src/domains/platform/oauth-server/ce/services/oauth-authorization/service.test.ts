@@ -670,6 +670,30 @@ describe("OauthAuthorizationService.exchangeSubjectToken", () => {
     // Assert
     await expect(result).rejects.toMatchObject({ code: OauthGrantRefusalCode.UnauthorizedClient });
   });
+
+  // A rotation's sweep reaps only sessions that already exist, so one created while it ran is caught by the re-read.
+  test("should refuse and revoke when the secret is rotated while the session is being created", async () => {
+    // Setup
+    const { exchange, exchangeClient, oauthClientService, adminActor, sessionService, sessionStore, user } =
+      await arrangeExchange();
+    const findOrCreateSession = sessionService.findOrCreateSession.bind(sessionService);
+    vi.spyOn(sessionService, "findOrCreateSession").mockImplementation(async (device) => {
+      const session = await findOrCreateSession(device);
+      await oauthClientService.rotateClientSecret({ actor: adminActor, clientDbId: exchangeClient.id });
+      return session;
+    });
+
+    // Action
+    const result = exchange();
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      code: OauthGrantRefusalCode.InvalidClient,
+      message:
+        "This application's credentials or configuration changed while the token was being issued. Retry with the application's current client secret."
+    });
+    expect(await sessionStore.listByUser(user.id)).toEqual([]);
+  });
 });
 
 describe("OauthAuthorizationService.assertOrgMcpAccess", () => {
