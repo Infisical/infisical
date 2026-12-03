@@ -78,6 +78,24 @@ export const pamSessionChunkServiceFactory = ({
     return Number((await keyStore.getItem(key)) ?? total);
   };
 
+  const countSavedPostgresBytes = async (sessionId: string, ciphertextBytes: number) => {
+    const key = KeyStorePrefixes.PamPostgresRecordingBytesBySession(sessionId);
+    try {
+      const total = await keyStore.incrementByWithExpiry(
+        key,
+        ciphertextBytes,
+        KeyStoreTtls.PamPostgresRecordingSessionBytesInSeconds
+      );
+      // The key expired before this increment, so it holds only this chunk; drop it to re-sum on the next upload.
+      if (total <= ciphertextBytes) await keyStore.deleteItem(key);
+    } catch (err) {
+      logger.error({ sessionId, err }, `Failed to count saved recording bytes [sessionId=${sessionId}]`);
+      await keyStore.deleteItem(key).catch((deleteErr: unknown) => {
+        logger.error({ sessionId, err: deleteErr }, `Failed to reset recording byte count [sessionId=${sessionId}]`);
+      });
+    }
+  };
+
   const resolveRecordingConfig = async (accountId: string): Promise<TPamRecordingResolvedConfig | null> => {
     const account = await pamAccountDAL.findByIdWithDetails(accountId);
     if (!account) return null;
@@ -341,14 +359,7 @@ export const pamSessionChunkServiceFactory = ({
         iv
       });
       if (inserted && backend === PamRecordingStorageBackend.Postgres) {
-        const key = KeyStorePrefixes.PamPostgresRecordingBytesBySession(sessionId);
-        const total = await keyStore.incrementByWithExpiry(
-          key,
-          ciphertextBytes,
-          KeyStoreTtls.PamPostgresRecordingSessionBytesInSeconds
-        );
-        // The key expired before this increment, so it holds only this chunk; drop it to re-sum on the next upload.
-        if (total <= ciphertextBytes) await keyStore.deleteItem(key);
+        await countSavedPostgresBytes(sessionId, ciphertextBytes);
       }
     } catch (err) {
       logger.error(
