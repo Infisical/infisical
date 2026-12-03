@@ -1,7 +1,6 @@
 import * as x509 from "@peculiar/x509";
 import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
 
-import { CaType } from "../certificate-authority/certificate-authority-enums";
 import { encodeCustomExtensionValue, resolveCustomExtensions } from "../certificate-common/certificate-extension-fns";
 import { TCertificateRequest, TPolicyValidationOptions } from "../certificate-policy/certificate-policy-types";
 import { EnrollmentType } from "../certificate-profile/certificate-profile-types";
@@ -283,27 +282,6 @@ describe("certificateApprovalService issuing an approved request", () => {
       expect(validated.notAfter).toEqual(new Date("2027-01-31T00:00:00Z"));
       expect(signInput().notBefore).toBe("2026-12-30T00:00:00.000Z");
       expect(signInput().notAfter).toBe("2027-01-31T00:00:00.000Z");
-    });
-
-    test("refuses a dated request that stored no TTL once its profile issues from an external CA", async () => {
-      deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
-        id: "ca-id",
-        projectId: "project-id",
-        externalCa: { type: CaType.AWS_PCA }
-      });
-      deps.certificateRequestDAL.findById.mockResolvedValue(
-        storedRequest({ commonName: "app.example.com", ttl: null, notAfter: new Date("2027-01-31T00:00:00Z") })
-      );
-      const service = certificateApprovalServiceFactory(deps as unknown as TIssueCertificateFromApprovedRequestDeps);
-
-      await expect(service.issueCertificate("request-id")).rejects.toThrow(
-        "its profile now issues from an external certificate authority that sets the validity itself, so no certificate was issued. Submit a new request without them and pass ttl."
-      );
-      expect(deps.certificatePolicyService.validateCertificateRequest).not.toHaveBeenCalled();
-      expect(deps.certificateRequestDAL.updateById).toHaveBeenCalledWith(
-        "request-id",
-        expect.objectContaining({ status: CertificateRequestStatus.FAILED })
-      );
     });
   });
 

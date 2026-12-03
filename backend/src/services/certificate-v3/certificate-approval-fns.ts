@@ -105,7 +105,6 @@ import {
   applyIssuerNameOverride,
   applyProfileDefaults,
   buildIssuanceSubject,
-  describeExternalCaValidityRetry,
   formatIssuerAltNames,
   ttlFromValidityDates
 } from "./certificate-v3-fns";
@@ -672,20 +671,6 @@ export const certificateApprovalServiceFactory = (
 
     if (!caUsesExternalIssuanceQueue(caType)) {
       return null;
-    }
-
-    // New dated requests store no TTL, and an external CA can't honor their dates, so one held while the profile used
-    // an internal CA can't be issued now that the profile points at an external one.
-    if (!ttl && (certRequest.notBefore || certRequest.notAfter)) {
-      throw new BadRequestError({
-        message: `This request asks for specific validity dates (notBefore or notAfter), but its profile now issues from an external certificate authority that sets the validity itself, so no certificate was issued. ${describeExternalCaValidityRetry(
-          {
-            caType,
-            profileDefaultTtlDays: profile.defaults?.ttlDays,
-            lead: "Submit a new request without them"
-          }
-        )}`
-      });
     }
 
     // Pre-flight validation for ACM — fail the approval synchronously rather than

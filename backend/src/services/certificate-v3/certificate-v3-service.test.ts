@@ -2509,9 +2509,7 @@ describe("CertificateV3Service", () => {
       });
 
       it("refuses dates even when the profile has a default TTL the CA would use instead", async () => {
-        await expect(
-          orderOnExternalCa({ ttlDays: 30 }, { notBefore: new Date(), notAfter: inAYear() })
-        ).rejects.toThrow(
+        await expect(orderOnExternalCa({ ttlDays: 30 }, { notBefore: new Date() })).rejects.toThrow(
           "sets the validity dates itself, so it doesn't accept notBefore or notAfter. Remove them and pass ttl, or leave ttl out to use the profile's default TTL."
         );
         expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();

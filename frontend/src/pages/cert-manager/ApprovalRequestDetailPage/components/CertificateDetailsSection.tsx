@@ -18,10 +18,14 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  Skeleton
+  Skeleton,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
 } from "@app/components/v3";
 import { useOrganization } from "@app/context";
 import {
+  ApprovalRequestStatus,
   CertRequestRequestData,
   getRenewedCertificateName,
   isCertRenewalRequest,
@@ -76,7 +80,16 @@ const formatValidity = (ttl: string): string => {
   return `${value} ${unitMap[unit] || unit}`;
 };
 
-const formatValidityDate = (date: string): string => format(new Date(date), "MMM dd, yyyy HH:mm");
+const ValidityDate = ({ date }: { date: string }) => (
+  <Tooltip>
+    <TooltipTrigger asChild>
+      <button type="button" className="cursor-default">
+        {new Date(date).toUTCString().replace("GMT", "UTC")}
+      </button>
+    </TooltipTrigger>
+    <TooltipContent side="right">{`${format(new Date(date), "EEE, dd MMM yyyy HH:mm:ss")} (Local)`}</TooltipContent>
+  </Tooltip>
+);
 
 export const CertificateDetailsSection = ({ request }: Props) => {
   const { currentOrg } = useOrganization();
@@ -98,6 +111,9 @@ export const CertificateDetailsSection = ({ request }: Props) => {
   const notBefore = isExternalCa ? undefined : certRequest?.notBefore;
   const notAfter = isExternalCa ? undefined : certRequest?.notAfter;
   const ttl = certRequest?.validity?.ttl;
+  const hasNotAfterPassed =
+    request.status === ApprovalRequestStatus.Pending &&
+    Boolean(notAfter && new Date(notAfter).getTime() <= Date.now());
 
   const hasKeyUsages = certRequest?.keyUsages && certRequest.keyUsages.length > 0;
   const hasExtendedKeyUsages =
@@ -184,18 +200,28 @@ export const CertificateDetailsSection = ({ request }: Props) => {
               <div>
                 <p className="text-xs text-muted">Valid From</p>
                 <p className="mt-0.5 text-sm text-foreground">
-                  {notBefore ? formatValidityDate(notBefore) : "When approved"}
+                  {notBefore ? <ValidityDate date={notBefore} /> : "When approved"}
                 </p>
               </div>
             )}
             {(notAfter || (notBefore && ttl)) && (
               <div>
                 <p className="text-xs text-muted">Valid Until</p>
-                <p className="mt-0.5 text-sm text-foreground">
-                  {notAfter
-                    ? formatValidityDate(notAfter)
-                    : ttl && `${formatValidity(ttl)} after approval`}
+                <p
+                  className={`mt-0.5 text-sm ${hasNotAfterPassed ? "text-danger" : "text-foreground"}`}
+                >
+                  {notAfter ? (
+                    <ValidityDate date={notAfter} />
+                  ) : (
+                    ttl && `${formatValidity(ttl)} after approval`
+                  )}
                 </p>
+                {hasNotAfterPassed && (
+                  <p className="mt-1 text-xs text-danger">
+                    This date has passed, so approving won&apos;t issue a certificate. Reject the
+                    request and ask for a new one.
+                  </p>
+                )}
               </div>
             )}
             <div>

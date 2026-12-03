@@ -54,10 +54,6 @@ export const calculateRenewalThreshold = (
 };
 
 /**
- * The TTL that spans a certificate's requested validity, from notBefore (or now) to notAfter, rounded up to whole
- * seconds so "30 days from now", measured a few milliseconds after the request was made, stays 30d rather than 29d.
- */
-/**
  * Tells a caller whose request carried notBefore or notAfter how to retry on the profile's external CA, naming only
  * that CA's own limit; `lead` is the sentence's opening, such as "Remove them".
  */
@@ -83,6 +79,10 @@ export const describeExternalCaValidityRetry = ({
   return `${lead} and pass ttl${profileDefaultTtlDays ? useDefault : ""}.`;
 };
 
+/**
+ * The TTL that spans a certificate's requested validity, from notBefore (or now) to notAfter, rounded up to whole
+ * seconds so "30 days from now", measured a few milliseconds after the request was made, stays 30d rather than 29d.
+ */
 export const ttlFromValidityDates = ({ notBefore, notAfter }: { notBefore?: Date | null; notAfter: Date }): string => {
   const now = new Date();
   if (notAfter.getTime() <= now.getTime()) {
