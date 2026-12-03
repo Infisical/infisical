@@ -2,28 +2,28 @@
 import { requestContext } from "@fastify/request-context";
 import { Issuer, Issuer as OpenIdIssuer, Strategy as OpenIdStrategy, TokenSet } from "openid-client";
 
-import { AccessScope, OrganizationActionScope, OrgMembershipStatus, TableName, TUsers } from "@app/db/schemas";
+import { OrganizationActionScope, OrgMembershipStatus } from "@app/db/schemas";
 import { TOidcConfigsUpdate } from "@app/db/schemas/oidc-configs";
 import type { TOidcClient } from "@app/domains/domains";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import {
-  PlanFeature,
-  PlanLimit,
-  TLicenseService,
-  TUsageMeteringService
-} from "@app/domains/platform/license/ce/module";
+import { PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionSsoActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import type { TSignInService } from "@app/domains/platform/user-accounts/ce/module";
-import { TOneTimeTokenService, TokenType, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
+import {
+  signInAuditsOf,
+  TFederatedAccountService,
+  TSignInAudit,
+  UserAliasType,
+  withSignInAudits
+} from "@app/domains/platform/user-accounts/ce/module";
 import { TClearPersonalValuesInProjectsDeps } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
-import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { addUsersToGroupByUserIds, removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
@@ -37,11 +37,10 @@ import { assertNoOtherActiveSsoMethod } from "@app/ee/services/sso-config/sso-co
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
-import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError, OidcAuthError } from "@app/lib/errors";
+import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { executeIfDefined, isPatchValueChanged } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
-import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
@@ -65,23 +64,14 @@ import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privile
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
-import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { getDefaultOrgMembershipRole } from "@app/services/org/org-role-fns";
 import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
 import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
+import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
-import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
-import {
-  adoptProvisionedShadowUser,
-  ensureSsoAccountVerified,
-  isStaleSsoAlias,
-  resolveAssertedProfileName,
-  syncSsoUserProfile
-} from "@app/services/user-alias/user-alias-fns";
+import { resolveAssertedProfileName } from "@app/services/user-alias/user-alias-fns";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TEmailDomainDALFactory } from "../email-domain/email-domain-dal";
@@ -104,6 +94,12 @@ import {
 
 type TOidcConfigServiceFactoryDep = {
   oidcClient: TOidcClient;
+  federatedAccountService: Pick<
+    TFederatedAccountService,
+    "findExternalAccount" | "resolveExternalAccount" | "signInWithExternalAccount"
+  >;
+  // Records the audits a failed sign-in carries, since the strategy answers passport itself.
+  signInAuditRecorder: { record(audits: TSignInAudit[]): Promise<void> };
   instanceConfigService: TInstanceConfigService;
   userDAL: Pick<
     TUserDALFactory,
@@ -116,17 +112,14 @@ type TOidcConfigServiceFactoryDep = {
     | "find"
     | "transaction"
   >;
-  userAliasDAL: Pick<TUserAliasDALFactory, "create" | "findOne" | "updateById">;
   orgDAL: Pick<
     TOrgDALFactory,
     "createMembership" | "findMembership" | "findOrgById" | "findOne" | "find" | "updateById" | "lockActorsForOrgAccess"
   >;
   membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find">;
   pamPermissionService: Pick<TPamPermissionService, "within">;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
   smtpService: Pick<TSmtpService, "sendMail" | "verify">;
   orgPermissionService: TOrgPermissionService;
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
@@ -148,9 +141,7 @@ type TOidcConfigServiceFactoryDep = {
   eventEmitter: TEventEmitter;
   projectDAL: Pick<TProjectDALFactory, "findProjectGhostUser" | "findById">;
   projectBotDAL: Pick<TProjectBotDALFactory, "findOne">;
-  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   kmsDataKeyService: TKmsDataKeyService;
-  signInService: Pick<TSignInService, "issueProviderSession">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
@@ -164,32 +155,29 @@ export type TOidcConfigServiceFactory = ReturnType<typeof oidcConfigServiceFacto
 
 export const oidcConfigServiceFactory = ({
   oidcClient,
+  federatedAccountService,
+  signInAuditRecorder,
   instanceConfigService,
   samlConfigDAL,
   ldapConfigDAL,
   orgDAL,
   userDAL,
-  userAliasDAL,
   licenseService,
   usageMeteringService,
   additionalPrivilegeDAL,
   orgPermissionService,
-  oneTimeTokenService,
   smtpService,
   oidcConfigDAL,
   userGroupMembershipDAL,
   groupDAL,
   membershipGroupDAL,
   pamPermissionService,
-  membershipRoleDAL,
   projectKeyDAL,
   alertChannelRecipientDAL,
   eventEmitter,
   projectDAL,
   projectBotDAL,
-  auditLogService,
   kmsDataKeyService,
-  signInService,
   emailDomainDAL,
   telemetryService,
   pamAccountDAL,
@@ -279,11 +267,8 @@ export const oidcConfigServiceFactory = ({
     const sanitizedEmail = sanitizeEmail(email);
     validateEmail(sanitizedEmail);
 
-    let userAlias = await userAliasDAL.findOne({
-      externalId,
-      orgId,
-      aliasType: UserAliasType.OIDC
-    });
+    const ref = { aliasType: UserAliasType.OIDC, externalId, orgId };
+    const account = await federatedAccountService.findExternalAccount(ref, sanitizedEmail);
 
     const organization = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
     if (!organization) throw new NotFoundError({ message: `Organization with ID '${orgId}' not found` });
@@ -293,196 +278,45 @@ export const oidcConfigServiceFactory = ({
     // any address the IdP asserts; ownership is what makes the assertion proof of the mailbox.
     const isIdpAuthoritative = isIdpAuthoritativeForDomain({ isAuthEnforced: organization.authEnforced, ownedDomain });
 
-    let user: TUsers;
-    // A stale, still-unverified alias may point at another user's account. Don't mutate that
-    // account's org membership / group state until the IdP proves control of it (the
-    // email-verification fallback below issues no session). Resolved against the existing alias
-    // before any mutation; freshly created aliases are never stale.
-    let isStaleAlias = false;
-    if (userAlias) {
-      // An alias whose membership was removed, or never written, admits the user again: count the seat it takes.
-      const plan = await licenseService.getPlan(orgId);
-      const seatUsage = plan.isLimited(PlanLimit.Identities) ? await licenseService.getSeatUsage(orgId) : null;
-      user = await userDAL.transaction(async (tx) => {
-        const foundUser = await userDAL.findById(userAlias.userId, tx);
-        // Verify the existing user's stored email domain + cross-org check
-        await verifyEmailDomainOwnership({
-          email: foundUser.username,
-          orgId,
-          emailDomainDAL
-        });
-        isStaleAlias = isStaleSsoAlias({ user: foundUser, userAlias, assertedEmail: sanitizedEmail });
-        if (isStaleAlias) {
-          return foundUser;
-        }
+    // Verify the existing user's stored email domain + cross-org check
+    if (account.alias && account.user) {
+      await verifyEmailDomainOwnership({ email: account.user.username, orgId, emailDomainDAL });
+    }
 
-        const [orgMembership] = await orgDAL.findMembership(
-          {
-            [`${TableName.Membership}.actorUserId` as "actorUserId"]: userAlias.userId,
-            [`${TableName.Membership}.scopeOrgId` as "scopeOrgId"]: orgId,
-            [`${TableName.Membership}.scope` as "scope"]: AccessScope.Organization
-          },
-          { tx }
-        );
-        if (!orgMembership) {
-          seatUsage?.assertAvailable(plan, UserAliasType.OIDC);
+    // A stale, still-unverified alias may point at another user's account, so the port writes nothing to it and the
+    // group mapping below skips it until the IdP proves control of it (the email-verification fallback issues no
+    // session). Provisioning may have made a placeholder keyed on the IdP identifier instead of the mailbox; the port
+    // adopts it rather than stranding what it was granted on an account nobody can sign in to.
+    const resolution = await federatedAccountService.resolveExternalAccount({
+      ref,
+      email: sanitizedEmail,
+      firstName,
+      lastName,
+      mailboxTrust: isIdpAuthoritative,
+      newUser: { authMethods: [] },
+      newAlias: { orgId },
+      fillMissingName: true,
+      adoptPlaceholder: { orgId, rootOrgId: organization.rootOrgId || orgId },
+      admission: {
+        orgId,
+        status: OrgMembershipStatus.Invited,
+        refuseInactive: true,
+        seatCheck: UserAliasType.OIDC,
+        inviteEmail: account.alias ? undefined : sanitizedEmail
+      },
+      skipWritesWhenStale: true
+    });
 
-          const { role, roleId } = await getDefaultOrgMembershipRole(organization.defaultMembershipRole);
-
-          const membership = await orgDAL.createMembership(
-            {
-              actorUserId: userAlias.userId,
-              scopeOrgId: orgId,
-              scope: AccessScope.Organization,
-              status: OrgMembershipStatus.Invited,
-              isActive: true
-            },
-            tx
-          );
-          await membershipRoleDAL.create(
-            {
-              membershipId: membership.id,
-              role,
-              customRoleId: roleId
-            },
-            tx
-          );
-        } else if (!orgMembership.isActive) {
-          throw new ForbiddenRequestError({ message: "User organization membership is inactive" });
-        }
-
-        return foundUser;
-      });
-    } else {
-      let isNewUser = false;
-      let adoptedFromUsername: string | null = null;
-      const plan = await licenseService.getPlan(orgId);
-      const seatUsage = plan.isLimited(PlanLimit.Identities) ? await licenseService.getSeatUsage(orgId) : null;
-      user = await userDAL.transaction(async (tx) => {
-        let newUser: TUsers | undefined;
-        // we prioritize getting the most complete user to create the new alias under
-        newUser = await userDAL.findOne(
-          {
-            username: sanitizedEmail
-          },
-          tx
-        );
-
-        // Provisioning may have already made a placeholder for this person keyed on their IdP
-        // identifier instead of their mailbox. Adopt it rather than creating a second account and
-        // stranding whatever it was granted on one nobody can log into.
-        if (!newUser) {
-          const adoption = await adoptProvisionedShadowUser({
-            externalId,
-            assertedEmail: sanitizedEmail,
-            orgId,
-            rootOrgId: organization.rootOrgId,
-            userDAL,
-            userAliasDAL,
-            orgDAL,
-            tx
-          });
-
-          if (adoption) {
-            newUser = adoption.user;
-            adoptedFromUsername = adoption.adoptedFromUsername;
-          }
-        }
-
-        if (!newUser) {
-          newUser = await userDAL.create(
-            {
-              email: sanitizedEmail,
-              firstName,
-              username: sanitizedEmail,
-              lastName,
-              authMethods: [],
-              isGhost: false,
-              isEmailVerified: isIdpAuthoritative,
-              isAccepted: isIdpAuthoritative
-            },
-            tx
-          );
-          isNewUser = true;
-        } else if (!newUser.firstName && firstName) {
-          newUser = await userDAL.updateById(newUser.id, { firstName, ...(lastName ? { lastName } : {}) }, tx);
-        }
-
-        userAlias = await userAliasDAL.create(
-          {
-            userId: newUser.id,
-            aliasType: UserAliasType.OIDC,
-            externalId,
-            emails: sanitizedEmail ? [sanitizedEmail] : [],
-            orgId,
-            isEmailVerified: isIdpAuthoritative
-          },
-          tx
-        );
-
-        const [orgMembership] = await orgDAL.findMembership(
-          {
-            [`${TableName.Membership}.actorUserId` as "actorUserId"]: userAlias.userId,
-            [`${TableName.Membership}.scopeOrgId` as "scopeOrgId"]: orgId,
-            [`${TableName.Membership}.scope` as "scope"]: AccessScope.Organization
-          },
-          { tx }
-        );
-
-        if (!orgMembership) {
-          seatUsage?.assertAvailable(plan, UserAliasType.OIDC);
-
-          const { role, roleId } = await getDefaultOrgMembershipRole(organization.defaultMembershipRole);
-
-          const membership = await orgDAL.createMembership(
-            {
-              actorUserId: newUser.id,
-              scopeOrgId: orgId,
-              scope: AccessScope.Organization,
-              status: OrgMembershipStatus.Invited,
-              isActive: true,
-              inviteEmail: sanitizedEmail
-            },
-            tx
-          );
-          await membershipRoleDAL.create(
-            {
-              membershipId: membership.id,
-              role,
-              customRoleId: roleId
-            },
-            tx
-          );
-        }
-
-        return newUser;
-      });
-
-      if (adoptedFromUsername) {
-        logger.info(
-          { userId: user.id, orgId, externalId },
-          "Adopted provisioned placeholder account on first OIDC login"
-        );
-
-        await auditLogService.createAuditLog({
-          actor: {
-            type: ActorType.PLATFORM,
-            metadata: {}
-          },
-          orgId,
-          event: {
-            type: EventType.OIDC_PROVISIONED_PLACEHOLDER_ADOPTED,
-            metadata: {
-              userId: user.id,
-              externalId,
-              previousUsername: adoptedFromUsername,
-              newUsername: sanitizedEmail
-            }
-          }
-        });
-      }
-
-      if (isNewUser) {
+    const audits: TSignInAudit[] = [...resolution.audits];
+    const platformAudit = (event: TSignInAudit["event"]): TSignInAudit => ({
+      orgId,
+      principal: null,
+      actor: { type: ActorType.PLATFORM, metadata: {} },
+      event
+    });
+    try {
+      const { user } = resolution;
+      if (resolution.isNewUser) {
         void telemetryService.sendPostHogEvents({
           event: PostHogEventTypes.UserSignedUp,
           distinctId: user.username ?? "",
@@ -494,162 +328,113 @@ export const oidcConfigServiceFactory = ({
           }
         });
       }
-    }
 
-    if (manageGroupMemberships && !isStaleAlias) {
-      const userGroups = await userGroupMembershipDAL.findGroupMembershipsByUserIdInOrg(user.id, orgId);
-      const orgGroups = await groupDAL.findByOrgId(orgId);
+      if (manageGroupMemberships && !resolution.isStale) {
+        const userGroups = await userGroupMembershipDAL.findGroupMembershipsByUserIdInOrg(user.id, orgId);
+        const orgGroups = await groupDAL.findByOrgId(orgId);
 
-      const { groupsToAddUserTo, groupsToRemoveUserFrom } = resolveOidcGroupMembershipChanges({
-        idpGroups: groups,
-        userGroupMemberships: userGroups,
-        orgGroups
-      });
-
-      for await (const group of groupsToAddUserTo) {
-        await addUsersToGroupByUserIds({
-          userIds: [user.id],
-          group,
-          userDAL,
-          userGroupMembershipDAL,
-          orgDAL,
-          membershipGroupDAL,
-          projectKeyDAL,
-          projectDAL,
-          projectBotDAL,
-          usageMeteringService
+        const { groupsToAddUserTo, groupsToRemoveUserFrom } = resolveOidcGroupMembershipChanges({
+          idpGroups: groups,
+          userGroupMemberships: userGroups,
+          orgGroups
         });
-      }
 
-      if (groupsToAddUserTo.length) {
-        await auditLogService.createAuditLog({
-          actor: {
-            type: ActorType.PLATFORM,
-            metadata: {}
-          },
-          orgId,
-          event: {
-            type: EventType.OIDC_GROUP_MEMBERSHIP_MAPPING_ASSIGN_USER,
-            metadata: {
-              userId: user.id,
-              userEmail: user.email ?? user.username,
-              assignedToGroups: groupsToAddUserTo.map(({ id, name }) => ({ id, name })),
-              userGroupsClaim: groups
-            }
-          }
-        });
-      }
-
-      for await (const group of groupsToRemoveUserFrom) {
-        const { sendPamCancellations } = await removeUsersFromGroupByUserIds({
-          userIds: [user.id],
-          group,
-          userDAL,
-          userGroupMembershipDAL,
-          identityGroupMembershipDAL,
-          agentVaultPersonalValueDAL,
-          membershipGroupDAL,
-          groupDAL,
-          projectKeyDAL,
-          additionalPrivilegeDAL,
-          usageMeteringService,
-          alertChannelRecipientDAL,
-          eventEmitter,
-          pamPermissionService,
-          pamAccountDAL,
-          pamSessionDAL,
-          gatewayV2Service
-        });
-        sendPamCancellations();
-      }
-
-      if (groupsToRemoveUserFrom.length) {
-        await auditLogService.createAuditLog({
-          actor: {
-            type: ActorType.PLATFORM,
-            metadata: {}
-          },
-          orgId,
-          event: {
-            type: EventType.OIDC_GROUP_MEMBERSHIP_MAPPING_REMOVE_USER,
-            metadata: {
-              userId: user.id,
-              userEmail: user.email ?? user.username,
-              removedFromGroups: groupsToRemoveUserFrom.map(({ id, name }) => ({ id, name })),
-              userGroupsClaim: groups
-            }
-          }
-        });
-      }
-    }
-
-    await usageMeteringService.syncSeats(organization.id);
-
-    await oidcConfigDAL.update({ orgId }, { lastUsed: new Date() });
-
-    // When the IdP is authoritative, mark the user + alias as verified/accepted before issuing a session.
-    if (isIdpAuthoritative) {
-      ({ user, userAlias } = await ensureSsoAccountVerified({
-        user,
-        userAlias,
-        assertedEmail: sanitizedEmail,
-        userDAL,
-        userAliasDAL
-      }));
-    }
-
-    // The IdP is authoritative for identity in an org that enforces SSO, so a mailbox or name
-    // changed there is carried onto the account rather than left to go stale.
-    user = await syncSsoUserProfile({
-      user,
-      userAlias,
-      assertedEmail: sanitizedEmail,
-      assertedFirstName: firstName,
-      assertedLastName: lastName,
-      orgId,
-      isIdpAuthoritative,
-      userDAL,
-      userAliasDAL,
-      emailDomainDAL,
-      auditLogService
-    });
-
-    if (user.email && (!userAlias.isEmailVerified || !user.isAccepted)) {
-      const token = await oneTimeTokenService.issue({
-        type: TokenType.TOKEN_EMAIL_VERIFICATION,
-        userId: user.id,
-        aliasId: userAlias.id
-      });
-
-      await smtpService
-        .sendMail({
-          template: SmtpTemplates.EmailVerification,
-          subjectLine: `Infisical confirmation code: ${token}`,
-          recipients: [user.email],
-          substitutions: {
-            code: token
-          }
-        })
-        .catch((err: Error) => {
-          throw new OidcAuthError({
-            message: `Error sending email confirmation code for user registration - contact the Infisical instance admin. ${err.message}`
+        for await (const group of groupsToAddUserTo) {
+          await addUsersToGroupByUserIds({
+            userIds: [user.id],
+            group,
+            userDAL,
+            userGroupMembershipDAL,
+            orgDAL,
+            membershipGroupDAL,
+            projectKeyDAL,
+            projectDAL,
+            projectBotDAL,
+            usageMeteringService
           });
-        });
+        }
+
+        if (groupsToAddUserTo.length) {
+          audits.push(
+            platformAudit({
+              type: EventType.OIDC_GROUP_MEMBERSHIP_MAPPING_ASSIGN_USER,
+              metadata: {
+                userId: user.id,
+                userEmail: user.email ?? user.username,
+                assignedToGroups: groupsToAddUserTo.map(({ id, name }) => ({ id, name })),
+                userGroupsClaim: groups
+              }
+            })
+          );
+        }
+
+        for await (const group of groupsToRemoveUserFrom) {
+          const { sendPamCancellations } = await removeUsersFromGroupByUserIds({
+            userIds: [user.id],
+            group,
+            userDAL,
+            userGroupMembershipDAL,
+            identityGroupMembershipDAL,
+            agentVaultPersonalValueDAL,
+            membershipGroupDAL,
+            groupDAL,
+            projectKeyDAL,
+            additionalPrivilegeDAL,
+            usageMeteringService,
+            alertChannelRecipientDAL,
+            eventEmitter,
+            pamPermissionService,
+            pamAccountDAL,
+            pamSessionDAL,
+            gatewayV2Service
+          });
+          sendPamCancellations();
+        }
+
+        if (groupsToRemoveUserFrom.length) {
+          audits.push(
+            platformAudit({
+              type: EventType.OIDC_GROUP_MEMBERSHIP_MAPPING_REMOVE_USER,
+              metadata: {
+                userId: user.id,
+                userEmail: user.email ?? user.username,
+                removedFromGroups: groupsToRemoveUserFrom.map(({ id, name }) => ({ id, name })),
+                userGroupsClaim: groups
+              }
+            })
+          );
+        }
+      }
+
+      await usageMeteringService.syncSeats(organization.id);
+
+      await oidcConfigDAL.update({ orgId }, { lastUsed: new Date() });
+
+      // The IdP is authoritative for identity in an org that enforces SSO, so the account is verified and a mailbox or
+      // name changed there is carried onto it rather than left to go stale.
+      const { user: signedIn, alias: _alias, ...session } = await federatedAccountService.signInWithExternalAccount({
+        account: resolution,
+        email: sanitizedEmail,
+        authMethod: AuthMethod.OIDC,
+        organizationId: organization.id,
+        markVerified: isIdpAuthoritative,
+        profileSync: isIdpAuthoritative ? { orgId, firstName, lastName } : undefined,
+        requireAcceptedAccount: true,
+        verificationMailFailure: {
+          name: "OidcAuthError",
+          messagePrefix:
+            "Error sending email confirmation code for user registration - contact the Infisical instance admin. "
+        },
+        ip,
+        userAgent,
+        callbackPort: callbackPort ? Number(callbackPort) : undefined,
+        idpMfa
+      });
+
+      return { ...session, audits: [...audits, ...session.audits], userId: signedIn.id };
+    } catch (error) {
+      throw withSignInAudits(error, audits);
     }
-
-    const callbackResult = await signInService.issueProviderSession({
-      user,
-      authMethod: AuthMethod.OIDC,
-      isEmailVerified: Boolean(userAlias.isEmailVerified),
-      aliasId: userAlias.id,
-      ip,
-      userAgent,
-      organizationId: organization.id,
-      callbackPort: callbackPort ? Number(callbackPort) : undefined,
-      idpMfa
-    });
-
-    return { ...callbackResult, userId: user.id };
   };
 
   const updateOidcCfg = async ({
@@ -1097,7 +882,8 @@ export const oidcConfigServiceFactory = ({
               orgId: org.id
             });
           })
-          .catch((error: unknown) => {
+          .catch(async (error: unknown) => {
+            await signInAuditRecorder.record(signInAuditsOf(error));
             if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
               authAttemptCounter.add(1, {
                 "infisical.user.email": claims?.email?.toLowerCase(),

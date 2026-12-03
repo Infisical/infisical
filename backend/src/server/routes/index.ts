@@ -4,6 +4,7 @@ import cookie from "@fastify/cookie";
 import { Knex } from "knex";
 
 import { TDomains } from "@app/domains/domains";
+import { recordSignInAudits } from "@app/domains/platform/user-accounts/ce/module";
 import { secretAccessApprovalPolicyDALFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-dal";
 import { secretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { secretAccessApprovalRequestDALFactory } from "@app/ee/services/access-approval-request/access-approval-request-dal";
@@ -3154,6 +3155,14 @@ export const registerRoutes = async (
 
   const oidcService = oidcConfigServiceFactory({
     oidcClient: domains.userFederationEe.oidcClient,
+    federatedAccountService: domains.userAccounts.federatedAccountService,
+    signInAuditRecorder: {
+      record: (audits) =>
+        recordSignInAudits(
+          { auditLogRecorderService: domains.auditLog.auditLogRecorderService, actorContextService },
+          audits
+        )
+    },
     orgPermissionService,
     instanceConfigService,
     samlConfigDAL,
@@ -3161,10 +3170,8 @@ export const registerRoutes = async (
     additionalPrivilegeDAL,
     orgDAL,
     userDAL,
-    userAliasDAL,
     licenseService,
     usageMeteringService,
-    oneTimeTokenService,
     smtpService,
     kmsDataKeyService,
     oidcConfigDAL,
@@ -3173,11 +3180,8 @@ export const registerRoutes = async (
     projectDAL,
     userGroupMembershipDAL,
     groupDAL,
-    auditLogService,
     membershipGroupDAL,
     pamPermissionService,
-    membershipRoleDAL,
-    signInService,
     emailDomainDAL,
     telemetryService,
     alertChannelRecipientDAL,
