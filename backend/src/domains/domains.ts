@@ -36,6 +36,7 @@ import { ProjectManagementModule } from "./platform/project-management/ce/module
 import { ProjectManagementEeModule } from "./platform/project-management/ee/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
 import { UserAccountsModule } from "./platform/user-accounts/ce/module";
+import { UserAccountsEeModule } from "./platform/user-accounts/ee/module";
 import { UserFederationModule } from "./platform/user-federation/ce/module";
 import { UserFederationEeModule } from "./platform/user-federation/ee/module";
 import { SecretsModule } from "./secrets-manager/secrets/ce/module";
@@ -185,6 +186,10 @@ export { registerOrgPlanRouter } from "./platform/billing/ee/router/org-plan-rou
 // Blocklist is EE only too; the auth middleware checks every request against it.
 export { BlockScope } from "./platform/blocklist/ee/module";
 export type { TBlocklistService } from "./platform/blocklist/ee/module";
+
+// User Accounts' EE router, for the same reason as Organizations'.
+export { registerUserGroupMemberRouter } from "./platform/user-accounts/ee/module";
+export type { TUserGroupMembershipService } from "./platform/user-accounts/ee/module";
 
 // User Federation's pure helper for the legacy LDAP sign-in and machine-identity LDAP code, which never import ee/.
 export { isValidLdapFilter } from "./platform/user-federation/ee/module";
@@ -400,6 +405,15 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
   userFederation.register({ ssoMethodDirectory: userFederationEe.ssoMethodService });
   userAccounts.register({ ssoDirectory: userFederationEe.oidcService });
+  const userAccountsEe = new UserAccountsEeModule({
+    db: deps.db,
+    orgPermissionService: organizations.orgPermissionService,
+    groupManagementService: accessControlEe.groupManagementService,
+    groupMemberService: accessControl.groupMemberService,
+    usageMeteringService: license.usageMeteringService,
+    organizationsService,
+    ssoDirectory: userFederationEe.oidcService
+  });
   const projects = new ProjectsModule({
     db: deps.db,
     keyStore: deps.keyStore,
@@ -549,6 +563,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     organizations,
     organizationsEe,
     userAccounts,
+    userAccountsEe,
     userFederation,
     userFederationEe,
     projects,
