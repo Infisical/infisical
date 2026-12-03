@@ -117,6 +117,8 @@ export type TAddUserMemberInput = {
   inviteSeatPlan?: Plan;
   // Replaces each user's org attributes, whether or not the membership is new.
   attributes?: { key: string; value: string }[];
+  // False adds new memberships deactivated; an existing membership keeps its state.
+  isActive?: boolean;
 };
 
 export type TAuthorizeIdentityUpdateInput = {
@@ -297,7 +299,8 @@ export class OrgMembershipService implements TOrgMembershipService {
     refuseInactive,
     seatCheckVia,
     inviteSeatPlan,
-    attributes
+    attributes,
+    isActive
   }: TAddUserMemberInput): Promise<{ addedUserIds: string[] }> {
     const plan = seatCheckVia ? await this.licenseService.getPlan(orgId) : null;
     const seatUsage = plan?.isLimited(PlanLimit.Identities) ? await this.licenseService.getSeatUsage(orgId) : null;
@@ -335,6 +338,7 @@ export class OrgMembershipService implements TOrgMembershipService {
           customRoleIds: roles.customRoleIds,
           status,
           inviteEmails: inviteEmails.size ? inviteEmails : undefined,
+          isActive,
           ifAlreadyMember: "skip"
         });
       }

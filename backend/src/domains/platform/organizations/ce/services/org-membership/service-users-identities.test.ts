@@ -344,6 +344,26 @@ describe("OrgMembershipService.addUserMember", () => {
     expect(membership?.roles.map((role) => role.role)).toEqual([OrgMembershipRole.Member]);
   });
 
+  test("should add the membership deactivated when asked, leaving an existing one as it is", async () => {
+    // Setup
+    const { service, root, memberOf } = await arrange();
+    const existing = randomUUID();
+    await service.addUserMember({ orgId: root.id, users: [{ userId: existing }], status: OrgMembershipStatus.Invited });
+    const added = randomUUID();
+
+    // Action
+    await service.addUserMember({
+      orgId: root.id,
+      users: [{ userId: existing }, { userId: added }],
+      status: OrgMembershipStatus.Invited,
+      isActive: false
+    });
+
+    // Assert
+    expect((await memberOf(root.id, Actor.user(added)))?.isActive).toBe(false);
+    expect((await memberOf(root.id, Actor.user(existing)))?.isActive).toBe(true);
+  });
+
   test("should assign a custom default role by its id", async () => {
     // Setup
     const { service, root, memberOf, organizationStore, seed } = await arrange();

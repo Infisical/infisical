@@ -385,6 +385,26 @@ describe("FederatedAccountService.resolveExternalAccount", () => {
   });
 });
 
+describe("FederatedAccountService.resolveExternalAccount admitting a deactivated member", () => {
+  test("should admit a new member deactivated when the admission says so", async () => {
+    // Setup
+    const accounts = arrange();
+    const input = accounts.ssoInput();
+
+    // Action
+    const resolved = await accounts.federatedAccountService.resolveExternalAccount({
+      ...input,
+      admission: { ...input.admission!, refuseInactive: false, seatCheck: null, isActive: false }
+    });
+
+    // Assert
+    expect(accounts.orgMembership(accounts.org.id, resolved.user.id)).toMatchObject({
+      isActive: false,
+      status: OrgMembershipStatus.Invited
+    });
+  });
+});
+
 describe("FederatedAccountService.resolveExternalAccount adopting a placeholder", () => {
   const PLACEHOLDER = "m249913@one.example.com";
   const ASSERTED = "robert@example.com";

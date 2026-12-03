@@ -5,7 +5,12 @@ import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 
 import { Membership } from "../models/membership";
-import { TGroupManagementService, TGroupRoleInput, TOrgGroup } from "../services/dependencies";
+import {
+  TGroupManagementService,
+  TGroupManagementTransaction,
+  TGroupRoleInput,
+  TOrgGroup
+} from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
 import { InMemoryMembershipStore } from "./in-memory-membership-store";
 
@@ -110,6 +115,18 @@ export class InMemoryGroupManagementService implements TGroupManagementService {
           .filter((row) => row.membershipId === membership.id)
           .map((row) => ({ ...group, role: row.role, roleId: row.customRoleId ?? null }));
       });
+  }
+
+  // The rows are not part of a caller's in-memory snapshot, so a rolled-back caller keeps what it wrote here.
+  within(): TGroupManagementTransaction {
+    return {
+      createGroup: (input) => this.createGroup(input),
+      renameGroup: ({ groupId, name }) => {
+        const group = this.grantStore.rows.groups.get(groupId);
+        if (!group) throw new EntityNotFoundError({ message: `Failed to find group with ID ${groupId}` });
+        return this.updateGroup({ orgId: group.orgId, groupId, rename: { name } });
+      }
+    };
   }
 
   private assertFree(group: { id?: string; orgId: string; name: string; slug: string }) {

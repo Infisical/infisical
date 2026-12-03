@@ -22,6 +22,8 @@ export type TAddMembersInput = {
   status?: OrgMembershipStatus | null;
   // By actor id, for invited users.
   inviteEmails?: ReadonlyMap<string, string>;
+  // False adds the new memberships deactivated. Existing ones are left as they are.
+  isActive?: boolean;
   // What to do with an actor that already has a membership in the scope. Defaults to skipping it.
   ifAlreadyMember?: "skip" | "refuse";
   // Project and resource scopes: users and identities must still hold active org access, checked under the
@@ -116,6 +118,7 @@ export const addMembers = async (
     customRoleIds,
     status,
     inviteEmails,
+    isActive,
     ifAlreadyMember = "skip",
     parentAccess
   }: TAddMembersInput
@@ -140,7 +143,8 @@ export const addMembers = async (
       roles,
       customRoleIds,
       status,
-      inviteEmail: inviteEmails?.get(actor.id) ?? null
+      inviteEmail: inviteEmails?.get(actor.id) ?? null,
+      isActive
     });
     // eslint-disable-next-line no-await-in-loop
     await stores.membershipStore.insert(membership);

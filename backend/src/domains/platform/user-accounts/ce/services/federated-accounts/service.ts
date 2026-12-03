@@ -43,6 +43,8 @@ export type TAccountAdmission = {
   inviteEmail?: string;
   // Replaces the user's org attributes; undefined leaves them alone.
   attributes?: { key: string; value: string }[];
+  // False admits a new member deactivated; an existing membership keeps its state.
+  isActive?: boolean;
 };
 
 // A social sign-in's provider, and what this sign-in is trusted to change on the account it found.
@@ -214,7 +216,7 @@ export class FederatedAccountService implements TFederatedAccountService {
     if ((alias?.id ?? null) !== input.expectedAliasId) throw concurrentSignIn();
     const resolved = alias ? await this.resolveAliasedAccount(alias, input) : await this.provisionAlias(input);
     if (!input.admission || (resolved.isStale && input.skipWritesWhenStale)) return resolved;
-    const { orgId, status, refuseInactive, seatCheck, inviteEmail, attributes } = input.admission;
+    const { orgId, status, refuseInactive, seatCheck, inviteEmail, attributes, isActive } = input.admission;
     try {
       await this.orgMembershipService.addUserMember({
         orgId,
@@ -222,7 +224,8 @@ export class FederatedAccountService implements TFederatedAccountService {
         status,
         refuseInactive,
         seatCheckVia: seatCheck ?? undefined,
-        attributes
+        attributes,
+        isActive
       });
     } catch (error) {
       throw withSignInAudits(error, resolved.audits);

@@ -1,7 +1,7 @@
 import { AccessScope, TGroups } from "@app/db/schemas";
 import { Actor, TGroupMemberKind, TPrincipalActor, TPrivilegeHolderKind } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
-import { TStoreLocks } from "@app/domains/lib/transactions";
+import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
 import { OrderByDirection } from "@app/lib/types";
 
 import { ActorGrants } from "../models/actor-grants";
@@ -387,6 +387,16 @@ export type TGroupManagementService = {
   findOrgGroup(input: { orgId: string; groupId: string }): Promise<TOrgGroup | null>;
   // One entry per role of each group's org membership.
   listOrgGroups(orgId: string, options?: TReadOptions): Promise<(TGroups & { role: string; roleId: string | null })[]>;
+  within(tx: TTransaction): TGroupManagementTransaction;
+};
+
+// What SCIM does to a group inside its own transaction, so the group, its members, its name and the role mapping
+// that follows the name commit together. No network, no cache.
+export type TGroupManagementTransaction = {
+  // As createGroup, on the caller's transaction.
+  createGroup(input: { orgId: string; name: string; slug: string; role: TGroupRoleInput }): Promise<TGroups>;
+  // Refuses a name another group of the org uses. Returns the group as stored.
+  renameGroup(input: { groupId: string; name: string }): Promise<TGroups>;
 };
 
 export type TAccessControlStores = {

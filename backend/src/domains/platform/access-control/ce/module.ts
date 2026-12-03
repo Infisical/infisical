@@ -85,7 +85,13 @@ export type {
   TRevokeProjectAccessInput
 } from "./services/memberships/membership-writes";
 export type { TAdminCountScope, TDueInvitation, TOrgActors, TUserOrgMembership } from "./services/dependencies";
-export type { TGroupManagementService, TGroupRoleInput, TOrgGroup, TOrgGroupRole } from "./services/dependencies";
+export type {
+  TGroupManagementService,
+  TGroupManagementTransaction,
+  TGroupRoleInput,
+  TOrgGroup,
+  TOrgGroupRole
+} from "./services/dependencies";
 export * from "./services/helpers/membership-events";
 export type {
   TCreateRoleInput,
