@@ -1005,8 +1005,8 @@ export const pamSessionServiceFactory = ({
       throw new BadRequestError({ message: "Session could not be terminated" });
     }
 
-    // Browser sessions also notice on their next keepalive, so a lost event only delays the cutoff.
-    await eventBusService
+    // Not awaited so a stalled Redis cannot delay cancellation; browser sessions still notice on their next keepalive.
+    void eventBusService
       .publish<TPamSessionTerminatedEvent>(EventBusServiceEvents.PamSessionTerminated, { sessionId })
       .catch((err) => logger.error(err, `Failed to publish PAM session termination [sessionId=${sessionId}]`));
 
