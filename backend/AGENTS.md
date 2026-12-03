@@ -482,11 +482,13 @@ commits, after its sweep has already scanned past the new session.
 
 ### User Aliases: Provisioning Identifiers and IdP Profile Sync
 
-**Before touching `user-alias-fns.ts`, SCIM user handlers, SAML, OIDC or LDAP login, or any invite / removal
-path that resolves people by identifier, read
-[`src/services/user-alias/AGENTS.md`](src/services/user-alias/AGENTS.md).**
-In short: resolve by exact `users.username` first and only then by `resolveUsersBySsoExternalId`; match
-`externalId` exactly (never case-folded), scoped by org and alias type; treat ambiguity as an error.
+**Before touching SCIM user handlers, SAML, OIDC, LDAP or social login, or any invite / removal path that
+resolves people by identifier, read [`src/services/user-alias/AGENTS.md`](src/services/user-alias/AGENTS.md)
+and the federated account port in
+[`src/domains/platform/user-accounts/AGENTS.md`](src/domains/platform/user-accounts/AGENTS.md).**
+In short: resolve by exact `users.username` first and only then by
+`federatedAccountService.queryOrgMemberAccounts`; match `externalId` exactly (never case-folded), scoped by org
+and alias type; treat ambiguity as an error. Sign-ins provision accounts only through that port.
 
 ### Permission System (CASL)
 

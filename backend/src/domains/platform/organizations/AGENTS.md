@@ -81,7 +81,9 @@ What every request and every domain needs about orgs.
     org verified). Claims and verifications take the
     frozen `PgSqlLock.EmailDomainCreationLock` key (`data-access/email-domain-locks.ts`), which the admin console's
     legacy assignment still takes. `EmailDomainVerificationError` names are matched by clients; never rename them. SSO
-    login still reads `email_domains` through the legacy DAL (`email-domain-fns`) until User Federation moves.
+    login still reads `email_domains` through the legacy DAL (`email-domain-fns`) until User Federation moves, except
+    `isEmailDomainOwnedBy`, which User Accounts' federated account port calls (as `TEmailDomainOwnership`) to decide
+    whether the IdP profile sync may move an address.
   - `orgGroupService`: create, update, read and list groups (plan, privilege boundary, a rename bounded like adding a
     member, a linked group's name fixed in the sub-org) over Access Control's `TGroupManagementService`.
   - `subOrgService`: list, rename, join, plus `authorizeCreate`/`authorizeDelete` and `within(tx).createSubOrg` for

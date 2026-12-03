@@ -107,12 +107,13 @@ permission from what Access Control returns.
 - **Sign-in columns** on the user's own org membership: `membershipService.recordUserLogin` (last login method and
   time) and `acceptUserInvitation` (invited to accepted, or any status to accepted when not `onlyIfInvited`). Both are
   single statements that do nothing without a membership; User Accounts' sign-in calls them, never the table.
+  `listUserOrgMemberships` returns each membership's `status` and `isActive`, which sign-in reads for the invited and
+  inactive checks.
 - **Deferred legacy writers.** These still write membership rows through DALs and take the frozen locks themselves,
   until their own domain moves:
   - User Accounts and federation: SCIM (`ee/services/scim`, except its org exit, which uses `deleteOrgMembershipsFn`),
-    SAML, OIDC, LDAP, GitHub org sync, `auth-login-service` (`oauth2Login`, and the membership columns
-    `generateUserTokens`, `processProviderCallback` and `selectOrganization` write: last login, invited to accepted),
-    `auth-signup-service`, `group-fns` add and remove, `membership-user` org adds, the invite `lastInvitedAt` writes
+    the SAML, OIDC and LDAP group sync (their org membership goes through Organizations' `addUserMember`), GitHub org
+    sync, `auth-signup-service`, `group-fns` add and remove, `membership-user` org adds, the invite `lastInvitedAt` writes
     (`org-service.resendOrgMemberInvitation` and `notifyInvitedUsers` through `orgMembershipDAL.updateLastInvitedAtByIds`).
   - Machine Identities: `identity-service` and `identity-v2/identity-service` create and update (membership, roles,
     metadata), `membership-identity-fns.recordIdentityLastLogin`, and the project-managed identities

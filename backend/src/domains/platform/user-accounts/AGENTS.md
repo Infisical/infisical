@@ -2,12 +2,15 @@
 
 The people who sign in: their account row, profile, onboarding milestones, activation nudges, sessions, one-time
 tokens, MFA (authenticator app, passkeys, recovery codes, step-up sessions, lockout), passwords, account recovery and
-email change. Sign-in, signup and invites move here in later phases; until then they stay in legacy `services/user` and
-`services/auth*`.
+email change, sign-in and the accounts identity providers sign people in to. Signup and invites move here in later
+phases; until then they stay in legacy `services/user` and `services/auth*`. The SAML, OIDC and LDAP services stay in
+`ee/services/*` until User Federation moves them, and provision accounts only through the federated account port
+below.
 
 - **Owned tables:** `users`, `user_actions`, `user_secret_activation`, `auth_token_sessions`, `auth_tokens`,
-  `totp_configs`, `webauthn_credentials`, `user_mfa_recovery_codes`, and `user_aliases` in part: `UserAliasStore` only deletes a user's aliases (the email change needs it), while SSO and
-  SCIM still create and update them. `UserStore` writes only the columns a change touches (`saveName`,
+  `totp_configs`, `webauthn_credentials`, `user_mfa_recovery_codes`, and `user_aliases` (`UserAlias` model,
+  `UserAliasStore`). SCIM (`scim-service.ts`), `auth-signup-service.ts` and `org-fns.ts` still write aliases through
+  `userAliasDAL` until their phases; every sign-in writes them through the port. `UserStore` writes only the columns a change touches (`saveName`,
   `saveAuthMethods`, `savePassword`, `savePasswordSetup`, `saveEmail`): legacy code still writes the rest of the row,
   so never add a whole-row save. Each save has a contract case that proves the other columns are left alone.
 - **`userService`** holds the account's own reads and changes: the profile (`getProfile`, the row with the user's key
@@ -49,12 +52,49 @@ email change. Sign-in, signup and invites move here in later phases; until then 
   markers in the key store, which are keyed by the login session (`tokenVersionId`), never by user alone.
   `mfaSessionService` owns step-up sessions (`MfaSession` model, `authorizes` is the one guard every consumer gates
   on) and `getStepUpMethod` / `getFactorEnrollmentStepUpMethods`. `MfaPolicy` is the pure rule set over an org's MFA
-  settings (required, allowed methods, SSO trust, which challenge to raise). Legacy callers (`auth-login-service`,
-  `org-service`, `oauth-client-service`, PAM, the v2 `mfa-router`) take `Pick<TMfaFactorService, ...>` and `MfaPolicy`, and catch the domain
+  settings (required, allowed methods, SSO trust, which challenge to raise). Legacy callers (`org-service`, `oauth-client-service`, PAM, the v2 `mfa-router`) take `Pick<TMfaFactorService, ...>` and `MfaPolicy`, and catch the domain
   error kinds (`EntityNotFoundError`, `RuleViolationError`), never the legacy error classes. A `SESSION_MFA_REQUIRED`
   refusal is a `RuleViolationError` with that `name` and `details: { mfaSessionId, mfaMethod }`.
   Tests build everything with `testing/arrange-mfa.ts` (`arrangeMfa`, `arrangeMfaScenario`); the stores have contract
   suites in `testing/mfa-store-contract.ts`.
+- **`signInService`** is password sign-in (`login1`, `login2`, `login`), `select-organization` and the sign-in MFA step
+  (`router/sign-in-router.ts` under `/api/v3/auth`, `router/sign-in-mfa-router.ts` under `/api/v2/auth`), plus
+  `issueUserTokens` and `issueProviderSession`, which every other sign-in (SSO, social, signup, super-admin) ends in.
+  It writes the membership's sign-in columns through Access Control's `recordUserLogin` and `acceptUserInvitation`.
+  **Sign-in services never record audit logs.** They return `TSignInAudit` entries (event types and metadata as the
+  legacy services wrote them) and the router records them with `recordSignInAudits` (`router/helpers/`), on
+  `actorContextService.forPrincipal`, or the platform actor when `principal` is null. A refusal that must be audited
+  throws `AuditedSignInRefusal`; audits of writes that committed before a later failure ride on the error through
+  `withSignInAudits`, so a router (or a passport strategy, which answers the request itself) records
+  `signInAuditsOf(error)` before answering. Keep cookie names, passport keys and session prefixes verbatim.
+- **`federatedAccountService`** is the port identity providers sign people in through: `findExternalAccount`,
+  `resolveExternalAccount`, `signInWithExternalAccount`, and `queryOrgMemberAccounts` for invite and removal paths
+  that name people by IdP identifier. Every provider difference is a value the caller passes (`mailboxTrust`,
+  `admission`, `adoptPlaceholder`, `providerLink`, `profileSync`, `verificationMailFailure`); never branch on the
+  provider inside it. Rules that must hold:
+  - `resolveExternalAccount` writes the user and alias in this domain's transaction, then admits the user through
+    Organizations' `orgMembershipService.addUserMember` in its own. A failure there leaves the user and alias, so the
+    next sign-in takes the aliased path, which seat-checks and admits again.
+  - Callers pass `expectedAliasId` (the alias `findExternalAccount` returned, or null). A sign-in whose alias changed
+    since is a `StateConflictError`, and a new alias is inserted under an advisory lock on the provider identity with a
+    re-read, because SSO aliases have no unique index.
+  - A stale alias (`UserAlias.isStaleFor`: unverified, and the asserted address is none of the account's) gets no
+    writes, no membership and no session; callers pass `skipWritesWhenStale` and skip their group sync on `isStale`.
+  - Placeholder adoption (OIDC only) refuses anything a person claimed, anything already aliased, identifiers that are
+    not canonical lowercase, and placeholders with no membership in the login org or with one outside its sub-org
+    family; an inactive membership in the login org fails the sign-in. `UserStore.saveIdentity` runs in a savepoint so
+    losing the race to another account yields to the winner without aborting the caller's transaction.
+  - The IdP profile sync (`profileSync`) never fails a sign-in, renames only between org-owned domains
+    (`TEmailDomainOwnership`, Organizations EE's `emailDomainService.isEmailDomainOwnedBy`) and never onto an occupied
+    address; skips are audited as `SSO_USER_EMAIL_SYNC_SKIPPED`.
+  - `queryOrgMemberAccounts` runs only after an exact `username` lookup missed, matches `externalId` exactly (never
+    case-folded), only org-scoped alias types in the org or its root, treats an identifier reaching two users as
+    ambiguous, and never returns ghosts. `services/federated-accounts/service.integration-test.ts` holds the tenant
+    isolation cases.
+- **`socialSignInService`** is Google, GitHub and GitLab sign-in (`sso-router.ts`, as `server.services.socialSignIn`),
+  on the port: the login method and sign-up policies, the GitHub default org, and the `orgSlug` the Google flow carries
+  (named in the session only for an org the user actively belongs to). A concurrent sign-in that created the same
+  social alias for the same account is carried on with, not refused.
 - **`credentialService`** owns passwords and account recovery: the password setup email and `setupPassword`
   (`/api/v1/password`), the signed-in change and the recovery-token reset (`/api/v2/password`), and the recovery flow
   (`/api/v1/account-recovery`: `sendRecoveryEmail`, `verifyRecoveryEmail`, `enableEmailAuth`). The breach check runs
@@ -95,6 +135,6 @@ email change. Sign-in, signup and invites move here in later phases; until then 
   Organizations' `organization-store` and `billable-actor-store`.
 - **Deferred legacy writers:** `db/seeds/1-user.ts` inserts the seeded user's session directly.
 - **Deferred legacy writers of `users`:** `services/user/user-service.ts` (duplicate account removal, deletion),
-  `user-dal.ts` callers in auth, signup, invites, SSO, SCIM and super-admin, and
+  `user-dal.ts` callers in signup, invites, SSO group sync, SCIM and super-admin, and
   `announcement-service` (`lastSeenAnnouncementId`). Each moves with its phase, and its `user-dal.ts` methods go with
   its last caller.
