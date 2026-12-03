@@ -12,8 +12,10 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
+import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
+import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { SettingsCard, useAutosave } from "@infisical/cipher/ui/settings-card";
@@ -29,6 +31,7 @@ import { timeAgo } from "@app/lib/fn/date";
 import { formatSessionUserAgent } from "@app/lib/fn/string";
 
 import { failed } from "../../access/toast";
+import { copyText } from "../../clipboard";
 import { usePersonalSettings } from "../../data/personal/contract";
 import { orgHref, v4Path } from "../../links";
 import { resolveV4Href } from "../../resolveV4Href";
@@ -137,16 +140,10 @@ const Sessions = () => {
   const columns: DataTableColumn<TokenVersion>[] = [
     {
       id: "ip",
-      header: "IP and session ID",
+      header: "IP address",
       primary: true,
       grow: true,
-      text: (row) => row.ip || "Unknown IP",
-      render: (row) => (
-        <Stack gap={0}>
-          <span>{row.ip || "Unknown IP"}</span>
-          <Meta title={row.id}>{row.id}</Meta>
-        </Stack>
-      )
+      text: (row) => row.ip || "Unknown IP"
     },
     {
       id: "device",
@@ -211,8 +208,19 @@ const Sessions = () => {
       loadingRows={3}
       getRowId={(row) => row.id}
       rowLabel={(row) => row.ip || row.id}
+      rowHeight={64}
       rowActions={{
-        inline: [{ label: "Sign out", icon: LogOut, onSelect: (row) => setRevoking(row) }]
+        inline: [{ label: "Sign out", icon: LogOut, onSelect: (row) => setRevoking(row) }],
+        renderMenu: (row) => (
+          <DropdownMenuItem
+            onSelect={async () => {
+              if (await copyText(row.id)) toast.success("Copied session ID");
+            }}
+          >
+            <Icon name="copy" />
+            Copy session ID
+          </DropdownMenuItem>
+        )
       }}
     />
   );
