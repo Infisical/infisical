@@ -170,6 +170,7 @@ export type TAuditLogAppConnection =
   | "linear"
   | "jenkins"
   | "coolify"
+  | "buildkite"
   | "rfc2136";
 
 export type TAuditLogCaCrlRegenerationTrigger =

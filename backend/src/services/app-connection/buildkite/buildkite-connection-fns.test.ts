@@ -1,0 +1,112 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument */
+import { AxiosError, AxiosResponse } from "axios";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// `vi.mock` factories are hoisted above imports, so the spy they reference must come from `vi.hoisted`.
+const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
+
+vi.mock("@app/lib/config/request", () => ({
+  request: { request: (...args: unknown[]) => (requestMock as any)(...args) },
+  isRetryableRequestError: vi.fn(() => false)
+}));
+vi.mock("@app/lib/logger", () => ({
+  logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }
+}));
+
+/* eslint-disable import/first */
+import {
+  BUILDKITE_REQUIRED_SCOPES,
+  buildkiteRequest,
+  listBuildkiteItems,
+  validateBuildkiteConnectionCredentials
+} from "./buildkite-connection-fns";
+/* eslint-enable import/first */
+
+const config = { app: "buildkite", method: "api-token", credentials: { apiToken: "bkua_token" } } as any;
+
+const axiosErrorWithStatus = (status: number, data?: unknown, headers: Record<string, string> = {}) =>
+  new AxiosError("Request failed", undefined, undefined, undefined, { status, data, headers } as AxiosResponse);
+
+describe("validateBuildkiteConnectionCredentials", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("accepts a token with every scope a sync needs", async () => {
+    requestMock.mockResolvedValue({ data: { scopes: [...BUILDKITE_REQUIRED_SCOPES, "read_builds"] }, headers: {} });
+
+    await expect(validateBuildkiteConnectionCredentials(config)).resolves.toEqual(config.credentials);
+    expect(requestMock.mock.calls[0][0]).toMatchObject({ url: "/v2/access-token", method: "GET" });
+  });
+
+  it("names the scopes a token is missing", async () => {
+    requestMock.mockResolvedValue({ data: { scopes: ["read_organizations", "read_clusters"] }, headers: {} });
+
+    await expect(validateBuildkiteConnectionCredentials(config)).rejects.toThrow(
+      "The Buildkite API access token is missing the read_secrets_details, write_secrets scopes."
+    );
+  });
+
+  it("explains a rejected token", async () => {
+    requestMock.mockRejectedValue(axiosErrorWithStatus(401, { message: "Authentication required." }));
+
+    await expect(validateBuildkiteConnectionCredentials(config)).rejects.toThrow(
+      "Unable to validate Buildkite connection: Buildkite rejected the API access token"
+    );
+  });
+});
+
+describe("listBuildkiteItems", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("follows the next link until the last page", async () => {
+    requestMock
+      .mockResolvedValueOnce({ data: [{ id: "a" }], headers: { link: '<https://x?page=2>; rel="next"' } })
+      .mockResolvedValueOnce({ data: [{ id: "b" }], headers: { link: '<https://x?page=1>; rel="prev"' } });
+
+    await expect(listBuildkiteItems("bkua_token", "/v2/organizations")).resolves.toEqual([{ id: "a" }, { id: "b" }]);
+    expect(requestMock.mock.calls.map(([options]) => options.params)).toEqual([
+      { page: 1, per_page: 100 },
+      { page: 2, per_page: 100 }
+    ]);
+  });
+});
+
+describe("buildkiteRequest", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("waits for the rate limit the 429 names to reset before retrying", async () => {
+    requestMock
+      .mockRejectedValueOnce(
+        axiosErrorWithStatus(429, { scope: "rest_user", reset: 12 }, { "ratelimit-user-reset": "12", "ratelimit-reset": "40" })
+      )
+      .mockResolvedValueOnce({ data: "ok", headers: {} });
+
+    const response = buildkiteRequest("bkua_token", { method: "GET", path: "/v2/organizations" }, { waitOnRateLimit: true });
+
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(requestMock).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(response).resolves.toMatchObject({ data: "ok" });
+    expect(requestMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("fails on a 429 straight away unless asked to wait", async () => {
+    requestMock.mockRejectedValue(axiosErrorWithStatus(429, { reset: 12 }));
+
+    await expect(buildkiteRequest("bkua_token", { method: "GET", path: "/v2/organizations" })).rejects.toThrow(
+      "Request failed"
+    );
+    expect(requestMock).toHaveBeenCalledTimes(1);
+  });
+});

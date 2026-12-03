@@ -1,0 +1,22 @@
+<Steps>
+    <Step>
+        Log in to Buildkite, select **Personal Settings** in the global navigation, then select **API Access Tokens**.
+    </Step>
+    <Step>
+        Select **New API Access Token**, and enter your password if Buildkite asks for it.
+    </Step>
+    <Step>
+        Fill in the form:
+
+        - **Description**: A name that identifies the token, such as `infisical`
+        - **Credential Type**: **Token**
+        - **Organization Access**: The organizations that own the clusters you plan to sync to
+        - **Token Expiry**: How long the token stays valid; once it expires, syncs fail until you update the connection with a new token
+        - **REST API Scopes**: **READ** for **Organizations** and **Clusters**, and **READ** and **WRITE** for **Secrets**
+
+        Then select **Create New API Access Token**.
+    </Step>
+    <Step>
+        Copy the token and store it securely. Buildkite shows it only once.
+    </Step>
+</Steps>

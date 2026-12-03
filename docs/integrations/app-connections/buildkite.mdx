@@ -1,0 +1,79 @@
+---
+title: "Buildkite connection"
+sidebarTitle: "Buildkite"
+description: "Learn how to configure a Buildkite connection for Infisical."
+---
+
+import CreateApiAccessToken from "/snippets/app-connections/buildkite/create-api-access-token.mdx";
+import ConnectionFormFields from "/snippets/app-connections/buildkite/form-fields.mdx";
+
+A Buildkite connection authenticates Infisical to Buildkite with an [API access token](https://buildkite.com/docs/apis/managing-api-tokens), so Infisical can list your organizations and clusters and manage the [Buildkite secrets](https://buildkite.com/docs/pipelines/security/secrets/buildkite-secrets) in a cluster.
+
+Buildkite issues API access tokens to a user, not to an organization, so Infisical acts as the user who created the token.
+
+<Note>
+    This guide only authenticates Infisical with Buildkite. Once the app connection is ready, you can use it to set up integrations.
+</Note>
+
+## Prerequisites
+
+- Membership in the Buildkite organization that owns the clusters you plan to sync to
+- For each of those clusters, the [maintainer](https://buildkite.com/docs/pipelines/security/clusters/manage#manage-maintainers-on-a-cluster) role on the cluster or the administrator role in the organization, which Buildkite requires to create and update secrets
+
+## Step 1: Create a Buildkite API access token
+
+Infisical needs a Buildkite API access token that can read organizations and clusters, and read and write secrets.
+
+<CreateApiAccessToken />
+
+## Step 2: Create the app connection
+
+Next, create the app connection in Infisical.
+
+<Tip>
+    To create the connection using the API, use the Buildkite [Create](/api-reference/endpoints/app-connections/buildkite/create) endpoint.
+</Tip>
+
+<View title="Organization-level">
+    <Steps>
+        <Step>
+            In the sidebar, select **Integrations**, then open the **App Connections** tab.
+
+            ![App Connections Tab](/images/app-connections/general/add-connection.png)
+        </Step>
+        <Step>
+            Select **Add Connection** and choose **Buildkite**.
+        </Step>
+        <Step>
+            Fill out the form's fields:
+
+            <ConnectionFormFields />
+
+            Then, select **Connect to Buildkite**.
+        </Step>
+    </Steps>
+</View>
+
+<View title="Project-level">
+    <Steps>
+        <Step>
+            In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
+        </Step>
+        <Step>
+            Select **Add Connection** and choose **Buildkite**.
+        </Step>
+        <Step>
+            Fill out the form's fields:
+
+            <ConnectionFormFields />
+
+            Then, select **Connect to Buildkite**.
+        </Step>
+    </Steps>
+</View>
+
+When you submit the form, Infisical checks that Buildkite accepts the token and that the token has the `read_organizations`, `read_clusters`, `read_secrets_details`, and `write_secrets` scopes.
+
+<Check>
+    Your Buildkite app connection is ready to use.
+</Check>
