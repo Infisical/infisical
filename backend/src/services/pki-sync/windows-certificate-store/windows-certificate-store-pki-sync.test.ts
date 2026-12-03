@@ -162,6 +162,15 @@ describe("Windows Certificate Store scripts", () => {
     expect(script).not.toContain("$tcp.Connect(");
   });
 
+  test("the install script reads which bindings hold a certificate before it switches any", () => {
+    const script = buildStoreInstallScript(installInput);
+    const read = script.indexOf("$hadCertificate[$k] = [bool](Get-SslEntry $k)");
+    const firstSwitch = script.indexOf("for ($i = 0; $i -lt $Bindings.Count; $i++)", read);
+    expect(read).toBeGreaterThan(-1);
+    expect(firstSwitch).toBeGreaterThan(read);
+    expect(script).toContain("if (-not $created -and -not $hadCertificate[$sslKey]) { $Result.unboundBindings += $i }");
+  });
+
   test("the removal script carries the certificates to retire and the bindings to release", () => {
     const script = buildStoreRemoveScript({
       retire: [{ thumbprint: "AB".repeat(20), store: "WebHosting" }],

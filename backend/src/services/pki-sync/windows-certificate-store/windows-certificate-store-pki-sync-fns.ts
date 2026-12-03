@@ -126,9 +126,10 @@ const uniqueInstalled = (entries: TStoreInstalledCertificate[]) => {
 };
 
 // The record of what the sync installed is not tied to a server. A thumbprint identifies one certificate wherever it
-// is, so on a server the sync was just pointed at, a recorded thumbprint either is absent, and nothing happens, or
-// is a certificate this sync held. That keeps the record valid when the same server gets a new address or Gateway,
-// which nothing here could tell apart from a new server. It is never rebuilt from the certificate rows.
+// is, so on a server the sync was just pointed at, a recorded thumbprint is either absent, and its entry is dropped as
+// already gone, or is a copy of a certificate this sync delivered. That keeps the record valid when the same server
+// gets a new address or Gateway, which nothing here could tell apart from a new server. It is never rebuilt from the
+// certificate rows.
 export const readDestinationState = (raw: unknown): TWindowsCertificateStoreDestinationState => {
   const parsed = WindowsCertificateStoreDestinationStateSchema.safeParse(raw ?? {});
   return parsed.success ? parsed.data : { installed: [], bindings: [] };

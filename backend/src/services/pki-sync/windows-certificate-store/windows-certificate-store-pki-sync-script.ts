@@ -233,6 +233,10 @@ if ($accounts.Count -gt 0) {
 
 # Steps 4 and 5: point each binding at the new certificate in HTTP.sys, then confirm it serves it.
 $swapped = New-Object System.Collections.ArrayList
+# Read before anything is switched: bindings without SNI on one address and port share an HTTP.sys entry, so the
+# first one switched would make the rest look as if they already held a certificate.
+$hadCertificate = @{}
+foreach ($b in $Bindings) { $k = Get-SslKey $b; if (-not $hadCertificate.ContainsKey($k)) { $hadCertificate[$k] = [bool](Get-SslEntry $k) } }
 try {
   for ($i = 0; $i -lt $Bindings.Count; $i++) {
     $b = $Bindings[$i]
@@ -247,7 +251,7 @@ try {
     }
     $sslKey = Get-SslKey $b
     $previous = Get-SslEntry $sslKey
-    if (-not $created -and -not $previous) { $Result.unboundBindings += $i }
+    if (-not $created -and -not $hadCertificate[$sslKey]) { $Result.unboundBindings += $i }
     [void]$swapped.Add(@{ Binding = $b; Key = $sslKey; Previous = $previous; Created = $created })
     if ($previous -and $previous.Thumb -eq $Thumb -and $previous.Store -eq $StoreName) { continue }
     $verb = 'add'
