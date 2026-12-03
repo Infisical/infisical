@@ -5,5 +5,7 @@ export enum LinearIssueConstraint {
   Status = "status",
   Team = "team",
   Label = "label",
-  StatusSetBy = "status-set-by"
+  StatusSetBy = "status-set-by",
+  CreatedAfterChange = "created-after-change",
+  CreatedBeforeChange = "created-before-change"
 }

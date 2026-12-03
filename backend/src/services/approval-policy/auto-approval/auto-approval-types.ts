@@ -259,6 +259,8 @@ export const SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY: TAutoApprovalAvailab
         LinearIssueConstraint.Team,
         LinearIssueConstraint.Label,
         LinearIssueConstraint.StatusSetBy,
+        LinearIssueConstraint.CreatedAfterChange,
+        LinearIssueConstraint.CreatedBeforeChange,
         AUTO_APPROVAL_UNUSED_CONSTRAINT
       ]
     }
