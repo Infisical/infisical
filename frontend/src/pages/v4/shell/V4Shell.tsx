@@ -47,12 +47,13 @@ import {
   products,
   productHome,
   productOf,
+  productSections,
   projectBase,
   projectHome
 } from "./navigation";
 import { NotificationInbox, useNotificationInbox } from "./notifications";
 import { useBlockedProducts } from "./product-access";
-import { ProjectGate } from "./project-gate";
+import { ProjectGate, useProjectAccess } from "./project-gate";
 import { nameLabel, useProjectName } from "./resource-name";
 
 import styles from "./shell.module.css";
@@ -194,7 +195,7 @@ export const V4Shell = ({
     session.organization;
   const base = orgHref(orgId);
   const { selectedTab } = location.search as { selectedTab?: string };
-  const located: ShellLocation = nav
+  const resolved: ShellLocation = nav
     ? {
         level: "org",
         sections: orgSections(session.organization.isSubOrganization)
@@ -204,6 +205,17 @@ export const V4Shell = ({
         selectedTab,
         session.organization.isSubOrganization
       );
+  const gatedProjectId = resolved.projectId;
+  const projectAccess = useProjectAccess(gatedProjectId);
+  const located: ShellLocation =
+    projectAccess.denied && resolved.product
+      ? {
+          level: "product",
+          sections: productSections(productOf(resolved.product)),
+          product: resolved.product
+        }
+      : resolved;
+  const loadedProjectId = projectAccess.loaded ? located.projectId : undefined;
   const chrome = useShellChrome(located.level === "agent-vault" ? located.projectId : undefined);
   const needsPkiNav = located.level === "pki" || paletteOpen;
   const hasCertificateSyncs = useHasProjectCertificateSyncs(orgId, needsPkiNav);
@@ -219,7 +231,7 @@ export const V4Shell = ({
     [located.group, located.current].find((item) => item && adminOnlyPkiPages.includes(item.id));
   const agentVaultNav = useAgentVaultNav(
     orgId,
-    located.level === "agent-vault" ? located.projectId : undefined
+    located.level === "agent-vault" ? loadedProjectId : undefined
   );
   const at = [...agentVaultNav.hidden, ...(located.level === "pki" ? pkiHidden : [])].reduce(
     (shown, itemId) => withoutNavItem(shown, itemId),
@@ -230,10 +242,10 @@ export const V4Shell = ({
   const hue = hueOf(product);
   const sidebarCurrent = at.current ?? (at.projectId ? at.sections[0]?.items[0] : undefined);
   const projectName = useProjectName(at.projectId ?? "");
-  const agentVaultSetup = useAgentVaultSetupSidebar(orgId, at);
+  const agentVaultSetup = useAgentVaultSetupSidebar(orgId, { ...at, projectId: loadedProjectId });
   const blocked = useBlockedProducts(orgId);
   const approvals = usePendingApprovals(
-    at.product === ProjectType.SecretManager ? (at.projectId ?? "") : ""
+    at.product === ProjectType.SecretManager ? (loadedProjectId ?? "") : ""
   );
   const pendingCertRequests = usePendingRequestCount(orgId, at.level === "pki");
   const { data: pendingPamRequests = 0 } = useV4Adapter("pamAccess").usePendingApprovalCount(
@@ -355,9 +367,9 @@ export const V4Shell = ({
         <AccessRestricted requirement="Cert Manager admin" />
       </>
     );
-  else if (at.projectId)
+  else if (gatedProjectId)
     content = (
-      <ProjectGate key={at.projectId} projectId={at.projectId}>
+      <ProjectGate key={gatedProjectId} projectId={gatedProjectId}>
         {children}
       </ProjectGate>
     );

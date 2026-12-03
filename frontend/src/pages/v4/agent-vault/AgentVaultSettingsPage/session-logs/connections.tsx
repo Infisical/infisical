@@ -12,7 +12,6 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
-import { Card } from "@infisical/cipher/ui/card";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import {
   Dialog,
@@ -28,8 +27,17 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Stack } from "@infisical/cipher/ui/layout";
+import { NameLine } from "@infisical/cipher/ui/name-line";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle
+} from "@infisical/cipher/ui/sheet";
 import { SmallText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
@@ -313,12 +321,22 @@ const DeleteConnectionDialog = ({
 
 type Editing = { kind: "details" | "credentials" | "delete"; connection: TAppConnection };
 
-export const SessionLogConnections = ({ inUseId }: { inUseId: string | null }) => {
+export const SessionLogConnectionsSheet = ({
+  open,
+  onOpenChange,
+  inUseId
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  inUseId: string | null;
+}) => {
   const { projectId } = useProjectScope();
   const settings = useV4Adapter("agentVaultSettings");
   const { data: connections = [], isPending } = settings.useProjectConnections(projectId);
   // Organization connections aren't listed here, so the one session logs use is named when the list is empty.
-  const { data: available } = settings.useAvailableConnections(AppConnection.AWS, projectId);
+  const { data: available } = settings.useAvailableConnections(AppConnection.AWS, projectId, {
+    enabled: open
+  });
   const orgConnectionInUse = available?.find(
     (connection) => connection.id === inUseId && !connection.projectId
   );
@@ -336,10 +354,17 @@ export const SessionLogConnections = ({ inUseId }: { inUseId: string | null }) =
       text: (row) => row.name,
       render: (row) => (
         <Stack gap={0}>
-          <Inline gap={8} align="center" wrap={false}>
-            <span>{row.name}</span>
-            {row.id === inUseId && <Badge tone="info">In use</Badge>}
-          </Inline>
+          <NameLine
+            badges={
+              row.id === inUseId && (
+                <Badge tone="info" collapse>
+                  In use
+                </Badge>
+              )
+            }
+          >
+            {row.name}
+          </NameLine>
           {row.description && <SmallText muted>{row.description}</SmallText>}
         </Stack>
       )
@@ -355,95 +380,102 @@ export const SessionLogConnections = ({ inUseId }: { inUseId: string | null }) =
 
   return (
     <>
-      <Card
-        variant="framed"
-        flush
-        title={
-          <ProviderLabel kind="app-connection" value={AppConnection.AWS}>
-            AWS connections
-          </ProviderLabel>
-        }
-        hint="Only this project can use these. Organization connections live in Integrations."
-        action={
-          <Button
-            variant="accent"
-            icon="plus"
-            disabledReason={canCreate ? undefined : RESTRICTED}
-            onClick={() => setAdding(true)}
-          >
-            Add connection
-          </Button>
-        }
-      >
-        <DataTable
-          label="AWS connections"
-          rows={connections}
-          columns={columns}
-          loading={isPending}
-          getRowId={(row) => row.id}
-          rowLabel={(row) => row.name}
-          rowActions={{
-            inline: [
-              {
-                label: "Edit credentials",
-                icon: "key",
-                disabledReason: (row) => (canEdit(row.id) ? undefined : RESTRICTED),
-                onSelect: (row) => setEditing({ kind: "credentials", connection: row })
-              }
-            ],
-            renderMenu: (row) => {
-              const isInUse = row.id === inUseId;
-              let deleteReason: string | undefined;
-              if (!canDelete(row.id)) deleteReason = RESTRICTED;
-              else if (isInUse)
-                deleteReason =
-                  "Session logs use this connection. Turn session logs off, or choose another storage, before deleting it.";
-              return (
-                <>
-                  <DropdownMenuItem
-                    onSelect={async () => {
-                      if (await copyText(row.id)) saved("Connection ID copied");
-                    }}
-                  >
-                    <Icon name="copy" />
-                    Copy connection ID
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={!canEdit(row.id)}
-                    description={canEdit(row.id) ? undefined : RESTRICTED}
-                    onSelect={() => setEditing({ kind: "details", connection: row })}
-                  >
-                    <Icon name="settings" />
-                    Edit details
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant="destructive"
-                    disabled={Boolean(deleteReason)}
-                    description={deleteReason}
-                    onSelect={() => setEditing({ kind: "delete", connection: row })}
-                  >
-                    <Icon name="trash" />
-                    Delete connection
-                  </DropdownMenuItem>
-                </>
-              );
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent size="lg">
+          <SheetHeader
+            actions={
+              <Button
+                variant="accent"
+                icon="plus"
+                disabledReason={canCreate ? undefined : RESTRICTED}
+                onClick={() => setAdding(true)}
+              >
+                Add connection
+              </Button>
             }
-          }}
-          empty={
-            <EmptyState
-              size="sm"
-              icon="link"
-              title="No connections yet"
-              description={
-                orgConnectionInUse
-                  ? `Session logs use ${orgConnectionInUse.name}, an organization connection. Edit it in Integrations.`
-                  : "Add an AWS connection, then choose it for session logs."
+          >
+            <SheetTitle>
+              <ProviderLabel kind="app-connection" value={AppConnection.AWS}>
+                AWS connections
+              </ProviderLabel>
+            </SheetTitle>
+            <SheetDescription>
+              Only this project can use these. Organization connections live in Integrations.
+            </SheetDescription>
+          </SheetHeader>
+          <SheetBody>
+            <DataTable
+              ghost={false}
+              label="AWS connections"
+              rows={connections}
+              columns={columns}
+              loading={isPending}
+              getRowId={(row) => row.id}
+              rowLabel={(row) => row.name}
+              rowActions={{
+                inline: [
+                  {
+                    label: "Edit credentials",
+                    icon: "key",
+                    disabledReason: (row) => (canEdit(row.id) ? undefined : RESTRICTED),
+                    onSelect: (row) => setEditing({ kind: "credentials", connection: row })
+                  }
+                ],
+                renderMenu: (row) => {
+                  const isInUse = row.id === inUseId;
+                  let deleteReason: string | undefined;
+                  if (!canDelete(row.id)) deleteReason = RESTRICTED;
+                  else if (isInUse)
+                    deleteReason =
+                      "Session logs use this connection. Turn session logs off, or choose another storage, before deleting it.";
+                  return (
+                    <>
+                      <DropdownMenuItem
+                        onSelect={async () => {
+                          if (await copyText(row.id)) saved("Connection ID copied");
+                        }}
+                      >
+                        <Icon name="copy" />
+                        Copy connection ID
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={!canEdit(row.id)}
+                        description={canEdit(row.id) ? undefined : RESTRICTED}
+                        onSelect={() => setEditing({ kind: "details", connection: row })}
+                      >
+                        <Icon name="settings" />
+                        Edit details
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant="destructive"
+                        disabled={Boolean(deleteReason)}
+                        description={deleteReason}
+                        onSelect={() => setEditing({ kind: "delete", connection: row })}
+                      >
+                        <Icon name="trash" />
+                        Delete connection
+                      </DropdownMenuItem>
+                    </>
+                  );
+                }
+              }}
+              empty={
+                <EmptyState
+                  size="sm"
+                  icon="link"
+                  title="No connections yet"
+                  description={
+                    orgConnectionInUse
+                      ? `Session logs use ${orgConnectionInUse.name}, an organization connection. Edit it in Integrations.`
+                      : "Add an AWS connection, then choose it for session logs."
+                  }
+                />
               }
             />
-          }
-        />
-      </Card>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
       <AddConnectionSheet
         open={adding}
         onOpenChange={setAdding}

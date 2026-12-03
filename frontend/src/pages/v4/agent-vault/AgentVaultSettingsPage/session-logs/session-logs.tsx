@@ -14,7 +14,14 @@ import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Code } from "@infisical/cipher/ui/code";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@infisical/cipher/ui/dropdown-menu";
 import { Field } from "@infisical/cipher/ui/field";
+import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Select } from "@infisical/cipher/ui/select";
@@ -51,7 +58,7 @@ import {
 
 import { useProjectPermission } from "../../../access/permissions";
 import { useProjectScope } from "../../../access/project/scope";
-import { saved } from "../../../access/toast";
+import { failed, saved } from "../../../access/toast";
 import { ConnectionCombobox } from "../../../components/connection-combobox";
 import { useConnectionCreateAction } from "../../../components/connection-create-action";
 import { RegionCombobox } from "../../../components/region-combobox";
@@ -60,7 +67,7 @@ import type { TSessionLogPlan } from "../../../data/agent-vault-settings/contrac
 import { AwsSetupDialog, HostBlockedMessage } from "./aws-setup-dialog";
 import {
   EditCredentialsDialog,
-  SessionLogConnections,
+  SessionLogConnectionsSheet,
   useConnectionPermissions
 } from "./connections";
 import { UpgradeDialog } from "./upgrade-dialog";
@@ -95,16 +102,39 @@ const READ_ACCESS_ALERTS: Record<
   }
 };
 
+const TurnOffButton = ({ onTurnOff }: { onTurnOff: () => Promise<void> }) => {
+  const [pending, setPending] = useState(false);
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      loading={pending}
+      onClick={async () => {
+        setPending(true);
+        try {
+          await onTurnOff();
+        } finally {
+          setPending(false);
+        }
+      }}
+    >
+      Turn off
+    </Button>
+  );
+};
+
 const SessionLogAlerts = ({
   state,
   plan,
   onUpgrade,
-  onAwsSetup
+  onAwsSetup,
+  onTurnOff
 }: {
   state: TAgentVaultSessionLogSettingsState;
   plan: TSessionLogPlan;
   onUpgrade: (type: AgentVaultSessionLogStorageType) => void;
   onAwsSetup: (target: AwsSetupTarget) => void;
+  onTurnOff?: () => Promise<void>;
 }) => {
   const { orgId, projectId } = useProjectScope();
   const adapter = useV4Adapter("agentVaultSettings");
@@ -126,16 +156,16 @@ const SessionLogAlerts = ({
   if (isBlockedByPlan && storageType === AgentVaultSessionLogStorageType.Default) {
     planAlert = {
       title: "Session logs aren't being recorded",
-      message: `Your plan doesn't include default storage. Upgrade to record and view them, or turn session logs off${
-        isOnPlan(AgentVaultSessionLogStorageType.External) ? " or switch to external storage" : ""
+      message: `Your plan doesn't include default storage. Upgrade to record and view them${
+        isOnPlan(AgentVaultSessionLogStorageType.External) ? ", or switch to external storage" : ""
       }.`
     };
   } else if (isBlockedByPlan) {
     planAlert = {
       title: "Your plan no longer includes external storage",
-      message: `Upgrade to see recorded logs and keep recording. Recorded logs stay in your bucket. You can also turn session logs off${
-        isDefaultUsable ? " or switch to default storage" : ""
-      }.`
+      message: `Upgrade to see recorded logs and keep recording. Recorded logs stay in your bucket.${
+        isDefaultUsable ? " You can also switch to default storage." : ""
+      }`
     };
   }
 
@@ -151,9 +181,12 @@ const SessionLogAlerts = ({
           tone="warn"
           title={planAlert.title}
           actions={
-            <Button variant="outline" size="sm" onClick={() => onUpgrade(storageType)}>
-              Upgrade
-            </Button>
+            <>
+              <Button variant="outline" size="sm" onClick={() => onUpgrade(storageType)}>
+                Upgrade
+              </Button>
+              {onTurnOff && <TurnOffButton onTurnOff={onTurnOff} />}
+            </>
           }
         >
           {planAlert.message}
@@ -190,18 +223,22 @@ const SessionLogAlerts = ({
 
 const initialValues = (
   state: TAgentVaultSessionLogSettingsState,
+  plan: TSessionLogPlan,
   isDefaultUsable: boolean
 ): TSessionLogFormValues => {
   const current = state.settings;
+  const isRecording = Boolean(
+    current?.enabled && isAgentVaultSessionLogStorageOnPlan(current.storage.type, plan)
+  );
   const external = externalOf(current);
-  // While on, the form opens on the storage in use, even one the plan leaves out, so it matches the plan
-  // warning. An off row holds default storage without anyone picking it, so off starts on what the plan allows.
+  // Storage the plan leaves out records nothing, so the form opens off, as the status says. An off row holds
+  // default storage without anyone picking it, so off starts on what the plan allows.
   const unchosenStorageType = isDefaultUsable
     ? AgentVaultSessionLogStorageType.Default
     : AgentVaultSessionLogStorageType.External;
   return {
-    enabled: current?.enabled ?? false,
-    storageType: current?.enabled ? current.storage.type : unchosenStorageType,
+    enabled: isRecording,
+    storageType: isRecording && current ? current.storage.type : unchosenStorageType,
     appConnectionId: external?.appConnectionId ?? "",
     bucket: external?.bucket ?? "",
     region: external?.region ?? AWS_REGIONS[0].slug,
@@ -267,16 +304,17 @@ const SessionLogSettingsCard = ({
   const canTurnOn = canTurnOnAgentVaultSessionLogs(isDefaultStorageConfigured, plan);
   const isRecording = Boolean(settings?.enabled && isOnPlan(settings.storage.type));
 
-  const initial = initialValues(state, isDefaultUsable);
+  const initial = initialValues(state, plan, isDefaultUsable);
   const [draft, setDraft] = useState(initial);
   const [submitted, setSubmitted] = useState(false);
   const [confirmOff, setConfirmOff] = useState<((confirmed: boolean) => void) | null>(null);
   const [editingCredentials, setEditingCredentials] = useState(false);
+  const [managingConnections, setManagingConnections] = useState(false);
 
   useEffect(() => {
-    setDraft(initialValues(state, isDefaultUsable));
+    setDraft(initialValues(state, plan, isDefaultUsable));
     setSubmitted(false);
-  }, [state, isDefaultUsable]);
+  }, [state, plan, isDefaultUsable]);
 
   const set = (patch: Partial<TSessionLogFormValues>) => setDraft({ ...draft, ...patch });
   const dirty = !isSameValues(draft, initial);
@@ -348,17 +386,28 @@ const SessionLogSettingsCard = ({
     });
   };
 
+  // Turning off forgets the storage, and an external bucket is easy to lose track of, so that one is confirmed.
+  const confirmTurnOff = () =>
+    savedExternal
+      ? new Promise<boolean>((resolve) => {
+          setConfirmOff(() => resolve);
+        })
+      : Promise.resolve(true);
+
+  const turnOff = async () => {
+    if (!(await confirmTurnOff())) return;
+    try {
+      await save({ enabled: false });
+    } catch (error) {
+      failed("Couldn't turn off session logs", error);
+    }
+  };
+
   const onSave = async () => {
     setSubmitted(true);
     if (issues) throw new Error("Fix the highlighted fields, then save again.");
-    // Turning off forgets the storage, and an external bucket is easy to lose track of, so that one is confirmed.
     if (!draft.enabled) {
-      if (savedExternal) {
-        const confirmed = await new Promise<boolean>((resolve) => {
-          setConfirmOff(() => resolve);
-        });
-        if (!confirmed) throw new Error("Not saved. Session logs are still on.");
-      }
+      if (!(await confirmTurnOff())) throw new Error("Not saved. Session logs are still on.");
       await save({ enabled: false });
       return;
     }
@@ -374,8 +423,23 @@ const SessionLogSettingsCard = ({
     setConfirmOff(null);
   };
 
+  const canReadAppConnections = permission.can(
+    ProjectPermissionAppConnectionActions.Read,
+    ProjectPermissionSub.AppConnections
+  );
+  const hasConnectionMenu =
+    Boolean(savedExternal?.appConnectionId) ||
+    (canReadAppConnections && projectConnections.length > 0);
+
   return (
     <>
+      <SessionLogAlerts
+        state={state}
+        plan={plan}
+        onUpgrade={onUpgrade}
+        onAwsSetup={onAwsSetup}
+        onTurnOff={canEditSettings ? turnOff : undefined}
+      />
       <SettingsCard
         title={
           <>
@@ -383,6 +447,39 @@ const SessionLogSettingsCard = ({
           </>
         }
         badges={<Badge tone={isRecording ? "ok" : "outline"}>{isRecording ? "On" : "Off"}</Badge>}
+        action={
+          hasConnectionMenu && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" icon="more" iconOnly>
+                  Session log options
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {savedExternal?.appConnectionId && (
+                  <DropdownMenuItem
+                    disabled={!canEditConnection}
+                    description={
+                      canEditConnection
+                        ? undefined
+                        : "Session logs use an organization connection. Edit its credentials in Integrations."
+                    }
+                    onSelect={() => setEditingCredentials(true)}
+                  >
+                    <Icon name="key" />
+                    Edit AWS credentials
+                  </DropdownMenuItem>
+                )}
+                {canReadAppConnections && (
+                  <DropdownMenuItem onSelect={() => setManagingConnections(true)}>
+                    <Icon name="link" />
+                    Manage connections
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
+        }
         dirty={dirty}
         locked={
           canEditSettings ? undefined : "You don't have permission to change session log settings"
@@ -578,6 +675,13 @@ const SessionLogSettingsCard = ({
           onClose={() => setEditingCredentials(false)}
         />
       )}
+      {canReadAppConnections && (
+        <SessionLogConnectionsSheet
+          open={managingConnections}
+          onOpenChange={setManagingConnections}
+          inUseId={savedExternal?.appConnectionId ?? null}
+        />
+      )}
     </>
   );
 };
@@ -589,29 +693,15 @@ export const SessionLogsTab = () => {
   const { data: plan } = adapter.useSessionLogPlan(orgId);
   const [upgradeFor, setUpgradeFor] = useState<AgentVaultSessionLogStorageType | null>(null);
   const [awsSetup, setAwsSetup] = useState<AwsSetupTarget | null>(null);
-  const { permission } = useProjectPermission(projectId);
-  const canReadAppConnections = permission.can(
-    ProjectPermissionAppConnectionActions.Read,
-    ProjectPermissionSub.AppConnections
-  );
   if (!state || !plan) return <SettingsCard title="Session logs" loading onSave={noop} />;
   return (
     <Stack gap={24}>
-      <SessionLogAlerts
-        state={state}
-        plan={plan}
-        onUpgrade={setUpgradeFor}
-        onAwsSetup={setAwsSetup}
-      />
       <SessionLogSettingsCard
         state={state}
         plan={plan}
         onUpgrade={setUpgradeFor}
         onAwsSetup={setAwsSetup}
       />
-      {canReadAppConnections && (
-        <SessionLogConnections inUseId={externalOf(state.settings)?.appConnectionId ?? null} />
-      )}
       <AwsSetupDialog
         open={Boolean(awsSetup)}
         onOpenChange={(open) => !open && setAwsSetup(null)}
