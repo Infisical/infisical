@@ -441,6 +441,32 @@ describe("LdapSignInService.signIn", () => {
     expect(session.newUser).toEqual({ username: "alice@example.com", email: "alice@example.com" });
   });
 
+  test("should stamp the config's last use after the seats sync", async () => {
+    // Setup
+    const { service, seedConfig, ldapConfigStore } = arrange();
+    const config = await seedConfig();
+
+    // Action
+    await service.signIn(signInInput({ ldapConfigId: config.id }));
+
+    // Assert
+    expect((await ldapConfigStore.findByOrgId(ORG_ID))?.lastUsed).toBeInstanceOf(Date);
+  });
+
+  test("should not stamp another org's config", async () => {
+    // Setup
+    const { service, ldapConfigStore } = arrange();
+    const other = await ldapConfigStore.insert(
+      LdapConfig.create({ orgId: "other-org", ...ldapSettings({ encryptedLdapBindDN: Buffer.from("x") }) })
+    );
+
+    // Action
+    await service.signIn(signInInput({ ldapConfigId: other.id }));
+
+    // Assert
+    expect((await ldapConfigStore.findByOrgId("other-org"))?.lastUsed).toBeNull();
+  });
+
   test("should carry the resolution's audits on the error of a failed session", async () => {
     // Setup
     const { service, accounts } = arrange();

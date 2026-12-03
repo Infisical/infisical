@@ -2,16 +2,20 @@ import { OrganizationActionScope, TLdapConfigs, TLdapGroupMaps } from "@app/db/s
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TGroupManagementService } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
+  OrgPermissionSsoActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import { isPatchValueChanged } from "@app/lib/fn/undefined";
 import { SsoProvider } from "@app/lib/types";
 
+import { TOrgSsoSettingsService } from "../../../ce/services/org-sso-settings/service";
 import { LdapConfig } from "../../models/ldap-config";
 import { LdapGroupMap } from "../../models/ldap-group-map";
 import {
@@ -21,7 +25,8 @@ import {
   TLdapGroupMapStore,
   TLdapGroupMapWithGroup,
   TLdapServer,
-  TSsoConfigMetrics
+  TSsoConfigMetrics,
+  TUserFederationEeStores
 } from "../dependencies";
 import { SsoConfigGuards } from "../helpers/sso-config-guards";
 
@@ -67,7 +72,9 @@ export type TLdapGroupMapResult = TLdapGroupMaps & { groupSlug: string; organiza
 export type TLdapService = {
   getConfig(actor: TActorContext): Promise<TLdapConfigView>;
   createConfig(input: { actor: TActorContext } & TLdapConfigInput): Promise<TLdapConfigResult>;
-  updateConfig(input: { actor: TActorContext } & Partial<TLdapConfigInput>): Promise<TLdapConfigResult>;
+  updateConfig(
+    input: { actor: TActorContext } & Partial<TLdapConfigInput>
+  ): Promise<TLdapConfigResult & { ssoEnforcementDisabled: boolean }>;
   deleteConfig(actor: TActorContext): Promise<TLdapConfigResult>;
   listGroupMaps(input: { actor: TActorContext; ldapConfigId: string }): Promise<TLdapGroupMapWithGroup[]>;
   createGroupMap(input: {
@@ -125,7 +132,9 @@ export class LdapService implements TLdapService {
     private readonly groupManagementService: TGroupManagementService,
     private readonly guards: SsoConfigGuards,
     private readonly metrics: TSsoConfigMetrics,
-    private readonly ldapClient: Pick<TLdapClient, "assertUrlAllowed" | "testConnection" | "searchGroups">
+    private readonly ldapClient: Pick<TLdapClient, "assertUrlAllowed" | "testConnection" | "searchGroups">,
+    private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
+    private readonly orgSsoSettingsService: TOrgSsoSettingsService
   ) {}
 
   async getConfig(actor: TActorContext): Promise<TLdapConfigView> {
@@ -217,7 +226,9 @@ export class LdapService implements TLdapService {
     clientCertificate,
     clientKeyCertificate,
     ...settings
-  }: { actor: TActorContext } & Partial<TLdapConfigInput>): Promise<TLdapConfigResult> {
+  }: { actor: TActorContext } & Partial<TLdapConfigInput>): Promise<
+    TLdapConfigResult & { ssoEnforcementDisabled: boolean }
+  > {
     const orgId = actor.org.id;
     await this.assertAllowed(actor, OrgPermissionActions.Edit);
     await this.assertInPlan(
@@ -242,15 +253,30 @@ export class LdapService implements TLdapService {
     const encrypt = (value: string) => encryptor({ plainText: Buffer.from(value) }).cipherTextBlob;
     // An empty client certificate or key removes it.
     const encryptOptional = (value: string) => (value ? encrypt(value) : null);
-    config.reconfigure({
-      ...settings,
-      encryptedLdapBindDN: bindDN === undefined ? undefined : encrypt(bindDN),
-      encryptedLdapBindPass: bindPass === undefined ? undefined : encrypt(bindPass),
-      encryptedLdapCaCertificate: caCert === undefined ? undefined : encrypt(caCert),
-      encryptedLdapClientCertificate: clientCertificate === undefined ? undefined : encryptOptional(clientCertificate),
-      encryptedLdapClientKeyCertificate:
-        clientKeyCertificate === undefined ? undefined : encryptOptional(clientKeyCertificate)
-    });
+    const credentialsChanged = (
+      [
+        [bindDN, current.bindDN],
+        [bindPass, current.bindPass],
+        [caCert, current.caCert],
+        [clientCertificate, current.clientCertificate],
+        [clientKeyCertificate, current.clientKeyCertificate]
+      ] as [string | undefined, string][]
+    ).some(([next, now]) => isPatchValueChanged(next, now));
+    const { enforcementMustBeDisabled } = config.reconfigure(
+      {
+        ...settings,
+        encryptedLdapBindDN: bindDN === undefined ? undefined : encrypt(bindDN),
+        encryptedLdapBindPass: bindPass === undefined ? undefined : encrypt(bindPass),
+        encryptedLdapCaCertificate: caCert === undefined ? undefined : encrypt(caCert),
+        encryptedLdapClientCertificate:
+          clientCertificate === undefined ? undefined : encryptOptional(clientCertificate),
+        encryptedLdapClientKeyCertificate:
+          clientKeyCertificate === undefined ? undefined : encryptOptional(clientKeyCertificate)
+      },
+      { credentialsChanged }
+    );
+    // Turning enforcement off changes an SSO setting, so it needs the permission that guards that setting.
+    if (enforcementMustBeDisabled && org.isSsoEnforced) await this.assertSsoEditAllowed(actor);
     const server: TLdapServer = {
       url: config.url,
       bindDN: bindDN ?? current.bindDN,
@@ -262,11 +288,16 @@ export class LdapService implements TLdapService {
 
     // Bound before the write, so a slow directory never holds a pooled connection open in a transaction.
     if (!(await this.ldapClient.testConnection(server))) throw new RuleViolationError({ message: CONNECTION_FAILED });
-    const saved = await this.ldapConfigStore.saveConfiguration(config);
+    // Enforcement requires a working sign-in; leaving it on after the connection changed could lock members out.
+    const { saved, ssoEnforcementDisabled } = await this.transactionRunner.run(async ({ stores, tx }) => ({
+      saved: await stores.ldapConfigStore.saveConfiguration(config),
+      ssoEnforcementDisabled:
+        enforcementMustBeDisabled && (await this.orgSsoSettingsService.within(tx).disableEnforcement(orgId))
+    }));
     if (!saved) throw configNotFound(orgId);
 
     this.metrics.recordConfigChange({ provider: SsoProvider.Ldap, action: SsoConfigChange.Update, orgId });
-    return { ...saved.toJSON(), organizationName: org.name };
+    return { ...saved.toJSON(), organizationName: org.name, ssoEnforcementDisabled };
   }
 
   async deleteConfig(actor: TActorContext): Promise<TLdapConfigResult> {
@@ -276,7 +307,15 @@ export class LdapService implements TLdapService {
     const config = await this.ldapConfigStore.findByOrgId(orgId, PRIMARY);
     if (!config) throw configNotFound(orgId);
     const org = await this.guards.findOrg(orgId);
-    const deleted = await this.ldapConfigStore.delete(config.id);
+    if (config.isActive && org?.isSsoEnforced) await this.assertSsoEditAllowed(actor);
+
+    // Enforcement needs an active SSO config. An inactive one may sit beside another method's active config, whose
+    // enforcement must stay.
+    const deleted = await this.transactionRunner.run(async ({ stores, tx }) => {
+      const removed = await stores.ldapConfigStore.delete(config.id);
+      if (config.isActive) await this.orgSsoSettingsService.within(tx).disableEnforcement(orgId);
+      return removed;
+    });
     if (!deleted) throw configNotFound(orgId);
 
     this.metrics.recordConfigChange({ provider: SsoProvider.Ldap, action: SsoConfigChange.Delete, orgId });
@@ -410,6 +449,15 @@ export class LdapService implements TLdapService {
       scope: OrganizationActionScope.ParentOrganization
     });
     permission.assert({ action, subject: OrgPermissionSubjects.Ldap });
+  }
+
+  private async assertSsoEditAllowed(actor: TActorContext): Promise<void> {
+    const permission = await this.orgPermissionService.getOrgPermission({
+      actor,
+      orgId: actor.org.id,
+      scope: OrganizationActionScope.ParentOrganization
+    });
+    permission.assert({ action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso });
   }
 
   private async assertInPlan(orgId: string, message: string): Promise<void> {

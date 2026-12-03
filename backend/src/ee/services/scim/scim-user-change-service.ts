@@ -40,7 +40,7 @@ import { TProjectAccessRevokeServiceFactory } from "@app/services/membership/pro
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { deleteOrgMembershipsFn } from "@app/services/org/org-fns";
 import { emitGroupRemoved, toOrgMembershipActors } from "@app/services/org/org-membership-events";
-import { OrgAuthMethod } from "@app/services/org/org-types";
+import { isScimCapableOrgAuthMethod, OrgAuthMethod } from "@app/services/org/org-types";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -215,7 +215,7 @@ export const scimUserChangeServiceFactory = ({
     operations
   }) => {
     const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
-    if (!org.orgAuthMethod) {
+    if (!isScimCapableOrgAuthMethod(org.orgAuthMethod)) {
       throw new ScimRequestError({
         detail: "Neither SAML or OIDC SSO is configured",
         status: 400
@@ -383,7 +383,7 @@ export const scimUserChangeServiceFactory = ({
     externalId
   }) => {
     const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
-    if (!org.orgAuthMethod) {
+    if (!isScimCapableOrgAuthMethod(org.orgAuthMethod)) {
       throw new ScimRequestError({
         detail: "Neither SAML or OIDC SSO is configured",
         status: 400

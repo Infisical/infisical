@@ -327,6 +327,18 @@ describe("ScimUserService.createUser", () => {
     await expect(result).rejects.toEqual(scimRefusal(RuleViolationError, "Neither SAML or OIDC SSO is configured"));
   });
 
+  test("should refuse an org whose only SSO config is LDAP", async () => {
+    // Setup
+    const scim = buildScim();
+    scim.organizationsService.orgRows.set(SCIM_ORG_ID, { scimEnabled: true, orgAuthMethod: "ldap" });
+
+    // Action
+    const result = scim.scimUserService.createUser(input);
+
+    // Assert
+    await expect(result).rejects.toEqual(scimRefusal(RuleViolationError, "Neither SAML or OIDC SSO is configured"));
+  });
+
   test("should refuse an address on a domain the org has not verified", async () => {
     // Setup
     const scim = buildScim();

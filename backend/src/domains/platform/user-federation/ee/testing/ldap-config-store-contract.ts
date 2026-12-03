@@ -79,11 +79,14 @@ export const describeLdapConfigStoreContract = (name: string, setup: () => Promi
           })
         })
       );
-      config.reconfigure({
-        url: "ldaps://ldap2.example.com:636",
-        encryptedLdapClientCertificate: null,
-        encryptedLdapClientKeyCertificate: null
-      });
+      config.reconfigure(
+        {
+          url: "ldaps://ldap2.example.com:636",
+          encryptedLdapClientCertificate: null,
+          encryptedLdapClientKeyCertificate: null
+        },
+        { credentialsChanged: true }
+      );
 
       // Action
       const saved = await ldapConfigStore.saveConfiguration(config);
@@ -95,6 +98,41 @@ export const describeLdapConfigStoreContract = (name: string, setup: () => Promi
         encryptedLdapClientKeyCertificate: null,
         encryptedLdapBindPass: Buffer.from("bind-pass")
       });
+    });
+
+    test("should keep a concurrent sign-in's last use when a change leaves the connection as it was", async () => {
+      // Setup
+      const { ldapConfigStore, newOrg } = await setup();
+      const orgId = await newOrg();
+      const config = await ldapConfigStore.insert(LdapConfig.create({ orgId, ...ldapSettings() }));
+      const signIn = (await ldapConfigStore.findByOrgId(orgId))!;
+      signIn.recordUse(new Date("2026-01-01T00:00:00Z"));
+      await ldapConfigStore.saveLastUsed(signIn);
+      config.reconfigure({ groupSearchBase: "ou=teams,dc=example,dc=com" }, { credentialsChanged: false });
+
+      // Action
+      const saved = await ldapConfigStore.saveConfiguration(config);
+
+      // Assert
+      expect(saved?.toJSON().groupSearchBase).toBe("ou=teams,dc=example,dc=com");
+      expect(saved?.lastUsed).toEqual(new Date("2026-01-01T00:00:00Z"));
+    });
+
+    test("should clear the last use when a change resets it", async () => {
+      // Setup
+      const { ldapConfigStore, newOrg } = await setup();
+      const orgId = await newOrg();
+      const config = await ldapConfigStore.insert(LdapConfig.create({ orgId, ...ldapSettings() }));
+      config.recordUse();
+      await ldapConfigStore.saveLastUsed(config);
+      config.reconfigure({ url: "ldaps://ldap3.example.com:636" }, { credentialsChanged: false });
+
+      // Action
+      const saved = await ldapConfigStore.saveConfiguration(config);
+
+      // Assert
+      expect(saved?.url).toBe("ldaps://ldap3.example.com:636");
+      expect(saved?.lastUsed).toBeNull();
     });
 
     test("should return the deleted config, and null for one already gone", async () => {

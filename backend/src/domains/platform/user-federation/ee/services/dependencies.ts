@@ -47,6 +47,7 @@ export type TLdapConfigStore = {
   findInOrg(input: { id: string; orgId: string }, options?: TReadOptions): Promise<LdapConfig | null>;
   insert(config: LdapConfig): Promise<LdapConfig>;
   saveConfiguration(config: LdapConfig): Promise<LdapConfig | null>;
+  saveLastUsed(config: LdapConfig): Promise<void>;
   delete(id: string): Promise<LdapConfig | null>;
 };
 

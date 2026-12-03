@@ -738,12 +738,12 @@ export class InvitationService implements TInvitationService {
     return (await this.instanceConfigService.getLoginPolicy()).allows(LoginMethod.EMAIL);
   }
 
-  // LDAP signs in with credentials and has no redirect, so an org enforcing it (or anything else) sends people to the
-  // login page.
+  // LDAP signs in with credentials and has no redirect, so it goes to the org's LDAP login form.
   private ssoLoginUrl(org: TOrganizationWithAuthMethod): string {
     const slug = encodeURIComponent(org.slug);
     if (org.orgAuthMethod === "oidc") return `${this.siteUrl}/api/v1/sso/oidc/login?orgSlug=${slug}`;
     if (org.orgAuthMethod === "saml") return `${this.siteUrl}/api/v1/sso/redirect/saml2/organizations/${slug}`;
+    if (org.orgAuthMethod === "ldap") return `${this.siteUrl}/login/ldap?organizationSlug=${slug}`;
     return `${this.siteUrl}/login`;
   }
 
