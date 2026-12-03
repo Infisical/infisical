@@ -110,6 +110,13 @@ export class GroupMemberStore implements TGroupMemberStore {
   }): Promise<GroupMember[]> {
     try {
       const knex = this.connection.writer();
+      // A grant that checks the member still reaches a project (lockUserProjectMemberships) locks these rows, so it
+      // waits for this removal and then sees it. Locked in id order, as that check does, before the member rows.
+      await knex(TableName.Membership)
+        .where({ scope: AccessScope.Project, actorGroupId: groupId })
+        .orderBy("id")
+        .select("id")
+        .forUpdate();
       const removed: GroupMember[] = [];
       for (const kind of MEMBER_KINDS) {
         const ids = idsOfKind(actors, kind);
