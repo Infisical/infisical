@@ -20,7 +20,7 @@ import { outputMaskingGatewayOptions, resolveAccessControls } from "@app/ee/serv
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { setupGatewayProxy, withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { TGatewayV2ConnectionDetails,GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
+import { TGatewayV2ConnectionDetails, GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";

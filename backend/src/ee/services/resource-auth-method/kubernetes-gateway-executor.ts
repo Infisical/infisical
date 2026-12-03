@@ -1,6 +1,6 @@
 import { request as httpRequest } from "@app/lib/config/request";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayHttpProxyActions, GatewayProxyProtocol,TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
+import { GatewayHttpProxyActions, GatewayProxyProtocol, TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 import { getSharedHttpsAgent } from "@app/lib/validator/safe-request";
 
 import { TKubernetesRequestExecutor } from "./kubernetes-auth-fns";

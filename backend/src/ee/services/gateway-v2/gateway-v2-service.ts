@@ -34,7 +34,7 @@ import {
   GatewayTransport,
   PAM_INFO_OID
 } from "@app/lib/gateway-v2/gateway-v2-constants";
-import { GatewayProxyProtocol,TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
+import { GatewayProxyProtocol, TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { assertHostNotInfisicalInfrastructure } from "@app/lib/validator/validate-host";
