@@ -7,6 +7,7 @@ import { TAzureDnsConnection } from "@app/services/app-connection/azure-dns/azur
 
 import { AcmeDnsProvider } from "../acme/acme-certificate-authority-enums";
 import { azureDnsAppendTxtRecord, azureDnsRemoveTxtRecord } from "../acme/dns-providers/azure-dns";
+import { TDnsRecordLockKeyStore } from "../acme/dns-providers/dns-record-lock";
 import { DNS_TXT_RECORD_PROVIDERS, TDnsTxtRecordProviderDeps } from "./dns-txt-records";
 import { route53AppendTxtRecord } from "./route53";
 
@@ -76,13 +77,24 @@ const appendToRoute53 = () =>
     {} as TInstanceConfigService
   );
 
-const appendToAzure = () =>
+const AZURE_ZONE_ID = "/subscriptions/s/resourceGroups/r/providers/Microsoft.Network/dnszones/example.com";
+const azureConnection = {
+  id: "azure-connection",
+  credentials: { tenantId: "t", clientId: "c", clientSecret: "s" }
+} as TAzureDnsConnection;
+const lockStub = () => {
+  const release = vi.fn().mockResolvedValue(undefined);
+  return { release, keyStore: { acquireLock: vi.fn().mockResolvedValue({ release }) } };
+};
+
+const appendToAzure = (keyStore = lockStub().keyStore) =>
   azureDnsAppendTxtRecord(
-    { credentials: { tenantId: "t", clientId: "c", clientSecret: "s" } } as TAzureDnsConnection,
-    "/subscriptions/s/resourceGroups/r/providers/Microsoft.Network/dnszones/example.com",
+    azureConnection,
+    AZURE_ZONE_ID,
     "_validation-persist",
     OUR_VALUE,
-    { signToken: vi.fn() }
+    { signToken: vi.fn() },
+    keyStore as unknown as TDnsRecordLockKeyStore
   );
 
 const upsertThrough = (provider: AcmeDnsProvider) =>
@@ -169,6 +181,21 @@ describe("TXT record append for the persistent DNS TXT record", () => {
     );
   });
 
+  test("Azure DNS holds a per-record lock while it updates the record set", async () => {
+    const { keyStore, release } = lockStub();
+    requestGet.mockResolvedValueOnce({ data: { etag: "etag-1", properties: { TXTRecords: [] } } });
+
+    await appendToAzure(keyStore);
+
+    expect(keyStore.acquireLock).toHaveBeenCalledWith(
+      [`acme-dns-record-mutex-azure-connection-${AZURE_ZONE_ID.toLowerCase()}-_validation-persist`],
+      expect.any(Number),
+      expect.anything()
+    );
+    expect(requestPut).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
   test("Azure DNS creates the record set when it doesn't exist yet", async () => {
     requestGet.mockRejectedValueOnce(
       new AxiosError("Not Found", "ERR_BAD_REQUEST", undefined, undefined, { status: 404 } as AxiosResponse)
@@ -251,11 +278,12 @@ describe("Azure DNS ACME challenge cleanup", () => {
 
   const removeFromAzure = () =>
     azureDnsRemoveTxtRecord(
-      { credentials: { tenantId: "t", clientId: "c", clientSecret: "s" } } as TAzureDnsConnection,
-      "/subscriptions/s/resourceGroups/r/providers/Microsoft.Network/dnszones/example.com",
+      azureConnection,
+      AZURE_ZONE_ID,
       "_dmarc",
       OUR_VALUE,
-      { signToken: vi.fn() }
+      { signToken: vi.fn() },
+      lockStub().keyStore as unknown as TDnsRecordLockKeyStore
     );
 
   beforeEach(() => {

@@ -9,15 +9,17 @@ import {
 import { TAzureDnsConnection } from "@app/services/app-connection/azure-dns/azure-dns-connection-types";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
+import { TDnsRecordLockKeyStore, withDnsRecordLock } from "./dns-record-lock";
+
 // Covers the token request plus one read and one write; the etag check still guards a write that outlives the lock.
-export const AZURE_DNS_RECORD_LOCK_TTL_MS = 60_000;
+const RECORD_LOCK_TTL_MS = 60_000;
 
 type TAzureTxtRecordSet = {
   etag?: string;
   properties?: { TTL?: number; metadata?: Record<string, string>; TXTRecords?: { value: string[] }[] };
 };
 
-export const azureDnsAppendTxtRecord = async (
+const appendTxtRecord = async (
   connection: TAzureDnsConnection,
   hostedZoneId: string,
   recordName: string,
@@ -72,7 +74,7 @@ export const azureDnsAppendTxtRecord = async (
   }
 };
 
-export const azureDnsRemoveTxtRecord = async (
+const removeTxtRecord = async (
   connection: TAzureDnsConnection,
   hostedZoneId: string,
   recordName: string,
@@ -131,3 +133,57 @@ export const azureDnsRemoveTxtRecord = async (
     throw error;
   }
 };
+
+// Every write is an etag-checked read-modify-write of the whole record set, and an ACME apex and its wildcard append
+// to one challenge name in parallel, so writers of one record take turns. Removal takes no abort signal: a timed-out
+// order must still remove its value.
+const withRecordLock = (
+  connection: TAzureDnsConnection,
+  hostedZoneId: string,
+  recordName: string,
+  keyStore: TDnsRecordLockKeyStore,
+  operation: () => Promise<void>,
+  abortSignal?: AbortSignal
+) =>
+  withDnsRecordLock(
+    {
+      providerName: "Azure DNS",
+      connectionId: connection.id,
+      zoneId: hostedZoneId,
+      name: recordName,
+      lockTtlMs: RECORD_LOCK_TTL_MS,
+      abortSignal
+    },
+    keyStore,
+    operation
+  );
+
+export const azureDnsAppendTxtRecord = (
+  connection: TAzureDnsConnection,
+  hostedZoneId: string,
+  recordName: string,
+  value: string,
+  oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">,
+  keyStore: TDnsRecordLockKeyStore,
+  abortSignal?: AbortSignal
+) =>
+  withRecordLock(
+    connection,
+    hostedZoneId,
+    recordName,
+    keyStore,
+    () => appendTxtRecord(connection, hostedZoneId, recordName, value, oidcIssuerService, abortSignal),
+    abortSignal
+  );
+
+export const azureDnsRemoveTxtRecord = (
+  connection: TAzureDnsConnection,
+  hostedZoneId: string,
+  recordName: string,
+  value: string,
+  oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">,
+  keyStore: TDnsRecordLockKeyStore
+) =>
+  withRecordLock(connection, hostedZoneId, recordName, keyStore, () =>
+    removeTxtRecord(connection, hostedZoneId, recordName, value, oidcIssuerService)
+  );

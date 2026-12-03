@@ -10,6 +10,7 @@ import {
   type ProcessedPermissionRules
 } from "@app/lib/knex/permission-filter-utils";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
+import { applyCertificateStatusFilter } from "@app/services/certificate/certificate-dal";
 import { resolveCurrentCertificateStatus } from "@app/services/certificate/certificate-fns";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 
@@ -710,29 +711,8 @@ export const certificateProfileDALFactory = (db: TDbClient) => {
 
       query = status === CertStatus.DELETED ? query.whereNotNull("deletedAt") : query.whereNull("deletedAt");
 
-      if (status) {
-        switch (status) {
-          case CertStatus.ACTIVE:
-            query = query
-              .where("notAfter", ">", now)
-              .whereNot("status", CertStatus.REVOKED)
-              .whereNull("renewedByCertificateId");
-            break;
-          case CertStatus.RENEWED:
-            query = query
-              .where("notAfter", ">", now)
-              .whereNot("status", CertStatus.REVOKED)
-              .whereNotNull("renewedByCertificateId");
-            break;
-          case CertStatus.EXPIRED:
-            query = query.where("notAfter", "<=", now).whereNot("status", CertStatus.REVOKED);
-            break;
-          case CertStatus.REVOKED:
-            query = query.where("status", CertStatus.REVOKED);
-            break;
-          default:
-            break;
-        }
+      if (status && status !== CertStatus.DELETED) {
+        applyCertificateStatusFilter(query, status, now);
       }
 
       const certificates = await query

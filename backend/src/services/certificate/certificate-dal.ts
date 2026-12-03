@@ -55,6 +55,31 @@ export type TCertificateDALFactory = ReturnType<typeof certificateDALFactory>;
 
 const CA_TYPES_WITHOUT_CSR_ISSUANCE = Object.values(CaType).filter((caType) => !caIssuesFromCsr(caType));
 
+// Any status other than active, renewed and expired matches the stored column, as revoked does.
+export const applyCertificateStatusFilter = (qb: Knex.QueryBuilder, status: string, now: Date) => {
+  switch (status) {
+    case CertStatus.ACTIVE:
+      void qb
+        .where(`${TableName.Certificate}.notAfter`, ">", now)
+        .andWhere(`${TableName.Certificate}.status`, "!=", CertStatus.REVOKED)
+        .whereNull(`${TableName.Certificate}.renewedByCertificateId`);
+      break;
+    case CertStatus.RENEWED:
+      void qb
+        .where(`${TableName.Certificate}.notAfter`, ">", now)
+        .andWhere(`${TableName.Certificate}.status`, "!=", CertStatus.REVOKED)
+        .whereNotNull(`${TableName.Certificate}.renewedByCertificateId`);
+      break;
+    case CertStatus.EXPIRED:
+      void qb
+        .where(`${TableName.Certificate}.notAfter`, "<=", now)
+        .andWhere(`${TableName.Certificate}.status`, "!=", CertStatus.REVOKED);
+      break;
+    default:
+      void qb.where(`${TableName.Certificate}.status`, status);
+  }
+};
+
 const ORIGINATING_REQUEST_SUBQUERY = (column: string) => `(
   SELECT originating."${column}" FROM certificate_requests originating
   WHERE originating."certificateId" = certificates.id
@@ -311,7 +336,7 @@ export const certificateDALFactory = (db: TDbClient) => {
     profileName?: string | null;
   };
 
-  // Must give each row the same status the filter branches in applyInventoryFilters match it under.
+  // Must give each row the same status applyCertificateStatusFilter and applyInventoryFilters match it under.
   const CURRENT_STATUS_SQL = `CASE
     WHEN "${TableName.Certificate}"."deletedAt" IS NOT NULL THEN '${CertStatus.DELETED}'
     WHEN "${TableName.Certificate}"."status" = '${CertStatus.REVOKED}' THEN '${CertStatus.REVOKED}'
@@ -372,34 +397,10 @@ export const certificateDALFactory = (db: TDbClient) => {
             void qb[whereMethod]((innerQb: Knex.QueryBuilder) => {
               void innerQb.whereNotNull(`${TableName.Certificate}.deletedAt`);
             });
-          } else if (statusValue === CertStatus.ACTIVE) {
-            void qb[whereMethod]((innerQb: Knex.QueryBuilder) => {
-              void innerQb
-                .where(`${TableName.Certificate}.notAfter`, ">", now)
-                .andWhere(`${TableName.Certificate}.status`, "!=", CertStatus.REVOKED)
-                .whereNull(`${TableName.Certificate}.renewedByCertificateId`)
-                .whereNull(`${TableName.Certificate}.deletedAt`);
-            });
-          } else if (statusValue === CertStatus.RENEWED) {
-            void qb[whereMethod]((innerQb: Knex.QueryBuilder) => {
-              void innerQb
-                .where(`${TableName.Certificate}.notAfter`, ">", now)
-                .andWhere(`${TableName.Certificate}.status`, "!=", CertStatus.REVOKED)
-                .whereNotNull(`${TableName.Certificate}.renewedByCertificateId`)
-                .whereNull(`${TableName.Certificate}.deletedAt`);
-            });
-          } else if (statusValue === CertStatus.EXPIRED) {
-            void qb[whereMethod]((innerQb: Knex.QueryBuilder) => {
-              void innerQb
-                .where(`${TableName.Certificate}.notAfter`, "<=", now)
-                .andWhere(`${TableName.Certificate}.status`, "!=", CertStatus.REVOKED)
-                .whereNull(`${TableName.Certificate}.deletedAt`);
-            });
           } else {
             void qb[whereMethod]((innerQb: Knex.QueryBuilder) => {
-              void innerQb
-                .where(`${TableName.Certificate}.status`, statusValue)
-                .whereNull(`${TableName.Certificate}.deletedAt`);
+              applyCertificateStatusFilter(innerQb, statusValue, now);
+              void innerQb.whereNull(`${TableName.Certificate}.deletedAt`);
             });
           }
         });
