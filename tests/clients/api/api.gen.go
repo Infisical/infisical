@@ -45512,7 +45512,7 @@ type GetOrganizationSsoSettings200JSONResponseBodySsoSettingsSsoMfaTrust string
 
 // UpdateOrganizationSsoSettingsJSONBody defines parameters for UpdateOrganizationSsoSettings.
 type UpdateOrganizationSsoSettingsJSONBody struct {
-	// AuthEnforced Whether members must sign in through the organization's SAML or OIDC provider. Can only be turned on after someone has signed in through the active SAML or OIDC configuration.
+	// AuthEnforced Whether members must sign in through the organization's SAML, OIDC or LDAP provider. Can only be turned on after someone has signed in through the active SAML, OIDC or LDAP configuration.
 	AuthEnforced *bool `json:"authEnforced,omitempty"`
 
 	// BypassOrgAuthEnabled Whether organization admins can still sign in with a password at /login/admin while SSO is enforced.
@@ -107233,7 +107233,7 @@ type GetOrganizationSsoSettingsResponse struct {
 	Response
 	JSON200 *struct {
 		SsoSettings struct {
-			// AuthEnforced Whether members must sign in through the organization's SAML or OIDC provider. Can only be turned on after someone has signed in through the active SAML or OIDC configuration.
+			// AuthEnforced Whether members must sign in through the organization's SAML, OIDC or LDAP provider. Can only be turned on after someone has signed in through the active SAML, OIDC or LDAP configuration.
 			AuthEnforced bool `json:"authEnforced"`
 
 			// BypassOrgAuthEnabled Whether organization admins can still sign in with a password at /login/admin while SSO is enforced.
@@ -107263,7 +107263,7 @@ type UpdateOrganizationSsoSettingsResponse struct {
 	Response
 	JSON200 *struct {
 		SsoSettings struct {
-			// AuthEnforced Whether members must sign in through the organization's SAML or OIDC provider. Can only be turned on after someone has signed in through the active SAML or OIDC configuration.
+			// AuthEnforced Whether members must sign in through the organization's SAML, OIDC or LDAP provider. Can only be turned on after someone has signed in through the active SAML, OIDC or LDAP configuration.
 			AuthEnforced bool `json:"authEnforced"`
 
 			// BypassOrgAuthEnabled Whether organization admins can still sign in with a password at /login/admin while SSO is enforced.

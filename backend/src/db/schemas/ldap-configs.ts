@@ -34,7 +34,8 @@ export const LdapConfigsSchema = z.object({
   encryptedLdapBindPass: zodBuffer,
   encryptedLdapCaCertificate: zodBuffer.nullable().optional(),
   encryptedLdapClientCertificate: zodBuffer.nullable().optional(),
-  encryptedLdapClientKeyCertificate: zodBuffer.nullable().optional()
+  encryptedLdapClientKeyCertificate: zodBuffer.nullable().optional(),
+  lastUsed: z.date().nullable().optional()
 });
 
 export type TLdapConfigs = z.infer<typeof LdapConfigsSchema>;
