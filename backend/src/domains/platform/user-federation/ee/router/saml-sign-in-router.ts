@@ -12,16 +12,13 @@ import { AuthenticateOptions } from "@node-saml/passport-saml/lib/types";
 import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
 // All the any rules are disabled because passport typesense with fastify is really poor
-import { recordSignInAudits, signInAuditsOf, TProviderSession } from "@app/domains/platform/user-accounts/ce/module";
-import { extractSamlAuthnContextClassRefs } from "@app/ee/services/saml-config/saml-assertion-fns";
-import { buildSamlAcsUrl, getSamlSpEntityId } from "@app/ee/services/saml-config/saml-config-fns";
-import { SamlProviders, TGetSamlCfgDTO } from "@app/ee/services/saml-config/saml-config-types";
+import { recordSignInAudits, signInAuditsOf } from "@app/domains/platform/user-accounts/ce/module";
+import { SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
 import { SamlSso } from "@app/lib/api-docs";
 import { getConfig } from "@app/lib/config/env";
-import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
 import {
   AuthAttemptAuthMethod,
   AuthAttemptAuthResult,
@@ -32,6 +29,10 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
 import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
+
+import { SamlAssertion } from "../models/saml-assertion";
+import { TSamlConfigLookup, TSamlSignIn } from "../services/saml-sign-in/service";
+import { TSamlSignInRouterDeps } from "./types";
 
 type TSAMLConfig = {
   callbackUrl: string;
@@ -44,7 +45,9 @@ type TSAMLConfig = {
   disableRequestedAuthnContext?: boolean;
 };
 
-export const registerSamlRouter = async (server: FastifyZodProvider) => {
+// Mounted at /api/v1/sso: SP- and IdP-initiated SAML sign-in and the assertion consumer.
+export const registerSamlSignInRouter = async (server: FastifyZodProvider, deps: TSamlSignInRouterDeps) => {
+  const { samlSignInService, signUpTelemetry } = deps;
   const appCfg = getConfig();
   const passport = new Authenticator({ key: "saml", userProperty: "passportUser" });
   await server.register(fastifySession, { secret: server.cookieSigningKey });
@@ -60,7 +63,7 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
           try {
             const { samlConfigId, domain, orgSlug } = req.params;
 
-            let ssoLookupDetails: TGetSamlCfgDTO;
+            let ssoLookupDetails: TSamlConfigLookup;
 
             if (domain) {
               ssoLookupDetails = {
@@ -78,19 +81,19 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
                 id: samlConfigId
               };
             } else {
-              throw new BadRequestError({ message: "Missing sso identifier or org slug" });
+              throw new RuleViolationError({ message: "Missing sso identifier or org slug" });
             }
 
-            const ssoConfig = await server.services.saml.getSaml(ssoLookupDetails);
+            const ssoConfig = await samlSignInService.findLoginConfig(ssoLookupDetails);
             if (!ssoConfig || !ssoConfig.isActive)
-              throw new BadRequestError({ message: "Failed to authenticate with SAML SSO" });
+              throw new RuleViolationError({ message: "Failed to authenticate with SAML SSO" });
 
             const samlConfig: TSAMLConfig = {
-              callbackUrl: buildSamlAcsUrl(ssoConfig.id),
+              callbackUrl: ssoConfig.acsUrl,
               entryPoint: ssoConfig.entryPoint,
               issuer: ssoConfig.issuer,
               idpCert: ssoConfig.cert,
-              audience: getSamlSpEntityId()
+              audience: ssoConfig.spEntityId
             };
             if (ssoConfig.authProvider === SamlProviders.JUMPCLOUD_SAML) {
               samlConfig.wantAuthnResponseSigned = false;
@@ -134,7 +137,7 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
       // eslint-disable-next-line
       async (req, profile, cb) => {
         const authMetricStartTime = performance.now();
-        if (!profile) throw new BadRequestError({ message: "Missing profile" });
+        if (!profile) throw new RuleViolationError({ message: "Missing profile" });
 
         const email =
           profile?.email ??
@@ -159,7 +162,7 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
               `email: ${email} firstName: ${profile.firstName as string}`
             );
 
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message:
                 "Missing email or first name. Please double check your SAML attribute mapping for the selected provider."
             });
@@ -189,16 +192,16 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
 
           const { ssoConfig } = req as unknown as FastifyRequest;
           const parsedAssertion = profile.getAssertion?.();
-          await server.services.saml.consumeSamlAssertion({ samlConfigId: ssoConfig.id, parsedAssertion });
+          await samlSignInService.consumeAssertion({ samlConfigId: ssoConfig.id, parsedAssertion });
 
           const idpMfa = matchIdpMfaSignal({
             kind: "saml",
-            authnContextClassRefs: extractSamlAuthnContextClassRefs(parsedAssertion),
+            authnContextClassRefs: SamlAssertion.fromParsed(parsedAssertion).authnContextClassRefs,
             attributes: profile.attributes as Record<string, unknown> | undefined,
             config: ssoConfig
           });
 
-          const loginResult = await server.services.saml.samlLogin({
+          const loginResult = await samlSignInService.signIn({
             externalId: profile.nameID,
             email: email.toLowerCase(),
             firstName,
@@ -212,6 +215,16 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
             idpMfa
           });
 
+          if (loginResult.newUser) {
+            signUpTelemetry.recordSignUp({
+              distinctId: loginResult.newUser.username,
+              orgId: loginResult.orgId,
+              username: loginResult.newUser.username,
+              email: loginResult.newUser.email,
+              signupMethod: "saml"
+            });
+          }
+
           cb(null, loginResult);
 
           if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
@@ -222,8 +235,8 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
               "infisical.organization.name": loginResult.orgName,
               "infisical.auth.method": AuthAttemptAuthMethod.SAML,
               "infisical.auth.result": AuthAttemptAuthResult.SUCCESS,
-              "client.address": requestContext.get(RequestContextKey.Ip),
-              "user_agent.original": requestContext.get(RequestContextKey.UserAgent)
+              "client.address": requestContext.get("ip"),
+              "user_agent.original": requestContext.get("userAgent")
             });
           }
 
@@ -239,8 +252,8 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
               "infisical.user.email": email.toLowerCase(),
               "infisical.auth.method": AuthAttemptAuthMethod.SAML,
               "infisical.auth.result": AuthAttemptAuthResult.FAILURE,
-              "client.address": requestContext.get(RequestContextKey.Ip),
-              "user_agent.original": requestContext.get(RequestContextKey.UserAgent)
+              "client.address": requestContext.get("ip"),
+              "user_agent.original": requestContext.get("userAgent")
             });
           }
 
@@ -252,13 +265,7 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
           });
 
           logger.error(error);
-          await recordSignInAudits(
-            {
-              auditLogRecorderService: server.services.auditLogRecorderService,
-              actorContextService: server.services.actorContextService
-            },
-            signInAuditsOf(error)
-          );
+          await recordSignInAudits(deps, signInAuditsOf(error));
           cb(error as Error);
         }
       },
@@ -387,21 +394,15 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
       },
       async (req, res, err, user) => {
         if (err) {
-          throw new BadRequestError({ message: `Saml authentication failed. ${err?.message}`, error: err });
+          throw new RuleViolationError({ message: `Saml authentication failed. ${err?.message}`, cause: err });
         }
-        req.passportUser = user as TProviderSession;
+        req.passportUser = user as TSamlSignIn;
       }
     ) as any, // this is due to zod type difference
     handler: async (req, res) => {
       const passportResult = req.passportUser;
       const cbPort = passportResult.callbackPort;
-      await recordSignInAudits(
-        {
-          auditLogRecorderService: server.services.auditLogRecorderService,
-          actorContextService: server.services.actorContextService
-        },
-        passportResult.audits
-      );
+      await recordSignInAudits(deps, passportResult.audits);
 
       if (passportResult.result === ProviderAuthResult.SESSION) {
         void res.setCookie("jid", passportResult.tokens.refresh, {
@@ -423,7 +424,7 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
         return res.redirect(signupUrl.toString());
       }
 
-      throw new BadRequestError({ message: "Unexpected auth result" });
+      throw new RuleViolationError({ message: "Unexpected auth result" });
     }
   });
 };

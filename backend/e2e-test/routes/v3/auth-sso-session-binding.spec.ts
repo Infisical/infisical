@@ -21,6 +21,9 @@ const REDIRECT_URI = "https://app.example.com/callback";
 const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getServices = () => (globalThis as any).testServices;
+// Untyped: the sign-in cases pass loosely typed inputs.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const getUntypedDomains = () => (globalThis as any).testDomains;
 
 const decodeClaims = (token: string) => decode(token) as { authMethod?: string; issuingRootOrgId?: string };
 
@@ -36,7 +39,7 @@ describe("Auth SSO session binding", () => {
 
   // Org B enforces SSO, so its IdP login skips mailbox verification and mints a session directly.
   const loginThroughOrgBIdp = async () => {
-    const result = await getServices().saml.samlLogin({
+    const result = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
       externalId: `binding-${crypto.randomUUID()}`,
       email: `member-${crypto.randomUUID()}@${ORG_B_DOMAIN}`,
       firstName: "Bound",

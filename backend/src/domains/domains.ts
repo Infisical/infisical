@@ -199,6 +199,7 @@ export {
   registerLdapConfigRouter,
   registerOidcConfigRouter,
   registerSamlConfigRouter,
+  registerSamlSignInRouter,
   registerScimTokenRouter
 } from "./platform/user-federation/ee/module";
 export type {
@@ -209,7 +210,9 @@ export type {
   TLdapGroup,
   TLdapServer,
   TOidcClient,
-  TScimService
+  TSamlConfigView,
+  TScimService,
+  TSsoSignUpTelemetry
 } from "./platform/user-federation/ee/module";
 
 // Only file outside a domain that imports ee/.
@@ -408,15 +411,21 @@ export const createDomains = async (deps: TDomainDeps) => {
   const userFederationEe = new UserFederationEeModule({
     db: deps.db,
     envConfig: deps.envConfig,
+    keyStore: deps.keyStore,
     orgPermissionService: organizations.orgPermissionService,
     licenseService: license.licenseService,
+    usageMeteringService: license.usageMeteringService,
     kmsDataKeyService: kmsCore.kmsDataKeyService,
     organizationsService,
     orgSsoSettingsService: userFederation.orgSsoSettingsService,
     verifiedEmailDomains: organizationsEe.emailDomainService,
     smtpHealth: deps.mailer,
     mailer: deps.mailer,
-    groupManagementService: accessControlEe.groupManagementService
+    groupManagementService: accessControlEe.groupManagementService,
+    groupService: accessControl.groupService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    federatedAccountService: userAccounts.federatedAccountService,
+    userGroupMemberships: userAccountsEe.userGroupMembershipService
   });
   userFederation.register({ ssoMethodDirectory: userFederationEe.ssoMethodService });
   userAccounts.register({

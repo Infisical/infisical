@@ -1,11 +1,14 @@
 import { TDbClient } from "@app/db";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
+import { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TDomainMailer } from "@app/domains/lib/mail";
 import { TransactionRunner } from "@app/domains/lib/transactions";
-import { TGroupManagementService } from "@app/domains/platform/access-control/ce/module";
+import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrganizationsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
 import type { TEnvConfig } from "@app/lib/config/env";
 
 import { OrgSsoSettingsStore } from "../ce/data-access/org-sso-settings-store";
@@ -19,6 +22,7 @@ import { GithubOrgSyncConfigStore } from "./data-access/github-org-sync-config-s
 import { LdapConfigStore } from "./data-access/ldap-config-store";
 import { LdapGroupMapStore } from "./data-access/ldap-group-map-store";
 import { OidcConfigStore } from "./data-access/oidc-config-store";
+import { SamlAssertionReplayCache } from "./data-access/saml-assertion-replay-cache";
 import { SamlConfigStore } from "./data-access/saml-config-store";
 import { ScimEventStore } from "./data-access/scim-event-store";
 import { PostgresScimGroupLocks } from "./data-access/scim-group-locks";
@@ -29,12 +33,14 @@ import type {
   TOidcClient,
   TSmtpHealth,
   TUserFederationEeStores,
+  TUserGroupMemberships,
   TVerifiedEmailDomains
 } from "./services/dependencies";
 import { GithubOrgSyncService, TGithubOrgSyncService } from "./services/github-org-sync/service";
 import { SsoConfigGuards } from "./services/helpers/sso-config-guards";
 import { LdapService, TLdapService } from "./services/ldap/service";
 import { OidcService, TOidcService } from "./services/oidc/service";
+import { SamlSignInService, TSamlSignInService } from "./services/saml-sign-in/service";
 import { SamlService, TSamlService } from "./services/saml/service";
 import { ScimService, TScimService } from "./services/scim/service";
 import { SsoMethodService, TSsoMethodService } from "./services/sso-methods/service";
@@ -53,19 +59,28 @@ export { registerGithubOrgSyncConfigRouter } from "./router/github-org-sync-conf
 export { registerLdapConfigRouter } from "./router/ldap-config-router";
 export { registerOidcConfigRouter } from "./router/oidc-config-router";
 export { registerSamlConfigRouter } from "./router/saml-config-router";
+export { registerSamlSignInRouter } from "./router/saml-sign-in-router";
 export { registerScimTokenRouter } from "./router/scim-token-router";
 export type {
   TGithubOrgSyncConfigRouterDeps,
   TLdapConfigRouterDeps,
   TOidcConfigRouterDeps,
   TSamlConfigRouterDeps,
+  TSamlSignInRouterDeps,
   TScimTokenRouterDeps,
+  TSsoSignUpTelemetry,
   TUserFederationEeRouterDeps
 } from "./router/types";
 export type { TGithubOrgSyncService } from "./services/github-org-sync/service";
 export type { TLdapService } from "./services/ldap/service";
 export type { TOidcService } from "./services/oidc/service";
-export type { TSamlService } from "./services/saml/service";
+export type { TSamlConfigView, TSamlService } from "./services/saml/service";
+export type {
+  TSamlConfigLookup,
+  TSamlSignIn,
+  TSamlSignInInput,
+  TSamlSignInService
+} from "./services/saml-sign-in/service";
 export type { TScimService } from "./services/scim/service";
 export type { TSsoMethodService } from "./services/sso-methods/service";
 export type {
@@ -82,6 +97,7 @@ export type {
   TSmtpHealth,
   TSubjectTokenClient,
   TSubjectTokenIssuer,
+  TUserGroupMemberships,
   TVerifiedEmailDomains
 } from "./services/dependencies";
 
@@ -91,19 +107,33 @@ export type TUserFederationEeDeps = {
     TEnvConfig,
     "isCloud" | "isDevelopmentMode" | "ALLOW_INTERNAL_IP_CONNECTIONS" | "SITE_URL" | "AUTH_SECRET"
   >;
+  keyStore: Pick<TDomainKeyStore, "setItemWithExpiryNX">;
   orgPermissionService: TOrgPermissionService;
   licenseService: TLicenseService;
+  usageMeteringService: Pick<TUsageMeteringService, "syncSeats">;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
-  organizationsService: Pick<TOrganizationsService, "findOrganization">;
+  organizationsService: Pick<
+    TOrganizationsService,
+    "findOrganization" | "findOrganizationBySlug" | "findRootOrganization" | "findRootOrganizationBySlug"
+  >;
   orgSsoSettingsService: Pick<TOrgSsoSettingsService, "within">;
   verifiedEmailDomains: TVerifiedEmailDomains;
   smtpHealth: TSmtpHealth;
   mailer: Pick<TDomainMailer, "sendMail">;
-  groupManagementService: Pick<TGroupManagementService, "listOrgGroups">;
+  groupManagementService: Pick<TGroupManagementService, "listOrgGroups" | "createGroup">;
+  groupService: Pick<TGroupService, "findUserGroupsInOrg">;
+  instanceConfigService: Pick<TInstanceConfigService, "getLoginPolicy">;
+  federatedAccountService: Pick<
+    TFederatedAccountService,
+    "findExternalAccount" | "resolveExternalAccount" | "signInWithExternalAccount"
+  >;
+  userGroupMemberships: TUserGroupMemberships;
 };
 
 export class UserFederationEeModule {
   readonly samlService: TSamlService;
+
+  readonly samlSignInService: TSamlSignInService;
 
   readonly oidcService: TOidcService;
 
@@ -125,15 +155,21 @@ export class UserFederationEeModule {
   constructor({
     db,
     envConfig,
+    keyStore,
     orgPermissionService,
     licenseService,
+    usageMeteringService,
     kmsDataKeyService,
     organizationsService,
     orgSsoSettingsService,
     verifiedEmailDomains,
     smtpHealth,
     mailer,
-    groupManagementService
+    groupManagementService,
+    groupService,
+    instanceConfigService,
+    federatedAccountService,
+    userGroupMemberships
   }: TUserFederationEeDeps) {
     const connection = poolStoreConnection(db);
     const samlConfigStore = new SamlConfigStore(connection);
@@ -174,6 +210,22 @@ export class UserFederationEeModule {
       orgSsoSettingsService,
       guards,
       metrics,
+      envConfig.SITE_URL
+    );
+    this.samlSignInService = new SamlSignInService(
+      samlConfigStore,
+      transactionRunner,
+      federatedAccountService,
+      instanceConfigService,
+      organizationsService,
+      verifiedEmailDomains,
+      licenseService,
+      usageMeteringService,
+      kmsDataKeyService,
+      groupManagementService,
+      groupService,
+      userGroupMemberships,
+      new SamlAssertionReplayCache(keyStore),
       envConfig.SITE_URL
     );
     this.oidcService = new OidcService(

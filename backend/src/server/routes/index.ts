@@ -200,8 +200,6 @@ import { resourceKubernetesAuthDALFactory } from "@app/ee/services/resource-auth
 import { resourceAuthMethodDALFactory } from "@app/ee/services/resource-auth-method/resource-auth-method-dal";
 import { resourceAuthMethodServiceFactory } from "@app/ee/services/resource-auth-method/resource-auth-method-service";
 import { resourceTokenAuthDALFactory } from "@app/ee/services/resource-auth-method/token-auth-dal";
-import { samlConfigDALFactory } from "@app/ee/services/saml-config/saml-config-dal";
-import { samlConfigServiceFactory } from "@app/ee/services/saml-config/saml-config-service";
 import { scimDALFactory } from "@app/ee/services/scim/scim-dal";
 import { scimEventsDALFactory } from "@app/ee/services/scim/scim-events-dal";
 import { scimServiceFactory } from "@app/ee/services/scim/scim-service";
@@ -764,7 +762,6 @@ export const registerRoutes = async (
   };
 
   // ee db layer ops
-  const samlConfigDAL = samlConfigDALFactory(db);
   const scimDAL = scimDALFactory(db);
   const scimEventsDAL = scimEventsDALFactory(db);
   const ldapConfigDAL = ldapConfigDALFactory(db);
@@ -1437,25 +1434,6 @@ export const registerRoutes = async (
   });
 
   const { signInService } = domains.userAccounts;
-  const samlService = samlConfigServiceFactory({
-    federatedAccountService: domains.userAccounts.federatedAccountService,
-    instanceConfigService,
-    orgDAL,
-    userDAL,
-    samlConfigDAL,
-    groupDAL,
-    userGroupMembershipDAL,
-    licenseService,
-    usageMeteringService,
-    kmsDataKeyService,
-    membershipRoleDAL,
-    membershipGroupDAL,
-    emailDomainDAL,
-    telemetryService,
-    keyStore,
-    userGroupMembershipService: domains.userAccountsEe.userGroupMembershipService
-  });
-
   const ldapService = ldapConfigServiceFactory({
     ldapClient: domains.userFederationEe.ldapClient,
     federatedAccountService: domains.userAccounts.federatedAccountService,
@@ -4981,7 +4959,6 @@ export const registerRoutes = async (
     secretChangeRequest: secretChangeRequestService,
     dynamicSecret: dynamicSecretService,
     dynamicSecretLease: dynamicSecretLeaseService,
-    saml: samlService,
     ldap: ldapService,
     ldapClient: domains.userFederationEe.ldapClient,
     auditLog: auditLogService,

@@ -4,7 +4,8 @@ import type { Client, ClientMetadata, Issuer } from "openid-client";
 
 import { TOidcConfigs } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
-import { TStoreLocks } from "@app/domains/lib/transactions";
+import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
+import { TGroupRef } from "@app/domains/platform/access-control/ce/module";
 import { SsoProvider } from "@app/lib/types";
 
 import { GithubOrgSyncConfig } from "../models/github-org-sync-config";
@@ -250,9 +251,33 @@ export type TSsoConfigMetrics = {
   recordConfigChange(input: { provider: SsoProvider; action: SsoConfigChange; orgId: string }): void;
 };
 
-// An SSO config may only be added once the org owns a verified email domain (Organizations' EE email domains).
+// An SSO config may only be added once the org owns a verified email domain, and SSO sign-in admits only addresses
+// on the org's verified domains (Organizations' EE email domains).
 export type TVerifiedEmailDomains = {
   hasVerifiedDomain(orgId: string): Promise<boolean>;
+  isEmailDomainOwnedBy(input: { email: string; orgId: string }): Promise<boolean>;
+  // The org that verified the domain, or null when no org has.
+  findVerifiedDomainOrgId(domain: string): Promise<string | null>;
+};
+
+export type TUserGroupChange = {
+  group: TGroupRef & { slug: string };
+  userIds: string[];
+  // Refuse users already in the group (add) or not in it (remove). Otherwise they are left out.
+  strict: boolean;
+};
+
+// User Accounts EE's user group writes, which SSO group sync runs through on its own transaction. Declared here
+// because a domain reaches another only through its ce/module.
+export type TUserGroupMemberships = {
+  // The root of a group's org. Read it before opening the transaction.
+  resolveRootOrgId(orgId: string): Promise<string>;
+  within(tx: TTransaction): {
+    // Returns the users added.
+    addUsers(input: TUserGroupChange): Promise<{ id: string }[]>;
+    // Returns the users removed.
+    removeUsers(input: TUserGroupChange): Promise<{ id: string }[]>;
+  };
 };
 
 // Whether the instance's SMTP server answers; an active OIDC config sends mail to members it provisions.

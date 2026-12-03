@@ -3,8 +3,10 @@ import {
   registerLdapConfigRouter,
   registerOidcConfigRouter,
   registerSamlConfigRouter,
+  registerSamlSignInRouter,
   registerScimTokenRouter,
-  TDomains
+  TDomains,
+  TSsoSignUpTelemetry
 } from "@app/domains/domains";
 import {
   registerExternalGroupRoleMappingRouter,
@@ -12,6 +14,7 @@ import {
   registerSocialSignInRouter
 } from "@app/domains/platform/user-federation/ce/module";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
+import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 // Mounts User Federation's routers under /api/v1, recording audit logs through the Audit Log domain and sending telemetry through the legacy telemetry service.
 export const registerUserFederationRouters = async (server: FastifyZodProvider, domains: TDomains) => {
@@ -24,6 +27,17 @@ export const registerUserFederationRouters = async (server: FastifyZodProvider, 
       server.services.actorContextService.forPrincipal(input),
     system: (input: Parameters<typeof server.services.actorContextService.system>[0]) =>
       server.services.actorContextService.system(input)
+  };
+
+  const signUpTelemetry: TSsoSignUpTelemetry = {
+    recordSignUp: ({ distinctId, orgId, username, email, signupMethod }) => {
+      void server.services.telemetry.sendPostHogEvents({
+        event: PostHogEventTypes.UserSignedUp,
+        distinctId,
+        organizationId: orgId,
+        properties: { username, email, signupMethod }
+      });
+    }
   };
 
   await server.register(registerSocialSignInRouter, {
@@ -50,6 +64,14 @@ export const registerUserFederationRouters = async (server: FastifyZodProvider, 
     prefix: "/scim/group-org-role-mappings",
     externalGroupRoleMappingsService: domains.userFederation.externalGroupRoleMappingsService,
     auditLogRecorderService
+  });
+
+  await server.register(registerSamlSignInRouter, {
+    prefix: "/sso",
+    samlSignInService: domains.userFederationEe.samlSignInService,
+    auditLogRecorderService,
+    actorContextService,
+    signUpTelemetry
   });
 
   // The legacy SSO routers keep the sign-in routes under the same prefixes.

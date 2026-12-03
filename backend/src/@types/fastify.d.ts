@@ -4,7 +4,7 @@ import { Cluster, Redis } from "ioredis";
 
 import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
-import type { TBlocklistService, TLdapClient } from "@app/domains/domains";
+import type { TBlocklistService, TLdapClient, TSamlConfigView } from "@app/domains/domains";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -87,7 +87,6 @@ import { TProjectEventsSSEService } from "@app/ee/services/project-events/projec
 import { TProxiedServiceServiceFactory } from "@app/ee/services/proxied-service/proxied-service-service";
 import { TRelayServiceFactory } from "@app/ee/services/relay/relay-service";
 import { TResourceAuthMethodServiceFactory } from "@app/ee/services/resource-auth-method/resource-auth-method-service";
-import { TSamlConfigServiceFactory } from "@app/ee/services/saml-config/saml-config-types";
 import { TScimServiceFactory } from "@app/ee/services/scim/scim-types";
 import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
@@ -314,7 +313,7 @@ declare module "fastify" {
     internalCertManagerProjectId: string;
     internalPamProjectId: string;
     internalSecretScanningProjectId: string;
-    ssoConfig: Awaited<ReturnType<TSamlConfigServiceFactory["getSaml"]>>;
+    ssoConfig: TSamlConfigView;
     ldapConfig: Awaited<ReturnType<TLdapConfigServiceFactory["getLdapCfg"]>> & {
       allowedFields?: TAllowedFields[];
     };
@@ -385,7 +384,6 @@ declare module "fastify" {
     secretAccessApprovalRequest: TSecretAccessApprovalRequestServiceFactory;
     secretChangePolicy: TSecretChangePolicyServiceFactory;
     secretChangeRequest: TSecretChangeRequestServiceFactory;
-    saml: TSamlConfigServiceFactory;
     scim: TScimServiceFactory;
     ldap: TLdapConfigServiceFactory;
     ldapClient: TLdapClient;

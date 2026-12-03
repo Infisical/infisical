@@ -15,7 +15,7 @@ export class SsoConfigGuards {
   constructor(
     private readonly organizationsService: Pick<TOrganizationsService, "findOrganization">,
     private readonly orgSsoSettingsStore: Pick<TOrgSsoSettingsStore, "findByOrgId">,
-    private readonly verifiedEmailDomains: TVerifiedEmailDomains,
+    private readonly verifiedEmailDomains: Pick<TVerifiedEmailDomains, "hasVerifiedDomain">,
     private readonly ssoMethodService: Pick<TSsoMethodService, "getSelection">
   ) {}
 

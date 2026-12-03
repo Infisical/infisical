@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
-import { sanitizeSamlConfigAuditFields } from "@app/ee/services/saml-config/saml-config-fns";
 import { SAML_CONFIG_AUDIT_FIELDS, SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
 import { ApiDocsTags, SamlSso } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -11,6 +10,7 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedSamlConfigSchema } from "@app/server/routes/sanitizedSchema/directory-config";
 
+import { sanitizeSamlConfigAuditFields } from "../services/helpers/saml-config-audit";
 import { TSamlConfigRouterDeps } from "./types";
 
 const SamlMfaSignalAttributeSchema = z.string().trim().min(1).max(512).nullable().optional();

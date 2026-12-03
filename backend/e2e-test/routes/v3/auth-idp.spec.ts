@@ -25,7 +25,7 @@ const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getServices = () => (globalThis as any).testServices;
 const getDomains = () => (globalThis as unknown as { testDomains: TDomains }).testDomains;
-// Untyped like getServices: the sign-in cases pass loosely typed inputs.
+// Untyped: the sign-in cases pass loosely typed inputs.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getUntypedDomains = () => (globalThis as any).testDomains;
 
@@ -93,7 +93,7 @@ describe("Auth IdP Service-Level Tests", () => {
     test("a SAML login carries the verdict on its session, and only when the IdP signalled MFA", async () => {
       const { externalId, email } = await makeAcceptedSsoUser(UserAliasType.SAML);
       const login = (idpMfa?: { verified: boolean; evidence: string[]; received: string[] }) =>
-        getServices().saml.samlLogin({
+        getUntypedDomains().userFederationEe.samlSignInService.signIn({
           externalId,
           email,
           firstName: "Signal",
@@ -306,7 +306,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `saml-ext-${crypto.randomUUID()}`;
       const email = `samluser-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result = await getServices().saml.samlLogin({
+      const result = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
         externalId,
         email,
         firstName: "SAML",
@@ -334,7 +334,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `saml-ext-${crypto.randomUUID()}`;
       const email = `newuser-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result = await getServices().saml.samlLogin({
+      const result = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
         externalId,
         email,
         firstName: "New",
@@ -354,7 +354,7 @@ describe("Auth IdP Service-Level Tests", () => {
       const externalId = `saml-reuse-${crypto.randomUUID()}`;
       const email = `reuse-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-      const result1 = await getServices().saml.samlLogin({
+      const result1 = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
         externalId,
         email,
         firstName: "Reuse",
@@ -366,7 +366,7 @@ describe("Auth IdP Service-Level Tests", () => {
       });
       createdUserIds.push(result1.userId);
 
-      const result2 = await getServices().saml.samlLogin({
+      const result2 = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
         externalId,
         email,
         firstName: "Reuse",
@@ -402,7 +402,7 @@ describe("Auth IdP Service-Level Tests", () => {
       expect(invitedUser.lastName).toBeNull();
 
       // First SAML login for that pre-invited user, with names from the IdP
-      await getServices().saml.samlLogin({
+      await getUntypedDomains().userFederationEe.samlSignInService.signIn({
         externalId,
         email,
         firstName: "Saml",
@@ -425,7 +425,7 @@ describe("Auth IdP Service-Level Tests", () => {
 
     test("Login without verified domain throws", async () => {
       await expect(
-        getServices().saml.samlLogin({
+        getUntypedDomains().userFederationEe.samlSignInService.signIn({
           externalId: `saml-no-domain-${crypto.randomUUID()}`,
           email: "user@unverified-domain.local",
           firstName: "No",
@@ -748,7 +748,7 @@ describe("Auth IdP Service-Level Tests", () => {
         name: "SAML",
         slug: "saml",
         login: (args) =>
-          getServices().saml.samlLogin({
+          getUntypedDomains().userFederationEe.samlSignInService.signIn({
             ...args,
             authProvider: "okta-saml",
             orgId: TEST_ORG_ID,

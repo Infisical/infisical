@@ -13,6 +13,9 @@ const ORG_A_DOMAIN = "org-a-domain.local";
 const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getServices = () => (globalThis as any).testServices;
+// Untyped: the sign-in cases pass loosely typed inputs.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const getUntypedDomains = () => (globalThis as any).testDomains;
 
 describe("Auth IdP Attack Vector Tests", () => {
   let orgBId: string;
@@ -53,7 +56,7 @@ describe("Auth IdP Attack Vector Tests", () => {
   describe("Cross-Org Domain Attacks", () => {
     test("SAML login to Org-A with Org-B's verified domain email throws", async () => {
       await expect(
-        getServices().saml.samlLogin({
+        getUntypedDomains().userFederationEe.samlSignInService.signIn({
           externalId: `cross-org-${crypto.randomUUID()}`,
           email: `attacker@${ORG_B_DOMAIN}`,
           firstName: "Attacker",
@@ -68,7 +71,7 @@ describe("Auth IdP Attack Vector Tests", () => {
 
     test("SAML login with completely unverified domain email throws", async () => {
       await expect(
-        getServices().saml.samlLogin({
+        getUntypedDomains().userFederationEe.samlSignInService.signIn({
           externalId: `unverified-${crypto.randomUUID()}`,
           email: "user@no-such-domain.example",
           firstName: "Unverified",
@@ -117,7 +120,7 @@ describe("Auth IdP Attack Vector Tests", () => {
       const externalId = `invite-check-${crypto.randomUUID()}`;
       const email = `invitecheck-${crypto.randomUUID()}@${ORG_A_DOMAIN}`;
 
-      const result = await getServices().saml.samlLogin({
+      const result = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
         externalId,
         email,
         firstName: "Invite",

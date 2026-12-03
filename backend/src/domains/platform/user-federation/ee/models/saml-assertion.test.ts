@@ -112,6 +112,30 @@ describe("SamlAssertion", () => {
       // Assert
       expect(parsed.authnContextClassRefs).toEqual(["urn:oasis:names:tc:SAML:2.0:ac:classes:TimeSyncToken"]);
     });
+
+    test("should read no authentication contexts from an assertion without an authentication statement", () => {
+      // Action
+      const parsed = [SamlAssertion.fromParsed({ Assertion: { Subject: [{}] } }), SamlAssertion.fromParsed(undefined)];
+
+      // Assert
+      expect(parsed.map((assertionOf) => assertionOf.authnContextClassRefs)).toEqual([[], []]);
+    });
+
+    test("should read no timestamps when none is present or parseable", () => {
+      // Action
+      const parsed = SamlAssertion.fromParsed({
+        Assertion: {
+          $: { ID: "_x", IssueInstant: "yesterday" },
+          Conditions: [{ $: { NotOnOrAfter: "not a date" } }],
+          Subject: [{}]
+        }
+      });
+
+      // Assert
+      expect(parsed.assertionId).toBe("_x");
+      expect(parsed.issuedAt).toBeUndefined();
+      expect(parsed.expiresAt).toBeUndefined();
+    });
   });
 
   describe("replayWindow", () => {
@@ -140,6 +164,32 @@ describe("SamlAssertion", () => {
         accepted: true,
         ttlSeconds: (SAML_ASSERTION_FALLBACK_WINDOW_MS - 10 * 60 * 1000) / 1000 + 60
       });
+    });
+
+    test("should cover an IssueInstant in the future until the whole window has passed", () => {
+      // Setup
+      const issuedAt = new Date(now + 5 * 60 * 1000).toISOString();
+      const parsed = SamlAssertion.fromParsed({ Assertion: { $: { ID: "_x", IssueInstant: issuedAt } } });
+
+      // Action
+      const window = parsed.replayWindow(now);
+
+      // Assert
+      expect(window).toEqual({
+        accepted: true,
+        ttlSeconds: (SAML_ASSERTION_FALLBACK_WINDOW_MS + 5 * 60 * 1000) / 1000 + 60
+      });
+    });
+
+    test("should refuse an assertion with neither NotOnOrAfter nor IssueInstant", () => {
+      // Setup
+      const parsed = SamlAssertion.fromParsed({ Assertion: { $: { ID: "_x" } } });
+
+      // Action
+      const window = parsed.replayWindow(now);
+
+      // Assert
+      expect(window).toEqual({ accepted: false, reason: "missing-timestamps" });
     });
 
     test("should refuse an assertion without NotOnOrAfter issued before the fallback window", () => {
