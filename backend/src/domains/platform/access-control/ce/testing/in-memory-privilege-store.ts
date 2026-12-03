@@ -163,7 +163,6 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     });
     deleted.forEach((privilege) => {
       this.rows.delete(privilege.id);
-      if (privilege.grantId) this.revokedGrantIds.push(privilege.grantId);
     });
     return deleted.length;
   }
