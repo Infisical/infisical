@@ -83,16 +83,6 @@ export type TSecretApprovalPolicyImport = {
   isReplication: boolean;
 };
 
-export type TListSecretApprovalAutoApprovalOptionsDTO = {
-  projectId: string;
-  connectionId: string;
-  subject: string;
-  constraint: string;
-  search?: string;
-  siblings?: Record<string, string[]>;
-  selected?: string[];
-};
-
 export type TGetSecretApprovalPolicyOfBoardDTO = {
   projectId: string;
   environment: string;

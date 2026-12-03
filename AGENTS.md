@@ -216,8 +216,9 @@ a provider or condition, decide whether secrets management policies may use it a
 `SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY` (`auto-approval-types.ts`), which is listed by hand so
 nothing new reaches secrets management by default. Secret change policies save `autoApproval` on create and
 update through `autoApprovalService.validateConfig` with `availability` set to that constant, which refuses anything
-it doesn't list, and their rule builder reads `GET /api/v2/secret-approvals/auto-approval/{catalog,options}`, which pass
-the same constant to `getCatalog` and `listOptions`. Those three also take the calling policy's `policyType`, and a
+it doesn't list, and their rule builder reads PAM's `GET /api/v1/approval-policies/secret-change/auto-approval/{catalog,options}`
+(project scope only), whose secret change handlers (`approval-policy-routers/index.ts`) call the secret change policy
+service, which checks SecretApproval permissions and passes the same constant to `getCatalog` and `listOptions`. Those three also take the calling policy's `policyType`, and a
 condition whose `TAutoApprovalConstraint.policyTypes` leaves that type out is never offered or saved; PAM passes no
 availability, so set `policyTypes` on a condition only one product should offer (the Jira ticket's created before /
 after the secret change checks, which read `ctx.changeRequestedAt`). A
@@ -235,11 +236,12 @@ policy has a rule that reads no request form field. Each request is checked once
 `$findAutoApprovalBlocker` refuses a request that already has `autoApprovalEvidence`, and a call refused before
 `evaluate` (a malformed or missing field) doesn't count. A request a
 machine identity opened is never auto-approved (`$findAutoApprovalBlocker`), because the requester check and the Jira
-assignee check only know users. `canSubmitAutoApproval` and `isAutoApprovalInputRequired` on
+assignee check only know users. `canSubmitAutoApproval` and `policy.isAutoApprovalInputRequired` on
 `GET /api/v1/secret-approval-requests/:id` tell the opener's UI whether to offer the check and whether it needs a field.
 Which rules and conditions passed (`autoApproval` on `GET /api/v1/secret-approval-requests/:id`) goes only to the
 request's approvers and project admins, including an opener who is one of them (with the AI's reasoning hidden, as in
-PAM); any other opener, and the submit response, get only `autoApprovedAt`. An approval sets
+PAM); any other caller gets `autoApproval` with only `approvedAt` (empty `rules` and `inputs`) once a rule approved it,
+and the submit response gets only `autoApprovedAt`. An approval sets
 `autoApprovedAt` and leaves the request `open`: `mergeSecretApprovalRequest` then needs no reviews, but a user still
 merges it. A rejecting review clears `autoApprovedAt` in `reviewApproval`, and a request with any rejection can't be
 auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Because these requests never reach

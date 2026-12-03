@@ -347,12 +347,12 @@ export const SecretApprovalRequestChanges = ({
   const hasMerged = secretApprovalRequestDetails?.hasMerged;
   const approvalsRequired = secretApprovalRequestDetails?.policy?.approvals ?? 0;
   const autoApproval = secretApprovalRequestDetails?.autoApproval;
-  const isAutoApproved = Boolean(secretApprovalRequestDetails?.autoApprovedAt);
+  const isAutoApproved = Boolean(autoApproval?.approvedAt);
   const autoApprovalInputs = secretApprovalRequestDetails?.autoApprovalInputs ?? [];
   const canSubmitAutoApproval = Boolean(secretApprovalRequestDetails?.canSubmitAutoApproval);
   const hasFailedAutoApproval = Boolean(secretApprovalRequestDetails?.hasFailedAutoApproval);
   const isAutoApprovalInputRequired = Boolean(
-    secretApprovalRequestDetails?.isAutoApprovalInputRequired
+    secretApprovalRequestDetails?.policy?.isAutoApprovalInputRequired
   );
   const autoApprovalInputLabels = [...new Set(autoApprovalInputs.map((input) => input.label))].join(
     " or a "

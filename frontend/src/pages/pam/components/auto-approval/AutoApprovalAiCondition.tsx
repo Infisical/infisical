@@ -11,7 +11,7 @@ import { useOrgConnectionCreation } from "@app/pages/organization/AppConnections
 
 import { AUTO_APPROVAL_LIMITS, TDraftCondition } from "./autoApprovalDraft";
 import { ConnectionIcon } from "./AutoApprovalLabels";
-import { getAutoApprovalQueryKey, TAutoApprovalSource } from "./autoApprovalSource";
+import { getAutoApprovalCatalogQuery, TAutoApprovalSource } from "./autoApprovalSource";
 
 type Props = {
   source: TAutoApprovalSource;
@@ -51,7 +51,7 @@ export const AutoApprovalAiCondition = ({ source, condition, ai, isError, onChan
         { id: connection.id, name: connection.name, app: connection.app, tools: [] }
       ]);
       onChange({ ...condition, contextConnectionIds: [...contextIds, connection.id] });
-      queryClient.invalidateQueries({ queryKey: getAutoApprovalQueryKey(source) });
+      queryClient.invalidateQueries({ queryKey: getAutoApprovalCatalogQuery(source).queryKey });
     }
   );
 

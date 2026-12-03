@@ -75,7 +75,11 @@ import {
   TAccessApprovalPolicy,
   TApprovalPolicyApproverInput
 } from "@app/hooks/api/accessApproval/types";
-import { ApproverType as AutoApprovalApproverType } from "@app/hooks/api/approvalPolicies";
+import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  ApproverType as AutoApprovalApproverType
+} from "@app/hooks/api/approvalPolicies";
 import { TDelegatedApprovalPolicyInput } from "@app/hooks/api/delegatedApprovals";
 import { TGroupMembership } from "@app/hooks/api/groups/types";
 import { EnforcementLevel, PolicyType } from "@app/hooks/api/policies/enums";
@@ -314,7 +318,11 @@ const Form = ({
   const isAccessPolicyType = watch("policyType") === PolicyType.AccessPolicy;
 
   const autoApprovalSource = useMemo<TAutoApprovalSource>(
-    () => ({ kind: "secret-change", projectId }),
+    () => ({
+      policyType: ApprovalPolicyType.SecretChange,
+      scope: ApprovalPolicyScope.Project,
+      scopeId: projectId
+    }),
     [projectId]
   );
   const { data: autoApprovalCatalog } = useAutoApprovalCatalog(

@@ -98,6 +98,7 @@ export type TSecretApprovalRequest = {
       lastName: string;
       username: string;
     }[];
+    isAutoApprovalInputRequired: boolean;
   };
   statusChangedByUserId: string;
   statusChangedByUser?: {
@@ -119,11 +120,9 @@ export type TSecretApprovalRequest = {
     name: string;
   } | null;
   autoApproval?: TAutoApprovalOutcome;
-  autoApprovedAt: string | null;
   canSubmitAutoApproval: boolean;
   hasFailedAutoApproval: boolean;
   autoApprovalInputs: TAutoApprovalInputDetails[];
-  isAutoApprovalInputRequired: boolean;
   conflicts: Array<{ secretId: string; op: CommitType.UPDATE }>;
   commits: ({
     // if there is no secret means it was creation

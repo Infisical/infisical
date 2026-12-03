@@ -6,7 +6,6 @@ export {
 export {
   fetchApprovalPolicyOfABoard,
   fetchSecretApprovalPolicyImports,
-  secretApprovalAutoApprovalQuery,
   secretApprovalKeys,
   useGetSecretApprovalPolicies,
   useGetSecretApprovalPolicyOfABoard

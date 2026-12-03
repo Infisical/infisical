@@ -37,7 +37,7 @@ export const AutoApprovalCard = ({
     </CardHeader>
     <CardContent>
       <AutoApprovalBuilder
-        source={{ kind: "approval-policy", policyType, scope, scopeId }}
+        source={{ policyType, scope, scopeId }}
         draft={draft}
         onChange={onChange}
         showErrors={showErrors}
