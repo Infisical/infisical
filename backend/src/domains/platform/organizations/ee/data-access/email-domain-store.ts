@@ -1,5 +1,5 @@
 import { TableName, TEmailDomains } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
 import { EmailDomain, EmailDomainStatus } from "../models/email-domain";
@@ -45,7 +45,7 @@ export class EmailDomainStore implements TEmailDomainStore {
         .where({ orgId, status: EmailDomainStatus.Verified })
         .count({ count: "*" })
         .first()) as { count?: string | number } | undefined;
-      return Number(result?.count ?? 0);
+      return toCount(result?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "CountVerifiedEmailDomains" });
     }

@@ -17,7 +17,7 @@ describe("ProjectProductPolicy", () => {
   });
 
   test("should refuse creating, updating and deleting a PAM project with the messages callers have always seen", () => {
-    const { create, update, delete: del } = ProjectProductPolicy.byType[ProjectType.PAM];
+    const { create, update, deletePolicy: del } = ProjectProductPolicy.byType[ProjectType.PAM];
 
     expect(create).toEqual({
       allowed: false,
@@ -75,7 +75,7 @@ describe("ProjectProductPolicy", () => {
 
     expect(policy.create).toMatchObject({ allowed: true, templateRefusal: null, onePerOrgRefusal: null });
     expect(policy.update).toEqual({ allowed: true, adminOnlyRefusal: null });
-    expect(policy.delete).toEqual({ allowed: true });
+    expect(policy.deletePolicy).toEqual({ allowed: true });
     expect(policy.roles.adminMemberOnly).toBe(false);
   });
 });

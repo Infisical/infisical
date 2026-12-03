@@ -8,7 +8,7 @@ import { ActorGrants } from "../models/actor-grants";
 import { Membership, TMembershipScope } from "../models/membership";
 import { Privilege } from "../models/privilege";
 import { ProjectMemberGrants } from "../models/project-member-grants";
-import { Role } from "../models/role";
+import { Role, TRoleOwner } from "../models/role";
 
 export type TGrantScope = TMembershipScope;
 
@@ -17,7 +17,7 @@ export type TGroup = Pick<TGroups, "id" | "orgId" | "name" | "slug">;
 // Held directly or through one of the actor's groups.
 export type TActorMembership = { actor: TPrincipalActor; membership: Membership };
 
-export type TRoleOwner = { orgId: string } | { projectId: string };
+export type { TRoleOwner };
 
 // Read-only over every table Access Control owns. One store so a check doesn't pay extra DB round trips.
 export type TGrantStore = {
@@ -230,8 +230,8 @@ export type TPrivilegeStore = {
   // Deletes the actor's additional privileges held at the scope (project: the project's, org: the org's) and revokes
   // the approval grants behind them. Returns how many were deleted.
   deleteForActorInScope(input: { scope: TMembershipScope; actor: Actor }): Promise<number>;
-  // The actors' privileges in these projects, folder grants included, revoking their approval grants.
-  // The actors' privileges in every project of the orgs, pending deletion included.
+  // The actors' privileges in every project of the orgs (pending deletion and folder grants included), revoking their
+  // approval grants.
   deleteForActorsInOrgs(input: { orgIds: string[]; userIds: string[]; identityIds: string[] }): Promise<number>;
 };
 

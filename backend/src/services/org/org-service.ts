@@ -1257,7 +1257,6 @@ export const orgServiceFactory = ({
     findAllWorkspaces,
     addGhostUser,
     updateOrgMembership,
-    // incident contacts
     getOrgGroups,
     listProjectMembershipsByOrgMembershipId,
     findOrgBySlug,

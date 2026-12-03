@@ -98,8 +98,7 @@ export const describeProjectStoreContract = (name: string, setup: () => Promise<
       });
 
       // Assert
-      expect(listed.totalCount).toBe(2);
-      expect(listed.projects.map((p) => p.id)).toEqual([alpha.id, beta.id]);
+      expect(listed.map((p) => p.id)).toEqual([alpha.id, beta.id]);
       expect(searched.totalCount).toBe(1);
       expect(searched.projects.map((p) => p.project.id)).toEqual([beta.id]);
     });

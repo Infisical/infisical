@@ -65,9 +65,6 @@ type TGroupServiceFactoryDep = {
   >;
   groupDAL: Pick<
     TGroupDALFactory,
-    | "create"
-    | "findOne"
-    | "update"
     | "delete"
     | "findAllGroupPossibleUsers"
     | "findAllGroupPossibleMachineIdentities"
@@ -80,7 +77,7 @@ type TGroupServiceFactoryDep = {
     | "findGroupActorsAndOrgs"
     | "findGroupOrgIds"
   >;
-  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find" | "findOne" | "create" | "getGroupById">;
+  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find" | "getGroupById">;
   membershipDAL: Pick<TMembershipDALFactory, "find" | "findOne">;
   pamPermissionService: Pick<TPamPermissionService, "within">;
   orgDAL: Pick<TOrgDALFactory, "findMembership" | "countAllOrgMembers" | "lockActorsForOrgAccess">;

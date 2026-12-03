@@ -17,16 +17,9 @@ import { ProjectPermissionsService, TProjectPermissionsService } from "./service
 import { ProjectPrivilegeService, TProjectPrivilegeService } from "./services/project-privileges/service";
 import { ProjectTemplateService, TProjectTemplateService } from "./services/project-templates/service";
 
-export {
-  InfisicalProjectTemplate,
-  isInfisicalProjectTemplate,
-  PROJECT_TEMPLATE_DEFAULT_ENVIRONMENTS
-} from "./models/project-template";
-export type { TProjectTemplateView } from "./models/project-template";
-export type { TProjectEncryptionService, TProjectKmsKeyView } from "./services/encryption/service";
+export { InfisicalProjectTemplate } from "./models/project-template";
 export type { TProjectTemplateForProject, TProjectTemplateService } from "./services/project-templates/service";
-export type { TPrivilegeView, TProjectPrivilegeService } from "./services/project-privileges/service";
-export type { TProjectPermissionsService } from "./services/project-permissions/service";
+export type { TProjectPrivilegeService } from "./services/project-privileges/service";
 export { registerProjectPermissionsRouter } from "./router/project-permissions-router";
 export { registerIdentityProjectPrivilegeV2Router } from "./router/identity-project-privilege-v2-router";
 export { registerUserProjectPrivilegeRouter } from "./router/user-project-privilege-router";

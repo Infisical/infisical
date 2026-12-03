@@ -74,12 +74,8 @@ export type TProjectStore = {
   findSlugHolder(orgId: string, slug: string, options?: TReadOptions): Promise<{ deleteAfter: Date | null } | null>;
   // Refuses a slug the org already uses and fields longer than their columns. Returns the stored project.
   insert(project: Project): Promise<Project>;
-  // Live projects among these ids and orgs, by name (case-insensitive) then id. The page is cut over projects and
-  // totalCount counts every match. No limit and no offset returns them all.
-  listByIds(
-    input: { projectIds: string[]; orgIds: string[]; type?: ProjectType; limit?: number; offset?: number },
-    options?: TReadOptions
-  ): Promise<{ projects: Project[]; totalCount: number }>;
+  // Live projects among these ids and orgs, by name (case-insensitive) then id.
+  listByIds(input: { projectIds: string[]; orgIds: string[] }, options?: TReadOptions): Promise<Project[]>;
   // Live projects of the org, whether or not the caller is a member, filtered and sorted.
   search(input: TProjectSearch, options?: TReadOptions): Promise<{ projects: TProjectSearchHit[]; totalCount: number }>;
   // Still in their grace period, soonest to go first.

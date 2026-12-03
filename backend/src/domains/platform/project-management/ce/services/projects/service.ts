@@ -130,7 +130,7 @@ export type TProjectManagementService = {
   within(tx: TTransaction): TProjectManagementTransaction;
 };
 
-// A service token or anything else lists as the user it acts for, as the listings always have.
+// A service token or anything else lists as the user it acts for.
 const memberOf = (actor: TActorContext): TPrincipalActor =>
   actor.principal.type === ActorType.IDENTITY ? Actor.identity(actor.principal.id) : Actor.user(actor.principal.id);
 
@@ -210,7 +210,7 @@ export class ProjectManagementService implements TProjectManagementService {
       limit,
       offset
     });
-    const { projects: found } = await this.projectsService.listProjectsByIds({ projectIds, orgIds: [actor.org.id] });
+    const found = await this.projectsService.listProjectsByIds({ projectIds, orgIds: [actor.org.id] });
     const environments = await this.secretsEnvironmentService.findLiveEnvironments(found.map(({ id }) => id));
     const projects: TProjectListing[] = found.map((project) => {
       const row = project.toJSON();
@@ -318,7 +318,7 @@ export class ProjectManagementService implements TProjectManagementService {
     const activeSubOrgs = await this.membershipService.findOrgsWithActiveMembership({ actor: user, orgIds: subOrgIds });
     const orgIds = [orgId, ...subOrgIds.filter((id) => activeSubOrgs.has(id))];
     const { projectIds } = await this.membershipService.pageReachableProjects({ actor: user, orgIds });
-    const { projects } = await this.projectsService.listProjectsByIds({ projectIds, orgIds });
+    const projects = await this.projectsService.listProjectsByIds({ projectIds, orgIds });
     return projects.map(({ id, orgId: projectOrgId, name, slug, type }) => ({
       id,
       orgId: projectOrgId,

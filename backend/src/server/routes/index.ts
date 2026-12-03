@@ -174,7 +174,6 @@ import { pkiScepServiceFactory } from "@app/ee/services/pki-scep/pki-scep-servic
 import { scepTransactionDALFactory } from "@app/ee/services/pki-scep/pki-scep-transaction-dal";
 import { projectEventsServiceFactory } from "@app/ee/services/project-events/project-events-service";
 import { projectEventsSSEServiceFactory } from "@app/ee/services/project-events/project-events-sse-service";
-import { TProjectTemplateServiceFactory } from "@app/ee/services/project-template/project-template-types";
 import { proxiedServiceCredentialDALFactory } from "@app/ee/services/proxied-service/proxied-service-credential-dal";
 import { proxiedServiceDALFactory } from "@app/ee/services/proxied-service/proxied-service-dal";
 import { proxiedServiceServiceFactory } from "@app/ee/services/proxied-service/proxied-service-service";
@@ -1269,7 +1268,6 @@ export const registerRoutes = async (
     smtpService,
     tokenService,
     userAliasDAL,
-    userGroupMembershipDAL,
     projectAccessRequestDAL,
     applicationMembershipCleanupService,
     projectAccessRevokeService,
@@ -2181,14 +2179,6 @@ export const registerRoutes = async (
     certificateDAL
   });
 
-  // Project create applies a template by name; the template itself is Projects' (EE).
-  const projectTemplateService: Pick<TProjectTemplateServiceFactory, "findProjectTemplateByName"> = {
-    findProjectTemplateByName: async (name, actor) =>
-      (await domains.projectManagementEe.projectTemplateService.getTemplateByName({ name, actor })) as Awaited<
-        ReturnType<TProjectTemplateServiceFactory["findProjectTemplateByName"]>
-      >
-  };
-
   const integrationAuthService = integrationAuthServiceFactory({
     secretsPermissionService,
     integrationAuthDAL,
@@ -2526,7 +2516,7 @@ export const registerRoutes = async (
     slackIntegrationDAL,
     projectMicrosoftTeamsConfigDAL,
     microsoftTeamsIntegrationDAL,
-    projectTemplateService,
+    projectTemplateService: domains.projectManagementEe.projectTemplateService,
     smtpService,
     inAppNotificationService,
     identityDAL,
@@ -3119,7 +3109,6 @@ export const registerRoutes = async (
 
   const convertorService = convertorServiceFactory({
     membershipDAL,
-    projectDAL,
     groupDAL
   });
 
@@ -5358,8 +5347,6 @@ export const registerRoutes = async (
 
   await registerApiRoutes(server, {
     instanceConfigService,
-    billing: domains.billing,
-    inAppNotifications: domains.inAppNotifications,
     domains,
     isApiRunModeEnabled: envConfig.isApiRunModeEnabled
   });

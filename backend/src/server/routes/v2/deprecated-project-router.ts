@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { PkiAlertsSchema, PkiCollectionsSchema, ProjectKeysSchema, ProjectType } from "@app/db/schemas";
+import { InfisicalProjectTemplate } from "@app/domains/domains";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { InfisicalProjectTemplate } from "@app/ee/services/project-template/project-template-types";
 import { ApiDocsTags, PROJECTS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { projectCreationLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";

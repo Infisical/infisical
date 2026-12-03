@@ -352,6 +352,7 @@ export class OrganizationStore implements TOrganizationStore {
       const [row] = (await this.connection
         .writer()(TableName.Organization)
         .where({ id })
+        .whereNotNull("rootOrgId")
         .update(changes)
         .returning("*")) as TOrganizationRow[];
       return row ?? null;

@@ -15,7 +15,7 @@ License Server, and write nothing of their own.
 | --- | --- |
 | `ee/models/` | The billing rules: `CatalogProduct`/`CatalogPlan` (which plan is sold, how a price is charged), `ProductLineItem` (usage a purchase declares), `ChangePreviewRequest`, `ProrationQuote`, `ReturnUrl`, `PaymentLink`, `Subscription`, `EntitlementSet`, `TrialHistory`, `BreakdownDimension`, `UsageBreakdown`, `BillingAccess`, and display helpers (`Money`, `BillingDate`, `Deprecation`, `PriceBands`) |
 | `ee/services/` | `billing-overview/` (overview, catalog, refresh, org plan), `usage-breakdown/`, `subscription/`, `trial/`; `helpers/` for the permission checks, line items and the payment-approval outcome |
-| `ee/router/` | `billing-router.ts` (`/organizations/:id/billing/v2/...`) and `org-plan-router.ts`, each taking its services as an argument. Zod schemas and PostHog telemetry (still `server.services.telemetry`) live here |
+| `ee/router/` | `billing-router.ts` (`/organizations/:id/billing/v2/...`) and `org-plan-router.ts`, each taking its services as an argument. Zod schemas and PostHog telemetry (through the `TTelemetryRecorder` the router is handed) live here |
 | `ee/testing/` | `buildBilling()` (real org permission service over in-memory Access Control, fakes for the rest), the scriptable `FakeLicenseServerBilling`, License Server record fixtures |
 
 Rules:

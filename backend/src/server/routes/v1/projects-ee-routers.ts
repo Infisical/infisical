@@ -20,7 +20,6 @@ export const registerProjectsEeRouters = async (server: FastifyZodProvider, doma
   await server.register(registerProjectRoleRouter, {
     prefix: "/projects",
     projectRoleService,
-    projectsService,
     auditLogRecorderService,
     telemetry
   });
@@ -62,12 +61,10 @@ export const registerProjectsEeRouters = async (server: FastifyZodProvider, doma
 export const registerProjectsEeV2Routers = async (server: FastifyZodProvider, domains: TDomains) => {
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
   const { auditLogRecorderService } = domains.auditLog;
-  const { projectsService } = domains.projects;
   const { projectRoleService } = domains.projectManagement;
   await server.register(registerDeprecatedProjectRoleV2Router, {
     prefix: "/workspace",
     projectRoleService,
-    projectsService,
     auditLogRecorderService,
     telemetry
   });

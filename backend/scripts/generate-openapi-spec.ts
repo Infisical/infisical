@@ -84,8 +84,6 @@ const run = async () => {
   });
   await registerApiRoutes(server, {
     instanceConfigService,
-    billing: {} as never,
-    inAppNotifications: {} as never,
     domains: domainsStub as never,
     isApiRunModeEnabled: true
   });

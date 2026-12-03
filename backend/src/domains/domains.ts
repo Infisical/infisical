@@ -140,13 +140,13 @@ export {
   registerEmailDomainRouter,
   registerOrgGroupRouter,
   registerOrgRoleRouter,
-  registerSubOrgRouter,
-  SubOrgOrderBy
+  registerSubOrgRouter
 } from "./platform/organizations/ee/module";
 export type { TSubOrgService } from "./platform/organizations/ee/module";
 
 // Project Management's EE routers, for the same reason.
 export {
+  InfisicalProjectTemplate,
   registerDeprecatedProjectRoleRouter,
   registerDeprecatedProjectRoleV2Router,
   registerIdentityProjectPrivilegeV2Router,
@@ -156,7 +156,11 @@ export {
   registerProjectTemplateRouter,
   registerUserProjectPrivilegeRouter
 } from "./platform/project-management/ee/module";
-export type { TProjectPrivilegeService, TProjectTemplateService } from "./platform/project-management/ee/module";
+export type {
+  TProjectPrivilegeService,
+  TProjectTemplateForProject,
+  TProjectTemplateService
+} from "./platform/project-management/ee/module";
 
 // Billing is EE only, with no ce/module, so routes/index.ts reaches its routers here.
 export { registerBillingRouter } from "./platform/billing/ee/router/billing-router";
@@ -275,7 +279,6 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
   const { projectsService } = projects;
   const { projectPermissionService, projectResourcePermissionService } = projects;
-  // Products.
   const secrets = new SecretsModule({
     db: deps.db,
     keyStore: deps.keyStore,

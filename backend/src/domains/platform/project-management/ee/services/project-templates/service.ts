@@ -3,7 +3,7 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
-import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { Plan, PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionSubjects,
@@ -57,12 +57,10 @@ export type TProjectTemplateService = {
   deleteTemplate(input: { actor: TActorContext; templateId: string }): Promise<TProjectTemplateView>;
 };
 
-const planRefusal = (verb: string, noun = "project template") =>
-  `Failed to ${verb} ${noun} due to plan restriction. Upgrade plan to access project templates.`;
+const planRefusal = (verb: string) =>
+  `Failed to ${verb} project template due to plan restriction. Upgrade plan to access project templates.`;
 
-type TPlan = Awaited<ReturnType<TLicenseService["getPlan"]>>;
-
-const environmentLimitOf = (plan: TPlan): TProjectTemplateEnvironmentLimit => ({
+const environmentLimitOf = (plan: Plan): TProjectTemplateEnvironmentLimit => ({
   exceeds: (count) => plan.exceeds(PlanLimit.Environments, count, 0),
   limit: plan.limit(PlanLimit.Environments) ?? null
 });
@@ -206,7 +204,7 @@ export class ProjectTemplateService implements TProjectTemplateService {
     return deleted.toView(members);
   }
 
-  private async assertPlan(actor: TActorContext, message: string): Promise<TPlan> {
+  private async assertPlan(actor: TActorContext, message: string): Promise<Plan> {
     const plan = await this.licenseService.getPlan(actor.org.id);
     if (!plan.has(PlanFeature.ProjectTemplates)) throw new RuleViolationError({ message });
     return plan;

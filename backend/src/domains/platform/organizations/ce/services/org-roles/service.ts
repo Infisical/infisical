@@ -139,11 +139,9 @@ export class OrgRoleService implements TOrgRoleService {
 
   async getRoleBySlug({ actor, slug }: { actor: TActorContext; slug: string }): Promise<TOrgRoleView> {
     await this.assertAllowed(actor, OrgPermissionActions.Read);
-    if (OrgRoles.isReservedSlug(slug)) {
-      const builtIn = OrgRoles.builtInRoles(actor.org.id).find((role) => role.slug === slug);
-      if (!builtIn) throw new RuleViolationError({ message: `Role with slug ${slug} not found` });
-      return builtInView(builtIn);
-    }
+    const builtIn =
+      OrgRoles.isBuiltInRole(slug) && OrgRoles.builtInRoles(actor.org.id).find((role) => role.slug === slug);
+    if (builtIn) return builtInView(builtIn);
     const role = await this.roleService.findRoleBySlug({ orgId: actor.org.id }, slug);
     if (!role) throw new EntityNotFoundError({ message: `Role with slug ${slug} not found` });
     return customView(role);

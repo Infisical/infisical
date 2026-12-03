@@ -26,7 +26,7 @@ export type TNewMembership = {
   inviteEmail?: string | null;
 };
 
-export const scopeColumns = (scope: TMembershipScope) => ({
+const scopeColumns = (scope: TMembershipScope) => ({
   scope: scope.scope,
   scopeOrgId: scope.orgId,
   scopeProjectId: scope.scope === AccessScope.Organization ? null : scope.projectId,

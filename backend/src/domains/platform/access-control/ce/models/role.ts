@@ -13,10 +13,10 @@ import { Grant } from "./grant";
 export type TRoleRecord = TRoles;
 
 // Who a custom role belongs to.
-export type TRoleOwnerRef = { orgId: string } | { projectId: string };
+export type TRoleOwner = { orgId: string } | { projectId: string };
 
 export type TNewRole = {
-  owner: TRoleOwnerRef;
+  owner: TRoleOwner;
   name: string;
   slug: string;
   description?: string | null;
@@ -67,7 +67,7 @@ export class Role {
 
   // A role whose rules were checked when first stored (a project template's), copied to a new owner as stored.
   static copyStored(
-    { owner, name, slug, permissions }: { owner: TRoleOwnerRef; name: string; slug: string; permissions: unknown[] },
+    { owner, name, slug, permissions }: { owner: TRoleOwner; name: string; slug: string; permissions: unknown[] },
     now: Date = new Date()
   ): Role {
     return new Role({

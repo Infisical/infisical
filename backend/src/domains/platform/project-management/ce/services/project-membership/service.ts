@@ -270,7 +270,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
       });
     }
 
-    // Legacy order: plan, then the role rules, then whether the actor is a member.
+    // The refusal order is part of the API contract: plan, then the role rules, then whether the actor is a member.
     const plan = await this.planFlags(project, roles);
     Membership.assertPlanAllowsRoles(member, roles, ProjectMemberRules.builtInRoles, plan);
     Membership.assertValidRoles(member, roles);

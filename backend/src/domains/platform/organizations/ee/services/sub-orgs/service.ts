@@ -12,7 +12,6 @@ import {
   TOrganizationsService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import { ActorType } from "@app/lib/auth/actor-types";
 import { OrderByDirection } from "@app/lib/types";
 
 import { SubOrganization, TNewSubOrganization, TSubOrganizationRecord } from "../../models/sub-organization";
@@ -58,9 +57,6 @@ export type TSubOrgTransaction = {
 };
 
 const notFound = () => new RuleViolationError({ message: "Sub-organization not found" });
-
-const actorRefOf = (actor: TActorContext) =>
-  actor.principal.type === ActorType.IDENTITY ? Actor.identity(actor.principal.id) : Actor.user(actor.principal.id);
 
 const toSubOrgRecord = (row: {
   id: string;
@@ -151,12 +147,12 @@ export class SubOrgService implements TSubOrgService {
     await this.assertAllowed(await this.rootOrgActor(actor), OrgPermissionSubOrgActions.DirectAccess);
 
     const scope = { scope: AccessScope.Organization as const, orgId: subOrgId };
-    if (await this.membershipService.getMember(scope, actorRefOf(actor))) {
+    if (await this.membershipService.getMember(scope, Actor.fromPrincipal(actor.principal))) {
       throw new RuleViolationError({ message: "You are already a member of this sub-organization" });
     }
     await this.membershipService.addMembers({
       scope,
-      actors: [actorRefOf(actor)],
+      actors: [Actor.fromPrincipal(actor.principal)],
       roles: [{ role: OrgMembershipRole.Member, isTemporary: false }],
       status: OrgMembershipStatus.Accepted,
       ifAlreadyMember: "refuse",
@@ -199,7 +195,7 @@ export class SubOrgService implements TSubOrgService {
       createSubOrg: async ({ subOrg, actor }) => {
         const created = await this.organizationsService
           .within(tx)
-          .createSubOrganization({ subOrg, creator: actorRefOf(actor) });
+          .createSubOrganization({ subOrg, creator: Actor.fromPrincipal(actor.principal) });
         return toSubOrgRecord(created);
       }
     };

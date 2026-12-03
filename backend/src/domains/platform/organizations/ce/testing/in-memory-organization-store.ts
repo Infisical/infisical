@@ -228,7 +228,7 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
 
   async renameSubOrganization(id: string, changes: { name?: string; slug?: string }) {
     const org = this.orgs.get(id);
-    if (!org) return null;
+    if (!org || org.rootOrgId === org.id) return null;
     const row = { ...org.row, ...changes, updatedAt: new Date() };
     this.orgs.set(id, { ...org, name: row.name, slug: row.slug, row });
     return { ...row };

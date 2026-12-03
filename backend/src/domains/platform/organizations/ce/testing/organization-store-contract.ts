@@ -106,6 +106,7 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       expect(renamed).toMatchObject({ id: inserted.id, name: "Squad", slug: "squad" });
       expect((await organizationStore.findSubOrg(root, inserted.id))?.slug).toBe("squad");
       expect(await organizationStore.renameSubOrganization(randomUUID(), { name: "X" })).toBeNull();
+      expect(await organizationStore.renameSubOrganization(root, { name: "X" })).toBeNull();
     });
 
     test("should read a sub-org only under its own root, and not as a root", async () => {

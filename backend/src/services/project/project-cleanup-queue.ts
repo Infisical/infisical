@@ -32,7 +32,7 @@ const BATCH_STATEMENT_TIMEOUT_MS = 30 * 1000;
 const INTER_BATCH_SLEEP_MS = 10;
 
 // Env count above which env deletion is delegated to the paced env hard-delete worker (one untimed
-// cascade per env, per-env retries). At or below it, deleteById cascades the envs inline as today.
+// cascade per env, per-env retries). At or below it, the project delete cascades the envs inline.
 const ENV_DELEGATION_THRESHOLD = 100;
 
 // Generous so a large project's chunked delete won't see the lock expire mid-flight and let a
@@ -52,7 +52,6 @@ type TProjectCleanupQueueFactoryDep = {
     | "hardDeleteProjectSecretsInBatches"
     | "softDeleteProjectEnvironments"
     | "countProjectEnvironments"
-    | "deleteById"
     | "transaction"
   >;
   projectManagementService: Pick<TProjectManagementService, "within">;

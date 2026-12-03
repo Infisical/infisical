@@ -152,31 +152,11 @@ export class InMemoryProjectStore implements TProjectStore {
     return this.add(record, { rootOrgId: record.orgId });
   }
 
-  async listByIds({
-    projectIds,
-    orgIds,
-    type,
-    limit,
-    offset = 0
-  }: {
-    projectIds: string[];
-    orgIds: string[];
-    type?: ProjectType;
-    limit?: number;
-    offset?: number;
-  }): Promise<{ projects: Project[]; totalCount: number }> {
-    if (!projectIds.length || !orgIds.length) return { projects: [], totalCount: 0 };
-    const matching = [...this.projects.values()]
-      .filter(
-        (project) =>
-          projectIds.includes(project.id) &&
-          orgIds.includes(project.orgId) &&
-          !project.deleteAfter &&
-          (!type || project.type === type)
-      )
-      .sort((a, b) => InMemoryProjectStore.byName(a, b));
-    const page = matching.slice(offset, limit !== undefined ? offset + limit : undefined);
-    return { projects: page.map((project) => InMemoryProjectStore.toProject(project)), totalCount: matching.length };
+  async listByIds({ projectIds, orgIds }: { projectIds: string[]; orgIds: string[] }): Promise<Project[]> {
+    return [...this.projects.values()]
+      .filter((project) => projectIds.includes(project.id) && orgIds.includes(project.orgId) && !project.deleteAfter)
+      .sort((a, b) => InMemoryProjectStore.byName(a, b))
+      .map((project) => InMemoryProjectStore.toProject(project));
   }
 
   async search({

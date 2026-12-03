@@ -93,8 +93,7 @@ describe("Project permission checks that count a member's folder grants", () => 
 });
 
 // Folder grants only touch secret subjects, so member, role and privilege changes are bounded by the actor's project
-// roles and privileges alone. Before Project Management, a Read folder grant narrowed the actor's secret rights at its
-// folder and so stopped a Member from granting the Member role it holds.
+// roles and privileges alone: a Read folder grant must not stop a Member from granting the Member role it holds.
 describe("Project membership bounds that ignore the actor's folder grants", () => {
   let project: { id: string };
   let actorIdentityId: string;

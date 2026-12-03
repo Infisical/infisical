@@ -17,7 +17,6 @@ export type TProjectTemplateStore = {
   // Templates of one type across a root org and all its sub-orgs (a declared read of organizations for the tree).
   countByTypeInOrgTree(input: { rootOrgId: string; type: ProjectType }, options?: TReadOptions): Promise<number>;
   findMembers(templateId: string, options?: TReadOptions): Promise<TProjectTemplateMembers>;
-  // Returns the stored row, with the timestamps Postgres set.
   insert(template: ProjectTemplate): Promise<ProjectTemplate>;
   save(template: ProjectTemplate): Promise<ProjectTemplate>;
   // Replaces each member kind given; a kind left out keeps its members.

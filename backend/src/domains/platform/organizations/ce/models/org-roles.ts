@@ -102,11 +102,6 @@ export class OrgRoles {
     return rules;
   }
 
-  // A built-in role's slug, which no custom role can take.
-  static isReservedSlug(slug: string): boolean {
-    return slug !== OrgMembershipRole.Custom && Object.values<string>(OrgMembershipRole).includes(slug);
-  }
-
   static builtInRoles(orgId: string, now: Date = new Date()): TBuiltInOrgRole[] {
     return BUILT_IN_ROLE_DETAILS.map((role) => ({
       ...role,

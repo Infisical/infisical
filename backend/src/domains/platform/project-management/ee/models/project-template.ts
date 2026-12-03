@@ -16,7 +16,7 @@ export enum InfisicalProjectTemplate {
 export const isInfisicalProjectTemplate = (template: string) =>
   Object.values(InfisicalProjectTemplate).includes(template as InfisicalProjectTemplate);
 
-export const PROJECT_TEMPLATE_DEFAULT_ENVIRONMENTS = [
+const PROJECT_TEMPLATE_DEFAULT_ENVIRONMENTS = [
   { name: "Development", slug: "dev", position: 1 },
   { name: "Staging", slug: "staging", position: 2 },
   { name: "Production", slug: "prod", position: 3 }

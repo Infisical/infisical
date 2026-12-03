@@ -208,11 +208,7 @@ export class PrivilegeStore implements TPrivilegeStore {
         | TAdditionalPrivileges[]
         | [];
       if (!row) return null;
-      if (row.grantId) {
-        await knex(TableName.ApprovalRequestGrants)
-          .where({ id: row.grantId, status: ApprovalRequestGrantStatus.Active })
-          .update({ status: ApprovalRequestGrantStatus.Revoked, revokedAt: new Date() });
-      }
+      await this.revokeGrants([row]);
       return Privilege.restore(row);
     } catch (error) {
       throw new DatabaseError({ error, name: "DeletePrivilege" });
@@ -281,6 +277,7 @@ export class PrivilegeStore implements TPrivilegeStore {
       // eslint-disable-next-line no-await-in-loop
       await knex(TableName.ApprovalRequestGrants)
         .whereIn("id", chunk)
+        .where("status", ApprovalRequestGrantStatus.Active)
         .update({ status: ApprovalRequestGrantStatus.Revoked, revokedAt: new Date() });
     }
   }

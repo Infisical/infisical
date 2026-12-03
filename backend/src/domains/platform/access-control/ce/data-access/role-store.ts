@@ -1,5 +1,5 @@
 import { TableName, TRoles } from "@app/db/schemas";
-import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
@@ -85,12 +85,12 @@ export class RoleStore implements TRoleStore {
 
   async countAssignments(roleId: string, options?: TReadOptions): Promise<number> {
     try {
-      const result = (await this.connection
+      const result = await this.connection
         .reader(options)(TableName.MembershipRole)
         .where({ customRoleId: roleId })
         .count({ count: "*" })
-        .first()) as { count?: string | number } | undefined;
-      return Number(result?.count ?? 0);
+        .first();
+      return toCount(result?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "CountRoleAssignments" });
     }

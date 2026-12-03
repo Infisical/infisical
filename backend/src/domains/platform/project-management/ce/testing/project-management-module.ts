@@ -11,8 +11,7 @@ import { FakeSecretsPermissionService } from "@app/domains/secrets-manager/secre
 
 import { ProjectManagementModule } from "../module";
 
-// Postgres-backed Projects Core (caches off) and Project Management on it. Member and privilege checks use the
-// project permission without folder grants, standing in for Secrets' registration.
+// Postgres-backed Projects Core (caches off) and Project Management on it.
 export const buildProjectManagementModule = (
   db: TDbClient,
   {

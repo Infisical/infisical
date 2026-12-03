@@ -3,26 +3,15 @@ import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { NotFoundError } from "@app/lib/errors";
 
 import { TMembershipDALFactory } from "../membership/membership-dal";
-import { TProjectDALFactory } from "../project/project-dal";
 
 type TConvertorServiceFactoryDep = {
-  projectDAL: Pick<TProjectDALFactory, "findOne">;
   membershipDAL: Pick<TMembershipDALFactory, "findOne">;
   groupDAL: Pick<TGroupDALFactory, "findOneByNameAndOrgScope">;
 };
 
 export type TConvertorServiceFactory = ReturnType<typeof convertorServiceFactory>;
 
-export const convertorServiceFactory = ({ projectDAL, membershipDAL, groupDAL }: TConvertorServiceFactoryDep) => {
-  const projectSlugToId = async (dto: { slug: string; orgId: string }) => {
-    const project = await projectDAL.findOne({
-      orgId: dto.orgId,
-      slug: dto.slug
-    });
-    if (!project) throw new NotFoundError({ message: `Project with slug ${dto.slug} not found` });
-    return project;
-  };
-
+export const convertorServiceFactory = ({ membershipDAL, groupDAL }: TConvertorServiceFactoryDep) => {
   const userMembershipIdToUserId = async (membershipId: string, scope: AccessScope, orgId: string) => {
     const membership = await membershipDAL.findOne({
       scope,
@@ -87,7 +76,6 @@ export const convertorServiceFactory = ({ projectDAL, membershipDAL, groupDAL }:
   };
 
   return {
-    projectSlugToId,
     userMembershipIdToUserId,
     groupMembershipIdToGroupId,
     identityMembershipIdToIdentityId,

@@ -48,7 +48,7 @@ type TMembershipIdentityServiceFactoryDep = {
   membershipIdentityDAL: TMembershipIdentityDALFactory;
   orgPermissionService: TOrgPermissionService;
   secretsPermissionService: TSecretsPermissionService;
-  orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess" | "lockActorsForOrgAccess">;
+  orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
   usageMeteringService: TUsageMeteringService;
   applicationMembershipCleanupService: Pick<

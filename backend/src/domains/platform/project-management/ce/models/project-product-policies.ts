@@ -33,8 +33,6 @@ export type TProjectProductPolicyRecord = {
   gracePeriod: boolean;
 };
 
-export type TProjectProductPolicy = TProjectProductPolicyRecord;
-
 const ordinary = (label: string): TProjectProductPolicyRecord => ({
   label,
   create: {
@@ -127,16 +125,12 @@ export class ProjectProductPolicy {
     })
   };
 
-  // A type not in the enum (an old row) gets none of the products' rules, as before.
+  // A type not in the enum (an old row) gets none of the products' rules.
   static forType(projectType: string | null | undefined): ProjectProductPolicy {
     return (
       (projectType && ProjectProductPolicy.byType[projectType as ProjectType]) ||
       ProjectProductPolicy.of(ordinary(projectType ?? "Project"))
     );
-  }
-
-  get delete(): TProjectDeletePolicy {
-    return this.deletePolicy;
   }
 
   assertCanDelete(): void {

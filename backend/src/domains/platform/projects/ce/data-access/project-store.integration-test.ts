@@ -221,7 +221,7 @@ describe("ProjectStore listings", () => {
     return created;
   };
 
-  test("should page the given ids by name, ignoring case, and count every match", async () => {
+  test("should list the given ids by name, ignoring case, leaving out other orgs' and deleted projects", async () => {
     // Setup
     const org = await h.factories.organization();
     const other = await h.factories.organization();
@@ -231,33 +231,10 @@ describe("ProjectStore listings", () => {
     const ids = [bravo.id, alpha.id, charlie.id, deleting.id, elsewhere.id];
 
     // Action
-    const all = await store().listByIds({ projectIds: ids, orgIds: [org.id] });
-    const page = await store().listByIds({ projectIds: ids, orgIds: [org.id], limit: 1, offset: 1 });
-    const past = await store().listByIds({ projectIds: ids, orgIds: [org.id], limit: 1, offset: 5 });
+    const listed = await store().listByIds({ projectIds: ids, orgIds: [org.id] });
 
     // Assert
-    expect(all.projects.map((p) => p.name)).toEqual(["Alpha", "bravo", "charlie"]);
-    expect(all.totalCount).toBe(3);
-    expect(page.projects.map((p) => p.name)).toEqual(["bravo"]);
-    expect(page.totalCount).toBe(3);
-    expect(past).toEqual({ projects: [], totalCount: 3 });
-  });
-
-  test("should filter by type", async () => {
-    // Setup
-    const org = await h.factories.organization();
-    const secrets = (await h.factories.project({ orgId: org.id, type: ProjectType.SecretManager })).project;
-    const kms = (await h.factories.project({ orgId: org.id, type: ProjectType.KMS })).project;
-
-    // Action
-    const { projects } = await store().listByIds({
-      projectIds: [secrets.id, kms.id],
-      orgIds: [org.id],
-      type: ProjectType.KMS
-    });
-
-    // Assert
-    expect(projects.map((p) => p.id)).toEqual([kms.id]);
+    expect(listed.map((p) => p.name)).toEqual(["Alpha", "bravo", "charlie"]);
   });
 
   test("should find a live project by id or by org and slug, and never one being deleted", async () => {

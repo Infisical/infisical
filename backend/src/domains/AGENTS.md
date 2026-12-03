@@ -348,11 +348,11 @@ through Access Control's `ce/module`.
   roles it may hold; add its value to the `membership.removed` event's actor enum (additive). Event schemas keep their
   own literals (`"group"`) and are never replaced by `Actor`.
 
+### Recording audit logs
+
 Record through `auditLogRecorderService.record(actor, { event, projectId? })` (see `platform/audit-log/AGENTS.md`)
 after your transaction commits, never inside `run`. Don't read the plan, the project's retention or the audit
 settings to do it: `actor.audit` (`TActorAuditConfig`) carries them, filled in at the top level. Organizations'
-### Recording audit logs
-
 `actorContextService` builds only `TActorContextBase` (principal and org); `server/lib/actor-context-builder.ts`
 adds `audit`, so a test that builds contexts from Organizations' service wraps it with
 `ActorContextServiceWithFakeAudit`, and a hand-built context sets `audit: new FakeActorAuditConfig()`.

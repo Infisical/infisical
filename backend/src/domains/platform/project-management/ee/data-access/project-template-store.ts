@@ -1,5 +1,5 @@
 import { AccessScope, ProjectType, TableName, TProjectTemplates } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
 import { ProjectTemplate, TProjectTemplateMembers } from "../models/project-template";
@@ -62,15 +62,15 @@ export class ProjectTemplateStore implements TProjectTemplateStore {
   ): Promise<number> {
     try {
       const reader = this.connection.reader(options);
-      const result = (await reader(TableName.ProjectTemplates)
+      const result = await reader(TableName.ProjectTemplates)
         .where({ type })
         .whereIn(
           "orgId",
           reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
         )
         .count({ count: "id" })
-        .first()) as { count?: string | number } | undefined;
-      return Number(result?.count ?? 0);
+        .first();
+      return toCount(result?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "CountProjectTemplatesInOrgTree" });
     }

@@ -223,49 +223,20 @@ export class ProjectStore implements TProjectStore {
   }
 
   async listByIds(
-    {
-      projectIds,
-      orgIds,
-      type,
-      limit,
-      offset = 0
-    }: { projectIds: string[]; orgIds: string[]; type?: ProjectType; limit?: number; offset?: number },
+    { projectIds, orgIds }: { projectIds: string[]; orgIds: string[] },
     options?: TReadOptions
-  ): Promise<{ projects: Project[]; totalCount: number }> {
-    if (!projectIds.length || !orgIds.length) return { projects: [], totalCount: 0 };
+  ): Promise<Project[]> {
+    if (!projectIds.length || !orgIds.length) return [];
     try {
       const knex = this.connection.reader(options);
-      const matching = () => {
-        const query = knex(TableName.Project)
-          .where(inList(knex, "id", projectIds, "text"))
-          .whereIn("orgId", orgIds)
-          .whereNull("deleteAfter");
-        if (type) void query.where("type", type);
-        return query;
-      };
-      if (limit === undefined && offset === 0) {
-        const projects = (await matching()
-          .select("*")
-          .orderByRaw("lower(??) asc", ["name"])
-          .orderBy("id", "asc")) as TProjects[];
-        return { projects: projects.map((row) => Project.restore(row)), totalCount: projects.length };
-      }
-      const page = matching()
-        .select("*", knex.raw(`count(*) over () as "totalCount"`))
+      const projects = (await knex(TableName.Project)
+        .where(inList(knex, "id", projectIds, "text"))
+        .whereIn("orgId", orgIds)
+        .whereNull("deleteAfter")
+        .select("*")
         .orderByRaw("lower(??) asc", ["name"])
-        .orderBy("id", "asc")
-        .offset(offset);
-      if (limit !== undefined) void page.limit(limit);
-      const rows = (await page) as (TProjects & { totalCount: string })[];
-      if (rows.length) {
-        return {
-          projects: rows.map(({ totalCount: _count, ...project }) => Project.restore(project)),
-          totalCount: toCount(rows[0].totalCount)
-        };
-      }
-      // A page past the end carries no count, so count separately.
-      const counted = (await matching().count("* as count").first()) as { count?: string | number } | undefined;
-      return { projects: [], totalCount: offset > 0 ? toCount(counted?.count) : 0 };
+        .orderBy("id", "asc")) as TProjects[];
+      return projects.map((row) => Project.restore(row));
     } catch (error) {
       throw new DatabaseError({ error, name: "List projects by ids" });
     }

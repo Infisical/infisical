@@ -18,7 +18,6 @@ import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platf
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
-import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { TSamlConfigDALFactory } from "@app/ee/services/saml-config/saml-config-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -82,7 +81,6 @@ type TMembershipUserServiceFactoryDep = {
   userAliasDAL: TUserAliasDALFactory;
   smtpService: TSmtpService;
   tokenService: TAuthTokenServiceFactory;
-  userGroupMembershipDAL: TUserGroupMembershipDALFactory;
   projectDAL: TProjectDALFactory;
   projectAccessRequestDAL: TProjectAccessRequestDALFactory;
   applicationMembershipCleanupService: Pick<
@@ -120,7 +118,6 @@ export const membershipUserServiceFactory = ({
   usageMeteringService,
   smtpService,
   tokenService,
-  userGroupMembershipDAL,
   projectDAL,
   projectAccessRequestDAL,
   applicationMembershipCleanupService,
@@ -144,7 +141,6 @@ export const membershipUserServiceFactory = ({
       orgDAL,
       tokenService,
       userDAL,
-      userGroupMembershipDAL,
       membershipUserDAL,
       emailDomainDAL,
       oidcConfigDAL,

@@ -16,9 +16,6 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
   // Secret access approval behind a privilege, standing in for the approval tables. Keyed by privilege id.
   readonly approvals = new Map<string, TPrivilegeApprovalStatus>();
 
-  // Approval grants a delete revoked, standing in for approval_request_grants.
-  readonly revokedGrantIds: string[] = [];
-
   private projectLookup: (() => { id: string; orgId: string }[]) | null = null;
 
   constructor(private readonly grantStore: InMemoryGrantStore) {}
@@ -89,7 +86,6 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     const row = this.rows.get(id);
     if (!row) return null;
     this.rows.delete(id);
-    if (row.grantId) this.revokedGrantIds.push(row.grantId);
     return Privilege.restore(structuredClone(row));
   }
 
@@ -104,7 +100,6 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     });
     deleted.forEach((privilege) => {
       this.rows.delete(privilege.id);
-      if (privilege.grantId) this.revokedGrantIds.push(privilege.grantId);
     });
     return deleted.length;
   }
@@ -131,7 +126,6 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     );
     deleted.forEach((privilege) => {
       this.rows.delete(privilege.id);
-      if (privilege.grantId) this.revokedGrantIds.push(privilege.grantId);
     });
     return deleted.length;
   }
