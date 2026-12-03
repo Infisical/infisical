@@ -134,8 +134,10 @@ below.
   `memberships`. The free-cloud daily invite quota is the `InviteQuota` model over `InviteQuotaCache`. Super-admin
   `createOrganization` creates its invitees through `invitationService.within(tx).findOrCreateInvitees`.
 - **`orphanSweepService`** runs as the `user-orphan-sweep` cron (registered in `start()`, primary instance only). It
-  deletes accounts that are not accepted, have no password and no membership, and were not touched for a week
-  (`UserStore.deleteOrphans`). Anything that creates an account before adding its membership in another transaction
+  deletes accounts that are not accepted, have no password, no membership of any scope and no group membership, are
+  neither ghost users nor server admins, and were not touched for a week (`UserStore.deleteOrphans`). An alias does not
+  protect an account (an SSO retry recreates it), and an email signup verified but never completed counts as an orphan
+  once the week passes. Anything that creates an account before adding its membership in another transaction
   must touch `updatedAt` on reuse, or the sweep can delete an account it is about to add.
 - **`serverAdminService`** is the server admin's user list and the server admin flag (`router/server-admin-router.ts`,
   the `/user-management/users` routes under `/api/v1/admin`). Granting needs the instance user management
