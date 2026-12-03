@@ -1172,34 +1172,33 @@ export const registerSecretManagerTools = ({
         }
       });
 
-      // Like the REST route, a view is recorded for the first page only, so paging through doesn't add one per page.
-      if (offset === 0) {
-        await server.services.auditLog.createAuditLog({
-          ...auditLogInfo,
+      // Every page records a view, not only the first as on the REST route: the client picks the offset, so a reader
+      // could otherwise skip the one page that records it.
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        orgId: req.actor.orgId,
+        projectId,
+        event: { type: EventType.VIEW_AUDIT_LOGS, metadata: {} }
+      });
+
+      const distinctId = getTelemetryDistinctId(req);
+      await sendEvent({
+        event: PostHogEventTypes.AuditLogsViewed,
+        distinctId,
+        organizationId: req.actor.orgId,
+        dedup: {
+          key: KeyStorePrefixes.TelemetryAuditLogsViewed(req.actor.orgId, distinctId),
+          ttlSeconds: KeyStoreTtls.TelemetryAuditLogsViewedInSeconds
+        },
+        properties: {
           orgId: req.actor.orgId,
           projectId,
-          event: { type: EventType.VIEW_AUDIT_LOGS, metadata: {} }
-        });
-
-        const distinctId = getTelemetryDistinctId(req);
-        await sendEvent({
-          event: PostHogEventTypes.AuditLogsViewed,
-          distinctId,
-          organizationId: req.actor.orgId,
-          dedup: {
-            key: KeyStorePrefixes.TelemetryAuditLogsViewed(req.actor.orgId, distinctId),
-            ttlSeconds: KeyStoreTtls.TelemetryAuditLogsViewedInSeconds
-          },
-          properties: {
-            orgId: req.actor.orgId,
-            projectId,
-            resultCount: auditLogs.length,
-            dateRangeStart: startDate,
-            dateRangeEnd: endDate,
-            actorType: req.actor.type
-          }
-        });
-      }
+          resultCount: auditLogs.length,
+          dateRangeStart: startDate,
+          dateRangeEnd: endDate,
+          actorType: req.actor.type
+        }
+      });
 
       return auditLogs.map(({ id, createdAt, event, actor: logActor, ipAddress, userAgent, userAgentType }) => ({
         id,

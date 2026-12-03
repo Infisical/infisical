@@ -500,12 +500,14 @@ describe("list-audit-logs", () => {
     );
   });
 
-  test("records the view only for the first page", async () => {
+  test("records the view for a page after the first too", async () => {
     const createAuditLog = vi.fn();
 
-    await callListAuditLogs({ offset: 20 }, { createAuditLog });
+    await callListAuditLogs({ offset: 1 }, { createAuditLog });
 
-    expect(createAuditLog).not.toHaveBeenCalled();
+    expect(createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: "project-id", event: { type: EventType.VIEW_AUDIT_LOGS, metadata: {} } })
+    );
   });
 
   test.each([ProjectType.PAM, ProjectType.KMS])("refuses a %s project", async (projectType) => {
