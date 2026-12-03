@@ -506,13 +506,15 @@ export const toSecretChangeRequestListItem = ({
   steps,
   commits,
   bypassers,
-  userIdsByGroupId
+  userIdsByGroupId,
+  canSubmitAutoApproval
 }: {
   row: TSecretChangeRequestListRow;
   steps: TSecretChangeRequestListStep[];
   commits: { op: string; secretId: string | null }[];
   bypassers: TSecretChangeActor[];
   userIdsByGroupId: Record<string, string[]>;
+  canSubmitAutoApproval: boolean;
 }): TSecretChangeRequestListItem => {
   const approvers = resolveActorUserIds(
     steps.flatMap((step) => step.approvers),
@@ -570,6 +572,7 @@ export const toSecretChangeRequestListItem = ({
       .map((approval) => ({ userId: approval.approverUserId, status: approval.decision })),
     commits: commits.map(({ op, secretId }) => ({ op, secretId })),
     approvers,
-    bypassers: bypasserUsers
+    bypassers: bypasserUsers,
+    canSubmitAutoApproval
   };
 };

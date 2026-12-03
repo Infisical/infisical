@@ -181,12 +181,14 @@ type Props = {
   approvalRequestId: string;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
+  focusAutoApproval?: boolean;
 };
 
 export const SecretApprovalRequestChanges = ({
   approvalRequestId,
   isOpen,
-  onOpenChange
+  onOpenChange,
+  focusAutoApproval = false
 }: Props) => {
   const { user: userSession } = useUser();
   const { currentOrg } = useOrganization();
@@ -354,6 +356,26 @@ export const SecretApprovalRequestChanges = ({
   const isAutoApprovalInputRequired = Boolean(
     secretApprovalRequestDetails?.policy?.isAutoApprovalInputRequired
   );
+  const autoApprovalCardRef = useRef<HTMLDivElement>(null);
+  const focusedAutoApprovalRequestId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      focusedAutoApprovalRequestId.current = null;
+      return undefined;
+    }
+    if (!focusAutoApproval || !canSubmitAutoApproval) return undefined;
+    if (focusedAutoApprovalRequestId.current === approvalRequestId) return undefined;
+    // Deferred a frame so it runs after the sheet moves focus into itself on open.
+    const frame = requestAnimationFrame(() => {
+      const card = autoApprovalCardRef.current;
+      if (!card) return;
+      focusedAutoApprovalRequestId.current = approvalRequestId;
+      card.scrollIntoView({ block: "nearest" });
+      card.querySelector<HTMLElement>("input, button:not(:disabled)")?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen, focusAutoApproval, canSubmitAutoApproval, approvalRequestId]);
   const autoApprovalInputLabels = [...new Set(autoApprovalInputs.map((input) => input.label))].join(
     " or a "
   );
@@ -724,7 +746,7 @@ export const SecretApprovalRequestChanges = ({
               </DetailGroup>
 
               {canSubmitAutoApproval && (
-                <Card className="shrink-0">
+                <Card ref={autoApprovalCardRef} className="shrink-0">
                   <CardHeader>
                     <CardTitle>
                       <ZapIcon className="size-4 text-warning" />

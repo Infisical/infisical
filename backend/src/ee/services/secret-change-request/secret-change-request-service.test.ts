@@ -2194,8 +2194,63 @@ describe("secretChangeRequest getSecretApprovals and requestCount", () => {
       commits: [{ op: "create", secretId: null }],
       approvers: [{ userId: "approver-1" }, { userId: "member-1" }],
       bypassers: [{ userId: "bypasser-1" }],
-      secretPath: "/app"
+      secretPath: "/app",
+      canSubmitAutoApproval: false
     });
+    expect(deps.autoApprovalService.findByPolicyIds).not.toHaveBeenCalled();
+  });
+
+  const openerListDto = asActorContext({
+    actor: ActorType.USER,
+    actorId: "user-1",
+    actorOrgId: "org-1",
+    projectId: "project-1"
+  }) as unknown as Parameters<ReturnType<typeof buildService>["service"]["getSecretApprovals"]>[0];
+
+  test("lets the opener submit an open request whose policy has auto-approval rules", async () => {
+    const { service, deps } = buildService({ storedAutoApproval: STORED_AUTO_APPROVAL });
+    deps.secretChangeRequestDAL.findByProjectId.mockResolvedValue({
+      rows: [LIST_ROW, { ...LIST_ROW, id: "request-2", requesterId: "user-2" }],
+      totalCount: 2
+    });
+
+    const result = await service.getSecretApprovals(openerListDto);
+
+    expect(deps.autoApprovalService.findByPolicyIds).toHaveBeenCalledWith(["policy-1"]);
+    expect(result.approvals.map((approval) => approval.canSubmitAutoApproval)).toEqual([true, false]);
+  });
+
+  test.each([
+    ["already auto-approved", { autoApprovedAt: new Date("2026-02-01") }],
+    ["already checked", { autoApprovalEvidence: { approvedByRuleId: null, inputs: [], rules: [] } }],
+    ["closed", { status: ApprovalRequestStatus.Closed }],
+    ["merged", { hasMerged: true }],
+    ["opened by a machine identity", { requesterId: null, machineIdentityId: "identity-1" }]
+  ])("does not offer auto-approval on a request that is %s", async (_label, overrides) => {
+    const { service, deps } = buildService({ storedAutoApproval: STORED_AUTO_APPROVAL });
+    deps.secretChangeRequestDAL.findByProjectId.mockResolvedValue({
+      rows: [{ ...LIST_ROW, ...overrides }],
+      totalCount: 1
+    });
+
+    const result = await service.getSecretApprovals(openerListDto);
+
+    expect(result.approvals[0].canSubmitAutoApproval).toBe(false);
+  });
+
+  test("does not offer auto-approval on a rejected request or under a policy without rules", async () => {
+    const rejected = buildService({
+      storedAutoApproval: STORED_AUTO_APPROVAL,
+      requestSteps: [{ ...REQUEST_STEP, approvals: [REJECTED_REVIEW] }]
+    });
+    rejected.deps.secretChangeRequestDAL.findByProjectId.mockResolvedValue({ rows: [LIST_ROW], totalCount: 1 });
+    expect((await rejected.service.getSecretApprovals(openerListDto)).approvals[0].canSubmitAutoApproval).toBe(false);
+
+    const withoutRules = buildService();
+    withoutRules.deps.secretChangeRequestDAL.findByProjectId.mockResolvedValue({ rows: [LIST_ROW], totalCount: 1 });
+    expect((await withoutRules.service.getSecretApprovals(openerListDto)).approvals[0].canSubmitAutoApproval).toBe(
+      false
+    );
   });
 
   test("lists every request for a caller who can read all secret approval requests", async () => {

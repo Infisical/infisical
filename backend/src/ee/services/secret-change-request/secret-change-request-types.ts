@@ -308,6 +308,7 @@ export type TSecretChangeRequestListItem = TSecretChangeRequestBase &
     commits: { op: string; secretId: string | null }[];
     approvers: { userId: string }[];
     bypassers: { userId: string }[];
+    canSubmitAutoApproval: boolean;
   };
 
 export type TSecretChangeRequestListResult = { approvals: TSecretChangeRequestListItem[]; totalCount: number };
@@ -330,7 +331,9 @@ export type TSecretChangeRequestMethods = {
   updateApprovalStatus: (dto: TStatusChangeDTO) => Promise<TSecretChangeRequestStatusResult>;
   submitAutoApproval: (dto: TSubmitAutoApprovalDTO) => Promise<TSecretChangeRequestAutoApprovalResult>;
   getSecretApprovalDetails: (dto: TSecretApprovalDetailsDTO) => Promise<TSecretChangeRequestDetails>;
-  listSecretChangeRequests: (filter: TSecretApprovalRequestListFilter) => Promise<TSecretChangeRequestListResult>;
+  listSecretChangeRequests: (
+    filter: TSecretApprovalRequestListFilter & { viewerUserId?: string }
+  ) => Promise<TSecretChangeRequestListResult>;
   countSecretChangeRequests: (dto: TCountSecretChangeRequestsDTO) => Promise<TSecretChangeRequestCount>;
 };
 

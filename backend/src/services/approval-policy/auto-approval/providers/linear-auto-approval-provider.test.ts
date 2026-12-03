@@ -8,6 +8,7 @@ import {
   TLinearIssue,
   TLinearUser
 } from "@app/services/app-connection/linear";
+import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { TAutoApprovalContext } from "../auto-approval-types";
 import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "./linear-auto-approval-constants";
@@ -35,14 +36,20 @@ const facts = (overrides: Partial<TLinearIssueFacts> = {}): TLinearIssueFacts =>
   statusNames: { "state-approved": "Approved (ENG)", "state-done": "Done (ENG)" },
   teamKey: "ENG",
   labels: ["prod-access"],
+  createdAt: null,
   assignee: null,
   statusSetter: null,
   ...overrides
 });
 
 const subject = LINEAR_AUTO_APPROVAL_PROVIDER.subjects[LINEAR_SUBMITTED_ISSUE_SUBJECT];
-const check = (constraint: LinearIssueConstraint, issue: TLinearIssueFacts, values: string[] = []) =>
-  subject.constraints[constraint].test(issue, values, ctx);
+const { constraints } = subject;
+const check = (
+  constraint: LinearIssueConstraint,
+  issue: TLinearIssueFacts,
+  values: string[] = [],
+  checkCtx: TAutoApprovalContext = ctx
+) => constraints[constraint].test(issue, values, checkCtx);
 
 describe("parseLinearIssue", () => {
   test("accepts an issue ID in any case", () => {
@@ -140,6 +147,71 @@ describe("Linear issue checks", () => {
   });
 });
 
+describe("Linear issue creation time checks", () => {
+  const changeCtx: TAutoApprovalContext = { ...ctx, changeRequestedAt: new Date("2026-01-01T10:00:00.000Z") };
+  const createdAt = (created: string | null) => facts({ createdAt: created });
+
+  test("created after the change passes only for an issue created later", () => {
+    expect(
+      check(LinearIssueConstraint.CreatedAfterChange, createdAt("2026-01-01T10:30:00.000+0000"), [], changeCtx)
+    ).toEqual({ pass: true });
+    expect(
+      check(LinearIssueConstraint.CreatedAfterChange, createdAt("2026-01-01T09:00:00.000+0000"), [], changeCtx)
+    ).toEqual({
+      pass: false,
+      reason:
+        "ENG-123 was created before the secret change (issue created 2026-01-01 09:00 UTC, change requested 2026-01-01 10:00 UTC)"
+    });
+  });
+
+  test("created before the change passes only for an issue created earlier", () => {
+    expect(
+      check(LinearIssueConstraint.CreatedBeforeChange, createdAt("2026-01-01T11:00:00.000+0100"), [], changeCtx).pass
+    ).toBe(false);
+    expect(
+      check(LinearIssueConstraint.CreatedBeforeChange, createdAt("2026-01-01T10:30:00.000+0100"), [], changeCtx)
+    ).toEqual({ pass: true });
+    expect(
+      check(LinearIssueConstraint.CreatedBeforeChange, createdAt("2026-01-01T12:00:00.000+0000"), [], changeCtx).reason
+    ).toBe(
+      "ENG-123 was created after the secret change (issue created 2026-01-01 12:00 UTC, change requested 2026-01-01 10:00 UTC)"
+    );
+  });
+
+  test("an issue created at the same moment as the change passes neither check", () => {
+    const sameTime = createdAt("2026-01-01T10:00:00.000+0000");
+    expect(check(LinearIssueConstraint.CreatedAfterChange, sameTime, [], changeCtx).pass).toBe(false);
+    expect(check(LinearIssueConstraint.CreatedBeforeChange, sameTime, [], changeCtx).reason).toBe(
+      "ENG-123 was created at the same time as the secret change (issue created 2026-01-01 10:00 UTC, change requested 2026-01-01 10:00 UTC)"
+    );
+  });
+
+  test("fails closed when either time is missing or unreadable", () => {
+    [LinearIssueConstraint.CreatedAfterChange, LinearIssueConstraint.CreatedBeforeChange].forEach((constraint) => {
+      expect(check(constraint, createdAt(null), [], changeCtx)).toEqual({
+        pass: false,
+        reason: "Linear didn't say when ENG-123 was created"
+      });
+      expect(check(constraint, createdAt("not a date"), [], changeCtx).reason).toBe(
+        "Linear didn't say when ENG-123 was created"
+      );
+      expect(check(constraint, createdAt("2026-01-01T09:00:00.000+0000"))).toEqual({
+        pass: false,
+        reason: "Couldn't tell when the secret change was requested"
+      });
+    });
+  });
+
+  test("are offered only to secret change policies", () => {
+    expect(constraints[LinearIssueConstraint.CreatedAfterChange].policyTypes).toEqual([
+      ApprovalPolicyType.SecretChange
+    ]);
+    expect(constraints[LinearIssueConstraint.CreatedBeforeChange].policyTypes).toEqual([
+      ApprovalPolicyType.SecretChange
+    ]);
+  });
+});
+
 describe("resolving a Linear issue", () => {
   const issue = (assignee: TLinearUser | null = null): TLinearIssue => ({
     id: "uuid-1",
@@ -147,6 +219,7 @@ describe("resolving a Linear issue", () => {
     state: { id: "approved", name: "Approved", type: "started" },
     team: { key: "ENG", name: "Engineering" },
     labels: { nodes: [{ name: "prod-access" }] },
+    createdAt: "2026-01-01T09:00:00.000Z",
     assignee
   });
 
@@ -174,6 +247,7 @@ describe("resolving a Linear issue", () => {
       statusNames: {},
       teamKey: "ENG",
       labels: ["prod-access"],
+      createdAt: "2026-01-01T09:00:00.000Z",
       assignee: null,
       statusSetter: null
     });

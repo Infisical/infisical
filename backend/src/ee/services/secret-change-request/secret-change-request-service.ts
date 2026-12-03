@@ -1215,16 +1215,29 @@ export const secretChangeRequestServiceFactory = ({
     };
   };
 
-  const listSecretChangeRequests: TSecretChangeRequestMethods["listSecretChangeRequests"] = async (filter) => {
+  const listSecretChangeRequests: TSecretChangeRequestMethods["listSecretChangeRequests"] = async ({
+    viewerUserId,
+    ...filter
+  }) => {
     const { rows, totalCount } = await secretChangeRequestDAL.findByProjectId(filter);
     if (!rows.length) return { approvals: [], totalCount };
 
-    const [stepsByRequestId, commits, bypassersByPolicyId] = await Promise.all([
+    const autoApprovalPolicyIds = unique(
+      rows.flatMap((row) =>
+        viewerUserId && row.requesterId === viewerUserId && row.policyId && row.status === ApprovalRequestStatus.Open
+          ? [row.policyId]
+          : []
+      )
+    );
+    const [stepsByRequestId, commits, bypassersByPolicyId, autoApprovalByPolicyId] = await Promise.all([
       approvalRequestDAL.findStepsByRequestIds(rows.map((row) => row.id)),
       secretChangeRequestDAL.findCommitsBySecretChangeIds(rows.map((row) => row.secretChangeId)),
       approvalPolicyDAL.findBypassersByPolicyIds(
         unique(rows.map((row) => row.policyId).filter((policyId): policyId is string => Boolean(policyId)))
-      )
+      ),
+      autoApprovalPolicyIds.length
+        ? autoApprovalService.findByPolicyIds(autoApprovalPolicyIds)
+        : new Map<string, TStoredAutoApproval>()
     ]);
     const steps = Object.values(stepsByRequestId).flat();
     const groupIds = unique(
@@ -1243,7 +1256,20 @@ export const secretChangeRequestServiceFactory = ({
           steps: stepsByRequestId[row.id] ?? [],
           commits: commitsBySecretChangeId[row.secretChangeId] ?? [],
           bypassers: row.policyId ? (bypassersByPolicyId[row.policyId] ?? []) : [],
-          userIdsByGroupId
+          userIdsByGroupId,
+          canSubmitAutoApproval: Boolean(
+            viewerUserId &&
+            row.requesterId === viewerUserId &&
+            row.policyId &&
+            autoApprovalByPolicyId.get(row.policyId)?.rules.length &&
+            !$findAutoApprovalBlocker(
+              row,
+              row,
+              (stepsByRequestId[row.id] ?? []).some((step) =>
+                step.approvals.some((approval) => approval.decision === ApprovalRequestApprovalDecision.Rejected)
+              )
+            )
+          )
         })
       ),
       totalCount
@@ -1297,7 +1323,8 @@ export const secretChangeRequestServiceFactory = ({
       orderBy,
       orderDirection,
       limit,
-      offset
+      offset,
+      viewerUserId: actor.principal.type === ActorType.USER ? actor.principal.id : undefined
     });
 
     const folderIds = unique(page.approvals.map((el) => el.folderId));

@@ -24,7 +24,16 @@ describe("SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY", () => {
           requester: ["on-call"]
         },
         linear: {
-          "submitted-issue": ["assigned-to-requester", "status", "team", "label", "status-set-by", "not-used-before"]
+          "submitted-issue": [
+            "assigned-to-requester",
+            "status",
+            "team",
+            "label",
+            "status-set-by",
+            "created-after-change",
+            "created-before-change",
+            "not-used-before"
+          ]
         }
       },
       requesterCheck: ["is-one-of"],

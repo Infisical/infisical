@@ -103,6 +103,8 @@ To require sign-off in Jira, use **is approved in Jira** rather than **has statu
 | **is in team** | The issue is in one of the teams |
 | **has label** | The issue has at least one of the labels |
 | **had its status set by** | One of the listed people, by email address, made the issue's latest status change. A rule with this check also needs **has status**. It never passes if the requester made that change, if an integration or automation made it, if the issue was reassigned afterward, if someone else changed the issue's title, description, labels or team afterward, or if Linear doesn't share that person's email address with the connection's API key. Linear doesn't record changes made in an issue's first three minutes, so the status change has to happen after that. |
+| **was created after the secret change** | The issue was created after the change request was opened |
+| **was created before the secret change** | The issue was created before the change request was opened |
 | **hasn't been used before** | No earlier change request on the same policy was auto-approved with the issue (the issue stops counting as used if an approver rejects that request) |
 
 Rules store each status's ID, so renaming a status in Linear doesn't change which status a rule checks. Rules store team keys and label names, so update them if you rename a team's key or a label in Linear.
