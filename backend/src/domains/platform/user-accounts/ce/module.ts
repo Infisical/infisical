@@ -42,6 +42,7 @@ import {
   TOneTimeTokenStores,
   TSecretsActivationStores,
   TSessionStores,
+  TUserAccountsDependents,
   TUserActionStores
 } from "./services/dependencies";
 import { EmailChangeService, TEmailChangeService } from "./services/email-change/service";
@@ -84,11 +85,16 @@ export { registerMfaSessionRouter, registerUserMfaRouter, registerUserMfaV2Route
 export type { TMfaRouterDeps } from "./router/mfa-router";
 export type { TSessionRouterDeps } from "./router/session-router";
 export type { TUserAccountsRouterDeps } from "./router/user-router";
-export type { TUserAccount, TUserProfile } from "./services/dependencies";
+export type {
+  TManagedEmailPolicy,
+  TSsoDirectory,
+  TUserAccount,
+  TUserAccountsDependents,
+  TUserProfile
+} from "./services/dependencies";
 export type { TMfaFactorService } from "./services/mfa-factors/service";
 export type { TMfaLockoutService } from "./services/mfa-lockout/service";
 export type { TMfaSessionService } from "./services/mfa-session/service";
-export type { TManagedEmailPolicy } from "./services/dependencies";
 export type { TCaptchaService } from "./services/captcha/service";
 export type { TCredentialService } from "./services/credentials/service";
 export type { TEmailChangeService } from "./services/email-change/service";
@@ -154,6 +160,8 @@ export class UserAccountsModule {
   readonly emailDispatchService: TEmailDispatchService;
 
   readonly captchaService: TCaptchaService;
+
+  private dependents: TUserAccountsDependents | null = null;
 
   constructor({
     db,
@@ -308,5 +316,19 @@ export class UserAccountsModule {
       mailer,
       { isCloud: credentials.isCloud }
     );
+  }
+
+  // User Federation is built after this module, so createDomains hands over what is read from it here, once.
+  register(dependents: TUserAccountsDependents): void {
+    if (this.dependents) throw new Error("User Accounts' dependents were already registered");
+    this.dependents = dependents;
+  }
+
+  start(): void {
+    if (!this.dependents) {
+      throw new Error(
+        "User Accounts' dependents were never registered. Call userAccounts.register in createDomains before userAccounts.start."
+      );
+    }
   }
 }

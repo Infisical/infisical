@@ -166,6 +166,16 @@ export type TOneTimeTokenStores = {
   locks: TStoreLocks;
 };
 
+// What User Accounts reads from User Federation, which is built after it and registers this (UserAccountsModule.register).
+export type TSsoDirectory = {
+  // The org's active OIDC config syncs group memberships from the identity provider, so they change only there.
+  managesGroupMemberships(orgId: string): Promise<boolean>;
+};
+
+export type TUserAccountsDependents = {
+  ssoDirectory: TSsoDirectory;
+};
+
 // A signup code is kept in the key store, keyed by a hash of the email, since no user row exists yet.
 export type TEmailSignupOtp = { tokenHash: string; triesLeft: number; expiresAt: number };
 

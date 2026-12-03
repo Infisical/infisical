@@ -71,6 +71,30 @@ describe("createDomains", () => {
     expect(start).not.toThrow();
   });
 
+  test("should register what User Accounts reads from User Federation, so it starts", async () => {
+    // Setup
+    vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
+    const domains = await createDomains(buildDeps());
+
+    // Action
+    const start = () => domains.userAccounts.start();
+
+    // Assert
+    expect(start).not.toThrow();
+  });
+
+  test("should refuse a second registration with User Accounts", async () => {
+    // Setup
+    vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
+    const domains = await createDomains(buildDeps());
+
+    // Action
+    const register = () => domains.userAccounts.register({ ssoDirectory: domains.userFederationEe.oidcService });
+
+    // Assert
+    expect(register).toThrow("User Accounts' dependents were already registered");
+  });
+
   test("should refuse an unlicensed FIPS instance before KMS Core writes a root key", async () => {
     // Setup
     vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => {

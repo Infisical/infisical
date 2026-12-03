@@ -35,6 +35,8 @@ import { ProjectManagementModule } from "./platform/project-management/ce/module
 import { ProjectManagementEeModule } from "./platform/project-management/ee/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
 import { UserAccountsModule } from "./platform/user-accounts/ce/module";
+import { UserFederationModule } from "./platform/user-federation/ce/module";
+import { UserFederationEeModule } from "./platform/user-federation/ee/module";
 import { SecretsModule } from "./secrets-manager/secrets/ce/module";
 
 type TKmsCoreEnvConfig = Pick<
@@ -317,6 +319,10 @@ export const createDomains = async (deps: TDomainDeps) => {
     captcha: { secret: deps.envConfig.CAPTCHA_SECRET, siteKey: deps.envConfig.CAPTCHA_SITE_KEY },
     pylonApiKey: deps.envConfig.PYLON_API_KEY
   });
+  // Built on User Accounts, which reads from it only through what it registers there.
+  const userFederation = new UserFederationModule({ db: deps.db });
+  const userFederationEe = new UserFederationEeModule({ db: deps.db });
+  userAccounts.register({ ssoDirectory: userFederationEe.oidcService });
   const projects = new ProjectsModule({
     db: deps.db,
     keyStore: deps.keyStore,
@@ -444,6 +450,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     organizations,
     organizationsEe,
     userAccounts,
+    userFederation,
+    userFederationEe,
     projects,
     projectManagement,
     projectManagementEe,

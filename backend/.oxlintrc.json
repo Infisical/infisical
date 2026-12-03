@@ -637,6 +637,10 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -722,6 +726,10 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -828,6 +836,10 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -932,6 +944,10 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1030,6 +1046,10 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1136,6 +1156,10 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1238,6 +1262,10 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1378,6 +1406,10 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1562,6 +1594,10 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1673,6 +1709,10 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1782,6 +1822,10 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1885,6 +1929,10 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1977,6 +2025,10 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
