@@ -31,16 +31,7 @@ import {
   TAutoApprovalProvider,
   TAutoApprovalProviderDeps
 } from "../auto-approval-types";
-
-export const LINEAR_SUBMITTED_ISSUE_SUBJECT = "submitted-issue";
-
-export enum LinearIssueConstraint {
-  AssignedToRequester = "assigned-to-requester",
-  Status = "status",
-  Team = "team",
-  Label = "label",
-  StatusSetBy = "status-set-by"
-}
+import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "./linear-auto-approval-constants";
 
 export type TLinearIssueFacts = {
   // Stays the same when the issue moves to another team and gets a new identifier

@@ -426,11 +426,14 @@ describe("auto-approval availability checks", () => {
   test("keep only the apps, checks and AI the availability lists", () => {
     const availability = SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY;
 
-    expect(filterAvailableAutoApprovalApps(["jira", "github", "incident-io"], availability)).toEqual([
+    expect(filterAvailableAutoApprovalApps(["jira", "github", "incident-io", "linear"], availability)).toEqual([
       "jira",
-      "incident-io"
+      "incident-io",
+      "linear"
     ]);
     expect(isAutoApprovalConstraintAvailable(availability, "incident-io", "requester", "on-call")).toBe(true);
+    expect(isAutoApprovalConstraintAvailable(availability, "linear", "submitted-issue", "status-set-by")).toBe(true);
+    expect(isAutoApprovalConstraintAvailable(availability, "linear", "submitted-issue", "approved")).toBe(false);
     expect(isAutoApprovalConstraintAvailable(availability, "jira", "requester", "on-call")).toBe(false);
     expect(isAutoApprovalAiAvailable(availability)).toBe(true);
     expect(isAutoApprovalAiAvailable({ ...availability, ai: [] })).toBe(false);

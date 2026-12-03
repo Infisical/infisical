@@ -6,6 +6,7 @@ import { ApprovalPolicyType } from "@app/services/approval-policy/approval-polic
 
 import { IncidentIoRequesterConstraint } from "./providers/incident-io-auto-approval-constants";
 import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./providers/jira-auto-approval-constants";
+import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "./providers/linear-auto-approval-constants";
 
 // Conditions on the requester's own account in a service carry this subject and no input
 export const AUTO_APPROVAL_REQUESTER_SUBJECT = "requester";
@@ -250,6 +251,16 @@ export const SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY: TAutoApprovalAvailab
     },
     [AppConnection.IncidentIo]: {
       [AUTO_APPROVAL_REQUESTER_SUBJECT]: [IncidentIoRequesterConstraint.OnCall]
+    },
+    [AppConnection.Linear]: {
+      [LINEAR_SUBMITTED_ISSUE_SUBJECT]: [
+        LinearIssueConstraint.AssignedToRequester,
+        LinearIssueConstraint.Status,
+        LinearIssueConstraint.Team,
+        LinearIssueConstraint.Label,
+        LinearIssueConstraint.StatusSetBy,
+        AUTO_APPROVAL_UNUSED_CONSTRAINT
+      ]
     }
   },
   requesterCheck: [AUTO_APPROVAL_REQUESTER_CONSTRAINT],

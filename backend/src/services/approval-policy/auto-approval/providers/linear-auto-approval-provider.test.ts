@@ -10,13 +10,8 @@ import {
 } from "@app/services/app-connection/linear";
 
 import { TAutoApprovalContext } from "../auto-approval-types";
-import {
-  LINEAR_AUTO_APPROVAL_PROVIDER,
-  LINEAR_SUBMITTED_ISSUE_SUBJECT,
-  LinearIssueConstraint,
-  parseLinearIssue,
-  TLinearIssueFacts
-} from "./linear-auto-approval-provider";
+import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "./linear-auto-approval-constants";
+import { LINEAR_AUTO_APPROVAL_PROVIDER, parseLinearIssue, TLinearIssueFacts } from "./linear-auto-approval-provider";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/services/app-connection/linear", async (importOriginal) => ({
