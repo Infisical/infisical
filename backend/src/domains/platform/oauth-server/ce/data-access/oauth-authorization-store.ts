@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { AccessScope, OrgMembershipStatus, TableName } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
@@ -131,7 +131,7 @@ export class OauthAuthorizationStore implements TOauthAuthorizationStore {
       const rows = (await query) as (TOauthAuthorizationRow & { total_count: string })[];
       return {
         authorizations: rows.map(({ total_count: _, ...row }) => row),
-        totalCount: rows.length ? Number(rows[0].total_count) : 0
+        totalCount: toCount(rows[0]?.total_count)
       };
     } catch (error) {
       throw new DatabaseError({ error, name: "FindOauthAuthorizationsByOrg" });
