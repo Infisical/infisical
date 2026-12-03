@@ -353,11 +353,12 @@ still means "proved a factor to Infisical" (step-up and PAM MFA rely on it).
 #### One active SSO method per organization
 
 An organization has one active SSO method at a time (SAML, OIDC or LDAP); inactive configs of the other
-methods may exist beside it. `assertNoOtherActiveSsoMethod` (`ee/services/sso-config/sso-config-fns.ts`)
-returns a 409 while another method's config is active, and every path that can turn a config on calls it: a
-create with `isActive: true`, and an update that changes `isActive` from false to true (not one that resends
-true, so a Terraform apply on an active config never fails). A new SSO method must call it from both and be
-added to the other methods' `otherMethods`, or API and Terraform clients can leave an org with two active.
+methods may exist beside it. `SsoConfigGuards.assertCanActivate` (User Federation EE,
+`services/helpers/sso-config-guards.ts`, over `SsoMethodSelection`) returns a 409 while another method's config
+is active, and every path that can turn a config on calls it: a create with `isActive: true`, and an update that
+changes `isActive` from false to true (not one that resends true, so a Terraform apply on an active config never
+fails). A new SSO method must call it from both and be added to `SsoMethodSelection`, or API and Terraform clients
+can leave an org with two active.
 
 #### Delegated OAuth tokens
 

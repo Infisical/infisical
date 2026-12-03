@@ -163,6 +163,10 @@ export class SamlService implements TSamlService {
       });
     }
 
+    // The certificate and active-method refusals come before the group sync ones, the order the legacy route answered in.
+    SamlConfig.assertCertificateFor({ isActive: settings.isActive, hasCertificate: Boolean(idpCert) });
+    if (settings.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Saml);
+
     const { encryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId
@@ -178,7 +182,6 @@ export class SamlService implements TSamlService {
       },
       { hasCertificate: Boolean(idpCert) }
     );
-    if (settings.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Saml);
     assertGroupSyncInPlan(settings.enableGroupSync, plan.has(PlanFeature.Groups));
 
     const created = await this.samlConfigStore.insert(config);

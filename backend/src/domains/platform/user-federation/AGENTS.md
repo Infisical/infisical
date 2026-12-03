@@ -22,7 +22,8 @@ OIDC and LDAP login, the SCIM protocol, GitHub team sync) is still in the legacy
   - SAML and OIDC turn enforcement and SCIM off through `orgSsoSettingsService.within(tx)` in the config write's
     transaction when the model says the connection changed. LDAP never did, and still doesn't.
   - The checks the config services share (org lookup with the Google SSO flag, a verified email domain, one active
-    method) are `SsoConfigGuards`, which read the primary because they guard a write.
+    method) are `SsoConfigGuards`. The Google SSO flag and the active methods are read from the primary because they
+    guard a write; the org row itself (only its existence and name) comes from Organizations' replica read.
   - Never call LDAP, an identity provider or GitHub inside a transaction: `LdapService.updateConfig` binds before it
     saves, and the GitHub and OIDC checks run before any write.
 

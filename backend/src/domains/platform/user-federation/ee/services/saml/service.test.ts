@@ -186,6 +186,23 @@ describe("SamlService.createConfig", () => {
     await expect(result).rejects.toThrow(/OIDC SSO is active/);
   });
 
+  test("refuses activating beside another active method before checking the group sync provider", async () => {
+    // Setup
+    const federation = setup();
+    await federation.oidcConfigStore.insert(OidcConfig.create({ orgId: ORG_ID, ...oidcSettings() }));
+
+    // Action
+    const result = federation.samlService.createConfig({
+      actor,
+      ...input,
+      authProvider: SamlProviders.OKTA_SAML,
+      enableGroupSync: true
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow(/OIDC SSO is active/);
+  });
+
   test("refuses group sync on a plan without groups", async () => {
     // Setup
     const federation = setup({ plan: { samlSSO: true, groups: false } });

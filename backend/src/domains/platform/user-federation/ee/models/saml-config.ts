@@ -36,12 +36,18 @@ export class SamlConfig {
 
   // hasCertificate: whether the certificate is non-empty, which only the caller can tell before encrypting. An inactive
   // draft may lack one: the admin needs its ID for the ACS URL before the identity provider issues the certificate.
+  // Inactive drafts may omit the certificate: the UI creates one to get the config ID the ACS URL is built from, which
+  // the admin needs before their identity provider issues the certificate.
+  static assertCertificateFor({ isActive, hasCertificate }: { isActive: boolean; hasCertificate: boolean }): void {
+    if (isActive && !hasCertificate) throw new RuleViolationError({ message: CERTIFICATE_REQUIRED });
+  }
+
   static create(
     { orgId, ...settings }: { orgId: string } & TSamlConfigSettings,
     { hasCertificate }: { hasCertificate: boolean },
     now: Date = new Date()
   ): SamlConfig {
-    if (settings.isActive && !hasCertificate) throw new RuleViolationError({ message: CERTIFICATE_REQUIRED });
+    SamlConfig.assertCertificateFor({ isActive: settings.isActive, hasCertificate });
     if (settings.enableGroupSync && !GROUP_SYNC_SUPPORTED_PROVIDERS.includes(settings.authProvider)) {
       throw new RuleViolationError({ message: GROUP_SYNC_UNSUPPORTED });
     }

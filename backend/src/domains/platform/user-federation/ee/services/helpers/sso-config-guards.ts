@@ -19,8 +19,8 @@ export class SsoConfigGuards {
     private readonly ssoMethodService: Pick<TSsoMethodService, "getSelection">
   ) {}
 
-  // Null when the org doesn't exist. The checks below guard a config write, so they read the primary: a replica that
-  // lags could miss Google enforcement or another method just turned on.
+  // Null when the org doesn't exist. The SSO settings guard a config write, so they come from the primary: a replica
+  // that lags could miss Google enforcement just turned on. Only the org's existence and name come from the replica.
   async findOrg(orgId: string): Promise<TSsoConfigOrg | null> {
     const [organization, settings] = await Promise.all([
       this.organizationsService.findOrganization(orgId),
