@@ -4,7 +4,7 @@ sidebarTitle: "Windows certificate store"
 description: "Import certificates into the Windows certificate store and bind them to IIS sites over WinRM."
 ---
 
-Import certificates from Infisical into the certificate store of a Windows server, and optionally switch IIS sites to each new certificate on renewal. A sync with no IIS bindings only imports the certificate, for services that read it from the store.
+Import certificates from Infisical into the certificate store of a Windows server, and optionally switch IIS sites to each new certificate on renewal. A sync with no IIS bindings imports the certificate for services that read it from the store. On renewal, it still switches any IIS binding that served the old certificate.
 
 To write certificate files to a folder instead, for example for the IIS Centralized Certificate Store, use the [Windows Server sync](/documentation/platform/pki/applications/certificate-syncs/windows-server).
 
@@ -112,7 +112,7 @@ When a certificate is renewed, or the sync's store changes, Infisical deletes th
 
 If **Remove certificates from destination** is on, Infisical also deletes a certificate from the store when it's revoked, expires, or is removed from the sync.
 
-Infisical never deletes a certificate that an HTTPS binding still uses. If you remove a certificate from a sync while a binding uses it, the removal fails and names its thumbprint, and the certificate stays in the store. A later sync deletes it once no binding uses it, for example after the sync switches the binding to another certificate.
+Infisical never deletes a certificate that an HTTPS binding still uses. If you select **Remove Certificates**, or a certificate leaves the sync while **Remove certificates from destination** is on, and a binding still uses it, the removal fails and names its thumbprint, and the certificate stays in the store. A later sync deletes it once no binding uses it, for example after the sync switches the binding to another certificate.
 
 If Windows refuses to delete a certificate, the sync fails with Windows' reason and tries again on the next sync.
 

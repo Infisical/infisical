@@ -66,9 +66,9 @@ export const WindowsIisBindingSchema = z
         message: "IP address must be * (all unassigned) or an IPv4 address"
       })
       .describe(
-        "The binding's IP address. * binds every address the server has, as IIS Manager's 'All Unassigned' does."
+        "The binding's IP address. * is IIS Manager's All Unassigned: every address on the server that no other binding on this port uses. Defaults to *."
       ),
-    port: z.coerce.number().int().min(1).max(65535).default(443).describe("The binding's HTTPS port."),
+    port: z.coerce.number().int().min(1).max(65535).default(443).describe("The binding's HTTPS port. Defaults to 443."),
     hostname: z
       .string()
       .trim()
@@ -96,7 +96,7 @@ export const WindowsCertificateStorePkiSyncConfigSchema = z.object({
     .nativeEnum(WindowsCertificateStoreName)
     .default(WindowsCertificateStoreName.My)
     .describe(
-      "The Local Machine store to import into. My is the Personal store most services read from; WebHosting is the store IIS provides for site certificates."
+      "The Local Machine store to import into. My is the Personal store most services read from; WebHosting is the store IIS provides for site certificates. Defaults to My."
     ),
   host: PkiSyncTargetHostSchema,
   port: PkiSyncTargetPortSchema,
@@ -161,7 +161,7 @@ export const WindowsCertificateStorePkiSyncOptionsSchema = z.object({
       });
     })
     .describe(
-      "IIS HTTPS bindings to serve the certificate on. A sync with bindings holds exactly one certificate. A binding taken out of this list is released on the next sync: the certificate is taken off it, and the binding is deleted if this sync created it. Leave empty to only import into the store."
+      "IIS HTTPS bindings to serve the certificate on. A sync with bindings holds exactly one certificate. A binding taken out of this list is released on the next sync: the certificate is taken off it, and the binding is deleted if this sync created it. Leave empty to import into the store without listing bindings; on renewal, IIS bindings that served the old certificate still switch."
     ),
   healthCheckCommand: StoreHostCommandSchema,
   postSyncCommand: StoreHostCommandSchema,
