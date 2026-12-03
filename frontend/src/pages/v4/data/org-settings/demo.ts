@@ -4,6 +4,7 @@ import type { TAnthropicModel, TOrgAiConfig } from "@app/hooks/api/ai/types";
 import type { TAvailableAppConnection } from "@app/hooks/api/appConnections/types";
 import type { TCertManagerLegacyInstance } from "@app/hooks/api/certManagerInstance";
 import { ExternalKmsProvider, type Kms, type KmsListEntry } from "@app/hooks/api/kms/types";
+import type { TMcpConnection, TRevokeMcpConnectionDTO } from "@app/hooks/api/mcpConnections/types";
 import type { TSubOrganization } from "@app/hooks/api/subOrganizations/types";
 
 import { V4_DEMO_ORG_ID } from "../../mode";
@@ -18,13 +19,13 @@ const demoGcpKeys = (gcpRegion: string) =>
   );
 const at = (daysAgo: number) => new Date(Date.now() - daysAgo * day).toISOString();
 
-const AI_SCENARIOS = ["default", "empty", "stressed"] as const;
-type AiScenario = (typeof AI_SCENARIOS)[number];
-const useAiScenario = () =>
+const SCENARIOS = ["default", "empty", "stressed"] as const;
+type Scenario = (typeof SCENARIOS)[number];
+const useScenario = () =>
   useRouterState({
     select: (state) => {
       const value = (state.location.search as { scenario?: unknown }).scenario;
-      return AI_SCENARIOS.find((scenario) => scenario === value) ?? "default";
+      return SCENARIOS.find((scenario) => scenario === value) ?? "default";
     }
   });
 
@@ -71,7 +72,7 @@ const ANTHROPIC_MODELS: TAnthropicModel[] = [
     createdAt: "2025-10-01T00:00:00Z"
   }
 ];
-const aiConfig = createFixtureStore<Record<AiScenario, TOrgAiConfig | null>>({
+const aiConfig = createFixtureStore<Record<Scenario, TOrgAiConfig | null>>({
   default: {
     connectionId: ANTHROPIC_CONNECTIONS[0].id,
     connectionName: ANTHROPIC_CONNECTIONS[0].name,
@@ -179,6 +180,134 @@ const legacyInstances = createFixtureStore<TCertManagerLegacyInstance[]>([
 ]);
 
 const rename = (name: string) => name.trim();
+
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3600 * 1000).toISOString();
+const DESCRIBE = ["secrets:describe"];
+const READ = ["secrets:describe", "secrets:read"];
+const FULL = ["secrets:describe", "secrets:read", "secrets:write"];
+const mcpUser = (id: string, firstName: string, lastName: string, email: string) => ({
+  id,
+  email,
+  username: email,
+  firstName,
+  lastName
+});
+const MCP_CONNECTIONS: TMcpConnection[] = [
+  {
+    id: "c41f0b7e-2d6a-4e93-8b15-7a0c9e3d1f62",
+    clientId: "mcp_client_5f2a9c1e7b",
+    clientName: "Claude Code",
+    scopes: FULL,
+    createdAt: at(21),
+    lastUsedAt: hoursAgo(0.2),
+    isOrgMember: true,
+    user: mcpUser("u-1", "Maya", "Okafor", "maya.okafor@acme.dev")
+  },
+  {
+    id: "7e2b9d14-5c0f-4a68-9d3e-1b6f8a2c4e07",
+    clientId: "mcp_client_8d41e0a3f6",
+    clientName: "Cursor",
+    scopes: READ,
+    createdAt: at(45),
+    lastUsedAt: hoursAgo(3),
+    isOrgMember: true,
+    user: mcpUser("u-2", "Daniel", "Reyes", "daniel.reyes@acme.dev")
+  },
+  {
+    id: "2a6d8f03-9b1e-4c57-a2f4-6e0d3b9c7a18",
+    clientId: "mcp_client_1c7f3b9d2e",
+    clientName: "Visual Studio Code",
+    scopes: DESCRIBE,
+    createdAt: at(9),
+    lastUsedAt: hoursAgo(26),
+    isOrgMember: true,
+    user: mcpUser("u-3", "Priya", "Natarajan", "priya.natarajan@acme.dev")
+  },
+  {
+    id: "9f1c3e58-0d7b-4b26-8e4a-3c5f2d1a9b60",
+    clientId: null,
+    clientName: "ChatGPT",
+    scopes: READ,
+    createdAt: at(60),
+    lastUsedAt: at(6),
+    isOrgMember: true,
+    user: mcpUser("u-4", "Sam", "Lindqvist", "sam.lindqvist@acme.dev")
+  },
+  {
+    id: "5d0e7a92-3f4b-4d18-b6c9-8a2e1f0c3d75",
+    clientId: "mcp_client_4b9e2d7a1f",
+    clientName: "Claude Desktop",
+    scopes: FULL,
+    createdAt: at(88),
+    lastUsedAt: at(30),
+    isOrgMember: false,
+    user: mcpUser("u-5", "Jordan", "Blake", "jordan.blake@acme.dev")
+  }
+];
+const STRESSED_CLIENTS = [
+  "Claude Code",
+  "Cursor",
+  "Platform Engineering Internal Agent Runner for Production Incident Review (eu-central-1)",
+  "Visual Studio Code",
+  "ChatGPT",
+  "Windsurf"
+];
+const STRESSED_FIRST_NAMES = [
+  "Amara",
+  "Tomasz",
+  "Leilani",
+  "Kenji",
+  "Ines",
+  "Oluwaseun",
+  "Freya",
+  "Mateo"
+];
+const STRESSED_LAST_NAMES = [
+  "Haddad",
+  "Kowalczyk",
+  "Kealoha",
+  "Watanabe",
+  "Moreau",
+  "Adeyemi",
+  "Lindgren",
+  "Castillo",
+  "Novak"
+];
+const STRESSED_MCP_CONNECTIONS: TMcpConnection[] = Array.from({ length: 64 }, (_, index) => {
+  const longName = index % 7 === 0;
+  return {
+    id: `b3e8f1a0-6c2d-4f59-9a7e-${String(index).padStart(12, "0")}`,
+    clientId:
+      index % 5 === 3
+        ? null
+        : `mcp_client_${(index * 7919).toString(16).padStart(10, "0")}_shared_workstation_pool`,
+    clientName: STRESSED_CLIENTS[index % STRESSED_CLIENTS.length],
+    scopes: [FULL, READ, DESCRIBE][index % 3],
+    createdAt: at(10 + index * 3),
+    lastUsedAt: hoursAgo(index * 5 + 0.5),
+    isOrgMember: index % 9 !== 4,
+    user: longName
+      ? mcpUser(
+          `s-${index}`,
+          "Alexandria-Konstantina",
+          "Vandenberghe-Montgomery",
+          `alexandria.konstantina.vandenberghe-montgomery+${index}@platform-engineering.acme-holdings.example`
+        )
+      : mcpUser(
+          `s-${index}`,
+          STRESSED_FIRST_NAMES[index % STRESSED_FIRST_NAMES.length],
+          STRESSED_LAST_NAMES[index % STRESSED_LAST_NAMES.length],
+          `${STRESSED_FIRST_NAMES[index % STRESSED_FIRST_NAMES.length].toLowerCase()}.${STRESSED_LAST_NAMES[index % STRESSED_LAST_NAMES.length].toLowerCase()}${index}@acme.dev`
+        )
+  };
+});
+const mcpConnections = createFixtureStore<Record<Scenario, TMcpConnection[]>>({
+  default: MCP_CONNECTIONS,
+  empty: [],
+  stressed: STRESSED_MCP_CONNECTIONS
+});
+const mcpMemberName = ({ firstName, lastName, username, email }: TMcpConnection["user"]) =>
+  [firstName, lastName].filter(Boolean).join(" ") || username || email || "";
 
 export const orgSettingsDemo: OrgSettingsAdapter = {
   useEntitlements: () => ready({ enforceMfa: true, externalKms: true, subOrganization: true }),
@@ -313,12 +442,12 @@ export const orgSettingsDemo: OrgSettingsAdapter = {
   useCreateMicrosoftTeamsIntegration: fixtureMutation(() => ({})),
 
   useAiConfig: () => {
-    const scenario = useAiScenario();
+    const scenario = useScenario();
     const stored = aiConfig.use();
     return { ...ready(stored[scenario]), refetch: async () => undefined };
   },
   useAnthropicConnections: () => {
-    const scenario = useAiScenario();
+    const scenario = useScenario();
     if (scenario === "empty") return ready([]);
     return ready(scenario === "stressed" ? STRESSED_ANTHROPIC_CONNECTIONS : ANTHROPIC_CONNECTIONS);
   },
@@ -333,7 +462,7 @@ export const orgSettingsDemo: OrgSettingsAdapter = {
     return ready(ANTHROPIC_MODELS);
   },
   useUpdateAiConfig: () => {
-    const scenario = useAiScenario();
+    const scenario = useScenario();
     return {
       isPending: false,
       mutateAsync: async ({ connectionId, model }) => {
@@ -348,5 +477,36 @@ export const orgSettingsDemo: OrgSettingsAdapter = {
         return next;
       }
     };
+  },
+  useMcpConnections: ({ offset, limit, search }) => {
+    const scenario = useScenario();
+    const needle = search?.trim().toLowerCase() ?? "";
+    const matching = mcpConnections
+      .use()
+      [scenario].filter((entry) =>
+        [mcpMemberName(entry.user), entry.user.email ?? "", entry.clientName].some((value) =>
+          value.toLowerCase().includes(needle)
+        )
+      )
+      .sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt));
+    return {
+      ...ready({
+        connections: matching.slice(offset, offset + limit),
+        totalCount: matching.length
+      }),
+      refetch: async () => undefined
+    };
+  },
+  useRevokeMcpConnection: () => {
+    const scenario = useScenario();
+    return fixtureMutation(({ connectionId }: TRevokeMcpConnectionDTO) => {
+      const connection = mcpConnections.get()[scenario].find((entry) => entry.id === connectionId);
+      if (!connection) throw new Error("Connection not found");
+      mcpConnections.update((current) => ({
+        ...current,
+        [scenario]: current[scenario].filter((entry) => entry.id !== connectionId)
+      }));
+      return connection;
+    })();
   }
 };

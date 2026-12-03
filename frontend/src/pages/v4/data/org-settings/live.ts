@@ -21,6 +21,7 @@ import {
 } from "@app/hooks/api/kms/mutations";
 import { useGetExternalKmsById, useGetExternalKmsList } from "@app/hooks/api/kms/queries";
 import { ExternalKmsProvider, KmsGcpKeyFetchAuthType } from "@app/hooks/api/kms/types";
+import { useListMcpConnections, useRevokeMcpConnection } from "@app/hooks/api/mcpConnections";
 import { useDeleteWorkspace } from "@app/hooks/api/projects/queries";
 import {
   subOrganizationsQuery,
@@ -106,5 +107,8 @@ export const orgSettingsLive: OrgSettingsAdapter = {
   useAiConfig: useGetOrgAiConfig,
   useAnthropicConnections: useListOrgAnthropicConnections,
   useAnthropicModels: useListAnthropicModels,
-  useUpdateAiConfig: useUpdateOrgAiConfig
+  useUpdateAiConfig: useUpdateOrgAiConfig,
+
+  useMcpConnections: useListMcpConnections,
+  useRevokeMcpConnection
 };

@@ -13,6 +13,11 @@ import type {
   UpdateExternalKmsType
 } from "@app/hooks/api/kms/types";
 import type {
+  TListMcpConnectionsDTO,
+  TMcpConnection,
+  TRevokeMcpConnectionDTO
+} from "@app/hooks/api/mcpConnections/types";
+import type {
   TCreateSubOrganizationDTO,
   TDeleteSubOrganizationDTO,
   TJoinSubOrganizationDTO,
@@ -38,6 +43,8 @@ export type TFetchGcpKeysDTO = { gcpRegion: string } & (
 );
 
 export type TSubOrganizationPage = { organizations: TSubOrganization[]; totalCount: number };
+
+export type TMcpConnectionPage = { connections: TMcpConnection[]; totalCount: number };
 
 export type OrgSettingsAdapter = {
   useEntitlements: (orgId: string) => V4QueryResult<OrgSettingsEntitlements>;
@@ -80,4 +87,10 @@ export type OrgSettingsAdapter = {
   useAnthropicConnections: () => V4QueryResult<TAvailableAppConnection[]>;
   useAnthropicModels: (connectionId: string) => V4QueryResult<TAnthropicModel[]>;
   useUpdateAiConfig: V4Mutation<TUpdateOrgAiConfigDTO, TOrgAiConfig | null>;
+
+  useMcpConnections: (
+    params: TListMcpConnectionsDTO,
+    options?: { enabled?: boolean }
+  ) => V4QueryResult<TMcpConnectionPage> & { refetch: () => Promise<unknown> };
+  useRevokeMcpConnection: V4Mutation<TRevokeMcpConnectionDTO, TMcpConnection>;
 };
