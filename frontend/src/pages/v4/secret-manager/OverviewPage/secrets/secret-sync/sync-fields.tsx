@@ -67,7 +67,7 @@ export const useSyncOption = (destination?: SecretSync) =>
     .useSecretSyncOptions()
     .data?.find((entry) => entry.destination === destination);
 
-export const useSourceConflicts = (projectId: string, values: FieldValues) => {
+export const useSourceCheck = (projectId: string, values: FieldValues) => {
   const enabled =
     Boolean(values.destination) &&
     Boolean(values.includeAllSubFolders) &&
@@ -83,8 +83,14 @@ export const useSourceConflicts = (projectId: string, values: FieldValues) => {
     },
     { enabled }
   );
-  return enabled ? (data?.conflicts ?? []) : [];
+  return {
+    conflicts: enabled ? (data?.conflicts ?? []) : [],
+    folders: enabled ? (data?.folders ?? []) : []
+  };
 };
+
+export const useSourceConflicts = (projectId: string, values: FieldValues) =>
+  useSourceCheck(projectId, values).conflicts;
 
 const MAX_DISPLAYED_CONFLICTS = 5;
 

@@ -9,7 +9,9 @@ import {
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Card } from "@infisical/cipher/ui/card";
 import { Combobox } from "@infisical/cipher/ui/combobox";
+import { DataTable } from "@infisical/cipher/ui/data-table";
 import { FieldDescription } from "@infisical/cipher/ui/field";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@infisical/cipher/ui/hover-card";
 import { Icon } from "@infisical/cipher/ui/icon";
@@ -25,10 +27,21 @@ import {
   TableHeader,
   TableRow
 } from "@infisical/cipher/ui/table";
+import { ArrowRightIcon } from "lucide-react";
 
+import { isAwsKmsKeyIdentifier } from "@app/components/secret-syncs/forms/SecretSyncOptionsFields/aws-kms-key";
 import { AWS_REGIONS } from "@app/helpers/appConnections";
-import { GCP_SYNC_SCOPES } from "@app/helpers/secretSyncs";
+import {
+  applySecretSyncKeySchema,
+  GCP_SYNC_SCOPES,
+  getSecretSyncRelativeFolder,
+  SECRET_SYNC_MAP
+} from "@app/helpers/secretSyncs";
 import { SecretSync } from "@app/hooks/api/secretSyncs/enums";
+import type {
+  TSecretSyncRecursiveConflict,
+  TSecretSyncRecursiveFolder
+} from "@app/hooks/api/secretSyncs/queries";
 
 import { RegionCombobox } from "../../../../components/region-combobox";
 import { useV4Adapter } from "../../../../data/adapters";
@@ -42,7 +55,7 @@ import {
   type SyncView,
   TextField,
   useConnectionOptions,
-  useSourceConflicts,
+  useSourceCheck,
   useSyncForm,
   yesNo
 } from "./sync-fields";
@@ -73,17 +86,123 @@ function AwsRegionField() {
   );
 }
 
+const MAX_MAPPED_PATHS = 8;
+
+const collisionBadge = ({ collision }: { collision?: boolean }) =>
+  collision === undefined ? null : (
+    <Badge tone={collision ? "ok" : "bad"}>{collision ? "No collision" : "Collision"}</Badge>
+  );
+
+function FolderMappingTable({
+  values,
+  folders,
+  conflicts,
+  destinationPrefix
+}: {
+  values: FieldValues;
+  folders: TSecretSyncRecursiveFolder[];
+  conflicts: TSecretSyncRecursiveConflict[];
+  destinationPrefix: string;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  const preserve = Boolean(values.syncOptions?.preserveFolderStructure);
+  const secretPath: string = values.secretPath;
+  const conflicting = new Set(conflicts.flatMap((conflict) => conflict.paths));
+  const names = applySecretSyncKeySchema(
+    values.syncOptions?.keySchema,
+    "",
+    values.environment?.slug ?? ""
+  );
+  const schemaFolder = names.slice(0, names.lastIndexOf("/") + 1);
+  const rows = folders
+    .map(({ path }) => {
+      const folder = preserve ? getSecretSyncRelativeFolder(path, secretPath) : "";
+      return {
+        source: `${path === "/" ? "" : path}/`,
+        destination:
+          `${folder ? `${destinationPrefix || "/"}${folder}/` : destinationPrefix}${schemaFolder}` ||
+          "/",
+        collision: conflicting.has(path) ? preserve : undefined
+      };
+    })
+    .sort((a, b) => Number(b.collision !== undefined) - Number(a.collision !== undefined));
+  const keyCount = folders.reduce((total, folder) => total + folder.secretCount, 0);
+  const pathCount = new Set(rows.map((row) => row.destination)).size;
+  const destinationName = SECRET_SYNC_MAP[values.destination as SecretSync].name;
+  const overflow = rows.length > MAX_MAPPED_PATHS;
+  return (
+    <Card
+      variant="framed"
+      size="sm"
+      flush
+      title={`How paths map to ${destinationName}`}
+      footerPlacement="frame"
+    >
+      <DataTable
+        label={`How Infisical folders map to ${destinationName} paths`}
+        rows={showAll ? rows : rows.slice(0, MAX_MAPPED_PATHS)}
+        getRowId={(row) => row.source}
+        rowLabel={(row) => row.source}
+        ghost={false}
+        stackBelow={400}
+        persistentStatus={`${keyCount} ${keyCount === 1 ? "key" : "keys"} to ${pathCount} ${pathCount === 1 ? "path" : "paths"}`}
+        loadMore={
+          overflow && !showAll
+            ? {
+                label: `Show ${rows.length - MAX_MAPPED_PATHS} more`,
+                onClick: () => setShowAll(true)
+              }
+            : undefined
+        }
+        showFewer={overflow && showAll ? { onClick: () => setShowAll(false) } : undefined}
+        columns={[
+          {
+            id: "source",
+            header: "Infisical",
+            primary: true,
+            mono: true,
+            grow: true,
+            wrap: true,
+            text: (row) => row.source,
+            render: (row) => row.source
+          },
+          {
+            id: "arrow",
+            header: "Maps to",
+            hideHeader: true,
+            stack: "hidden",
+            width: 32,
+            render: () => <Icon icon={ArrowRightIcon} size="var(--cipher-size-icon-small)" />
+          },
+          {
+            id: "destination",
+            header: destinationName,
+            mono: true,
+            grow: true,
+            wrap: true,
+            text: (row) => row.destination,
+            render: (row) => row.destination,
+            badges: collisionBadge
+          }
+        ]}
+      />
+    </Card>
+  );
+}
+
 function PreserveFolderStructureField({
   description,
+  destinationPrefix = "",
   canPreserve = true
 }: {
   description: string;
+  destinationPrefix?: string;
   canPreserve?: boolean;
 }) {
   const { control } = useSyncForm();
   const { projectId } = use(SyncConnections);
   const values = useWatch({ control }) as FieldValues;
-  const conflicts = useSourceConflicts(projectId, values);
+  const { conflicts, folders } = useSourceCheck(projectId, values);
   if (!values.includeAllSubFolders) return null;
   const preserve = canPreserve && Boolean(values.syncOptions?.preserveFolderStructure);
   return (
@@ -93,6 +212,14 @@ function PreserveFolderStructureField({
           name="syncOptions.preserveFolderStructure"
           label="Preserve folder structure"
           description={description}
+        />
+      )}
+      {canPreserve && folders.length > 0 && (
+        <FolderMappingTable
+          values={values}
+          folders={folders}
+          conflicts={conflicts}
+          destinationPrefix={destinationPrefix}
         />
       )}
       {!preserve && conflicts.length > 0 && (
@@ -110,7 +237,8 @@ function PreserveFolderStructureField({
 }
 
 function AwsParameterStoreDestination() {
-  const { setValue } = useSyncForm();
+  const { control, setValue } = useSyncForm();
+  const path = useWatch({ control, name: "destinationConfig.path" }) as string | undefined;
   return (
     <Stack gap={16}>
       <ConnectionField onChange={() => setValue("syncOptions.keyId", undefined)} />
@@ -127,7 +255,10 @@ function AwsParameterStoreDestination() {
           </>
         }
       />
-      <PreserveFolderStructureField description="Recreates the Infisical folder tree under the path, so keys with the same name in different folders don't collide." />
+      <PreserveFolderStructureField
+        destinationPrefix={path ?? ""}
+        description="Recreates the Infisical folder tree under the path, so keys with the same name in different folders don't collide."
+      />
     </Stack>
   );
 }
@@ -884,20 +1015,88 @@ function AwsTagsEditor() {
   );
 }
 
+function AwsKmsKeyField({ destination }: { destination: SecretSync }) {
+  const { control, setError, clearErrors } = useSyncForm();
+  const [connectionId, region] = useWatch({
+    control,
+    name: ["connection.id", "destinationConfig.region"]
+  }) as [string | undefined, string];
+  const defaultAlias =
+    destination === SecretSync.AWSSecretsManager ? "alias/aws/secretsmanager" : "alias/aws/ssm";
+  const keys = (
+    useV4Adapter("secrets").useAwsKmsKeys(
+      {
+        connectionId: connectionId ?? "",
+        region,
+        destination: destination as SecretSync.AWSParameterStore | SecretSync.AWSSecretsManager
+      },
+      { enabled: Boolean(connectionId && region) }
+    ).data ?? []
+  ).map((key) => key.alias);
+  const toOption = (alias: string) => ({
+    value: alias,
+    label: alias === defaultAlias ? `${alias} (Default)` : alias
+  });
+  return (
+    <Controller
+      control={control}
+      name="syncOptions.keyId"
+      render={({ field, fieldState: { error } }) => (
+        <SyncField
+          label="KMS key"
+          description={
+            <>
+              Custom keys require <code>kms:ListAliases</code>, <code>kms:DescribeKey</code>,{" "}
+              <code>kms:Encrypt</code>, and <code>kms:Decrypt</code> on the selected IAM role.
+            </>
+          }
+          error={error?.message}
+        >
+          <Combobox
+            label="KMS key"
+            value={field.value ?? ""}
+            onValueChange={(value) => field.onChange(value || undefined)}
+            options={
+              field.value && !keys.includes(field.value)
+                ? [toOption(field.value), ...keys.map(toOption)]
+                : keys.map(toOption)
+            }
+            onCreate={(query) => {
+              if (!isAwsKmsKeyIdentifier(query)) {
+                setError("syncOptions.keyId", {
+                  message: "Enter a KMS key alias, key ID, or ARN."
+                });
+                return;
+              }
+              clearErrors("syncOptions.keyId");
+              field.onChange(query);
+            }}
+            createLabel={(query) => `Use "${query}"`}
+            clearable
+            clearLabel="Clear KMS key"
+            emptyText="No KMS keys found."
+            placeholder="Leave blank to use default KMS key"
+            disabled={!connectionId}
+            invalid={Boolean(error)}
+          />
+        </SyncField>
+      )}
+    />
+  );
+}
+
 function AwsAdvancedOptions({ destination }: { destination: SecretSync }) {
   const { control, setValue, formState } = useSyncForm();
   const isSecretsManager = destination === SecretSync.AWSSecretsManager;
-  const [connectionId, region, mappingBehavior, tags, keyId, metadataAsTags] = useWatch({
+  const [mappingBehavior, tags, keyId, metadataAsTags] = useWatch({
     control,
     name: [
-      "connection.id",
-      "destinationConfig.region",
       "destinationConfig.mappingBehavior",
       "syncOptions.tags",
       "syncOptions.keyId",
       "syncOptions.syncSecretMetadataAsTags"
     ]
-  }) as [string | undefined, string, string, unknown, string | undefined, boolean | undefined];
+  }) as [string, unknown, string | undefined, boolean | undefined];
   const showMetadataAsTags = !isSecretsManager || mappingBehavior === "one-to-one";
   const metadataActive = showMetadataAsTags && Boolean(metadataAsTags);
   const hasTags = Array.isArray(tags);
@@ -916,23 +1115,6 @@ function AwsAdvancedOptions({ destination }: { destination: SecretSync }) {
     ]
       .filter(Boolean)
       .join(", ") || "All defaults";
-  const defaultAlias = isSecretsManager ? "alias/aws/secretsmanager" : "alias/aws/ssm";
-  const keys = (
-    useV4Adapter("secrets").useAwsKmsKeys(
-      {
-        connectionId: connectionId ?? "",
-        region,
-        destination: destination as SecretSync.AWSParameterStore | SecretSync.AWSSecretsManager
-      },
-      { enabled: Boolean(connectionId && region) }
-    ).data ?? []
-  ).map((key) => key.alias);
-  const kmsPermissions = (
-    <>
-      Custom keys require <code>kms:ListAliases</code>, <code>kms:DescribeKey</code>,{" "}
-      <code>kms:Encrypt</code>, and <code>kms:Decrypt</code> on the selected IAM role.
-    </>
-  );
   return (
     <Accordion
       type="single"
@@ -949,27 +1131,7 @@ function AwsAdvancedOptions({ destination }: { destination: SecretSync }) {
         </AccordionTrigger>
         <AccordionContent>
           <Stack gap={16}>
-            <Controller
-              control={control}
-              name="syncOptions.keyId"
-              render={({ field, fieldState: { error } }) => (
-                <SyncField label="KMS key" description={kmsPermissions} error={error?.message}>
-                  <Combobox
-                    label="KMS key"
-                    value={field.value ?? ""}
-                    onValueChange={(value) => field.onChange(value || undefined)}
-                    options={keys.map((alias) => ({
-                      value: alias,
-                      label: alias === defaultAlias ? `${alias} (Default)` : alias
-                    }))}
-                    emptyText="No KMS keys found."
-                    placeholder="Leave blank to use default KMS key"
-                    disabled={!connectionId}
-                    invalid={Boolean(error)}
-                  />
-                </SyncField>
-              )}
-            />
+            <AwsKmsKeyField destination={destination} />
             {showMetadataAsTags && (
               <SwitchField
                 name="syncOptions.syncSecretMetadataAsTags"

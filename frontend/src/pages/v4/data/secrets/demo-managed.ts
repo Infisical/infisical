@@ -436,10 +436,11 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
   useSecretSyncRecursiveConflicts: ({ projectId, environment, secretPath }, options) => {
     const state = useStore().use();
     if (options?.enabled === false || !environment || !secretPath)
-      return { data: { conflicts: [] }, isPending: false, error: null };
+      return { data: { conflicts: [], folders: [] }, isPending: false, error: null };
     const base = secretPath === "/" ? "/" : secretPath.replace(/\/+$/, "");
     const prefix = base === "/" ? "/" : `${base}/`;
     const byKey = new Map<string, Set<string>>();
+    const counts = new Map<string, number>();
     state.secrets.forEach((secret) => {
       if (
         secret.projectId !== projectId ||
@@ -448,11 +449,15 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
       )
         return;
       byKey.set(secret.key, (byKey.get(secret.key) ?? new Set()).add(secret.path));
+      counts.set(secret.path, (counts.get(secret.path) ?? 0) + 1);
     });
     const conflicts = [...byKey]
       .filter(([, paths]) => paths.size > 1)
       .map(([key, paths]) => ({ key, paths: [...paths].sort() }));
-    return { data: { conflicts }, isPending: false, error: null };
+    const folders = [...counts]
+      .map(([path, secretCount]) => ({ path, secretCount }))
+      .sort((a, b) => a.path.localeCompare(b.path));
+    return { data: { conflicts, folders }, isPending: false, error: null };
   },
   useSecretSyncDuplicate: () => ({
     data: { hasDuplicate: false },

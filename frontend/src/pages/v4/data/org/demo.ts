@@ -289,9 +289,58 @@ const auditLog = (index: number): AuditLog => {
   };
 };
 
-const auditLogs = createFixtureStore<AuditLog[]>(
-  Array.from({ length: total }, (_, index) => auditLog(index))
-);
+const syncLog = (
+  index: number,
+  type: EventType.SECRET_SYNC_SYNC_SECRETS | EventType.SECRET_SYNC_IMPORT_SECRETS,
+  syncStatus: string,
+  syncMessage: string | null
+): AuditLog => {
+  const at = new Date(now - index * 6 * 3600 * 1000 - 42000).toISOString();
+  return {
+    id: `sync-log-${index}`,
+    actor: { type: ActorType.PLATFORM, metadata: {} } as Actor,
+    organization: V4_DEMO_ORG_ID,
+    workspace: "payments-api",
+    ipAddress: "",
+    event: {
+      type,
+      metadata: {
+        syncId: "sync-aws-parameter-store-payments-dev",
+        syncOptions: { initialSyncBehavior: "overwrite-destination", disableSecretDeletion: true },
+        destination: "aws-parameter-store",
+        destinationConfig: { region: "us-east-1", path: "/payments/dev/" },
+        folderId: "f4c2b6d0-8a1e-4f7b-9d3c-2e5a7c9b1f04",
+        connectionId: "00000000-0000-4000-9000-000000000001",
+        jobRanAt: at,
+        jobId: `job-${index}`,
+        syncStatus,
+        syncMessage
+      },
+      class: AuditLogEventClass.Management
+    } as unknown as AuditLog["event"],
+    userAgent: "",
+    userAgentType: UserAgentType.OTHER,
+    createdAt: at,
+    updatedAt: at,
+    projectId: "payments-api",
+    projectName: "payments-api"
+  };
+};
+
+const auditLogs = createFixtureStore<AuditLog[]>([
+  ...Array.from({ length: total }, (_, index) => auditLog(index)),
+  syncLog(0, EventType.SECRET_SYNC_SYNC_SECRETS, "succeeded", null),
+  syncLog(
+    1,
+    EventType.SECRET_SYNC_SYNC_SECRETS,
+    "failed",
+    JSON.stringify({
+      message:
+        "User: arn:aws:sts::123456789012:assumed-role/infisical-sync/session is not authorized to perform: ssm:PutParameter on resource: arn:aws:ssm:us-east-1:123456789012:parameter/payments/dev/STRIPE_SECRET_KEY because no identity-based policy allows the ssm:PutParameter action"
+    })
+  ),
+  syncLog(2, EventType.SECRET_SYNC_IMPORT_SECRETS, "succeeded", null)
+]);
 
 const actorId = (actor: Actor) => {
   if (actor.type === ActorType.USER) return actor.metadata.userId;
@@ -370,6 +419,10 @@ export const orgDemo: OrgAdapter = {
           (!filters.actor || actorId(log.actor) === filters.actor) &&
           (!filters.userAgentType || log.userAgentType === filters.userAgentType) &&
           (!projectId || log.projectId === projectId) &&
+          Object.entries(filters.eventMetadata ?? {}).every(
+            ([field, value]) =>
+              (log.event.metadata as Record<string, unknown> | undefined)?.[field] === value
+          ) &&
           (!filters.environment || environmentOf(log) === filters.environment)
         );
       });
