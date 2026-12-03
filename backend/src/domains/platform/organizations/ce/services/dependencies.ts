@@ -30,6 +30,7 @@ export type TOrganizationSettings = {
   enforceMfa: boolean;
   allowedMfaMethods: string[] | null;
   ssoMfaTrust: string;
+  requireGatewayPools: boolean;
 };
 
 export type TOrgIdAndName = { id: string; name: string };

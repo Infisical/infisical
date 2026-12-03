@@ -415,7 +415,8 @@ export class OrganizationStore implements TOrganizationStore {
           "userTokenExpiration",
           "enforceMfa",
           "allowedMfaMethods",
-          "ssoMfaTrust"
+          "ssoMfaTrust",
+          "requireGatewayPools"
         )
         .first()) as TOrganizationSettings | undefined;
       return row
