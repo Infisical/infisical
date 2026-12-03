@@ -164,10 +164,7 @@ RUN rm -rf node_modules/@fastify/reply-from/test node_modules/ssh2/test node_mod
 
 RUN mkdir frontend-build
 
-# OpenSSL 3.1.2 FIPS provider, the validated module. Built here rather than in the
-# production stage so the toolchain it requires does not ship in the runtime image.
-# DESTDIR keeps install_fips's own paths (ossl-modules under lib on arm64 and lib64
-# on amd64, plus /usr/local/ssl/fipsmodule.cnf) without touching node in /usr/local.
+# OpenSSL 3.1.2 FIPS provider, built here to keep the toolchain out of the runtime image.
 FROM base AS fips-provider-builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -188,9 +185,7 @@ RUN wget https://www.openssl.org/source/openssl-3.1.2.tar.gz \
     && cd / \
     && rm -rf /openssl-build
 
-# OpenSSL 3.5.9 for PQC (ML-DSA / SLH-DSA) certificate support, installed to
-# /opt/openssl-pqc so it does not conflict with the FIPS provider. Built here for
-# the same reason as the FIPS provider.
+# OpenSSL 3.5.9 for PQC (ML-DSA / SLH-DSA) certificates, installed to /opt/openssl-pqc.
 FROM base AS openssl-pqc-builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -276,7 +271,6 @@ RUN ARCH=$(dpkg --print-architecture) && \
 # Configure ODBC in production
 RUN printf "[FreeTDS]\nDescription = FreeTDS Driver\nDriver = /usr/lib/x86_64-linux-gnu/odbc/libtdsodbc.so\nSetup = /usr/lib/x86_64-linux-gnu/odbc/libtdsS.so\nFileUsage = 1\n" > /etc/odbcinst.ini
 
-# FIPS provider and PQC OpenSSL, built in fips-provider-builder and openssl-pqc-builder.
 COPY --from=fips-provider-builder /fips-root/ /
 COPY --from=openssl-pqc-builder /opt/openssl-pqc /opt/openssl-pqc
 RUN apt-get clean \
