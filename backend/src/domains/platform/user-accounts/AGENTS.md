@@ -47,7 +47,7 @@ signup and invites move here in later phases; until then they stay in legacy `se
   `mfaSessionService` owns step-up sessions (`MfaSession` model, `authorizes` is the one guard every consumer gates
   on) and `getStepUpMethod` / `getFactorEnrollmentStepUpMethods`. `MfaPolicy` is the pure rule set over an org's MFA
   settings (required, allowed methods, SSO trust, which challenge to raise). Legacy callers (`auth-login-service`,
-  `org-service`, PAM, the v2 `mfa-router`) take `Pick<TMfaFactorService, ...>` and `MfaPolicy`, and catch the domain
+  `org-service`, `oauth-client-service`, PAM, the v2 `mfa-router`) take `Pick<TMfaFactorService, ...>` and `MfaPolicy`, and catch the domain
   error kinds (`EntityNotFoundError`, `RuleViolationError`), never the legacy error classes. A `SESSION_MFA_REQUIRED`
   refusal is a `RuleViolationError` with that `name` and `details: { mfaSessionId, mfaMethod }`.
   Tests build everything with `testing/arrange-mfa.ts` (`arrangeMfa`, `arrangeMfaScenario`); the stores have contract
