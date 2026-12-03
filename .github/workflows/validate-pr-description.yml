@@ -105,6 +105,17 @@ jobs:
             Tick **Yes** when a self-hosted operator has to do or know something to upgrade, and add a fragment as described in [upgrade-impact/changes/README.md](https://github.com/${context.repo.owner}/${context.repo.repo}/blob/main/upgrade-impact/changes/README.md). This check re-runs automatically once the description is saved or a commit is pushed.
             `;
 
+            const fragmentHowTo = `Add a file named \`upgrade-impact/changes/<short-kebab-case-name>.yaml\` (\`make new-upgrade-impact-fragment NAME=<short-kebab-case-name>\` creates it):
+
+            \`\`\`yaml
+            category: breaking # breaking | config | deployment | database | known-issue
+            impactLevel: medium # low | medium | high
+            title: What changed, in a few words
+            description: What is different for a running instance.
+            action: The exact step an operator takes, and when.
+            \`\`\`
+            `;
+
             if (impactStart === -1) {
               core.setFailed(`
             ❌ **PR description is missing the Self-hosted upgrade impact section**
@@ -167,7 +178,8 @@ jobs:
               core.setFailed(`
             ❌ **"Yes" is ticked but this PR adds no fragment**
 
-            Add a file named \`upgrade-impact/changes/<short-kebab-case-name>.yaml\`, or tick **None** if operators need to do nothing.
+            ${fragmentHowTo}
+            Or tick **None** if operators need to do nothing.
             ${impactFooter}`);
               return;
             }
@@ -188,6 +200,8 @@ jobs:
             ❌ **This PR is marked breaking but adds no fragment**
 
             The \`Breaking\` type is ticked, or the title has a \`!\`, so self-hosted operators need to be told what breaks and what to do. Add a fragment and tick **Yes**.
+
+            ${fragmentHowTo}
             ${impactFooter}`);
               return;
             }

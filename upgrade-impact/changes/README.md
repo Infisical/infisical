@@ -9,20 +9,32 @@ has not been released yet.
 
 ## When a change needs one
 
-Add a fragment when a self-hosted operator has to do or know something to upgrade safely:
+Add a fragment when a self-hosted operator has to do or know something to upgrade safely. The test
+is the effect, not the kind of change: **would an instance that works today, or a script calling its
+API, behave differently after the upgrade with nobody changing anything?** A pull request typed `fix`
+or `feat` needs one when the answer is yes, and most past notes came from those: a new limit or
+validation that refuses input the API used to accept, an endpoint or response field that moved, a
+feature that now needs a license, a notification that reaches different people.
 
-- **`breaking`**: an API, CLI flag, default or behavior that existing setups rely on was removed or changed.
+- **`breaking`**: an API, CLI flag, default or behavior that existing setups rely on was removed or
+  changed. A new limit, validation or status code on an existing route counts.
 - **`config`**: an environment variable was removed, renamed, made required, or had its default changed.
 - **`deployment`**: the Docker image, required Postgres or Redis version, ports, entrypoint or startup order changed.
-- **`database`**: a migration that is long-running, runs outside a transaction, or cannot be rolled back.
-- **`known-issue`**: something an operator should check before or after upgrading.
+- **`database`**: a migration that rewrites or backfills a large table, deletes or merges data, or
+  cannot be rolled back.
+- **`known-issue`**: rolling back is unsafe after the upgrade, something misbehaves while pods of the
+  previous version still run during a rolling deploy, or there is anything else an operator should
+  check before or after upgrading.
 
-Everything else needs none: features, fixes, refactors, docs, and changes that only affect Infisical
-Cloud. Ordinary additive migrations need none either, because the release lists them automatically.
+Everything else needs none: new features and endpoints, fixes to behavior nobody could rely on,
+refactors, docs, and changes that only affect Infisical Cloud. Ordinary additive migrations need none
+either, because the release lists them automatically.
 
 ## Format
 
-Create `upgrade-impact/changes/<short-kebab-case-name>.yaml`, one file per change:
+Run `make new-upgrade-impact-fragment NAME=<short-kebab-case-name>` from the repository root. It
+creates `upgrade-impact/changes/<short-kebab-case-name>.yaml` with the fields empty. Write one file
+per effect: a pull request that changes three things operators act on separately adds three files.
 
 ```yaml
 category: config # breaking | config | deployment | database | known-issue
@@ -38,20 +50,24 @@ action: Set REDIS_URL to your Redis connection string before upgrading.
 - `impactLevel`: `high` when the upgrade fails or loses data without the action, `medium` when
   something stops working until the action is taken, `low` when it is only worth knowing.
 
-Run `make validate-upgrade-impact` to check the file.
+Do not name the version the change ships in. The author cannot know it, and the release adds it.
+Write "the previous version" for the one being upgraded from.
+
+Run `make validate-upgrade-impact-fragments` to check the file.
 
 ## Examples
 
-These are illustrative, not real Infisical changes. Each one is a whole file.
+Each one is a whole file. The `breaking` and `known-issue` examples are adapted from notes that
+shipped; the rest are illustrative, not real Infisical changes.
 
-A removed endpoint (`breaking`):
+A new limit on an existing route, from a pull request typed `fix` (`breaking`):
 
 ```yaml
 category: breaking
 impactLevel: medium
-title: Legacy service token login endpoint removed
-description: POST /api/v1/auth/service-token/login now returns 404. Scripts and CI jobs that still call it can no longer authenticate.
-action: Before upgrading, move those clients to a machine identity with Universal Auth and call POST /api/v1/auth/universal-auth/login.
+title: Secret comment and metadata limits
+description: The v3 and v4 secret create and update routes, single and batch, reject a secretComment over 10,000 characters and secretMetadata with more than 50 entries. Clients that resend an existing secret's unchanged fields are refused too.
+action: Before upgrading, shorten secret comments over 10,000 characters and reduce secret metadata to 50 entries or fewer.
 ```
 
 A changed default (`config`):
@@ -84,24 +100,24 @@ description: The migration rewrites every row in secret_versions_v2. On tables a
 action: Upgrade during a maintenance window and raise your orchestrator's startup timeout so the container is not restarted mid-migration.
 ```
 
-A known problem (`known-issue`):
+A hazard during a rolling deploy or after a rollback (`known-issue`):
 
 ```yaml
 category: known-issue
-impactLevel: low
-title: SAML logins fail behind proxies that strip X-Forwarded-Proto
-description: SAML callback URLs are now built from the forwarded protocol. A proxy that does not send X-Forwarded-Proto produces an http callback that the identity provider rejects.
-action: Configure your proxy to send X-Forwarded-Proto, or set SITE_URL to the https address.
+impactLevel: high
+title: Secret scanning deletes are unsafe while the previous version runs
+description: A startup migration merges findings for the same secret value across a project's repositories into one finding. The previous version deletes a merged finding with the repository it names, along with its locations in other repositories.
+action: Do not remove repositories or data sources from secret scanning while any pod still runs the previous version, including after a rollback to it. If the migration fails, retry the upgrade rather than staying on the previous version.
 ```
 
 ### Changes that need no fragment
 
 - **A new optional environment variable** whose unset value keeps the old behavior. Nobody has to act.
-- **A migration that adds a table, a nullable column or an index.** The release lists migrations by itself.
+- **A migration that adds a table, a nullable column or an index**, including one that runs outside a transaction to build the index concurrently. The release lists migrations by itself.
 - **A removed endpoint that only the Infisical frontend called**, when the frontend ships in the same image.
 - **A changed default that only applies on Infisical Cloud**, or behind a license flag that self-hosted instances cannot have.
 - **A bug fix that makes Infisical reject input it should always have rejected**, unless working setups depended on the bug. If they did, it is `breaking`.
-- **A new feature**, however large. Operators find those in the changelog.
+- **A new feature**, however large, as long as it changes nothing for an instance that does not use it. Operators find those in the changelog.
 
 ### Writing the action
 

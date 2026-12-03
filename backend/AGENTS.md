@@ -1391,4 +1391,5 @@ Migrations in `src/db/migrations/`. Auto-generated Zod schemas in `src/db/schema
 5. Plan the blackbox tests in the root `tests/` suite (see "Every API change gets a blackbox test plan")
 6. Bound the new resource: a count cap on its create path and a `.max()` on every input field (see "Resource Limits")
 7. Review the whole change against [`CODE_QUALITY.md`](CODE_QUALITY.md)
-8. Run `make reviewable-api` to verify lint + types
+8. Add an upgrade impact fragment if a working self-hosted instance or API client would behave differently after upgrading (see "Self-Hosted Upgrade Impact" in the root `AGENTS.md`). This applies to fixes and refactors too, not only new features.
+9. Run `make reviewable-api` to verify lint + types
