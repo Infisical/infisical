@@ -5,7 +5,12 @@ import {
   OrgPermissionProjectActions,
   OrgPermissionSubjects
 } from "@app/domains/platform/organizations/ce/module";
-import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import {
+  ProjectPermissionActions,
+  ProjectPermissionInsightsActions,
+  ProjectPermissionSecretActions,
+  ProjectPermissionSub
+} from "@app/domains/platform/projects/ce/module";
 
 import {
   applyOauthScopeToOrgRules,
@@ -173,6 +178,47 @@ describe("applyOauthScopeToProjectRules", () => {
       ProjectPermissionSecretActions.Delete
     ]);
   });
+
+  test.each([ProjectPermissionSub.Environments, ProjectPermissionSub.SecretImports])(
+    "secrets:write lets the user create, edit and delete %s",
+    (permissionSubject) => {
+      const scoped = applyOauthScopeToProjectRules(
+        [{ action: "manage", subject: permissionSubject }],
+        [OauthScope.SecretsWrite]
+      );
+      expect(scoped[0].action).toEqual([
+        ProjectPermissionActions.Create,
+        ProjectPermissionActions.Edit,
+        ProjectPermissionActions.Delete
+      ]);
+    }
+  );
+
+  test("secrets:describe reads environments without changing them", () => {
+    const scoped = applyOauthScopeToProjectRules(
+      [{ action: "manage", subject: ProjectPermissionSub.Environments }],
+      [OauthScope.SecretsDescribe]
+    );
+    expect(scoped[0].action).toEqual([ProjectPermissionActions.Read]);
+  });
+
+  // OAuth applications on the REST API are granted secrets:read, so it must not grow with the MCP tools.
+  test("secrets:read grants nothing on environments", () => {
+    const rules = [{ action: "manage", subject: ProjectPermissionSub.Environments }];
+    expect(applyOauthScopeToProjectRules(rules, [OauthScope.SecretsRead])).toEqual([]);
+  });
+
+  test.each([OauthScope.SecretsDescribe, OauthScope.SecretsRead])(
+    "%s lets the user read insights without generating reports",
+    (scope) => {
+      const ability = createMongoAbility(
+        applyOauthScopeToProjectRules([{ action: "manage", subject: "all" }], [scope])
+      );
+
+      expect(ability.can(ProjectPermissionInsightsActions.Read, ProjectPermissionSub.Insights)).toBe(true);
+      expect(ability.can(ProjectPermissionInsightsActions.GenerateReport, ProjectPermissionSub.Insights)).toBe(false);
+    }
+  );
 
   test("empty scopes deny all (no allow-rules survive)", () => {
     const rules = [{ action: "manage", subject: "all" }];

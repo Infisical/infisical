@@ -37,17 +37,18 @@ const scopeRules = (scope: OauthScope): TOauthScopeRule[] => [
 
 export const OAUTH_SCOPE_DEFINITIONS: Record<OauthScope, TOauthScopeDefinition> = {
   [OauthScope.SecretsDescribe]: {
-    description: "See projects, folders and secrets, without their values",
+    description: "See projects, environments, folders, secret imports, secrets and insights, without secret values",
     mcpOnly: true,
     rules: scopeRules(OauthScope.SecretsDescribe)
   },
   [OauthScope.SecretsWrite]: {
-    description: "Create, change and delete secrets, create folders, and create projects",
+    description:
+      "Create, change and delete secrets, environments and secret imports, create folders, and create projects",
     mcpOnly: true,
     rules: scopeRules(OauthScope.SecretsWrite)
   },
   [OauthScope.SecretsRead]: {
-    description: "Read secrets, folders, and imports",
+    description: "Read secrets, folders, imports, and insights",
     mcpOnly: false,
     rules: scopeRules(OauthScope.SecretsRead)
   }

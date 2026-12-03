@@ -461,7 +461,10 @@ resource as `aud`. That address is `MCP_SERVER_URL` when a proxy serves the endp
 `getMcpOauthUrls()`, never from `SITE_URL`. Scopes marked `mcpOnly` in `OAUTH_SCOPE_DEFINITIONS` are only granted with that resource, so OAuth
 applications using the REST API still only get `secrets:read`. `inject-identity.ts` rejects a token with `aud` everywhere but `MCP_ENDPOINT_PATH`, and
 the MCP route rejects OAuth tokens without it; keep both, or an MCP client becomes a delegated client of the whole API. The MCP route accepts user logins only (`AuthMode.OAUTH`), so a tool may
-only do what a route accepting `AuthMode.OAUTH` does. The tools call services directly, so each does what its REST
+only do what a route accepting `AuthMode.OAUTH` does. The environment tools are the one exception: Full Access names
+environment changes on the consent screen and `delete-environment` only soft deletes, but the environment routes stay
+closed to `AuthMode.OAUTH`, because a token-exchange token carries no scopes and must not change project settings
+(Administration above). The tools call services directly, so each does what its REST
 route does (audit log with `UserAgentType.REMOTE_MCP`, secret read activity, the same PostHog event). Each product's tools
 live in `server/routes/mcp/tools/<product>.ts` and are registered in `PRODUCT_TOOLS` (`mcp-server.ts`) with that
 product's scopes, so a connection only lists the tools of products it was granted; register through the context's
