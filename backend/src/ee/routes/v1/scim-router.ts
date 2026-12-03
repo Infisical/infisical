@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { AuthMode } from "@app/lib/auth/actor-types";
-import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 const ScimUserSchema = z.object({
@@ -27,221 +26,9 @@ const ScimUserSchema = z.object({
   active: z.union([z.boolean(), z.string().transform((v) => v.toLowerCase() === "true")])
 });
 
-const ScimGroupSchema = z.object({
-  schemas: z.array(z.string()),
-  id: z.string().trim(),
-  displayName: z.string().trim(),
-  members: z
-    .array(
-      z.object({
-        value: z.string(),
-        display: z.string().optional()
-      })
-    )
-    .optional(),
-  meta: z.object({
-    resourceType: z.string().trim()
-  })
-});
-
+// The SCIM writes still on legacy transactions. The rest of /api/v1/scim is User Federation's router
+// (domains/platform/user-federation/ee/router/scim-router.ts), mounted at the same prefix.
 export const registerScimRouter = async (server: FastifyZodProvider) => {
-  // SCIM server endpoints
-
-  // ServiceProviderConfig - SCIM 2.0 discovery endpoint (RFC 7643 Section 5)
-  server.route({
-    url: "/ServiceProviderConfig",
-    method: "GET",
-    config: {
-      rateLimit: readLimit
-    },
-    onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
-    schema: {
-      operationId: "getScimServiceProviderConfig",
-      response: {
-        200: z.object({
-          schemas: z.array(z.string()),
-          documentationUri: z.string().optional(),
-          patch: z.object({
-            supported: z.boolean()
-          }),
-          bulk: z.object({
-            supported: z.boolean(),
-            maxOperations: z.number(),
-            maxPayloadSize: z.number()
-          }),
-          filter: z.object({
-            supported: z.boolean(),
-            maxResults: z.number()
-          }),
-          changePassword: z.object({
-            supported: z.boolean()
-          }),
-          sort: z.object({
-            supported: z.boolean()
-          }),
-          etag: z.object({
-            supported: z.boolean()
-          }),
-          authenticationSchemes: z.array(
-            z.object({
-              type: z.string(),
-              name: z.string(),
-              description: z.string(),
-              specUri: z.string().optional(),
-              documentationUri: z.string().optional(),
-              primary: z.boolean().optional()
-            })
-          ),
-          meta: z.object({
-            resourceType: z.string(),
-            location: z.string().optional()
-          })
-        })
-      }
-    },
-    handler: async () => {
-      return {
-        schemas: ["urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"],
-        documentationUri: "https://infisical.com/docs/documentation/platform/scim/overview",
-        patch: {
-          supported: true
-        },
-        bulk: {
-          supported: false,
-          maxOperations: 0,
-          maxPayloadSize: 0
-        },
-        filter: {
-          supported: true,
-          maxResults: 100
-        },
-        changePassword: {
-          supported: false
-        },
-        sort: {
-          supported: false
-        },
-        etag: {
-          supported: false
-        },
-        authenticationSchemes: [
-          {
-            type: "oauthbearertoken",
-            name: "OAuth Bearer Token",
-            description: "Authentication scheme using a bearer token",
-            specUri: "https://www.rfc-editor.org/rfc/rfc6750",
-            primary: true
-          }
-        ],
-        meta: {
-          resourceType: "ServiceProviderConfig"
-        }
-      };
-    }
-  });
-
-  server.route({
-    url: "/Users",
-    method: "GET",
-    schema: {
-      operationId: "listScimUsers",
-      querystring: z.object({
-        startIndex: z.coerce.number().default(1),
-        count: z.coerce.number().default(20),
-        filter: z.string().trim().optional()
-      }),
-      response: {
-        200: z.object({
-          Resources: z.array(ScimUserSchema),
-          itemsPerPage: z.number(),
-          schemas: z.array(z.string()),
-          startIndex: z.number(),
-          totalResults: z.number()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
-    handler: async (req) => {
-      const users = await req.server.services.scim.listScimUsers({
-        startIndex: req.query.startIndex,
-        limit: req.query.count,
-        filter: req.query.filter,
-        orgId: req.actor.orgId
-      });
-      return users;
-    }
-  });
-
-  server.route({
-    url: "/Users/:orgMembershipId",
-    method: "GET",
-    schema: {
-      operationId: "getScimUser",
-      params: z.object({
-        orgMembershipId: z.string().trim()
-      }),
-      response: {
-        200: ScimUserSchema
-      }
-    },
-    onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
-    handler: async (req) => {
-      const user = await req.server.services.scim.getScimUser({
-        orgMembershipId: req.params.orgMembershipId,
-        orgId: req.actor.orgId
-      });
-      return user;
-    }
-  });
-
-  server.route({
-    url: "/Users",
-    method: "POST",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "createScimUser",
-      body: z.object({
-        schemas: z.array(z.string()).default(["urn:ietf:params:scim:schemas:core:2.0:User"]),
-        userName: z.string().trim(),
-        name: z
-          .object({
-            familyName: z.string().trim().optional(),
-            givenName: z.string().trim().optional()
-          })
-          .optional(),
-        emails: z
-          .array(
-            z.object({
-              primary: z.boolean(),
-              value: z.string().email()
-            })
-          )
-          .optional(),
-        active: z.boolean().default(true)
-      }),
-      response: {
-        200: ScimUserSchema
-      }
-    },
-    onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
-    handler: async (req) => {
-      const primaryEmail = req.body.emails?.find((email) => email.primary)?.value;
-
-      const user = await req.server.services.scim.createScimUser({
-        externalId: req.body.userName,
-        email: primaryEmail,
-        firstName: req.body?.name?.givenName,
-        lastName: req.body?.name?.familyName,
-        active: req.body.active,
-        orgId: req.actor.orgId
-      });
-
-      return user;
-    }
-  });
-
   server.route({
     url: "/Users/:orgMembershipId",
     method: "DELETE",
@@ -256,7 +43,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req, res) => {
-      await req.server.services.scim.deleteScimUser({
+      await req.server.services.scimUserChange.deleteScimUser({
         orgMembershipId: req.params.orgMembershipId,
         orgId: req.actor.orgId
       });
@@ -317,7 +104,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req) => {
       const primaryEmail = req.body.emails?.find((email) => email.primary)?.value;
-      const user = await req.server.services.scim.replaceScimUser({
+      const user = await req.server.services.scimUserChange.replaceScimUser({
         orgMembershipId: req.params.orgMembershipId,
         orgId: req.actor.orgId,
         firstName: req.body?.name?.givenName,
@@ -367,7 +154,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req) => {
-      const user = await req.server.services.scim.updateScimUser({
+      const user = await req.server.services.scimUserChange.updateScimUser({
         orgMembershipId: req.params.orgMembershipId,
         orgId: req.actor.orgId,
         operations: req.body.Operations
@@ -376,187 +163,6 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
       return user;
     }
   });
-  server.route({
-    url: "/Groups",
-    method: "POST",
-    schema: {
-      operationId: "createScimGroup",
-      body: z.object({
-        schemas: z.array(z.string()).default(["urn:ietf:params:scim:schemas:core:2.0:Group"]),
-        displayName: z.string().trim(),
-        members: z
-          .array(
-            z.object({
-              value: z.string(),
-              // Optional per SCIM (RFC 7643 §4.2) and unused here; some IdPs (e.g. Authentik) omit it.
-              display: z.string().optional()
-            })
-          )
-          .optional()
-      }),
-      response: {
-        200: ScimGroupSchema
-      }
-    },
-    onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
-    handler: async (req) => {
-      const group = await req.server.services.scim.createScimGroup({
-        orgId: req.actor.orgId,
-        ...req.body
-      });
-
-      return group;
-    }
-  });
-
-  server.route({
-    url: "/Groups",
-    method: "GET",
-    schema: {
-      operationId: "listScimGroups",
-      querystring: z.object({
-        startIndex: z.coerce.number().default(1),
-        count: z.coerce.number().default(20),
-        filter: z.string().trim().optional(),
-        excludedAttributes: z.string().trim().optional()
-      }),
-      response: {
-        200: z.object({
-          Resources: z.array(ScimGroupSchema),
-          itemsPerPage: z.number(),
-          schemas: z.array(z.string()),
-          startIndex: z.number(),
-          totalResults: z.number()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
-    handler: async (req) => {
-      const groups = await req.server.services.scim.listScimGroups({
-        orgId: req.actor.orgId,
-        startIndex: req.query.startIndex,
-        filter: req.query.filter,
-        limit: req.query.count,
-        isMembersExcluded: req.query.excludedAttributes
-          ?.split(",")
-          .map((s) => s.trim())
-          .includes("members")
-      });
-
-      return groups;
-    }
-  });
-
-  server.route({
-    url: "/Groups/:groupId",
-    method: "GET",
-    schema: {
-      operationId: "getScimGroup",
-      params: z.object({
-        groupId: z.string().trim()
-      }),
-      querystring: z.object({
-        excludedAttributes: z.string().trim().optional()
-      }),
-      response: {
-        200: ScimGroupSchema
-      }
-    },
-    onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
-    handler: async (req) => {
-      const group = await req.server.services.scim.getScimGroup({
-        groupId: req.params.groupId,
-        orgId: req.actor.orgId,
-        isMembersExcluded: req.query.excludedAttributes === "members"
-      });
-
-      return group;
-    }
-  });
-
-  server.route({
-    url: "/Groups/:groupId",
-    method: "PUT",
-    schema: {
-      operationId: "replaceScimGroup",
-      params: z.object({
-        groupId: z.string().trim()
-      }),
-      body: z.object({
-        // RFC 7644 §3.4.2: schemas can be inferred from the resource endpoint on PUT; some IdPs (e.g. Authentik) omit it.
-        schemas: z.array(z.string()).default(["urn:ietf:params:scim:schemas:core:2.0:Group"]),
-        id: z.string().trim(),
-        displayName: z.string().trim(),
-        members: z.array(
-          z.object({
-            value: z.string(),
-            // Optional per SCIM (RFC 7643 §4.2) and unused here; some IdPs (e.g. Authentik) omit it.
-            display: z.string().optional()
-          })
-        )
-      }),
-      response: {
-        200: ScimGroupSchema
-      }
-    },
-    onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
-    handler: async (req) => {
-      const group = await req.server.services.scim.replaceScimGroup({
-        groupId: req.params.groupId,
-        orgId: req.actor.orgId,
-        ...req.body
-      });
-
-      return group;
-    }
-  });
-
-  server.route({
-    url: "/Groups/:groupId",
-    method: "PATCH",
-    schema: {
-      operationId: "patchScimGroup",
-      params: z.object({
-        groupId: z.string().trim()
-      }),
-      body: z.object({
-        // Optional: unused here (only Operations is read), and some IdPs (e.g. Authentik) omit it.
-        schemas: z.array(z.string()).optional(),
-        Operations: z.array(
-          z.union([
-            z.object({
-              op: z.union([z.literal("remove"), z.literal("Remove")]),
-              path: z.string().trim(),
-              value: z
-                .object({
-                  value: z.string()
-                })
-                .array()
-                .optional()
-            }),
-            z.object({
-              op: z.union([z.literal("add"), z.literal("Add"), z.literal("replace"), z.literal("Replace")]),
-              path: z.string().trim().optional(),
-              value: z.any()
-            })
-          ])
-        )
-      }),
-      response: {
-        200: ScimGroupSchema
-      }
-    },
-    onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
-    handler: async (req) => {
-      const group = await req.server.services.scim.updateScimGroup({
-        groupId: req.params.groupId,
-        orgId: req.actor.orgId,
-        operations: req.body.Operations
-      });
-      return group;
-    }
-  });
-
   server.route({
     url: "/Groups/:groupId",
     method: "DELETE",
@@ -571,7 +177,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req, res) => {
-      await req.server.services.scim.deleteScimGroup({
+      await req.server.services.scimUserChange.deleteScimGroup({
         groupId: req.params.groupId,
         orgId: req.actor.orgId
       });

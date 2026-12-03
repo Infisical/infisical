@@ -4,6 +4,7 @@ import fp from "fastify-plugin";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 
 import { TServiceTokens, TUsers } from "@app/db/schemas";
+import type { TScimService } from "@app/domains/domains";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { TScimTokenJwtPayload } from "@app/ee/services/scim/scim-types";
@@ -11,7 +12,7 @@ import { ActorType, AuthMethod, AuthMode, AuthTokenType, MfaMethod } from "@app/
 import { MCP_ENDPOINT_PATH, OauthDelegationMode } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
-import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
+import { BadRequestError, ScimRequestError, UnauthorizedError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
@@ -242,7 +243,11 @@ export const extractAuth = async (req: FastifyRequest, jwtSecret: string) => {
 export const injectIdentity = fp(
   async (
     server: FastifyZodProvider,
-    opt: { shouldForwardWritesToPrimaryInstance?: boolean; sessionService: TSessionService }
+    opt: {
+      shouldForwardWritesToPrimaryInstance?: boolean;
+      sessionService: TSessionService;
+      scimService: Pick<TScimService, "checkToken">;
+    }
   ) => {
     server.decorateRequest("auth");
     server.decorateRequest("shouldForwardWritesToPrimaryInstance", Boolean(opt.shouldForwardWritesToPrimaryInstance));
@@ -487,7 +492,12 @@ export const injectIdentity = fp(
           });
         }
         case AuthMode.SCIM_TOKEN: {
-          const { orgId, scimTokenId } = await server.services.scim.fnValidateScimToken(token);
+          const scimToken = await opt.scimService.checkToken(token.scimTokenId);
+          if (scimToken.status === "unknown") throw new UnauthorizedError();
+          if (scimToken.status === "expired") {
+            throw new ScimRequestError({ detail: "The access token expired", status: 401 });
+          }
+          const { orgId, scimTokenId } = scimToken;
           requestContext.set(RequestContextKey.OrgId, orgId);
 
           req.auth = {

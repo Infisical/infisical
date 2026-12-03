@@ -84,7 +84,7 @@ import { TProjectEventsSSEService } from "@app/ee/services/project-events/projec
 import { TProxiedServiceServiceFactory } from "@app/ee/services/proxied-service/proxied-service-service";
 import { TRelayServiceFactory } from "@app/ee/services/relay/relay-service";
 import { TResourceAuthMethodServiceFactory } from "@app/ee/services/resource-auth-method/resource-auth-method-service";
-import { TScimServiceFactory } from "@app/ee/services/scim/scim-types";
+import { TScimUserChangeServiceFactory } from "@app/ee/services/scim/scim-types";
 import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
 import { TSecretReadActivityServiceFactory } from "@app/ee/services/secret-read-activity/secret-read-activity-service";
@@ -380,7 +380,7 @@ declare module "fastify" {
     secretAccessApprovalRequest: TSecretAccessApprovalRequestServiceFactory;
     secretChangePolicy: TSecretChangePolicyServiceFactory;
     secretChangeRequest: TSecretChangeRequestServiceFactory;
-    scim: TScimServiceFactory;
+    scimUserChange: TScimUserChangeServiceFactory;
     ldapClient: TLdapClient;
     auditLog: TAuditLogServiceFactory;
     auditLogRecorderService: TAuditLogRecorderService;

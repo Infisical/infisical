@@ -16,6 +16,7 @@ import { TOrganizationsService, TOrgPermissionService } from "@app/domains/platf
 import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
 import type { TEnvConfig } from "@app/lib/config/env";
 
+import { ExternalGroupRoleMappingStore } from "../ce/data-access/external-group-role-mapping-store";
 import { OrgSsoSettingsStore } from "../ce/data-access/org-sso-settings-store";
 import { TOrgSsoSettingsService } from "../ce/module";
 import { GithubClient } from "./clients/github/client";
@@ -29,6 +30,7 @@ import { LdapGroupMapStore } from "./data-access/ldap-group-map-store";
 import { OidcConfigStore } from "./data-access/oidc-config-store";
 import { SamlAssertionReplayCache } from "./data-access/saml-assertion-replay-cache";
 import { SamlConfigStore } from "./data-access/saml-config-store";
+import { ScimDirectoryStore } from "./data-access/scim-directory-store";
 import { ScimEventStore } from "./data-access/scim-event-store";
 import { PostgresScimGroupLocks } from "./data-access/scim-group-locks";
 import { ScimTokenStore } from "./data-access/scim-token-store";
@@ -47,6 +49,8 @@ import { OidcSignInService, TOidcSignInService } from "./services/oidc-sign-in/s
 import { OidcService, TOidcService } from "./services/oidc/service";
 import { SamlSignInService, TSamlSignInService } from "./services/saml-sign-in/service";
 import { SamlService, TSamlService } from "./services/saml/service";
+import { ScimGroupService, TScimGroupService } from "./services/scim-groups/service";
+import { ScimUserService, TScimUserService } from "./services/scim-users/service";
 import { ScimService, TScimService } from "./services/scim/service";
 import { SsoMethodService, TSsoMethodService } from "./services/sso-methods/service";
 
@@ -70,6 +74,7 @@ export { registerOidcConfigRouter } from "./router/oidc-config-router";
 export { registerOidcSignInRouter } from "./router/oidc-sign-in-router";
 export { registerSamlConfigRouter } from "./router/saml-config-router";
 export { registerSamlSignInRouter } from "./router/saml-sign-in-router";
+export { registerScimRouter } from "./router/scim-router";
 export { registerScimTokenRouter } from "./router/scim-token-router";
 export type {
   TGithubOrgSyncConfigRouterDeps,
@@ -79,6 +84,7 @@ export type {
   TOidcSignInRouterDeps,
   TSamlConfigRouterDeps,
   TSamlSignInRouterDeps,
+  TScimRouterDeps,
   TScimTokenRouterDeps,
   TSsoSignUpTelemetry,
   TUserFederationEeRouterDeps
@@ -107,7 +113,9 @@ export type {
   TSamlSignInInput,
   TSamlSignInService
 } from "./services/saml-sign-in/service";
-export type { TScimService } from "./services/scim/service";
+export type { TScimEventInput, TScimEventTransaction, TScimService, TScimTokenCheck } from "./services/scim/service";
+export type { TScimGroupService } from "./services/scim-groups/service";
+export type { TScimUserService } from "./services/scim-users/service";
 export type { TSsoMethodService } from "./services/sso-methods/service";
 export type {
   TGithubClient,
@@ -140,20 +148,25 @@ export type TUserFederationEeDeps = {
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
   organizationsService: Pick<
     TOrganizationsService,
-    "findOrganization" | "findOrganizationBySlug" | "findRootOrganization" | "findRootOrganizationBySlug"
+    | "findOrganization"
+    | "findOrganizationBySlug"
+    | "findOrganizationWithAuthMethod"
+    | "findRootOrganization"
+    | "findRootOrganizationBySlug"
   >;
   orgSsoSettingsService: Pick<TOrgSsoSettingsService, "within">;
   verifiedEmailDomains: TVerifiedEmailDomains;
   smtpHealth: TSmtpHealth;
   mailer: Pick<TDomainMailer, "sendMail">;
-  groupManagementService: Pick<TGroupManagementService, "listOrgGroups" | "createGroup">;
+  groupManagementService: Pick<TGroupManagementService, "listOrgGroups" | "createGroup" | "within">;
+  membershipService: Pick<TMembershipService, "within">;
   groupService: Pick<TGroupService, "findUserGroupsInOrg">;
   groupMemberService: Pick<TGroupMemberService, "findMembers">;
   membershipService: Pick<TMembershipService, "listMembers">;
   instanceConfigService: Pick<TInstanceConfigService, "getLoginPolicy">;
   federatedAccountService: Pick<
     TFederatedAccountService,
-    "findExternalAccount" | "resolveExternalAccount" | "signInWithExternalAccount" | "listLinkedAccounts"
+    "findAlias" | "findExternalAccount" | "resolveExternalAccount" | "signInWithExternalAccount" | "listLinkedAccounts"
   >;
   userGroupMemberships: TUserGroupMemberships;
 };
@@ -172,6 +185,10 @@ export class UserFederationEeModule {
   readonly ldapSignInService: TLdapSignInService;
 
   readonly scimService: TScimService;
+
+  readonly scimUserService: TScimUserService;
+
+  readonly scimGroupService: TScimGroupService;
 
   readonly githubOrgSyncService: TGithubOrgSyncService;
 
@@ -194,6 +211,7 @@ export class UserFederationEeModule {
     smtpHealth,
     mailer,
     groupManagementService,
+    membershipService,
     groupService,
     groupMemberService,
     membershipService,
@@ -216,6 +234,8 @@ export class UserFederationEeModule {
         scimEventStore: new ScimEventStore(trxConnection),
         githubOrgSyncConfigStore: new GithubOrgSyncConfigStore(trxConnection),
         scimGroupLocks: new PostgresScimGroupLocks(trx),
+        scimDirectoryStore: new ScimDirectoryStore(trxConnection),
+        externalGroupRoleMappingStore: new ExternalGroupRoleMappingStore(trxConnection),
         locks
       };
     });
@@ -315,10 +335,32 @@ export class UserFederationEeModule {
     this.scimService = new ScimService(
       new ScimTokenStore(connection),
       new ScimEventStore(connection),
+      transactionRunner,
       orgPermissionService,
       licenseService,
       mailer,
       { authSecret: envConfig.AUTH_SECRET, siteUrl: envConfig.SITE_URL }
+    );
+    const scimDirectoryStore = new ScimDirectoryStore(connection);
+    this.scimUserService = new ScimUserService(
+      scimDirectoryStore,
+      this.scimService,
+      organizationsService,
+      federatedAccountService,
+      verifiedEmailDomains,
+      usageMeteringService,
+      mailer,
+      { siteUrl: envConfig.SITE_URL }
+    );
+    this.scimGroupService = new ScimGroupService(
+      scimDirectoryStore,
+      transactionRunner,
+      this.scimService,
+      licenseService,
+      organizationsService,
+      groupManagementService,
+      userGroupMemberships,
+      membershipService
     );
     this.githubOrgSyncService = new GithubOrgSyncService(
       new GithubOrgSyncConfigStore(connection),

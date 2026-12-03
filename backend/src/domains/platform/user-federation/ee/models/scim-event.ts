@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { TScimEvents } from "@app/db/schemas";
 import { asDate } from "@app/lib/fn/dates";
 
-// The legacy ScimEvent enum's values, stored in scim_events.eventType and shown to admins, so they never change.
+// Stored in scim_events.eventType and shown to admins, so the values never change.
 export enum ScimEventType {
   LIST_USERS = "list-users",
   GET_USER = "get-user",

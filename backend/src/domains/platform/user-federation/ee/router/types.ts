@@ -9,6 +9,8 @@ import { TOidcSignInService } from "../services/oidc-sign-in/service";
 import { TOidcService } from "../services/oidc/service";
 import { TSamlSignInService } from "../services/saml-sign-in/service";
 import { TSamlService } from "../services/saml/service";
+import { TScimGroupService } from "../services/scim-groups/service";
+import { TScimUserService } from "../services/scim-users/service";
 import { TScimService } from "../services/scim/service";
 
 // What the EE routes need, handed in where the routers are mounted. Routes never read from server.services.
@@ -31,18 +33,24 @@ export type TLdapConfigRouterDeps = TUserFederationEeRouterDeps & {
 
 export type TScimTokenRouterDeps = { scimService: TScimService };
 
+export type TScimRouterDeps = {
+  scimUserService: TScimUserService;
+  scimGroupService: TScimGroupService;
+  signUpTelemetry: TSsoSignUpTelemetry;
+};
+
 export type TGithubOrgSyncConfigRouterDeps = TUserFederationEeRouterDeps & {
   githubOrgSyncService: TGithubOrgSyncService;
 };
 
-// Sign-up analytics for an account an SSO sign-in created, over the legacy telemetry service. Fire and forget.
+// Sign-up analytics for an account an SSO sign-in or SCIM created, over the legacy telemetry service. Fire and forget.
 export type TSsoSignUpTelemetry = {
   recordSignUp(input: {
     distinctId: string;
     orgId: string;
     username: string;
     email: string;
-    signupMethod: "saml" | "oidc" | "ldap";
+    signupMethod: "saml" | "oidc" | "ldap" | "scim";
   }): void;
 };
 

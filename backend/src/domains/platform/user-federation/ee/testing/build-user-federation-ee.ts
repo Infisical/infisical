@@ -32,6 +32,7 @@ import { InMemoryLdapConfigStore } from "./in-memory-ldap-config-store";
 import { InMemoryLdapGroupMapStore } from "./in-memory-ldap-group-map-store";
 import { InMemoryOidcConfigStore } from "./in-memory-oidc-config-store";
 import { InMemorySamlConfigStore } from "./in-memory-saml-config-store";
+import { InMemoryScimDirectoryStore } from "./in-memory-scim-directory-store";
 import { InMemoryScimEventStore } from "./in-memory-scim-event-store";
 import { InMemoryScimGroupLocks } from "./in-memory-scim-group-locks";
 import { InMemoryScimTokenStore } from "./in-memory-scim-token-store";
@@ -79,6 +80,7 @@ export const buildUserFederationEe = () => {
   const scimTokenStore = new InMemoryScimTokenStore();
   const scimEventStore = new InMemoryScimEventStore();
   const githubOrgSyncConfigStore = new InMemoryGithubOrgSyncConfigStore();
+  const scimDirectoryStore = new InMemoryScimDirectoryStore();
   const snapshotted = [
     samlConfigStore,
     oidcConfigStore,
@@ -87,7 +89,9 @@ export const buildUserFederationEe = () => {
     scimTokenStore,
     scimEventStore,
     githubOrgSyncConfigStore,
-    federation.orgSsoSettingsStore
+    scimDirectoryStore,
+    federation.orgSsoSettingsStore,
+    federation.externalGroupRoleMappingStore
   ];
   const transactionRunner = new InMemoryTransactionRunner<TUserFederationEeStores>(
     {
@@ -103,6 +107,8 @@ export const buildUserFederationEe = () => {
       scimEventStore,
       githubOrgSyncConfigStore,
       scimGroupLocks: new InMemoryScimGroupLocks(locks),
+      scimDirectoryStore: scimDirectoryStore.transactional(),
+      externalGroupRoleMappingStore: federation.externalGroupRoleMappingStore,
       locks
     })
   );
@@ -197,6 +203,7 @@ export const buildUserFederationEe = () => {
     scimTokenStore,
     scimEventStore,
     githubOrgSyncConfigStore,
+    scimDirectoryStore,
     transactionRunner,
     kmsCore,
     organizationsService,
@@ -247,10 +254,15 @@ export const buildUserFederationEe = () => {
       recorder,
       ldapClient
     ),
-    scimService: new ScimService(scimTokenStore, scimEventStore, orgPermissionService, licenseService, mailer, {
-      authSecret: AUTH_SECRET,
-      siteUrl: SITE_URL
-    }),
+    scimService: new ScimService(
+      scimTokenStore,
+      scimEventStore,
+      transactionRunner,
+      orgPermissionService,
+      licenseService,
+      mailer,
+      { authSecret: AUTH_SECRET, siteUrl: SITE_URL }
+    ),
     // The team sync's collaborators are faked in its own test (team-sync.test.ts); these cover the config CRUD.
     githubOrgSyncService: new GithubOrgSyncService(
       githubOrgSyncConfigStore,

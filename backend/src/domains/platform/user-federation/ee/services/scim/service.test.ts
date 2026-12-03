@@ -313,3 +313,102 @@ describe("ScimService.notifyExpiringTokens", () => {
     expect(federation.mailer.sent).toHaveLength(501);
   });
 });
+
+describe("ScimService.checkToken", () => {
+  test("answers a live token with its org", async () => {
+    // Setup
+    const federation = setup();
+    const token = await seedToken(federation, { ttlDays: 30, ageDays: 1 });
+
+    // Action
+    const check = await federation.scimService.checkToken(token.id);
+
+    // Assert
+    expect(check).toEqual({ status: "valid", scimTokenId: token.id, orgId: ORG_ID });
+  });
+
+  test("answers a token past its ttl as expired, and one without a ttl as valid however old", async () => {
+    // Setup
+    const federation = setup();
+    const expired = await seedToken(federation, { ttlDays: 30, ageDays: 31 });
+    const forever = await seedToken(federation, { ttlDays: 0, ageDays: 1000 });
+
+    // Action
+    const expiredCheck = await federation.scimService.checkToken(expired.id);
+    const foreverCheck = await federation.scimService.checkToken(forever.id);
+
+    // Assert
+    expect(expiredCheck).toEqual({ status: "expired" });
+    expect(foreverCheck.status).toBe("valid");
+  });
+
+  test("answers a deleted or never issued token as unknown", async () => {
+    // Setup
+    const federation = setup();
+
+    // Action
+    const check = await federation.scimService.checkToken(randomUUID());
+
+    // Assert
+    expect(check).toEqual({ status: "unknown" });
+  });
+});
+
+describe("ScimService.recordEvent", () => {
+  test("keeps the event for the org's admins", async () => {
+    // Setup
+    const federation = setup();
+
+    // Action
+    await federation.scimService.recordEvent({
+      orgId: ORG_ID,
+      eventType: ScimEventType.DELETE_USER,
+      event: { email: "ada@example.com" }
+    });
+
+    // Assert
+    expect(await federation.scimService.listEvents({ actor })).toMatchObject([
+      { orgId: ORG_ID, eventType: ScimEventType.DELETE_USER, event: { email: "ada@example.com" } }
+    ]);
+  });
+});
+
+describe("ScimService.within", () => {
+  test("records the event on the caller's transaction, rolled back with it", async () => {
+    // Setup
+    const federation = setup();
+
+    // Action
+    const result = federation.transactionRunner.run(async ({ tx }) => {
+      await federation.scimService.within(tx).recordEvent({
+        orgId: ORG_ID,
+        eventType: ScimEventType.UPDATE_USER,
+        event: { email: "ada@example.com" }
+      });
+      throw new Error("caller failed");
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("caller failed");
+    expect(await federation.scimService.listEvents({ actor })).toEqual([]);
+  });
+
+  test("records the event once the caller's transaction commits", async () => {
+    // Setup
+    const federation = setup();
+
+    // Action
+    await federation.transactionRunner.run(async ({ tx }) =>
+      federation.scimService.within(tx).recordEvent({
+        orgId: ORG_ID,
+        eventType: ScimEventType.REPLACE_USER,
+        event: { email: "ada@example.com" }
+      })
+    );
+
+    // Assert
+    expect(await federation.scimService.listEvents({ actor })).toMatchObject([
+      { eventType: ScimEventType.REPLACE_USER }
+    ]);
+  });
+});

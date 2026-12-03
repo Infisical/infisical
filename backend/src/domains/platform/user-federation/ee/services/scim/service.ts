@@ -3,6 +3,7 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
@@ -14,13 +15,28 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 
+import { ScimEvent, ScimEventType } from "../../models/scim-event";
 import { ScimToken } from "../../models/scim-token";
-import { TScimEventStore, TScimTokenStore } from "../dependencies";
+import { TScimEventStore, TScimTokenStore, TUserFederationEeStores } from "../dependencies";
 
 export type TScimConfig = {
   // AUTH_SECRET: signs the bearer token an identity provider sends with every SCIM request.
   authSecret: string;
   siteUrl?: string;
+};
+
+// What an identity provider's SCIM request did, kept for the org's admins.
+export type TScimEventInput = { orgId: string; eventType: ScimEventType; event: Record<string, unknown> };
+
+// The token a SCIM request carried: valid with its org, expired, or unknown.
+export type TScimTokenCheck =
+  | { status: "valid"; scimTokenId: string; orgId: string }
+  | { status: "expired" }
+  | { status: "unknown" };
+
+// What legacy SCIM user changes record inside their own transaction.
+export type TScimEventTransaction = {
+  recordEvent(input: TScimEventInput): Promise<void>;
 };
 
 export type TScimService = {
@@ -37,6 +53,10 @@ export type TScimService = {
   listEvents(input: { actor: TActorContext; since?: string; limit?: number; offset?: number }): Promise<TScimEvents[]>;
   // Mails each org's admins about its tokens that expire within a week, once per token. Returns how many it looked at.
   notifyExpiringTokens(): Promise<number>;
+  // The token id comes from the bearer token's signed payload.
+  checkToken(scimTokenId: string): Promise<TScimTokenCheck>;
+  recordEvent(input: TScimEventInput): Promise<void>;
+  within(tx: TTransaction): TScimEventTransaction;
 };
 
 const NOTIFY_BATCH_SIZE = 500;
@@ -47,6 +67,7 @@ export class ScimService implements TScimService {
   constructor(
     private readonly scimTokenStore: TScimTokenStore,
     private readonly scimEventStore: TScimEventStore,
+    private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
     private readonly mailer: Pick<TDomainMailer, "sendMail">,
@@ -174,6 +195,27 @@ export class ScimService implements TScimService {
     }
 
     return processedCount;
+  }
+
+  async checkToken(scimTokenId: string): Promise<TScimTokenCheck> {
+    const token = await this.scimTokenStore.findById(scimTokenId);
+    if (!token) return { status: "unknown" };
+    if (token.isExpired()) return { status: "expired" };
+    return { status: "valid", scimTokenId: token.id, orgId: token.orgId };
+  }
+
+  async recordEvent(input: TScimEventInput): Promise<void> {
+    await this.scimEventStore.insert(ScimEvent.create(input));
+  }
+
+  within(tx: TTransaction): TScimEventTransaction {
+    const transactionRunner = this.transactionRunner.within(tx);
+    return {
+      recordEvent: (input) =>
+        transactionRunner.run(async ({ stores }) => {
+          await stores.scimEventStore.insert(ScimEvent.create(input));
+        })
+    };
   }
 
   private async assertAllowed(actor: TActorContext, orgId: string, action: OrgPermissionActions): Promise<void> {

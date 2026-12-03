@@ -4,10 +4,11 @@ How an org's members sign in through, and are provisioned by, an outside identit
 GitHub org sync, the external group to org role mappings, social login and the org's SSO settings. It sits above User
 Accounts; lint bans importing it from any domain (see "Wiring" in `../../AGENTS.md`).
 
-It holds the settings, the configuration, the sign-in and the GitHub team sync: the services and routers below. The
-SCIM protocol is still in the legacy `ee/services/scim` and moves here next, with its callers. The SSO configs' enums
-and audit fields are `ee/models/sso-config-fields.ts`, which has no imports because a migration, the e2e tests and
-the gamma seed script import it directly.
+It holds the settings, the configuration, the sign-in, the GitHub team sync and most of the SCIM protocol: the
+services and routers below. The SCIM writes listed under "Deferred legacy writers" are still in the legacy
+`ee/services/scim` and move here next, with their callers. The SSO configs' enums and audit fields are
+`ee/models/sso-config-fields.ts`, which has no imports because a migration, the e2e tests and the gamma seed script
+import it directly.
 
 - **Services, each with its router in `{ce,ee}/router/`, mounted by `server/routes/v1/user-federation-routers.ts` with
   the legacy URLs, operationIds and audit events.** Routers record the audit log (Audit Log's recorder) and telemetry
@@ -18,10 +19,20 @@ the gamma seed script import it directly.
     GitHub and GitLab sign-in, `/sso` with `social-sign-in-router.ts`).
   - ee: `SamlService` (`/sso/saml/config`, deprecated `/sso/config`), `OidcService` (`/sso/oidc/config`),
     `LdapService` (`/sso/ldap/config` and deprecated `/ldap/config`, group maps, connection test), `ScimService`
-    (`/scim/scim-tokens`, `/scim/scim-events`, and `notifyExpiringTokens` for the daily resource notification cron),
+    (`/scim/scim-tokens`, `/scim/scim-events`, `notifyExpiringTokens` for the daily resource notification cron,
+    `checkToken` for the auth plugin's SCIM token mode, and `recordEvent` / `within(tx).recordEvent` for legacy SCIM),
     `GithubOrgSyncService` (`/github-org-sync-config`, `/sync-all-teams`, and `syncUserGroups` for the
     select-organization route, through `githubOrgSyncSignInHook`, which `server/routes/v3/index.ts` hands User
     Accounts' sign-in router).
+  - ee SCIM protocol (`scim-router.ts`, `/scim/ServiceProviderConfig`, `/scim/Users`, `/scim/Groups`):
+    `ScimUserService` (list, get, create) and `ScimGroupService` (list, get, create, replace, patch). A user create
+    provisions only through `resolveExternalAccount` with an invited admission. Group writes run under
+    `ScimGroupLocks` first, then read the group and every member they add or remove inside that transaction, and
+    change members through User Accounts' `userGroupMemberships.within(tx)` (never strict), the group through
+    `groupManagementService.within(tx)` and invited members' mapped roles through `membershipService.within(tx)`.
+    `scim_events` rows are written after the commit. A refusal the router answers in the SCIM error body carries
+    `scimDetails()` (`ee/services/helpers/scim-errors.ts`); the router's scoped error handler turns it into
+    `ScimRequestError`, and a refusal without it (plan restriction, validator message) keeps the house body.
   - ee sign-in, each beside its config service and sharing its prefix: `SamlSignInService` (`/sso/saml2/...`,
     `/sso/redirect/saml2/...`), `OidcSignInService` (`/sso/oidc/login`, `/callback`, `/login/error`,
     `/manage-group-memberships`), `LdapSignInService` (`/sso/ldap/login` and deprecated `/ldap/login`).
@@ -64,14 +75,16 @@ the gamma seed script import it directly.
   `OrganizationModifiedEventV1` and deletes them itself; don't add cleanup for an org delete before then.
 - **Declared exception, cross-domain reads:** `ScimTokenStore.listExpiring` joins `organizations`, `memberships`,
   `membership_roles` and `users` for the org's name and accepted admins' emails; `LdapGroupMapStore.listWithGroupsByConfigId`
-  joins `groups` for each map's group name and slug. Each moves behind the owner's service once it exists.
+  joins `groups` for each map's group name and slug; `ScimDirectoryStore` (ee) reads `memberships`, `users`,
+  `user_aliases`, `groups` and `user_group_membership` for the SCIM filter, paging and member lists. Each moves behind
+  the owner's service once it exists.
 - **Frozen keys, shared with legacy code during the migration:**
   - `ExternalGroupRoleMappingLocks` (`ce/data-access/external-group-role-mapping-locks.ts`):
     `PgSqlLock.ExternalGroupOrgRoleMappingUpdate`, which the legacy mapping DAL takes. Replace an org's mappings under
     it, with `current` read in the same transaction; `ExternalGroupRoleMappings.assertUnchangedSince` is the
     compare-and-swap.
-  - `ScimGroupLocks` (`ee/data-access/scim-group-locks.ts`): `PgSqlLock.ScimGroupUpdate`, which legacy SCIM takes
-    around a group's member and name changes.
+  - `ScimGroupLocks` (`ee/data-access/scim-group-locks.ts`): `PgSqlLock.ScimGroupUpdate`, which the previous
+    release takes around a SCIM group's member and name changes.
   - `SamlAssertionReplayCache` (`ee/data-access/saml-assertion-replay-cache.ts`): `KeyStorePrefixes.SamlAssertionReplay`
     with value `"1"`, claimed with NX for the assertion's own window (`SamlAssertion.assertReplayable`).
     The locks hash their keys exactly as `@app/keystore/keystore` does (`hashtext`, not the `hashtextextended` generic
@@ -95,9 +108,11 @@ the gamma seed script import it directly.
   importing this domain.
 - **Declared readers elsewhere:** Organizations' `ExternalGroupRoleMappingStore` reads the mappings (to refuse
   deleting a mapped role), and its org reads take `saml_configs`/`oidc_configs` for `orgAuthMethod`.
-- **Deferred legacy writers, until provisioning moves:** `scim-service` (`scim_events` from every SCIM request, the
-  group rename on mappings) and, for the `organizations` columns, `org-service` (`updateOrg` writes `scimEnabled` after
-  `authorizeScimToggle`).
+- **Deferred legacy writers, until provisioning moves:** `ee/services/scim/scim-user-change-service.ts` (SCIM user
+  update and replace, which record their `scim_events` row through `scimService.within(sealKnexTransaction(trx))`;
+  user delete through `deleteOrgMembershipsFn`; group delete with its synchronous teardown), served by the legacy
+  `ee/routes/v1/scim-router.ts` at the same `/scim` prefix, and, for the `organizations` columns, `org-service`
+  (`updateOrg` writes `scimEnabled` after `authorizeScimToggle`).
 - **Database node:** the services read the replica for a plain get or list, as legacy did, and the primary for a read an
   update or delete writes from, the guards, the SCIM events list and the SCIM expiry listing (marked tokens must leave
   the next page). Stores read the replica unless the caller passes `readFrom: ReadFrom.Primary` or runs them in a

@@ -192,9 +192,7 @@ import { resourceKubernetesAuthDALFactory } from "@app/ee/services/resource-auth
 import { resourceAuthMethodDALFactory } from "@app/ee/services/resource-auth-method/resource-auth-method-dal";
 import { resourceAuthMethodServiceFactory } from "@app/ee/services/resource-auth-method/resource-auth-method-service";
 import { resourceTokenAuthDALFactory } from "@app/ee/services/resource-auth-method/token-auth-dal";
-import { scimDALFactory } from "@app/ee/services/scim/scim-dal";
-import { scimEventsDALFactory } from "@app/ee/services/scim/scim-events-dal";
-import { scimServiceFactory } from "@app/ee/services/scim/scim-service";
+import { scimUserChangeServiceFactory } from "@app/ee/services/scim/scim-user-change-service";
 import { secretChangePolicyDALFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-dal";
 import { secretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { secretChangeRequestDALFactory } from "@app/ee/services/secret-change-request/secret-change-request-dal";
@@ -369,7 +367,6 @@ import { apiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/a
 import { estEnrollmentConfigDALFactory } from "@app/services/enrollment-config/est-enrollment-config-dal";
 import { microsoftAutoenrollmentEnrollmentConfigDALFactory } from "@app/services/enrollment-config/microsoft-autoenrollment-enrollment-config-dal";
 import { scepEnrollmentConfigDALFactory } from "@app/services/enrollment-config/scep-enrollment-config-dal";
-import { externalGroupOrgRoleMappingDALFactory } from "@app/services/external-group-org-role-mapping/external-group-org-role-mapping-dal";
 import { externalMigrationQueueFactory } from "@app/services/external-migration/external-migration-queue";
 import { externalMigrationServiceFactory } from "@app/services/external-migration/external-migration-service";
 import { folderCheckpointResourcesDALFactory } from "@app/services/folder-checkpoint-resources/folder-checkpoint-resources-dal";
@@ -754,8 +751,6 @@ export const registerRoutes = async (
   };
 
   // ee db layer ops
-  const scimDAL = scimDALFactory(db);
-  const scimEventsDAL = scimEventsDALFactory(db);
 
   const secretAccessApprovalPolicyDAL = secretAccessApprovalPolicyDALFactory(db);
   const secretAccessApprovalRequestDAL = secretAccessApprovalRequestDALFactory(db);
@@ -775,8 +770,6 @@ export const registerRoutes = async (
   const slackIntegrationDAL = slackIntegrationDALFactory(db);
   const projectSlackConfigDAL = projectSlackConfigDALFactory(db);
   const workflowIntegrationDAL = workflowIntegrationDALFactory(db);
-
-  const externalGroupOrgRoleMappingDAL = externalGroupOrgRoleMappingDALFactory(db);
 
   const resourceMetadataDAL = resourceMetadataDALFactory(db);
   const kmipClientDAL = kmipClientDALFactory(db);
@@ -1331,31 +1324,24 @@ export const registerRoutes = async (
     licenseService
   });
 
-  const scimService = scimServiceFactory({
-    userGroupMembershipService: domains.userAccountsEe.userGroupMembershipService,
+  const scimUserChangeService = scimUserChangeServiceFactory({
+    scimService: domains.userFederationEe.scimService,
     membershipService: domains.accessControl.membershipService,
-    licenseService,
     usageMeteringService,
-    scimDAL,
-    scimEventsDAL,
     userDAL,
     userAliasDAL,
     orgDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
-    smtpService,
-    externalGroupOrgRoleMappingDAL,
     groupDAL,
     membershipGroupDAL,
     pamPermissionService,
-    membershipRoleDAL,
     membershipUserDAL,
     additionalPrivilegeDAL,
     alertChannelRecipientDAL,
     projectAccessRevokeService,
     auditLogService,
     emailDomainDAL,
-    telemetryService,
     pamSessionDAL,
     gatewayV2Service: deferredGatewayV2Service,
     eventEmitter,
@@ -4967,7 +4953,7 @@ export const registerRoutes = async (
     orgPermissionService,
     memberPermissionAudit: memberPermissionAuditService,
     trustedIp: trustedIpService,
-    scim: scimService,
+    scimUserChange: scimUserChangeService,
     secretBlindIndex: secretBlindIndexService,
     telemetry: telemetryService,
     updateCheck: updateCheckService,
@@ -5067,7 +5053,8 @@ export const registerRoutes = async (
 
   await server.register(injectIdentity, {
     shouldForwardWritesToPrimaryInstance,
-    sessionService
+    sessionService,
+    scimService: domains.userFederationEe.scimService
   });
   await server.register(injectAssumePrivilege);
   await server.register(injectActorContext);

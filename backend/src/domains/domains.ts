@@ -206,7 +206,9 @@ export {
   registerOidcSignInRouter,
   registerSamlConfigRouter,
   registerSamlSignInRouter,
-  registerScimTokenRouter
+  registerScimRouter,
+  registerScimTokenRouter,
+  ScimEventType
 } from "./platform/user-federation/ee/module";
 export type {
   TLdapClient,
@@ -426,6 +428,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     smtpHealth: deps.mailer,
     mailer: deps.mailer,
     groupManagementService: accessControlEe.groupManagementService,
+    membershipService: accessControl.membershipService,
     groupService: accessControl.groupService,
     groupMemberService: accessControl.groupMemberService,
     membershipService: accessControl.membershipService,

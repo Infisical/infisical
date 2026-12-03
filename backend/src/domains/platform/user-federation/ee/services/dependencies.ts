@@ -2,12 +2,14 @@ import type { ConnectionOptions } from "node:tls";
 
 import type { Client, ClientMetadata, Issuer } from "openid-client";
 
-import { TOidcConfigs } from "@app/db/schemas";
+import { TGroups, TOidcConfigs } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
 import { TGroupRef } from "@app/domains/platform/access-control/ce/module";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { SsoProvider } from "@app/lib/types";
 
+import { TExternalGroupRoleMappingStore } from "../../ce/services/dependencies";
 import { GithubOrgSyncConfig } from "../models/github-org-sync-config";
 import { LdapConfig } from "../models/ldap-config";
 import { LdapGroupMap } from "../models/ldap-group-map";
@@ -120,6 +122,83 @@ export type TScimGroupLocks = {
   lockGroup(groupId: string): Promise<void>;
 };
 
+// A user's org membership as SCIM shows it, with the identifier the org's identity provider knows them by: the
+// externalId of their newest alias of the org's SSO type, or null without one.
+export type TScimMember = {
+  membershipId: string;
+  userId: string;
+  externalId: string | null;
+  username: string;
+  email: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+// An org membership a SCIM request names, by its id or its user.
+export type TScimOrgMembership = {
+  membershipId: string;
+  userId: string;
+  isInvited: boolean;
+  isActive: boolean;
+  firstName: string | null;
+  lastName: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+// A group member as SCIM lists it: the member's org membership id and names.
+export type TScimGroupMember = { orgMembershipId: string; firstName: string | null; lastName: string | null };
+
+export type TScimMemberQuery = { orgId: string; aliasType: UserAliasType; filter?: string };
+
+export type TScimGroupQuery = { orgId: string; name?: string; id?: string };
+
+// What SCIM reads about the people and groups of an org. The tables belong to Access Control and User Accounts; this
+// is a declared cross-domain read (see ../../AGENTS.md) until they expose these reads.
+export type TScimDirectoryStore = {
+  // A root org's non-ghost user members matching the SCIM filter, ordered by membership id. The filter must parse.
+  listMembers(
+    query: TScimMemberQuery & { offset?: number; limit?: number },
+    options?: TReadOptions
+  ): Promise<TScimMember[]>;
+  countMembers(query: TScimMemberQuery, options?: TReadOptions): Promise<number>;
+  findMember(
+    input: { orgId: string; aliasType: UserAliasType; membershipId: string },
+    options?: TReadOptions
+  ): Promise<TScimMember | null>;
+  // The user's own org membership (not through a group).
+  findUserMembership(
+    input: { orgId: string; userId: string },
+    options?: TReadOptions
+  ): Promise<TScimOrgMembership | null>;
+  // The org's own groups, ordered by id so pages neither skip nor repeat.
+  listGroups(query: TScimGroupQuery & { offset: number; limit: number }, options?: TReadOptions): Promise<TGroups[]>;
+  countGroups(query: TScimGroupQuery, options?: TReadOptions): Promise<number>;
+  findGroup(input: { orgId: string; groupId: string }, options?: TReadOptions): Promise<TGroups | null>;
+  findGroupByName(input: { orgId: string; name: string }, options?: TReadOptions): Promise<TGroups | null>;
+  // Members of the group, pending ones included, who hold a membership in the org, which must hold the group.
+  listGroupMembersInOrg(input: { groupId: string; orgId: string }, options?: TReadOptions): Promise<TScimGroupMember[]>;
+  // Every user in the group, pending ones included.
+  listGroupUserIds(groupId: string, options?: TReadOptions): Promise<string[]>;
+  // The org's user memberships among these ids. Ids are passed to the database as given.
+  listOrgMemberships(
+    input: { orgId: string; membershipIds: string[] },
+    options?: TReadOptions
+  ): Promise<TScimOrgMembership[]>;
+  listOrgMembershipsOfUsers(
+    input: { orgId: string; userIds: string[] },
+    options?: TReadOptions
+  ): Promise<TScimOrgMembership[]>;
+  // The org memberships of the group's non-ghost users who are members of the group's org, pending ones included.
+  listGroupOrgMemberships(
+    input: { orgId: string; groupId: string },
+    options?: TReadOptions
+  ): Promise<TScimOrgMembership[]>;
+};
+
 export type TUserFederationEeStores = {
   samlConfigStore: TSamlConfigStore;
   oidcConfigStore: TOidcConfigStore;
@@ -129,6 +208,8 @@ export type TUserFederationEeStores = {
   scimEventStore: TScimEventStore;
   githubOrgSyncConfigStore: TGithubOrgSyncConfigStore;
   scimGroupLocks: TScimGroupLocks;
+  scimDirectoryStore: TScimDirectoryStore;
+  externalGroupRoleMappingStore: TExternalGroupRoleMappingStore;
   locks: TStoreLocks;
 };
 
