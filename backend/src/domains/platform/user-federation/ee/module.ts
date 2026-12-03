@@ -172,7 +172,6 @@ export class UserFederationEeModule {
     this.ldapService = new LdapService(
       ldapConfigStore,
       new LdapGroupMapStore(connection),
-      transactionRunner,
       orgPermissionService,
       licenseService,
       kmsDataKeyService,

@@ -2,7 +2,6 @@ import { OrganizationActionScope, TLdapConfigs, TLdapGroupMaps } from "@app/db/s
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TGroupManagementService } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -22,8 +21,7 @@ import {
   TLdapGroupMapStore,
   TLdapGroupMapWithGroup,
   TLdapServer,
-  TSsoConfigMetrics,
-  TUserFederationEeStores
+  TSsoConfigMetrics
 } from "../dependencies";
 import { SsoConfigGuards } from "../helpers/sso-config-guards";
 
@@ -121,7 +119,6 @@ export class LdapService implements TLdapService {
   constructor(
     private readonly ldapConfigStore: TLdapConfigStore,
     private readonly ldapGroupMapStore: TLdapGroupMapStore,
-    private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
     private readonly kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">,
@@ -263,11 +260,9 @@ export class LdapService implements TLdapService {
       clientKeyCertificate: clientKeyCertificate ?? current.clientKeyCertificate
     };
 
-    const saved = await this.transactionRunner.run(async ({ stores }) => {
-      const updated = await stores.ldapConfigStore.saveConfiguration(config);
-      if (!(await this.ldapClient.testConnection(server))) throw new RuleViolationError({ message: CONNECTION_FAILED });
-      return updated;
-    });
+    // Bound before the write, so a slow directory never holds a pooled connection open in a transaction.
+    if (!(await this.ldapClient.testConnection(server))) throw new RuleViolationError({ message: CONNECTION_FAILED });
+    const saved = await this.ldapConfigStore.saveConfiguration(config);
     if (!saved) throw configNotFound(orgId);
 
     this.metrics.recordConfigChange({ provider: SsoProvider.Ldap, action: SsoConfigChange.Update, orgId });

@@ -191,7 +191,6 @@ export const buildUserFederationEe = () => {
     ldapService: new LdapService(
       ldapConfigStore,
       ldapGroupMapStore,
-      transactionRunner,
       orgPermissionService,
       licenseService,
       kmsCore.kmsDataKeyService,
