@@ -11,6 +11,8 @@ import {
   TOrganizations,
   TUsers
 } from "@app/db/schemas";
+import type { TUserGroupMembershipService } from "@app/domains/domains";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
@@ -22,7 +24,7 @@ import {
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
-import { addUsersToGroupByUserIds, removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
+import { removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
 import { reapDeletedGroupFolderGrants } from "@app/ee/services/group/group-folder-grant-fns";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
@@ -59,9 +61,7 @@ import { deleteOrgMembershipsFn } from "@app/services/org/org-fns";
 import { emitGroupRemoved, toOrgMembershipActors } from "@app/services/org/org-membership-events";
 import { getDefaultOrgMembershipRole } from "@app/services/org/org-role-fns";
 import { OrgAuthMethod } from "@app/services/org/org-types";
-import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
 import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
-import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
@@ -122,7 +122,6 @@ type TScimServiceFactoryDep = {
     | "findOrgById"
   >;
   membershipUserDAL: TMembershipUserDALFactory;
-  projectDAL: Pick<TProjectDALFactory, "find" | "findProjectGhostUser" | "findById">;
   groupDAL: Pick<
     TGroupDALFactory,
     | "create"
@@ -151,8 +150,7 @@ type TScimServiceFactoryDep = {
     | "findGroupMembershipsByUserIdInOrg"
     | "findGroupMembershipsByGroupIdInOrg"
   >;
-  projectKeyDAL: Pick<TProjectKeyDALFactory, "find" | "findLatestProjectKey" | "insertMany" | "delete">;
-  projectBotDAL: Pick<TProjectBotDALFactory, "findOne">;
+  projectKeyDAL: Pick<TProjectKeyDALFactory, "delete">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   smtpService: Pick<TSmtpService, "sendMail">;
@@ -170,6 +168,7 @@ type TScimServiceFactoryDep = {
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   eventEmitter: TEventEmitter;
   agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
+  userGroupMembershipService: Pick<TUserGroupMembershipService, "within">;
 };
 
 export const scimServiceFactory = ({
@@ -179,11 +178,9 @@ export const scimServiceFactory = ({
   userDAL,
   userAliasDAL,
   orgDAL,
-  projectDAL,
   groupDAL,
   userGroupMembershipDAL,
   projectKeyDAL,
-  projectBotDAL,
   smtpService,
   externalGroupOrgRoleMappingDAL,
   membershipGroupDAL,
@@ -203,7 +200,8 @@ export const scimServiceFactory = ({
   pamAccountDAL,
   gatewayV2Service,
   eventEmitter,
-  agentVaultPersonalValueDAL
+  agentVaultPersonalValueDAL,
+  userGroupMembershipService
 }: TScimServiceFactoryDep): TScimServiceFactory => {
   const pamSessionDeps = { pamPermissionService, pamAccountDAL, pamSessionDAL, userDAL, gatewayV2Service };
 
@@ -1216,19 +1214,10 @@ export const scimServiceFactory = ({
           { tx }
         );
 
-        const newMembers = await addUsersToGroupByUserIds({
-          usageMeteringService,
-          group,
+        const newMembers = await userGroupMembershipService.within(sealKnexTransaction(tx)).addUsers({
+          group: { id: group.id, orgId, rootOrgId: org.rootOrgId ?? org.id, slug: group.slug },
           userIds: orgMemberships.map((membership) => membership.actorUserId as string),
-          userDAL,
-          userGroupMembershipDAL,
-          orgDAL,
-          projectKeyDAL,
-          projectDAL,
-          projectBotDAL,
-          membershipGroupDAL,
-          tx,
-          shouldFailOnMissingMembers: false
+          strict: false
         });
 
         await $syncNewMembersRoles(group, members, tx);
@@ -1362,8 +1351,15 @@ export const scimServiceFactory = ({
       displayName,
       members = [],
       shouldFailOnMissingMembers = true,
+      rootOrgId,
       tx: outerTx
-    }: { displayName: string; members: { value: string }[]; shouldFailOnMissingMembers?: boolean; tx?: Knex }
+    }: {
+      displayName: string;
+      members: { value: string }[];
+      shouldFailOnMissingMembers?: boolean;
+      rootOrgId: string;
+      tx?: Knex;
+    }
   ) => {
     let sendPamCancellations = () => {};
 
@@ -1420,19 +1416,10 @@ export const scimServiceFactory = ({
       const toRemoveUserIds = allMembersUserIds.filter((userId) => !membersIdsSet.has(userId));
 
       if (toAddUserIds.length) {
-        await addUsersToGroupByUserIds({
-          usageMeteringService,
-          group,
+        await userGroupMembershipService.within(sealKnexTransaction(tx)).addUsers({
+          group: { id: group.id, orgId, rootOrgId, slug: group.slug },
           userIds: toAddUserIds.map((member) => member.actorUserId as string),
-          userDAL,
-          userGroupMembershipDAL,
-          orgDAL,
-          projectKeyDAL,
-          projectDAL,
-          projectBotDAL,
-          membershipGroupDAL,
-          tx,
-          shouldFailOnMissingMembers
+          strict: shouldFailOnMissingMembers
         });
       }
 
@@ -1550,6 +1537,7 @@ export const scimServiceFactory = ({
         displayName,
         members,
         shouldFailOnMissingMembers: false,
+        rootOrgId: org.rootOrgId ?? org.id,
         tx
       });
       const groupMembers = await userGroupMembershipDAL.findGroupMembershipsByGroupIdInOrg(group.id, orgId, tx);
@@ -1641,6 +1629,7 @@ export const scimServiceFactory = ({
         displayName: patchedScimGroup.displayName,
         members: patchedScimGroup.members,
         shouldFailOnMissingMembers: false,
+        rootOrgId: org.rootOrgId ?? org.id,
         tx
       });
 

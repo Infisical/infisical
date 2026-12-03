@@ -1,7 +1,8 @@
 import { Knex } from "knex";
 
 import { OrgMembershipStatus } from "@app/db/schemas";
-import type { TLdapClient } from "@app/domains/domains";
+import type { TLdapClient, TUserGroupMembershipService } from "@app/domains/domains";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -17,7 +18,7 @@ import {
 } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
-import { addUsersToGroupByUserIds, removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
+import { removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
@@ -40,9 +41,7 @@ import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privile
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
 import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
-import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -72,8 +71,6 @@ type TLdapConfigServiceFactoryDep = {
   projectKeyDAL: Pick<TProjectKeyDALFactory, "find" | "findLatestProjectKey" | "insertMany" | "delete">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
   eventEmitter: TEventEmitter;
-  projectDAL: Pick<TProjectDALFactory, "findProjectGhostUser" | "findById">;
-  projectBotDAL: Pick<TProjectBotDALFactory, "findOne">;
   userGroupMembershipDAL: Pick<
     TUserGroupMembershipDALFactory,
     "find" | "transaction" | "insertMany" | "filterProjectsByUserMembership" | "delete"
@@ -99,6 +96,7 @@ type TLdapConfigServiceFactoryDep = {
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
+  userGroupMembershipService: Pick<TUserGroupMembershipService, "within" | "resolveRootOrgId">;
 };
 
 export type TLdapConfigServiceFactory = ReturnType<typeof ldapConfigServiceFactory>;
@@ -116,8 +114,6 @@ export const ldapConfigServiceFactory = ({
   projectKeyDAL,
   alertChannelRecipientDAL,
   eventEmitter,
-  projectDAL,
-  projectBotDAL,
   userGroupMembershipDAL,
   userDAL,
   additionalPrivilegeDAL,
@@ -129,7 +125,8 @@ export const ldapConfigServiceFactory = ({
   pamSessionDAL,
   gatewayV2Service,
   identityGroupMembershipDAL,
-  agentVaultPersonalValueDAL
+  agentVaultPersonalValueDAL,
+  userGroupMembershipService
 }: TLdapConfigServiceFactoryDep) => {
   const getLdapCfg = async (filter: { orgId: string; isActive?: boolean; id?: string }, tx?: Knex) => {
     const ldapConfig = await ldapConfigDAL.findOne(filter, tx);
@@ -295,6 +292,7 @@ export const ldapConfigServiceFactory = ({
       const userId = resolution.user.id;
       const pamCancellations: (() => void)[] = [];
       if (groups && !resolution.isStale) {
+        const rootOrgId = await userGroupMembershipService.resolveRootOrgId(orgId);
         await userDAL.transaction(async (tx) => {
           const allLdapGroupMaps = await ldapGroupMapDAL.find({ ldapConfigId }, { tx });
 
@@ -332,18 +330,10 @@ export const ldapConfigServiceFactory = ({
           for await (const group of groupsToBePartOf) {
             if (!userGroupMembershipGroupIdsSet.has(group.id)) {
               // add user to group that they should be part of
-              await addUsersToGroupByUserIds({
-                group,
+              await userGroupMembershipService.within(sealKnexTransaction(tx)).addUsers({
+                group: { id: group.id, orgId: group.orgId, rootOrgId, slug: group.slug },
                 userIds: [userId],
-                userDAL,
-                userGroupMembershipDAL,
-                orgDAL,
-                projectKeyDAL,
-                projectDAL,
-                projectBotDAL,
-                membershipGroupDAL,
-                usageMeteringService,
-                tx
+                strict: true
               });
             }
           }

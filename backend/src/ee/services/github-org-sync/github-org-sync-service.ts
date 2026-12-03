@@ -3,7 +3,8 @@
 import { Knex } from "knex";
 
 import { AccessScope, OrganizationActionScope, OrgMembershipRole } from "@app/db/schemas";
-import type { TGithubClient, TGithubTeamMember } from "@app/domains/domains";
+import type { TGithubClient, TGithubTeamMember, TUserGroupMembershipService } from "@app/domains/domains";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
@@ -30,7 +31,6 @@ import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-chan
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgMembershipDALFactory } from "@app/services/org-membership/org-membership-dal";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { emitGroupMembershipRemoved, toOrgMembershipActors } from "@app/services/org/org-membership-events";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -198,13 +198,13 @@ type TGithubOrgSyncServiceFactoryDep = {
   userAliasDAL: Pick<TUserAliasDALFactory, "find">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  orgDAL: Pick<TOrgDALFactory, "lockActorsForOrgAccess">;
   eventEmitter: TEventEmitter;
   pamPermissionService: Pick<TPamPermissionService, "within">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
   userDAL: Pick<TUserDALFactory, "findById">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  userGroupMembershipService: Pick<TUserGroupMembershipService, "within" | "resolveRootOrgId">;
 };
 
 export type TGithubOrgSyncServiceFactory = ReturnType<typeof githubOrgSyncServiceFactory>;
@@ -224,7 +224,6 @@ export const githubOrgSyncServiceFactory = ({
   membershipGroupDAL,
   alertChannelRecipientDAL,
   auditLogService,
-  orgDAL,
   eventEmitter,
   pamPermissionService,
   pamAccountDAL,
@@ -232,7 +231,8 @@ export const githubOrgSyncServiceFactory = ({
   userDAL,
   gatewayV2Service,
   identityGroupMembershipDAL,
-  agentVaultPersonalValueDAL
+  agentVaultPersonalValueDAL,
+  userGroupMembershipService
 }: TGithubOrgSyncServiceFactoryDep) => {
   const pamSessionDeps = { pamPermissionService, pamAccountDAL, pamSessionDAL, userDAL, gatewayV2Service };
 
@@ -286,6 +286,7 @@ export const githubOrgSyncServiceFactory = ({
     const removeFromTeams = infisicalUserGroups.filter((el) => !githubUserTeamSet.has(el.groupName));
 
     if (newTeams.length || updateTeams.length || removeFromTeams.length) {
+      const rootOrgId = await userGroupMembershipService.resolveRootOrgId(orgId);
       if (newTeams.length) {
         const newGroups = await groupDAL.transaction(async (tx) => {
           const insertedGroups = await groupDAL.insertMany(
@@ -313,14 +314,13 @@ export const githubOrgSyncServiceFactory = ({
             tx
           );
 
-          await orgDAL.lockActorsForOrgAccess({ orgId, actorIds: [userId] }, tx);
-          await userGroupMembershipDAL.insertMany(
-            insertedGroups.map((el) => ({
-              groupId: el.id,
-              userId
-            })),
-            tx
-          );
+          for (const group of insertedGroups) {
+            await userGroupMembershipService.within(sealKnexTransaction(tx)).addUsers({
+              group: { id: group.id, orgId, rootOrgId, slug: group.slug },
+              userIds: [userId],
+              strict: false
+            });
+          }
 
           return insertedGroups;
         });
@@ -344,14 +344,13 @@ export const githubOrgSyncServiceFactory = ({
       if (updateTeams.length) {
         const groupsToUpdate = updateTeams.map((teamName) => githubUserTeamOnInfisicalGroupByName[teamName][0]);
         await groupDAL.transaction(async (tx) => {
-          await orgDAL.lockActorsForOrgAccess({ orgId, actorIds: [userId] }, tx);
-          await userGroupMembershipDAL.insertMany(
-            groupsToUpdate.map((group) => ({
-              groupId: group.id,
-              userId
-            })),
-            tx
-          );
+          for (const group of groupsToUpdate) {
+            await userGroupMembershipService.within(sealKnexTransaction(tx)).addUsers({
+              group: { id: group.id, orgId, rootOrgId, slug: group.slug },
+              userIds: [userId],
+              strict: false
+            });
+          }
         });
 
         await createGithubOrgSyncAuditLogs({
@@ -510,6 +509,7 @@ export const githubOrgSyncServiceFactory = ({
       });
     }
 
+    const rootOrgId = await userGroupMembershipService.resolveRootOrgId(orgPermission.org.id);
     const teamsToCreate = allGithubTeamNames.filter((teamName) => !(teamName in existingTeamsMap));
     const createdTeams = new Set<string>();
     const updatedTeams = new Set<string>();
@@ -621,14 +621,11 @@ export const githubOrgSyncServiceFactory = ({
           const membershipsToRemove = phase === "remove" ? latestChanges.membershipsToRemove : [];
 
           if (usersToAdd.length > 0) {
-            await orgDAL.lockActorsForOrgAccess({ orgId: orgPermission.org.id, actorIds: usersToAdd }, tx);
-            await userGroupMembershipDAL.insertMany(
-              usersToAdd.map((userId) => ({
-                userId,
-                groupId: team.id
-              })),
-              tx
-            );
+            await userGroupMembershipService.within(sealKnexTransaction(tx)).addUsers({
+              group: { id: team.id, orgId: orgPermission.org.id, rootOrgId, slug: team.slug },
+              userIds: usersToAdd,
+              strict: false
+            });
             updatedTeams.add(teamName);
           }
 

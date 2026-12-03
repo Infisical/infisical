@@ -39,17 +39,22 @@ const githubClient = {
 
 const ORG_ID = "org-1";
 const SUB_ORG_ID = "sub-org-1";
-const TX = { sentinel: "tx" } as unknown as Knex;
+const TX = { sentinel: "tx", executionPromise: Promise.resolve() } as unknown as Knex;
 const auditLogInfo = {} as AuditLogInfo;
 
 const createService = () => {
-  const lockActorsForOrgAccess = vi.fn().mockResolvedValue(undefined);
   const emit = vi.fn().mockResolvedValue(undefined);
-  const insertMany = vi.fn(async (rows: unknown[]) => rows);
+  const addUsers = vi.fn().mockResolvedValue([]);
+  const userGroupMembershipService = {
+    within: vi.fn(() => ({ addUsers })),
+    resolveRootOrgId: vi.fn().mockResolvedValue(ORG_ID)
+  };
   const groupDAL = {
     transaction: vi.fn(async (cb: (tx: Knex) => Promise<unknown>) => cb(TX)),
     find: vi.fn(),
-    insertMany: vi.fn(async (rows: { name: string }[]) => rows.map((row) => ({ ...row, id: `new-${row.name}` }))),
+    insertMany: vi.fn(async (rows: { name: string; slug: string }[]) =>
+      rows.map((row) => ({ ...row, id: `new-${row.name}` }))
+    ),
     findGroupOrgIds: vi.fn(async () => [ORG_ID, SUB_ORG_ID])
   };
   const orgMembershipDAL = { findOrgMembershipsWithUsersByOrgId: vi.fn() };
@@ -58,7 +63,6 @@ const createService = () => {
     find: vi.fn(),
     findGroupMembershipsByUserIdInOrg: vi.fn(),
     findGroupMembershipsByGroupIdInOrg: vi.fn(),
-    insertMany,
     delete: vi.fn().mockResolvedValue([])
   };
   const membershipGroupDAL = {
@@ -99,8 +103,8 @@ const createService = () => {
     pamSessionDAL: { find: vi.fn().mockResolvedValue([]), update: vi.fn() } as never,
     userDAL: {} as never,
     gatewayV2Service: {} as never,
-    orgDAL: { lockActorsForOrgAccess },
-    eventEmitter: { emit }
+    eventEmitter: { emit },
+    userGroupMembershipService: userGroupMembershipService as never
   });
 
   return {
@@ -112,9 +116,9 @@ const createService = () => {
     membershipGroupDAL,
     identityGroupMembershipDAL,
     agentVaultPersonalValueDAL,
-    lockActorsForOrgAccess,
-    emit,
-    insertMany
+    userGroupMembershipService,
+    addUsers,
+    emit
   };
 };
 
@@ -149,15 +153,15 @@ const expectPersonalValuesClearedAfterDelete = (
 describe("GitHub org sync and org access reconcile", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  test("login sync emits a group membership removal per group the user left, and locks before adding", async () => {
+  test("login sync emits a group membership removal per group the user left, and adds through User Accounts", async () => {
     const deps = createService();
-    const { service, groupDAL, userGroupMembershipDAL, lockActorsForOrgAccess, emit, insertMany } = deps;
+    const { service, groupDAL, userGroupMembershipDAL, userGroupMembershipService, addUsers, emit } = deps;
     github.userTeams = ["kept", "existing", "brand-new"];
     userGroupMembershipDAL.findGroupMembershipsByUserIdInOrg.mockResolvedValue([
       { groupId: "g-kept", groupName: "kept" },
       { groupId: "g-left", groupName: "left" }
     ]);
-    groupDAL.find.mockResolvedValue([{ id: "g-existing", name: "existing" }]);
+    groupDAL.find.mockResolvedValue([{ id: "g-existing", name: "existing", slug: "existing" }]);
 
     await service.syncUserGroups({
       orgId: ORG_ID,
@@ -185,30 +189,28 @@ describe("GitHub org sync and org access reconcile", () => {
     expect(groupDAL.findGroupOrgIds).toHaveBeenCalledWith("g-left", TX);
     expectPersonalValuesClearedAfterDelete(deps, { groupIds: ["g-left"], userIds: ["user-1"] });
 
-    // One add for the new group, one for the existing group, each behind the lock.
-    expect(insertMany).toHaveBeenCalledTimes(2);
-    expect(lockActorsForOrgAccess).toHaveBeenCalledTimes(2);
-    lockActorsForOrgAccess.mock.calls.forEach(([scope, tx]) => {
-      expect(scope).toEqual({ orgId: ORG_ID, actorIds: ["user-1"] });
-      expect(tx).toBe(TX);
-    });
-    lockActorsForOrgAccess.mock.invocationCallOrder.forEach((lockOrder, index) => {
-      expect(lockOrder).toBeLessThan(insertMany.mock.invocationCallOrder[index]);
-    });
+    expect(userGroupMembershipService.resolveRootOrgId).toHaveBeenCalledWith(ORG_ID);
+    expect(addUsers.mock.calls).toEqual([
+      [
+        {
+          group: { id: "new-brand-new", orgId: ORG_ID, rootOrgId: ORG_ID, slug: "brand-new" },
+          userIds: ["user-1"],
+          strict: false
+        }
+      ],
+      [
+        {
+          group: { id: "g-existing", orgId: ORG_ID, rootOrgId: ORG_ID, slug: "existing" },
+          userIds: ["user-1"],
+          strict: false
+        }
+      ]
+    ]);
   });
 
-  test("manual sync emits the removed members of each team, and locks the added ones", async () => {
+  test("manual sync emits the removed members of each team, and adds the joined ones through User Accounts", async () => {
     const deps = createService();
-    const {
-      service,
-      groupDAL,
-      userGroupMembershipDAL,
-      orgMembershipDAL,
-      userAliasDAL,
-      lockActorsForOrgAccess,
-      emit,
-      insertMany
-    } = deps;
+    const { service, groupDAL, userGroupMembershipDAL, orgMembershipDAL, userAliasDAL, addUsers, emit } = deps;
     // GitHub ids match the user ids' digits: u1 stays, u2 left the team, u3 joined it.
     github.orgTeams = [{ name: "team", logins: ["u1", "u3"] }];
     orgMembershipDAL.findOrgMembershipsWithUsersByOrgId.mockResolvedValue(
@@ -222,7 +224,7 @@ describe("GitHub org sync and org access reconcile", () => {
     userAliasDAL.find.mockResolvedValue(
       ["1", "2", "3"].map((n) => ({ externalId: n, userId: `user-${n}`, isEmailVerified: true }))
     );
-    groupDAL.find.mockResolvedValue([{ id: "g-team", name: "team" }]);
+    groupDAL.find.mockResolvedValue([{ id: "g-team", name: "team", slug: "team" }]);
     userGroupMembershipDAL.find.mockResolvedValue([
       { groupId: "g-team", userId: "user-1" },
       { groupId: "g-team", userId: "user-2" }
@@ -255,8 +257,11 @@ describe("GitHub org sync and org access reconcile", () => {
       TX
     );
 
-    expect(lockActorsForOrgAccess).toHaveBeenCalledTimes(1);
-    expect(lockActorsForOrgAccess).toHaveBeenCalledWith({ orgId: ORG_ID, actorIds: ["user-3"] }, TX);
-    expect(lockActorsForOrgAccess.mock.invocationCallOrder[0]).toBeLessThan(insertMany.mock.invocationCallOrder[0]);
+    expect(addUsers).toHaveBeenCalledTimes(1);
+    expect(addUsers).toHaveBeenCalledWith({
+      group: { id: "g-team", orgId: ORG_ID, rootOrgId: ORG_ID, slug: "team" },
+      userIds: ["user-3"],
+      strict: false
+    });
   });
 });

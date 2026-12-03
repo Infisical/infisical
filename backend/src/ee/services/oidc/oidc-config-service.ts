@@ -3,8 +3,9 @@ import { requestContext } from "@fastify/request-context";
 import { Issuer, Issuer as OpenIdIssuer, Strategy as OpenIdStrategy, TokenSet } from "openid-client";
 
 import { OrganizationActionScope, OrgMembershipStatus } from "@app/db/schemas";
-import type { TOidcClient } from "@app/domains/domains";
+import type { TOidcClient, TUserGroupMembershipService } from "@app/domains/domains";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -22,7 +23,7 @@ import { TClearPersonalValuesInProjectsDeps } from "@app/ee/services/agent-vault
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
-import { addUsersToGroupByUserIds, removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
+import { removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
@@ -46,9 +47,7 @@ import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-chan
 import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
 import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
-import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -106,8 +105,6 @@ type TOidcConfigServiceFactoryDep = {
   projectKeyDAL: Pick<TProjectKeyDALFactory, "find" | "findLatestProjectKey" | "insertMany" | "delete">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
   eventEmitter: TEventEmitter;
-  projectDAL: Pick<TProjectDALFactory, "findProjectGhostUser" | "findById">;
-  projectBotDAL: Pick<TProjectBotDALFactory, "findOne">;
   kmsDataKeyService: TKmsDataKeyService;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
@@ -116,6 +113,7 @@ type TOidcConfigServiceFactoryDep = {
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
+  userGroupMembershipService: Pick<TUserGroupMembershipService, "within" | "resolveRootOrgId">;
 };
 
 export type TOidcConfigServiceFactory = ReturnType<typeof oidcConfigServiceFactory>;
@@ -138,8 +136,6 @@ export const oidcConfigServiceFactory = ({
   projectKeyDAL,
   alertChannelRecipientDAL,
   eventEmitter,
-  projectDAL,
-  projectBotDAL,
   kmsDataKeyService,
   emailDomainDAL,
   telemetryService,
@@ -147,7 +143,8 @@ export const oidcConfigServiceFactory = ({
   pamSessionDAL,
   gatewayV2Service,
   identityGroupMembershipDAL,
-  agentVaultPersonalValueDAL
+  agentVaultPersonalValueDAL,
+  userGroupMembershipService
 }: TOidcConfigServiceFactoryDep) => {
   const getOidc = async (dto: TGetOidcCfgDTO) => {
     const { organizationId } = dto;
@@ -294,19 +291,15 @@ export const oidcConfigServiceFactory = ({
           orgGroups
         });
 
+        const rootOrgId = organization.rootOrgId || orgId;
         for await (const group of groupsToAddUserTo) {
-          await addUsersToGroupByUserIds({
-            userIds: [user.id],
-            group,
-            userDAL,
-            userGroupMembershipDAL,
-            orgDAL,
-            membershipGroupDAL,
-            projectKeyDAL,
-            projectDAL,
-            projectBotDAL,
-            usageMeteringService
-          });
+          await userDAL.transaction((tx) =>
+            userGroupMembershipService.within(sealKnexTransaction(tx)).addUsers({
+              group: { id: group.id, orgId: group.orgId, rootOrgId, slug: group.slug },
+              userIds: [user.id],
+              strict: true
+            })
+          );
         }
 
         if (groupsToAddUserTo.length) {

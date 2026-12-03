@@ -1267,10 +1267,7 @@ export const registerRoutes = async (
     identityGroupMembershipDAL,
     userDAL,
     groupDAL,
-    orgDAL,
     userGroupMembershipDAL,
-    projectDAL,
-    projectBotDAL,
     projectKeyDAL,
     additionalPrivilegeDAL,
     licenseService,
@@ -1285,7 +1282,8 @@ export const registerRoutes = async (
     pamAccountDAL,
     pamSessionDAL,
     gatewayV2Service: deferredGatewayV2Service,
-    agentVaultPersonalValueDAL
+    agentVaultPersonalValueDAL,
+    groupMemberService: domains.accessControl.groupMemberService
   });
   const groupProjectService = groupProjectServiceFactory({
     projectPermissionService,
@@ -1351,6 +1349,7 @@ export const registerRoutes = async (
   });
 
   const scimService = scimServiceFactory({
+    userGroupMembershipService: domains.userAccountsEe.userGroupMembershipService,
     membershipService: domains.accessControl.membershipService,
     licenseService,
     usageMeteringService,
@@ -1359,11 +1358,9 @@ export const registerRoutes = async (
     userDAL,
     userAliasDAL,
     orgDAL,
-    projectDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
     projectKeyDAL,
-    projectBotDAL,
     smtpService,
     externalGroupOrgRoleMappingDAL,
     groupDAL,
@@ -1399,7 +1396,6 @@ export const registerRoutes = async (
     membershipGroupDAL,
     alertChannelRecipientDAL,
     auditLogService,
-    orgDAL,
     eventEmitter,
     pamPermissionService,
     pamAccountDAL,
@@ -1407,7 +1403,8 @@ export const registerRoutes = async (
     userDAL,
     gatewayV2Service: deferredGatewayV2Service,
     identityGroupMembershipDAL,
-    agentVaultPersonalValueDAL
+    agentVaultPersonalValueDAL,
+    userGroupMembershipService: domains.userAccountsEe.userGroupMembershipService
   });
 
   // gitHubAppService is created after gatewayPoolService (below) due to dependency on gateway services
@@ -1461,8 +1458,6 @@ export const registerRoutes = async (
     samlConfigDAL,
     groupDAL,
     userGroupMembershipDAL,
-    projectDAL,
-    projectBotDAL,
     projectKeyDAL,
     licenseService,
     usageMeteringService,
@@ -1479,7 +1474,8 @@ export const registerRoutes = async (
     pamSessionDAL,
     gatewayV2Service: deferredGatewayV2Service,
     identityGroupMembershipDAL,
-    agentVaultPersonalValueDAL
+    agentVaultPersonalValueDAL,
+    userGroupMembershipService: domains.userAccountsEe.userGroupMembershipService
   });
 
   const ldapService = ldapConfigServiceFactory({
@@ -1492,8 +1488,6 @@ export const registerRoutes = async (
     orgDAL,
     groupDAL,
     projectKeyDAL,
-    projectDAL,
-    projectBotDAL,
     userGroupMembershipDAL,
     userDAL,
     usageMeteringService,
@@ -1508,7 +1502,8 @@ export const registerRoutes = async (
     pamSessionDAL,
     gatewayV2Service: deferredGatewayV2Service,
     identityGroupMembershipDAL,
-    agentVaultPersonalValueDAL
+    agentVaultPersonalValueDAL,
+    userGroupMembershipService: domains.userAccountsEe.userGroupMembershipService
   });
   const certificatePolicyDAL = certificatePolicyDALFactory(db);
 
@@ -3152,9 +3147,7 @@ export const registerRoutes = async (
     usageMeteringService,
     kmsDataKeyService,
     oidcConfigDAL,
-    projectBotDAL,
     projectKeyDAL,
-    projectDAL,
     userGroupMembershipDAL,
     groupDAL,
     membershipGroupDAL,
@@ -3167,7 +3160,8 @@ export const registerRoutes = async (
     pamSessionDAL,
     gatewayV2Service,
     identityGroupMembershipDAL,
-    agentVaultPersonalValueDAL
+    agentVaultPersonalValueDAL,
+    userGroupMembershipService: domains.userAccountsEe.userGroupMembershipService
   });
 
   const slackService = slackServiceFactory({

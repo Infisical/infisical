@@ -110,6 +110,7 @@ const arrange = async ({
     org,
     group,
     groupRef,
+    groupManagementService,
     actor,
     orgUser,
     members,
@@ -253,6 +254,38 @@ describe("UserGroupMembershipService.addUserToGroup", () => {
     await expect(withoutEdit).rejects.toBeInstanceOf(PermissionDeniedError);
     await expect(beyondBounds).rejects.toMatchObject({ name: PERMISSION_BOUNDARY_ERROR_NAME });
   });
+});
+
+describe("UserGroupMembershipService group ownership", () => {
+  // Linking a group into a sub-org lends it the right to use the group, never to change who is in it.
+  test.each(["addUserToGroup", "removeUserFromGroup"] as const)(
+    "%s should refuse a group a parent organization owns, before it looks up the user or writes",
+    async (method) => {
+      // Setup
+      const { service, actor, group, groupManagementService, userStore, orgUser, members } = await arrange();
+      const user = await orgUser();
+      const parentOrgId = randomUUID();
+      const orgGroup = await groupManagementService.findOrgGroup({ orgId: group.orgId, groupId: group.id });
+      vi.spyOn(groupManagementService, "findOrgGroup").mockResolvedValue({
+        ...orgGroup!,
+        group: { ...group, orgId: parentOrgId }
+      });
+      const findByUsername = vi.spyOn(userStore, "findByUsername");
+
+      // Action
+      const result = service[method]({ actor: actor(), groupId: group.id, username: user.username });
+
+      // Assert
+      await expect(result).rejects.toThrow(
+        new PermissionDeniedError({
+          message: `Group '${group.slug}' is owned by a parent organization. Its members must be managed from that organization.`
+        })
+      );
+      await expect(result).rejects.not.toThrow(parentOrgId);
+      expect(findByUsername).not.toHaveBeenCalled();
+      expect(await members([user.id])).toEqual([]);
+    }
+  );
 });
 
 describe("UserGroupMembershipService.removeUserFromGroup", () => {

@@ -119,6 +119,7 @@ import { registerSignerMembershipRoutes } from "./signer-membership-routers";
 import { registerSignerRouter } from "./signer-routers";
 import { registerSlackRouter } from "./slack-router";
 import { registerSsoRouter } from "./sso-router";
+import { registerUserAccountsEeRouters } from "./user-accounts-ee-routers";
 import { registerUserFederationRouters } from "./user-federation-routers";
 import { registerUserRouter } from "./user-router";
 import { registerWebhookRouter } from "./webhook-router";
@@ -204,6 +205,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     { prefix: "/organizations" }
   );
   await registerOrganizationsEeRouters(server, domains);
+  await registerUserAccountsEeRouters(server, domains);
   await registerUserFederationRouters(server, domains);
   await registerProjectsEeRouters(server, domains);
   await server.register(registerAdminRouter, { prefix: "/admin" });

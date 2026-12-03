@@ -3,6 +3,8 @@ import { Knex } from "knex";
 import RE2 from "re2";
 
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TGroups, TSamlConfigs } from "@app/db/schemas";
+import type { TUserGroupMembershipService } from "@app/domains/domains";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -26,9 +28,7 @@ import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-chan
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
 import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
-import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -45,7 +45,7 @@ import {
 } from "../email-domain/email-domain-fns";
 import { TGatewayV2ServiceFactory } from "../gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "../group/group-dal";
-import { addUsersToGroupByUserIds, removeUsersFromGroupByUserIds } from "../group/group-fns";
+import { removeUsersFromGroupByUserIds } from "../group/group-fns";
 import { TIdentityGroupMembershipDALFactory } from "../group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "../group/user-group-membership-dal";
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
@@ -91,8 +91,6 @@ type TSamlConfigServiceFactoryDep = {
     "find" | "delete" | "transaction" | "insertMany" | "filterProjectsByUserMembership"
   >;
   groupDAL: Pick<TGroupDALFactory, "create" | "findOne" | "find" | "transaction" | "findGroupOrgIds">;
-  projectDAL: Pick<TProjectDALFactory, "findById" | "findProjectGhostUser">;
-  projectBotDAL: Pick<TProjectBotDALFactory, "findOne">;
   projectKeyDAL: Pick<TProjectKeyDALFactory, "find" | "delete" | "findLatestProjectKey" | "insertMany">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
   eventEmitter: TEventEmitter;
@@ -105,6 +103,7 @@ type TSamlConfigServiceFactoryDep = {
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
+  userGroupMembershipService: Pick<TUserGroupMembershipService, "within" | "resolveRootOrgId">;
 };
 
 export const samlConfigServiceFactory = ({
@@ -115,8 +114,6 @@ export const samlConfigServiceFactory = ({
   userDAL,
   groupDAL,
   userGroupMembershipDAL,
-  projectDAL,
-  projectBotDAL,
   projectKeyDAL,
   alertChannelRecipientDAL,
   eventEmitter,
@@ -134,7 +131,8 @@ export const samlConfigServiceFactory = ({
   pamSessionDAL,
   gatewayV2Service,
   identityGroupMembershipDAL,
-  agentVaultPersonalValueDAL
+  agentVaultPersonalValueDAL,
+  userGroupMembershipService
 }: TSamlConfigServiceFactoryDep): TSamlConfigServiceFactory => {
   const parseSamlGroups = (groupsValue: string): string[] => {
     let samlGroups: string[] = [];
@@ -173,6 +171,7 @@ export const samlConfigServiceFactory = ({
     tx?: Knex;
   }) => {
     const pamCancellations: (() => void)[] = [];
+    const rootOrgId = await userGroupMembershipService.resolveRootOrgId(orgId);
 
     const processGroupSync = async (transaction: Knex) => {
       const currentGroupMemberships = await userGroupMembershipDAL.find(
@@ -236,19 +235,10 @@ export const samlConfigServiceFactory = ({
       for (const groupName of groupsToAdd) {
         const group = orgGroupsMap.get(groupName);
         if (group) {
-          await addUsersToGroupByUserIds({
+          await userGroupMembershipService.within(sealKnexTransaction(transaction)).addUsers({
+            group: { id: group.id, orgId: group.orgId, rootOrgId, slug: group.slug },
             userIds: [userId],
-            group,
-            userDAL,
-            userGroupMembershipDAL,
-            orgDAL,
-            projectKeyDAL,
-            projectDAL,
-            projectBotDAL,
-            membershipGroupDAL,
-            usageMeteringService,
-            shouldFailOnMissingMembers: false,
-            tx: transaction
+            strict: false
           });
         }
       }
