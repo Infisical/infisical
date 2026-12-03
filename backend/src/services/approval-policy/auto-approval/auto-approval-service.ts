@@ -36,6 +36,7 @@ import {
   filterAvailableAutoApprovalApps,
   isAutoApprovalAiAvailable,
   isAutoApprovalConstraintAvailable,
+  isDevicePostureCondition,
   TAiConditionResult,
   TResolvedAutoApprovalSubject
 } from "./auto-approval-fns";
@@ -55,6 +56,10 @@ import {
 import {
   AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_CONSTRAINT_LABEL,
+  AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
+  AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT_LABEL,
+  AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
+  AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT_LABEL,
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AUTO_APPROVAL_UNUSED_CONSTRAINT,
   AUTO_APPROVAL_UNUSED_CONSTRAINT_LABEL,
@@ -393,6 +398,10 @@ export const autoApprovalServiceFactory = ({
       const name = rule.name.trim();
       const connectionIdByKind = new Map<string, string>();
 
+      if (rule.conditions.filter(isDevicePostureCondition).length > 1) {
+        throw new BadRequestError({ message: `Rule '${name}' has more than one device posture check` });
+      }
+
       if (rule.conditions.filter(isAiCondition).length > 1) {
         throw new BadRequestError({
           message: `Rule '${name}' has more than one AI check. Combine their instructions into one.`
@@ -434,6 +443,21 @@ export const autoApprovalServiceFactory = ({
           throw new BadRequestError({
             message: `Rule '${name}': only AI checks take instructions and context connections`
           });
+        }
+
+        if (isDevicePostureCondition(condition)) {
+          const check = `${AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT_LABEL} ${AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT_LABEL}`;
+          if (condition.connectionId || condition.values.length) {
+            throw new BadRequestError({
+              message: `Rule '${name}': '${check}' takes no connection or values. It uses the account template's device posture checks.`
+            });
+          }
+          if (condition.constraint !== AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT) {
+            throw new BadRequestError({
+              message: `Rule '${name}' uses '${condition.constraint}', which is not a device check. Use: ${AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT}`
+            });
+          }
+          return { ...condition, connectionId: null, values: [], prompt: null, contextConnectionIds: [] };
         }
 
         if (isRequesterCheck(condition)) {
@@ -899,6 +923,21 @@ export const autoApprovalServiceFactory = ({
         label: REQUESTER_CHECKS.label,
         definition: REQUESTER_CHECKS,
         ...(await $resolveRequesterChecks({ projectId, requesterId, conditions: requesterChecks, tx }))
+      });
+    }
+    if (ctx.device && stored.rules.some((rule) => rule.conditions.some(isDevicePostureCondition))) {
+      resolved.set(AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT, {
+        connectionId: null,
+        subject: AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
+        inputId: null,
+        label: AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT_LABEL,
+        definition: null,
+        facts: {
+          verificationId: ctx.device.verificationId,
+          serialNumber: ctx.device.serialNumber,
+          providers: ctx.device.facts
+        },
+        error: null
       });
     }
     const stableIdByInputId = new Map(

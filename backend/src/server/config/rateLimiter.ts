@@ -227,6 +227,17 @@ export const mcpLimit: RateLimitOptions = {
   }
 };
 
+// Each PAM device check calls the org's endpoint security provider with its token; real use is a few per session
+export const pamDeviceCheckLimit: RateLimitOptions = {
+  timeWindow: 60 * 1000,
+  hook: "preValidation",
+  max: 10,
+  keyGenerator: (req) => {
+    const actorId = req.actor?.id;
+    return actorId ? `pam-device-check:${actorId}` : req.realIp;
+  }
+};
+
 export const authRateLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",

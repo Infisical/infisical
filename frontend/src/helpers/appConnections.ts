@@ -27,6 +27,7 @@ import {
   DaytonaConnectionMethod,
   DbtConnectionMethod,
   DevinConnectionMethod,
+  SentinelOneConnectionMethod,
   FlyioConnectionMethod,
   GcpConnectionMethod,
   GitHubConnectionMethod,
@@ -608,6 +609,12 @@ export const APP_CONNECTION_MAP: Record<
     category: "AI",
     description: "Manage Devin API access."
   },
+  [AppConnection.SentinelOne]: {
+    name: "SentinelOne",
+    image: "SentinelOne.png",
+    category: "SECURITY",
+    description: "Check device posture with SentinelOne before PAM access."
+  },
   [AppConnection.Ona]: {
     name: "Ona",
     image: "Ona.png",
@@ -893,6 +900,7 @@ export const getAppConnectionMethodDetails = (
     case BitbucketConnectionMethod.ApiToken:
     case ZabbixConnectionMethod.ApiToken:
     case DigitalOceanConnectionMethod.ApiToken:
+    case SentinelOneConnectionMethod.ApiToken:
     case NorthflankConnectionMethod.ApiToken:
     case OktaConnectionMethod.ApiToken:
     case LaravelForgeConnectionMethod.ApiToken:

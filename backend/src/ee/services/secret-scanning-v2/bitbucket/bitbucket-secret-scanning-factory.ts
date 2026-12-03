@@ -10,6 +10,7 @@ import {
   replaceNonChangesWithNewlines,
   toFindingDetails
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-fns";
+import { getSecretScanningSharedConfig } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import {
   TSecretScanningFactoryGetDiffScanFindingsPayload,
   TSecretScanningFactoryGetDiffScanResourcePayload,
@@ -225,6 +226,7 @@ export const BitbucketSecretScanningFactory = () => {
     } = dataSource;
 
     const { push, repository } = payload;
+    const { isScanMergeCommitsEnabled } = getSecretScanningSharedConfig(dataSource);
 
     const allFindings: SecretMatch[] = [];
 
@@ -234,6 +236,22 @@ export const BitbucketSecretScanningFactory = () => {
       for (const commit of change.commits) {
         if (!GitCommitShaRegex.test(commit.hash)) {
           throw new Error("Invalid commit hash");
+        }
+
+        if (!isScanMergeCommitsEnabled) {
+          // eslint-disable-next-line no-await-in-loop
+          const { data: commitDetails } = await request.get<{ parents?: { hash: string }[] }>(
+            `${IntegrationUrls.BITBUCKET_API_URL}/2.0/repositories/${encodeURIComponent(repository.full_name)}/commit/${commit.hash}`,
+            {
+              headers: {
+                Authorization: authHeader,
+                Accept: "application/json"
+              }
+            }
+          );
+
+          // eslint-disable-next-line no-continue
+          if ((commitDetails.parents?.length ?? 0) > 1) continue;
         }
 
         // eslint-disable-next-line no-await-in-loop

@@ -1,5 +1,7 @@
 import { Fragment, ReactNode, useId } from "react";
 import {
+  InfoIcon,
+  Laptop,
   Pencil,
   Plus,
   ShieldAlert,
@@ -22,13 +24,18 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  IconButton
+  IconButton,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
 import {
   ApproverType,
   AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_SUBJECT,
+  AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
+  AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AutoApprovalConstraintValue,
   TAutoApprovalCatalog,
@@ -47,6 +54,7 @@ import {
   getMissingRequiredChecks,
   getSubjectsMissingCheck,
   isAiCondition,
+  isDevicePostureCondition,
   isRequesterCheck,
   newKey,
   REQUESTER_CHECKS,
@@ -217,6 +225,35 @@ const ConditionRow = ({
         isError={Boolean(error)}
         onChange={onChange}
       />
+    );
+  }
+
+  if (isDevicePostureCondition(condition)) {
+    return renderRow(
+      <>
+        <Badge variant="neutral">
+          <Laptop className="size-3.5 text-muted" />
+          Device
+        </Badge>
+        <span className="text-sm text-foreground">passes the posture checks</span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <IconButton variant="ghost" size="xs" aria-label="About this check" className="-ml-2">
+              <InfoIcon className="text-muted" />
+            </IconButton>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-64">
+            Uses the checks in the account template&apos;s Require Device Posture policy. Access
+            this rule approves is limited to the serial number the user&apos;s computer reported.
+          </TooltipContent>
+        </Tooltip>
+      </>,
+      !rule.conditions.some(isRequesterCheck) ? (
+        <p className="px-1.5 text-xs text-warning">
+          A user who knows a compliant company device&apos;s serial number could pass this check.
+          Add a condition the requester can&apos;t control, such as Requester is.
+        </p>
+      ) : null
     );
   }
 
@@ -396,6 +433,8 @@ export const AutoApprovalRuleCard = ({
     .filter((group) => group.constraints.length > 0);
 
   const canAddAi = !rule.conditions.some(isAiCondition);
+  const canAddDevicePosture =
+    policyType === ApprovalPolicyType.PamAccess && !rule.conditions.some(isDevicePostureCondition);
   const requesterChecks = REQUESTER_CHECKS.filter(
     (constraint) =>
       !rule.conditions.some(
@@ -408,9 +447,19 @@ export const AutoApprovalRuleCard = ({
     addConditionBlocker = `A rule can have at most ${AUTO_APPROVAL_LIMITS.conditions} conditions.`;
   } else if (onCreateConnection) {
     addConditionBlocker = undefined;
-  } else if (choices.length === 0 && !canAddAi && requesterChecks.length === 0) {
+  } else if (
+    choices.length === 0 &&
+    !canAddAi &&
+    !canAddDevicePosture &&
+    requesterChecks.length === 0
+  ) {
     addConditionBlocker = "Add a field under Request Form Fields first.";
-  } else if (menuGroups.length === 0 && !canAddAi && requesterChecks.length === 0) {
+  } else if (
+    menuGroups.length === 0 &&
+    !canAddAi &&
+    !canAddDevicePosture &&
+    requesterChecks.length === 0
+  ) {
     addConditionBlocker = "Every available check is already in this rule.";
   }
 
@@ -587,11 +636,39 @@ export const AutoApprovalRuleCard = ({
                     ))}
                   </>
                 )}
-                {canAddAi && (
+                {canAddDevicePosture && (
                   <>
                     {(menuGroups.length > 0 || requesterChecks.length > 0) && (
                       <DropdownMenuSeparator />
                     )}
+                    <DropdownMenuLabel>Device</DropdownMenuLabel>
+                    <DropdownMenuItem
+                      onClick={() =>
+                        onChange({
+                          ...rule,
+                          conditions: [
+                            ...rule.conditions,
+                            {
+                              key: newKey(),
+                              connectionId: "",
+                              subject: AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
+                              constraint: AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
+                              values: []
+                            }
+                          ]
+                        })
+                      }
+                    >
+                      <Laptop className="text-muted" />
+                      Device passes the posture checks
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {canAddAi && (
+                  <>
+                    {(menuGroups.length > 0 ||
+                      requesterChecks.length > 0 ||
+                      canAddDevicePosture) && <DropdownMenuSeparator />}
                     <DropdownMenuLabel>AI</DropdownMenuLabel>
                     <DropdownMenuItem
                       isDisabled={!ai.model}
@@ -625,9 +702,10 @@ export const AutoApprovalRuleCard = ({
                 )}
                 {onCreateConnection && (
                   <>
-                    {(menuGroups.length > 0 || requesterChecks.length > 0 || canAddAi) && (
-                      <DropdownMenuSeparator />
-                    )}
+                    {(menuGroups.length > 0 ||
+                      requesterChecks.length > 0 ||
+                      canAddAi ||
+                      canAddDevicePosture) && <DropdownMenuSeparator />}
                     <DropdownMenuItem onClick={onCreateConnection}>
                       <Plus />
                       Create App Connection

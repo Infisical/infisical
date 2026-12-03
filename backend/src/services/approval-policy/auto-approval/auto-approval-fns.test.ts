@@ -1,3 +1,8 @@
+import {
+  PamDevicePostureCheck,
+  PamDevicePostureProvider
+} from "@app/ee/services/pam-device-posture/pam-device-posture-enums";
+import { toSentinelOneDeviceFacts } from "@app/ee/services/pam-device-posture/pam-device-posture-fns";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import {
@@ -15,6 +20,8 @@ import {
 import {
   AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_SUBJECT,
+  AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
+  AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AUTO_APPROVAL_UNUSED_CONSTRAINT,
   AutoApprovalConstraintValue,
@@ -499,5 +506,75 @@ describe("createCreatedRelativeToChangeConstraints", () => {
     expect(before.policyTypes).toEqual([ApprovalPolicyType.SecretChange]);
     expect(after.label).toBe("was created after the secret change");
     expect(before.label).toBe("was created before the secret change");
+  });
+});
+
+describe("device posture conditions", () => {
+  const CONNECTION_ID = "6c3f6a8e-1b1a-4a55-9a8a-0b4f2a2f3c11";
+  const rules: TStoredAutoApproval["rules"] = [
+    {
+      id: "rule-1",
+      name: "Compliant device",
+      conditions: [
+        {
+          id: "c-1",
+          inputId: null,
+          connectionId: null,
+          subject: AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
+          constraint: AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
+          values: [],
+          prompt: null,
+          contextConnectionIds: []
+        }
+      ]
+    }
+  ];
+  const device = (osRevision: string): TAutoApprovalContext["device"] => ({
+    verificationId: "ver-1",
+    serialNumber: "C02X",
+    policy: {
+      providers: [
+        {
+          provider: PamDevicePostureProvider.SentinelOne,
+          connectionId: CONNECTION_ID,
+          checks: {
+            [PamDevicePostureCheck.DiskEncrypted]: true,
+            [PamDevicePostureCheck.MinimumOsVersion]: { macos: "15.0" }
+          }
+        }
+      ]
+    },
+    facts: {
+      [CONNECTION_ID]: {
+        facts: toSentinelOneDeviceFacts({
+          serial: "C02X",
+          agent: {
+            osType: "macos",
+            osRevision,
+            isActive: true,
+            infected: false,
+            activeThreats: 0,
+            operationalState: "na",
+            encryptedApplications: true
+          } as never
+        })
+      }
+    }
+  });
+
+  test("judges the device by the account template's policy", () => {
+    expect(evaluateAutoApprovalRules(rules, new Map(), { ...ctx, device: device("15.4.1") }).approvedByRuleId).toBe(
+      "rule-1"
+    );
+    const [failed] = evaluateAutoApprovalRules(rules, new Map(), { ...ctx, device: device("14.6") }).rules[0]
+      .conditions;
+    expect(failed.passed).toBe(false);
+    expect(failed.reason).toContain("Minimum OS Version");
+  });
+
+  test("fails without a device check, as for an account whose template doesn't require device posture", () => {
+    const [failed] = evaluateAutoApprovalRules(rules, new Map(), ctx).rules[0].conditions;
+    expect(failed.passed).toBe(false);
+    expect(failed.reason).toContain("template requires device posture");
   });
 });

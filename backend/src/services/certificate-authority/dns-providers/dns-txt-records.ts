@@ -124,13 +124,14 @@ export const DNS_TXT_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsTxtRecordProv
   [AcmeDnsProvider.AzureDNS]: {
     getZone: async (connection, zoneId, { oidcIssuerService }) =>
       findZone(await listAzureDnsZones(connection as TAzureDnsConnection, oidcIssuerService), zoneId),
-    upsertTxtRecord: (connection, record, { oidcIssuerService, abortSignal }) =>
+    upsertTxtRecord: (connection, record, { oidcIssuerService, keyStore, abortSignal }) =>
       azureDnsAppendTxtRecord(
         connection as TAzureDnsConnection,
         record.zoneId,
         toRelativeName(record),
         record.value,
         oidcIssuerService,
+        keyStore,
         abortSignal
       )
   },
