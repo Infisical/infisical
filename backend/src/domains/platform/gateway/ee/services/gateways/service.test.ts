@@ -344,7 +344,11 @@ describe("GatewayService.createGateway", () => {
     ]);
     expect(
       await resourceAuthMethodService.findKubernetesProxyOf({ type: ResourceType.Gateway, id: created.id })
-    ).toEqual({ gatewayV2Id: reviewer.id, gatewayPoolId: null });
+    ).toEqual({
+      gatewayV2Id: reviewer.id,
+      gatewayPoolId: null,
+      tokenReviewMode: KubernetesTokenReviewMode.Gateway
+    });
   });
 });
 
