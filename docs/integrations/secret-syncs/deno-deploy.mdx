@@ -76,16 +76,18 @@ Infisical authenticates to Deno Deploy with an organization access token that ca
         </Tabs>
 
         - **App**: The Deno Deploy app that receives the environment variables
-        - **Context**: The Deno Deploy deployment context to write to. **Production** is the default. **Preview** is for preview deployments, **Build** is for the build, and **All** applies the variables to every context
+        - **Context**: The Deno Deploy deployment context to write to (defaults to **Production**)
+
+        **Preview** is for preview deployments, **Build** is for the build, and **All** applies the variables to every context.
 
         Then select **Continue**.
     </Step>
     <Step>
         Under **Initial Sync Behavior**, choose how Infisical handles secrets that already exist in Deno Deploy on the first sync:
 
-        - **Overwrite Deno Deploy**: Infisical writes its secrets to Deno Deploy. No secrets are imported from Deno Deploy
-        - **Import from Deno Deploy, prioritize Infisical**: Infisical imports unmasked Deno Deploy variables first. If a key exists in both places, the Infisical value is kept
-        - **Import from Deno Deploy, prioritize Deno Deploy**: Infisical imports unmasked Deno Deploy variables first. If a key exists in both places, the Deno Deploy value overwrites the Infisical value
+        - **Overwrite Deno Deploy**: Infisical writes its secrets to Deno Deploy without importing anything
+        - **Import from Deno Deploy, prioritize Infisical**: Infisical imports unmasked Deno Deploy variables first (the Infisical value wins when a key exists in both places)
+        - **Import from Deno Deploy, prioritize Deno Deploy**: Infisical imports unmasked Deno Deploy variables first (the Deno Deploy value wins when a key exists in both places)
 
         <Note>
             Deno Deploy omits the value of any variable marked as a secret, so Infisical can import only unmasked variables. Variables Infisical writes are always stored as secrets in Deno Deploy, so later imports skip those keys.
