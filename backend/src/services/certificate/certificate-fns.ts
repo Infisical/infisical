@@ -229,9 +229,8 @@ const PBES2_OID = {
 
 // The MAC, and PBKDF2 for the key's AES-256 encryption key, stay on SHA-1 with 2048 iterations, the profile
 // Infisical's exports have always had: OpenJDK 8 before 8u345 and Java 11 before 11.0.12 can't verify a SHA-256 MAC.
-const PKCS12_HASH_ALGORITHM = "SHA-1";
 const PKCS12_ITERATION_COUNT = 2048;
-// The length node-forge used for both salts. With pkijs's own 64-byte key salt, the key Windows Server 2025 imported
+// Both salts keep node-forge's length. With pkijs's own 64-byte key salt, the key Windows Server 2025 imported
 // couldn't be opened from Windows PowerShell 5.1: GetRSAPrivateKey failed with "Invalid provider type specified" and
 // Remove-Item -DeleteKey with "Keyset does not exist".
 const PKCS12_SALT_BYTES = 8;
@@ -278,8 +277,6 @@ export const generatePkcs12FromCertificate = async ({
       }
     }
 
-    const passwordBytes = toArrayBuffer(Buffer.from(password, "utf8"));
-
     // Importers pair the key with its certificate through localKeyId, the certificate's SHA-1 thumbprint
     const localKeyId = crypto.nativeCrypto.createHash("sha1").update(certificateDers[0]).digest();
     const pairingAttributes = () => [
@@ -308,9 +305,9 @@ export const generatePkcs12FromCertificate = async ({
     // which means HMAC-SHA1.
     const keySalt = crypto.randomBytes(PKCS12_SALT_BYTES);
     const keyIv = crypto.randomBytes(16);
-    // Derived with node-forge's PBKDF2, as exports always were, so Infisical's .p12 import (node-forge) still reads
-    // them. Node's PBKDF2 can't reproduce forge's key for characters above U+00FF. OpenSSL reads the password as UTF-8,
-    // so it can't decrypt the key when the password has characters like ä or €.
+    // node-forge turns the password into both keys, this one and the MAC's, so Infisical's .p12 import (node-forge)
+    // reads the export whatever the password. Node's PBKDF2 can't reproduce forge's key for characters above U+00FF.
+    // OpenSSL reads the password as UTF-8, so it can't decrypt the key when the password has characters like ä or €.
     const keyEncryptionKey = Buffer.from(
       forge.pkcs5.pbkdf2(password, keySalt.toString("binary"), PKCS12_ITERATION_COUNT, 32, forge.md.sha1.create()),
       "binary"
@@ -355,18 +352,21 @@ export const generatePkcs12FromCertificate = async ({
     });
     await authenticatedSafe.makeInternalValues({ safeContents: [{}, {}] });
 
-    // The MAC comes from the pkijs function PFX.makeInternalValues calls, called here because makeInternalValues
-    // always uses a 64-byte salt
-    const pkijsCrypto = pkijs.getCrypto(true);
+    // pkijs's PFX.makeInternalValues would use a 64-byte salt and take the password as UTF-8, which can't carry an
+    // unpaired surrogate: its MAC would then disagree with the key above
     const authSafeBytes = authenticatedSafe.toSchema().toBER(false);
-    const macSalt = toArrayBuffer(crypto.randomBytes(PKCS12_SALT_BYTES));
-    const mac = await pkijsCrypto.stampDataWithPassword({
-      password: passwordBytes,
-      hashAlgorithm: PKCS12_HASH_ALGORITHM,
-      salt: macSalt,
-      iterationCount: PKCS12_ITERATION_COUNT,
-      contentToStamp: authSafeBytes
-    });
+    const macSalt = crypto.randomBytes(PKCS12_SALT_BYTES);
+    const macKey = forge.pkcs12.generateKey(
+      password,
+      forge.util.createBuffer(macSalt.toString("binary")),
+      3,
+      PKCS12_ITERATION_COUNT,
+      20
+    );
+    const hmac = forge.hmac.create();
+    hmac.start("sha1", macKey);
+    hmac.update(Buffer.from(authSafeBytes).toString("binary"));
+    const mac = Buffer.from(hmac.digest().getBytes(), "binary");
     const pfx = new pkijs.PFX({
       authSafe: new pkijs.ContentInfo({
         contentType: pkijs.ContentInfo.DATA,
@@ -375,11 +375,11 @@ export const generatePkcs12FromCertificate = async ({
       macData: new pkijs.MacData({
         mac: new pkijs.DigestInfo({
           digestAlgorithm: new pkijs.AlgorithmIdentifier({
-            algorithmId: pkijsCrypto.getOIDByAlgorithm({ name: PKCS12_HASH_ALGORITHM }, true, "hmacHashAlgorithm")
+            algorithmId: pkijs.id_sha1
           }),
-          digest: new asn1js.OctetString({ valueHex: mac })
+          digest: new asn1js.OctetString({ valueHex: toArrayBuffer(mac) })
         }),
-        macSalt: new asn1js.OctetString({ valueHex: macSalt }),
+        macSalt: new asn1js.OctetString({ valueHex: toArrayBuffer(macSalt) }),
         iterations: PKCS12_ITERATION_COUNT
       })
     });

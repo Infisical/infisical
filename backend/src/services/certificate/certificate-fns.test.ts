@@ -769,6 +769,31 @@ describe("generatePkcs12FromCertificate", () => {
     await expect(readWithPkijs(pfx, "Wrong-Password-1")).rejects.toThrow();
   });
 
+  test("can be read by node-forge when the password has an unpaired surrogate, which UTF-8 can't carry", async () => {
+    const ca = await makeCa("rsa");
+    const leaf = await issueRsaLeaf(ca);
+    const password = "Passw0rd-\ud800-1234";
+
+    const pfx = await generatePkcs12FromCertificate({
+      certificate: leaf.pem,
+      certificateChain: "",
+      privateKey: leaf.privateKey,
+      password,
+      alias: "leaf"
+    });
+
+    const p12 = forge.pkcs12.pkcs12FromAsn1(
+      forge.asn1.fromDer(forge.util.createBuffer(pfx.toString("binary"))),
+      password
+    );
+    const forgeKey = p12.getBags({ bagType: forge.pki.oids.pkcs8ShroudedKeyBag })[
+      forge.pki.oids.pkcs8ShroudedKeyBag
+    ]?.[0].key as forge.pki.rsa.PrivateKey;
+    expect(createPrivateKey(forge.pki.privateKeyToPem(forgeKey)).export({ format: "der", type: "pkcs8" })).toEqual(
+      leaf.pkcs8
+    );
+  });
+
   test.each([
     ["accented letters and a euro sign", "P\u00e4ssw\u00f6rd-\u20ac-1234"],
     ["an emoji", "Passw0rd-\u{1F600}-1234"]
