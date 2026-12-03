@@ -262,12 +262,14 @@ export const pamSessionDALFactory = (db: TDbClient) => {
 
   const countLiveCliSessionsForActor = async (
     actor: { userId?: string; identityId?: string },
-    projectId: string,
+    rootOrgId: string,
     tx?: Knex
   ): Promise<number> => {
-    const result = await (tx || db)(TableName.PamSession)
+    const conn = tx || db;
+    const result = await conn(TableName.PamSession)
       .where(actor.identityId ? { identityId: actor.identityId } : { userId: actor.userId })
-      .where({ projectId, accessMethod: PamAccessMethod.Cli })
+      .where({ accessMethod: PamAccessMethod.Cli })
+      .whereIn("projectId", pamProjectIdsInOrgTree(conn, rootOrgId))
       .whereIn("status", [PamSessionStatus.Starting, PamSessionStatus.Active])
       .where("expiresAt", ">", new Date())
       .count("id as count")

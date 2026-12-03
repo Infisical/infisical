@@ -91,9 +91,12 @@ type TPamAccessApprovalResourceDep = {
     "findStepsByPolicyId" | "findByProjectId" | "findBypassersByPolicyId" | "findById"
   >;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "findGroupMembershipsByUserIdInOrg">;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "find" | "transaction">;
+  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "find">;
   approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "find" | "create" | "updateById">;
-  pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails" | "findTemplatePoliciesForShare" | "find">;
+  pamAccountDAL: Pick<
+    TPamAccountDALFactory,
+    "findByIdWithDetails" | "findTemplatePoliciesForShare" | "find" | "countPendingAccessRequestsInOrgTree"
+  >;
   pamAccountTemplateDAL: Pick<TPamAccountTemplateDALFactory, "find">;
   pamFolderDAL: Pick<TPamFolderDALFactory, "findById" | "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
@@ -525,27 +528,19 @@ export const pamAccessApprovalResourceFactory = ({
 
   const assertCanCreatePendingRequest: NonNullable<
     TPamAccessApprovalResource["assertCanCreatePendingRequest"]
-  > = async ({ projectId, actor, skipsApproverNotification }) => {
+  > = async ({ actor, skipsApproverNotification }) => {
     // Break-glass requests are the only ones that skip approver notification, and they are bypassed right away.
     if (skipsApproverNotification) return;
     const resourceLimits = await getResourceLimits(licenseService, actor.orgId);
     if (resourceLimits.max(ResourceLimit.PamPendingAccessRequestsPerUser) === null) return;
 
-    const pending = await approvalRequestDAL.transaction((tx) =>
-      approvalRequestDAL.find(
-        {
-          ...(actor.type === ActorType.IDENTITY ? { machineIdentityId: actor.id } : { requesterId: actor.id }),
-          type: ApprovalPolicyType.PamAccess,
-          status: ApprovalRequestStatus.Pending,
-          projectId
-        },
-        { tx }
-      )
+    const used = await pamAccountDAL.countPendingAccessRequestsInOrgTree(
+      toActorContext(actor).org.rootOrgId,
+      actor.type === ActorType.IDENTITY ? { machineIdentityId: actor.id } : { requesterId: actor.id }
     );
-    const now = new Date();
     resourceLimits.assertWithin({
       limit: ResourceLimit.PamPendingAccessRequestsPerUser,
-      used: pending.filter((request) => !request.expiresAt || request.expiresAt > now).length,
+      used,
       describe: (max) =>
         `You already have ${max} pending access requests, the maximum allowed. Cancel requests you no longer need, or wait for them to be reviewed.`
     });

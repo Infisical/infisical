@@ -617,7 +617,7 @@ export const pamSessionServiceFactory = ({
           limit: ResourceLimit.PamCliSessionsPerUser,
           used: await pamSessionDAL.countLiveCliSessionsForActor(
             isUserActor ? { userId: actor.principal.id } : { identityId: actor.principal.id },
-            projectId
+            actor.org.rootOrgId
           ),
           describe: (max) =>
             `You already have the maximum of ${max} active PAM CLI sessions. Close a session you no longer need, or wait for one to expire, before starting another.`
