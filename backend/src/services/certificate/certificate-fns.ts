@@ -2,9 +2,9 @@ import * as x509 from "@peculiar/x509";
 import * as asn1js from "asn1js";
 import type { KeyObject } from "crypto";
 import { Knex } from "knex";
+import forge from "node-forge";
 import * as pkijs from "pkijs";
 import RE2 from "re2";
-import { promisify } from "util";
 
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -308,12 +308,12 @@ export const generatePkcs12FromCertificate = async ({
     // which means HMAC-SHA1.
     const keySalt = crypto.randomBytes(PKCS12_KEY_SALT_BYTES);
     const keyIv = crypto.randomBytes(16);
-    const keyEncryptionKey = await promisify(crypto.nativeCrypto.pbkdf2)(
-      Buffer.from(password, "utf8"),
-      keySalt,
-      PKCS12_ITERATION_COUNT,
-      32,
-      "sha1"
+    // Derived with node-forge's PBKDF2, as exports always were, so Infisical's .p12 import (node-forge) still reads
+    // them. Node's PBKDF2 can't reproduce forge's key for characters above U+00FF. OpenSSL reads the password as UTF-8,
+    // so it can't decrypt the key when the password has characters like ä or €.
+    const keyEncryptionKey = Buffer.from(
+      forge.pkcs5.pbkdf2(password, keySalt.toString("binary"), PKCS12_ITERATION_COUNT, 32, forge.md.sha1.create()),
+      "binary"
     );
     const keyCipher = crypto.nativeCrypto.createCipheriv("aes-256-cbc", keyEncryptionKey, keyIv);
     const encryptedKey = Buffer.concat([
