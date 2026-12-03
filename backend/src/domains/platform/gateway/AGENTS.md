@@ -1,0 +1,52 @@
+# Gateway domain
+
+Gateways, gateway pools, relays and their certificate authorities, health alerts, and the connection details every
+consumer uses to tunnel through a gateway. It is EE: `ce/` holds only the types, constants and fakes other domains use.
+
+- **Owns** `gateways_v2`, `gateway_pools`, `gateway_pool_memberships`, `relays`, `org_gateway_config_v2`,
+  `org_relay_config` and `instance_relay_config`. `tokenVersion` on `gateways_v2` and `relays` is owned here: Gateway
+  bumps it on login, token enrollment and revoke (clearing the heartbeats), and the auth plugin checks it per request.
+- **Login is split with Resource Auth.** Gateway authorizes the caller, loads its row, asks Resource Auth to verify the
+  credential, bumps the version and asks Resource Auth to sign. Resource Auth never reads these tables.
+- **Consumers** take the `ce/module` services: `TGatewayConnectionService` for tunnel credentials,
+  `TGatewayRoutingService` for pool selection and failover, `TGatewayAttachService` for attach-time checks,
+  `TGatewayReadService` for reads. None of these check permissions: the caller must already own the binding.
+- **Usage registry.** A consumer that stores `gatewayId` / `gatewayPoolId` registers a `TGatewayUsageProvider` (one per
+  `GatewayUsageKind`) before `start()`. The registry is sealed by `start()`, which refuses to run with a kind missing
+  or a pool kind without pool methods. Delete guards and the "connected resources" views read only through it.
+- **Frozen.** Advisory lock ids (`ee/data-access/gateway-locks.ts`, equal to the legacy `PgSqlLock` values), the Redis
+  load keys (`lib/gateway-v2/gateway-load-tracker.ts`), the `HealthAlert` cron name and schedule, the
+  `networking.gateway.offline` event type and payload, error messages and status codes.
+- **The load tracker stays in `lib/gateway-v2`**: the tunnel code reports opened and closed channels to it without DI.
+  The module takes it through `getLoadTracker`.
+
+## Offline alerts
+
+`GatewayHealthService` raises the `networking.gateway.offline` event and the in-app bell. The alert provider is in
+`src/services/alert/providers/gateway-alert-provider.ts`; the event contract is `ce/models/gateway-events.ts`.
+
+A gateway is due when it was probed at least once, is not reachable, and `healthAlertedAt` is null or both older than
+its last successful probe (the later of `heartbeat` and `directHeartbeat`) and over an hour old. So a down gateway
+alerts once per outage and at most once an hour. It also waits until the last successful probe is older than two missed
+check-ins, because one failed check-in already marks a gateway unreachable. Leave the reachability rule alone for this:
+pools and routing use it.
+
+The cron reads candidates from the replica, then claims them in batches of `GATEWAY_OFFLINE_BATCH_SIZE`, each in its
+own short transaction: `claimOfflineAlerts` re-checks the due rule on the primary, stamps `healthAlertedAt` under a
+local `statement_timeout`, and the batch's event is emitted in the same transaction. The re-check is what stops an
+overlapping run or a lagging replica from alerting twice. Never emit the event outside this claim: event alerts are not
+deduped. The batch size is PagerDuty's per-run cap, because the alert engine drops targets past a channel's cap and a
+claimed gateway is not alerted again this outage.
+
+The in-app bell goes to org admins after the claims commit. It is best-effort: a failed send is logged, not retried.
+The admins are the users whose own org row holds the admin role and is not an invitation, deactivated ones included,
+ghosts left out: Access Control's `listUserRoleAssignmentsInOrgs` composed with User Accounts' `listUsersByIds`. Org
+relays use the same list.
+
+A gateway's connect rewrites its transports and clears the heartbeat of a transport that was dropped or changed. That
+can move the last-seen time back before the last alert, so `rearmsOfflineAlert` resets `healthAlertedAt`, but only when
+a cleared heartbeat is newer than the alert. Enrollment clears both heartbeats, which makes the gateway count as never
+probed, so it needs no reset.
+
+Relay health has no claim and no event: stale relays are stamped after their admins are notified (mail for instance
+relays, the in-app bell for org relays).
