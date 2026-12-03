@@ -292,12 +292,14 @@ export class InMemoryUserStore implements TUserStore {
     adminsOnly: boolean;
   }): Promise<{ users: TUsers[]; total: number }> {
     const term = searchTerm.toLowerCase();
+    // Postgres compares lower("username") with the term as typed, so an upper-case term never matches the username.
     const matches = [...this.rows.values()]
       .filter((row) => !row.isGhost && (!adminsOnly || row.superAdmin))
       .filter(
         (row) =>
           !term ||
-          [row.email, row.firstName, row.lastName, row.username].some((field) => field?.toLowerCase().includes(term))
+          [row.email, row.firstName, row.lastName].some((field) => field?.toLowerCase().includes(term)) ||
+          row.username.toLowerCase().includes(searchTerm)
       )
       .sort((a, b) => a.username.localeCompare(b.username));
     return { users: matches.slice(offset, offset + limit).map((row) => ({ ...row })), total: matches.length };
@@ -376,6 +378,13 @@ export class InMemoryUserStore implements TUserStore {
   }
 
   private update(id: string, changes: Partial<TUsers>): User {
+    const { username } = changes;
+    if (
+      username !== undefined &&
+      [...this.rows.values()].some((other) => other.id !== id && other.username === username)
+    ) {
+      throw usernameTaken();
+    }
     const row = { ...(this.rows.get(id) as TUsers), ...changes, updatedAt: new Date() };
     this.rows.set(id, row);
     return User.restore(row);

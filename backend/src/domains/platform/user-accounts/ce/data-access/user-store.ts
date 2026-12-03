@@ -502,6 +502,7 @@ export class UserStore implements TUserStore {
         .returning("*")) as TUsers[];
       return User.restore(row);
     } catch (error) {
+      if (isUniqueViolation(error)) throw usernameTaken();
       throw new DatabaseError({ error, name });
     }
   }

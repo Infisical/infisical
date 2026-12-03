@@ -330,6 +330,35 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       });
     });
 
+    test("should refuse to save an email, username or provider email another account holds as its username", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const held = `held-${randomUUID()}@example.com`;
+      const userId = await newUser({ email: held.toUpperCase(), hashedPassword: "hash" });
+      await newUser({ username: held, email: held });
+      const before = (await userStore.findById(userId))!.toJSON();
+      const changingEmail = (await userStore.findById(userId))!;
+      changingEmail.changeEmail(EmailAddress.parse(held));
+      const takingEmail = (await userStore.findById(userId))!;
+      takingEmail.takeEmailAsUsername();
+      const providerEmail = (await userStore.findById(userId))!;
+      providerEmail.applyIdentity({ email: held });
+
+      // Action
+      const refusals = [
+        userStore.saveEmail(changingEmail),
+        userStore.saveUsername(takingEmail),
+        userStore.saveProviderEmail(providerEmail)
+      ];
+
+      // Assert
+      for (const refused of refusals) {
+        // eslint-disable-next-line no-await-in-loop
+        await expect(refused).rejects.toThrow(StateConflictError);
+      }
+      expect((await userStore.findById(userId))!.username).toBe(before.username);
+    });
+
     test("should count failed password attempts and reset them", async () => {
       // Setup
       const { userStore, newUser } = await setup();
