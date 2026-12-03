@@ -9,7 +9,9 @@ import { TEventInput } from "@app/domains/platform/events/ce/module";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { FakeInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/testing/fake-in-app-notification-service";
+import { TServerAdminService } from "@app/domains/platform/user-accounts/ce/module";
 import { InMemoryUserStore } from "@app/domains/platform/user-accounts/ce/testing/in-memory-user-store";
+import { PAGERDUTY_MAX_INCIDENTS_PER_RUN } from "@app/services/alert/channels/alert-channel-pagerduty-fns";
 import { SmtpTemplates } from "@app/services/smtp/smtp-templates";
 
 import {
@@ -23,8 +25,9 @@ import { Relay } from "../../models/relay";
 import { InMemoryGatewayLocks } from "../../testing/in-memory-gateway-locks";
 import { InMemoryGatewayPoolStore } from "../../testing/in-memory-gateway-pool-store";
 import { InMemoryGatewayStore } from "../../testing/in-memory-gateway-store";
+import { InMemoryInstanceRelayCaStore } from "../../testing/in-memory-instance-relay-ca-store";
 import { InMemoryOrgGatewayCaStore } from "../../testing/in-memory-org-gateway-ca-store";
-import { InMemoryRelayCaStore } from "../../testing/in-memory-relay-ca-store";
+import { InMemoryOrgRelayCaStore } from "../../testing/in-memory-org-relay-ca-store";
 import { InMemoryRelayStore } from "../../testing/in-memory-relay-store";
 import { TGatewayStores } from "../dependencies";
 import { GatewayHealthService } from "./service";
@@ -35,13 +38,18 @@ vi.mock("@app/lib/logger", () => ({
 
 const HOUR_MS = 60 * 60 * 1000;
 
+const notUsed = async (): Promise<never> => {
+  throw new Error("not used by GatewayHealthService");
+};
+
 const setup = () => {
   const gatewayStore = new InMemoryGatewayStore();
   const gatewayPoolStore = new InMemoryGatewayPoolStore(gatewayStore);
   const orgGatewayCaStore = new InMemoryOrgGatewayCaStore();
   const relayStore = new InMemoryRelayStore();
-  const relayCaStore = new InMemoryRelayCaStore();
-  const parts = [gatewayStore, gatewayPoolStore, orgGatewayCaStore, relayStore, relayCaStore];
+  const instanceRelayCaStore = new InMemoryInstanceRelayCaStore();
+  const orgRelayCaStore = new InMemoryOrgRelayCaStore();
+  const parts = [gatewayStore, gatewayPoolStore, orgGatewayCaStore, relayStore, instanceRelayCaStore, orgRelayCaStore];
   const state = {
     snapshot: () => parts.map((part) => part.snapshot()),
     restore: (snapshot: unknown) => parts.forEach((part, index) => part.restore((snapshot as unknown[])[index]))
@@ -51,7 +59,8 @@ const setup = () => {
     gatewayPoolStore,
     orgGatewayCaStore,
     relayStore,
-    relayCaStore,
+    instanceRelayCaStore,
+    orgRelayCaStore,
     gatewayLocks: new InMemoryGatewayLocks(locks)
   }));
   const eventEmitterService = new FakeEventEmitterService();
@@ -81,7 +90,12 @@ const setup = () => {
   };
   const inAppNotificationService = new FakeInAppNotificationService();
   const serverAdminEmails: string[] = [];
-  const serverAdminService = { listServerAdminEmails: async () => [...serverAdminEmails] };
+  const serverAdminService: TServerAdminService = {
+    listServerAdminEmails: async () => [...serverAdminEmails],
+    listUsers: notUsed,
+    grantServerAdmin: notUsed,
+    revokeServerAdmin: notUsed
+  };
   const mailer = new FakeMailer();
 
   const service = new GatewayHealthService(
@@ -479,5 +493,18 @@ describe("GatewayHealthService.runHealthChecks", () => {
     // Assert
     await expect(result).rejects.toThrow("replica down");
     expect((await h.relayStore.findById(relay.id))!.healthAlertedAt).toBeNull();
+  });
+});
+
+describe("GATEWAY_OFFLINE_BATCH_SIZE", () => {
+  test("should equal PagerDuty's per-run incident cap", () => {
+    // Setup
+    const cap = PAGERDUTY_MAX_INCIDENTS_PER_RUN;
+
+    // Action
+    const batchSize = GATEWAY_OFFLINE_BATCH_SIZE;
+
+    // Assert
+    expect(batchSize).toBe(cap);
   });
 });

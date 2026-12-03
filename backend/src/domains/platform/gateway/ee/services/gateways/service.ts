@@ -29,6 +29,7 @@ import { DEFAULT_HEARTBEAT_TTL, GatewayTransport } from "@app/lib/gateway-v2/gat
 import { logger } from "@app/lib/logger";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
+import { GatewayUsageKind } from "../../../ce/models/gateway-usage";
 import {
   TGatewayAttachService,
   TGatewayConnectedResources,
@@ -169,11 +170,8 @@ export class GatewayService implements TGatewayService {
     private readonly gatewayConnectionService: TGatewayConnectionService,
     private readonly relayCredentialIssuer: TRelayCredentialIssuer,
     private readonly gatewayUsageReader: TGatewayUsageReader,
-    private readonly gatewayAttachService: Pick<TGatewayAttachService, "assertKubernetesProxyAttachable">,
-    private readonly kubernetesGatewayReview: Pick<
-      TKubernetesGatewayReview,
-      "buildProxyResolver" | "listReviewDependentNames"
-    >,
+    private readonly gatewayAttachService: TGatewayAttachService,
+    private readonly kubernetesGatewayReview: TKubernetesGatewayReview,
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly getLoadTracker: TGetLoadTracker,
     private readonly gatewayProbeClient: TGatewayProbeClient,
@@ -269,7 +267,10 @@ export class GatewayService implements TGatewayService {
 
     // app_connections.gatewayId has no foreign key, so nothing in the database stops a delete that would leave a
     // connection routing through a gateway that no longer exists.
-    const { appConnections } = await this.gatewayUsageReader.listForGateway(gateway.id);
+    const appConnections = await this.gatewayUsageReader.listKindForGateway(
+      GatewayUsageKind.AppConnections,
+      gateway.id
+    );
     if (appConnections.length) {
       throw new RuleViolationError({
         message: `Gateway '${gateway.name}' is used by app connection(s) ${appConnections.map((connection) => `'${connection.name}'`).join(", ")}. Remove the gateway from those connections before deleting it.`

@@ -52,11 +52,11 @@ const poolNotFound = (poolId: string) =>
 export class GatewayPoolService implements TGatewayPoolService {
   constructor(
     private readonly gatewayPoolStore: TGatewayPoolStore,
-    private readonly gatewayStore: Pick<TGatewayStore, "findInOrg" | "listByIds">,
-    private readonly gatewayUsageReader: Pick<TGatewayUsageReader, "countForPools" | "listForPool">,
-    private readonly orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">,
-    private readonly licenseService: Pick<TLicenseService, "getPlan">,
-    private readonly resourceAuthMethodService: Pick<TResourceAuthMethodService, "listKubernetesReviewers">
+    private readonly gatewayStore: TGatewayStore,
+    private readonly gatewayUsageReader: TGatewayUsageReader,
+    private readonly orgPermissionService: TOrgPermissionService,
+    private readonly licenseService: TLicenseService,
+    private readonly resourceAuthMethodService: TResourceAuthMethodService
   ) {}
 
   async createGatewayPool({ name, actor }: { name: string; actor: TActorContext }): Promise<TGatewayPoolRecord> {

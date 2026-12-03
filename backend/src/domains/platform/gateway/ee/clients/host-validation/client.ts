@@ -1,6 +1,6 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { parseDirectAddress } from "@app/lib/gateway-v2/gateway-transport-fns";
-import { assertHostNotInfisicalInfrastructure } from "@app/lib/validator/validate-host";
+import { assertHostNotInfisicalInfrastructure, verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { THostValidationClient } from "../../services/dependencies";
 
@@ -22,6 +22,15 @@ export class HostValidationClient implements THostValidationClient {
     }
     try {
       await assertHostNotInfisicalInfrastructure({ host });
+    } catch (error) {
+      throw asRuleViolation(error);
+    }
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  async assertRelayHostValid(host: string): Promise<void> {
+    try {
+      await verifyHostInputValidity({ host, isDynamicSecret: false });
     } catch (error) {
       throw asRuleViolation(error);
     }

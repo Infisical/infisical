@@ -32,6 +32,7 @@ import { FakeResourceTokenService } from "@app/domains/platform/resource-auth/ce
 import { FakeGatewayAttachService } from "../../../ce/testing/fake-gateway-attach-service";
 import { Gateway } from "../../models/gateway";
 import { Relay } from "../../models/relay";
+import { FakeKubernetesGatewayReview } from "../../testing/fake-kubernetes-gateway-review";
 import { buildInMemoryGatewayStores } from "../../testing/in-memory-gateway-stores";
 import { GatewayLoginService, TLoginResourceRef } from "./service";
 
@@ -75,14 +76,7 @@ const setup = ({ actions = ALL_ACTIONS }: { actions?: TActions } = {}) => {
   const resourceLoginService = new FakeResourceLoginService(state);
   const resourceTokenService = new FakeResourceTokenService(state);
   const gatewayAttachService = new FakeGatewayAttachService();
-  const proxyCycleChecks: unknown[] = [];
-  const proxyCycleRefusal: { error: Error | null } = { error: null };
-  const kubernetesGatewayReview = {
-    assertNoProxyCycle: async (input: unknown) => {
-      proxyCycleChecks.push(input);
-      if (proxyCycleRefusal.error) throw proxyCycleRefusal.error;
-    }
-  };
+  const kubernetesGatewayReview = new FakeKubernetesGatewayReview();
   const service = new GatewayLoginService(
     memory.transactionRunner,
     memory.gatewayStore,
@@ -118,8 +112,8 @@ const setup = ({ actions = ALL_ACTIONS }: { actions?: TActions } = {}) => {
     resourceLoginService,
     resourceTokenService,
     gatewayAttachService,
-    proxyCycleChecks,
-    proxyCycleRefusal,
+    kubernetesGatewayReview,
+    proxyCycleChecks: kubernetesGatewayReview.proxyCycleChecks,
     org,
     actor,
     addGateway,
@@ -563,9 +557,9 @@ describe("GatewayLoginService.setAuthMethod", () => {
 
   test("should stop at a proxy cycle before the method changes", async () => {
     // Setup
-    const { service, addGateway, actor, proxyCycleRefusal, state } = setup();
+    const { service, addGateway, actor, kubernetesGatewayReview, state } = setup();
     const { ref } = await addGateway();
-    proxyCycleRefusal.error = new RuleViolationError({ message: "cycle" });
+    kubernetesGatewayReview.proxyCycleRefusal = new RuleViolationError({ message: "cycle" });
 
     // Action
     const result = service.setAuthMethod({

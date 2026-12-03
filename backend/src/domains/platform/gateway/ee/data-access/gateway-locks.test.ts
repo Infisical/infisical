@@ -1,3 +1,5 @@
+import { PgSqlLock } from "@app/keystore/keystore";
+
 import { GATEWAY_LOCK_IDS, noGatewayLocks } from "./gateway-locks";
 
 describe("noGatewayLocks", () => {
@@ -29,5 +31,31 @@ describe("GATEWAY_LOCK_IDS", () => {
 
     // Assert
     expect(ids[0]).not.toBe(ids[1]);
+  });
+});
+
+describe("GATEWAY_LOCK_IDS parity", () => {
+  test("should take the same ids as the legacy PgSqlLock", () => {
+    // Setup
+    const orgId = "6f1c1a52-6a4b-4b8e-9c1f-3f6b8b2a9d10";
+    const gatewayId = "0b7b1c3e-2f5d-4e8a-9a6c-1d2e3f4a5b6c";
+
+    // Action
+    const ids = [
+      GATEWAY_LOCK_IDS.instanceRelayCaInit(),
+      GATEWAY_LOCK_IDS.orgGatewayCaInit(orgId),
+      GATEWAY_LOCK_IDS.orgRelayCaInit(orgId),
+      GATEWAY_LOCK_IDS.pamSessionKey(gatewayId),
+      GATEWAY_LOCK_IDS.createGateway(orgId)
+    ];
+
+    // Assert
+    expect(ids).toEqual([
+      PgSqlLock.InstanceRelayConfigInit(),
+      PgSqlLock.OrgGatewayV2Init(orgId),
+      PgSqlLock.OrgRelayConfigInit(orgId),
+      PgSqlLock.GatewayPamSessionKey(gatewayId),
+      PgSqlLock.CreateGateway(orgId)
+    ]);
   });
 });

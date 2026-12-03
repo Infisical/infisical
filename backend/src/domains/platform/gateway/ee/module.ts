@@ -21,7 +21,6 @@ import {
   TGatewayConnectionService,
   TGatewayReadService,
   TGatewayRoutingService,
-  TGatewayTokenCheck,
   TGatewayUsageProvider
 } from "../ce/services/dependencies";
 import { GatewayProbeClient } from "./clients/gateway-probe/client";
@@ -31,8 +30,9 @@ import { RelayProbeClient } from "./clients/relay-probe/client";
 import { PostgresGatewayLocks } from "./data-access/gateway-locks";
 import { GatewayPoolStore } from "./data-access/gateway-pool-store";
 import { GatewayStore } from "./data-access/gateway-store";
+import { InstanceRelayCaStore } from "./data-access/instance-relay-ca-store";
 import { OrgGatewayCaStore } from "./data-access/org-gateway-ca-store";
-import { RelayCaStore } from "./data-access/relay-ca-store";
+import { OrgRelayCaStore } from "./data-access/org-relay-ca-store";
 import { RelayStore } from "./data-access/relay-store";
 import { TGatewayStores, TGetLoadTracker } from "./services/dependencies";
 import { GatewayAttachService } from "./services/gateway-attach/service";
@@ -63,10 +63,10 @@ export type TGatewayEeDeps = {
   kmsRootKeyService: TKmsRootKeyService;
   orgPermissionService: TOrgPermissionService;
   organizationsService: TOrganizationsService;
-  licenseService: Pick<TLicenseService, "getPlan">;
+  licenseService: TLicenseService;
   eventEmitterService: TEventEmitterService;
   inAppNotificationService: TInAppNotificationService;
-  serverAdminService: Pick<TServerAdminService, "listServerAdminEmails">;
+  serverAdminService: TServerAdminService;
   membershipService: Pick<TMembershipService, "listUserRoleAssignmentsInOrgs">;
   userService: Pick<TUserService, "listUsersByIds">;
   resourceAuthMethodService: TResourceAuthMethodService;
@@ -91,7 +91,7 @@ export class GatewayEeModule {
 
   readonly gatewayReadService: TGatewayReadService;
 
-  readonly gatewayTokenCheck: TGatewayTokenCheck & Pick<TGatewayTokenCheckService, "countReachableGateways">;
+  readonly gatewayTokenCheckService: TGatewayTokenCheckService;
 
   readonly gatewayHealthService: TGatewayHealthService;
 
@@ -105,7 +105,8 @@ export class GatewayEeModule {
     const gatewayPoolStore = new GatewayPoolStore(connection);
     const orgGatewayCaStore = new OrgGatewayCaStore(connection);
     const relayStore = new RelayStore(connection);
-    const relayCaStore = new RelayCaStore(connection);
+    const instanceRelayCaStore = new InstanceRelayCaStore(connection);
+    const orgRelayCaStore = new OrgRelayCaStore(connection);
     const transactionRunner = new TransactionRunner<TGatewayStores>(deps.db, (trx) => {
       const trxConnection = singleStoreConnection(trx);
       return {
@@ -113,17 +114,21 @@ export class GatewayEeModule {
         gatewayPoolStore: new GatewayPoolStore(trxConnection),
         orgGatewayCaStore: new OrgGatewayCaStore(trxConnection),
         relayStore: new RelayStore(trxConnection),
-        relayCaStore: new RelayCaStore(trxConnection),
+        instanceRelayCaStore: new InstanceRelayCaStore(trxConnection),
+        orgRelayCaStore: new OrgRelayCaStore(trxConnection),
         gatewayLocks: new PostgresGatewayLocks(trx)
       };
     });
 
+    const hostValidationClient = new HostValidationClient();
     const relayCaService = new RelayCaService(
       transactionRunner,
       relayStore,
-      relayCaStore,
+      instanceRelayCaStore,
+      orgRelayCaStore,
       deps.kmsRootKeyService,
-      deps.kmsDataKeyService
+      deps.kmsDataKeyService,
+      hostValidationClient
     );
     const orgGatewayCaService = new OrgGatewayCaService(transactionRunner, orgGatewayCaStore, deps.kmsDataKeyService);
     this.gatewayConnectionService = new GatewayConnectionService(gatewayStore, orgGatewayCaService, relayCaService);
@@ -164,7 +169,7 @@ export class GatewayEeModule {
       deps.kmsDataKeyService,
       deps.getLoadTracker,
       new GatewayProbeClient(),
-      new HostValidationClient(),
+      hostValidationClient,
       deps.isCloud
     );
     this.gatewayPoolService = new GatewayPoolService(
@@ -182,7 +187,8 @@ export class GatewayEeModule {
       relayCaService,
       deps.orgPermissionService,
       deps.resourceAuthMethodService,
-      new RelayProbeClient()
+      new RelayProbeClient(),
+      hostValidationClient
     );
     this.gatewayLoginService = new GatewayLoginService(
       transactionRunner,
@@ -195,7 +201,7 @@ export class GatewayEeModule {
       this.gatewayAttachService,
       kubernetesGatewayReview
     );
-    this.gatewayTokenCheck = new GatewayTokenCheckService(gatewayStore, relayStore);
+    this.gatewayTokenCheckService = new GatewayTokenCheckService(gatewayStore, relayStore);
     this.gatewayHealthService = new GatewayHealthService(
       gatewayStore,
       relayStore,

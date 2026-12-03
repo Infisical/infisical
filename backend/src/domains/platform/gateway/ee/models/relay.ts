@@ -1,15 +1,16 @@
 import { randomUUID } from "node:crypto";
 
 import { TRelays } from "@app/db/schemas";
+import { RuleViolationError } from "@app/domains/lib/errors";
 
 export type TRelayRecord = TRelays;
-
-// A relay whose last heartbeat is older than this is reported to its admins as possibly offline.
-export const RELAY_HEARTBEAT_STALE_AFTER_MS = 60 * 60 * 1000;
 
 // A relay routes traffic between gateways and clients. An instance relay (no orgId) is shared by every org; an org
 // relay belongs to one.
 export class Relay {
+  // A relay whose last heartbeat is older than this is reported to its admins as possibly offline.
+  static readonly HEARTBEAT_STALE_AFTER_MS = 60 * 60 * 1000;
+
   private constructor(
     private readonly idValue: string,
     private readonly orgIdValue: string | null,
@@ -32,6 +33,8 @@ export class Relay {
     }: { name: string; host: string; orgId: string | null; identityId?: string | null },
     now: Date = new Date()
   ): Relay {
+    if (!name) throw new RuleViolationError({ message: "Relay name is required" });
+    if (!host) throw new RuleViolationError({ message: "Relay host is required" });
     return new Relay(randomUUID(), orgId, identityId, name, host, null, null, 0, now, now);
   }
 
@@ -109,7 +112,7 @@ export class Relay {
   // re-arms it.
   isHeartbeatStale(now: Date = new Date()): boolean {
     if (!this.heartbeatValue) return false;
-    if (this.heartbeatValue.getTime() >= now.getTime() - RELAY_HEARTBEAT_STALE_AFTER_MS) return false;
+    if (this.heartbeatValue.getTime() >= now.getTime() - Relay.HEARTBEAT_STALE_AFTER_MS) return false;
     return !this.healthAlertedAtValue || this.healthAlertedAtValue.getTime() < this.heartbeatValue.getTime();
   }
 
