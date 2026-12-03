@@ -143,13 +143,12 @@ export const createCreatedRelativeToChangeConstraints = <TFacts>({
     label: `was created ${expected} the secret change`,
     value: AutoApprovalConstraintValue.None,
     policyTypes: [ApprovalPolicyType.SecretChange],
-    test: (facts, _values, ctx) =>
-      testCreatedRelativeToChange({ appName, noun, ...getRecord(facts) }, ctx, expected)
+    test: (facts, _values, ctx) => testCreatedRelativeToChange({ appName, noun, ...getRecord(facts) }, ctx, expected)
   });
   return { after: build("after"), before: build("before") };
 };
 
-export const describeAutoApprovalCondition =(subjectLabel: string, constraintLabel: string, values: string[]) =>
+export const describeAutoApprovalCondition = (subjectLabel: string, constraintLabel: string, values: string[]) =>
   [subjectLabel, constraintLabel, values.join(" or ")].filter(Boolean).join(" ");
 
 const describeValues = (

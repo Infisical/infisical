@@ -493,7 +493,9 @@ describe("createCreatedRelativeToChangeConstraints", () => {
         pass: false,
         reason: "Tracker didn't say when OPS-1 was created"
       });
-      expect(constraint.test(item("not a date"), [], changeCtx).reason).toBe("Tracker didn't say when OPS-1 was created");
+      expect(constraint.test(item("not a date"), [], changeCtx).reason).toBe(
+        "Tracker didn't say when OPS-1 was created"
+      );
       expect(constraint.test(item("2026-01-01T09:00:00.000+0000"), [], { requester: { email: null } })).toEqual({
         pass: false,
         reason: "Couldn't tell when the secret change was requested"

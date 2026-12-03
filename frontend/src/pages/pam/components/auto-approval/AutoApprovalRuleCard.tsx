@@ -31,6 +31,7 @@ import {
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
 import {
+  ApprovalPolicyType,
   ApproverType,
   AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_SUBJECT,
@@ -434,7 +435,8 @@ export const AutoApprovalRuleCard = ({
 
   const canAddAi = !rule.conditions.some(isAiCondition);
   const canAddDevicePosture =
-    policyType === ApprovalPolicyType.PamAccess && !rule.conditions.some(isDevicePostureCondition);
+    source.policyType === ApprovalPolicyType.PamAccess &&
+    !rule.conditions.some(isDevicePostureCondition);
   const requesterChecks = REQUESTER_CHECKS.filter(
     (constraint) =>
       !rule.conditions.some(
