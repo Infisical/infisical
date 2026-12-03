@@ -511,15 +511,30 @@ export const upsertInstallationWithLinks = async (
     const linkToJob = async (installationId: string) =>
       !ctx.discoveryId ||
       Boolean(await deps.pkiDiscoveryInstallationDAL.upsertLink(ctx.discoveryId, installationId, ctx.scanTime, tx));
-    // A scan that started later already wrote this location, and its read is the newer one. Writing this read over it
-    // would move lastSeenAt back and link certificates the newer scan no longer found, so only the job link is kept.
+    const addCertificateLinks = async (installationId: string) => {
+      for (const certificateId of certificateIds) {
+        // eslint-disable-next-line no-await-in-loop
+        await deps.pkiCertificateInstallationCertDAL.upsertCertLink(
+          installationId,
+          certificateId,
+          { lastSeenAt: ctx.scanTime },
+          tx
+        );
+      }
+    };
+    // A scan that started later already wrote this location, and its read is the newer one, so the installation keeps
+    // it. Where links are replaced, the newer scan's links are kept too. Where links only accumulate, as for files and
+    // stores, this scan still adds the certificates it found, because a job with other settings can find more.
+    const writeBehindNewerScan = async (installationId: string) => {
+      if (!(await linkToJob(installationId))) return undefined;
+      if (!replaceCertificateLinks) await addCertificateLinks(installationId);
+      return installationId;
+    };
     const isBehindNewerScan = (existing: { lastSeenAt: Date }) => new Date(existing.lastSeenAt) > ctx.scanTime;
 
     let installation = await findTargetInstallation(ctx, fingerprint, deps, tx);
     if (!installation && refreshOnly) return undefined;
-    if (installation && isBehindNewerScan(installation)) {
-      return (await linkToJob(installation.id)) ? installation.id : undefined;
-    }
+    if (installation && isBehindNewerScan(installation)) return writeBehindNewerScan(installation.id);
     const refreshedName = (existing: NonNullable<typeof installation>) =>
       isGeneratedName?.({
         name: existing.name ?? null,
@@ -539,6 +554,14 @@ export const upsertInstallationWithLinks = async (
           lastCheckedAt: new Date().toISOString(),
           lastError: undefined
         };
+    // The read above can be stale by the time of the write, so the update checks again against the row itself.
+    const updateUnlessNewer = (existing: NonNullable<typeof installation>) =>
+      deps.pkiCertificateInstallationDAL.updateUnlessSeenAfter(
+        existing.id,
+        ctx.scanTime,
+        { lastSeenAt: ctx.scanTime, locationDetails, locationType, metadata, ...refreshedName(existing) },
+        tx
+      );
 
     if (!installation) {
       try {
@@ -561,34 +584,15 @@ export const upsertInstallationWithLinks = async (
         if (!hasPostgresErrorCode(error, DatabaseErrorCode.UniqueViolation)) throw error;
         installation = await findTargetInstallation(ctx, fingerprint, deps, tx);
         if (!installation) throw error;
-        if (isBehindNewerScan(installation)) {
-          return (await linkToJob(installation.id)) ? installation.id : undefined;
-        }
-        await deps.pkiCertificateInstallationDAL.updateById(
-          installation.id,
-          { lastSeenAt: ctx.scanTime, locationDetails, locationType, metadata, ...refreshedName(installation) },
-          tx
-        );
+        if (!(await updateUnlessNewer(installation))) return writeBehindNewerScan(installation.id);
       }
-    } else {
-      await deps.pkiCertificateInstallationDAL.updateById(
-        installation.id,
-        { lastSeenAt: ctx.scanTime, locationDetails, locationType, metadata, ...refreshedName(installation) },
-        tx
-      );
+    } else if (!(await updateUnlessNewer(installation))) {
+      return writeBehindNewerScan(installation.id);
     }
 
     if (!(await linkToJob(installation.id))) return undefined;
-
-    for (const certificateId of certificateIds) {
-      // eslint-disable-next-line no-await-in-loop
-      await deps.pkiCertificateInstallationCertDAL.upsertCertLink(
-        installation.id,
-        certificateId,
-        { lastSeenAt: ctx.scanTime },
-        tx
-      );
-    }
+    await addCertificateLinks(installation.id);
+    // The update holds the installation's row lock until commit, so no other scan writes links in between.
     if (replaceCertificateLinks) {
       await deps.pkiCertificateInstallationCertDAL.deleteLinksNotIn(installation.id, certificateIds, tx);
     }

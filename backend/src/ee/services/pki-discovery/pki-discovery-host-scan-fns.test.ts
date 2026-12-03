@@ -131,10 +131,23 @@ test("writeHostFile names a new installation after the hostname and links its ce
 
 describe("upsertInstallationWithLinks", () => {
   const scanTime = new Date("2026-10-07T00:00:00Z");
+  const newer = new Date("2026-10-07T00:05:00Z");
+  const older = new Date("2026-10-06T00:00:00Z");
 
-  const writeOver = async (storedLastSeenAt: Date) => {
+  const writeOver = async ({
+    storedLastSeenAt,
+    replaceCertificateLinks,
+    newerScanWritesFirst = false
+  }: {
+    storedLastSeenAt: Date;
+    replaceCertificateLinks: boolean;
+    newerScanWritesFirst?: boolean;
+  }) => {
     const tx = { transaction: (callback: (trx: unknown) => unknown) => callback({}) };
-    const updateById = vi.fn().mockResolvedValue(undefined);
+    // A newer scan that writes after the read and before the update leaves no row for this update to change.
+    const updateUnlessSeenAfter = vi
+      .fn()
+      .mockResolvedValue(newerScanWritesFirst ? undefined : { id: "installation-1" });
     const upsertCertLink = vi.fn().mockResolvedValue(undefined);
     const deleteLinksNotIn = vi.fn().mockResolvedValue(undefined);
     const upsertLink = vi.fn().mockResolvedValue({ id: "link-1" });
@@ -143,12 +156,12 @@ describe("upsertInstallationWithLinks", () => {
       pkiCertificateInstallationDAL: {
         findByFingerprint: vi.fn().mockResolvedValue({
           id: "installation-1",
-          name: "prod:payments/api-tls",
+          name: "web-01:/etc/ssl/app/bundle.pem",
           lastSeenAt: storedLastSeenAt,
           metadata: null,
-          locationDetails: { clusterName: "prod" }
+          locationDetails: {}
         }),
-        updateById
+        updateUnlessSeenAfter
       },
       pkiCertificateInstallationCertDAL: { upsertCertLink, deleteLinksNotIn },
       pkiDiscoveryInstallationDAL: { upsertLink }
@@ -163,45 +176,71 @@ describe("upsertInstallationWithLinks", () => {
     const installationId = await upsertInstallationWithLinks(
       {
         fingerprint: "fingerprint-1",
-        locationType: PkiInstallationLocationType.KubernetesSecret,
-        locationDetails: { clusterName: "prod" },
-        name: "prod:payments/api-tls",
-        certificateIds: ["cert-from-this-scan"],
+        locationType: replaceCertificateLinks
+          ? PkiInstallationLocationType.KubernetesSecret
+          : PkiInstallationLocationType.Filesystem,
+        locationDetails: {},
+        name: "web-01:/etc/ssl/app/bundle.pem",
+        certificateIds: ["leaf", "standalone-ca"],
         refreshOnly: false,
-        replaceCertificateLinks: true
+        replaceCertificateLinks
       },
       ctx,
       deps
     );
-    return { installationId, tx, updateById, upsertCertLink, deleteLinksNotIn, upsertLink };
+    return { installationId, tx, updateUnlessSeenAfter, upsertCertLink, deleteLinksNotIn, upsertLink };
   };
 
-  test("leaves an installation that a newer scan wrote as it is, and only links the job to it", async () => {
-    const result = await writeOver(new Date("2026-10-07T00:05:00Z"));
+  test("keeps a newer scan's installation and links where links are replaced, and only links the job", async () => {
+    const result = await writeOver({ storedLastSeenAt: newer, replaceCertificateLinks: true });
 
     expect(result.installationId).toBe("installation-1");
-    expect(result.updateById).not.toHaveBeenCalled();
+    expect(result.updateUnlessSeenAfter).not.toHaveBeenCalled();
     expect(result.upsertCertLink).not.toHaveBeenCalled();
     expect(result.deleteLinksNotIn).not.toHaveBeenCalled();
     expect(result.upsertLink).toHaveBeenCalledWith("job-1", "installation-1", scanTime, result.tx);
   });
 
-  test("writes over an installation that an older scan wrote", async () => {
-    const result = await writeOver(new Date("2026-10-06T00:00:00Z"));
+  test("still adds this scan's certificate links where links accumulate, without touching the installation", async () => {
+    const result = await writeOver({ storedLastSeenAt: newer, replaceCertificateLinks: false });
 
     expect(result.installationId).toBe("installation-1");
-    expect(result.updateById).toHaveBeenCalledWith(
-      "installation-1",
-      expect.objectContaining({ lastSeenAt: scanTime }),
-      result.tx
-    );
+    expect(result.updateUnlessSeenAfter).not.toHaveBeenCalled();
     expect(result.upsertCertLink).toHaveBeenCalledWith(
       "installation-1",
-      "cert-from-this-scan",
+      "standalone-ca",
       { lastSeenAt: scanTime },
       result.tx
     );
-    expect(result.deleteLinksNotIn).toHaveBeenCalledWith("installation-1", ["cert-from-this-scan"], result.tx);
+    expect(result.deleteLinksNotIn).not.toHaveBeenCalled();
+    expect(result.upsertLink).toHaveBeenCalledWith("job-1", "installation-1", scanTime, result.tx);
+  });
+
+  test("treats a newer scan that writes between the read and the update like one that wrote first", async () => {
+    const result = await writeOver({
+      storedLastSeenAt: older,
+      replaceCertificateLinks: true,
+      newerScanWritesFirst: true
+    });
+
+    expect(result.installationId).toBe("installation-1");
+    expect(result.updateUnlessSeenAfter).toHaveBeenCalledWith(
+      "installation-1",
+      scanTime,
+      expect.objectContaining({ lastSeenAt: scanTime }),
+      result.tx
+    );
+    expect(result.upsertCertLink).not.toHaveBeenCalled();
+    expect(result.deleteLinksNotIn).not.toHaveBeenCalled();
+  });
+
+  test("writes over an installation that an older scan wrote", async () => {
+    const result = await writeOver({ storedLastSeenAt: older, replaceCertificateLinks: true });
+
+    expect(result.installationId).toBe("installation-1");
+    expect(result.updateUnlessSeenAfter).toHaveBeenCalledTimes(1);
+    expect(result.upsertCertLink).toHaveBeenCalledTimes(2);
+    expect(result.deleteLinksNotIn).toHaveBeenCalledWith("installation-1", ["leaf", "standalone-ca"], result.tx);
   });
 });
 

@@ -334,6 +334,26 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Skips the row when a scan saw it after seenAt, checked against the row at update time, so a scan that finishes
+  // late cannot overwrite a newer scan's read. Returns undefined when it skipped the row.
+  const updateUnlessSeenAfter = async (
+    id: string,
+    seenAt: Date,
+    data: Parameters<typeof pkiCertificateInstallationOrm.updateById>[1],
+    tx?: Knex
+  ) => {
+    try {
+      const [row] = await (tx || db)(TableName.PkiCertificateInstallation)
+        .where({ id })
+        .where("lastSeenAt", "<=", seenAt)
+        .update(data)
+        .returning("*");
+      return row as Awaited<ReturnType<typeof pkiCertificateInstallationOrm.updateById>> | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Update PKI certificate installation unless seen later" });
+    }
+  };
+
   // lastSeenBefore skips a row that a later scan saw, checked against the row at delete time.
   const deleteByIds = async (projectId: string, ids: string[], { lastSeenBefore }: { lastSeenBefore?: Date } = {}) => {
     try {
@@ -360,6 +380,7 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
     ...pkiCertificateInstallationOrm,
     primaryNode,
     findKubernetesSecretsByCluster,
+    updateUnlessSeenAfter,
     deleteByIds,
     findKeystoreCredentialsByHost,
     findByProjectId,

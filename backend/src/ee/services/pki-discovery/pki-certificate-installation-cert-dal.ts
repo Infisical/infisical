@@ -37,7 +37,12 @@ export const pkiCertificateInstallationCertDALFactory = (db: TDbClient) => {
           lastSeenAt: data.lastSeenAt
         })
         .onConflict(["installationId", "certificateId"])
-        .merge({ lastSeenAt: data.lastSeenAt })
+        // A scan that finishes after a newer one must not move the link's lastSeenAt back.
+        .merge({
+          lastSeenAt: (tx || db).raw(`GREATEST(??, EXCLUDED."lastSeenAt")`, [
+            `${TableName.PkiCertificateInstallationCert}.lastSeenAt`
+          ])
+        })
         .returning("*");
 
       return result;
