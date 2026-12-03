@@ -91,6 +91,11 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     return this.orgs.get(orgId)?.rootOrgId ?? null;
   }
 
+  async findBySlug(slug: string): Promise<TOrganization | null> {
+    const org = [...this.orgs.values()].find((candidate) => candidate.slug === slug);
+    return org ? { id: org.id, name: org.name, slug: org.slug } : null;
+  }
+
   async findById(orgId: string): Promise<TOrganization | null> {
     const org = this.orgs.get(orgId);
     return org ? { id: org.id, name: org.name, slug: org.slug } : null;

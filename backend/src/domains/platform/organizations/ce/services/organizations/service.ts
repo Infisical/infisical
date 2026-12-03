@@ -36,6 +36,7 @@ export type TOrganizationsService = {
   resolveRootOrgId(orgId: string): Promise<string>;
   // Not cached: name and slug can change.
   findOrganization(orgId: string): Promise<TOrganization | null>;
+  findOrganizationBySlug(slug: string): Promise<TOrganization | null>;
   // When the org was created and how many accepted, active, non-ghost users are its direct members.
   findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null>;
   // The MFA settings of the org's root, whichever org of the tree is given. Null when the org does not exist.
@@ -101,6 +102,10 @@ export class OrganizationsService implements TOrganizationsService {
 
   findOrganization(orgId: string): Promise<TOrganization | null> {
     return this.organizationStore.findById(orgId);
+  }
+
+  findOrganizationBySlug(slug: string): Promise<TOrganization | null> {
+    return this.organizationStore.findBySlug(slug);
   }
 
   findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null> {

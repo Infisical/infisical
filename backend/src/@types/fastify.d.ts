@@ -17,7 +17,8 @@ import type {
 import type {
   TOneTimeTokenService,
   TProviderSession,
-  TSessionService
+  TSessionService,
+  TSocialSignInService
 } from "@app/domains/platform/user-accounts/ce/module";
 import { TSecretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { TSecretAccessApprovalRequestServiceFactory } from "@app/ee/services/access-approval-request/access-approval-request-service";
@@ -111,7 +112,6 @@ import { TAnnouncementServiceFactory } from "@app/services/announcement/announce
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TAppConnectionCredentialRotationServiceFactory } from "@app/services/app-connection/credential-rotation";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
-import { TAuthLoginFactory } from "@app/services/auth/auth-login-service";
 import { TAuthSignupFactory } from "@app/services/auth/auth-signup-service";
 import { TCertManagerExportServiceFactory } from "@app/services/cert-manager-export/cert-manager-export-service";
 import { TCertManagerInstanceServiceFactory } from "@app/services/cert-manager-instance/cert-manager-instance-service";
@@ -334,7 +334,7 @@ declare module "fastify" {
   // Kept as named interfaces, not inline object types: an inline type in the generic FastifyInstance is copied per
   // instantiation, and comparing those copies resolves every service type on each route check (~3s per edit in the LSP).
   interface FastifyServices {
-    login: TAuthLoginFactory;
+    socialSignIn: TSocialSignInService;
     signup: TAuthSignupFactory;
     session: TSessionService;
     oneTimeToken: TOneTimeTokenService;

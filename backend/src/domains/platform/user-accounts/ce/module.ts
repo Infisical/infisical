@@ -66,6 +66,7 @@ import {
 } from "./services/secrets-activation/service";
 import { SessionService, TSessionConfig, TSessionService } from "./services/sessions/service";
 import { SignInService, TSignInConfig, TSignInService } from "./services/sign-in/service";
+import { SocialSignInService, TSocialSignInService } from "./services/social-sign-in/service";
 import { TUserEngagementService, UserEngagementService } from "./services/user-engagement/service";
 import { TUserService, UserService } from "./services/users/service";
 
@@ -126,6 +127,7 @@ export type {
 } from "./services/federated-accounts/service";
 export { resolveAliasUserIds, resolveAssertedProfileName } from "./models/external-identity";
 export { signInAuditsOf, withSignInAudits } from "./services/sign-in/sign-in-audit";
+export type { TSocialSignIn, TSocialSignInInput, TSocialSignInService } from "./services/social-sign-in/service";
 export type { TCaptchaService } from "./services/captcha/service";
 export type { TCredentialService } from "./services/credentials/service";
 export type { TEmailChangeService } from "./services/email-change/service";
@@ -211,6 +213,8 @@ export class UserAccountsModule {
   readonly signInService: TSignInService;
 
   readonly federatedAccountService: TFederatedAccountService;
+
+  readonly socialSignInService: TSocialSignInService;
 
   private dependents: TUserAccountsDependents | null = null;
 
@@ -405,6 +409,13 @@ export class UserAccountsModule {
       this.oneTimeTokenService,
       this.signInService,
       mailer,
+      { isCloud: signIn.isCloud }
+    );
+    this.socialSignInService = new SocialSignInService(
+      this.federatedAccountService,
+      instanceConfigService,
+      organizationsService,
+      membershipService,
       { isCloud: signIn.isCloud }
     );
   }

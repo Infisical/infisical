@@ -135,7 +135,7 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
           const isEmailVerifiedByProvider = String(profile?.emails?.[0]?.verified) === "true";
 
           try {
-            const loginResult = await server.services.login.oauth2Login({
+            const loginResult = await server.services.socialSignIn.signIn({
               email,
               firstName: profile?.name?.givenName || "",
               lastName: profile?.name?.familyName || "",
@@ -254,7 +254,7 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
 
             const callbackPort = req.session.get("callbackPort");
 
-            const loginResult = await server.services.login.oauth2Login({
+            const loginResult = await server.services.socialSignIn.signIn({
               email,
               firstName: githubUser.name || githubUser.login,
               lastName: "",
@@ -365,7 +365,7 @@ const registerOauthMiddlewares = (server: FastifyZodProvider, oauthCfg: TOauthLo
           try {
             const callbackPort = req.session.get("callbackPort");
 
-            const loginResult = await server.services.login.oauth2Login({
+            const loginResult = await server.services.socialSignIn.signIn({
               email,
               firstName: profile.displayName || profile.username || "",
               lastName: "",

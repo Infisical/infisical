@@ -67,6 +67,19 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
+  async findBySlug(slug: string, options?: TReadOptions): Promise<TOrganization | null> {
+    try {
+      const row = (await this.connection
+        .reader(options)(TableName.Organization)
+        .where({ slug })
+        .select("id", "name", "slug")
+        .first()) as TOrganization | undefined;
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find organization by slug" });
+    }
+  }
+
   async findById(orgId: string, options?: TReadOptions): Promise<TOrganization | null> {
     try {
       const row = (await this.connection

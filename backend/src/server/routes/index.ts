@@ -306,7 +306,6 @@ import { certRevocationApprovalResourceFactory } from "@app/services/approval-po
 import { codeSigningApprovalResourceFactory } from "@app/services/approval-policy/code-signing/code-signing-policy-factory";
 import { secretAccessApprovalGlobalResourceFactory } from "@app/services/approval-policy/secret-access/secret-access-policy-factory";
 import { authDALFactory } from "@app/services/auth/auth-dal";
-import { authLoginServiceFactory } from "@app/services/auth/auth-login-service";
 import { signupOnboardingResponseDALFactory } from "@app/services/auth/auth-signup-onboarding-dal";
 import { authSignupServiceFactory } from "@app/services/auth/auth-signup-service";
 import { certManagerExportServiceFactory } from "@app/services/cert-manager-export/cert-manager-export-service";
@@ -1482,18 +1481,6 @@ export const registerRoutes = async (
   });
 
   const { signInService } = domains.userAccounts;
-  const loginService = authLoginServiceFactory({
-    instanceConfigService,
-    userDAL,
-    userAliasDAL,
-    smtpService,
-    oneTimeTokenService,
-    orgDAL,
-    membershipRoleDAL,
-    membershipUserDAL,
-    signInService
-  });
-
   const samlService = samlConfigServiceFactory({
     federatedAccountService: domains.userAccounts.federatedAccountService,
     orgPermissionService,
@@ -4996,7 +4983,7 @@ export const registerRoutes = async (
 
   // inject all services
   server.decorate<FastifyZodProvider["services"]>("services", {
-    login: loginService,
+    socialSignIn: domains.userAccounts.socialSignInService,
     signup: signupService,
     user: userService,
     group: groupService,

@@ -1,49 +1,9 @@
-import { LoginMethod, LoginPolicy } from "@app/domains/platform/instance-config-core/ce/module";
-import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
+import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
-import { BadRequestError, ForbiddenRequestError, UnauthorizedError } from "@app/lib/errors";
+import { ForbiddenRequestError, UnauthorizedError } from "@app/lib/errors";
 
 import { AuthModeAccountRecoveryTokenPayload, AuthModeSignUpTokenPayload } from "./auth-type";
-
-const oauthLoginMethods = {
-  [AuthMethod.GITHUB]: {
-    loginMethod: LoginMethod.GITHUB,
-    disabledMessage: "Login with Github is disabled by administrator."
-  },
-  [AuthMethod.GOOGLE]: {
-    loginMethod: LoginMethod.GOOGLE,
-    disabledMessage: "Login with Google is disabled by administrator."
-  },
-  [AuthMethod.GITLAB]: {
-    loginMethod: LoginMethod.GITLAB,
-    disabledMessage: "Login with Gitlab is disabled by administrator."
-  }
-} as const;
-
-export type OAuthAuthMethod = keyof typeof oauthLoginMethods;
-
-type TLoginMethodPolicy = Pick<LoginPolicy, "allows">;
-
-export const isOAuthLoginMethodDisabled = (authMethod: OAuthAuthMethod, loginPolicy: TLoginMethodPolicy) =>
-  !loginPolicy.allows(oauthLoginMethods[authMethod].loginMethod);
-
-export const assertOAuthLoginMethodEnabled = ({
-  authMethod,
-  loginPolicy,
-  canBypass = false
-}: {
-  authMethod: OAuthAuthMethod;
-  loginPolicy: TLoginMethodPolicy;
-  canBypass?: boolean;
-}) => {
-  if (!isOAuthLoginMethodDisabled(authMethod, loginPolicy) || canBypass) return;
-
-  throw new BadRequestError({
-    message: oauthLoginMethods[authMethod].disabledMessage,
-    name: "Oauth 2 login"
-  });
-};
 
 export const extractBearerToken = (token?: string): string => {
   if (!token) {

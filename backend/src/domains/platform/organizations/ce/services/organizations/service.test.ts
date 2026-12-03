@@ -108,6 +108,20 @@ describe("OrganizationsService.listUserOrganizations", () => {
   });
 });
 
+describe("OrganizationsService.findOrganizationBySlug", () => {
+  test("should find the org a slug names, and nothing for an unknown slug", async () => {
+    // Setup
+    const { service, root } = await arrange();
+
+    // Action
+    const found = await service.findOrganizationBySlug(`org-${root.id}`);
+
+    // Assert
+    expect(found).toEqual({ id: root.id, name: root.name, slug: `org-${root.id}` });
+    expect(await service.findOrganizationBySlug("missing-slug")).toBeNull();
+  });
+});
+
 describe("OrganizationsService.recordGoogleSsoLogin", () => {
   test("should stamp the root org with the time of the Google SSO sign-in", async () => {
     // Setup

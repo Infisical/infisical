@@ -96,6 +96,19 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       expect(await organizationStore.findById(inserted.id)).toBeNull();
     });
 
+    test("should find an org by its slug", async () => {
+      // Setup
+      const { organizationStore } = await setup();
+      const inserted = await organizationStore.insert(Organization.create({ name: "Slugged" }));
+
+      // Action
+      const found = await organizationStore.findBySlug(inserted.slug);
+
+      // Assert
+      expect(found).toEqual({ id: inserted.id, name: "Slugged", slug: inserted.slug });
+      expect(await organizationStore.findBySlug(`${inserted.slug}-missing`)).toBeNull();
+    });
+
     test("should insert a sub-org under its root with value tracking on, and rename it", async () => {
       // Setup
       const { organizationStore, newOrg } = await setup();
