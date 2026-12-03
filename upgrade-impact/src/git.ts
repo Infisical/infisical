@@ -38,8 +38,20 @@ export const getStableTags = () =>
     .filter(isStableVersion)
     .sort(compareVersions);
 
-// The newest stable tag below this one that already has upgrade impact data. A release whose data
-// was never generated is passed over, so the next release's range covers its changes too.
+const isAncestor = (ancestor: string, ref: string) => {
+  try {
+    runGit(["merge-base", "--is-ancestor", ancestor, ref]);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// The newest stable tag below this one that already has upgrade impact data and is part of this
+// tag's history. A release whose data was never generated is passed over, so the next release's
+// range covers its changes too. A release on another line is passed over as well: a change
+// backported to it leaves an identical fragment in both tags, which a diff between them would not
+// report, and the note would be missing from this line.
 export const getPreviousReleasedTag = (tag: string, releasedVersions: ReadonlySet<string>) => {
   const stableTags = getStableTags();
   const index = stableTags.indexOf(tag);
@@ -48,7 +60,7 @@ export const getPreviousReleasedTag = (tag: string, releasedVersions: ReadonlySe
     stableTags
       .slice(0, Math.max(index, 0))
       .reverse()
-      .find((candidate) => releasedVersions.has(candidate)) ?? null
+      .find((candidate) => releasedVersions.has(candidate) && isAncestor(candidate, tag)) ?? null
   );
 };
 
@@ -83,16 +95,7 @@ export const getFilesAtRef = (ref: string, dir: string) =>
 export const isFileAddedWithin = (ref: string, file: string) => {
   const sha = runGit(["log", "-1", "--no-renames", "--diff-filter=A", "--format=%H", "--", `:(top)${file}`]);
 
-  if (!sha) {
-    return false;
-  }
-
-  try {
-    runGit(["merge-base", "--is-ancestor", sha, ref]);
-    return true;
-  } catch {
-    return false;
-  }
+  return Boolean(sha) && isAncestor(sha, ref);
 };
 
 export type AddingCommit = { sha: string; subject: string };
