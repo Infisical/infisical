@@ -252,7 +252,7 @@ const UserGroupsSection = ({ username }: { username: string }) => {
         open={Boolean(removing)}
         onOpenChange={(open) => !open && setRemoving(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText="confirm">
+        <AlertDialogContent tone="danger" confirmText="delete">
           <AlertDialogHeader>
             <AlertDialogTitle>Are you sure you want to unassign user from group?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -538,7 +538,7 @@ export const OrgMemberDetail = () => {
         onOpenChange={(open) => !open && setInviteLinks(undefined)}
       />
       <AlertDialog open={removing} onOpenChange={setRemoving}>
-        <AlertDialogContent tone="danger" confirmText="confirm">
+        <AlertDialogContent tone="danger" confirmText="delete">
           <AlertDialogHeader>
             <AlertDialogTitle>
               {`Are you sure you want to remove member with username ${user.username}?`}
@@ -566,7 +566,7 @@ export const OrgMemberDetail = () => {
         </AlertDialogContent>
       </AlertDialog>
       <AlertDialog open={deactivating} onOpenChange={setDeactivating}>
-        <AlertDialogContent tone="danger" confirmText="confirm">
+        <AlertDialogContent tone="danger" confirmText="deactivate">
           <AlertDialogHeader>
             <AlertDialogTitle>
               {`Are you sure you want to deactivate member with username ${user.username}?`}

@@ -29,7 +29,7 @@ export const DeletePolicyDialog = ({
   const [pending, setPending] = useState(false);
   return (
     <AlertDialog open={Boolean(policy)} onOpenChange={(next) => !next && onClose()}>
-      <AlertDialogContent tone="danger" confirmText={policy?.name} pending={pending}>
+      <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${policy?.name ?? "certificate policy"}?`}</AlertDialogTitle>
           <AlertDialogDescription>You can&apos;t undo this.</AlertDialogDescription>
@@ -76,7 +76,7 @@ export const DeleteProfileDialog = ({
   const [pending, setPending] = useState(false);
   return (
     <AlertDialog open={Boolean(profile)} onOpenChange={(next) => !next && onClose()}>
-      <AlertDialogContent tone="danger" confirmText={profile?.slug} pending={pending}>
+      <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${profile?.slug ?? "certificate profile"}?`}</AlertDialogTitle>
           <AlertDialogDescription>You can&apos;t undo this.</AlertDialogDescription>

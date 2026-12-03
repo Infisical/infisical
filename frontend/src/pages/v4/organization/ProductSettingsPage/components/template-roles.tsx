@@ -283,7 +283,7 @@ export const TemplateRolesCard = ({
         open={Boolean(removing)}
         onOpenChange={(open) => !open && setRemoving(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText={removing?.slug ?? ""}>
+        <AlertDialogContent tone="danger" confirmText="remove">
           <AlertDialogHeader>
             <AlertDialogTitle>{`Remove "${removing?.name ?? "role"}"?`}</AlertDialogTitle>
             <AlertDialogDescription>

@@ -196,7 +196,7 @@ export const IdentityRemovalDialog = ({
       <AlertDialogContent
         tone="danger"
         pending={pending}
-        confirmText={isProjectIdentity || from === "list" ? "confirm" : "remove"}
+        confirmText={isProjectIdentity ? "delete" : "remove"}
       >
         <AlertDialogHeader>
           <AlertDialogTitle>{isProjectIdentity ? `Delete ${name}?` : removeTitle}</AlertDialogTitle>

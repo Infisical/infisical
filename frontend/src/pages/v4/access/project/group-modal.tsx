@@ -236,7 +236,7 @@ export const RemoveGroupDialog = ({
   const removeGroup = useV4Adapter("access").useRemoveProjectGroup();
   return (
     <AlertDialog open={Boolean(group)} onOpenChange={onOpenChange}>
-      <AlertDialogContent tone="danger" confirmText={group?.name ?? ""}>
+      <AlertDialogContent tone="danger" confirmText="remove">
         <AlertDialogHeader>
           <AlertDialogTitle>{`Remove "${group?.name ?? ""}" from ${accessNoun(scope.projectType)}?`}</AlertDialogTitle>
           <AlertDialogDescription>

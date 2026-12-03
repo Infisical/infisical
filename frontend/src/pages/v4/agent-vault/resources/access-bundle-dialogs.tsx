@@ -169,7 +169,7 @@ export const DeleteAccessBundleDialog = ({
   const remove = useV4Adapter("agentVaultResources").useDeleteAccessBundle(projectId);
   return (
     <AlertDialog open={Boolean(accessBundle)} onOpenChange={onOpenChange}>
-      <AlertDialogContent tone="danger" confirmText={accessBundle?.name}>
+      <AlertDialogContent tone="danger" confirmText="delete">
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${accessBundle?.name ?? ""}?`}</AlertDialogTitle>
           <AlertDialogDescription>

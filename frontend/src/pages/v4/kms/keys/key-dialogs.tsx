@@ -56,7 +56,7 @@ export const RotateKeyDialog = ({ cmek, onClose }: DialogProps) => {
   const { pending, confirm } = useConfirm();
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent tone="neutral" icon="sync" confirmText={cmek.name}>
+      <AlertDialogContent tone="neutral" icon="sync" confirmText="rotate">
         <AlertDialogHeader>
           <AlertDialogTitle>{`Rotate ${cmek.name}?`}</AlertDialogTitle>
           <AlertDialogDescription>
@@ -102,7 +102,7 @@ export const DeleteKeyDialog = ({
   const { pending, confirm } = useConfirm();
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent tone="danger" confirmText={cmek.name}>
+      <AlertDialogContent tone="danger" confirmText="delete">
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${cmek.name}?`}</AlertDialogTitle>
           <AlertDialogDescription>

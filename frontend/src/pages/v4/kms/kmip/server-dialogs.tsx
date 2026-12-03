@@ -46,7 +46,7 @@ export const DeleteKmipServerDialog = ({
   const remove = useV4Adapter("kmip").useDeleteServer();
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent tone="danger" confirmText={server.name}>
+      <AlertDialogContent tone="danger" confirmText="delete">
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete KMIP server ${server.name}?`}</AlertDialogTitle>
           <AlertDialogDescription>

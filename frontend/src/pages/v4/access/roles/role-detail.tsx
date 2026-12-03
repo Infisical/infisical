@@ -244,7 +244,7 @@ const DeleteRoleDialog = ({
   onDelete: () => Promise<void>;
 }) => (
   <AlertDialog open={open} onOpenChange={onOpenChange}>
-    <AlertDialogContent tone="danger" confirmText="confirm">
+    <AlertDialogContent tone="danger" confirmText="delete">
       <AlertDialogHeader>
         <AlertDialogTitle>
           {scope === "org"

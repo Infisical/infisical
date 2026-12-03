@@ -47,7 +47,7 @@ const DeleteSourceDialog = ({
   const [deleting, setDeleting] = useState(false);
   return (
     <AlertDialog open={Boolean(source)} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent size="sm" tone="danger" confirmText={source?.name} pending={deleting}>
+      <AlertDialogContent size="sm" tone="danger" confirmText="delete" pending={deleting}>
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete "${source?.name}"`}</AlertDialogTitle>
           <AlertDialogDescription>

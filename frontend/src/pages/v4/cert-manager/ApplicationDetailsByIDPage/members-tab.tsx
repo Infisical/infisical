@@ -226,7 +226,7 @@ export const MembersTab = ({
         open={Boolean(removing)}
         onOpenChange={(open) => !open && setRemoving(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText="confirm" pending={removePending}>
+        <AlertDialogContent tone="danger" confirmText="remove" pending={removePending}>
           <AlertDialogHeader>
             <AlertDialogTitle>{`Remove ${removing ? memberName(removing) : "member"}?`}</AlertDialogTitle>
             <AlertDialogDescription>

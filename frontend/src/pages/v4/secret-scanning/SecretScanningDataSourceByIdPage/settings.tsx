@@ -268,7 +268,7 @@ export const SettingsTab = ({
         }
       />
       <AlertDialog open={deleting} onOpenChange={setDeleting}>
-        <AlertDialogContent tone="danger" confirmText={dataSource.name} pending={pending}>
+        <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
           <AlertDialogHeader>
             <AlertDialogTitle>{`Delete ${dataSource.name}?`}</AlertDialogTitle>
             <AlertDialogDescription>

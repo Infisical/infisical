@@ -229,7 +229,7 @@ export const OrganizationMembersSheet = ({
         onOpenChange={(open) => !open && setRemoving(undefined)}
         title={`Remove ${removing ? emailOf(removing) : ""} from ${organization?.name ?? ""}?`}
         description="The user will lose access to this organization. You can add them again later."
-        confirmText="delete"
+        confirmText="remove"
         actionLabel="Remove"
         onConfirm={async () => {
           if (!organization || !removing) return;

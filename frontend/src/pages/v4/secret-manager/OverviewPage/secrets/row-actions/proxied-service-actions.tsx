@@ -283,7 +283,7 @@ function DeleteProxiedServiceDialog({
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent tone="danger" className={styles.wideDialog} confirmText={service.name}>
+      <AlertDialogContent tone="danger" className={styles.wideDialog} confirmText="delete">
         <AlertDialogHeader>
           <AlertDialogTitle>{`Are you sure you want to delete ${service.name}?`}</AlertDialogTitle>
           <AlertDialogDescription>

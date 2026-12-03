@@ -199,7 +199,7 @@ const DeleteTemplateDialog = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       ) : (
-        <AlertDialogContent size="sm" tone="danger" confirmText={template?.name} pending={deleting}>
+        <AlertDialogContent size="sm" tone="danger" confirmText="delete" pending={deleting}>
           <AlertDialogHeader>
             <AlertDialogTitle>{`Delete "${template?.name}"`}</AlertDialogTitle>
             <AlertDialogDescription>

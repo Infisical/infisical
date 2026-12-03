@@ -375,7 +375,7 @@ export const GatewaysPanel = ({
         onOpenChange={(open) => !open && setDeleting(undefined)}
         title={`Delete ${deleting?.name ?? "gateway"}?`}
         description="This permanently removes the gateway from your organization and cannot be undone."
-        confirmText={deleting?.name ?? ""}
+        confirmText="delete"
         action="Delete gateway"
         onConfirm={async () => {
           if (!deleting) return;

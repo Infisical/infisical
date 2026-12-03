@@ -123,7 +123,7 @@ export const DeleteSignerDialog = ({
   const nextDigicertOrderId = getNextDigicertOrderId(signer);
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && !pending && onClose()}>
-      <AlertDialogContent tone="danger" confirmText={signer.name} pending={pending}>
+      <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${signer.name}?`}</AlertDialogTitle>
           <AlertDialogDescription>

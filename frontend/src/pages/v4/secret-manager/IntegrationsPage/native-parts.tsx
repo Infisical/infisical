@@ -35,7 +35,6 @@ import { failed, saved } from "../../access/toast";
 import { useV4Adapter, useV4Mode } from "../../data/adapters";
 import { useGo } from "../../links";
 import {
-  confirmKeyOf,
   failureMessageOf,
   integrationsHref,
   MIGRATION_DOCS,
@@ -139,7 +138,7 @@ export const DeleteNativeIntegrationDialog = ({
   if (step === "secrets")
     return (
       <AlertDialog open onOpenChange={(open) => !open && onClose()}>
-        <AlertDialogContent tone="danger" confirmText="confirm" pending={pending}>
+        <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
           <AlertDialogHeader>
             <AlertDialogTitle>{`Also delete the synced secrets in ${name}?`}</AlertDialogTitle>
             <AlertDialogDescription>
@@ -166,7 +165,7 @@ export const DeleteNativeIntegrationDialog = ({
 
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent tone="danger" confirmText={confirmKeyOf(integration)} pending={pending}>
+      <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete the ${name} integration for ${target}?`}</AlertDialogTitle>
           <AlertDialogDescription>

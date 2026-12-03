@@ -466,7 +466,7 @@ const ProfilesCard = ({
         open={Boolean(detaching)}
         title={`Detach ${detaching?.profileSlug ?? "profile"}?`}
         description="This application can no longer issue from this profile. Existing certificates stay."
-        confirmText="confirm"
+        confirmText="detach"
         actionLabel="Detach profile"
         onClose={() => setDetaching(undefined)}
         onConfirm={async () => {

@@ -222,7 +222,7 @@ export const AccessManagementPage = () => {
         open={Boolean(removingUser)}
         onOpenChange={(open) => !open && setRemovingUser(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText="remove" pending={pending}>
+        <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {`Are you sure you want to delete user with username ${removingUser ? usernameOf(removingUser) : ""}?`}
@@ -257,7 +257,7 @@ export const AccessManagementPage = () => {
         open={Boolean(removingAdmin)}
         onOpenChange={(open) => !open && setRemovingAdmin(undefined)}
       >
-        <AlertDialogContent tone="danger" icon="lock" confirmText="confirm" pending={pending}>
+        <AlertDialogContent tone="danger" icon="lock" confirmText="remove" pending={pending}>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {`Are you sure you want to remove server admin permissions from ${removingAdmin ? usernameOf(removingAdmin) : ""}?`}
@@ -291,7 +291,7 @@ export const AccessManagementPage = () => {
       </AlertDialog>
 
       <AlertDialog open={bulkRemoving} onOpenChange={setBulkRemoving}>
-        <AlertDialogContent tone="danger" confirmText="confirm" pending={pending}>
+        <AlertDialogContent tone="danger" confirmText="remove" pending={pending}>
           <AlertDialogHeader>
             <AlertDialogTitle>
               Are you sure you want to delete the following users?

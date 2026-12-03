@@ -352,7 +352,7 @@ export const DeleteHookDialog = ({
 
   return (
     <AlertDialog open={Boolean(hook)} onOpenChange={onOpenChange}>
-      <AlertDialogContent tone="danger" confirmText={hook?.name}>
+      <AlertDialogContent tone="danger" confirmText="delete">
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${hook?.name ?? ""}?`}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>

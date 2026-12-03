@@ -232,7 +232,7 @@ export function DynamicSecretActions({
         open={kind === "delete" || kind === "force-delete"}
         onOpenChange={(next) => !next && onClose()}
       >
-        <AlertDialogContent tone="danger" confirmText={deleted?.entry.name ?? ""}>
+        <AlertDialogContent tone="danger" confirmText={deleted?.isForced ? "confirm" : "delete"}>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {deleted?.isForced

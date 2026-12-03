@@ -250,7 +250,7 @@ const TemplateOverview = ({
         />
       )}
       <AlertDialog open={deleting} onOpenChange={setDeleting}>
-        <AlertDialogContent tone="danger" confirmText="confirm">
+        <AlertDialogContent tone="danger" confirmText="delete">
           <AlertDialogHeader>
             <AlertDialogTitle>{`Delete "${template.name}"?`}</AlertDialogTitle>
             <AlertDialogDescription>

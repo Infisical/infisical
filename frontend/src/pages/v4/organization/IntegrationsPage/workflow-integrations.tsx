@@ -351,7 +351,7 @@ export const WorkflowIntegrationsTab = () => {
       >
         <AlertDialogContent
           tone="danger"
-          confirmText={deleting?.slug}
+          confirmText="delete"
           pending={deletePending || (Boolean(slackDeleteId) && slackAlertCountPending)}
         >
           <AlertDialogHeader>

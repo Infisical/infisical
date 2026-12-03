@@ -382,11 +382,7 @@ const DeleteDataSourceDialog = ({
   const deleteDataSource = useV4Adapter("secretScanning").useDeleteDataSource();
   return (
     <AlertDialog open={Boolean(dataSource)} onOpenChange={(next) => !next && onClose()}>
-      <AlertDialogContent
-        tone="danger"
-        confirmText={dataSource?.name ?? ""}
-        pending={deleteDataSource.isPending}
-      >
+      <AlertDialogContent tone="danger" confirmText="delete" pending={deleteDataSource.isPending}>
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${dataSource?.name ?? "data source"}?`}</AlertDialogTitle>
           <AlertDialogDescription>

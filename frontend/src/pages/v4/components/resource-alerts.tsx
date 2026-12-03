@@ -620,7 +620,7 @@ const ResourceAlertMenu = ({
         open={Boolean(deleting)}
         onOpenChange={(next) => !next && setDeleting(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText="delete" pending={deleteAlert.isPending}>
+        <AlertDialogContent tone="danger" confirmText="remove" pending={deleteAlert.isPending}>
           <AlertDialogHeader>
             <AlertDialogTitle>{`Remove ${deleting?.name ?? "alert"}?`}</AlertDialogTitle>
             <AlertDialogDescription>

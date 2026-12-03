@@ -317,9 +317,9 @@ export const GatewayDetailsByIDPage = () => {
       <ConfirmDialog
         open={dialog === "revoke"}
         onOpenChange={(open) => setDialog(open ? "revoke" : undefined)}
-        title="Revoke gateway access?"
+        title={`Revoke access for ${gateway.name}?`}
         description="The gateway will be disconnected and active tokens invalidated. It must re-authenticate to reconnect."
-        confirmText={gateway.name}
+        confirmText="revoke"
         action="Revoke access"
         onConfirm={async () => {
           await revokeGateway.mutateAsync({ gatewayId: gateway.id });
@@ -329,9 +329,9 @@ export const GatewayDetailsByIDPage = () => {
       <ConfirmDialog
         open={dialog === "delete"}
         onOpenChange={(open) => setDialog(open ? "delete" : undefined)}
-        title="Delete gateway?"
+        title={`Delete ${gateway.name}?`}
         description="This permanently removes the gateway from your organization. Deleting it cannot be undone."
-        confirmText={gateway.name}
+        confirmText="delete"
         action="Delete gateway"
         onConfirm={async () => {
           await deleteGateway.mutateAsync(gateway.id);

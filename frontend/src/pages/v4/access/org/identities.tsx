@@ -194,7 +194,7 @@ export const RemoveIdentityDialog = ({
   const name = identity?.name ?? "machine identity";
   return (
     <AlertDialog open={Boolean(identity)} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent tone="danger" confirmText="confirm">
+      <AlertDialogContent tone="danger" confirmText={owned ? "delete" : "remove"}>
         <AlertDialogHeader>
           <AlertDialogTitle>
             {owned ? `Delete ${name}?` : `Remove ${name} from this sub-organization?`}
