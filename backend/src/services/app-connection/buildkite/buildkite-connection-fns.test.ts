@@ -131,6 +131,24 @@ describe("buildkiteRequest", () => {
     await expect(response).resolves.toMatchObject({ data: "ok" });
   });
 
+  it("runs the hook with the wait's length before waiting, and stops without waiting when it rejects", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    requestMock.mockRejectedValue(axiosErrorWithStatus(429, { reset: 12 }));
+    const beforeRateLimitWait = vi.fn(async () => {
+      throw new Error("lock lost");
+    });
+
+    await expect(
+      buildkiteRequest(
+        "bkua_token",
+        { method: "GET", path: "/v2/organizations" },
+        { waitOnRateLimit: true, beforeRateLimitWait }
+      )
+    ).rejects.toThrow("lock lost");
+    expect(beforeRateLimitWait).toHaveBeenCalledWith(16_250);
+    expect(requestMock).toHaveBeenCalledTimes(1);
+  });
+
   it("fails on a 429 straight away unless asked to wait", async () => {
     requestMock.mockRejectedValue(axiosErrorWithStatus(429, { reset: 12 }));
 

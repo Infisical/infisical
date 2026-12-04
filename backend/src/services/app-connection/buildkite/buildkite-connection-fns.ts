@@ -25,6 +25,8 @@ type TBuildkiteRequest = {
 
 type TBuildkiteRequestOptions = {
   waitOnRateLimit?: boolean;
+  // Runs before each rate limit wait with its length, and a rejection stops the request instead of waiting
+  beforeRateLimitWait?: (delayMs: number) => Promise<void>;
 };
 
 // Every sync lists clusters and secrets and writes and deletes secrets, so a token without these scopes is refused
@@ -115,7 +117,7 @@ const getRateLimitDelayMs = (error: unknown) => {
 export const buildkiteRequest = async <T>(
   apiToken: string,
   { method, path, params, data }: TBuildkiteRequest,
-  { waitOnRateLimit = false }: TBuildkiteRequestOptions = {},
+  options: TBuildkiteRequestOptions = {},
   rateLimitWaits = 0
 ): Promise<AxiosResponse<T>> => {
   try {
@@ -138,11 +140,14 @@ export const buildkiteRequest = async <T>(
   } catch (error) {
     const delayMs = getRateLimitDelayMs(error);
 
-    if (!waitOnRateLimit || delayMs === undefined || rateLimitWaits >= BUILDKITE_MAX_RATE_LIMIT_WAITS) throw error;
+    if (!options.waitOnRateLimit || delayMs === undefined || rateLimitWaits >= BUILDKITE_MAX_RATE_LIMIT_WAITS) {
+      throw error;
+    }
 
+    await options.beforeRateLimitWait?.(delayMs);
     await delay(delayMs);
 
-    return buildkiteRequest(apiToken, { method, path, params, data }, { waitOnRateLimit }, rateLimitWaits + 1);
+    return buildkiteRequest(apiToken, { method, path, params, data }, options, rateLimitWaits + 1);
   }
 };
 

@@ -254,6 +254,8 @@ type TSyncSecretDeps = {
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
+  // Keeps the job's lock for a wait of this many milliseconds and the work after it; see the queue's processor
+  extendLockForWait?: (waitMs: number) => Promise<void>;
 };
 
 // Strip schema from secret keys
@@ -403,7 +405,8 @@ export const SecretSyncFns = {
       gatewayV2Service,
       gatewayPoolService,
       oidcIssuerService,
-      keyStore
+      keyStore,
+      extendLockForWait
     }: TSyncSecretDeps & { keyStore: Pick<TKeyStoreFactory, "acquireLock"> }
   ): Promise<TSyncSecretsResult | void> => {
     switch (secretSync.destination) {
@@ -520,7 +523,7 @@ export const SecretSyncFns = {
       case SecretSync.Coolify:
         return CoolifySyncFns.syncSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
       case SecretSync.Buildkite:
-        return BuildkiteSyncFns.syncSecrets(secretSync, payload);
+        return BuildkiteSyncFns.syncSecrets(secretSync, payload, extendLockForWait);
       case SecretSync.DigitalOceanAppPlatform:
         return DigitalOceanAppPlatformSyncFns.syncSecrets(secretSync, payload);
       case SecretSync.Netlify:
@@ -808,7 +811,8 @@ export const SecretSyncFns = {
       instanceConfigService,
       gatewayV2Service,
       gatewayPoolService,
-      oidcIssuerService
+      oidcIssuerService,
+      extendLockForWait
     }: TSyncSecretDeps
   ): Promise<void> => {
     switch (secretSync.destination) {
@@ -925,7 +929,7 @@ export const SecretSyncFns = {
       case SecretSync.Coolify:
         return CoolifySyncFns.removeSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
       case SecretSync.Buildkite:
-        return BuildkiteSyncFns.removeSecrets(secretSync, payload);
+        return BuildkiteSyncFns.removeSecrets(secretSync, payload, extendLockForWait);
       case SecretSync.DigitalOceanAppPlatform:
         return DigitalOceanAppPlatformSyncFns.removeSecrets(secretSync, payload);
       case SecretSync.Netlify:

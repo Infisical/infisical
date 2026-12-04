@@ -16,13 +16,44 @@ import {
 } from "./buildkite-sync-constants";
 import { TBuildkiteSecret, TBuildkiteSyncWithCredentials } from "./buildkite-sync-types";
 
-// A sync makes one request per secret, which a per-user limit of requests per minute stops long before the sync is done
-const WAIT_ON_RATE_LIMIT = { waitOnRateLimit: true };
+type TExtendLockForWait = (waitMs: number) => Promise<void>;
+
+type TBuildkiteRequestOptions = {
+  waitOnRateLimit: true;
+  beforeRateLimitWait?: (delayMs: number) => Promise<void>;
+};
+
+// A sync makes one request per secret, which a per-user limit of requests per minute stops long before the sync is done,
+// so every request waits out the limit. The waits can add up to more than the sync's lock lasts, which would let another
+// run of the same sync start beside this one, so the lock is extended before each wait. A sync that can't extend it may
+// already be sharing the destination with another run, so it stops instead of waiting.
+const getRequestOptions = (
+  secretSync: TBuildkiteSyncWithCredentials,
+  extendLockForWait?: TExtendLockForWait
+): TBuildkiteRequestOptions => ({
+  waitOnRateLimit: true,
+  ...(extendLockForWait && {
+    beforeRateLimitWait: async (delayMs: number) => {
+      try {
+        await extendLockForWait(delayMs);
+      } catch (error) {
+        logger.error(error, `Failed to extend Buildkite sync lock before a rate limit wait [syncId=${secretSync.id}]`);
+        throw new SecretSyncError({
+          message:
+            "Stopped while waiting for Buildkite's API rate limit to reset, because another run of this sync may have started. The sync will be retried.",
+          shouldRetry: true
+        });
+      }
+    }
+  })
+});
 
 const getSecretsPath = ({ destinationConfig: { organizationSlug, clusterId } }: TBuildkiteSyncWithCredentials) =>
   `/v2/organizations/${encodeURIComponent(organizationSlug)}/clusters/${encodeURIComponent(clusterId)}/secrets`;
 
 const toSyncError = (error: unknown, message: string, secretKey?: string) => {
+  if (error instanceof SecretSyncError) return error;
+
   const status = isAxiosError(error) ? error.response?.status : undefined;
 
   // Retrying a request Buildkite refused only delays the failure
@@ -33,24 +64,28 @@ const toSyncError = (error: unknown, message: string, secretKey?: string) => {
   });
 };
 
-const listBuildkiteSecrets = async (secretSync: TBuildkiteSyncWithCredentials) => {
+const listBuildkiteSecrets = async (secretSync: TBuildkiteSyncWithCredentials, options: TBuildkiteRequestOptions) => {
   try {
     return await listBuildkiteItems<TBuildkiteSecret>(
       secretSync.connection.credentials.apiToken,
       getSecretsPath(secretSync),
-      WAIT_ON_RATE_LIMIT
+      options
     );
   } catch (error) {
     throw toSyncError(error, "Failed to list Buildkite secrets");
   }
 };
 
-const deleteBuildkiteSecret = async (secretSync: TBuildkiteSyncWithCredentials, secret: TBuildkiteSecret) => {
+const deleteBuildkiteSecret = async (
+  secretSync: TBuildkiteSyncWithCredentials,
+  options: TBuildkiteRequestOptions,
+  secret: TBuildkiteSecret
+) => {
   try {
     await buildkiteRequest(
       secretSync.connection.credentials.apiToken,
       { method: "DELETE", path: `${getSecretsPath(secretSync)}/${encodeURIComponent(secret.id)}` },
-      WAIT_ON_RATE_LIMIT
+      options
     );
   } catch (error) {
     if (isAxiosError(error) && error.response?.status === 404) return;
@@ -61,6 +96,7 @@ const deleteBuildkiteSecret = async (secretSync: TBuildkiteSyncWithCredentials, 
 
 const writeBuildkiteSecret = async (
   secretSync: TBuildkiteSyncWithCredentials,
+  options: TBuildkiteRequestOptions,
   key: string,
   value: string,
   existing?: TBuildkiteSecret,
@@ -85,7 +121,7 @@ const writeBuildkiteSecret = async (
               ...(replaced?.policy && { policy: replaced.policy })
             }
           },
-      WAIT_ON_RATE_LIMIT
+      options
     );
   } catch (error) {
     throw toSyncError(error, `Failed to write Buildkite secret '${key}'`, key);
@@ -138,8 +174,13 @@ export const BuildkiteSyncFns = {
     throw new Error(`${SECRET_SYNC_NAME_MAP[secretSync.destination]} does not support importing secrets.`);
   },
 
-  async syncSecrets(secretSync: TBuildkiteSyncWithCredentials, payload: TSecretSyncPayload) {
+  async syncSecrets(
+    secretSync: TBuildkiteSyncWithCredentials,
+    payload: TSecretSyncPayload,
+    extendLockForWait?: TExtendLockForWait
+  ) {
     const secretMap = payload.flatten();
+    const options = getRequestOptions(secretSync, extendLockForWait);
     const {
       environment,
       syncOptions: { disableSecretDeletion, keySchema }
@@ -148,7 +189,7 @@ export const BuildkiteSyncFns = {
     // Checked before anything is written, so a run doesn't stop part way with a message naming only one key
     assertSecretsFitBuildkite(secretMap);
 
-    const secrets = await listBuildkiteSecrets(secretSync);
+    const secrets = await listBuildkiteSecrets(secretSync, options);
     const isOwned = (secret: TBuildkiteSecret) => matchesSchema(secret.key, environment?.slug || "", keySchema);
     const isStale = (secret: TBuildkiteSecret) =>
       !disableSecretDeletion && isOwned(secret) && !Object.hasOwn(secretMap, secret.key);
@@ -180,7 +221,7 @@ export const BuildkiteSyncFns = {
     }
 
     for (const secret of renamedSecrets) {
-      await deleteBuildkiteSecret(secretSync, secret);
+      await deleteBuildkiteSecret(secretSync, options, secret);
     }
     const renamedByLowerCaseKey = new Map(renamedSecrets.map((secret) => [secret.key.toLowerCase(), secret]));
 
@@ -194,6 +235,7 @@ export const BuildkiteSyncFns = {
 
       await writeBuildkiteSecret(
         secretSync,
+        options,
         key,
         value,
         secretsByKey.get(key),
@@ -203,16 +245,21 @@ export const BuildkiteSyncFns = {
 
     const renamedIds = new Set(renamedSecrets.map(({ id }) => id));
     for (const secret of secrets) {
-      if (isStale(secret) && !renamedIds.has(secret.id)) await deleteBuildkiteSecret(secretSync, secret);
+      if (isStale(secret) && !renamedIds.has(secret.id)) await deleteBuildkiteSecret(secretSync, options, secret);
     }
   },
 
-  async removeSecrets(secretSync: TBuildkiteSyncWithCredentials, payload: TSecretSyncPayload) {
+  async removeSecrets(
+    secretSync: TBuildkiteSyncWithCredentials,
+    payload: TSecretSyncPayload,
+    extendLockForWait?: TExtendLockForWait
+  ) {
     const secretMap = payload.flatten();
-    const secrets = await listBuildkiteSecrets(secretSync);
+    const options = getRequestOptions(secretSync, extendLockForWait);
+    const secrets = await listBuildkiteSecrets(secretSync, options);
 
     for (const secret of secrets) {
-      if (Object.hasOwn(secretMap, secret.key)) await deleteBuildkiteSecret(secretSync, secret);
+      if (Object.hasOwn(secretMap, secret.key)) await deleteBuildkiteSecret(secretSync, options, secret);
     }
   }
 };

@@ -56,7 +56,10 @@ type THandler = (job: unknown) => Promise<void>;
 
 // staleLoad: every attempt loads the sync as it was before the test, standing in for a job that read the row
 // before another job for the same sync finished.
-const createHarness = (initial: TSyncState, { lockFails = false, staleLoad = false } = {}) => {
+const createHarness = (
+  initial: TSyncState,
+  { lockFails = false, staleLoad = false, lock }: { lockFails?: boolean; staleLoad?: boolean; lock?: unknown } = {}
+) => {
   const handlers = new Map<string, THandler>();
   const queueService = {
     start: vi.fn((name: string, fn: THandler) => {
@@ -125,7 +128,7 @@ const createHarness = (initial: TSyncState, { lockFails = false, staleLoad = fal
     keyStore: {
       acquireLock: vi.fn(async () => {
         if (lockFails) throw new Error("locked");
-        return { release: vi.fn(async () => undefined) };
+        return lock ?? { release: vi.fn(async () => undefined) };
       }),
       incrementByAndRefreshExpiryIfUnderLimit: vi.fn(async () => 1),
       decrementByOrDelete: vi.fn(async () => 0)
@@ -334,6 +337,42 @@ describe("secret sync status change", () => {
 
     expect(state.lastSyncResult).toBe("failed");
     expect(statusChangeCalls()).toEqual([{ destination: SecretSync.Railway, newStatus: "failed" }]);
+  });
+});
+
+describe("secret sync lock extension", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  test("extends the lock by the wait plus a full lock duration, and releases the extended lock", async () => {
+    const extendedLock = { release: vi.fn(async () => undefined) };
+    const lock = { release: vi.fn(async () => undefined), extend: vi.fn(async () => extendedLock) };
+    syncSecrets.mockImplementation(async (_sync, _payload, { extendLockForWait }) => {
+      await extendLockForWait?.(30_000);
+      return {} as never;
+    });
+
+    await createHarness(healthy, { lock }).runSync(1);
+
+    expect(lock.extend).toHaveBeenCalledWith(30_000 + 5 * 60 * 1000);
+    expect(extendedLock.release).toHaveBeenCalledTimes(1);
+    expect(lock.release).not.toHaveBeenCalled();
+  });
+
+  test("passes a failed extension to the destination, which decides to stop", async () => {
+    const lock = {
+      release: vi.fn(async () => undefined),
+      extend: vi.fn(async () => {
+        throw new Error("lock expired");
+      })
+    };
+    syncSecrets.mockImplementation(async (_sync, _payload, { extendLockForWait }) => {
+      await extendLockForWait?.(30_000);
+      return {} as never;
+    });
+
+    await expect(createHarness(healthy, { lock }).runSync(ATTEMPTS)).rejects.toThrow("lock expired");
   });
 });
 

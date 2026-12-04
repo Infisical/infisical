@@ -175,6 +175,7 @@ const JITTER_MS = 10 * 1000;
 const REQUEUE_MS = 30 * 1000;
 const REQUEUE_LIMIT = 120;
 const CONNECTION_CONCURRENCY_LIMIT = 5;
+const SECRET_SYNC_LOCK_DURATION_MS = 5 * 60 * 1000;
 const CONNECTION_CONCURRENCY_TTL_SECONDS = (REQUEUE_MS * REQUEUE_LIMIT) / 1000 / 2;
 
 const getRequeueDelay = (failureCount?: number) => {
@@ -582,7 +583,11 @@ export const secretSyncQueueFactory = ({
     };
   };
 
-  const $handleSyncSecretsJob = async (job: TSecretSyncSyncSecretsDTO, secretSync: TSecretSyncRaw) => {
+  const $handleSyncSecretsJob = async (
+    job: TSecretSyncSyncSecretsDTO,
+    secretSync: TSecretSyncRaw,
+    extendLockForWait: (waitMs: number) => Promise<void>
+  ) => {
     const {
       data: { syncId, auditLogInfo }
     } = job;
@@ -659,7 +664,8 @@ export const secretSyncQueueFactory = ({
         gatewayV2Service,
         gatewayPoolService,
         oidcIssuerService,
-        keyStore
+        keyStore,
+        extendLockForWait
       });
 
       syncResult = result ?? undefined;
@@ -935,7 +941,11 @@ export const secretSyncQueueFactory = ({
     logger.info("SecretSync Import Job with ID %s Completed", job.id);
   };
 
-  const $handleRemoveSecretsJob = async (job: TSecretSyncRemoveSecretsDTO, secretSync: TSecretSyncRaw) => {
+  const $handleRemoveSecretsJob = async (
+    job: TSecretSyncRemoveSecretsDTO,
+    secretSync: TSecretSyncRaw,
+    extendLockForWait: (waitMs: number) => Promise<void>
+  ) => {
     const {
       data: { syncId, auditLogInfo, deleteSyncOnComplete }
     } = job;
@@ -996,7 +1006,8 @@ export const secretSyncQueueFactory = ({
           kmsDataKeyService,
           gatewayV2Service,
           gatewayPoolService,
-          oidcIssuerService
+          oidcIssuerService,
+          extendLockForWait
         }
       );
 
@@ -1444,7 +1455,7 @@ export const secretSyncQueueFactory = ({
         [KeyStorePrefixes.SecretSyncLock(syncId)],
         // scott: not sure on this duration; syncs can take excessive amounts of time so we need to keep it locked,
         // but should always release below...
-        5 * 60 * 1000
+        SECRET_SYNC_LOCK_DURATION_MS
       );
     } catch (e) {
       logger.info(`SecretSync Failed to acquire lock [syncId=${syncId}] [job=${job.name}]`);
@@ -1453,6 +1464,18 @@ export const secretSyncQueueFactory = ({
 
       return;
     }
+
+    // A sync that waits out a destination's rate limit can run longer than the lock lasts. Once the lock expires,
+    // another run of the same sync can take it and write to or remove from the destination at the same time. A
+    // destination that waits calls this before each wait, so the lock is extended only while the job is known to be
+    // waiting, by the wait plus a full lock duration for the work after it. A rejection means the lock may already be
+    // gone, and the destination stops instead of waiting. redlock hands back a new lock on extend, which the release
+    // below has to use.
+    const extendLockForWait = async (waitMs: number) => {
+      if (!lock.extend) return;
+
+      lock = await lock.extend(waitMs + SECRET_SYNC_LOCK_DURATION_MS);
+    };
 
     let admittedConnectionSlot = false;
 
@@ -1490,14 +1513,14 @@ export const secretSyncQueueFactory = ({
 
       switch (job.name) {
         case QueueJobs.SecretSyncSyncSecrets: {
-          await $handleSyncSecretsJob(job as TSecretSyncSyncSecretsDTO, secretSync);
+          await $handleSyncSecretsJob(job as TSecretSyncSyncSecretsDTO, secretSync, extendLockForWait);
           break;
         }
         case QueueJobs.SecretSyncImportSecrets:
           await $handleImportSecretsJob(job as TSecretSyncImportSecretsDTO, secretSync);
           break;
         case QueueJobs.SecretSyncRemoveSecrets:
-          await $handleRemoveSecretsJob(job as TSecretSyncRemoveSecretsDTO, secretSync);
+          await $handleRemoveSecretsJob(job as TSecretSyncRemoveSecretsDTO, secretSync, extendLockForWait);
           break;
         default:
           // eslint-disable-next-line @typescript-eslint/restrict-template-expressions

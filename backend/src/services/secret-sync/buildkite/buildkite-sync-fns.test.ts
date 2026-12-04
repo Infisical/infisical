@@ -197,6 +197,37 @@ describe("BuildkiteSyncFns.syncSecrets", () => {
     await expect(sync).rejects.toBeInstanceOf(SecretSyncError);
     await expect(sync).rejects.toMatchObject({ secretKey: "API_KEY", shouldRetry: false });
   });
+
+  it("extends the sync's lock before waiting out a rate limit", async () => {
+    vi.useFakeTimers();
+    const destination = fakeBuildkite({});
+    const write = requestMock.getMockImplementation()!;
+    requestMock.mockImplementationOnce(write).mockRejectedValueOnce(axiosErrorWithStatus(429, { reset: 1 }));
+    const extendLockForWait = vi.fn(async () => undefined);
+
+    const sync = BuildkiteSyncFns.syncSecrets(syncWith(), payloadOf({ API_KEY: "v" }), extendLockForWait);
+    await vi.runAllTimersAsync();
+    await sync;
+    vi.useRealTimers();
+
+    expect(extendLockForWait).toHaveBeenCalledTimes(1);
+    expect(destination()).toEqual({ API_KEY: "v" });
+  });
+
+  it("stops instead of waiting when the lock can't be extended", async () => {
+    const destination = fakeBuildkite({});
+    const write = requestMock.getMockImplementation()!;
+    requestMock.mockImplementationOnce(write).mockRejectedValueOnce(axiosErrorWithStatus(429, { reset: 1 }));
+    const extendLockForWait = vi.fn(async () => {
+      throw new Error("lock expired");
+    });
+
+    const sync = BuildkiteSyncFns.syncSecrets(syncWith(), payloadOf({ API_KEY: "v" }), extendLockForWait);
+
+    await expect(sync).rejects.toThrow("because another run of this sync may have started");
+    await expect(sync).rejects.toMatchObject({ shouldRetry: true });
+    expect(destination()).toEqual({});
+  });
 });
 
 describe("BuildkiteSyncFns.removeSecrets", () => {
