@@ -2,6 +2,7 @@ import { Button } from "@infisical/cipher/ui/button";
 import { Checkbox } from "@infisical/cipher/ui/checkbox";
 import { Field, FieldError } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
+import { Inset } from "@infisical/cipher/ui/inset";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { SmallText, Text } from "@infisical/cipher/ui/text";
 
@@ -178,82 +179,87 @@ export const SubstitutionFields = ({
       {rows.map((row, index) => {
         const path = `substitutions.${index}`;
         return (
-          <Stack key={row.id ?? `new-${index}`} gap={8}>
-            <div className={css.fieldRow}>
-              <div className={css.grow}>
-                <span className={css.miniLabel}>Replace</span>
-                <Field error={err(`${path}.placeholder`)}>
-                  <Input
-                    mono
-                    aria-label={`Substitution ${index + 1} placeholder`}
-                    value={row.placeholder}
-                    placeholder="__API_TOKEN__"
-                    invalid={Boolean(err(`${path}.placeholder`))}
-                    onChange={(event) => update(index, { placeholder: event.target.value })}
-                  />
-                </Field>
-              </div>
-              <div className={css.grow}>
-                <span className={css.miniLabel}>With</span>
-                <Field
-                  error={err(`${path}.value`)}
-                  description={
-                    row.id && row.value === UNCHANGED_SECRET ? (
-                      <StoredVariableKeys
-                        intro="Current value uses"
-                        keys={api.storedKeys(AgentVaultVariableReferenceField.Substitution, row.id)}
-                      />
-                    ) : undefined
-                  }
-                >
-                  <VariableSecretInput
-                    projectId={projectId}
-                    label={`Substitution ${index + 1} value`}
-                    value={row.value}
-                    hasStored={Boolean(row.id)}
-                    placeholder="Real value, or type {{"
-                    invalid={Boolean(err(`${path}.value`))}
-                    onChange={(value) => update(index, { value })}
-                  />
-                </Field>
-              </div>
-              <span className={css.rowAction} data-first>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  icon="trash"
-                  iconOnly
-                  onClick={() =>
-                    set(
-                      "substitutions",
-                      rows.filter((_, i) => i !== index)
-                    )
-                  }
-                >
-                  {`Remove substitution ${index + 1}`}
-                </Button>
-              </span>
-            </div>
-            <Field label="Replace in" group error={err(`${path}.surfaces`)}>
-              <Inline gap={16} wrap>
-                {SURFACES.map((surface) => (
-                  <Checkbox
-                    key={surface}
-                    label={SURFACE_LABELS[surface]}
-                    checked={row.surfaces.includes(surface)}
-                    onChange={(checked) =>
-                      update(index, {
-                        surfaces: checked
-                          ? [...row.surfaces, surface]
-                          : row.surfaces.filter((entry) => entry !== surface)
-                      })
+          <Inset key={row.id ?? `new-${index}`}>
+            <Stack gap={8}>
+              <div className={css.fieldRow}>
+                <div className={css.grow}>
+                  <span className={css.miniLabel}>Replace</span>
+                  <Field error={err(`${path}.placeholder`)}>
+                    <Input
+                      mono
+                      aria-label={`Substitution ${index + 1} placeholder`}
+                      value={row.placeholder}
+                      placeholder="__API_TOKEN__"
+                      invalid={Boolean(err(`${path}.placeholder`))}
+                      onChange={(event) => update(index, { placeholder: event.target.value })}
+                    />
+                  </Field>
+                </div>
+                <div className={css.grow}>
+                  <span className={css.miniLabel}>With</span>
+                  <Field
+                    error={err(`${path}.value`)}
+                    description={
+                      row.id && row.value === UNCHANGED_SECRET ? (
+                        <StoredVariableKeys
+                          intro="Current value uses"
+                          keys={api.storedKeys(
+                            AgentVaultVariableReferenceField.Substitution,
+                            row.id
+                          )}
+                        />
+                      ) : undefined
                     }
-                  />
-                ))}
-              </Inline>
-            </Field>
-          </Stack>
+                  >
+                    <VariableSecretInput
+                      projectId={projectId}
+                      label={`Substitution ${index + 1} value`}
+                      value={row.value}
+                      hasStored={Boolean(row.id)}
+                      placeholder="Real value, or type {{"
+                      invalid={Boolean(err(`${path}.value`))}
+                      onChange={(value) => update(index, { value })}
+                    />
+                  </Field>
+                </div>
+                <span className={css.rowAction} data-first>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    icon="trash"
+                    iconOnly
+                    onClick={() =>
+                      set(
+                        "substitutions",
+                        rows.filter((_, i) => i !== index)
+                      )
+                    }
+                  >
+                    {`Remove substitution ${index + 1}`}
+                  </Button>
+                </span>
+              </div>
+              <Field label="Replace in" group error={err(`${path}.surfaces`)}>
+                <Inline gap={16} wrap>
+                  {SURFACES.map((surface) => (
+                    <Checkbox
+                      key={surface}
+                      label={SURFACE_LABELS[surface]}
+                      checked={row.surfaces.includes(surface)}
+                      onChange={(checked) =>
+                        update(index, {
+                          surfaces: checked
+                            ? [...row.surfaces, surface]
+                            : row.surfaces.filter((entry) => entry !== surface)
+                        })
+                      }
+                    />
+                  ))}
+                </Inline>
+              </Field>
+            </Stack>
+          </Inset>
         );
       })}
       {err("substitutions") && <FieldError>{err("substitutions")}</FieldError>}

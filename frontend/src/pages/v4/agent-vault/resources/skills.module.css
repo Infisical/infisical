@@ -1,27 +1,63 @@
+.skillBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cipher-space-16);
+}
+
 .editorFrame {
+  display: flex;
   min-width: 0;
+  height: 30rem;
+  flex-direction: column;
   container-type: inline-size;
+}
+
+.editorFrame[data-fill] {
+  height: auto;
+  min-height: 30rem;
+  flex: 1 1 0;
 }
 
 .editor {
   display: grid;
   min-width: 0;
   min-height: 0;
+  flex: 1 1 auto;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, auto) minmax(0, 1fr);
   gap: var(--cipher-space-16);
-}
-
-@container (min-width: 560px) {
-  .editor {
-    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
-  }
 }
 
 .treePane {
   display: flex;
   min-width: 0;
+  min-height: 0;
+  max-height: 14rem;
   flex-direction: column;
   gap: var(--cipher-space-8);
+  padding-block-end: var(--cipher-space-8);
+  border-block-end: var(--cipher-size-control-border) solid var(--cipher-line-soft);
+}
+
+.treeScroll {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
+@container (min-width: 560px) {
+  .editor {
+    grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .treePane {
+    max-height: none;
+    padding-block-end: 0;
+    padding-inline-end: var(--cipher-space-16);
+    border-block-end: 0;
+    border-inline-end: var(--cipher-size-control-border) solid var(--cipher-line-soft);
+  }
 }
 
 .treeMeta {
@@ -42,6 +78,7 @@
 .filePane {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex-direction: column;
   gap: var(--cipher-space-8);
 }
@@ -80,7 +117,15 @@
 .fileBody {
   display: flex;
   min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
   flex-direction: column;
+  overflow-y: auto;
+}
+
+.code {
+  flex: 1 0 auto;
+  resize: none;
 }
 
 .unsaved {

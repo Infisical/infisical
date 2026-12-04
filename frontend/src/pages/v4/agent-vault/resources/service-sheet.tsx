@@ -27,6 +27,7 @@ import { SmallText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import axios from "axios";
 
+import { buildHookNarrowing } from "@app/components/agent-vault/hooks/hookSchema";
 import {
   buildCreateServiceRequest,
   buildUpdateServiceRequest,
@@ -804,11 +805,36 @@ export const ServiceSheet = ({
     form.credentialType === AgentVaultCredentialType.SshKey &&
     service?.credential.type === AgentVaultCredentialType.SshKey &&
     service.credential.hasCertificate;
+  const memberSwitch = (field: TAgentVaultMemberProvidedField, label: string, disabled = false) => (
+    <Switch
+      id={`member-provided-${field}`}
+      size="sm"
+      label={
+        <>
+          Member provided<span className="sr-only">{` ${label.toLowerCase()}`}</span>
+        </>
+      }
+      checked={memberProvides(field)}
+      disabled={disabled}
+      onChange={(checked) => toggleMemberProvided(field, checked)}
+    />
+  );
+  const memberProvidedField = (label: string, toggle: ReactNode) => (
+    <Field label={label} help={toggle} wide>
+      <Input
+        disabledReason={`Each member sets their own ${label.toLowerCase()} from the access bundle page.`}
+        icon="lock"
+        aria-label={`${label}, set by each member`}
+        placeholder="Set by each member"
+      />
+    </Field>
+  );
   const variableField = (
     key: "secret" | "username",
     label: string,
     hasStored: boolean,
-    allowsVariables = true
+    allowsVariables = true,
+    toggle?: ReactNode
   ) => {
     const keptKeys =
       hasStored && form[key] === UNCHANGED_SECRET
@@ -834,18 +860,21 @@ export const ServiceSheet = ({
         }
         error={err(key)}
         help={
-          form.credentialType === AgentVaultCredentialType.Basic &&
-          hasStored &&
-          form[key] !== "" ? (
-            <Button
-              variant="ghost"
-              size="xs"
-              aria-label={`Clear ${label.toLowerCase()}`}
-              onClick={() => set(key, "")}
-            >
-              Clear
-            </Button>
-          ) : undefined
+          <>
+            {toggle}
+            {form.credentialType === AgentVaultCredentialType.Basic &&
+              hasStored &&
+              form[key] !== "" && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  aria-label={`Clear ${label.toLowerCase()}`}
+                  onClick={() => set(key, "")}
+                >
+                  Clear
+                </Button>
+              )}
+          </>
         }
         wide
       >
@@ -861,6 +890,13 @@ export const ServiceSheet = ({
       </Field>
     );
   };
+
+  const usernameToggle = memberSwitch(
+    AgentVaultVariableReferenceField.CredentialUsername,
+    "Username",
+    form.credentialType === AgentVaultCredentialType.SshKey
+  );
+  const secretToggle = memberSwitch(AgentVaultVariableReferenceField.CredentialValue, secretLabel);
 
   const credentialContent = (
     <Stack gap={16}>
@@ -931,25 +967,16 @@ export const ServiceSheet = ({
         </Inline>
       )}
       {(form.credentialType === AgentVaultCredentialType.Basic ||
-        form.credentialType === AgentVaultCredentialType.SshKey) && (
-        <>
-          <Switch
-            label="Each member enters their own username"
-            checked={memberProvides(AgentVaultVariableReferenceField.CredentialUsername)}
-            disabled={form.credentialType === AgentVaultCredentialType.SshKey}
-            onChange={(checked) =>
-              toggleMemberProvided(AgentVaultVariableReferenceField.CredentialUsername, checked)
-            }
-          />
-          {!memberProvides(AgentVaultVariableReferenceField.CredentialUsername) &&
-            variableField(
+        form.credentialType === AgentVaultCredentialType.SshKey) &&
+        (memberProvides(AgentVaultVariableReferenceField.CredentialUsername)
+          ? memberProvidedField("Username", usernameToggle)
+          : variableField(
               "username",
               "Username",
               hasStoredUsername,
-              form.credentialType !== AgentVaultCredentialType.SshKey
-            )}
-        </>
-      )}
+              form.credentialType !== AgentVaultCredentialType.SshKey,
+              usernameToggle
+            ))}
       {form.credentialType === AgentVaultCredentialType.SshKey && (
         <>
           <Field label="Private key" error={err("sshPrivateKey")} wide>
@@ -1002,19 +1029,10 @@ export const ServiceSheet = ({
           </Field>
         </>
       )}
-      {(isBearer || form.credentialType === AgentVaultCredentialType.Basic) && (
-        <>
-          <Switch
-            label={`Each member enters their own ${secretLabel.toLowerCase()}`}
-            checked={memberProvides(AgentVaultVariableReferenceField.CredentialValue)}
-            onChange={(checked) =>
-              toggleMemberProvided(AgentVaultVariableReferenceField.CredentialValue, checked)
-            }
-          />
-          {!memberProvides(AgentVaultVariableReferenceField.CredentialValue) &&
-            variableField("secret", secretLabel, hasStoredSecret)}
-        </>
-      )}
+      {(isBearer || form.credentialType === AgentVaultCredentialType.Basic) &&
+        (memberProvides(AgentVaultVariableReferenceField.CredentialValue)
+          ? memberProvidedField(secretLabel, secretToggle)
+          : variableField("secret", secretLabel, hasStoredSecret, true, secretToggle))}
       {!nativeType && (
         <>
           <Separator />
@@ -1100,9 +1118,11 @@ export const ServiceSheet = ({
   const hookNarrowingContent = (() => {
     if (!form.hook.hookId) return null;
     const setNarrowing = (values: Partial<TServiceForm["hook"]>) => {
-      patch({ hook: { ...form.hook, ...values } });
+      setForm((current) => ({ ...current, hook: { ...current.hook, ...values } }));
       setErrors((current) =>
-        Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith("hook.")))
+        Object.fromEntries(
+          Object.entries(current).filter(([key]) => key !== "hook" && !key.startsWith("hook."))
+        )
       );
     };
     if (kind === "http")
@@ -1183,9 +1203,60 @@ export const ServiceSheet = ({
     }
     if (isMcp && form.credentialType === AgentVaultCredentialType.OAuth)
       return `OAuth, ${oauthStatusLabel(form, service).toLowerCase()}`;
-    const label = credentialLabel(form.serviceType, form.credentialType);
-    return form.memberProvidedFields.length ? `${label}, entered by each member` : label;
+    return credentialLabel(form.serviceType, form.credentialType);
   })();
+  const fieldOutcome = (key: "secret" | "username", field: TAgentVaultMemberProvidedField) => {
+    if (memberProvides(field)) return "Set by each member";
+    const value = form[key];
+    if (
+      !service ||
+      service.credential.type !== form.credentialType ||
+      storedMemberProvided(service, field)
+    )
+      return value ? "Set" : "None";
+    if (value === UNCHANGED_SECRET) return "Unchanged";
+    if (value) return "Replaced";
+    return form.credentialType === AgentVaultCredentialType.Basic ? "Cleared" : "Unchanged";
+  };
+  const hasStoredKey = service?.credential.type === AgentVaultCredentialType.SshKey;
+  const keyOutcome = (value: string | undefined, hasStored: boolean, isRemoved = false) => {
+    if (hasStored && isRemoved) return "Removed";
+    if (hasStored && (value === UNCHANGED_SECRET || !value?.trim())) return "Unchanged";
+    if (value?.trim()) return hasStored ? "Replaced" : "Set";
+    return "None";
+  };
+  const credentialFieldItems: [string, string][] = (() => {
+    if (form.credentialType === AgentVaultCredentialType.SshKey)
+      return [
+        ["Username", keyOutcome(form.username, hasStoredKey)],
+        ["Private key", keyOutcome(form.sshPrivateKey, hasStoredKey)],
+        [
+          "Certificate",
+          keyOutcome(form.sshCertificate, Boolean(hasCertificateToKeep), form.sshCertificateRemoved)
+        ]
+      ];
+    if (form.credentialType === AgentVaultCredentialType.Basic)
+      return [
+        ["Username", fieldOutcome("username", AgentVaultVariableReferenceField.CredentialUsername)],
+        ["Password", fieldOutcome("secret", AgentVaultVariableReferenceField.CredentialValue)]
+      ];
+    if (isBearer)
+      return [["Token", fieldOutcome("secret", AgentVaultVariableReferenceField.CredentialValue)]];
+    return [];
+  })();
+  const tlsSummary = (() => {
+    if (!form.tlsEnabled) return "Off";
+    if (!form.tlsVerify) return "On, doesn't verify the certificate";
+    return form.tlsCa.trim()
+      ? "On, verifies the certificate with a custom CA"
+      : "On, verifies the certificate";
+  })();
+  const hookNarrowing = buildHookNarrowing(form.hook, form.serviceType);
+  const hookChecks =
+    [hookNarrowing.methods, hookNarrowing.paths, hookNarrowing.tools]
+      .filter((values) => values?.length)
+      .map((values) => values?.join(", "))
+      .join(" on ") || (nativeType ? "Every connection" : "Every request");
   const toolsSummary =
     form.toolScope === McpToolScope.All ? "All tools" : `${form.allowedTools.length} selected`;
 
@@ -1196,6 +1267,8 @@ export const ServiceSheet = ({
       ? [["Description", form.description.trim()] as [string, string]]
       : []),
     [isMcp ? "Server URL" : "Target", reviewTarget || "-"],
+    ...(isMcp ? [["Transport", TRANSPORT_LABELS[form.transport]] as [string, string]] : []),
+    ...(hasDatabase(form.serviceType) ? [["TLS", tlsSummary] as [string, string]] : []),
     ...(kind === "http"
       ? ([
           ["Methods", isAllMethods(form.methods) ? "All methods" : form.methods.join(", ")],
@@ -1203,6 +1276,7 @@ export const ServiceSheet = ({
         ] as [string, string][])
       : []),
     ["Credential", credentialSummary],
+    ...credentialFieldItems,
     ...(isMcp ? [["Tools", toolsSummary] as [string, string]] : []),
     ...(form.customHeaders.length
       ? [
@@ -1220,7 +1294,8 @@ export const ServiceSheet = ({
           ] as [string, string]
         ]
       : []),
-    ...(canReadHooks ? [["Hook", form.hook.hookName || "Off"] as [string, string]] : [])
+    ...(canReadHooks ? [["Hook", form.hook.hookName || "Off"] as [string, string]] : []),
+    ...(canReadHooks && form.hook.hookId ? [["Hook checks", hookChecks] as [string, string]] : [])
   ];
 
   const isAuthorizationMissing = isOAuthAuthorizationMissing(form, service);
