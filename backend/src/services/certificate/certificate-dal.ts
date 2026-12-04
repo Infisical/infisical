@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import { TableName, TCertificates, TCertificatesInsert } from "@app/db/schemas";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
+import { PQC_KEY_ALGORITHMS } from "@app/lib/crypto/pqc/pqc-utils";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
@@ -34,23 +35,7 @@ import { EnrollmentType } from "@app/services/certificate-profile/certificate-pr
 import { applyMetadataFilter } from "@app/services/resource-metadata/resource-metadata-fns";
 
 import { keySizeToAlgorithms, toMinimalSerialNumber } from "./certificate-fns";
-import { CertKeyAlgorithm, CertStatus } from "./certificate-types";
-
-// Scoped to UI-surfaced algorithms; intentionally narrower than pqc-utils.PQC_ALGORITHMS.
-export const PQC_KEY_ALGORITHMS: string[] = [
-  CertKeyAlgorithm.ML_DSA_44,
-  CertKeyAlgorithm.ML_DSA_65,
-  CertKeyAlgorithm.ML_DSA_87
-];
-
-export const NON_PQC_KEY_ALGORITHMS: string[] = [
-  CertKeyAlgorithm.RSA_2048,
-  CertKeyAlgorithm.RSA_3072,
-  CertKeyAlgorithm.RSA_4096,
-  CertKeyAlgorithm.ECDSA_P256,
-  CertKeyAlgorithm.ECDSA_P384,
-  CertKeyAlgorithm.ECDSA_P521
-];
+import { CertStatus } from "./certificate-types";
 
 export type TCertificateDALFactory = ReturnType<typeof certificateDALFactory>;
 
@@ -306,6 +291,7 @@ export const certificateDALFactory = (db: TDbClient) => {
     metadataFilter?: Array<{ key: string; value?: string }>;
     extendedKeyUsage?: string;
     keyAlgorithm?: string | string[];
+    excludeKeyAlgorithm?: string[];
     signatureAlgorithm?: string;
     keySizes?: number[];
     caIds?: string[];
@@ -436,6 +422,15 @@ export const certificateDALFactory = (db: TDbClient) => {
       } else {
         q = q.andWhere(`${TableName.Certificate}.keyAlgorithm`, filters.keyAlgorithm);
       }
+    }
+
+    if (filters.excludeKeyAlgorithm && filters.excludeKeyAlgorithm.length > 0) {
+      const excluded = filters.excludeKeyAlgorithm;
+      q = q.where((qb) => {
+        void qb
+          .whereNotIn(`${TableName.Certificate}.keyAlgorithm`, excluded)
+          .orWhereNull(`${TableName.Certificate}.keyAlgorithm`);
+      });
     }
 
     if (filters.signatureAlgorithm) {
@@ -1233,6 +1228,7 @@ export const certificateDALFactory = (db: TDbClient) => {
         metadataFilter,
         extendedKeyUsage,
         keyAlgorithm,
+        excludeKeyAlgorithm,
         signatureAlgorithm,
         keySizes,
         caIds,
@@ -1267,6 +1263,7 @@ export const certificateDALFactory = (db: TDbClient) => {
           metadataFilter,
           extendedKeyUsage,
           keyAlgorithm,
+          excludeKeyAlgorithm,
           signatureAlgorithm,
           keySizes,
           caIds,

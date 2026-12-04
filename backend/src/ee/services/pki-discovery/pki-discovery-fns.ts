@@ -10,11 +10,11 @@ import { getConfig } from "@app/lib/config/env";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import { isPrivateIp } from "@app/lib/ip/ipRange";
 import { logger } from "@app/lib/logger";
+import { extractCertificateAlgorithms } from "@app/services/certificate/certificate-fns";
 import {
   CertExtendedKeyUsage,
   CertExtendedKeyUsageOIDToName,
-  CertKeyUsage,
-  CertSignatureAlgorithm
+  CertKeyUsage
 } from "@app/services/certificate/certificate-types";
 
 import {
@@ -316,6 +316,7 @@ export const parseCertificateDer = (derBuffer: Buffer): TScanCertificateResult |
   try {
     const nodeCert = new crypto.X509Certificate(derBuffer);
     const x509Cert = new x509.X509Certificate(asNonSharedBuffer(derBuffer));
+    const { keyAlgorithm, signatureAlgorithm } = extractCertificateAlgorithms(x509Cert);
 
     const altNames = nodeCert.subjectAltName
       ?.split(", ")
@@ -363,10 +364,8 @@ export const parseCertificateDer = (derBuffer: Buffer): TScanCertificateResult |
       subjectCountry: getNameField(subject, "C"),
       subjectState: getNameField(subject, "ST"),
       subjectLocality: getNameField(subject, "L"),
-      // eslint-disable-next-line @typescript-eslint/no-use-before-define
-      keyAlgorithm: extractKeyAlgorithm(x509Cert),
-      // eslint-disable-next-line @typescript-eslint/no-use-before-define
-      signatureAlgorithm: extractSignatureAlgorithm(x509Cert),
+      keyAlgorithm,
+      signatureAlgorithm,
       keyUsages,
       extendedKeyUsages,
       isCA: basicConstraints ? basicConstraints.ca : nodeCert.ca,
@@ -377,57 +376,6 @@ export const parseCertificateDer = (derBuffer: Buffer): TScanCertificateResult |
   } catch (error) {
     logger.error(error, "Failed to parse discovered certificate");
     return null;
-  }
-};
-
-const extractKeyAlgorithm = (x509Cert: x509.X509Certificate): string | undefined => {
-  try {
-    const { algorithm } = x509Cert.publicKey;
-    const algoName = (algorithm as { name?: string }).name;
-    if (!algoName) return undefined;
-
-    if (algoName === "RSASSA-PKCS1-v1_5" || algoName === "RSA-PSS" || algoName === "RSA-OAEP") {
-      const { modulusLength } = algorithm as { modulusLength?: number };
-      return modulusLength ? `RSA-${modulusLength}` : "RSA";
-    }
-
-    if (algoName === "ECDSA" || algoName === "ECDH") {
-      const { namedCurve } = algorithm as { namedCurve?: string };
-      return namedCurve ? `EC-${namedCurve}` : "EC";
-    }
-
-    if (algoName === "Ed25519" || algoName === "Ed448") {
-      return algoName;
-    }
-
-    return algoName;
-  } catch {
-    return undefined;
-  }
-};
-
-const SIG_ALG_MAP: Record<string, Record<string, CertSignatureAlgorithm>> = {
-  "RSASSA-PKCS1-v1_5": {
-    "SHA-256": CertSignatureAlgorithm.RSA_SHA256,
-    "SHA-384": CertSignatureAlgorithm.RSA_SHA384,
-    "SHA-512": CertSignatureAlgorithm.RSA_SHA512
-  },
-  ECDSA: {
-    "SHA-256": CertSignatureAlgorithm.ECDSA_SHA256,
-    "SHA-384": CertSignatureAlgorithm.ECDSA_SHA384,
-    "SHA-512": CertSignatureAlgorithm.ECDSA_SHA512
-  }
-};
-
-const extractSignatureAlgorithm = (x509Cert: x509.X509Certificate): CertSignatureAlgorithm | undefined => {
-  try {
-    const { name } = x509Cert.signatureAlgorithm;
-    const hashName = (x509Cert.signatureAlgorithm as { hash?: { name?: string } }).hash?.name;
-    if (!hashName) return undefined;
-
-    return SIG_ALG_MAP[name]?.[hashName];
-  } catch {
-    return undefined;
   }
 };
 

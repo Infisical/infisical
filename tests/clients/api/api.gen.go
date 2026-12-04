@@ -5231,6 +5231,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureEntraId          GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-entra-id"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureKeyVault         GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-key-vault"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsBitbucket             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "bitbucket"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsBuildkite             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "buildkite"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsCamunda               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "camunda"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsCheckly               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "checkly"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsChef                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "chef"
@@ -5338,6 +5339,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureEntraId          GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-entra-id"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureKeyVault         GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-key-vault"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsBitbucket             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "bitbucket"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsBuildkite             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "buildkite"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsCamunda               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "camunda"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsCheckly               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "checkly"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsChef                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "chef"
@@ -5452,6 +5454,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureEntraId          GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-entra-id"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureKeyVault         GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-key-vault"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsBitbucket             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "bitbucket"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsBuildkite             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "buildkite"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsCamunda               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "camunda"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsCheckly               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "checkly"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsChef                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "chef"
@@ -5559,6 +5562,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureEntraId          GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-entra-id"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureKeyVault         GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-key-vault"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsBitbucket             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "bitbucket"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsBuildkite             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "buildkite"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsCamunda               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "camunda"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsCheckly               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "checkly"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsChef                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "chef"
@@ -41010,13 +41014,14 @@ type CreateCertificateInventoryViewJSONBody struct {
 	ApplicationId *openapi_types.UUID                              `json:"applicationId,omitempty"`
 	Columns       *[]CreateCertificateInventoryViewJSONBodyColumns `json:"columns,omitempty"`
 	Filters       *struct {
-		ApplicationIds  *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
-		CaIds           *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
-		EnrollmentTypes *[]string                                                    `json:"enrollmentTypes,omitempty"`
-		IncludeDeleted  *bool                                                        `json:"includeDeleted,omitempty"`
-		KeyAlgorithm    *CreateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
-		KeySizes        *[]int                                                       `json:"keySizes,omitempty"`
-		Metadata        *[]struct {
+		ApplicationIds      *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
+		CaIds               *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
+		EnrollmentTypes     *[]string                                                    `json:"enrollmentTypes,omitempty"`
+		ExcludeKeyAlgorithm *[]string                                                    `json:"excludeKeyAlgorithm,omitempty"`
+		IncludeDeleted      *bool                                                        `json:"includeDeleted,omitempty"`
+		KeyAlgorithm        *CreateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
+		KeySizes            *[]int                                                       `json:"keySizes,omitempty"`
+		Metadata            *[]struct {
 			Key   string  `json:"key"`
 			Value *string `json:"value,omitempty"`
 		} `json:"metadata,omitempty"`
@@ -41062,13 +41067,14 @@ type CreateCertificateInventoryViewJSONBody_Filters_Source struct {
 type UpdateCertificateInventoryViewJSONBody struct {
 	Columns *[]UpdateCertificateInventoryViewJSONBodyColumns `json:"columns,omitempty"`
 	Filters *struct {
-		ApplicationIds  *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
-		CaIds           *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
-		EnrollmentTypes *[]string                                                    `json:"enrollmentTypes,omitempty"`
-		IncludeDeleted  *bool                                                        `json:"includeDeleted,omitempty"`
-		KeyAlgorithm    *UpdateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
-		KeySizes        *[]int                                                       `json:"keySizes,omitempty"`
-		Metadata        *[]struct {
+		ApplicationIds      *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
+		CaIds               *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
+		EnrollmentTypes     *[]string                                                    `json:"enrollmentTypes,omitempty"`
+		ExcludeKeyAlgorithm *[]string                                                    `json:"excludeKeyAlgorithm,omitempty"`
+		IncludeDeleted      *bool                                                        `json:"includeDeleted,omitempty"`
+		KeyAlgorithm        *UpdateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
+		KeySizes            *[]int                                                       `json:"keySizes,omitempty"`
+		Metadata            *[]struct {
 			Key   string  `json:"key"`
 			Value *string `json:"value,omitempty"`
 		} `json:"metadata,omitempty"`
@@ -42754,6 +42760,9 @@ type SearchCertificatesJSONBody struct {
 
 	// EnrollmentTypes Filter by enrollment types (e.g. 'api', 'est', 'acme', 'scep').
 	EnrollmentTypes *[]SearchCertificatesJSONBodyEnrollmentTypes `json:"enrollmentTypes,omitempty"`
+
+	// ExcludeKeyAlgorithm List of key algorithms to leave out, for example ['ML-DSA-65']. Certificates with no recorded key algorithm are kept.
+	ExcludeKeyAlgorithm *[]string `json:"excludeKeyAlgorithm,omitempty"`
 
 	// ExtendedKeyUsage Filter by extended key usage. Only certificates containing this EKU will be returned (e.g. 'codeSigning', 'serverAuth').
 	ExtendedKeyUsage *string `json:"extendedKeyUsage,omitempty"`
@@ -56760,6 +56769,9 @@ type SearchProjectCertificatesJSONBody struct {
 
 	// EnrollmentTypes Filter by enrollment types (e.g. 'api', 'est', 'acme', 'scep').
 	EnrollmentTypes *[]string `json:"enrollmentTypes,omitempty"`
+
+	// ExcludeKeyAlgorithm Leave out certificates with these key algorithms (e.g. ['ML-DSA-65']). Certificates with no recorded key algorithm are kept.
+	ExcludeKeyAlgorithm *[]string `json:"excludeKeyAlgorithm,omitempty"`
 
 	// ExtendedKeyUsage Filter by extended key usage. Only certificates containing this EKU will be returned (e.g. 'codeSigning', 'serverAuth').
 	ExtendedKeyUsage *string `json:"extendedKeyUsage,omitempty"`

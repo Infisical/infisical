@@ -90,4 +90,69 @@ describe("processDiscoveredCertificate", () => {
       primary
     );
   });
+
+  const makeExistingCertDAL = (existingCert: Record<string, unknown>) => ({
+    findOneLiveFirst: vi.fn().mockResolvedValue(existingCert),
+    primaryNode: vi.fn(),
+    updateById: vi.fn().mockResolvedValue({})
+  });
+
+  const runWithExisting = (certificateDAL: ReturnType<typeof makeExistingCertDAL>, result = certResult) =>
+    processDiscoveredCertificate(result, "project-1", {
+      certificateDAL,
+      certificateBodyDAL: {},
+      kmsEncryptor: vi.fn()
+    } as unknown as Parameters<typeof processDiscoveredCertificate>[2]);
+
+  it("refreshes stale algorithms on a certificate discovery found before", async () => {
+    const certificateDAL = makeExistingCertDAL({
+      id: "cert-1",
+      source: "discovered",
+      keyAlgorithm: "2.16.840.1.101.3.4.3.18",
+      signatureAlgorithm: null
+    });
+
+    const result = await runWithExisting(certificateDAL, {
+      ...certResult,
+      keyAlgorithm: "ML-DSA-65",
+      signatureAlgorithm: "ML-DSA-65"
+    });
+
+    expect(result).toBe("cert-1");
+    expect(certificateDAL.updateById).toHaveBeenCalledWith("cert-1", {
+      keyAlgorithm: "ML-DSA-65",
+      signatureAlgorithm: "ML-DSA-65"
+    });
+  });
+
+  it("leaves issued certificates and unparsed algorithms alone", async () => {
+    const issued = makeExistingCertDAL({ id: "cert-1", source: "issued", keyAlgorithm: "RSA_2048" });
+    await runWithExisting(issued, { ...certResult, keyAlgorithm: "RSA_4096" });
+    expect(issued.updateById).not.toHaveBeenCalled();
+
+    const discovered = makeExistingCertDAL({
+      id: "cert-2",
+      source: "discovered",
+      keyAlgorithm: "RSA_2048",
+      signatureAlgorithm: "RSA-SHA256"
+    });
+    await runWithExisting(discovered, { ...certResult, keyAlgorithm: "RSA_2048" });
+    expect(discovered.updateById).not.toHaveBeenCalled();
+  });
+
+  it("skips deleted certificates and still links when the refresh fails", async () => {
+    const deleted = makeExistingCertDAL({
+      id: "cert-1",
+      source: "discovered",
+      keyAlgorithm: "RSA-2048",
+      deletedAt: new Date("2026-11-01T00:00:00Z")
+    });
+    await runWithExisting(deleted, { ...certResult, keyAlgorithm: "RSA_2048" });
+    expect(deleted.updateById).not.toHaveBeenCalled();
+
+    const failing = makeExistingCertDAL({ id: "cert-2", source: "discovered", keyAlgorithm: "RSA-2048" });
+    failing.updateById.mockRejectedValue(new Error("connection reset"));
+    const result = await runWithExisting(failing, { ...certResult, keyAlgorithm: "RSA_2048" });
+    expect(result).toBe("cert-2");
+  });
 });
