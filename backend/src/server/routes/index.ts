@@ -1345,8 +1345,6 @@ export const registerRoutes = async (
     gatewayConnectionService
   });
 
-  // gitHubAppService is created after gatewayPoolService (below) due to dependency on gateway services
-
   const invalidateCacheQueue = invalidateCacheQueueFactory({
     keyStore,
     queueService

@@ -2,6 +2,7 @@ import z from "zod";
 
 import { RelaysSchema } from "@app/db/schemas";
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
+import { EventType, UserAgentType } from "@app/domains/platform/audit-log/ce/module";
 import {
   AuthMethodViewSchema,
   resourceAuthMethodAuditMetadata,
@@ -10,7 +11,6 @@ import {
   validateAccountIds,
   validatePrincipalArns
 } from "@app/domains/platform/resource-auth/ce/module";
-import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
