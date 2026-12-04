@@ -623,7 +623,10 @@ const refreshDiscoveredAlgorithms = async (
   try {
     await certificateDAL.updateById(existingCert.id, update);
   } catch (error) {
-    logger.error({ error, certificateId: existingCert.id }, "Failed to refresh discovered certificate algorithms");
+    logger.error(
+      { error, certificateId: existingCert.id },
+      `Failed to refresh discovered certificate algorithms [certificateId=${existingCert.id}]`
+    );
   }
 };
 

@@ -28,6 +28,9 @@ const LEGACY_EC_TO_NAME: Record<string, string> = {
   "EC-P-521": "EC_secp521r1"
 };
 
+const BATCH_SIZE = 1000;
+const BATCH_STATEMENT_TIMEOUT = "60s";
+
 const renameCase = (mapping: Record<string, string>) => {
   const entries = Object.entries(mapping);
   return {
@@ -36,27 +39,49 @@ const renameCase = (mapping: Record<string, string>) => {
   };
 };
 
+const updateInBatches = async (
+  knex: Knex,
+  setSql: string,
+  setBindings: string[],
+  whereSql: string,
+  whereBindings: string[]
+) => {
+  for (;;) {
+    // eslint-disable-next-line no-await-in-loop
+    const updated = await knex.transaction(async (tx) => {
+      await tx.raw(`SET LOCAL statement_timeout = '${BATCH_STATEMENT_TIMEOUT}'`);
+      const result = await tx.raw(
+        `UPDATE ?? SET "keyAlgorithm" = ${setSql} WHERE id IN (SELECT id FROM ?? WHERE ${whereSql} LIMIT ${BATCH_SIZE})`,
+        [TableName.Certificate, ...setBindings, TableName.Certificate, ...whereBindings]
+      );
+      return (result as { rowCount: number }).rowCount;
+    });
+    if (updated < BATCH_SIZE) return;
+  }
+};
+
+const PQC_OIDS = Object.keys(PQC_OID_TO_NAME);
+
 export async function up(knex: Knex): Promise<void> {
   const hasColumn = await knex.schema.hasColumn(TableName.Certificate, "keyAlgorithm");
   if (!hasColumn) return;
 
   const pqc = renameCase(PQC_OID_TO_NAME);
-  await knex.raw(
-    `UPDATE ?? SET "keyAlgorithm" = CASE ${pqc.sql} END WHERE "keyAlgorithm" IN (${Object.keys(PQC_OID_TO_NAME)
-      .map(() => "?")
-      .join(",")})`,
-    [TableName.Certificate, ...pqc.bindings, ...Object.keys(PQC_OID_TO_NAME)]
+  await updateInBatches(
+    knex,
+    `CASE ${pqc.sql} END`,
+    pqc.bindings,
+    `"keyAlgorithm" IN (${PQC_OIDS.map(() => "?").join(",")})`,
+    PQC_OIDS
   );
 
   const ec = renameCase(LEGACY_EC_TO_NAME);
-  await knex.raw(
-    `UPDATE ?? SET "keyAlgorithm" = CASE
-      ${ec.sql}
-      WHEN starts_with("keyAlgorithm", 'RSA-') THEN 'RSA_' || substr("keyAlgorithm", 5)
-      ELSE 'EC_' || substr("keyAlgorithm", 4)
-    END
-    WHERE "source" = ? AND (starts_with("keyAlgorithm", 'RSA-') OR starts_with("keyAlgorithm", 'EC-'))`,
-    [TableName.Certificate, ...ec.bindings, DISCOVERED_SOURCE]
+  await updateInBatches(
+    knex,
+    `CASE ${ec.sql} WHEN starts_with("keyAlgorithm", 'RSA-') THEN 'RSA_' || substr("keyAlgorithm", 5) ELSE 'EC_' || substr("keyAlgorithm", 4) END`,
+    ec.bindings,
+    `"source" = ? AND (starts_with("keyAlgorithm", 'RSA-') OR starts_with("keyAlgorithm", 'EC-'))`,
+    [DISCOVERED_SOURCE]
   );
 }
 
@@ -65,13 +90,14 @@ export async function down(knex: Knex): Promise<void> {
   if (!hasColumn) return;
 
   const ec = renameCase(Object.fromEntries(Object.entries(LEGACY_EC_TO_NAME).map(([legacy, name]) => [name, legacy])));
-  await knex.raw(
-    `UPDATE ?? SET "keyAlgorithm" = CASE
-      ${ec.sql}
-      WHEN starts_with("keyAlgorithm", 'RSA_') THEN 'RSA-' || substr("keyAlgorithm", 5)
-      ELSE 'EC-' || substr("keyAlgorithm", 4)
-    END
-    WHERE "source" = ? AND (starts_with("keyAlgorithm", 'RSA_') OR starts_with("keyAlgorithm", 'EC_'))`,
-    [TableName.Certificate, ...ec.bindings, DISCOVERED_SOURCE]
+  await updateInBatches(
+    knex,
+    `CASE ${ec.sql} WHEN starts_with("keyAlgorithm", 'RSA_') THEN 'RSA-' || substr("keyAlgorithm", 5) ELSE 'EC-' || substr("keyAlgorithm", 4) END`,
+    ec.bindings,
+    `"source" = ? AND (starts_with("keyAlgorithm", 'RSA_') OR starts_with("keyAlgorithm", 'EC_'))`,
+    [DISCOVERED_SOURCE]
   );
 }
+
+const config = { transaction: false };
+export { config };
