@@ -140,7 +140,7 @@ const KeySourceField = ({ draft, patch, plan }: StepProps & { plan?: CaPlan }) =
             keySource: source,
             keyAlgorithm: supports(source, draft.keyAlgorithm)
               ? draft.keyAlgorithm
-              : CertKeyAlgorithm.ECDSA_P256
+              : CertKeyAlgorithm.ECDSA_P384
           });
         }}
       />
