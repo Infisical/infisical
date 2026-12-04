@@ -8,7 +8,7 @@ Kubernetes discovery finds the certificates stored in `kubernetes.io/tls` secret
 ## Prerequisites
 
 - A [gateway](/documentation/platform/gateways/gateway-deployment) running the latest version, deployed inside the cluster or where it can reach the cluster's API server
-- A [Kubernetes connection](/integrations/app-connections/kubernetes) for each cluster, configured to use a gateway or a [gateway pool](/documentation/platform/gateways/gateway-pools)
+- A [Kubernetes connection](/integrations/app-connections/kubernetes) for each cluster
 - The [permissions](#service-account-permissions) that the connection's service account needs to list secrets
 
 ## Service account permissions
@@ -142,6 +142,8 @@ After each scan, the installations match the namespaces the scan listed:
 
 If the scan can't list a namespace, the installations in that namespace stay as they are. If the scan stops early, such as at the limit of 5,000 secrets, it doesn't remove any installations.
 
+Infisical records each removal in the project's [audit logs](/documentation/platform/audit-logs) as a deleted installation event that names the discovery job. On the job's page, the **Removed** column in **Scan Runs** shows how many installations each scan removed.
+
 ## Create a Kubernetes discovery job
 
 <Tabs>
@@ -195,6 +197,7 @@ If the scan can't list a namespace, the installations in that namespace stay as 
     - If the service account can't list secrets in a namespace, grant it the [permissions](#service-account-permissions) for that namespace
     - If a certificate couldn't be read, check that the secret's `tls.crt` holds a PEM certificate
     - If the scan stopped after 5,000 secrets, list namespaces on the job and split them across several jobs
+    - If the listing of a namespace failed partway, scan the job again later (this scan kept the secrets it read and removed no installations)
   </Accordion>
   <Accordion title="Why does the scan fail because the service account can't read the kube-system namespace?">
     Infisical needs the ID of the `kube-system` namespace to [identify the cluster](#cluster-identity). Grant the service account `get` on that namespace with the ClusterRole in [Service account permissions](#service-account-permissions).
@@ -203,7 +206,7 @@ If the scan can't list a namespace, the installations in that namespace stay as 
     The gateway on the connection runs a version from before Kubernetes discovery. [Update the gateway](/documentation/platform/gateways/gateway-deployment) to the latest version, then scan again.
   </Accordion>
   <Accordion title="Can I scan a cluster without a gateway?">
-    No. Every connection on the job needs a gateway or a gateway pool, because the gateway reads the secrets inside your network and sends Infisical only the certificates. If the cluster's API server is public, use a Service Account Token connection with a gateway that can reach the API server.
+    No. The gateway reads the secrets inside your network and sends Infisical only the certificates, so every Kubernetes connection has a gateway or a [gateway pool](/documentation/platform/gateways/gateway-pools). If the cluster's API server is public, use a Service Account Token connection with any gateway that can reach the API server.
   </Accordion>
 </AccordionGroup>
 

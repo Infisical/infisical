@@ -9,7 +9,7 @@ A Kubernetes connection authenticates Infisical to a Kubernetes cluster as a [se
 The connection has two methods:
 
 - **Gateway Service Account**: Infisical authenticates as the service account of an [Infisical Gateway](/documentation/platform/gateways/overview) that runs inside the cluster, so Infisical stores no credentials
-- **Service Account Token**: Infisical authenticates with the address of the cluster's API server and a service account token that you provide
+- **Service Account Token**: Infisical reaches the cluster's API server through a gateway and authenticates with a service account token that you provide
 
 <Note>
   This guide only authenticates Infisical with Kubernetes. Once the app connection is ready, you can [use it to set up integrations](#step-3-configure-integrations).
@@ -20,7 +20,7 @@ The connection has two methods:
 - `kubectl` access to the cluster
 - For the Gateway Service Account method, a [gateway deployed inside the cluster](/documentation/platform/gateways/gateway-deployment)
 - For the Service Account Token method, permission to create service accounts and secrets in the cluster
-- For the Service Account Token method, a [gateway](/documentation/platform/gateways/gateway-deployment) that can reach the cluster's API server, if the API server is on a private network
+- For the Service Account Token method, a [gateway](/documentation/platform/gateways/gateway-deployment) that can reach the cluster's API server
 
 ## Step 1: Choose the service account
 
@@ -88,8 +88,8 @@ Next, create the app connection in Infisical.
 
           ![App Connections Tab](/images/app-connections/general/add-connection.png)
         </View>
-        <View title="Project-level">
-          In your Certificate Manager project, select **Settings** from the sidebar, then open the **App Connections** tab.
+        <View title="Certificate Manager">
+          In Certificate Manager, go to **Settings** > **App Connections**.
 
           ![App Connections Tab](/images/app-connections/general/cert-manager-app-connections.png)
         </View>
@@ -109,7 +109,7 @@ Next, create the app connection in Infisical.
             ![Kubernetes Connection Form for the Gateway Service Account Method](/images/app-connections/kubernetes/kubernetes-app-connection-gateway-service-account-form.png)
           </Tab>
           <Tab title="Service Account Token">
-            - **Gateway** (optional): The gateway that connects to the API server
+            - **Gateway**: A gateway that can reach the cluster's API server
             - **Cluster URL**: The address of the cluster's API server without a path, such as `https://k8s.example.com:6443`
             - **Service Account Token**: The token from [Step 1](#step-1-choose-the-service-account)
             - **Verify TLS Certificate**: Whether Infisical checks the API server's certificate (on by default)
@@ -158,7 +158,7 @@ Next, create the app connection in Infisical.
       ```
     </CodeGroup>
 
-    For the Service Account Token method, `gatewayId` and `sslCertificate` are optional.
+    Both methods need a `gatewayId` or a `gatewayPoolId`. For the Service Account Token method, `sslCertificate` is optional.
   </Tab>
 </Tabs>
 
@@ -179,8 +179,8 @@ Now that your Kubernetes app connection is configured, you can use it to set up 
 ## FAQ
 
 <AccordionGroup>
-  <Accordion title="Can I change the gateway on a Gateway Service Account connection?">
-    Yes. Select another gateway on the connection, and Infisical validates the connection again through the new gateway. You can't remove the gateway, because the connection authenticates as the gateway's service account.
+  <Accordion title="Can I change a connection's gateway?">
+    Yes. Select another gateway or gateway pool on the connection, and Infisical validates the connection again through the new gateway or pool. You can't remove the gateway, because Infisical reaches the cluster only through the gateway.
   </Accordion>
   <Accordion title="Why does Infisical report that the gateway isn't running inside a Kubernetes cluster?">
     The Gateway Service Account method only works with a gateway that runs as a pod in the cluster, because Infisical uses the pod's service account. If the gateway runs outside the cluster, use the Service Account Token method instead.
