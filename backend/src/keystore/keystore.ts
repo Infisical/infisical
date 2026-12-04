@@ -206,6 +206,7 @@ export const KeyStorePrefixes = {
   TelemetryAuditLogsViewed: (orgId: string, distinctId: string) =>
     `telemetry-audit-logs-viewed:${orgId}:${distinctId}` as const,
   TelemetryIdentify: (distinctId: string) => `telemetry-identify:${distinctId}` as const,
+  TelemetryPamOrgUsageReportedOrgs: "telemetry-pam-org-usage-reported-orgs",
   SecretDalVersion: (projectId: string) =>
     `${SECRET_MANAGER_CACHE_PREFIX}:${projectId}:secrets_v2-dal-version` as const,
   SecretsServiceLayerCache: (arg: {
@@ -368,6 +369,7 @@ export const KeyStoreTtls = {
   StepUpMfaLockoutInSeconds: 300, // 5 minutes - temporary lockout after too many failed step-up attempts
   TelemetryGroupIdentifyInSeconds: 3600, // 1 hour
   TelemetryAuditLogsViewedInSeconds: 3600, // 1 hour
+  TelemetryPamOrgUsageReportedOrgsInSeconds: 30 * 24 * 60 * 60, // 30 days
   SecretEtagInSeconds: 900, // 15 minutes
   PkiAcmeNonceInSeconds: 300, // 5 minutes
   MicrosoftAutoenrollmentReplayInSeconds: 600, // 10 minutes
