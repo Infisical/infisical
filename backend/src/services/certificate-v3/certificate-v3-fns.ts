@@ -73,7 +73,9 @@ export const describeExternalCaValidityRetry = ({
     return `Remove them. Microsoft ADCS takes the validity from its certificate template.`;
   }
   if (caType === CaType.AZURE_AD_CS) {
-    return `Remove them, or replace them with ttl if the CA has custom validity periods turned on. Otherwise Azure ADCS takes the validity from its certificate template.`;
+    return profileDefaultTtlDays
+      ? `Remove them to use the profile's default TTL, or replace them with ttl. The Azure ADCS CA applies either only if it has custom validity periods turned on, and otherwise takes the validity from its certificate template.`
+      : `Remove them to let the certificate template set the validity, or replace them with ttl if the Azure ADCS CA has custom validity periods turned on.`;
   }
   return `Remove them and pass ttl${profileDefaultTtlDays ? useDefault : ""}.`;
 };

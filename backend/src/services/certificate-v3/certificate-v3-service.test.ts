@@ -2763,7 +2763,7 @@ describe("CertificateV3Service", () => {
             expect.objectContaining({ ttl: undefined })
           );
           expect(mockCertificateIssuanceQueue.queueCertificateIssuance).toHaveBeenCalledWith(
-            expect.objectContaining({ ttl: "1y" })
+            expect.objectContaining({ ttl: undefined })
           );
         }
       );

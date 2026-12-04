@@ -53,7 +53,7 @@ const stubDeps = () => {
   });
 };
 
-const buildQueue = () => {
+const buildQueue = (extraDeps: Record<string, unknown> = {}) => {
   let runJob: ((job: { data: TIssueCertificateFromProfileJobData }) => Promise<void>) | undefined;
   const queueService = {
     start: vi.fn((_queue: string, handler: typeof runJob) => {
@@ -72,6 +72,7 @@ const buildQueue = () => {
   };
   const certificateDAL = {
     primaryNode: vi.fn(),
+    updateById: vi.fn(),
     findById: vi.fn().mockResolvedValue({
       id: ORIGINAL_CERTIFICATE_ID,
       externalMetadata: { type: CaType.DIGICERT, orderId: ORDER_ID, certificateId: 50001 }
@@ -93,7 +94,8 @@ const buildQueue = () => {
     certificateAuthorityDAL,
     certificateDAL,
     certificateRequestDAL,
-    certificateRequestService
+    certificateRequestService,
+    ...extraDeps
   } as unknown as Parameters<typeof certificateIssuanceQueueFactory>[0]);
 
   const run = (data: Partial<TIssueCertificateFromProfileJobData>) =>
@@ -322,5 +324,65 @@ describe("certificate issuance queue, a request approved just before the job run
     expect(runJob.certificateRequestDAL.findById).toHaveBeenCalledWith(CERTIFICATE_REQUEST_ID, primary);
     expect(runJob.certificateRequestDAL.findById).not.toHaveBeenCalledWith(CERTIFICATE_REQUEST_ID);
     expect(digicertFns.orderCertificate, "the job still reaches the CA").toHaveBeenCalled();
+  });
+});
+
+describe("certificate issuance queue, an order with no TTL", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  const newOrder = { ttl: undefined, isRenewal: false, originalCertificateId: undefined };
+
+  it("fails a DigiCert order instead of sending it without a validity", async () => {
+    const runJob = buildQueue();
+
+    await runJob(newOrder).catch(() => undefined);
+
+    expect(digicertFns.orderCertificate).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
+      expect.objectContaining({ status: CertificateRequestStatus.FAILED })
+    );
+  });
+
+  it("sets renewBeforeDays from the issued certificate's whole days, even when the CA backdated it", async () => {
+    const runJob = buildQueue({
+      certificateProfileDAL: {
+        findById: vi.fn().mockResolvedValue(undefined),
+        findByIdWithConfigs: vi.fn().mockResolvedValue({ id: "profile-1", apiConfig: null })
+      },
+      pkiApplicationProfileDAL: {
+        findOneByApplicationAndProfile: vi.fn().mockResolvedValue({ apiConfigId: "api-config-1" })
+      },
+      apiEnrollmentConfigDAL: {
+        findById: vi.fn().mockResolvedValue({ autoRenew: true, renewBeforeDays: 30 })
+      },
+      resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]), insertMany: vi.fn() },
+      certificateAlertEventEmitter: { notify: vi.fn() }
+    });
+    runJob.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+      id: CA_ID,
+      name: "azure-adcs-ca",
+      status: CaStatus.ACTIVE,
+      projectId: "project-1",
+      externalCa: { id: "external-ca-1", type: CaType.AZURE_AD_CS }
+    });
+    orderFns[CaType.AZURE_AD_CS].orderCertificate.mockResolvedValue({ certificateId: "issued-1", privateKey: "" });
+    const now = new Date("2027-03-10T12:00:00Z").getTime();
+    vi.useFakeTimers({ now, toFake: ["Date"] });
+    runJob.certificateDAL.findById.mockResolvedValue({
+      id: "issued-1",
+      notBefore: new Date(now - 10 * 60 * 1000),
+      notAfter: new Date(now + 20 * DAY_MS),
+      renewBeforeDays: null
+    });
+
+    try {
+      await runJob({ ...newOrder, caType: CaType.AZURE_AD_CS, profileId: "profile-1", applicationId: "app-1" });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(runJob.certificateDAL.updateById).toHaveBeenCalledWith("issued-1", { renewBeforeDays: 19 });
   });
 });

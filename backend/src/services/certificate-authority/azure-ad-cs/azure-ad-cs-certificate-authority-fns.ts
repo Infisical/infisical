@@ -1130,7 +1130,7 @@ export const AzureAdCsCertificateAuthorityFns = ({
     keyUsages?: CertKeyUsage[];
     extendedKeyUsages?: CertExtendedKeyUsage[];
     template?: string;
-    validity: { ttl: string };
+    validity: { ttl?: string };
     notBefore?: Date;
     notAfter?: Date;
     signatureAlgorithm?: string;

@@ -200,7 +200,7 @@ describe("describeExternalCaValidityRetry", () => {
     [
       CaType.AZURE_AD_CS,
       undefined,
-      "Remove them, or replace them with ttl if the CA has custom validity periods turned on. Otherwise Azure ADCS takes the validity from its certificate template."
+      "Remove them to let the certificate template set the validity, or replace them with ttl if the Azure ADCS CA has custom validity periods turned on."
     ],
     [
       CaType.AWS_ACM_PUBLIC_CA,
@@ -211,6 +211,11 @@ describe("describeExternalCaValidityRetry", () => {
       CaType.AWS_ACM_PUBLIC_CA,
       198,
       'Remove them and pass ttl "198d", or leave ttl out to use the profile\'s default TTL. AWS Certificate Manager issues every certificate for 198 days.'
+    ],
+    [
+      CaType.AZURE_AD_CS,
+      30,
+      "Remove them to use the profile's default TTL, or replace them with ttl. The Azure ADCS CA applies either only if it has custom validity periods turned on, and otherwise takes the validity from its certificate template."
     ],
     [CaType.ADCS, undefined, "Remove them. Microsoft ADCS takes the validity from its certificate template."],
     [CaType.ADCS, 30, "Remove them. Microsoft ADCS takes the validity from its certificate template."]
