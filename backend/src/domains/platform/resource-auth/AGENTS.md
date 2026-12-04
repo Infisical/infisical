@@ -4,7 +4,7 @@ How a deployed component proves who it is: gateways, relays, KMIP servers and Ag
 (signed STS `GetCallerIdentity`), GCP (ID or IAM token), Kubernetes (TokenReview) or a single-use enrollment token, and
 receive a non-expiring access token. The owner (Gateway, KMIP, Agent Vault) authorizes the caller, loads its own row
 and bumps its own `tokenVersion`; Resource Auth only holds the auth-method config and checks credentials. It is EE:
-`ce/` holds only the types, enums and fakes other domains use.
+`ce/` holds the types, enums, fakes and router helpers (auth-method schemas and audit metadata) other domains use.
 
 - **Owns** `resource_auth_methods` and `resource_{aws,gcp,kubernetes,token}_auths`. One binding per resource; the
   binding holds its method's config row (`ResourceAuthBindingStore`).

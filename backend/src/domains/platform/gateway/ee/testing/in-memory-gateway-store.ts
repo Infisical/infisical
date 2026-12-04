@@ -101,11 +101,6 @@ export class InMemoryGatewayStore implements TGatewayStore {
     return this.all().filter((row) => row.orgId === orgId).length;
   }
 
-  async countReachable(): Promise<number> {
-    const now = new Date();
-    return this.all().filter((row) => Gateway.restore(row).isReachable(now)).length;
-  }
-
   async insert(gateway: Gateway): Promise<void> {
     if (this.state.rows.has(gateway.id)) throw new Error(`Gateway ${gateway.id} already exists`);
     if (this.nameTaken(gateway.orgId, gateway.name) || this.identityTaken(gateway.identityId)) {

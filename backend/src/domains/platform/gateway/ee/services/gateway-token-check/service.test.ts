@@ -64,27 +64,3 @@ describe("GatewayTokenCheckService.findRelayForToken", () => {
     expect(found).toBeNull();
   });
 });
-
-describe("GatewayTokenCheckService.countReachableGateways", () => {
-  test("should count only the gateways reachable now", async () => {
-    // Setup
-    const h = setup();
-    const orgId = randomUUID();
-    const up = Gateway.create({ orgId, name: "up" });
-    const down = Gateway.create({ orgId, name: "down" });
-    await h.gatewayStore.insert(up);
-    await h.gatewayStore.insert(down);
-    await h.gatewayStore.writeTransports({
-      id: up.id,
-      tokenVersion: 0,
-      transports: { relayId: null, directAddress: "gw.internal:8443", heartbeat: null, directHeartbeat: null }
-    });
-    await h.gatewayStore.recordProbe(up.id, { transport: "direct", at: new Date(), heartbeatTTL: 180 });
-
-    // Action
-    const count = await h.service.countReachableGateways();
-
-    // Assert
-    expect(count).toBe(1);
-  });
-});
