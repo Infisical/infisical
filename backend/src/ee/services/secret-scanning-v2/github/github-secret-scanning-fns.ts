@@ -833,14 +833,6 @@ export const getPullRequestScanCheckRunResult = ({
   const mergeCommitNote = skippedMergeCommitCount
     ? `Skipped ${skippedMergeCommitCount} merge commit(s), as this data source is set not to scan merge commits.`
     : "";
-  const skippedCommitsNote = [
-    coveredCommitCount
-      ? `${coveredCommitCount} commit(s) were scanned by an earlier check of this pull request, and their findings are included here.`
-      : "",
-    mergeCommitNote
-  ]
-    .filter(Boolean)
-    .join("\n\n");
   const truncationNote = [
     listedCommitCount < totalCommitCount
       ? `This pull request has ${totalCommitCount} commits, and GitHub lists only the first ${listedCommitCount}, so later commits were not scanned.`
@@ -872,7 +864,7 @@ export const getPullRequestScanCheckRunResult = ({
       title: `${skippedCount} secret(s) skipped`,
       summary: [
         `Found ${skippedCount} secret(s) in the commits of this pull request, all marked as false positives or ignored in Infisical.`,
-        skippedCommitsNote,
+        mergeCommitNote,
         truncationAlert
       ]
         .filter(Boolean)
@@ -888,7 +880,7 @@ export const getPullRequestScanCheckRunResult = ({
         title: oversizedFiles.length
           ? `No secrets found, ${oversizedFiles.length} file(s) not scanned`
           : "Scan incomplete",
-        summary: ["No secrets found in the scanned commits.", skippedCommitsNote, truncationAlert]
+        summary: ["No secrets found in the scanned commits.", mergeCommitNote, truncationAlert]
           .filter(Boolean)
           .join("\n\n"),
         oversizedFiles
@@ -898,14 +890,7 @@ export const getPullRequestScanCheckRunResult = ({
     return {
       conclusion: "success",
       title: "No secrets found",
-      summary: [
-        coveredCommitCount
-          ? `Checked ${scannedCommitCount + coveredCommitCount} commit(s) in this pull request: ${scannedCommitCount} scanned now, ${coveredCommitCount} by an earlier check. No secrets found.`
-          : `Scanned ${scannedCommitCount} commit(s) in this pull request. No secrets found.`,
-        mergeCommitNote
-      ]
-        .filter(Boolean)
-        .join("\n\n")
+      summary: ["No secrets found in the commits of this pull request.", mergeCommitNote].filter(Boolean).join("\n\n")
     };
   }
 
@@ -913,7 +898,7 @@ export const getPullRequestScanCheckRunResult = ({
     `Found ${secretCount} secret(s) in the commits of this pull request. Rotate each secret, then remove it from the pull request's history.`,
     "If the findings are false positives or safe to ignore, use Skip: False positive or Skip: Ignore above to mark them in Infisical and re-run this check. To stop a value from being reported anywhere, add it to the allowlist in your Infisical secret scanning configuration.",
     skippedCount ? `${skippedCount} more secret(s) were marked as false positives or ignored in Infisical.` : "",
-    skippedCommitsNote,
+    mergeCommitNote,
     truncationAlert
   ]
     .filter(Boolean)

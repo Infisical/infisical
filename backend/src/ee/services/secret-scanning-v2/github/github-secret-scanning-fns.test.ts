@@ -211,7 +211,7 @@ describe("getPullRequestScanCheckRunResult", () => {
     expect(result.summary).not.toContain("[!WARNING]");
   });
 
-  test("passes and says which commits an earlier check scanned, without going neutral", () => {
+  test("passes without going neutral when an earlier check scanned some of the commits", () => {
     const result = getPullRequestScanCheckRunResult({
       findings: [],
       scannedCommitCount: 1,
@@ -220,23 +220,27 @@ describe("getPullRequestScanCheckRunResult", () => {
     });
 
     expect(result.conclusion).toBe("success");
-    expect(result.summary).toContain(
-      "Checked 4 commit(s) in this pull request: 1 scanned now, 3 by an earlier check. No secrets found."
-    );
-    expect(result.summary).not.toContain("[!WARNING]");
+    expect(result.summary).toBe("No secrets found in the commits of this pull request.");
   });
 
-  test("still says a check that scanned nothing new checked every commit", () => {
+  test("counts the secrets an earlier check found, without mentioning which check scanned them", () => {
     const result = getPullRequestScanCheckRunResult({
-      findings: [],
+      findings: [
+        {
+          ...makeFinding(0),
+          id: "0a1b2c3d-0000-4000-8000-000000000000",
+          status: SecretScanningFindingStatus.Unresolved
+        }
+      ],
       scannedCommitCount: 0,
       totalCommitCount: 12,
       coveredCommitCount: 12
     });
 
-    expect(result.summary).toContain(
-      "Checked 12 commit(s) in this pull request: 0 scanned now, 12 by an earlier check."
-    );
+    expect(result.conclusion).toBe("failure");
+    expect(result.summary).toContain("Found 1 secret(s) in the commits of this pull request.");
+    expect(result.summary).not.toContain("earlier check");
+    expect(result.summary).not.toContain("[!WARNING]");
   });
 
   test("doesn't count skipped merge commits as scanned when GitHub lists only some of the commits", () => {
