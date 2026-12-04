@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { type HTMLAttributes, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge, Count } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
@@ -11,7 +11,8 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList, type DataListItem } from "@infisical/cipher/ui/list";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
 import { Select } from "@infisical/cipher/ui/select";
-import { SettingsCard, useAutosave } from "@infisical/cipher/ui/settings-card";
+import { SettingsCard } from "@infisical/cipher/ui/settings-card";
+import { SheetBody } from "@infisical/cipher/ui/sheet";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { StatusText, Text } from "@infisical/cipher/ui/text";
 import { format, formatDistanceToNow } from "date-fns";
@@ -26,6 +27,7 @@ import {
   type TPamAccount,
   type TPamAccountDependency,
   type TPamAccountRotation,
+  type TPamRotationCandidateGroup,
   type TPamAccountTypeMetadata
 } from "@app/hooks/api/pam";
 import { providerMedia } from "@app/pages/v4/components/provider-label";
@@ -34,6 +36,7 @@ import { useOrgId } from "../../access/permissions";
 import { errorMessage, failed, saved, toast } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { GatewayPicker } from "../../networking/gateway-picker";
+import { SheetSaveFooter } from "../sheet-save";
 
 const relative = (value?: string | null) =>
   value ? formatDistanceToNow(new Date(value), { addSuffix: true }) : "Never";
@@ -275,51 +278,11 @@ const Dependencies = ({ accountId }: { accountId: string }) => {
 
 const NONE = "none";
 
-export const RotationPanel = ({
-  accountId,
-  metadata
-}: {
-  accountId: string;
-  metadata?: TPamAccountTypeMetadata;
-}) => {
-  const pam = useV4Adapter("pam");
-  const pamAccess = useV4Adapter("pamAccess");
-  const { data: rotation, error: rotationError } = pamAccess.useRotation(accountId);
-  const { data: candidates = [] } = pamAccess.useRotationCandidates(accountId);
-  const { can } = pam.useAccountActions(accountId);
-  const canManage = can(PamResourcePermissionActions.ManageRotation);
-  const updateRotation = pamAccess.useUpdateRotation();
-  const rotateNow = pamAccess.useRotateNow();
-  const [rotating, setRotating] = useState(false);
-  const rotationAccount = useAutosave({
-    value: rotation?.rotationAccountId ?? NONE,
-    errorMessage: "Failed to update the rotation account",
-    onSave: async (next) => {
-      await updateRotation.mutateAsync({
-        accountId,
-        rotationAccountId: next === NONE ? null : next
-      });
-    }
-  });
-
-  if (!rotation && rotationError)
-    return (
-      <EmptyState
-        size="sm"
-        icon="alert"
-        title="Could not load rotation settings"
-        description={errorMessage(rotationError) || "Close the sheet and try again."}
-      />
-    );
-  if (!rotation)
-    return (
-      <Stack gap={12}>
-        <Skeleton height={120} />
-        <Skeleton height={96} />
-      </Stack>
-    );
-
-  const badges = passwordFormat(rotation.passwordRequirements);
+const rotationAccountOptions = (
+  candidates: TPamRotationCandidateGroup[],
+  rotation: TPamAccountRotation,
+  accountId: string
+) => {
   const options = [
     { value: NONE, label: "None (not configured)" },
     ...candidates.flatMap((group) =>
@@ -341,7 +304,21 @@ export const RotationPanel = ({
       meta: "",
       group: "Current"
     });
+  return options;
+};
 
+const RotationSummary = ({
+  accountId,
+  rotation,
+  canManage
+}: {
+  accountId: string;
+  rotation: TPamAccountRotation;
+  canManage: boolean;
+}) => {
+  const rotateNow = useV4Adapter("pamAccess").useRotateNow();
+  const [rotating, setRotating] = useState(false);
+  const badges = passwordFormat(rotation.passwordRequirements);
   const runRotate = async () => {
     setRotating(true);
     try {
@@ -359,107 +336,183 @@ export const RotationPanel = ({
   else if (!rotation.isReady) rotateReason = "Set a rotation account first";
 
   return (
-    <Stack gap={16}>
-      <Card
-        title="Rotation"
-        badges={
-          <StatusText tone={rotation.enabled ? "ok" : "neutral"} icon="sync">
-            {rotation.enabled ? "Automatic" : "On demand"}
-          </StatusText>
-        }
-        action={
-          <Button
-            variant="outline"
-            icon="sync"
-            loading={rotating}
-            disabledReason={rotateReason}
-            onClick={runRotate}
-          >
-            Rotate now
-          </Button>
-        }
-      >
+    <Card
+      title="Rotation"
+      badges={
+        <StatusText tone={rotation.enabled ? "ok" : "neutral"} icon="sync">
+          {rotation.enabled ? "Automatic" : "On demand"}
+        </StatusText>
+      }
+      action={
+        <Button
+          variant="outline"
+          icon="sync"
+          loading={rotating}
+          disabledReason={rotateReason}
+          onClick={runRotate}
+        >
+          Rotate now
+        </Button>
+      }
+    >
+      <Stack gap={12}>
+        <DataList
+          variant="props"
+          items={[
+            [
+              "Schedule",
+              rotation.enabled ? formatRotationInterval(rotation.intervalSeconds) : "On demand only"
+            ],
+            [
+              "Password format",
+              badges.length ? (
+                <Inline key="format" gap={4}>
+                  {badges.map((badge) => (
+                    <Badge key={badge} tone="outline">
+                      {badge}
+                    </Badge>
+                  ))}
+                </Inline>
+              ) : (
+                "Default"
+              )
+            ],
+            [
+              "Last rotated",
+              rotation.lastRotatedAt
+                ? format(new Date(rotation.lastRotatedAt), "MMMM do, yyyy")
+                : "Never"
+            ]
+          ]}
+        />
+        {rotation.rotationStatus === PamRotationStatus.Failed && rotation.lastRotationError && (
+          <Alert tone="bad" title="Last rotation failed">
+            <span style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>
+              {rotation.lastRotationError}
+            </span>
+          </Alert>
+        )}
+      </Stack>
+    </Card>
+  );
+};
+
+export const RotationPanel = ({
+  accountId,
+  metadata,
+  panel,
+  onDirtyChange
+}: {
+  accountId: string;
+  metadata?: TPamAccountTypeMetadata;
+  panel: HTMLAttributes<HTMLDivElement>;
+  onDirtyChange: (dirty: boolean) => void;
+}) => {
+  const pam = useV4Adapter("pam");
+  const pamAccess = useV4Adapter("pamAccess");
+  const { data: rotation, error: rotationError } = pamAccess.useRotation(accountId);
+  const { data: candidates = [] } = pamAccess.useRotationCandidates(accountId);
+  const { can } = pam.useAccountActions(accountId);
+  const canManage = can(PamResourcePermissionActions.ManageRotation);
+  const updateRotation = pamAccess.useUpdateRotation();
+  const [draft, setDraftState] = useState<string>();
+  const stored = rotation?.rotationAccountId ?? NONE;
+  const setDraft = (next?: string) => {
+    const value = next === stored ? undefined : next;
+    setDraftState(value);
+    onDirtyChange(value !== undefined);
+  };
+
+  if (!rotation && rotationError)
+    return (
+      <SheetBody {...panel}>
+        <EmptyState
+          size="sm"
+          icon="alert"
+          title="Could not load rotation settings"
+          description={errorMessage(rotationError) || "Close the sheet and try again."}
+        />
+      </SheetBody>
+    );
+  if (!rotation)
+    return (
+      <SheetBody {...panel}>
         <Stack gap={12}>
-          <DataList
-            variant="props"
-            items={[
-              [
-                "Schedule",
-                rotation.enabled
-                  ? formatRotationInterval(rotation.intervalSeconds)
-                  : "On demand only"
-              ],
-              [
-                "Password format",
-                badges.length ? (
-                  <Inline key="format" gap={4}>
-                    {badges.map((badge) => (
-                      <Badge key={badge} tone="outline">
-                        {badge}
-                      </Badge>
-                    ))}
-                  </Inline>
-                ) : (
-                  "Default"
-                )
-              ],
-              [
-                "Last rotated",
-                rotation.lastRotatedAt
-                  ? format(new Date(rotation.lastRotatedAt), "MMMM do, yyyy")
-                  : "Never"
-              ]
-            ]}
-          />
-          {rotation.rotationStatus === PamRotationStatus.Failed && rotation.lastRotationError && (
-            <Alert tone="bad" title="Last rotation failed">
-              <span style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>
-                {rotation.lastRotationError}
-              </span>
+          <Skeleton height={120} />
+          <Skeleton height={96} />
+        </Stack>
+      </SheetBody>
+    );
+
+  const saveRotationAccount = async () => {
+    if (draft === undefined) return;
+    try {
+      await updateRotation.mutateAsync({
+        accountId,
+        rotationAccountId: draft === NONE ? null : draft
+      });
+      saved("Rotation account updated");
+      setDraft();
+    } catch (error) {
+      failed("Failed to update the rotation account", error);
+    }
+  };
+
+  const options = rotationAccountOptions(candidates, rotation, accountId);
+
+  return (
+    <>
+      <SheetBody {...panel}>
+        <Stack gap={16}>
+          <RotationSummary accountId={accountId} rotation={rotation} canManage={canManage} />
+          {rotation.sharedIdentity.length > 0 && (
+            <Alert tone="warn" title="Shared identity">
+              <Stack gap={4}>
+                <span>
+                  Rotating this account changes a credential these accounts also store. They
+                  aren&apos;t updated automatically and need their credentials refreshed.
+                </span>
+                {rotation.sharedIdentity.map((ref) => (
+                  <span key={ref.id}>
+                    {ref.discoverySources.length
+                      ? `${ref.name}, credential for discovery ${ref.discoverySources.length > 1 ? "sources" : "source"} ${ref.discoverySources.join(", ")}`
+                      : ref.name}
+                  </span>
+                ))}
+              </Stack>
+            </Alert>
+          )}
+          <SettingsCard title="Rotation account">
+            <Field
+              label="Rotation account"
+              description="The privileged account used to rotate this password. Pick this account to rotate its own password."
+            >
+              <Select
+                label="Rotation account"
+                value={draft ?? stored}
+                options={options}
+                disabled={!canManage || updateRotation.isPending}
+                onValueChange={(next) => setDraft(next)}
+              />
+            </Field>
+          </SettingsCard>
+          {metadata?.supportsDependencies && <Dependencies accountId={accountId} />}
+          {!rotation.isReady && (
+            <Alert tone="warn" title="Not rotating yet">
+              This account won&apos;t rotate until a rotation account is set.
             </Alert>
           )}
         </Stack>
-      </Card>
-      {rotation.sharedIdentity.length > 0 && (
-        <Alert tone="warn" title="Shared identity">
-          <Stack gap={4}>
-            <span>
-              Rotating this account changes a credential these accounts also store. They aren&apos;t
-              updated automatically and need their credentials refreshed.
-            </span>
-            {rotation.sharedIdentity.map((ref) => (
-              <span key={ref.id}>
-                {ref.discoverySources.length
-                  ? `${ref.name}, credential for discovery ${ref.discoverySources.length > 1 ? "sources" : "source"} ${ref.discoverySources.join(", ")}`
-                  : ref.name}
-              </span>
-            ))}
-          </Stack>
-        </Alert>
+      </SheetBody>
+      {canManage && (
+        <SheetSaveFooter
+          dirty={draft !== undefined}
+          pending={updateRotation.isPending}
+          onDiscard={() => setDraft()}
+          onSave={saveRotationAccount}
+        />
       )}
-      <SettingsCard title="Rotation account" saveStatus={rotationAccount.status}>
-        <Field
-          label="Rotation account"
-          description="The privileged account used to rotate this password. Pick this account to rotate its own password."
-        >
-          <Select
-            label="Rotation account"
-            value={rotationAccount.value}
-            options={options}
-            disabled={!canManage || rotationAccount.pending}
-            onValueChange={(next) => {
-              if (next !== rotationAccount.value) rotationAccount.save(next);
-            }}
-          />
-        </Field>
-      </SettingsCard>
-      {metadata?.supportsDependencies && <Dependencies accountId={accountId} />}
-      {!rotation.isReady && (
-        <Alert tone="warn" title="Not rotating yet">
-          This account won&apos;t rotate until a rotation account is set.
-        </Alert>
-      )}
-    </Stack>
+    </>
   );
 };
 
@@ -501,31 +554,32 @@ const probeCors = async (url: string) => {
   }
 };
 
-const GatewayOverride = ({ account }: { account: TPamAccount }) => {
+type GatewayDraft = { gatewayId: string | null; gatewayPoolId: string | null };
+type OverridesDraft = { gateway: GatewayDraft; recording: RecordingDraft };
+
+const gatewayOf = (account: TPamAccount): GatewayDraft => ({
+  gatewayId: account.gatewayId ?? null,
+  gatewayPoolId: account.gatewayPoolId ?? null
+});
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+const GatewayOverride = ({
+  account,
+  value,
+  onChange
+}: {
+  account: TPamAccount;
+  value: GatewayDraft;
+  onChange: (next: GatewayDraft) => void;
+}) => {
   const pam = useV4Adapter("pam");
   const networking = useV4Adapter("networking");
-  const update = pam.useUpdateAccount();
   const { data: template } = pam.useTemplate(account.templateId);
   const { data: gateways = [] } = networking.useGateways();
   const { data: pools = [] } = networking.usePools();
   const [picking, setPicking] = useState(false);
-  const stored = useMemo(
-    () => ({ gatewayId: account.gatewayId, gatewayPoolId: account.gatewayPoolId }),
-    [account.gatewayId, account.gatewayPoolId]
-  );
-  const gateway = useAutosave({
-    value: stored,
-    errorMessage: "Failed to update the gateway override",
-    onSave: async (next) => {
-      await update.mutateAsync({
-        accountId: account.id,
-        accountType: account.accountType,
-        gatewayId: next.gatewayId,
-        gatewayPoolId: next.gatewayPoolId
-      });
-    }
-  });
-  const overriding = Boolean(gateway.value.gatewayId || gateway.value.gatewayPoolId) || picking;
+  const overriding = Boolean(value.gatewayId || value.gatewayPoolId) || picking;
   const labelOf = (gatewayId?: string | null, poolId?: string | null) => {
     if (poolId) return pools.find(({ id }) => id === poolId)?.name ?? "Gateway pool";
     if (gatewayId) return gateways.find(({ id }) => id === gatewayId)?.name ?? "Gateway";
@@ -536,7 +590,6 @@ const GatewayOverride = ({ account }: { account: TPamAccount }) => {
   return (
     <SettingsCard
       title="Gateway"
-      saveStatus={gateway.status}
       description={
         overriding
           ? `Overrides the template default, ${inherited}.`
@@ -546,11 +599,9 @@ const GatewayOverride = ({ account }: { account: TPamAccount }) => {
         overriding ? (
           <Button
             variant="ghost"
-            disabled={gateway.pending}
             onClick={() => {
               setPicking(false);
-              if (account.gatewayId || account.gatewayPoolId)
-                gateway.save({ gatewayId: null, gatewayPoolId: null });
+              onChange({ gatewayId: null, gatewayPoolId: null });
             }}
           >
             Remove override
@@ -567,11 +618,10 @@ const GatewayOverride = ({ account }: { account: TPamAccount }) => {
           <GatewayPicker
             label="Gateway"
             required
-            disabled={gateway.pending}
-            value={gateway.value}
+            value={value}
             onChange={(next) => {
               setPicking(false);
-              gateway.save(next);
+              onChange(next);
             }}
           />
         </Field>
@@ -582,28 +632,22 @@ const GatewayOverride = ({ account }: { account: TPamAccount }) => {
 
 const RecordingOverride = ({
   account,
-  onDirtyChange
+  values,
+  onChange
 }: {
   account: TPamAccount;
-  onDirtyChange: (dirty: boolean) => void;
+  values: RecordingDraft;
+  onChange: (next: RecordingDraft) => void;
 }) => {
   const orgId = useOrgId();
   const pam = useV4Adapter("pam");
-  const update = pam.useUpdateAccount();
   const { data: projectId = "" } = useV4Adapter("access").usePamProjectId(orgId);
   const { data: connections = [] } = pam.useRecordingConnections(projectId);
   const { data: template } = pam.useTemplate(account.templateId);
-  const stored = recordingOf(account);
-  const [draft, setDraftState] = useState<RecordingDraft | null>(null);
-  const setDraft = (next: RecordingDraft | null) => {
-    setDraftState(next);
-    onDirtyChange(next !== null);
-  };
   const [picking, setPicking] = useState(false);
-  const values = draft ?? stored;
   const hasOverride = Boolean(values.connectionId || values.bucket || values.region);
   const overriding = hasOverride || picking;
-  const edit = (patch: Partial<RecordingDraft>) => setDraft({ ...values, ...patch });
+  const edit = (patch: Partial<RecordingDraft>) => onChange({ ...values, ...patch });
   const connectionApp = connections.find(
     ({ id }) => id === (values.connectionId ?? template?.recordingConnectionId)
   )?.app;
@@ -611,36 +655,6 @@ const RecordingOverride = ({
   const inherited = template?.recordingConnectionId
     ? (connections.find(({ id }) => id === template.recordingConnectionId)?.name ?? "Connection")
     : "None";
-
-  const save = async () => {
-    const bucket = values.bucket.trim();
-    const region = values.region.trim();
-    const keyPrefix = values.keyPrefix.trim();
-    const result = (await update
-      .mutateAsync({
-        accountId: account.id,
-        accountType: account.accountType,
-        recordingConnectionId: values.connectionId,
-        settingsOverrides:
-          bucket || region
-            ? {
-                recordingS3Config: {
-                  bucket,
-                  ...(region && !isS3Compatible ? { region } : {}),
-                  ...(keyPrefix ? { keyPrefix } : {})
-                }
-              }
-            : null
-      })
-      .catch((error: unknown) => {
-        failed("Failed to update recording overrides", error);
-        throw error;
-      })) as { corsProbeUrl?: string | null };
-    saved("Overrides updated");
-    setDraft(null);
-    setPicking(false);
-    if (result?.corsProbeUrl) await probeCors(result.corsProbeUrl);
-  };
 
   return (
     <SettingsCard
@@ -650,19 +664,13 @@ const RecordingOverride = ({
           ? "Overrides the template's recording storage for this account."
           : `Inherited from ${account.templateName}: ${inherited}`
       }
-      dirty={Boolean(draft)}
-      onDiscard={() => {
-        setDraft(null);
-        setPicking(false);
-      }}
-      onSave={save}
       action={
         overriding ? (
           <Button
             variant="ghost"
             onClick={() => {
               setPicking(false);
-              setDraft({ connectionId: null, bucket: "", region: "", keyPrefix: "" });
+              onChange({ connectionId: null, bucket: "", region: "", keyPrefix: "" });
             }}
           >
             Remove override
@@ -732,20 +740,103 @@ const RecordingOverride = ({
 export const OverridesPanel = ({
   account,
   metadata,
+  panel,
   onDirtyChange
 }: {
   account: TPamAccount;
   metadata?: TPamAccountTypeMetadata;
+  panel: HTMLAttributes<HTMLDivElement>;
   onDirtyChange: (dirty: boolean) => void;
 }) => {
+  const orgId = useOrgId();
+  const pam = useV4Adapter("pam");
+  const update = pam.useUpdateAccount();
+  const { data: projectId = "" } = useV4Adapter("access").usePamProjectId(orgId);
+  const { data: connections = [] } = pam.useRecordingConnections(projectId);
+  const { data: template } = pam.useTemplate(account.templateId);
+  const stored: OverridesDraft = { gateway: gatewayOf(account), recording: recordingOf(account) };
+  const [draft, setDraftState] = useState<OverridesDraft | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const values = draft ?? stored;
+  const dirty = draft !== null && !same(draft, stored);
+  const setDraft = (next: OverridesDraft | null) => {
+    setDraftState(next);
+    onDirtyChange(next !== null && !same(next, stored));
+  };
+  const discard = () => {
+    setDraft(null);
+    setFormKey((current) => current + 1);
+  };
   const showGateway = metadata?.requiresGateway !== false;
   const showRecording = accountTypeRequiresRecording(account.accountType);
+
+  const save = async () => {
+    const gatewayChanged = !same(values.gateway, stored.gateway);
+    const recordingChanged = !same(values.recording, stored.recording);
+    const { connectionId } = values.recording;
+    const bucket = values.recording.bucket.trim();
+    const region = values.recording.region.trim();
+    const keyPrefix = values.recording.keyPrefix.trim();
+    const isS3Compatible =
+      connections.find(({ id }) => id === (connectionId ?? template?.recordingConnectionId))
+        ?.app === AppConnection.S3Compatible;
+    try {
+      const result = (await update.mutateAsync({
+        accountId: account.id,
+        accountType: account.accountType,
+        ...(gatewayChanged ? values.gateway : {}),
+        ...(recordingChanged
+          ? {
+              recordingConnectionId: connectionId,
+              settingsOverrides:
+                bucket || region
+                  ? {
+                      recordingS3Config: {
+                        bucket,
+                        ...(region && !isS3Compatible ? { region } : {}),
+                        ...(keyPrefix ? { keyPrefix } : {})
+                      }
+                    }
+                  : null
+            }
+          : {})
+      })) as { corsProbeUrl?: string | null };
+      saved("Overrides updated");
+      setDraft(null);
+      setFormKey((current) => current + 1);
+      if (recordingChanged && result?.corsProbeUrl) await probeCors(result.corsProbeUrl);
+    } catch (error) {
+      failed("Failed to update overrides", error);
+    }
+  };
+
   if (!showGateway && !showRecording)
-    return <Text muted>No settings available for this account type.</Text>;
+    return (
+      <SheetBody {...panel}>
+        <Text muted>No settings available for this account type.</Text>
+      </SheetBody>
+    );
   return (
-    <Stack gap={16}>
-      {showGateway && <GatewayOverride account={account} />}
-      {showRecording && <RecordingOverride account={account} onDirtyChange={onDirtyChange} />}
-    </Stack>
+    <>
+      <SheetBody {...panel}>
+        <Stack key={formKey} gap={16}>
+          {showGateway && (
+            <GatewayOverride
+              account={account}
+              value={values.gateway}
+              onChange={(gateway) => setDraft({ ...values, gateway })}
+            />
+          )}
+          {showRecording && (
+            <RecordingOverride
+              account={account}
+              values={values.recording}
+              onChange={(recording) => setDraft({ ...values, recording })}
+            />
+          )}
+        </Stack>
+      </SheetBody>
+      <SheetSaveFooter dirty={dirty} pending={update.isPending} onDiscard={discard} onSave={save} />
+    </>
   );
 };

@@ -6,8 +6,6 @@ import {
   useRef,
   useState
 } from "react";
-import { createPortal } from "react-dom";
-import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge, Count } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
@@ -19,12 +17,8 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Select } from "@infisical/cipher/ui/select";
-import {
-  SettingsCard,
-  type SettingsCardSaveStatus,
-  useAutosave
-} from "@infisical/cipher/ui/settings-card";
-import { SheetBody, SheetFooter, useSheetView } from "@infisical/cipher/ui/sheet";
+import { SettingsCard } from "@infisical/cipher/ui/settings-card";
+import { SheetBody } from "@infisical/cipher/ui/sheet";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { SmallText, StatusText } from "@infisical/cipher/ui/text";
@@ -46,6 +40,7 @@ import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { ApprovalRequestSheet } from "../PamApprovalRequestsPage/ApprovalRequestSheet";
 import { isGrantActive, requesterSubtitle, requestStatus } from "../PamApprovalRequestsPage/status";
+import { SheetSaveFooter } from "../sheet-save";
 import { AutoApprovalCard } from "./auto-approval";
 import {
   folderAutoApprovalScope,
@@ -166,16 +161,14 @@ const ApproverCard = ({
 
 const EmailApproversCard = ({
   checked,
-  status,
   disabled,
   onChange
 }: {
   checked: boolean;
-  status: SettingsCardSaveStatus;
   disabled: boolean;
   onChange: (checked: boolean) => void;
 }) => (
-  <SettingsCard title="Approver emails" saveStatus={status}>
+  <SettingsCard title="Approver emails">
     <Switch
       layout="row"
       label="Email approvers on new requests"
@@ -471,14 +464,17 @@ type Draft = {
   breakGlass: Approver[];
   notifications: TPamNotificationConfig[];
   autoApproval: TAutoApprovalDraft;
+  emailApprovers: boolean;
 };
 
 const draftChanges = (draft: Draft, current: Draft) => ({
+  emailApprovers: draft.emailApprovers !== current.emailApprovers,
   notifications: JSON.stringify(draft.notifications) !== JSON.stringify(current.notifications),
   autoApproval:
     serializeAutoApprovalDraft(draft.autoApproval) !==
     serializeAutoApprovalDraft(current.autoApproval),
   any:
+    draft.emailApprovers !== current.emailApprovers ||
     JSON.stringify(draft.approvers) !== JSON.stringify(current.approvers) ||
     JSON.stringify(draft.breakGlass) !== JSON.stringify(current.breakGlass) ||
     JSON.stringify(draft.notifications) !== JSON.stringify(current.notifications) ||
@@ -491,7 +487,6 @@ const ApprovalsEditor = ({
   panel,
   canRevoke,
   initialDraft: savedState,
-  emailApprovers,
   slugById,
   onDirtyChange,
   onOpenAlert
@@ -500,12 +495,10 @@ const ApprovalsEditor = ({
   panel: HTMLAttributes<HTMLDivElement>;
   canRevoke: boolean;
   initialDraft: Draft;
-  emailApprovers: boolean;
   slugById: Record<string, string>;
   onDirtyChange: (dirty: boolean) => void;
   onOpenAlert: (alert?: TAlert) => void;
 }) => {
-  const view = useSheetView();
   const pamAccess = useV4Adapter("pamAccess");
   const directory = usePamDirectory();
   const { data: folderMembers } = pamAccess.useFolderMembers(folderId);
@@ -519,17 +512,7 @@ const ApprovalsEditor = ({
   const bodyRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string>();
-  const emailSetting = useAutosave({
-    value: emailApprovers,
-    errorMessage: "Couldn't update approver emails. Try again.",
-    onSave: (next) =>
-      setConfig.mutateAsync({
-        folderId,
-        steps: [{ approvers: savedState.approvers }],
-        emailApproversOnRequest: next
-      })
-  });
-  const { approvers, breakGlass, notifications, autoApproval } = draft;
+  const { approvers, breakGlass, notifications, autoApproval, emailApprovers } = draft;
   const changes = draftChanges(draft, savedState);
   const dirty = changes.any;
 
@@ -577,10 +560,6 @@ const ApprovalsEditor = ({
   const without = (list: Approver[], target: Approver) =>
     list.filter((entry) => approverKey(entry) !== approverKey(target));
 
-  let saveBlockedReason: string | undefined;
-  if (emailSetting.pending) saveBlockedReason = "Saving approver emails";
-  else if (!dirty) saveBlockedReason = "No changes to save";
-
   const save = async () => {
     if (breakGlass.length > 0 && approvers.length === 0 && autoApproval.rules.length === 0) {
       setFormError("Break-glass users need approvers or auto-approval rules to skip.");
@@ -601,6 +580,7 @@ const ApprovalsEditor = ({
         folderId,
         steps: [{ approvers }],
         breakGlassUsers: breakGlass,
+        ...(changes.emailApprovers ? { emailApproversOnRequest: emailApprovers } : {}),
         notificationConfigs: changes.notifications ? notifications : undefined,
         autoApproval: changes.autoApproval ? toAutoApprovalConfig(autoApproval) : undefined
       });
@@ -644,10 +624,9 @@ const ApprovalsEditor = ({
             }
           />
           <EmailApproversCard
-            checked={emailSetting.value}
-            status={emailSetting.status}
-            disabled={emailSetting.pending || saving}
-            onChange={(checked) => emailSetting.save(checked)}
+            checked={emailApprovers}
+            disabled={saving}
+            onChange={(checked) => change({ emailApprovers: checked })}
           />
           <ApproverCard
             title="Break-glass users"
@@ -679,28 +658,13 @@ const ApprovalsEditor = ({
           <FolderRequests folderId={folderId} canRevoke={canRevoke} />
         </Stack>
       </SheetBody>
-      {view?.footer &&
-        createPortal(
-          <SheetFooter>
-            <Stack gap={8}>
-              {formError && <Alert tone="bad" title={formError} />}
-              <Inline gap={8} justify="end">
-                <Button variant="outline" disabled={!dirty || saving} onClick={reset}>
-                  Discard
-                </Button>
-                <Button
-                  variant="accent"
-                  loading={saving}
-                  disabledReason={saveBlockedReason}
-                  onClick={save}
-                >
-                  Save
-                </Button>
-              </Inline>
-            </Stack>
-          </SheetFooter>,
-          view.footer
-        )}
+      <SheetSaveFooter
+        dirty={dirty}
+        pending={saving}
+        error={formError}
+        onDiscard={reset}
+        onSave={save}
+      />
     </>
   );
 };
@@ -745,7 +709,8 @@ export const FolderApprovals = ({
     notifications: (config.notificationConfigs ?? []).map(
       ({ workflowIntegrationId, channels, events }) => ({ workflowIntegrationId, channels, events })
     ),
-    autoApproval: toAutoApprovalDraft(config.autoApproval)
+    autoApproval: toAutoApprovalDraft(config.autoApproval),
+    emailApprovers: config.emailApproversOnRequest ?? true
   };
   return (
     <ApprovalsEditor
@@ -754,7 +719,6 @@ export const FolderApprovals = ({
       panel={panel}
       canRevoke={canRevoke}
       initialDraft={stored}
-      emailApprovers={config.emailApproversOnRequest ?? true}
       slugById={Object.fromEntries(
         (config.notificationConfigs ?? []).map((entry) => [
           entry.workflowIntegrationId,

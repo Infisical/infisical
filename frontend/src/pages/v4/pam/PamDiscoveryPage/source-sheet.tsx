@@ -1,5 +1,4 @@
 import { useId, useState } from "react";
-import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
@@ -45,6 +44,7 @@ import { failed, saved } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { SaveActions, useSheetDiscardGuard } from "../sheet-save";
 import { SourceFields } from "./config-fields";
 import { ImportDialog } from "./import-dialog";
 import {
@@ -384,32 +384,11 @@ const ConfigurationTab = ({
   draft?: TSourceForm;
   onDraft: (draft?: TSourceForm) => void;
 }) => {
-  const updateSource = useV4Adapter("pam").useUpdateDiscoverySource();
   const form = draft ?? sourceFormOf(source);
   const errors = draft ? sourceFormErrors(source.discoveryType, form) : {};
-  const hasErrors = Object.keys(errors).length > 0;
 
   return (
-    <SettingsCard
-      title="Configuration"
-      dirty={Boolean(draft)}
-      saveDisabledReason={hasErrors ? "Fix the highlighted fields first" : undefined}
-      onDiscard={() => onDraft()}
-      onSave={async () => {
-        try {
-          await updateSource.mutateAsync({
-            sourceId: source.id,
-            discoveryType: source.discoveryType,
-            ...sourcePayload(source.discoveryType, form)
-          });
-          saved(`Discovery source "${form.name.trim()}" updated`);
-          onDraft();
-        } catch (error) {
-          failed("Could not update the discovery source", error);
-          throw error;
-        }
-      }}
-    >
+    <SettingsCard title="Configuration">
       <SourceFields
         type={source.discoveryType}
         form={form}
@@ -417,6 +396,44 @@ const ConfigurationTab = ({
         onChange={(patch) => onDraft({ ...form, ...patch })}
       />
     </SettingsCard>
+  );
+};
+
+const ConfigurationActions = ({
+  source,
+  draft,
+  onDraft
+}: {
+  source: TPamDiscoverySource;
+  draft?: TSourceForm;
+  onDraft: (draft?: TSourceForm) => void;
+}) => {
+  const updateSource = useV4Adapter("pam").useUpdateDiscoverySource();
+  const hasErrors = draft
+    ? Object.keys(sourceFormErrors(source.discoveryType, draft)).length > 0
+    : false;
+  const save = async () => {
+    if (!draft) return;
+    try {
+      await updateSource.mutateAsync({
+        sourceId: source.id,
+        discoveryType: source.discoveryType,
+        ...sourcePayload(source.discoveryType, draft)
+      });
+      saved(`Discovery source "${draft.name.trim()}" updated`);
+      onDraft();
+    } catch (error) {
+      failed("Could not update the discovery source", error);
+    }
+  };
+  return (
+    <SaveActions
+      dirty={Boolean(draft)}
+      pending={updateSource.isPending}
+      disabledReason={hasErrors ? "Fix the highlighted fields first" : undefined}
+      onDiscard={() => onDraft()}
+      onSave={save}
+    />
   );
 };
 
@@ -524,7 +541,14 @@ export const SourceSheet = ({
     setDraft(undefined);
     onClose();
   };
-  const guard = useDiscardChangesGuard({ isDirty: Boolean(draft), onDiscard: close });
+  const guard = useSheetDiscardGuard({
+    dirty: Boolean(draft),
+    onClose: close,
+    onTabChange: (next) => {
+      setDraft(undefined);
+      onTabChange(next);
+    }
+  });
   const activeTab =
     tab && SOURCE_TABS.some(({ value }) => value === tab) ? tab : PamSheetTab.General;
   const tabsId = useId();
@@ -545,7 +569,7 @@ export const SourceSheet = ({
 
   return (
     <>
-      <Sheet open={Boolean(sourceId)} onOpenChange={(open) => !open && guard.requestDiscard()}>
+      <Sheet open={Boolean(sourceId)} onOpenChange={(open) => !open && guard.requestClose()}>
         <SheetContent size="xl">
           <SheetAside
             mainLabel="Source"
@@ -560,7 +584,7 @@ export const SourceSheet = ({
           <SheetHeader
             tabs={
               source && (
-                <Tabs value={activeTab} onChange={onTabChange}>
+                <Tabs value={activeTab} onChange={guard.requestTab}>
                   <TabsList aria-label="Discovery source sections">
                     {SOURCE_TABS.map(({ value, label }) => (
                       <TabsTrigger
@@ -594,18 +618,24 @@ export const SourceSheet = ({
             )}
           </SheetBody>
           <SheetFooter>
-            <Button variant="outline" onClick={guard.requestDiscard}>
-              Close
-            </Button>
-            <Button
-              variant="accent"
-              icon="radar"
-              loading={scanning}
-              disabledReason={source ? undefined : "Loading the source"}
-              onClick={scan}
-            >
-              Scan now
-            </Button>
+            {source && activeTab === PamSheetTab.Configuration ? (
+              <ConfigurationActions source={source} draft={draft} onDraft={setDraft} />
+            ) : (
+              <>
+                <Button variant="outline" onClick={guard.requestClose}>
+                  Close
+                </Button>
+                <Button
+                  variant="accent"
+                  icon="radar"
+                  loading={scanning}
+                  disabledReason={source ? undefined : "Loading the source"}
+                  onClick={scan}
+                >
+                  Scan now
+                </Button>
+              </>
+            )}
           </SheetFooter>
         </SheetContent>
       </Sheet>
