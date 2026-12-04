@@ -38,6 +38,8 @@ Infisical needs a Buildkite API access token that can read organizations and clu
         ![Secret Syncs Tab](/images/secret-syncs/general/secret-sync-tab.png)
 
         Then, select the **Buildkite** sync.
+
+        ![Select Buildkite](/images/secret-syncs/buildkite/select-option.png)
     </Step>
     <Step>
         Under **Source**, choose which secrets to sync from Infisical:
@@ -61,6 +63,8 @@ Infisical needs a Buildkite API access token that can read organizations and clu
         <Tip>
             If you need to sync secrets from multiple folder locations, use [secret imports](/documentation/platform/secret-reference#secret-imports).
         </Tip>
+
+        ![Configure Source](/images/secret-syncs/buildkite/configure-source.png)
 
         Then select **Continue**.
     </Step>
@@ -87,14 +91,18 @@ Infisical needs a Buildkite API access token that can read organizations and clu
         - **Organization**: The Buildkite organization that owns the cluster
         - **Cluster**: The Buildkite cluster to sync secrets to
 
+        ![Configure Destination](/images/secret-syncs/buildkite/configure-destination.png)
+
         Then select **Continue**.
     </Step>
     <Step>
-        Under **Initial Sync Behavior**, select **Overwrite Destination Secrets**, then select **Continue**.
+        Under **Initial Sync Behavior**, select **Overwrite Buildkite**, then select **Continue**.
 
         <Note>
-            Buildkite never returns the value of a secret through its API, so this sync can't import existing Buildkite secrets into Infisical. **Overwrite Destination Secrets** is the only option.
+            Buildkite never returns the value of a secret through its API, so this sync can't import existing Buildkite secrets into Infisical. **Overwrite Buildkite** is the only option.
         </Note>
+
+        ![Initial Sync Behavior](/images/secret-syncs/buildkite/initial-sync-behavior.png)
     </Step>
     <Step>
         Under **Sync Options**, choose how secrets are synced:
@@ -114,15 +122,28 @@ Infisical needs a Buildkite API access token that can read organizations and clu
             Before the first sync, customize key names or keep **Prevent secret deletion** on. **Prevent secret deletion** is on by default when you create the sync in the UI, but off unless you set `disableSecretDeletion` when you create it through the API.
         </Warning>
 
+        ![Configure Sync Options](/images/secret-syncs/buildkite/configure-sync-options.png)
+
         Then select **Continue**.
     </Step>
     <Step>
         Give the sync a **Name** and an optional **Description**. The name must be slug-friendly.
 
+        ![Sync Details](/images/secret-syncs/buildkite/configure-details.png)
+
+        Then select **Continue**.
+    </Step>
+    <Step>
+        Under **Set up failure alerts**, choose who hears about it when the sync fails after all of its retries. The [failure alert](/integrations/secret-syncs/overview#get-alerted-when-a-sync-fails) is on by default under **Alert on Sync Failure**, with an email to the project's admins. Select **Add channel** to also notify Slack, a webhook, or PagerDuty, or turn the alert off to skip this step.
+
+        ![Failure Alerts](/images/secret-syncs/buildkite/configure-alerts.png)
+
         Then select **Continue**.
     </Step>
     <Step>
         Review your Buildkite Sync configuration, then select **Create Sync**.
+
+        ![Review and Create](/images/secret-syncs/buildkite/review-configuration.png)
 
         <Check>
             The sync is created. If **Auto-sync on changes** is enabled, it begins syncing secrets to Buildkite right away.
