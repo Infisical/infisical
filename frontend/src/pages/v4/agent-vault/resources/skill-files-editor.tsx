@@ -4,6 +4,7 @@ import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { CodeBlock } from "@infisical/cipher/ui/code-block";
+import { CodeEditor, type CodeEditorLanguage } from "@infisical/cipher/ui/code-editor";
 import { ContextMenuItem, ContextMenuSeparator } from "@infisical/cipher/ui/context-menu";
 import {
   DropdownMenu,
@@ -21,7 +22,6 @@ import { Inline } from "@infisical/cipher/ui/layout";
 import { Markdown } from "@infisical/cipher/ui/markdown";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { Meta } from "@infisical/cipher/ui/text";
-import { Textarea } from "@infisical/cipher/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { FilePlusIcon, FolderPlusIcon, SquareTerminalIcon } from "lucide-react";
 
@@ -46,6 +46,32 @@ import {
 import { toast } from "../../access/toast";
 
 import styles from "./skills.module.css";
+
+const CODE_LANGUAGES = new Map<string, CodeEditorLanguage>([
+  ["md", "markdown"],
+  ["markdown", "markdown"],
+  ["yaml", "yaml"],
+  ["yml", "yaml"],
+  ["json", "json"],
+  ["sh", "shell"],
+  ["bash", "shell"],
+  ["zsh", "shell"],
+  ["py", "python"],
+  ["js", "javascript"],
+  ["mjs", "javascript"],
+  ["cjs", "javascript"],
+  ["jsx", "javascript"],
+  ["ts", "typescript"],
+  ["mts", "typescript"],
+  ["cts", "typescript"],
+  ["tsx", "typescript"]
+]);
+
+const codeLanguageOf = (path: string): CodeEditorLanguage => {
+  const name = getSkillBaseName(path);
+  const extension = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
+  return CODE_LANGUAGES.get(extension) ?? "markdown";
+};
 
 type TEntryType = "file" | "folder";
 
@@ -284,20 +310,20 @@ const SkillFileView = ({
     );
   }
   return (
-    <Textarea
+    <CodeEditor
       key={file.path}
-      mono
       className={styles.code}
       aria-label={file.path}
+      language={codeLanguageOf(file.path)}
+      lineNumbers
       readOnly={!editable}
-      spellCheck={false}
       value={file.text}
       data-cipher-escape-owner=""
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.currentTarget.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
       }}
-      onChange={(event) => onTextChange(file.path, event.target.value)}
+      onChange={(next) => onTextChange(file.path, next)}
     />
   );
 };
