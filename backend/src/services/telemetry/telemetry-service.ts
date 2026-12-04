@@ -23,6 +23,7 @@ import {
 } from "@app/lib/telemetry/metrics";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
+import { buildHubSpotFirstTouchFields, resolveSignupPageUri, TSignupFirstTouch } from "./signup-attribution";
 import { HubSpotSignupMethod, PostHogEventTypes, TPostHogEvent, TSecretModifiedEvent } from "./telemetry-types";
 
 export const TELEMETRY_SECRET_PROCESSED_KEY = "telemetry-secret-processed";
@@ -202,24 +203,43 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     }
   };
 
-  const sendHubSpotSignupEvent = async (
-    email: string,
-    signupMethod: HubSpotSignupMethod,
-    firstName?: string,
-    lastName?: string,
-    hubspotUtk?: string
-  ) => {
+  // HubSpot signup tracking, and the attribution data collected for it, only runs on Infisical Cloud.
+  const isHubSpotSignupTrackingEnabled = () => {
     const { instanceType } = licenseService.getInstanceEntitlements();
-    if (
+    return Boolean(
       appCfg.isProductionMode &&
       instanceType === InstanceType.Cloud &&
       appCfg.HUBSPOT_PORTAL_ID &&
       appCfg.HUBSPOT_SIGNUP_FORM_ID
-    ) {
+    );
+  };
+
+  const sendHubSpotSignupEvent = async ({
+    email,
+    signupMethod,
+    firstName,
+    lastName,
+    hubspotUtk,
+    firstTouch,
+    signupPageUri,
+    ipAddress
+  }: {
+    email: string;
+    signupMethod: HubSpotSignupMethod;
+    firstName?: string;
+    lastName?: string;
+    hubspotUtk?: string;
+    firstTouch?: TSignupFirstTouch;
+    signupPageUri?: string;
+    ipAddress?: string;
+  }) => {
+    if (isHubSpotSignupTrackingEnabled()) {
       try {
+        const siteUrl = appCfg.SITE_URL || "https://app.infisical.com";
         const fields: { name: string; value: string }[] = [
           { name: "email", value: email },
-          { name: "signup_method", value: signupMethod }
+          { name: "signup_method", value: signupMethod },
+          ...buildHubSpotFirstTouchFields(firstTouch)
         ];
 
         const optionalFields: Record<string, string | undefined> = {
@@ -232,7 +252,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
         }
 
         const context: Record<string, string> = {
-          pageUri: `${appCfg.SITE_URL || "https://app.infisical.com"}/signup`,
+          pageUri: resolveSignupPageUri(signupPageUri, siteUrl) ?? `${siteUrl}/signup`,
           pageName: "App Signup"
         };
 
@@ -240,6 +260,10 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
         // to the visitor's browsing session for proper attribution
         if (hubspotUtk) {
           context.hutk = hubspotUtk;
+        }
+
+        if (ipAddress) {
+          context.ipAddress = ipAddress;
         }
 
         await request.post(
@@ -840,6 +864,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
   return {
     sendLoopsEvent,
     sendHubSpotSignupEvent,
+    isHubSpotSignupTrackingEnabled,
     sendPostHogEvents,
     identifyUser,
     identifyIdentity,

@@ -28,6 +28,7 @@ import {
   InputGroupInput
 } from "@app/components/v3";
 import { useServerConfig } from "@app/context";
+import { getFirstTouch, getSignupPageUri } from "@app/helpers/firstTouch";
 import { isInfisicalCloud } from "@app/helpers/platform";
 import { getHubSpotUtk } from "@app/helpers/utmTracking";
 import { TPasswordPolicy } from "@app/hooks/api/admin/types";
@@ -121,7 +122,9 @@ export default function UserInfoStep({
       lastName: formData.lastName ?? "",
       organizationName: formData.organizationName || undefined,
       attributionSource,
-      hubspotUtk: getHubSpotUtk()
+      hubspotUtk: getHubSpotUtk(),
+      firstTouch: getFirstTouch(),
+      signupPageUri: getSignupPageUri()
     }).catch((error: unknown) => {
       const breachedPasswordMessage = getBreachedPasswordMessage(error);
       if (!breachedPasswordMessage) throw error;

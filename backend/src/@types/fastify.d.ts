@@ -291,6 +291,7 @@ declare module "fastify" {
     callbackPort: string;
     isAdminLogin: boolean;
     orgSlug?: string;
+    signupPageUri?: string;
   }
 
   interface FastifyRequest {
