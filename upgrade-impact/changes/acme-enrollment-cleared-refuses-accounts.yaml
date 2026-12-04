@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: medium
-title: Clearing ACME enrollment stops registered ACME accounts
-description: After ACME enrollment is disabled for an application's profile, registered ACME accounts get a 403 unauthorized problem on new orders, challenges and finalize. They can still download certificates already issued.
-action: Re-enable ACME enrollment on the profile for any ACME client that should keep ordering certificates.

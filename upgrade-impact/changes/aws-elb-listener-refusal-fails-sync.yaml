@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: low
-title: AWS ELB syncs fail when a listener refuses the certificate
-description: When an AWS Elastic Load Balancer listener refuses a certificate, for example because of a missing IAM permission, the certificate sync is marked failed with the listener and the AWS reason. The previous version reported success.
-action: After upgrading, check ELB certificate syncs for failures and grant the connection's IAM role elasticloadbalancing:AddListenerCertificates where it is missing.
