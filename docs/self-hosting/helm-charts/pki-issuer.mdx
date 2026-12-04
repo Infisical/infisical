@@ -52,7 +52,7 @@ helm uninstall infisical-pki-issuer --namespace infisical-pki
 | `controllerManager.replicas` | `1` | Number of controller replicas. |
 | `controllerManager.manager.image.repository` | `docker.io/infisical/pki-issuer` | Container image. |
 | `controllerManager.manager.image.tag` | `latest` | Image tag. |
-| `imagePullSecrets` | `[]` | [Image pull secrets](https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/) for pulling the image from a private registry, for example `[{name: my-regcred}]`. |
+| `imagePullSecrets` | `[]` | [Secrets](https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/) for pulling the controller image from a private registry, for example `[{name: my-regcred}]`. Create the secrets in the namespace you install the chart into. |
 | `controllerManager.manager.resources.requests.cpu` | `10m` | CPU request. |
 | `controllerManager.manager.resources.requests.memory` | `64Mi` | Memory request. |
 | `controllerManager.manager.resources.limits.cpu` | `500m` | CPU limit. |
