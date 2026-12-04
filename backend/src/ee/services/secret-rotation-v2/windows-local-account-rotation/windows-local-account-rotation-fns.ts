@@ -26,14 +26,14 @@ export const windowsLocalAccountRotationFactory: TRotationFactory<
   TWindowsLocalAccountRotationWithConnection,
   TWindowsLocalAccountRotationGeneratedCredentials,
   TWindowsLocalAccountRotationInput["temporaryParameters"]
-> = (secretRotation, _appConnectionDAL, _dataKeyService, gatewayV2Service, gatewayPoolService) => {
+> = (secretRotation, _appConnectionDAL, _dataKeyService, gatewayConnectionService, gatewayRoutingService) => {
   const { connection, parameters, secretsMapping, activeIndex } = secretRotation;
   const { username, passwordRequirements, rotationMethod = WindowsLocalAccountRotationMethod.LoginAsRoot } = parameters;
 
   let resolvedConnection: typeof connection | undefined;
   const getResolvedConnection = async () => {
     if (!resolvedConnection) {
-      const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+      const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
         gatewayId: connection.gatewayId,
         gatewayPoolId: connection.gatewayPoolId
       });
@@ -61,7 +61,7 @@ export const windowsLocalAccountRotationFactory: TRotationFactory<
 
     await executeSmbWithPotentialGateway(
       verifyConfig,
-      gatewayV2Service,
+      gatewayConnectionService,
       async (targetHost, targetPort, targetAddress) => {
         await verifyWindowsCredentials(
           targetHost,
@@ -122,7 +122,7 @@ export const windowsLocalAccountRotationFactory: TRotationFactory<
 
     await executeSmbWithPotentialGateway(
       connectConfig,
-      gatewayV2Service,
+      gatewayConnectionService,
       async (targetHost, targetPort, targetAddress) => {
         const configWithProxiedHost: SmbRpcConfig = {
           ...smbConfig,

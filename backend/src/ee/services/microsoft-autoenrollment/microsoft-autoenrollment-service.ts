@@ -1,10 +1,9 @@
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { isSignerCertIssuedByCa } from "@app/ee/services/pki-scep/pki-scep-fns";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -116,8 +115,8 @@ type TMicrosoftAutoenrollmentServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
   channelBindingCache: TChannelBindingCache;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog" | "createCollapsedAuditLog">;
@@ -184,8 +183,8 @@ export const microsoftAutoenrollmentServiceFactory = ({
   kmsDataKeyService,
   kmsKeyService,
   appConnectionDAL,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   keyStore,
   channelBindingCache,
   auditLogService
@@ -445,7 +444,7 @@ export const microsoftAutoenrollmentServiceFactory = ({
       .then(async (config) => ({
         computer: await findDirectoryComputerBySid(
           { config, sid: identity.accountSid },
-          { gatewayV2Service, gatewayPoolService }
+          { gatewayConnectionService, gatewayRoutingService }
         )
       }))
       .catch((err: unknown) => {

@@ -1,14 +1,13 @@
 /* eslint-disable no-continue */
 /* eslint-disable no-await-in-loop */
 import { TCertificateSyncs } from "@app/db/schemas";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import {
   createChefDataBagItem,
   listChefDataBagItems,
   removeChefDataBagItem,
   updateChefDataBagItem
 } from "@app/ee/services/app-connections/chef";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TChefDataBagItemContent } from "@app/ee/services/secret-sync/chef";
 import { logger } from "@app/lib/logger";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
@@ -76,19 +75,19 @@ type TChefPkiSyncFactoryDeps = {
     | "findExternalIdentifiersInUse"
     | "claimExternalIdentifier"
   >;
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 export const chefPkiSyncFactory = ({
   certificateDAL,
   certificateSyncDAL,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService
 }: TChefPkiSyncFactoryDeps) => {
   const $resolveGateway = async (pkiSync: TChefPkiSyncWithCredentials): Promise<string | null> => {
-    return gatewayPoolService
-      ? gatewayPoolService.resolveEffectiveGatewayId({
+    return gatewayRoutingService
+      ? gatewayRoutingService.resolveEffectiveGatewayId({
           gatewayId: pkiSync.connection.gatewayId,
           gatewayPoolId: pkiSync.connection.gatewayPoolId
         })
@@ -114,7 +113,7 @@ export const chefPkiSyncFactory = ({
             gatewayId
           },
           dataBagName,
-          gatewayV2Service
+          gatewayConnectionService
         ),
       {
         operation: "list-chef-data-bag-items",
@@ -317,7 +316,7 @@ export const chefPkiSyncFactory = ({
                   data: chefDataBagItem as unknown as TChefDataBagItemContent,
                   gatewayId: effectiveGatewayId
                 },
-                gatewayV2Service
+                gatewayConnectionService
               ),
             {
               operation: "update-chef-data-bag-item",
@@ -337,7 +336,7 @@ export const chefPkiSyncFactory = ({
                   data: chefDataBagItem as unknown as TChefDataBagItemContent,
                   gatewayId: effectiveGatewayId
                 },
-                gatewayV2Service
+                gatewayConnectionService
               ),
             {
               operation: "create-chef-data-bag-item",
@@ -412,7 +411,7 @@ export const chefPkiSyncFactory = ({
                     dataBagItemName: itemName,
                     gatewayId: effectiveGatewayId
                   },
-                  gatewayV2Service
+                  gatewayConnectionService
                 ),
               {
                 operation: "remove-chef-data-bag-item",
@@ -614,7 +613,7 @@ export const chefPkiSyncFactory = ({
                 dataBagItemName: itemName,
                 gatewayId: effectiveGatewayId
               },
-              gatewayV2Service
+              gatewayConnectionService
             ),
           {
             operation: "remove-chef-data-bag-item",

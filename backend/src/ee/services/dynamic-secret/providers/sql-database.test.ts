@@ -33,8 +33,8 @@ vi.mock("knex", async (importOriginal) => {
 });
 
 const provider = SqlDatabaseProvider({
-  gatewayV2Service: { getPlatformConnectionDetailsByGatewayId: vi.fn() },
-  gatewayPoolService: { resolveEffectiveGatewayId: vi.fn() }
+  gatewayConnectionService: { getPlatformConnectionDetailsByGatewayId: vi.fn() },
+  gatewayRoutingService: { resolveEffectiveGatewayId: vi.fn() }
 });
 
 const inputs = {

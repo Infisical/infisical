@@ -184,8 +184,8 @@ describe("microsoftAutoenrollmentService", () => {
     kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-id") },
     kmsKeyService: { decryptWithKmsKey: vi.fn() },
     appConnectionDAL: { findById: vi.fn() },
-    gatewayV2Service: { getPlatformConnectionDetailsByGatewayId: vi.fn() },
-    gatewayPoolService: { resolveEffectiveGatewayId: vi.fn() },
+    gatewayConnectionService: { getPlatformConnectionDetailsByGatewayId: vi.fn() },
+    gatewayRoutingService: { resolveEffectiveGatewayId: vi.fn() },
     keyStore: { setItemWithExpiryNX: vi.fn(), getItem: vi.fn(), setItemWithExpiry: vi.fn(), deleteItem: vi.fn() },
     auditLogService: { createAuditLog: vi.fn(), createCollapsedAuditLog: vi.fn() }
   };

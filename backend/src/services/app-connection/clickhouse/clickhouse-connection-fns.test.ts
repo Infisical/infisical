@@ -44,8 +44,8 @@ const gatewayReturning = (details: unknown) => {
   return {
     getPlatformConnectionDetailsByGatewayId,
     gatewayDeps: {
-      gatewayV2Service: { getPlatformConnectionDetailsByGatewayId },
-      gatewayPoolService: { resolveEffectiveGatewayId: async () => GATEWAY_ID }
+      gatewayConnectionService: { getPlatformConnectionDetailsByGatewayId },
+      gatewayRoutingService: { resolveEffectiveGatewayId: async () => GATEWAY_ID }
     } as unknown as Parameters<typeof executeWithClickHouseClient>[1]
   };
 };

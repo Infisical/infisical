@@ -45,8 +45,8 @@ const connection = {
   gatewayPoolId: null
 } as any;
 
-const gatewayV2Service = { getPlatformConnectionDetailsByGatewayId: vi.fn() } as any;
-const gatewayPoolService = { resolveEffectiveGatewayId: vi.fn(async () => null) } as any;
+const gatewayConnectionService = { getPlatformConnectionDetailsByGatewayId: vi.fn() } as any;
+const gatewayRoutingService = { resolveEffectiveGatewayId: vi.fn(async () => null) } as any;
 
 const axiosErrorWithStatus = (status: number, data?: unknown) =>
   new AxiosError("Request failed", undefined, undefined, undefined, { status, data } as AxiosResponse);
@@ -75,7 +75,7 @@ describe("validateCoolifyConnectionCredentials", () => {
   it("accepts a token that can read, write and delete variables, without changing anything", async () => {
     stubCoolify({ "GET /projects": [], ...PERMISSION_CHECKS });
 
-    await expect(validateCoolifyConnectionCredentials(connection, gatewayV2Service)).resolves.toEqual(
+    await expect(validateCoolifyConnectionCredentials(connection, gatewayConnectionService)).resolves.toEqual(
       connection.credentials
     );
 
@@ -93,7 +93,7 @@ describe("validateCoolifyConnectionCredentials", () => {
       })
     });
 
-    await expect(validateCoolifyConnectionCredentials(connection, gatewayV2Service)).rejects.toThrow(
+    await expect(validateCoolifyConnectionCredentials(connection, gatewayConnectionService)).rejects.toThrow(
       "Unable to validate Coolify connection: Missing required permissions: write"
     );
   });
@@ -107,10 +107,10 @@ describe("validateCoolifyConnectionCredentials", () => {
         throw new BadRequestError({ message: "Application not found" });
       }
     });
-    gatewayV2Service.getPlatformConnectionDetailsByGatewayId.mockResolvedValue({});
+    gatewayConnectionService.getPlatformConnectionDetailsByGatewayId.mockResolvedValue({});
 
     await expect(
-      validateCoolifyConnectionCredentials({ ...connection, gatewayId: "gateway-id" }, gatewayV2Service)
+      validateCoolifyConnectionCredentials({ ...connection, gatewayId: "gateway-id" }, gatewayConnectionService)
     ).resolves.toEqual(connection.credentials);
     expect(safeRequestMock).not.toHaveBeenCalled();
   });
@@ -118,7 +118,7 @@ describe("validateCoolifyConnectionCredentials", () => {
   it("points at the instance URL when it doesn't serve the Coolify API", async () => {
     stubCoolify({ "GET /projects": axiosErrorWithStatus(404, { message: "Not found." }) });
 
-    await expect(validateCoolifyConnectionCredentials(connection, gatewayV2Service)).rejects.toThrow(
+    await expect(validateCoolifyConnectionCredentials(connection, gatewayConnectionService)).rejects.toThrow(
       "the instance URL did not respond like a Coolify instance"
     );
   });
@@ -146,7 +146,7 @@ describe("listCoolifyResources", () => {
       "GET /projects/project-b/environments": axiosErrorWithStatus(500)
     });
 
-    await expect(listCoolifyResources(connection, gatewayV2Service, gatewayPoolService)).resolves.toEqual([
+    await expect(listCoolifyResources(connection, gatewayConnectionService, gatewayRoutingService)).resolves.toEqual([
       { id: "app-uuid", name: "web", type: "application", projectName: "Shop", environmentName: "production" }
     ]);
   });
@@ -159,7 +159,7 @@ describe("listCoolifyResources", () => {
       "GET /projects/project-b/environments": axiosErrorWithStatus(429, { message: "Too Many Attempts." })
     });
 
-    await expect(listCoolifyResources(connection, gatewayV2Service, gatewayPoolService)).rejects.toThrow(
+    await expect(listCoolifyResources(connection, gatewayConnectionService, gatewayRoutingService)).rejects.toThrow(
       "Failed to list Coolify resources: Too Many Attempts."
     );
   });

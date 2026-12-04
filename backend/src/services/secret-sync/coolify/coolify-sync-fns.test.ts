@@ -38,8 +38,8 @@ import { CoolifySyncScope } from "./coolify-sync-enums";
 import { CoolifySyncFns } from "./coolify-sync-fns";
 /* eslint-enable import/first */
 
-const gatewayV2Service = { getPlatformConnectionDetailsByGatewayId: vi.fn() };
-const gatewayPoolService = { resolveEffectiveGatewayId: vi.fn() };
+const gatewayConnectionService = { getPlatformConnectionDetailsByGatewayId: vi.fn() };
+const gatewayRoutingService = { resolveEffectiveGatewayId: vi.fn() };
 
 const API_URL = "https://app.coolify.io/api/v1";
 const APPLICATION_ENVS = `${API_URL}/applications/res-uuid/envs`;
@@ -98,13 +98,13 @@ const requestMethods = () => safeRequestMock.mock.calls.map(([config]) => config
 const deletedUrls = () => requestsWith("DELETE").map(({ url }) => url);
 
 const sync = (secretSync: any, payload: any) =>
-  CoolifySyncFns.syncSecrets(secretSync, payload, gatewayV2Service as any, gatewayPoolService as any);
+  CoolifySyncFns.syncSecrets(secretSync, payload, gatewayConnectionService as any, gatewayRoutingService as any);
 
 const remove = (secretSync: any, payload: any) =>
-  CoolifySyncFns.removeSecrets(secretSync, payload, gatewayV2Service as any, gatewayPoolService as any);
+  CoolifySyncFns.removeSecrets(secretSync, payload, gatewayConnectionService as any, gatewayRoutingService as any);
 
 const importSecrets = (secretSync: any) =>
-  CoolifySyncFns.getSecrets(secretSync, gatewayV2Service as any, gatewayPoolService as any);
+  CoolifySyncFns.getSecrets(secretSync, gatewayConnectionService as any, gatewayRoutingService as any);
 
 describe("CoolifySyncFns", () => {
   beforeEach(() => {

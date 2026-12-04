@@ -1,4 +1,4 @@
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
+import type { TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
@@ -64,13 +64,13 @@ export const recordingGatewayOptions = (account: { templateSettings?: unknown })
     : {};
 
 export const assertGatewaySupportsRecording = async (
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">,
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">,
   gatewayId: string,
   account: { templateSettings?: unknown }
 ) => {
   const { filter } = recordingGatewayOptions(account);
   if (!filter) return;
-  const gateway = await gatewayV2DAL.findById(gatewayId);
+  const gateway = await gatewayReadService.findGatewayById({ gatewayId });
   if (!gateway || !filter(gateway)) {
     throw new BadRequestError({
       message: `Gateway '${gateway?.name ?? gatewayId}' must be updated to the latest version before it can record this account's sessions to Azure Blob Storage`

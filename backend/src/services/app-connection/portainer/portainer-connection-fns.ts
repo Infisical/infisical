@@ -1,7 +1,7 @@
 import { AxiosRequestConfig, isAxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
@@ -91,22 +91,22 @@ export const getPortainerErrorMessage = (error: unknown, fallback: string) => {
 export const portainerRequest = async <T>(
   config: TPortainerRequestConfig,
   { method, path, data, params, timeoutMs = PORTAINER_REQUEST_TIMEOUT_MS }: TPortainerRequest,
-  { gatewayV2Service, gatewayPoolService }: TPortainerGatewayDeps = {}
+  { gatewayConnectionService, gatewayRoutingService }: TPortainerGatewayDeps = {}
 ): Promise<T> => {
   const { credentials, gatewayId: directGatewayId, gatewayPoolId } = config;
 
-  if (gatewayPoolId && !gatewayPoolService) {
+  if (gatewayPoolId && !gatewayRoutingService) {
     throw new BadRequestError({
       message: "This Portainer connection uses a Gateway pool, which is not supported on this operation"
     });
   }
 
   const gatewayId =
-    gatewayPoolId && gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
+    gatewayPoolId && gatewayRoutingService
+      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
       : directGatewayId;
 
-  if (gatewayId && !gatewayV2Service) {
+  if (gatewayId && !gatewayConnectionService) {
     throw new BadRequestError({
       message: "This Portainer connection uses a Gateway, which is not supported on this operation"
     });
@@ -128,7 +128,7 @@ export const portainerRequest = async <T>(
     maxBodyLength: PORTAINER_MAX_RESPONSE_BYTES
   };
 
-  if (!gatewayId || !gatewayV2Service) {
+  if (!gatewayId || !gatewayConnectionService) {
     // URL validation and private-IP blocking happen inside `safeRequest`, which also pins the
     // connection to the validated IPs so DNS rebinding cannot redirect the request after the check
     const { data: responseData } = await safeRequest.request<T>({
@@ -144,7 +144,7 @@ export const portainerRequest = async <T>(
   const isHttps = url.protocol === "https:";
   const targetPort = url.port ? Number(url.port) : (isHttps && 443) || 80;
 
-  const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost,
     targetPort
@@ -180,10 +180,10 @@ export const portainerRequest = async <T>(
 
 export const validatePortainerConnectionCredentials = async (
   config: TPortainerConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
 ) => {
   try {
-    await portainerRequest(config, { method: "GET", path: "/users/me" }, { gatewayV2Service });
+    await portainerRequest(config, { method: "GET", path: "/users/me" }, { gatewayConnectionService });
   } catch (error) {
     if (error instanceof BadRequestError || error instanceof RuleViolationError) throw error;
 

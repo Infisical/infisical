@@ -134,7 +134,7 @@ describe("readAccountDisabledFlag", () => {
 
 describe("directory searches", () => {
   const config = { credentials: { dn: "svc-certs@corp.example.com" } } as unknown as TLdapConnectionConfig;
-  const gatewayServices = { gatewayV2Service: { getPlatformConnectionDetailsByGatewayId: vi.fn() } };
+  const gatewayServices = { gatewayConnectionService: { getPlatformConnectionDetailsByGatewayId: vi.fn() } };
 
   const useDirectory = (answer: (filter: string, res: EventEmitter) => void) => {
     const filters: string[] = [];
@@ -219,7 +219,7 @@ describe("directory searches", () => {
 
 describe("readDirectoryComputerGroupSids", () => {
   const config = { credentials: { dn: "svc-certs@corp.example.com" } } as unknown as TLdapConnectionConfig;
-  const gatewayServices = { gatewayV2Service: { getPlatformConnectionDetailsByGatewayId: vi.fn() } };
+  const gatewayServices = { gatewayConnectionService: { getPlatformConnectionDetailsByGatewayId: vi.fn() } };
   const COMPUTER_SID = "S-1-5-21-1111111111-2222222222-3333333333-1105";
   const COMPUTER_DN = "CN=LAPTOP01,OU=Laptops,DC=corp,DC=example,DC=com";
   const GROUP_SIDS = [

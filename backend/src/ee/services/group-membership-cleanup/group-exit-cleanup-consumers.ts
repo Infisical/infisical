@@ -1,11 +1,11 @@
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import {
   clearPersonalValuesInOrgs,
   TClearPersonalValuesInProjectsDeps
 } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { terminatePamSessionsLosingGroupAccess } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
@@ -88,7 +88,7 @@ export const groupExitPamSessionCleanupConsumerFactory = (
     pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
     pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
     userDAL: Pick<TUserDALFactory, "findById">;
-    gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
     eventBusService: Pick<TEventBusService, "publish">;
   }
 ) =>
@@ -106,7 +106,7 @@ export const groupExitPamSessionCleanupConsumerFactory = (
             pamAccountDAL: deps.pamAccountDAL,
             pamSessionDAL: deps.pamSessionDAL,
             userDAL: deps.userDAL,
-            gatewayV2Service: deps.gatewayV2Service,
+            gatewayConnectionService: deps.gatewayConnectionService,
             eventBusService: deps.eventBusService,
             tx
           })

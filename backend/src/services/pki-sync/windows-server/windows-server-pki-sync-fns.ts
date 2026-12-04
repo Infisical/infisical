@@ -1,8 +1,11 @@
 /* eslint-disable no-await-in-loop */
 import RE2 from "re2";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { WinRmRpcEndpoint, WinRmRunCommandResult } from "@app/lib/gateway-v2/winrm-rpc";
 import { logger } from "@app/lib/logger";
@@ -53,8 +56,9 @@ type TWindowsServerPkiSyncFactoryDeps = {
     "findByPkiSyncId" | "findByPkiSyncAndCertificate" | "updateById" | "addCertificates" | "removeCertificates"
   >;
   certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
 };
 
@@ -89,7 +93,10 @@ type TWinRMSyncTarget = {
   gatewayPoolId?: string | null;
 };
 
-type TGatewayServices = Pick<TWindowsServerPkiSyncFactoryDeps, "gatewayV2Service" | "gatewayPoolService" | "keyStore">;
+type TGatewayServices = Pick<
+  TWindowsServerPkiSyncFactoryDeps,
+  "gatewayConnectionService" | "gatewayRoutingService" | "keyStore"
+>;
 
 const DEFAULT_WINRM_PORT = 5985;
 const DEFAULT_WINRM_HTTPS_PORT = 5986;
@@ -105,8 +112,8 @@ const buildLdapBackedWinRMTarget = async (
   const credentials = await resolveLdapBackedHostCredentials(
     { connection, host },
     {
-      gatewayV2Service: gatewayServices.gatewayV2Service,
-      gatewayPoolService: gatewayServices.gatewayPoolService,
+      gatewayConnectionService: gatewayServices.gatewayConnectionService,
+      gatewayRoutingService: gatewayServices.gatewayRoutingService,
       keyStore: gatewayServices.keyStore
     }
   ).catch((err: unknown) => {
@@ -307,11 +314,12 @@ const runWindowsServerPostSyncCommand = ({
 export const windowsServerPkiSyncFactory = ({
   certificateSyncDAL,
   certificateDAL,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
+  gatewayReadService,
   keyStore
 }: TWindowsServerPkiSyncFactoryDeps) => {
-  const gatewayDeps = { gatewayV2Service, gatewayPoolService, keyStore };
+  const gatewayDeps = { gatewayConnectionService, gatewayRoutingService, keyStore };
 
   const syncCertificates = async (
     pkiSync: TPkiSyncWithCredentials,
@@ -336,7 +344,7 @@ export const windowsServerPkiSyncFactory = ({
     const deliveredPaths = new Set<string>();
     const deliveredCertificates: Array<{ paths: string[]; commonName?: string }> = [];
     const target = await buildWinRMTarget(pkiSync, gatewayDeps);
-    const gatewayLabel = await resolveGatewayLabel(gatewayV2Service, target.gatewayId);
+    const gatewayLabel = await resolveGatewayLabel(gatewayReadService, target.gatewayId);
     const describeFailure = (error: unknown) =>
       describeHostFailure({ error, host: config.host, gatewayLabel, transport: "WinRM" });
     let uploaded = 0;
@@ -545,7 +553,7 @@ export const windowsServerPkiSyncFactory = ({
         executeWinRMGatewayOperation({ ...target, endpoint: WinRmRpcEndpoint.Test }, gatewayDeps)
       );
     } catch (err) {
-      const gatewayLabel = await resolveGatewayLabel(gatewayV2Service, target.gatewayId);
+      const gatewayLabel = await resolveGatewayLabel(gatewayReadService, target.gatewayId);
       throw new PkiSyncError({
         shouldRetry: false,
         message: describeHostFailure({ error: err, host, gatewayLabel, transport: "WinRM" })

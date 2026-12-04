@@ -2,6 +2,7 @@ import { AccessScope, IdentityAuthMethod, OrgMembershipRole, OrgMembershipStatus
 import type { TEmailDomainService } from "@app/domains/domains";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import {
   LoginMethod,
   ReadFrom,
@@ -27,7 +28,6 @@ import {
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
@@ -82,7 +82,7 @@ type TSuperAdminServiceFactoryDep = {
   membershipRoleDAL: TMembershipRoleDALFactory;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients" | "deleteByPrincipals">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
   eventBusService: Pick<TEventBusService, "publish">;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "delete">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
@@ -133,7 +133,7 @@ export const superAdminServiceFactory = ({
   membershipRoleDAL,
   alertChannelRecipientDAL,
   pamSessionDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   eventBusService,
   projectAccessRevokeService,
   orgMembershipService,
@@ -424,7 +424,7 @@ export const superAdminServiceFactory = ({
 
     const user = await userDAL.transaction(async (tx) => {
       const deletion = await deleteUsersInTransaction(
-        { userService, alertChannelRecipientDAL, pamSessionDAL, gatewayV2Service, eventBusService },
+        { userService, alertChannelRecipientDAL, pamSessionDAL, gatewayConnectionService, eventBusService },
         { userIds: [userId], orgIds: orgMemberships.map((m) => m.scopeOrgId), tx }
       );
       sendPamCancellations = deletion.sendPamCancellations;
@@ -449,7 +449,7 @@ export const superAdminServiceFactory = ({
 
     const users = await userDAL.transaction(async (tx) => {
       const deletion = await deleteUsersInTransaction(
-        { userService, alertChannelRecipientDAL, pamSessionDAL, gatewayV2Service, eventBusService },
+        { userService, alertChannelRecipientDAL, pamSessionDAL, gatewayConnectionService, eventBusService },
         { userIds, orgIds: orgMemberships.map((m) => m.scopeOrgId), tx }
       );
       sendPamCancellations = deletion.sendPamCancellations;

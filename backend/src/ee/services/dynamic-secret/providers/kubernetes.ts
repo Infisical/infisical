@@ -2,6 +2,7 @@ import { AxiosError, isAxiosError } from "axios";
 import https from "https";
 
 import { TDynamicSecrets } from "@app/db/schemas";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
@@ -15,8 +16,6 @@ import {
   ActorIdentityAttributes,
   TDynamicSecretKubernetesLeaseConfig
 } from "../../dynamic-secret-lease/dynamic-secret-lease-types";
-import { TGatewayPoolServiceFactory } from "../../gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "../../gateway-v2/gateway-v2-service";
 import {
   DynamicSecretKubernetesSchema,
   KubernetesAuthMethod,
@@ -32,13 +31,13 @@ const EXTERNAL_REQUEST_TIMEOUT = 10 * 1000;
 const GATEWAY_AUTH_DEFAULT_URL = "https://kubernetes.default.svc.cluster.local";
 
 type TKubernetesProviderDTO = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 export const KubernetesProvider = ({
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService
 }: TKubernetesProviderDTO): TDynamicProviderFns => {
   const validateProviderInputs = async (inputs: unknown) => {
     const providerInputs = await DynamicSecretKubernetesSchema.parseAsync(inputs);
@@ -59,7 +58,7 @@ export const KubernetesProvider = ({
     },
     gatewayCallback: (host: string, port: number, httpsAgent?: https.Agent) => Promise<T>
   ): Promise<T> => {
-    const gatewayV2ConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const gatewayV2ConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId: inputs.gatewayId,
       targetHost: inputs.targetHost,
       targetPort: inputs.targetPort
@@ -326,7 +325,7 @@ export const KubernetesProvider = ({
             })
           : undefined;
 
-      const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId(providerInputs);
+      const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId(providerInputs);
       if (effectiveGatewayId) {
         if (providerInputs.authMethod === KubernetesAuthMethod.Gateway) {
           await $gatewayProxyWrapper(
@@ -596,7 +595,7 @@ export const KubernetesProvider = ({
             })
           : undefined;
 
-      const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId(providerInputs);
+      const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId(providerInputs);
       if (effectiveGatewayId) {
         if (providerInputs.authMethod === KubernetesAuthMethod.Gateway) {
           tokenData = await $gatewayProxyWrapper(
@@ -756,7 +755,7 @@ export const KubernetesProvider = ({
               })
             : undefined;
 
-        const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId(providerInputs);
+        const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId(providerInputs);
         if (effectiveGatewayId) {
           if (providerInputs.authMethod === KubernetesAuthMethod.Gateway) {
             await $gatewayProxyWrapper(

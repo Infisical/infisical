@@ -3,7 +3,7 @@ import https from "https";
 import net from "net";
 import tls from "tls";
 
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn/array";
@@ -39,7 +39,7 @@ type TRedfishErrorResponse = {
 
 export const hpIloRedfishClientFactory = (
   config: Pick<TRedfishConnectionConfig, "credentials" | "gatewayId">,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
 ): THpIloClient => {
   const { credentials } = config;
   const { hostname: host } = credentials;
@@ -56,7 +56,7 @@ export const hpIloRedfishClientFactory = (
   };
 
   const fetchConnectionDetails = async (gatewayId: string) => {
-    const details = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const details = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: host,
       targetPort: port

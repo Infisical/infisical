@@ -4,6 +4,7 @@ import {
   TAgentVaultAccessService
 } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
@@ -13,6 +14,12 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import {
+  ResourceAuthMethodType,
+  ResourceType,
+  TResourceAuthMethodService,
+  TResourceTokenService
+} from "@app/domains/platform/resource-auth/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ConflictError, InternalServerError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
@@ -76,11 +83,6 @@ import { TAgentVaultOwner } from "../agent-vault/agent-vault-owner-fns";
 import { agentVaultActorContext } from "../agent-vault/agent-vault-permission";
 import { getServiceServerUrl } from "../agent-vault/agent-vault-service-type-fns";
 import { expandStoredVariableReferences, findStoredVariableIds } from "../agent-vault/agent-vault-variable-fns";
-import {
-  mintAgentVaultProxyJwt,
-  RESOURCE_TYPE_AGENT_VAULT_PROXY
-} from "../resource-auth-method/resource-auth-method-fns";
-import { TResourceAuthMethodServiceFactory } from "../resource-auth-method/resource-auth-method-service";
 import { generateProxyRootCa, getRootCaFingerprint, parseRootCaCertificate } from "./agent-vault-ca-fns";
 import { TAgentVaultProxyDALFactory } from "./agent-vault-proxy-dal";
 import {
@@ -164,7 +166,8 @@ type TAgentVaultProxyServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: TLicenseService;
   agentVaultAccessService: Pick<TAgentVaultAccessService, "assertCanBroker">;
-  resourceAuthMethodService: Pick<TResourceAuthMethodServiceFactory, "initAtCreate" | "revokeAccess">;
+  resourceAuthMethodService: Pick<TResourceAuthMethodService, "getView" | "within">;
+  resourceTokenService: Pick<TResourceTokenService, "issueAccessToken">;
   agentVaultOauthService: Pick<TAgentVaultOauthServiceFactory, "refreshServiceToken" | "reportMissingScopes">;
 };
 
@@ -228,6 +231,7 @@ export const agentVaultProxyServiceFactory = ({
   licenseService,
   agentVaultAccessService,
   resourceAuthMethodService,
+  resourceTokenService,
   agentVaultOauthService
 }: TAgentVaultProxyServiceFactoryDep) => {
   const isHealthy = (proxy: Pick<TAgentVaultProxies, "heartbeat" | "pollInterval" | "heartbeatTTL">) => {
@@ -394,7 +398,11 @@ export const agentVaultProxyServiceFactory = ({
   };
 
   const $signProxyToken = (proxyId: string, orgId: string, tokenVersion: number) =>
-    mintAgentVaultProxyJwt({ agentVaultProxyId: proxyId, orgId, tokenVersion, accessTokenTTL: 0 });
+    resourceTokenService.issueAccessToken({
+      resource: { type: ResourceType.AgentVaultProxy, id: proxyId },
+      orgId,
+      tokenVersion
+    });
 
   const createProxy = async ({ projectId, ctx, name, description, ...settings }: TCreateProxyDTO) => {
     await $authorize({ projectId, ctx }, ProjectPermissionAgentVaultProxyActions.Create);
@@ -431,10 +439,10 @@ export const agentVaultProxyServiceFactory = ({
           tx
         );
 
-        await resourceAuthMethodService.initAtCreate(
-          { resource: { type: RESOURCE_TYPE_AGENT_VAULT_PROXY, id: created.id }, authMethod: { method: "token" } },
-          tx
-        );
+        await resourceAuthMethodService.within(sealKnexTransaction(tx)).bind({
+          resource: { type: ResourceType.AgentVaultProxy, id: created.id },
+          authMethod: { method: ResourceAuthMethodType.Token }
+        });
 
         const withOrg = await agentVaultProxyDAL.findByIdWithOrg(created.id, tx);
         if (!withOrg) throw new InternalServerError({ message: "Failed to create the proxy" });
@@ -522,9 +530,18 @@ export const agentVaultProxyServiceFactory = ({
   const revokeProxyAccess = async ({ projectId, ctx, proxyId }: TRevokeProxyAccessDTO) => {
     await $authorize({ projectId, ctx }, ProjectPermissionAgentVaultProxyActions.Revoke);
     const proxy = await $findProxyOr404({ projectId, proxyId });
-    await resourceAuthMethodService.revokeAccess({
-      resource: { type: RESOURCE_TYPE_AGENT_VAULT_PROXY, id: proxy.id },
-      actor: ctx
+    const resource = { type: ResourceType.AgentVaultProxy, id: proxy.id };
+    const view = await resourceAuthMethodService.getView({ resource, orgId: ctx.org.id, legacyIdentityId: null });
+    if (!view) throw new NotFoundError({ message: "Agent Vault proxy has no auth method configured" });
+    // The proxy owns its tokenVersion: bumping it here invalidates the JWT it holds, and dropping the unused enrollment
+    // token in the same transaction stops it from enrolling again.
+    await agentVaultProxyDAL.transaction(async (tx) => {
+      await resourceAuthMethodService.within(sealKnexTransaction(tx)).dropPendingTokens(resource);
+      await agentVaultProxyDAL.updateById(
+        proxy.id,
+        { $incr: { tokenVersion: 1 }, heartbeat: null, heartbeatTTL: null },
+        tx
+      );
     });
     return toAdminView({ ...proxy, heartbeat: null });
   };

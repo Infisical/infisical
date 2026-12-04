@@ -1,7 +1,7 @@
 import { AxiosError, AxiosRequestConfig, isAxiosError } from "axios";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
@@ -84,10 +84,10 @@ export const getCoolifyErrorMessage = (error: unknown, fallback: string) => {
 // Resolved once so every request in an operation goes through the same pool member
 export const resolveCoolifyGateway = async (
   connection: TCoolifyConnection,
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ): Promise<TCoolifyConnection> => ({
   ...connection,
-  gatewayId: await gatewayPoolService.resolveEffectiveGatewayId({
+  gatewayId: await gatewayRoutingService.resolveEffectiveGatewayId({
     gatewayId: connection.gatewayId,
     gatewayPoolId: connection.gatewayPoolId
   }),
@@ -97,22 +97,22 @@ export const resolveCoolifyGateway = async (
 export const coolifyRequest = async <T>(
   config: TCoolifyRequestConfig,
   { method, path, data }: TCoolifyRequest,
-  { gatewayV2Service, gatewayPoolService }: TCoolifyGatewayDeps = {}
+  { gatewayConnectionService, gatewayRoutingService }: TCoolifyGatewayDeps = {}
 ): Promise<T> => {
   const { credentials, gatewayId: directGatewayId, gatewayPoolId } = config;
 
-  if (gatewayPoolId && !gatewayPoolService) {
+  if (gatewayPoolId && !gatewayRoutingService) {
     throw new BadRequestError({
       message: "This Coolify connection uses a Gateway pool, which is not supported on this operation"
     });
   }
 
   const gatewayId =
-    gatewayPoolId && gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
+    gatewayPoolId && gatewayRoutingService
+      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
       : directGatewayId;
 
-  if (gatewayId && !gatewayV2Service) {
+  if (gatewayId && !gatewayConnectionService) {
     throw new BadRequestError({
       message: "This Coolify connection uses a Gateway, which is not supported on this operation"
     });
@@ -132,7 +132,7 @@ export const coolifyRequest = async <T>(
     maxBodyLength: COOLIFY_MAX_RESPONSE_BYTES
   };
 
-  if (!gatewayId || !gatewayV2Service) {
+  if (!gatewayId || !gatewayConnectionService) {
     // URL validation and private-IP blocking happen inside `safeRequest`, which also pins the
     // connection to the validated IPs so DNS rebinding cannot redirect the request after the check
     const { data: responseData } = await safeRequest.request<T>({
@@ -148,7 +148,7 @@ export const coolifyRequest = async <T>(
   const isHttps = url.protocol === "https:";
   const targetPort = url.port ? Number(url.port) : (isHttps && 443) || 80;
 
-  const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost,
     targetPort
@@ -211,9 +211,9 @@ const assertCoolifyPermission = async (
 
 export const validateCoolifyConnectionCredentials = async (
   config: TCoolifyConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
 ) => {
-  const deps = { gatewayV2Service };
+  const deps = { gatewayConnectionService };
 
   try {
     // Projects need only the read permission, and tokens limited to selected resources can still list them
@@ -237,7 +237,7 @@ export const validateCoolifyConnectionCredentials = async (
       deps
     );
   } catch (error) {
-    if (error instanceof BadRequestError) throw error;
+    if (error instanceof BadRequestError || error instanceof RuleViolationError) throw error;
 
     logger.error(toLoggableError(error), "Failed to validate Coolify connection credentials");
     throw new BadRequestError({
@@ -263,12 +263,12 @@ const toCoolifyResourceType = (type: string) => {
 
 export const listCoolifyResources = async (
   appConnection: TCoolifyConnection,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ): Promise<TCoolifyResource[]> => {
   try {
-    const connection = await resolveCoolifyGateway(appConnection, gatewayPoolService);
-    const deps = { gatewayV2Service };
+    const connection = await resolveCoolifyGateway(appConnection, gatewayRoutingService);
+    const deps = { gatewayConnectionService };
 
     // None of these endpoints are paginated; Coolify returns each list whole
     const [resources, projects] = await Promise.all([
@@ -318,7 +318,7 @@ export const listCoolifyResources = async (
       })
       .sort((a, b) => a.name.localeCompare(b.name));
   } catch (error) {
-    if (error instanceof BadRequestError) throw error;
+    if (error instanceof BadRequestError || error instanceof RuleViolationError) throw error;
 
     logger.error(toLoggableError(error), `Failed to list Coolify resources [appConnectionId=${appConnection.id}]`);
     throw new BadRequestError({

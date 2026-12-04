@@ -1,4 +1,4 @@
-import { rotateSqlCredentialWithGateway, testConnectionWithGateway } from "@app/ee/services/gateway-v2/gateway-v2-fns";
+import { rotateSqlCredentialWithGateway, testConnectionWithGateway } from "@app/ee/services/pam/pam-gateway-fns";
 import { BadRequestError } from "@app/lib/errors";
 import { WinRmRpcEndpoint } from "@app/lib/gateway-v2/winrm-rpc";
 import {
@@ -66,7 +66,7 @@ const resolveRotationGatewayId = async (
   gatewayPoolId?: string | null
 ): Promise<string> => {
   const resolved = gatewayPoolId
-    ? await deps.gatewayPoolService.resolveEffectiveGatewayId({ gatewayId, gatewayPoolId })
+    ? await deps.gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId, gatewayPoolId })
     : gatewayId;
   if (!resolved) throw new BadRequestError({ message: "No healthy gateway is available to rotate this account" });
   return resolved;
@@ -113,7 +113,7 @@ const verifyOracleViaGateway = async (
     connectionDetails.host,
     connectionDetails.port,
     gatewayId,
-    deps.gatewayV2Service,
+    deps.gatewayConnectionService,
     { mode: "sql", ...oracleGatewayRequest(connectionDetails, auth) },
     ORACLE_ROTATE_TIMEOUT_MS
   );
@@ -148,7 +148,7 @@ const rotateOracleViaGateway = async (
       connectionDetails.host,
       connectionDetails.port,
       gatewayId,
-      deps.gatewayV2Service,
+      deps.gatewayConnectionService,
       { ...oracleGatewayRequest(connectionDetails, auth), targetUsername, newPassword },
       ORACLE_ROTATE_TIMEOUT_MS
     );
@@ -306,7 +306,7 @@ const windowsRotationHandler: TPamRotationHandler = {
         targetHost,
         targetPort: winrmPortFromConn(connectionDetails),
         gatewayId: resolvedGatewayId,
-        gatewayV2Service: deps.gatewayV2Service,
+        gatewayConnectionService: deps.gatewayConnectionService,
         endpoint: WinRmRpcEndpoint.RotateCredential,
         credentials: {
           username: winrmConnectUsername(accountType, connectionDetails, auth.username),
@@ -352,7 +352,7 @@ const windowsRotationHandler: TPamRotationHandler = {
               password: auth.password
             },
             resolvedGatewayId,
-            deps.gatewayV2Service
+            deps.gatewayConnectionService
           ),
         "verify"
       );
@@ -369,7 +369,7 @@ const windowsRotationHandler: TPamRotationHandler = {
           targetHost,
           targetPort,
           gatewayId: resolvedGatewayId,
-          gatewayV2Service: deps.gatewayV2Service,
+          gatewayConnectionService: deps.gatewayConnectionService,
           endpoint: WinRmRpcEndpoint.ValidateCredential,
           credentials: { username: verifyVia.username, password: verifyVia.password, ...transport },
           params: { targetUsername: toBareAccountName(auth.username), password: auth.password }
@@ -384,7 +384,7 @@ const windowsRotationHandler: TPamRotationHandler = {
         targetHost,
         targetPort,
         gatewayId: resolvedGatewayId,
-        gatewayV2Service: deps.gatewayV2Service,
+        gatewayConnectionService: deps.gatewayConnectionService,
         endpoint: WinRmRpcEndpoint.Test,
         credentials: { username: auth.username, password: auth.password, ...transport }
       });
