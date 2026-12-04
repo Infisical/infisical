@@ -437,8 +437,9 @@ export const LdapConfigDialog = ({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete LDAP configuration?</AlertDialogTitle>
             <AlertDialogDescription>
-              This clears the LDAP connection. Members will no longer be able to sign in via LDAP
-              until it&apos;s reconfigured.
+              This deletes the LDAP configuration and its group mappings, and turns off SSO
+              enforcement for the organization. Members will no longer be able to sign in via LDAP
+              until it&apos;s configured again.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

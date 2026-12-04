@@ -255,7 +255,8 @@ const SsoTabContent = () => {
   const showEnforcement = shouldDisplaySection([
     LoginMethod.SAML,
     LoginMethod.GOOGLE,
-    LoginMethod.OIDC
+    LoginMethod.OIDC,
+    LoginMethod.LDAP
   ]);
 
   const emptyStateActions = () => {
@@ -341,6 +342,7 @@ const SsoTabContent = () => {
             <EnforcementSection
               isSamlConfigured={isSamlConfigured}
               isOidcConfigured={isOidcConfigured}
+              isLdapConfigured={isLdapConfigured}
               isGoogleConfigured={isGoogleConfigured}
               isSamlActive={Boolean(samlConfig?.isActive)}
               isOidcActive={Boolean(oidcConfig?.isActive)}
