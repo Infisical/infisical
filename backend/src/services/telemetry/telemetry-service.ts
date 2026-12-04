@@ -23,8 +23,20 @@ import {
 } from "@app/lib/telemetry/metrics";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { buildHubSpotFirstTouchFields, resolveSignupPageUri, TSignupFirstTouch } from "./signup-attribution";
-import { HubSpotSignupMethod, PostHogEventTypes, TPostHogEvent, TSecretModifiedEvent } from "./telemetry-types";
+import {
+  buildHubSpotFirstTouchFields,
+  buildHubSpotSignupSurveyFields,
+  isWithinSignupSurveyWindow,
+  resolveSignupPageUri,
+  TSignupFirstTouch
+} from "./signup-attribution";
+import {
+  HubSpotSignupMethod,
+  PostHogEventTypes,
+  SignupAttributionType,
+  TPostHogEvent,
+  TSecretModifiedEvent
+} from "./telemetry-types";
 
 export const TELEMETRY_SECRET_PROCESSED_KEY = "telemetry-secret-processed";
 export const TELEMETRY_SECRET_OPERATIONS_KEY = "telemetry-secret-operations";
@@ -214,6 +226,18 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     );
   };
 
+  const submitHubSpotForm = async (
+    formId: string,
+    fields: { name: string; value: string }[],
+    context: Record<string, string>
+  ) => {
+    await request.post(
+      `https://api.hsforms.com/submissions/v3/integration/submit/${appCfg.HUBSPOT_PORTAL_ID}/${formId}`,
+      { fields, context },
+      { headers: { "Content-Type": "application/json" } }
+    );
+  };
+
   const sendHubSpotSignupEvent = async ({
     email,
     signupMethod,
@@ -266,21 +290,47 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
           context.ipAddress = ipAddress;
         }
 
-        await request.post(
-          `https://api.hsforms.com/submissions/v3/integration/submit/${appCfg.HUBSPOT_PORTAL_ID}/${appCfg.HUBSPOT_SIGNUP_FORM_ID}`,
-          {
-            fields,
-            context
-          },
-          {
-            headers: {
-              "Content-Type": "application/json"
-            }
-          }
-        );
+        await submitHubSpotForm(appCfg.HUBSPOT_SIGNUP_FORM_ID as string, fields, context);
       } catch (error) {
         logger.error(error, "Failed to send HubSpot signup event");
       }
+    }
+  };
+
+  /**
+   * Sends the signup "how did you hear about us" answer to HubSpot. The answer arrives after the signup
+   * submission, so it goes to its own survey form, and HubSpot adds it to the same contact by email.
+   */
+  const sendHubSpotSignupAttribution = async ({
+    email,
+    userCreatedAt,
+    attributionSource,
+    attributionType,
+    ipAddress
+  }: {
+    email: string;
+    userCreatedAt: Date;
+    attributionSource: string;
+    attributionType: SignupAttributionType;
+    ipAddress?: string;
+  }) => {
+    const surveyFormId = appCfg.HUBSPOT_SIGNUP_SURVEY_FORM_ID;
+    if (!surveyFormId || !isHubSpotSignupTrackingEnabled() || !isWithinSignupSurveyWindow(userCreatedAt)) return;
+
+    const fields = buildHubSpotSignupSurveyFields({ email, attributionSource, attributionType });
+    if (!fields) return;
+
+    try {
+      const siteUrl = appCfg.SITE_URL || "https://app.infisical.com";
+      const context: Record<string, string> = {
+        pageUri: `${siteUrl}/signup`,
+        pageName: "App Signup Survey"
+      };
+      if (ipAddress) context.ipAddress = ipAddress;
+
+      await submitHubSpotForm(surveyFormId, fields, context);
+    } catch (error) {
+      logger.error(error, "Failed to send HubSpot signup attribution");
     }
   };
 
@@ -865,6 +915,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     sendLoopsEvent,
     sendHubSpotSignupEvent,
     isHubSpotSignupTrackingEnabled,
+    sendHubSpotSignupAttribution,
     sendPostHogEvents,
     identifyUser,
     identifyIdentity,

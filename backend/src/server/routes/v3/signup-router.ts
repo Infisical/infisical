@@ -119,7 +119,7 @@ export const registerSignupRouter = async (server: FastifyZodProvider) => {
           email: z.string().trim(),
           firstName: z.string().trim(),
           lastName: z.string().trim().optional(),
-          attributionSource: z.string().trim().optional(),
+          attributionSource: z.string().trim().max(512).optional(),
           password: PasswordPolicySchema,
           organizationName: GenericResourceNameSchema.optional(),
           hubspotUtk: z.string().trim().max(512).optional(),
@@ -345,6 +345,17 @@ export const registerSignupRouter = async (server: FastifyZodProvider) => {
             attributionType: SignupAttributionType.UserProvided
           }
         });
+
+        // The email comes from the signed-in user, never the request, so a caller can only update their own contact.
+        if (req.auth.authMode === AuthMode.JWT && req.auth.user.email) {
+          void server.services.telemetry.sendHubSpotSignupAttribution({
+            email: req.auth.user.email,
+            userCreatedAt: req.auth.user.createdAt,
+            attributionSource: req.body.attributionSource,
+            attributionType: SignupAttributionType.UserProvided,
+            ipAddress: req.realIp
+          });
+        }
       }
 
       return { message: "Onboarding response recorded" };

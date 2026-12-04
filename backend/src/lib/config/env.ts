@@ -579,6 +579,8 @@ const envSchema = z
     // HubSpot Forms API for capturing signups
     HUBSPOT_PORTAL_ID: zpStr(z.string().optional()),
     HUBSPOT_SIGNUP_FORM_ID: zpStr(z.string().optional()),
+    // Separate form for the post-signup "how did you hear about us" answer, so the signups form is submitted once
+    HUBSPOT_SIGNUP_SURVEY_FORM_ID: zpStr(z.string().optional()),
     // In-app announcements (Contentful). Public read-only delivery token; safe to bake in defaults.
     // Self-hosted admins can disable outbound calls with ANNOUNCEMENTS_ENABLED=false.
     ANNOUNCEMENTS_ENABLED: zodStrBool.default("true"),

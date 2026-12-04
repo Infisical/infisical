@@ -1,4 +1,6 @@
 import {
+  buildHubSpotSignupSurveyFields,
+  isWithinSignupSurveyWindow,
   buildHubSpotFirstTouchFields,
   parseFirstTouchCookie,
   resolveSignupPageUri,
@@ -86,5 +88,41 @@ describe("buildHubSpotFirstTouchFields", () => {
 
   test("returns nothing without first-touch data", () => {
     expect(buildHubSpotFirstTouchFields(undefined)).toEqual([]);
+  });
+});
+
+describe("isWithinSignupSurveyWindow", () => {
+  const now = new Date("2026-12-04T12:00:00Z");
+
+  test("accepts an account created within the last 24 hours", () => {
+    expect(isWithinSignupSurveyWindow(new Date("2026-12-04T11:00:00Z"), now)).toBe(true);
+    expect(isWithinSignupSurveyWindow(new Date("2026-12-03T12:00:00Z"), now)).toBe(true);
+  });
+
+  test("rejects older accounts and creation times in the future", () => {
+    expect(isWithinSignupSurveyWindow(new Date("2026-12-03T11:59:59Z"), now)).toBe(false);
+    expect(isWithinSignupSurveyWindow(new Date("2026-12-04T12:00:01Z"), now)).toBe(false);
+  });
+});
+
+describe("buildHubSpotSignupSurveyFields", () => {
+  test("sends the email, the cleaned answer and the attribution type", () => {
+    expect(
+      buildHubSpotSignupSurveyFields({
+        email: "a@b.com",
+        attributionSource: "  Claude\n told me ",
+        attributionType: "user_provided"
+      })
+    ).toEqual([
+      { name: "email", value: "a@b.com" },
+      { name: "how_did_you_hear_about_us", value: "Claude told me" },
+      { name: "attribution_type", value: "user_provided" }
+    ]);
+  });
+
+  test("sends nothing for an empty answer", () => {
+    expect(
+      buildHubSpotSignupSurveyFields({ email: "a@b.com", attributionSource: " \n ", attributionType: "user_provided" })
+    ).toBeUndefined();
   });
 });
