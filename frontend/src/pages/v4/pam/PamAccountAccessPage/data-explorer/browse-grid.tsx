@@ -35,7 +35,8 @@ import { useFillHeight } from "../../../components/use-fill-height";
 import { usePageSize } from "../../../components/use-page-size";
 import { ExportMenu } from "./export-menu";
 import { FilterPopover } from "./filter-popover";
-import type { QueryResult, TableDetail } from "./protocol";
+import type { ColumnInfo, QueryResult, TableDetail } from "./protocol";
+import { SortPopover } from "./sort-popover";
 import {
   buildCountQuery,
   buildDeleteQuery,
@@ -69,6 +70,8 @@ const sameValue = (left: unknown, right: unknown) => {
     return (left ?? null) === (right ?? null);
   return String(left) === String(right);
 };
+
+const isGeneratedAlways = (column: ColumnInfo) => column.identityGeneration === "ALWAYS";
 
 const keyMatch = (values: Values, primaryKeys: string[]) =>
   Object.fromEntries(primaryKeys.map((column) => [column, values[column]]));
@@ -138,9 +141,16 @@ export const BrowseGrid = ({
 
   const primaryKeys = useMemo(() => tableDetail?.primaryKeys ?? [], [tableDetail]);
   const tableColumns = useMemo(() => tableDetail?.columns ?? [], [tableDetail]);
+  const columnTypes = useMemo(
+    () => Object.fromEntries(tableColumns.map(({ name, type }) => [name, type])),
+    [tableColumns]
+  );
   const hasMaskedKeys = original.some((row) => hasMaskedKey(row.values, primaryKeys));
   const canEditRows = primaryKeys.length > 0 && supportsRowEditing(dialect) && !hasMaskedKeys;
   const columnNames = tableColumns.map(({ name }) => name);
+  const writableColumns = tableColumns
+    .filter((column) => !isGeneratedAlways(column))
+    .map(({ name }) => name);
 
   const load = useCallback(
     async (next: {
@@ -165,15 +175,20 @@ export const BrowseGrid = ({
               limit: next.pageSize,
               offset: next.offset,
               primaryKeys,
+              columns: tableColumns,
               dialect
             })
           ),
           executeQuery(
             connectionId,
-            buildCountQuery({ schema, table, filters: next.filters, dialect })
+            buildCountQuery({ schema, table, filters: next.filters, columnTypes, dialect })
           )
         ]);
         if (request !== requestRef.current) return -1;
+        setOffset(next.offset);
+        setPageSize(next.pageSize);
+        setFilters(next.filters);
+        setSorts(next.sorts);
         // Masked keys repeat across rows, so those rows get an id of their own
         const rows = data.rows.map((values, index) => ({
           key:
@@ -197,7 +212,18 @@ export const BrowseGrid = ({
         if (request === requestRef.current) setIsLoading(false);
       }
     },
-    [tableDetail, executeQuery, connectionId, schema, table, primaryKeys, dialect]
+    [
+      tableDetail,
+      executeQuery,
+      connectionId,
+      schema,
+      table,
+      primaryKeys,
+      tableColumns,
+      columnTypes,
+      dialect,
+      setPageSize
+    ]
   );
 
   useEffect(() => {
@@ -220,14 +246,14 @@ export const BrowseGrid = ({
       }
       const before = originalByKey.get(row.key);
       if (!before) return;
-      const changed = columnNames.filter(
+      const changed = writableColumns.filter(
         (column) => !sameValue(row.values[column], before[column])
       );
       if (changed.length > 0)
         cells[row.key] = Object.fromEntries(changed.map((column) => [column, row.values[column]]));
     });
     return cells;
-  }, [current, originalByKey, columnNames]);
+  }, [current, originalByKey, writableColumns]);
   const changeCount = Object.keys(dirty).length;
   useImperativeHandle(ref, () => ({ hasStagedChanges: () => changeCount > 0 }), [changeCount]);
 
@@ -252,12 +278,7 @@ export const BrowseGrid = ({
   const query = { offset, pageSize, filters, sorts };
   const reload = async (patch: Partial<typeof query> = {}) => {
     if (!(await discardFirst())) return -1;
-    const next = { ...query, ...patch };
-    setOffset(next.offset);
-    setPageSize(next.pageSize);
-    setFilters(next.filters);
-    setSorts(next.sorts);
-    return load(next);
+    return load({ ...query, ...patch });
   };
 
   const columns = useMemo<GridColumn<GridRow>[]>(() => {
@@ -278,7 +299,7 @@ export const BrowseGrid = ({
         type: column.type,
         nullable: column.nullable,
         primaryKey: keySet.has(column.name),
-        editable: canEditRows,
+        editable: canEditRows && !isGeneratedAlways(column),
         width: columnWidth(column.type, column.name),
         maxWidth: 600,
         getValue: (row) => toCell(row.values[column.name])
@@ -287,7 +308,7 @@ export const BrowseGrid = ({
   }, [tableColumns, tableDetail, primaryKeys, canEditRows]);
 
   const runStatements = (statements: string[]) =>
-    executeQuery(connectionId, wrapInTransaction(statements));
+    executeQuery(connectionId, wrapInTransaction(statements, dialect));
 
   const deleteRows = async () => {
     const selected = new Set(selectedKeys);
@@ -304,6 +325,7 @@ export const BrowseGrid = ({
             schema,
             table,
             primaryKeyMatch: keyMatch(row.values, primaryKeys),
+            columnTypes,
             dialect
           })
         )
@@ -321,14 +343,14 @@ export const BrowseGrid = ({
       const statements = current.flatMap((row) => {
         if (row.isNew) {
           const values = Object.fromEntries(
-            columnNames
+            writableColumns
               .filter((column) => {
                 const value = row.values[column];
                 return value !== null && value !== undefined && String(value) !== "";
               })
               .map((column) => [column, row.values[column]])
           );
-          return [buildInsertQuery({ schema, table, row: values, dialect })];
+          return [buildInsertQuery({ schema, table, row: values, columnTypes, dialect })];
         }
         const changes = dirty[row.key];
         const before = originalByKey.get(row.key);
@@ -339,6 +361,7 @@ export const BrowseGrid = ({
             table,
             changes,
             primaryKeyMatch: keyMatch(before, primaryKeys),
+            columnTypes,
             dialect
           })
         ];
@@ -410,6 +433,11 @@ export const BrowseGrid = ({
             filters={filters}
             dialect={dialect}
             onFiltersChange={async (next) => (await reload({ filters: next, offset: 0 })) >= 0}
+          />
+          <SortPopover
+            columns={tableColumns}
+            sorts={sorts}
+            onSortsChange={async (next) => (await reload({ sorts: next, offset: 0 })) >= 0}
           />
           {canEditRows && selectedKeys.length > 0 && (
             <Button

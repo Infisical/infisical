@@ -31,7 +31,8 @@ const DATA_EXPLORER_TYPES = new Set<PamAccountType>([
   PamAccountType.CockroachDB,
   PamAccountType.MySQL,
   PamAccountType.Snowflake,
-  PamAccountType.ClickHouse
+  PamAccountType.ClickHouse,
+  PamAccountType.MsSQL
 ]);
 
 const REMOTE_DESKTOP_TYPES = new Set<PamAccountType>([

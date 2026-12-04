@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
 import type { CodeEditorDialect } from "@infisical/cipher/ui/code-editor";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Tabs } from "@infisical/cipher/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
 import { TableIcon, TerminalSquareIcon } from "lucide-react";
 
 import { PamAccountType, type TPamAccount } from "@app/hooks/api/pam";
@@ -20,6 +20,8 @@ import type { SqlDialect } from "./sql";
 import { useDataExplorerSession } from "./use-session";
 import { MAX_TABS, useQueryTabs } from "./use-tabs";
 
+import styles from "./data-explorer.module.css";
+
 const EDITOR_DIALECT: Partial<Record<PamAccountType, CodeEditorDialect>> = {
   [PamAccountType.CockroachDB]: "cockroachdb",
   [PamAccountType.MySQL]: "mysql",
@@ -30,7 +32,8 @@ const EDITOR_DIALECT: Partial<Record<PamAccountType, CodeEditorDialect>> = {
 const SQL_DIALECT: Partial<Record<PamAccountType, SqlDialect>> = {
   [PamAccountType.MySQL]: "mysql",
   [PamAccountType.Snowflake]: "snowflake",
-  [PamAccountType.ClickHouse]: "clickhouse"
+  [PamAccountType.ClickHouse]: "clickhouse",
+  [PamAccountType.MsSQL]: "mssql"
 };
 
 const defaultSchemaFor = (account: TPamAccount, dialect: SqlDialect) => {
@@ -38,6 +41,7 @@ const defaultSchemaFor = (account: TPamAccount, dialect: SqlDialect) => {
   if (dialect === "mysql") return details?.database ?? "";
   if (dialect === "snowflake") return details?.schema ?? "PUBLIC";
   if (dialect === "clickhouse") return details?.database ?? "default";
+  if (dialect === "mssql") return "dbo";
   return "public";
 };
 
@@ -113,6 +117,7 @@ export const DataExplorer = ({
       setClosingTabId(null);
     }
   });
+  const closeHintId = useId();
   const requestCloseTab = (tab: (typeof tabs.tabs)[number]) => {
     const hasInput =
       tab.kind === "query"
@@ -245,16 +250,10 @@ export const DataExplorer = ({
 
   return (
     <div
-      style={{
-        display: "flex",
-        flex: 1,
-        flexDirection: "column",
-        minHeight: 560,
-        border: "var(--cipher-size-control-border) solid var(--cipher-line-soft)",
-        overflow: "hidden"
-      }}
+      className={styles.explorer}
+      style={{ border: "var(--cipher-size-control-border) solid var(--cipher-line-soft)" }}
     >
-      <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
+      <div className={styles.fill}>
         <ExplorerSidebar
           schemas={schemas}
           selectedSchema={selectedSchema}
@@ -271,53 +270,60 @@ export const DataExplorer = ({
           isLoadingTables={isLoadingTables}
           disabled={tabs.isOpeningTab}
         />
-        <div
-          style={{ display: "flex", flex: 1, flexDirection: "column", minWidth: 0, minHeight: 0 }}
-        >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "var(--cipher-space-8)",
-              padding: "0 var(--cipher-space-12)",
-              borderBlockEnd: "var(--cipher-size-control-border) solid var(--cipher-line-soft)"
-            }}
-          >
+        <div className={styles.fillColumn}>
+          <div className={styles.tabStrip}>
             <div style={{ flex: "0 1 auto", minWidth: 0, overflowX: "auto" }}>
               {tabs.tabs.length > 0 && (
-                <Tabs
-                  label="Open tabs"
-                  value={tabs.activeTabId ?? undefined}
-                  onChange={tabs.setActiveTab}
-                  tabs={tabs.tabs.map((tab) => ({
-                    value: tab.id,
-                    label: (
-                      <span
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "var(--cipher-space-6)",
-                          color: tab.isDead ? "var(--cipher-bad)" : undefined
+                <Tabs value={tabs.activeTabId ?? undefined} onChange={tabs.setActiveTab}>
+                  <TabsList aria-label="Open tabs">
+                    {tabs.tabs.map((tab) => (
+                      <TabsTrigger
+                        key={tab.id}
+                        value={tab.id}
+                        aria-keyshortcuts="Delete Backspace"
+                        aria-describedby={closeHintId}
+                        className={tab.isDead ? styles.deadTab : undefined}
+                        onKeyDown={(event) => {
+                          if (event.key !== "Delete" && event.key !== "Backspace") return;
+                          event.preventDefault();
+                          requestCloseTab(tab);
+                        }}
+                        onMouseDown={(event) => {
+                          if (event.button === 1) event.preventDefault();
+                        }}
+                        onAuxClick={(event) => {
+                          if (event.button === 1) requestCloseTab(tab);
                         }}
                       >
                         <Icon icon={tab.kind === "browse" ? TableIcon : TerminalSquareIcon} />
                         {tab.title}
-                      </span>
-                    )
-                  }))}
-                />
+                        <span
+                          aria-hidden
+                          className={styles.tabClose}
+                          onPointerDown={(event) => {
+                            event.stopPropagation();
+                            event.preventDefault();
+                          }}
+                          onMouseDown={(event) => {
+                            event.stopPropagation();
+                            event.preventDefault();
+                          }}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            requestCloseTab(tab);
+                          }}
+                        >
+                          <Icon name="x" />
+                        </span>
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
               )}
+              <span id={closeHintId} className="sr-only">
+                Press Delete or Backspace to close the tab
+              </span>
             </div>
-            {active && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                iconOnly
-                icon="x"
-                aria-label={`Close ${active.title}`}
-                onClick={() => requestCloseTab(active)}
-              />
-            )}
             <Button
               variant="outline"
               size="sm"
@@ -382,16 +388,7 @@ export const DataExplorer = ({
                 />
               );
             return (
-              <div
-                key={tab.id}
-                hidden={tab.id !== tabs.activeTabId}
-                style={{
-                  display: tab.id === tabs.activeTabId ? "flex" : "none",
-                  flex: 1,
-                  minHeight: 0,
-                  minWidth: 0
-                }}
-              >
+              <div key={tab.id} hidden={tab.id !== tabs.activeTabId} className={styles.fill}>
                 {content}
               </div>
             );
@@ -416,18 +413,7 @@ export const DataExplorer = ({
           )}
         </div>
       </div>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          gap: "var(--cipher-space-16)",
-          padding: "var(--cipher-space-6) var(--cipher-space-12)",
-          borderBlockStart: "var(--cipher-size-control-border) solid var(--cipher-line-soft)",
-          color: "var(--cipher-muted)",
-          fontSize: "var(--cipher-type-small-font-size)",
-          lineHeight: "var(--cipher-type-small-line-height)"
-        }}
-      >
+      <div className={styles.statusBar}>
         <span>{`${tables.length} ${tables.length === 1 ? "table" : "tables"} in ${selectedSchema}`}</span>
         <span>{`Account ${account.name}`}</span>
       </div>

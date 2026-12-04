@@ -116,7 +116,10 @@ export const useDataExplorerSession = ({
       clearTimeout(pending.timer);
       if (message.type === "error")
         pending.reject(
-          new Error([message.error, message.detail, message.hint].filter(Boolean).join("\n"))
+          Object.assign(
+            new Error([message.error, message.detail, message.hint].filter(Boolean).join("\n")),
+            { messages: message.messages }
+          )
         );
       else if (message.type === "connection-open-failed") pending.reject(new Error(message.error));
       else pending.resolve(message);
@@ -262,9 +265,26 @@ export const useDataExplorerSession = ({
 
   const executeQuery = useCallback(
     async (connectionId: string, sql: string): Promise<QueryResult> => {
-      const { rows, fields, rowCount, isTruncated, transactionOpen, command, executionTimeMs } =
-        await send<Reply<"query-result">>({ type: "query", connectionId, sql }, connectionId);
-      return { rows, fields, rowCount, isTruncated, transactionOpen, command, executionTimeMs };
+      const {
+        rows,
+        fields,
+        rowCount,
+        isTruncated,
+        transactionOpen,
+        command,
+        executionTimeMs,
+        messages
+      } = await send<Reply<"query-result">>({ type: "query", connectionId, sql }, connectionId);
+      return {
+        rows,
+        fields,
+        rowCount,
+        isTruncated,
+        transactionOpen,
+        command,
+        executionTimeMs,
+        messages
+      };
     },
     [send]
   );
