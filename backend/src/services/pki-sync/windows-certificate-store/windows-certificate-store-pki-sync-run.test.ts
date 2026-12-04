@@ -334,6 +334,30 @@ describe("Windows Certificate Store sync run", () => {
     expect(emptied.savedRecord().keyAccess).toEqual([]);
   });
 
+  test("an account taken out of the settings stays recorded until a run installs every certificate the sync holds", async () => {
+    const record = { installed: [], bindings: [], keyAccess: ["CORP\\svc-old", "CORP\\svc-web"] };
+    const missingData = { cert: "", privateKey: "", certificateId: "c2", commonName: "missing" };
+
+    const empty = harness({ bindings: [], rows: [], record, accounts: ["corp\\svc-web"] });
+    await empty.factory.syncCertificates(empty.pkiSync, {} as TCertificateMap);
+    expect(empty.savedRecord().keyAccess).toEqual(["CORP\\svc-old", "CORP\\svc-web", "corp\\svc-web"]);
+
+    const allSkipped = harness({ bindings: [], rows: [], record, accounts: ["corp\\svc-web"] });
+    await allSkipped.factory.syncCertificates(allSkipped.pkiSync, {
+      missing: missingData
+    } as unknown as TCertificateMap);
+    expect(allSkipped.scripts.some((script) => script.pfx)).toBe(false);
+    expect(allSkipped.savedRecord().keyAccess).toEqual(["CORP\\svc-old", "CORP\\svc-web", "corp\\svc-web"]);
+
+    const partlySkipped = harness({ bindings: [], rows: [], record, accounts: ["corp\\svc-web"] });
+    await partlySkipped.factory.syncCertificates(partlySkipped.pkiSync, {
+      ...asMap({ shop: { issued: newCert, certificateId: "c1" } }),
+      missing: missingData
+    } as unknown as TCertificateMap);
+    expect(partlySkipped.scripts.find((script) => script.pfx)?.revoke).toEqual(["CORP\\svc-old"]);
+    expect(partlySkipped.savedRecord().keyAccess).toEqual(["CORP\\svc-old", "CORP\\svc-web", "corp\\svc-web"]);
+  });
+
   test("a removal retried with nothing selected still deletes the copies the first attempt marked", async () => {
     const rows = [{ id: "row-1", certificateId: "c1", externalIdentifier: oldCert.thumbprint }];
     const record = { installed: [{ thumbprint: oldCert.thumbprint, store: "My", certificateId: "c1" }], bindings: [] };
