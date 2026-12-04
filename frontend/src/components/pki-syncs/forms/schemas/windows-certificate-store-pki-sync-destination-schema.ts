@@ -73,15 +73,19 @@ const IisBindingSchema = z
     path: ["hostname"]
   });
 
+// The API's limits. The forms stop adding rows at them, because a list over its limit has no field to show the error on.
+export const MAX_PRIVATE_KEY_ACCESS_ACCOUNTS = 20;
+export const MAX_IIS_BINDINGS = 50;
+
 const WindowsCertificateStoreSyncOptionsSchema = z.object({
   allowPrivateKeyExport: z.boolean().default(false),
   privateKeyAccess: z
     .array(z.object({ identity: WindowsIdentitySchema }))
-    .max(20)
+    .max(MAX_PRIVATE_KEY_ACCESS_ACCOUNTS)
     .optional(),
   iisBindings: z
     .array(IisBindingSchema)
-    .max(50)
+    .max(MAX_IIS_BINDINGS)
     .optional()
     .superRefine((bindings, ctx) => {
       // The same key the server uses to refuse a binding listed twice, so the error shows on the field.

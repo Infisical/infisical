@@ -4,6 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button, Field, FieldError, FieldLabel, Input, Toggle } from "@app/components/v3";
 
 import { TPkiSyncForm } from "./schemas/pki-sync-schema";
+import { MAX_IIS_BINDINGS } from "./schemas/windows-certificate-store-pki-sync-destination-schema";
 
 const base = "syncOptions.iisBindings";
 
@@ -92,6 +93,7 @@ export const PkiSyncIisBindingsFields = () => {
             type="button"
             variant="outline"
             size="sm"
+            isDisabled={fields.length >= MAX_IIS_BINDINGS}
             onClick={() =>
               append({ siteName: "", ipAddress: "*", port: 443, hostname: "", sni: false })
             }

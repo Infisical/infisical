@@ -13,6 +13,7 @@ import {
 } from "@app/components/v3";
 
 import { TPkiSyncForm } from "../schemas/pki-sync-schema";
+import { MAX_PRIVATE_KEY_ACCESS_ACCOUNTS } from "../schemas/windows-certificate-store-pki-sync-destination-schema";
 import { SyncSwitchField } from "./SyncSwitchField";
 
 export const WindowsCertificateStoreSyncOptions = () => {
@@ -79,6 +80,7 @@ export const WindowsCertificateStoreSyncOptions = () => {
               type="button"
               variant="outline"
               size="sm"
+              isDisabled={fields.length >= MAX_PRIVATE_KEY_ACCESS_ACCOUNTS}
               onClick={() => append({ identity: "" })}
             >
               <Plus className="size-4" /> Add Account
