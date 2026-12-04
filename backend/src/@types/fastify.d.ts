@@ -50,8 +50,6 @@ import { TDynamicSecretLeaseServiceFactory } from "@app/ee/services/dynamic-secr
 import { TDynamicSecretServiceFactory } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
 import { TEventBusService as TInternalEventBusService } from "@app/ee/services/event-bus";
 import { TExternalKmsServiceFactory } from "@app/ee/services/external-kms/external-kms-service";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupServiceFactory } from "@app/ee/services/group/group-service";
 import { THoneyTokenConfigServiceFactory } from "@app/ee/services/honey-token-config/honey-token-config-service";
 import { THoneyTokenServiceFactory } from "@app/ee/services/honey-token/honey-token-service";
@@ -84,8 +82,6 @@ import { TPkiScepServiceFactory } from "@app/ee/services/pki-scep/pki-scep-servi
 import { TProjectEventsService } from "@app/ee/services/project-events/project-events-service";
 import { TProjectEventsSSEService } from "@app/ee/services/project-events/project-events-sse-service";
 import { TProxiedServiceServiceFactory } from "@app/ee/services/proxied-service/proxied-service-service";
-import { TRelayServiceFactory } from "@app/ee/services/relay/relay-service";
-import { TResourceAuthMethodServiceFactory } from "@app/ee/services/resource-auth-method/resource-auth-method-service";
 import { TScimUserChangeServiceFactory } from "@app/ee/services/scim/scim-types";
 import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
@@ -477,10 +473,6 @@ declare module "fastify" {
     insights: TInsightsServiceFactory;
     secretReadActivity: TSecretReadActivityServiceFactory;
     auditReport: TAuditReportServiceFactory;
-    relay: TRelayServiceFactory;
-    gatewayV2: TGatewayV2ServiceFactory;
-    gatewayPool: TGatewayPoolServiceFactory;
-    resourceAuthMethod: TResourceAuthMethodServiceFactory;
     gatewayTokenCheck: TGatewayTokenCheck;
     gitHubApp: TGitHubAppServiceFactory;
     honeyTokenConfig: THoneyTokenConfigServiceFactory;

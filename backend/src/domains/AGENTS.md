@@ -136,7 +136,8 @@ rule about it shows up.
   that through a register call `createDomains` makes before returning, and its `start()` refuses to run until it
   happened. A closed set known in `domains.ts` arrives in one total call, typed so a missing or misplaced piece does
   not compile (`LicenseModule.register`); an open set registers piece by piece and is sealed by `start()`
-  (`EventsModule.registerConsumer`). Both throw on a second or late registration.
+  (`EventsModule.registerConsumer`, `GatewayEeModule.registerUsageProvider`). Both throw on a second or late
+  registration.
 - Anything that runs on its own (workers, crons, timers) goes in `start()`, which `main()` (`server/app.ts`)
   calls once after `createDomains`. A refresh of this process's own cache, which every pod runs whatever its run mode,
   gets its own method returning a handle that `routes/index.ts` stops on shutdown (`LicenseModule.startBackgroundSync`).

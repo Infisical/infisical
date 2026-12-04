@@ -10,6 +10,7 @@ import { FakeInAppNotificationService } from "@app/domains/platform/in-app-notif
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 
 import {
+  GATEWAY_OFFLINE_BATCH_SIZE,
   GATEWAY_OFFLINE_EVENT,
   GatewayOfflinePayloadSchema,
   TGatewayOfflinePayload
@@ -22,6 +23,7 @@ import { OrgGatewayCaStore } from "../../data-access/org-gateway-ca-store";
 import { OrgRelayCaStore } from "../../data-access/org-relay-ca-store";
 import { RelayStore } from "../../data-access/relay-store";
 import { Gateway } from "../../models/gateway";
+import { Relay } from "../../models/relay";
 import { TGatewayStores } from "../dependencies";
 import { GatewayHealthService } from "./service";
 
@@ -37,7 +39,7 @@ describe("GatewayHealthService on Postgres", () => {
   const h = setupIntegration();
 
   // The events module is never started, so its queue and cron go unused.
-  const build = () => {
+  const build = (serverAdminEmails: string[] = []) => {
     const consumer = `it-gateway-offline-${randomUUID().slice(0, 8)}`;
     const events = new EventsModule({
       db: h.db,
@@ -71,20 +73,23 @@ describe("GatewayHealthService on Postgres", () => {
     const organizationsService = new FakeOrganizationsService();
     const inAppNotificationService = new FakeInAppNotificationService();
 
+    const mailer = new FakeMailer();
+    const relayStore = new RelayStore(connection);
+
     const service = new GatewayHealthService(
       gatewayStore,
-      new RelayStore(connection),
+      relayStore,
       transactionRunner,
       events.eventEmitterService,
       organizationsService,
       inAppNotificationService,
       {
-        listServerAdminEmails: async () => [],
+        listServerAdminEmails: async () => serverAdminEmails,
         listUsers: notUsed,
         grantServerAdmin: notUsed,
         revokeServerAdmin: notUsed
       },
-      new FakeMailer()
+      mailer
     );
 
     const payloads = async () =>
@@ -95,11 +100,19 @@ describe("GatewayHealthService on Postgres", () => {
           .select<TEventOutbox[]>("*")
       ).map((row) => row.payload as TGatewayOfflinePayload);
 
-    return { service, gatewayStore, organizationsService, inAppNotificationService, payloads };
+    return { service, gatewayStore, relayStore, organizationsService, inAppNotificationService, mailer, payloads };
   };
 
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+
+  const setHealthAlertedAt = (gatewayId: string, at: Date | null) =>
+    h.db(TableName.GatewayV2).where({ id: gatewayId }).update({ healthAlertedAt: at });
+
+  const alertedIds = async (payloads: () => Promise<TGatewayOfflinePayload[]>) =>
+    (await payloads()).flatMap((payload) => payload.targetIds);
+
   // Probed directly two hours ago and silent since: due for an offline alert.
-  const downGateway = async (gatewayStore: GatewayStore, orgId: string) => {
+  const downGateway = async (gatewayStore: GatewayStore, orgId: string, silentForMinutes = 120) => {
     const gateway = Gateway.create({ orgId, name: `gw-${randomId()}` });
     await gatewayStore.insert(gateway);
     await gatewayStore.writeTransports({
@@ -109,7 +122,7 @@ describe("GatewayHealthService on Postgres", () => {
     });
     await gatewayStore.recordProbe(gateway.id, {
       transport: "direct",
-      at: new Date(Date.now() - 2 * 60 * 60 * 1000),
+      at: minutesAgo(silentForMinutes),
       heartbeatTTL: 180
     });
     return gateway;
@@ -137,6 +150,165 @@ describe("GatewayHealthService on Postgres", () => {
       expect(
         bells.flatMap((bell) => gateways.filter((gateway) => (bell.body ?? "").includes(`"${gateway.name}"`)))
       ).toHaveLength(gateways.length);
+    });
+
+    test("should raise one event and one bell for a probed gateway that went down and skip one never probed", async () => {
+      // Setup
+      const { service, gatewayStore, organizationsService, inAppNotificationService, payloads } = build();
+      const org = await h.factories.organization();
+      organizationsService.notifiableAdmins.set(org.id, ["admin-1"]);
+      const down = await downGateway(gatewayStore, org.id, 10);
+      const neverConnected = Gateway.create({ orgId: org.id, name: `gw-${randomId()}` });
+      await gatewayStore.insert(neverConnected);
+
+      // Action
+      await service.notifyOfflineGateways();
+      await service.notifyOfflineGateways();
+
+      // Assert
+      const alerted = await alertedIds(payloads);
+      expect(alerted.filter((id) => id === down.id)).toHaveLength(1);
+      expect(alerted).not.toContain(neverConnected.id);
+      const bells = inAppNotificationService.sentTo("admin-1");
+      expect(bells).toHaveLength(1);
+      expect(bells[0].title).toBe("Gateway Health Alert");
+      expect(bells[0].body).toContain(`"${down.name}"`);
+      expect(bells[0].body).not.toContain(neverConnected.name);
+      const stored = await h.db(TableName.GatewayV2).where({ id: down.id }).first();
+      expect(stored?.healthAlertedAt).toBeTruthy();
+    });
+
+    test("should not alert again while the gateway stays down, even after an hour", async () => {
+      // Setup
+      const { service, gatewayStore, payloads } = build();
+      const org = await h.factories.organization();
+      const gateway = await downGateway(gatewayStore, org.id, 180);
+      await setHealthAlertedAt(gateway.id, minutesAgo(120));
+
+      // Action
+      await service.notifyOfflineGateways();
+
+      // Assert
+      expect(await alertedIds(payloads)).not.toContain(gateway.id);
+    });
+
+    test("should alert again once the gateway recovered and an hour has passed", async () => {
+      // Setup
+      const { service, gatewayStore, payloads } = build();
+      const org = await h.factories.organization();
+      const gateway = await downGateway(gatewayStore, org.id, 60);
+      await setHealthAlertedAt(gateway.id, minutesAgo(120));
+
+      // Action
+      await service.notifyOfflineGateways();
+
+      // Assert
+      const events = (await payloads()).filter((payload) => payload.targetIds.includes(gateway.id));
+      expect(events).toHaveLength(1);
+      expect(GatewayOfflinePayloadSchema.parse(events[0]).gateways.map((g) => g.id)).toEqual([gateway.id]);
+    });
+
+    test("should not alert before a second check-in is missed", async () => {
+      // Setup
+      const { service, gatewayStore, payloads } = build();
+      const org = await h.factories.organization();
+      const gateway = await downGateway(gatewayStore, org.id, 5);
+
+      // Action
+      await service.notifyOfflineGateways();
+
+      // Assert
+      expect(await alertedIds(payloads)).not.toContain(gateway.id);
+    });
+
+    test("should wait for the hour when a gateway recovers and drops again within it", async () => {
+      // Setup
+      const { service, gatewayStore, payloads } = build();
+      const org = await h.factories.organization();
+      const gateway = await downGateway(gatewayStore, org.id, 8);
+      await setHealthAlertedAt(gateway.id, minutesAgo(10));
+
+      // Action
+      await service.notifyOfflineGateways();
+
+      // Assert
+      expect(await alertedIds(payloads)).not.toContain(gateway.id);
+    });
+
+    test("should split gateways that go offline together into events of the batch size", async () => {
+      // Setup
+      const { service, gatewayStore, organizationsService, payloads } = build();
+      const org = await h.factories.organization();
+      organizationsService.notifiableAdmins.set(org.id, ["admin-1"]);
+      const gateways = await Promise.all(
+        Array.from({ length: GATEWAY_OFFLINE_BATCH_SIZE + 2 }, () => downGateway(gatewayStore, org.id, 10))
+      );
+      const ids = gateways.map((gateway) => gateway.id);
+
+      // Action
+      await service.notifyOfflineGateways();
+
+      // Assert
+      const events = (await payloads()).filter((payload) => payload.orgId === org.id);
+      expect(events.map((event) => event.targetIds.length).sort((a, b) => b - a)).toEqual([
+        GATEWAY_OFFLINE_BATCH_SIZE,
+        2
+      ]);
+      expect(events.flatMap((event) => event.targetIds).sort()).toEqual([...ids].sort());
+    });
+  });
+
+  describe("GatewayHealthService.notifyStaleRelays", () => {
+    const insertRelay = async (
+      relayStore: RelayStore,
+      { orgId, heartbeat }: { orgId: string | null; heartbeat: Date }
+    ) => {
+      const name = `rl-${randomId()}`;
+      const relay = Relay.create({ name, host: `${name}.relay.test`, orgId });
+      await relayStore.insert(relay);
+      await relayStore.recordHeartbeat(relay.id, heartbeat);
+      return relay;
+    };
+
+    test("should bell the org's admins once about a relay silent for over an hour", async () => {
+      // Setup
+      const { service, relayStore, organizationsService, inAppNotificationService } = build();
+      const org = await h.factories.organization();
+      organizationsService.notifiableAdmins.set(org.id, ["admin-1"]);
+      const stale = await insertRelay(relayStore, { orgId: org.id, heartbeat: minutesAgo(120) });
+      const fresh = await insertRelay(relayStore, { orgId: org.id, heartbeat: new Date() });
+
+      // Action
+      await service.notifyStaleRelays();
+      await service.notifyStaleRelays();
+
+      // Assert
+      const bells = inAppNotificationService.sentTo("admin-1");
+      expect(bells).toHaveLength(1);
+      expect(bells[0].title).toBe("Relay Health Alert");
+      expect(bells[0].body).toContain(`"${stale.name}"`);
+      expect(bells[0].body).not.toContain(fresh.name);
+    });
+
+    test("should mail the server admins once about an instance relay silent for over an hour", async () => {
+      // Setup
+      const { service, relayStore, mailer } = build(["root@example.com"]);
+      const relay = await insertRelay(relayStore, { orgId: null, heartbeat: minutesAgo(120) });
+      const mailAbout = () =>
+        mailer.sent.filter((mail) =>
+          String((mail.substitutions as { names?: unknown } | undefined)?.names).includes(relay.name)
+        );
+
+      // Action
+      await service.notifyStaleRelays();
+      await service.notifyStaleRelays();
+
+      // Assert
+      const mails = mailAbout();
+      expect(mails).toHaveLength(1);
+      expect(mails[0].subjectLine).toBe("Relay Health Alert");
+      expect(mails[0].recipients).toEqual(["root@example.com"]);
+      expect(mails[0].substitutions).toMatchObject({ type: "instance-relay" });
     });
   });
 });
