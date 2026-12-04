@@ -141,8 +141,8 @@ jobs:
   #
   # Each shard runs a slice of the shared packages on its own stack, then the same slice of
   # the isolated ones. `make` deals the packages out by `SHARD`, so each runs in exactly one
-  # shard. Three shards bring the wait under the end-to-end job's in run-backend-tests.yml;
-  # more would add a runner's setup each without shortening a PR's wait.
+  # shard. Three shards keep the runner time close to one job running every package; each
+  # more adds a runner's setup and its own stack.
   suites:
     name: Suites (${{ matrix.shard }})
     runs-on: ubuntu-latest

@@ -11,7 +11,7 @@ import (
 )
 
 // isolatedRoots are the only directories whose packages may use harness.Isolated. CI
-// runs them one package at a time, on runners apart from the shared suites, because each boots its own
+// runs them one package at a time, after the shared suites, because each boots its own
 // Postgres, Redis and Infisical; an Isolated package anywhere else would run alongside
 // the shared stack and every other package, which is more than a CI runner can hold.
 var isolatedRoots = []string{"suitesisolated", filepath.Join("harnesstest", "isolated")}
