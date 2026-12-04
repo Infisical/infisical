@@ -3,19 +3,26 @@ import { createMongoAbility } from "@casl/ability";
 import { TableName } from "@app/db/schemas";
 import { crypto } from "@app/lib/crypto";
 
+import { RuleViolationError } from "./lib/errors";
 import { FakeMailer } from "./lib/mail/testing/fake-mailer";
 import { setupIntegration } from "./lib/testing/integration";
+import { randomId } from "./lib/testing/integration/run";
+import { sealKnexTransaction } from "./lib/transactions";
 import { ActorPermission } from "./platform/access-control/ce/module";
 import { EventsModule } from "./platform/events/ce/module";
 import { GatewayEeModule } from "./platform/gateway/ee/module";
 import { FakeInAppNotificationService } from "./platform/in-app-notifications/ce/testing/fake-in-app-notification-service";
 import { FakeKmsCore } from "./platform/kms-core/ce/testing/fake-kms-core";
 import { FakeLicenseService } from "./platform/license/ce/testing/fake-license-service";
-import { OrgPermissionGatewayActions, OrgPermissionSubjects } from "./platform/organizations/ce/module";
+import {
+  OrgPermissionGatewayActions,
+  OrgPermissionGatewayPoolActions,
+  OrgPermissionSubjects
+} from "./platform/organizations/ce/module";
 import { actorContext, actorOrg, userPrincipal } from "./platform/organizations/ce/testing/actor-context-fixture";
 import { FakeOrgPermissionService } from "./platform/organizations/ce/testing/fake-org-permission-service";
 import { FakeOrganizationsService } from "./platform/organizations/ce/testing/fake-organizations-service";
-import { ResourceAuthMethodType, ResourceType } from "./platform/resource-auth/ce/module";
+import { KubernetesTokenReviewMode, ResourceAuthMethodType, ResourceType } from "./platform/resource-auth/ce/module";
 import { ResourceAuthEeModule } from "./platform/resource-auth/ee/module";
 
 vi.mock("@app/lib/logger", () => ({
@@ -38,6 +45,7 @@ describe("Gateway with Resource Auth on Postgres", () => {
 
   const build = () => {
     const kms = new FakeKmsCore();
+    const licenseService = new FakeLicenseService();
     const resourceAuth = new ResourceAuthEeModule({
       db: h.db,
       kmsDataKeyService: kms.kmsDataKeyService,
@@ -47,7 +55,8 @@ describe("Gateway with Resource Auth on Postgres", () => {
     orgPermissionService.getOrgPermission = async () =>
       ActorPermission.of({
         rules: createMongoAbility([
-          { action: Object.values(OrgPermissionGatewayActions), subject: OrgPermissionSubjects.Gateway }
+          { action: Object.values(OrgPermissionGatewayActions), subject: OrgPermissionSubjects.Gateway },
+          { action: Object.values(OrgPermissionGatewayPoolActions), subject: OrgPermissionSubjects.GatewayPool }
         ]).rules,
         usesNewPrivilegeSystem: true
       }) as never;
@@ -60,7 +69,7 @@ describe("Gateway with Resource Auth on Postgres", () => {
       isGeneralWorkerRunModeEnabled: false,
       isTelemetryEnabled: false
     });
-    return new GatewayEeModule({
+    const gateway = new GatewayEeModule({
       db: h.db,
       cronJob: {} as never,
       mailer: new FakeMailer(),
@@ -71,7 +80,7 @@ describe("Gateway with Resource Auth on Postgres", () => {
       kmsRootKeyService: kms.kmsRootKeyService,
       orgPermissionService,
       organizationsService: new FakeOrganizationsService(),
-      licenseService: new FakeLicenseService(),
+      licenseService,
       eventEmitterService: events.eventEmitterService,
       inAppNotificationService: new FakeInAppNotificationService(),
       serverAdminService: {
@@ -86,6 +95,7 @@ describe("Gateway with Resource Auth on Postgres", () => {
       resourceLoginService: resourceAuth.resourceLoginService,
       resourceTokenService: resourceAuth.resourceTokenService
     });
+    return { gateway, resourceAuth, licenseService };
   };
 
   const tokenVersionOf = async (gatewayId: string) =>
@@ -93,7 +103,7 @@ describe("Gateway with Resource Auth on Postgres", () => {
 
   test("should bind on create, consume the token on login, and drop pending tokens on revoke", async () => {
     // Setup
-    const gateway = build();
+    const { gateway } = build();
     const org = await h.factories.organization();
     const actor = actorContext({ principal: userPrincipal(), org: actorOrg({ id: org.id, name: org.name }) });
 
@@ -139,5 +149,43 @@ describe("Gateway with Resource Auth on Postgres", () => {
       )
       .where(`${TableName.ResourceAuthMethod}.gatewayId`, created.id);
     expect(pending).toHaveLength(0);
+  });
+
+  test("should refuse to delete a pool a gateway reviews Kubernetes tokens through, naming the gateway", async () => {
+    // Setup
+    const { gateway, resourceAuth, licenseService } = build();
+    const org = await h.factories.organization();
+    licenseService.setPlan(org.id, { gatewayPool: true });
+    const actor = actorContext({ principal: userPrincipal(), org: actorOrg({ id: org.id, name: org.name }) });
+    const pool = await gateway.gatewayPoolService.createGatewayPool({ name: `pool-${randomId()}`, actor });
+    const reviewerName = `gw-${randomId()}`;
+    const [reviewer] = await h.db(TableName.GatewayV2).insert({ orgId: org.id, name: reviewerName }).returning("id");
+    await h.db.transaction((trx) =>
+      resourceAuth.resourceAuthMethodService.within(sealKnexTransaction(trx)).bind({
+        resource: { type: ResourceType.Gateway, id: reviewer.id as string },
+        authMethod: {
+          method: ResourceAuthMethodType.Kubernetes,
+          config: {
+            allowedNamespaces: "",
+            allowedNames: "",
+            allowedAudience: "",
+            verifyTlsCertificate: true,
+            tokenReviewMode: KubernetesTokenReviewMode.Gateway,
+            gatewayPoolId: pool.id
+          }
+        }
+      })
+    );
+
+    // Action
+    const deleted = gateway.gatewayPoolService.deleteGatewayPool({ poolId: pool.id, actor });
+
+    // Assert
+    await expect(deleted).rejects.toThrow(
+      new RuleViolationError({
+        message: `Gateway pool '${pool.name}' reviews Kubernetes tokens for '${reviewerName}'. Point them at a different reviewer before deleting this pool.`
+      })
+    );
+    expect(await h.db(TableName.GatewayPool).where({ id: pool.id }).first()).toBeDefined();
   });
 });
