@@ -18,6 +18,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   DropdownMenu,
@@ -1902,7 +1903,7 @@ function SecretRowView({
                         data-override-rule={secret?.override !== undefined || undefined}
                       >
                         <span className={styles.nameLine}>
-                          <span className={styles.truncate}>{environment.label}</span>
+                          <Badge tone="outline">{environment.label}</Badge>
                           {secret && (
                             <Annotations secret={secret} onOpen={overlayFor(environment.value)} />
                           )}

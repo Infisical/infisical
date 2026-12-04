@@ -29,6 +29,39 @@ import { UnusedAccessCard } from "./unused-access-card";
 
 const ROUTE = v4Path("/organizations/$orgId/projects/secret-management/$projectId/insights");
 
+const ActivityCards = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
+  const insights = useV4Adapter("secretInsights");
+  const duplication = insights.useSecretsDuplication(projectId);
+  const volume = insights.useAccessVolume(projectId);
+  const methods = insights.useAuthMethodDistribution({ projectId, days: 30 });
+
+  const showDuplicated =
+    duplication.isPending ||
+    !(duplication.data?.secretBlindIndexEnabled ?? true) ||
+    Boolean(duplication.data?.groups.length);
+  const showVolume =
+    volume.isPending ||
+    Boolean(volume.error) ||
+    Boolean(volume.data?.days.some((day) => day.total > 0));
+  const showMethods =
+    methods.isPending || Boolean(methods.error) || Boolean(methods.data?.methods.length);
+
+  const side = (showVolume || showMethods) && (
+    <Stack gap={24}>
+      {showVolume && <AccessVolumeCard projectId={projectId} />}
+      {showMethods && <AuthMethodCard projectId={projectId} />}
+    </Stack>
+  );
+  if (!showDuplicated) return side || null;
+  if (!side) return <DuplicatedSecretsCard orgId={orgId} projectId={projectId} />;
+  return (
+    <Grid gap={24} min="card">
+      <DuplicatedSecretsCard orgId={orgId} projectId={projectId} />
+      {side}
+    </Grid>
+  );
+};
+
 const Insights = () => {
   const { orgId, projectId } = useParams({ from: ROUTE });
   const insights = useV4Adapter("secretInsights");
@@ -84,14 +117,12 @@ const Insights = () => {
         <>
           <InsightsSummaryCards orgId={orgId} projectId={projectId} />
           <UnusedAccessCard orgId={orgId} projectId={projectId} environmentName={environmentName} />
-          <CalendarCard orgId={orgId} projectId={projectId} />
-          <Grid gap={24} min="card">
-            <DuplicatedSecretsCard orgId={orgId} projectId={projectId} />
-            <Stack gap={24}>
-              <AccessVolumeCard projectId={projectId} />
-              <AuthMethodCard projectId={projectId} />
-            </Stack>
-          </Grid>
+          <CalendarCard
+            orgId={orgId}
+            projectId={projectId}
+            hasRotations={counts ? counts.secretRotationCount > 0 : true}
+          />
+          <ActivityCards orgId={orgId} projectId={projectId} />
           <AuditReportsCard projectId={projectId} />
         </>
       ) : (
