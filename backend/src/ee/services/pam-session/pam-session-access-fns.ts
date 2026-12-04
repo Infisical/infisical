@@ -2,6 +2,7 @@ import { Knex } from "knex";
 
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { pamActorKey, PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { ForbiddenRequestError } from "@app/lib/errors";
@@ -12,7 +13,12 @@ import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { PamSessionStatus } from "../pam/pam-enums";
 import { TPamSessionDALFactory } from "./pam-session-dal";
-import { LIVE_PAM_SESSION_STATUSES, sendPamSessionCancellationSignal, terminatePamSessions } from "./pam-session-fns";
+import {
+  LIVE_PAM_SESSION_STATUSES,
+  publishPamSessionTerminated,
+  sendPamSessionCancellationSignal,
+  terminatePamSessions
+} from "./pam-session-fns";
 
 // Users and machine identities can both hold PAM sessions, and the two are tracked in separate columns
 // (`userId` / `identityId` on the session, `actorUserId` / `actorIdentityId` on the membership). Carrying
@@ -54,6 +60,7 @@ type TTerminatePamSessionsWithoutLaunchAccessDTO = {
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
   userDAL: Pick<TUserDALFactory, "findById">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   tx: Knex;
 };
 
@@ -89,6 +96,7 @@ export const terminatePamSessionsWithoutLaunchAccess = async ({
   pamSessionDAL,
   userDAL,
   gatewayV2Service,
+  eventBusService,
   tx
 }: TTerminatePamSessionsWithoutLaunchAccessDTO): Promise<() => void> => {
   const noop = () => {};
@@ -149,6 +157,7 @@ export const terminatePamSessionsWithoutLaunchAccess = async ({
     actorEmail: actor?.email ?? "",
     pamSessionDAL,
     gatewayV2Service,
+    eventBusService,
     tx
   });
 };
@@ -209,6 +218,7 @@ type TTerminatePamSessionsForUsersDTO = {
   userIds: string[];
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   tx?: Knex;
 };
 
@@ -219,6 +229,7 @@ export const terminatePamSessionsForUsers = async ({
   userIds,
   pamSessionDAL,
   gatewayV2Service,
+  eventBusService,
   tx
 }: TTerminatePamSessionsForUsersDTO): Promise<() => void> => {
   const noop = () => {};
@@ -235,6 +246,7 @@ export const terminatePamSessionsForUsers = async ({
 
   return () => {
     for (const session of sessions) {
+      publishPamSessionTerminated(eventBusService, session.id);
       // Gateway-less types (AWS IAM) hand STS credentials straight to the user; AWS has no per-session
       // revocation, so those stay valid until they expire.
       if (session.gatewayId) {

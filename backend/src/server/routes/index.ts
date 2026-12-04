@@ -944,6 +944,7 @@ export const registerRoutes = async (
   const alertChannelRecipientDAL = alertChannelRecipientDALFactory(db);
 
   const projectAccessRevokeService = projectAccessRevokeServiceFactory({
+    eventBusService,
     membershipDAL,
     projectDAL,
     projectKeyDAL,
@@ -963,6 +964,7 @@ export const registerRoutes = async (
   });
 
   const membershipGroupService = membershipGroupServiceFactory({
+    eventBusService,
     orgPermissionService,
     projectPermissionService,
     secretsPermissionService,
@@ -1397,6 +1399,7 @@ export const registerRoutes = async (
 
   // samlService is created after loginService (below) due to dependency on processProviderCallback
   const groupService = groupServiceFactory({
+    eventBusService,
     orgPermissionService,
     identityDAL,
     membershipDAL,
@@ -1488,6 +1491,7 @@ export const registerRoutes = async (
   });
 
   const scimService = scimServiceFactory({
+    eventBusService,
     orgPermissionService,
     licenseService,
     usageMeteringService,
@@ -1522,6 +1526,7 @@ export const registerRoutes = async (
   });
 
   const githubOrgSyncConfigService = githubOrgSyncServiceFactory({
+    eventBusService,
     orgPermissionService,
     licenseService,
     usageMeteringService,
@@ -1583,6 +1588,7 @@ export const registerRoutes = async (
   });
 
   const userService = userServiceFactory({
+    eventBusService,
     orgPermissionService,
     actorContextService,
     ssoSessionService,
@@ -1656,6 +1662,7 @@ export const registerRoutes = async (
   });
 
   const samlService = samlConfigServiceFactory({
+    eventBusService,
     orgPermissionService,
     instanceConfigService,
     oidcConfigDAL,
@@ -1694,6 +1701,7 @@ export const registerRoutes = async (
   });
 
   const ldapService = ldapConfigServiceFactory({
+    eventBusService,
     orgPermissionService,
     instanceConfigService,
     samlConfigDAL,
@@ -1749,6 +1757,7 @@ export const registerRoutes = async (
   const certificatePolicyDAL = certificatePolicyDALFactory(db);
 
   const orgService = orgServiceFactory({
+    eventBusService,
     instanceConfigService,
     orgPermissionService,
     actorContextService,
@@ -1824,6 +1833,7 @@ export const registerRoutes = async (
   });
 
   const superAdminService = superAdminServiceFactory({
+    eventBusService,
     userDAL,
     identityDAL,
     userAliasDAL,
@@ -2431,6 +2441,7 @@ export const registerRoutes = async (
   // Wired after pamSessionDAL/gatewayV2Service: narrowing a member's access has to close the PAM
   // sessions that access was holding open.
   const pamMembershipService = pamMembershipServiceFactory({
+    eventBusService,
     projectPermissionService,
     pamPermissionService,
     membershipDAL,
@@ -3356,6 +3367,7 @@ export const registerRoutes = async (
   });
 
   const oidcService = oidcConfigServiceFactory({
+    eventBusService,
     orgPermissionService,
     instanceConfigService,
     samlConfigDAL,
@@ -4104,6 +4116,7 @@ export const registerRoutes = async (
   });
 
   const pamAccessApprovalResource = pamAccessApprovalResourceFactory({
+    eventBusService,
     projectPermissionService,
     pamPermissionService,
     pamFolderNotificationConfigDAL,
@@ -4541,6 +4554,7 @@ export const registerRoutes = async (
   const pamDiscoverySourceDAL = pamDiscoverySourceDALFactory(db);
 
   const pamAccountService = pamAccountServiceFactory({
+    eventBusService,
     pamDevicePostureService,
     orgPermissionService,
     projectPermissionService,

@@ -782,11 +782,11 @@ export const pamWebAccessServiceFactory = ({
         sendSessionEndAndClose(socket, SessionEndReason.Terminated);
       };
 
-      const endIfTerminated = async () => {
+      const endIfTerminated = async ({ fromPrimary = false }: { fromPrimary?: boolean } = {}) => {
         const sessionId = session?.id;
         if (!sessionId || cleanedUp) return;
         try {
-          if (await pamSessionDAL.isSessionTerminated(sessionId)) await endAsTerminated();
+          if (await pamSessionDAL.isSessionTerminated(sessionId, { fromPrimary })) await endAsTerminated();
         } catch (err) {
           logger.error(err, `Failed to check session termination [sessionId=${sessionId}]`);
         }
@@ -813,8 +813,8 @@ export const pamWebAccessServiceFactory = ({
 
       if (session) {
         unregisterTermination = terminations.register(session.id, () => void endAsTerminated());
-        // A termination that landed while the socket was being set up was published before this handler existed.
-        void endIfTerminated();
+        // A termination that landed during setup was published before this handler existed, and the replica may lag it.
+        void endIfTerminated({ fromPrimary: true });
       }
 
       socket.on("message", () => {

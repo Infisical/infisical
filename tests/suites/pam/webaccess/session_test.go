@@ -62,6 +62,29 @@ func TestPamWebAccess_Session(t *testing.T) {
 		closeFrame(t, conn, 10*time.Second)
 		require.Equal(t, "terminated", pam.GetSession(t, tn.Admin.API, s.ID).Status)
 	})
+
+	t.Run("should end the socket with a terminated notice when the user's folder access is removed", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		gw := pam.NewGateway(t, tn)
+		acct := pam.NewPostgresAccount(t, tn, gw, withoutOutputMasking)
+		connector := pam.NewFolderUser(t, tn, acct.Folder, api.AddPamFolderUserMemberJSONBodyRoleConnector)
+		conn := openSession(t, tn, connector, acct, api.PamSessionWebAccessTicketJSONRequestBody{})
+		s := onlySession(t, tn, "active")
+
+		// Action
+		res, err := tn.Admin.API.RemovePamFolderUserMemberWithResponse(t.Context(), acct.Folder.ID, connector.ID)
+
+		// Assert
+		require.NoError(t, err)
+		pam.RequireStatus(t, http.StatusOK, res)
+		end := readUntil(t, conn, "session_end", 5*time.Second)
+		require.Equal(t, terminatedReason, end.Reason)
+		closeFrame(t, conn, 10*time.Second)
+		require.Equal(t, "terminated", pam.GetSession(t, tn.Admin.API, s.ID).Status)
+	})
 }
 
 func TestPamWebAccess_Ticket(t *testing.T) {

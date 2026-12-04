@@ -14,6 +14,7 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
@@ -85,6 +86,7 @@ type TPamMembershipServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   pamPermissionService: TPamPermissionService;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   usageMeteringService: TUsageMeteringService;
 };
 
@@ -133,6 +135,7 @@ export const pamMembershipServiceFactory = ({
   projectPermissionService,
   pamPermissionService,
   gatewayV2Service,
+  eventBusService,
   usageMeteringService
 }: TPamMembershipServiceFactoryDep) => {
   // Shared helpers
@@ -330,6 +333,7 @@ export const pamMembershipServiceFactory = ({
       pamSessionDAL,
       userDAL,
       gatewayV2Service,
+      eventBusService,
       tx
     });
   };

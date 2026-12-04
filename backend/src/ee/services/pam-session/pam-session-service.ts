@@ -5,14 +5,12 @@ import { TInstanceConfigService } from "@app/domains/platform/instance-config-co
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { EventBusServiceEvents } from "@app/ee/services/event-bus/event-bus-types";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { CliCapability, cliSupports, isCliUserAgent } from "@app/lib/cli-version/cli-version-fns";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
 import { ApprovalAccessStatus } from "@app/services/approval-policy/approval-policy-types";
@@ -87,8 +85,8 @@ import {
   pamSessionRemainingSeconds,
   reportPamSessionEnded,
   resolvePamSessionDistinctId,
-  sendPamSessionCancellationSignal,
-  TPamSessionTerminatedEvent
+  publishPamSessionTerminated,
+  sendPamSessionCancellationSignal
 } from "./pam-session-fns";
 
 type TPamSessionServiceFactoryDep = {
@@ -1014,10 +1012,7 @@ export const pamSessionServiceFactory = ({
       throw new BadRequestError({ message: "Session could not be terminated" });
     }
 
-    // Not awaited so a stalled Redis cannot delay cancellation; browser sessions still notice on their next keepalive.
-    void eventBusService
-      .publish<TPamSessionTerminatedEvent>(EventBusServiceEvents.PamSessionTerminated, { sessionId })
-      .catch((err) => logger.error(err, `Failed to publish PAM session termination [sessionId=${sessionId}]`));
+    publishPamSessionTerminated(eventBusService, sessionId);
 
     if (session.gatewayId) {
       const user = await userDAL.findById(ctx.principal.id);

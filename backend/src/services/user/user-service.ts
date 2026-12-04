@@ -13,6 +13,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
@@ -111,6 +112,7 @@ type TUserServiceFactoryDep = {
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "deleteByPrincipals">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "find">;
 };
 
@@ -135,7 +137,8 @@ export const userServiceFactory = ({
   alertChannelRecipientDAL,
   emailDomainDAL,
   pamSessionDAL,
-  gatewayV2Service
+  gatewayV2Service,
+  eventBusService
 }: TUserServiceFactoryDep) => {
   const sendEmailVerificationCode = async (token: string) => {
     const config = getConfig();
@@ -890,6 +893,7 @@ export const userServiceFactory = ({
         userIds: [userId],
         pamSessionDAL,
         gatewayV2Service,
+        eventBusService,
         tx
       });
 
