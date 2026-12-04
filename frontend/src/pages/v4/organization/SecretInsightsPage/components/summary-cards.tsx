@@ -19,7 +19,7 @@ export const SummaryCards = ({ summary }: { summary?: TOrgSecretsSummary }) => (
       tone="info"
       loading={!summary}
       value={summary?.users.toLocaleString() ?? ""}
-      note="Members with access to secrets management projects"
+      note="Members with access to Secrets Management projects"
     />
     <StatCard
       label="Machine Identities"
@@ -27,7 +27,7 @@ export const SummaryCards = ({ summary }: { summary?: TOrgSecretsSummary }) => (
       tone="info"
       loading={!summary}
       value={summary?.identities.toLocaleString() ?? ""}
-      note="Identities with access to secrets management projects"
+      note="Identities with access to Secrets Management projects"
     />
   </Grid>
 );

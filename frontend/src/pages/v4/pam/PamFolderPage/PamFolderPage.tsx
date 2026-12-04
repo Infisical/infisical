@@ -116,7 +116,7 @@ export const PamFolderPage = () => {
           emptyDescription={
             canCreate
               ? undefined
-              : "Ask your PAM admin to grant you access to an account in this folder."
+              : "Ask your Privileged Access Management admin to grant you access to an account in this folder."
           }
           emptyAction={
             canCreate ? (

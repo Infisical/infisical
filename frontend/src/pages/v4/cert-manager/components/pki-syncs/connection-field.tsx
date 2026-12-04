@@ -71,7 +71,7 @@ export function PkiSyncConnectionField({ onChange }: { onChange?: () => void }) 
     <>
       <Field
         label={label}
-        help="App connections can also be created from Cert Manager settings."
+        help="App connections can also be created from Certificate Management settings."
         description={
           !isPending && !options.length && !create.footer
             ? `You don't have access to any ${appNames} connections. Ask an admin to create one.`

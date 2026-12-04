@@ -80,7 +80,7 @@ export const ConnectedResourcesCard = ({ gatewayId }: { gatewayId: string }) => 
           type: "PKI discovery",
           location: certManagerInstance?.isMultiInstance
             ? config.projectName
-            : "Certificate Manager",
+            : "Certificate Management",
           link: link(`/projects/cert-manager/${config.projectId}/discovery/${config.id}`)
         }))
       ]

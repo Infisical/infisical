@@ -100,7 +100,7 @@ export const ProjectsInsightsCard = ({
   const empty = () => {
     if (isSearching) return <NoResultsState onClear={() => setSearch("")} />;
     if (data.totalProjects === 0)
-      return <EmptyState size="sm" icon="folder" title="No secrets management projects" />;
+      return <EmptyState size="sm" icon="folder" title="No Secrets Management projects" />;
     return <EmptyState size="sm" icon="check-c" title="All projects are healthy" />;
   };
 

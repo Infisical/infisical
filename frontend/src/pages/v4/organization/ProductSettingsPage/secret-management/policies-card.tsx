@@ -44,7 +44,7 @@ export const PoliciesCard = ({
   );
   const { value, save, status, pending } = useAutosave<Policies>({
     value: stored,
-    errorMessage: "Couldn't update secrets management policies. Try again.",
+    errorMessage: "Couldn't update Secrets Management policies. Try again.",
     onSave: async (next) => {
       await updateOrganization.mutateAsync({
         orgId: organization.id,

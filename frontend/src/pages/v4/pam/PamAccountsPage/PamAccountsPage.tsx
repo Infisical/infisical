@@ -194,7 +194,7 @@ export const PamAccountsPage = () => {
       media="bare"
       icon="user-key"
       title="No accounts available"
-      description="Ask your PAM admin to grant you access to a folder or account."
+      description="Ask your Privileged Access Management admin to grant you access to a folder or account."
     />
   );
   if (filterActive) empty = <NoResultsState onClear={() => setSearchInput("")} />;

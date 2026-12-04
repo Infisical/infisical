@@ -11,5 +11,9 @@ export const Route = createFileRoute("/v4/organizations/$orgId/secret-scanning/a
   staticData: { readiness: "full" },
   component: withOrgProductScope(ProjectType.SecretScanning, ProjectAuditLogsPage),
   validateSearch: zodValidator(z.object({ selectedTab: z.string().catch("audit-logs") })),
+  beforeLoad: async (ctx) => {
+    const { redirectSettingsTab } = await import("../settings-redirect");
+    redirectSettingsTab("audit-logs")(ctx);
+  },
   errorComponent: lazyRouteComponent(() => import("../../../V4ErrorPage"), "V4ErrorPage")
 });

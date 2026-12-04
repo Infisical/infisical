@@ -73,7 +73,9 @@ const PamScope = ({ children }: { children: ReactNode }) => {
       projectType={ProjectType.PAM}
       projectId={data}
       isPending={isPending}
-      notSetUp={<EmptyState icon="terminal-key" title="Privileged Access Manager is not set up" />}
+      notSetUp={
+        <EmptyState icon="terminal-key" title="Privileged Access Management is not set up" />
+      }
     >
       {children}
     </Scoped>

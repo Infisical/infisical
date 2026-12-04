@@ -239,8 +239,8 @@ const ApplicationDetail = ({
             <AlertDialogDescription>
               This detaches every profile, removes the application&apos;s syncs and alerts, and
               revokes memberships that only grant access here. Issued certificates stay in
-              Certificate Manager without an application. Certificate Manager alerts that target
-              only this application are deleted.
+              Certificate Management without an application. Certificate Management alerts that
+              target only this application are deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

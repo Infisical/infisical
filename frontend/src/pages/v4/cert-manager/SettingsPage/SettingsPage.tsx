@@ -7,15 +7,17 @@ import {
   ProjectPermissionHsmConnectorActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { orgHref } from "../../links";
+import { AuditLogSettings } from "../../project/AuditLogsPage/settings";
 import { ProjectSettingsLayout, type ProjectSettingsTab } from "../../project/SettingsPage/layout";
 import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/certificate";
 import { AlertsTab } from "./alerts";
 import { AppConnectionsTab } from "./app-connections";
 import { CleanupTab } from "./cleanup";
 import { HsmConnectorsTab } from "./hsm-connectors";
-import { PermissionGuard } from "./shared";
+import { PermissionGuard, useCertManagerSettingsScope } from "./shared";
 
 const AppConnectionsBody = () => (
   <PermissionGuard
@@ -53,11 +55,17 @@ const AlertsBody = () => (
   </PermissionGuard>
 );
 
+const AuditLogsBody = () => {
+  const { projectId } = useCertManagerSettingsScope();
+  return <AuditLogSettings projectId={projectId} projectType={ProjectType.CertificateManager} />;
+};
+
 const tabs: ProjectSettingsTab[] = [
   { key: "app-connections", name: "App connections", Body: AppConnectionsBody },
   { key: "hsm-connectors", name: "HSM connectors", Body: HsmConnectorsBody },
   { key: "cleanup", name: "Cleanup", Body: CleanupTab },
-  { key: "alerts", name: "Alerts", Body: AlertsBody }
+  { key: "alerts", name: "Alerts", Body: AlertsBody },
+  { key: "audit-logs", name: "Audit logs", Body: AuditLogsBody }
 ];
 
 export const SettingsPage = () => {

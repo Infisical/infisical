@@ -88,7 +88,7 @@ const ExportDialog = ({
       <DialogContent pending={pending}>
         <DialogHeader>
           <DialogTitle>
-            {result ? "Export complete" : "Export Certificate Manager project"}
+            {result ? "Export complete" : "Export Certificate Management project"}
           </DialogTitle>
           <DialogDescription>
             {result &&
@@ -96,7 +96,7 @@ const ExportDialog = ({
             {!result &&
               (active
                 ? `All certificate authorities, policies, and profiles from ${source?.name ?? ""} will be copied into ${active.name}.`
-                : "No active Certificate Manager project is set for this organization. An organization admin must choose one before exporting.")}
+                : "No active Certificate Management project is set for this organization. An organization admin must choose one before exporting.")}
           </DialogDescription>
         </DialogHeader>
         {!result && (
@@ -200,11 +200,11 @@ const CertManagerInstances = () => {
 
   return (
     <>
-      <Card variant="framed" title="Certificate Manager" flush>
+      <Card variant="framed" title="Certificate Management" flush>
         {state?.isMultiInstance && (
           <Alert band tone="warn">
             <AlertDescription>
-              Your organization has multiple Certificate Manager projects. Only one project per
+              Your organization has multiple Certificate Management projects. Only one project per
               organization is supported going forward, so choose your active project and remove the
               others once migrated.{" "}
               <a
@@ -218,7 +218,7 @@ const CertManagerInstances = () => {
           </Alert>
         )}
         <DataTable
-          label="Certificate Manager projects"
+          label="Certificate Management projects"
           headerGround={state?.isMultiInstance ? "paper" : undefined}
           rows={instances}
           columns={columns}
@@ -266,7 +266,7 @@ const CertManagerInstances = () => {
                 if (!activating) return;
                 const ok = await run(
                   () => setActive.mutateAsync(activating.id),
-                  `${activating.name} is now the active Certificate Manager project`,
+                  `${activating.name} is now the active Certificate Management project`,
                   "Failed to switch active project"
                 );
                 if (ok) setActivating(undefined);

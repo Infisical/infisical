@@ -10,5 +10,9 @@ export const Route = createFileRoute(
   staticData: { readiness: "full" },
   component: ProjectAuditLogsPage,
   validateSearch: zodValidator(z.object({ selectedTab: z.string().catch("audit-logs") })),
+  beforeLoad: async (ctx) => {
+    const { redirectSettingsTab } = await import("../settings-redirect");
+    redirectSettingsTab("tab-audit-logs")(ctx);
+  },
   errorComponent: lazyRouteComponent(() => import("../../../V4ErrorPage"), "V4ErrorPage")
 });

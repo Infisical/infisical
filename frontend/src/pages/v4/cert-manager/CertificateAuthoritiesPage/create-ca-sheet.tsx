@@ -181,7 +181,7 @@ const HsmConnectorField = ({
         loading={isPending}
         invalid={Boolean(errors.hsmConnectorId)}
         placeholder="Select an HSM connector"
-        emptyText="No HSM connectors yet. Add one in Cert Manager settings."
+        emptyText="No HSM connectors yet. Add one in Certificate Management settings."
         options={connectors.map((connector) => ({
           value: connector.id,
           label: connector.name,
