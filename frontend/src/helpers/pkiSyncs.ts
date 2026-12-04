@@ -238,7 +238,7 @@ export const PALO_ALTO_NETWORKS_PRIVATE_KEY_NOTE =
   "Palo Alto Networks needs each certificate's private key. Certificates without one, such as those issued from a CSR generated outside Infisical, are skipped.";
 
 export const WINDOWS_CERTIFICATE_STORE_SYNC_OPTIONS_HELP =
-  "Choose whether removed certificates are deleted from the server, who can read the private key, and whether changes sync automatically.";
+  "Choose whether removed certificates are deleted from the server, whether the private key can be exported and who can read it, how certificates are named in the store, and whether changes sync automatically.";
 
 export const isPaloAltoNetworksPkiSync = (destination?: PkiSync) =>
   destination === PkiSync.PaloAltoNetworks || destination === PkiSync.PaloAltoNetworksSslTlsProfile;

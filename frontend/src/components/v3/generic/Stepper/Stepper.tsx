@@ -122,6 +122,8 @@ interface StepperStepProps
     VariantProps<typeof indicatorVariants> {
   index: number;
   title: React.ReactNode;
+  // Names the step for assistive technology when title is not plain text.
+  titleText?: string;
   description?: React.ReactNode;
   status?: "error";
   disabled?: boolean;
@@ -130,6 +132,7 @@ interface StepperStepProps
 function StepperStep({
   index,
   title,
+  titleText,
   description,
   status: statusOverride,
   disabled,
@@ -167,6 +170,8 @@ function StepperStep({
     </span>
   );
 
+  const stepName = titleText ?? (typeof title === "string" ? title : undefined);
+
   const labels = (
     <div className="flex min-w-0 flex-col gap-0.5">
       <span className={cn(titleVariants({ status: computedStatus }))}>{title}</span>
@@ -192,7 +197,7 @@ function StepperStep({
         type="button"
         onClick={handleClick}
         disabled={disabled}
-        aria-label={typeof title === "string" ? `Go to step: ${title}` : `Go to step ${index + 1}`}
+        aria-label={stepName ? `Go to step: ${stepName}` : `Go to step ${index + 1}`}
         className="cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
       >
         {indicator}

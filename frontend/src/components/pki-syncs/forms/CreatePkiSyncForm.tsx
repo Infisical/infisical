@@ -444,6 +444,7 @@ export const CreatePkiSyncForm = ({
                     key={tab.key}
                     index={index}
                     title={<StepTitle name={tab.name} isOptional={tab.isOptional} />}
+                    titleText={tab.isOptional ? `${tab.name} (optional)` : tab.name}
                     description={STEP_META[tab.key].short}
                   />
                 ))}

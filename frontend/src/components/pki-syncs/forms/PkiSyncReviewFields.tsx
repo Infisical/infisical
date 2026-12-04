@@ -1,6 +1,7 @@
 import { ReactNode, useState } from "react";
 import { useFormContext } from "react-hook-form";
 import { FilterIcon } from "lucide-react";
+import { twMerge } from "tailwind-merge";
 
 import { buildPkiSyncFilterSummary } from "@app/components/pki-syncs/PkiSyncFilterBadges";
 import {
@@ -46,8 +47,16 @@ import {
 
 const MATCHED_PAGE_SIZE = 20;
 
-const ReviewFieldLabel = ({ label, children }: { label: string; children?: ReactNode }) => (
-  <div className="row-span-2 grid min-w-0 grid-rows-subgrid pb-2">
+const ReviewFieldLabel = ({
+  label,
+  children,
+  className
+}: {
+  label: string;
+  children?: ReactNode;
+  className?: string;
+}) => (
+  <div className={twMerge("row-span-2 grid min-w-0 grid-rows-subgrid pb-2", className)}>
     <p className="mb-1 text-xs font-medium text-muted">{label}</p>
     {children ? (
       <div className="text-sm wrap-anywhere text-foreground">{children}</div>
@@ -250,7 +259,7 @@ export const PkiSyncReviewFields = ({ applicationId }: Props = {}) => {
             </ReviewFieldLabel>
           )}
           {destination === PkiSync.WindowsCertificateStore && (
-            <ReviewFieldLabel label="IIS Bindings">
+            <ReviewFieldLabel label="IIS Bindings" className="col-span-full">
               {iisBindings.map((b) => (
                 <div key={`${b.siteName}-${b.ipAddress}-${b.port}-${b.hostname}`}>
                   {b.siteName} {b.ipAddress}:{b.port}

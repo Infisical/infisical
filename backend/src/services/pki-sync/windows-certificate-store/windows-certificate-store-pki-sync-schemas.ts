@@ -78,11 +78,11 @@ export const WindowsIisBindingSchema = z
         message: "Hostname must be a DNS name (for example shop.example.com)"
       })
       .optional()
-      .describe("The binding's host name. Required when SNI is on; leave empty for a binding that answers every name."),
+      .describe("The binding's hostname. Required when SNI is on; leave empty for a binding that answers every name."),
     sni: z
       .boolean()
       .default(false)
-      .describe("Require Server Name Indication, so the binding serves this certificate only for its host name.")
+      .describe("Require Server Name Indication, so the binding serves this certificate only for its hostname.")
   })
   .refine((binding) => !binding.sni || Boolean(binding.hostname), {
     message: "A binding with SNI on needs a hostname",
@@ -159,7 +159,7 @@ export const WindowsCertificateStorePkiSyncOptionsSchema = z.object({
       });
     })
     .describe(
-      "IIS HTTPS bindings to serve the certificate on. A sync with bindings holds exactly one certificate. A binding removed from this list is released on the next sync: its SSL certificate is cleared, and the binding is removed from the site if this sync added it. A binding is released only while it still has a certificate this sync installed: one that now has another certificate, or none, is left as it is. A binding is also left as it is while a binding still listed uses the same SSL certificate entry: the same IP address and port without SNI, or the same host name and port with SNI. Leave empty to import into the store without listing bindings; on renewal, IIS bindings that served the old certificate still switch."
+      "IIS HTTPS bindings to serve the certificate on. A sync with bindings holds exactly one certificate. A binding removed from this list is released on the next sync: its SSL certificate is cleared, and the binding is removed from the site if this sync added it. A binding is released only while it still has a certificate this sync installed: one that now has another certificate, or none, is left as it is. A binding is also left as it is while a binding still listed uses the same SSL certificate entry: the same IP address and port without SNI, or the same hostname and port with SNI. Leave empty to import into the store without listing bindings; on renewal, IIS bindings that served the old certificate still switch."
     ),
   healthCheckCommand: StoreHostCommandSchema,
   postSyncCommand: StoreHostCommandSchema,

@@ -465,6 +465,7 @@ export const EditPkiSyncForm = ({
                     key={step.key}
                     index={i}
                     title={<StepTitle name={step.name} isOptional={step.isOptional} />}
+                    titleText={step.isOptional ? `${step.name} (optional)` : step.name}
                     description={step.description}
                   />
                 ))}
