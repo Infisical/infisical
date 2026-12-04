@@ -142,12 +142,14 @@ export const buildPamSessionActivityEvents = ({
   session,
   orgId,
   chunkIndex,
-  events
+  events,
+  maxEvents = MAX_EVENTS_PER_CHUNK
 }: {
   session: TPamSessionActivitySession;
   orgId: string;
   chunkIndex: number;
   events: unknown[];
+  maxEvents?: number;
 }): TPamSessionActivityEvent[] => {
   const base = buildEventBase(session, orgId);
   const sessionMetadata = buildSessionMetadata(session);
@@ -181,7 +183,7 @@ export const buildPamSessionActivityEvents = ({
     activity.push({ ...base, createdAt, eventType, eventMetadata: { ...sessionMetadata, ...metadata } });
   };
 
-  for (const event of events.slice(0, MAX_EVENTS_PER_CHUNK)) {
+  for (const event of events.slice(0, maxEvents)) {
     if (isRecordedEvent(event)) {
       const createdAt = toIsoTimestamp(event.timestamp);
 
@@ -241,14 +243,14 @@ export const buildPamSessionActivityEvents = ({
     sanitizeLogPayload({ id: toEventId(session.id, chunkIndex, index), ...event })
   );
 
-  if (events.length > MAX_EVENTS_PER_CHUNK) {
+  if (events.length > maxEvents) {
     built.push(
       buildPamSessionActivitySkippedEvent({
         session,
         orgId,
         chunkIndex,
         reason: PamSessionActivitySkipReason.TooManyEvents,
-        skippedEvents: events.length - MAX_EVENTS_PER_CHUNK
+        skippedEvents: events.length - maxEvents
       })
     );
   }
