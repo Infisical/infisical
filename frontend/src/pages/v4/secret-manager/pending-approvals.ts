@@ -76,6 +76,8 @@ export type PendingApprovals = {
   accessToReview: number;
   changesMine: number;
   accessMine: number;
+  /** Requests counted once, even when the viewer both opened and reviews one. */
+  total: number;
 };
 
 /** Open requests in a Secrets Management project that wait on the viewer, and the viewer's own. */
@@ -92,7 +94,18 @@ export const usePendingApprovals = (projectId: string): PendingApprovals => {
         projectSlug: projectId && project?.id === projectId ? project.slug : ""
       })
     ) ?? [];
+  const changesWaiting = changes.filter(
+    (request) =>
+      changeNeedsReview(request, user.id) ||
+      (changeIsOpen(request) && request.committerUserId === user.id)
+  );
+  const accessWaiting = access.filter(
+    (request) =>
+      accessNeedsReview(request, user.id) ||
+      (accessIsOpen(request) && request.requestedByUserId === user.id)
+  );
   return {
+    total: changesWaiting.length + accessWaiting.length,
     changesToReview: changes.filter((request) => changeNeedsReview(request, user.id)).length,
     accessToReview: access.filter((request) => accessNeedsReview(request, user.id)).length,
     changesMine: changes.filter(
