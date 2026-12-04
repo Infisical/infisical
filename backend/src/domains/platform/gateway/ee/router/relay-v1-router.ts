@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { RelaysSchema } from "@app/db/schemas";
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
