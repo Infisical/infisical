@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { AuditLogsSchema } from "@app/db/schemas";
-import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType, MAX_AUDIT_LOG_RANGE_MS, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 import { AUDIT_LOGS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
@@ -49,8 +49,6 @@ export const registerDeprecatedProjectRouter = async (server: FastifyZodProvider
           if (el.endDate && el.startDate) {
             const startDate = new Date(el.startDate);
             const endDate = new Date(el.endDate);
-            const maxAllowedDate = new Date(startDate);
-            maxAllowedDate.setMonth(maxAllowedDate.getMonth() + 3);
             if (endDate < startDate) {
               ctx.addIssue({
                 code: z.ZodIssueCode.custom,
@@ -58,7 +56,7 @@ export const registerDeprecatedProjectRouter = async (server: FastifyZodProvider
                 message: "End date cannot be before start date"
               });
             }
-            if (endDate > maxAllowedDate) {
+            if (endDate.getTime() - startDate.getTime() > MAX_AUDIT_LOG_RANGE_MS) {
               ctx.addIssue({
                 code: z.ZodIssueCode.custom,
                 path: ["endDate"],

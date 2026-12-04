@@ -327,6 +327,9 @@ as AI context by adding read-only tools to `APP_CONNECTION_AI_TOOLS` (`services/
 Jira and Linear have them. Requester text and tool results are untrusted: they stay out of the system prompt, and the
 model is asked to answer through `submit_decision` (`tool_choice` stays `auto`, since thinking models reject a
 forced tool), and a reply without it does not approve.
+A feature that needs one structured answer (the audit log search in `audit-log-ai-filter-service.ts`) calls
+`aiService.generateStructuredOutput` with a zod schema instead of calling Anthropic itself. Keep its system prompt
+static, since it is cached, and put the request's own details in the prompt through `toUntrustedJson`.
 
 ### Object Storage
 

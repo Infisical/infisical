@@ -1819,6 +1819,22 @@ export const AUDIT_LOGS = {
       "The ID of a specific actor to filter audit logs by. For user actors this is the userId; for identity actors this is the identityId. When filtering non-user actor types, the actorType parameter must also be provided.",
     actorType:
       "The type of actor to filter audit logs by. Must be provided when the actor parameter targets a non-user actor type (e.g. identity, kmipClient)."
+  },
+  GENERATE_FILTER: {
+    prompt: "The question about the audit logs, in plain English.",
+    projectId:
+      "The ID of the Secrets Management project whose audit logs to search. If not provided, the filter searches the organization's audit logs.",
+    timezone: "The IANA time zone the question's dates and times are in, such as Europe/Berlin.",
+    currentFilters:
+      "The filters the search already has, so a question can refine them. Each is a property such as event, actor or secret_path, and its value.",
+    filter:
+      "The filter, with the same fields as the parameters of the endpoint that lists audit logs. A field that is null isn't set.",
+    actorName: "The email or name of the actor the filter's actor ID belongs to.",
+    relativeTimeRange:
+      "The period the question asked about, relative to now, such as 30d. Null when the period has fixed dates or the question named none.",
+    refinesCurrentSearch:
+      "Whether the question refines the current filters. If true, keep the current filters the response can't express, such as event class and project.",
+    notes: "Parts of the question the filter can't express or only approximates."
   }
 } as const;
 
