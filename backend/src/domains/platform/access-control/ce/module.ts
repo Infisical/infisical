@@ -70,7 +70,7 @@ export type {
   TRetainRole,
   TRevokeProjectAccessInput
 } from "./services/memberships/membership-writes";
-export type { TAdminCountScope, TOrgActors } from "./services/dependencies";
+export type { TAdminCountScope, TOrgActors, TRoleHolderRule } from "./services/dependencies";
 export type { TGroupManagementService, TGroupRoleInput, TOrgGroup, TOrgGroupRole } from "./services/dependencies";
 export * from "./services/helpers/membership-events";
 export type {

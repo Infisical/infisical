@@ -14,8 +14,10 @@ delete, memberships, roles, privileges, templates, KMS settings) are Project Man
   and no-access implements `TProjectRoles` and `domains.ts` passes it in `projectRoles` (PAM and Agent Vault:
   admin or member for anything else; KMS: generic plus `cryptographic-operator`). A type with none gets
   `StandardProjectRoles.generic`. Two for one type are refused at boot.
-- **Built-in roles for display** (`getPredefinedProjectRoles`): the name, slug and rules of each built-in role a project
-  type offers. The legacy `getPredefinedRoles` re-exports it.
+- **Which built-in roles a project type lists is not decided here.** Project Management's `ProjectProductPolicy`
+  lists them (`builtInRoles`), from the rules in `genericProjectRoles`.
+- **Granting an additional privilege is bounded by `ProjectPermission.assertCanGrantPrivilege`**
+  (`models/project-privilege-bounds.ts`), for both privilege systems.
 - **Resource permissions:** `projectResourcePermissionService.getResourcePermission({ ..., roles })` for a
   product's resources (PAM folders and accounts, certificate applications, signers), with the product's
   `TResourceRoles`: roles held on the resources together, the project-admin rules on top for a built-in project

@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { AccessScope, OrgMembershipRole, TableName } from "@app/db/schemas";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
@@ -20,6 +22,7 @@ describe("SubOrgStore on Postgres", () => {
     const [direct, viaGroup, unreachable] = await Promise.all(
       ["Direct", "Via group", "Unreachable"].map((name) =>
         writer().insertSubOrganization({
+          id: randomUUID(),
           name,
           slug: `${name.replace(/ /g, "-").toLowerCase()}`,
           rootOrgId: root.id,
@@ -56,6 +59,7 @@ describe("SubOrgStore on Postgres", () => {
     const root = await h.factories.organization();
     const other = await h.factories.organization();
     const team = await writer().insertSubOrganization({
+      id: randomUUID(),
       name: "Team",
       slug: "team",
       rootOrgId: root.id,

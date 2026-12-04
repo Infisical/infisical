@@ -3,10 +3,11 @@ import { MongoAbility, RawRuleOf } from "@casl/ability";
 import { AccessScope, ProjectType, RESOURCE_SCOPE } from "@app/db/schemas";
 import { type TActorContext, Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { ActorPermission } from "@app/domains/platform/access-control/ce/module";
+import { ActorGrants, RuleIdentity, RuleSet } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
+  Project,
   ProjectPermission,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
@@ -57,9 +58,25 @@ const actorContext = (shouldUseNewPrivilegeSystem = true) =>
 
 // A permission that also says which actors hold a direct project membership, as a resolved one does.
 const permissionOf = (rules: Rule[], directMembers: { type: ActorType; id: string }[]) =>
-  Object.assign(ActorPermission.of<ProjectPermissionSet>({ rules, usesNewPrivilegeSystem: true }), {
-    memberships: directMembers.map((actor) => ({ actor }))
-  }) as unknown as ProjectPermission;
+  Object.defineProperty(
+    ProjectPermission.build({
+      rules: RuleSet.of(rules),
+      project: Project.restore({
+        id: PROJECT_ID,
+        name: "Payments",
+        slug: "payments",
+        orgId: ORG_ID,
+        type: ProjectType.SecretManager,
+        enforceEncryptedSecretManagerSecretMetadata: false
+      }),
+      grants: ActorGrants.empty(),
+      principal: { type: ActorType.USER, id: ACTOR_ID, authMethod: null } as TActorContext["principal"],
+      identity: RuleIdentity.create({ id: ACTOR_ID, username: "", metadata: {} }),
+      usesNewPrivilegeSystem: true
+    }),
+    "memberships",
+    { value: directMembers.map((actor) => ({ actor })) }
+  );
 
 const setup = ({
   actorRules = [grantMembers, grantIdentities],

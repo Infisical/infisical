@@ -1,6 +1,6 @@
 import { OrgMembershipRole } from "@app/db/schemas";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { Grant, TPermissionRule } from "@app/domains/platform/access-control/ce/module";
+import { Grant, TPermissionRule, TRetainRole } from "@app/domains/platform/access-control/ce/module";
 
 import {
   orgAdminPermissions,
@@ -81,14 +81,16 @@ export class OrgRoles {
     return roles.filter((role) => role.role !== OrgMembershipRole.NoAccess);
   }
 
-  static readonly mustRetainRole = {
-    role: OrgMembershipRole.Admin,
-    refusal: "This action would leave the organization with no admin. Promote another user to admin first."
-  };
-
-  // The org must keep an active admin user. Access Control checks it under its last-admin lock.
-  static retainAdminIn(orgId: string) {
-    return { ...OrgRoles.mustRetainRole, scope: { scope: "org" as const, orgId } };
+  // The org must always keep an active user who is permanently admin: identities, groups and temporary roles
+  // don't keep it administered. Access Control checks it under its last-admin lock.
+  static retainAdminIn(orgId: string): TRetainRole {
+    return {
+      role: OrgMembershipRole.Admin,
+      scope: { scope: "org", orgId },
+      holders: { usersOnly: true, countsUnexpiredTemporary: false },
+      enforced: "always",
+      refusal: "This action would leave the organization with no admin. Promote another user to admin first."
+    };
   }
 
   // Throws on a slug that's neither built-in nor custom.

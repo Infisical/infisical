@@ -1,3 +1,3 @@
-import { getPredefinedProjectRoles } from "@app/domains/platform/projects/ce/module";
+import { getPredefinedProjectRoles } from "@app/domains/platform/project-management/ce/module";
 
 export const getPredefinedRoles = getPredefinedProjectRoles;

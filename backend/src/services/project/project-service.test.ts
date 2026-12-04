@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { ProjectType, RESOURCE_SCOPE, ResourceType } from "@app/db/schemas";
 import { applicationAuditorPermissions } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeActorGrantsService } from "@app/domains/platform/access-control/ce/testing/fake-actor-grants-service";
 import { InMemoryGrantSeeder } from "@app/domains/platform/access-control/ce/testing/in-memory-grant-seeder";
@@ -11,7 +11,6 @@ import { InMemoryGrantStore } from "@app/domains/platform/access-control/ce/test
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { ProjectPermissionCertificateActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { BadRequestError } from "@app/lib/errors";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 
@@ -60,7 +59,7 @@ describe("secret scanning project uniqueness", () => {
     const { service, projectDAL } = setup();
     projectDAL.find.mockResolvedValue([{ id: "existing-scanning-project" }]);
 
-    await expect(createSecretScanningProject(service)).rejects.toThrow(BadRequestError);
+    await expect(createSecretScanningProject(service)).rejects.toThrow(RuleViolationError);
     await expect(createSecretScanningProject(service)).rejects.toThrow(
       "Secret Scanning is limited to one project per organization at this time."
     );
@@ -70,7 +69,7 @@ describe("secret scanning project uniqueness", () => {
     const { service, projectDAL, tx } = setup();
     projectDAL.find.mockResolvedValue([{ id: "existing-scanning-project" }]);
 
-    await expect(createSecretScanningProject(service)).rejects.toThrow(BadRequestError);
+    await expect(createSecretScanningProject(service)).rejects.toThrow(RuleViolationError);
 
     expect(projectDAL.find).toHaveBeenCalledExactlyOnceWith(
       { orgId: "root", type: ProjectType.SecretScanning },
@@ -161,7 +160,7 @@ describe("org-scoped product projects", () => {
         projectName: "Managed",
         type: ProjectType.PAM
       })
-    ).rejects.toThrow(BadRequestError);
+    ).rejects.toThrow(RuleViolationError);
 
     expect(projectDAL.transaction).not.toHaveBeenCalled();
   });

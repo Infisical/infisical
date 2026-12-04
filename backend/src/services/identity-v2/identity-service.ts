@@ -152,13 +152,7 @@ export const identityV2ServiceFactory = ({
       const project = await requestMemoize(requestMemoKeys.projectFindById(scopeData.projectId), () =>
         projectDAL.findById(scopeData.projectId)
       );
-      const productPolicy = projectProductPolicy(project?.type);
-      if (
-        productPolicy.roles.adminMemberOnly &&
-        data.roles.some((r) => r.role !== ProjectMembershipRole.Admin && r.role !== ProjectMembershipRole.Member)
-      ) {
-        throw new BadRequestError({ message: `${productPolicy.label} only supports Admin and Member roles.` });
-      }
+      projectProductPolicy(project?.type).assertAllowsRoleSlugs(data.roles);
 
       const permissionRoles = await projectPermissionService.getProjectPermissionByRoles({
         projectId: scopeData.projectId,
@@ -397,7 +391,7 @@ export const identityV2ServiceFactory = ({
     const deletedIdentity = await identityDAL.transaction(async (tx) => {
       if (scopeData.scope === AccessScope.Project) {
         const project = await projectDAL.findById(scopeData.projectId, tx);
-        if (projectProductPolicy(project?.type).roles.adminMemberOnly) {
+        if (projectProductPolicy(project?.type).isAdminOrMemberOnly) {
           const memberships = await membershipIdentityDAL.find(
             {
               scope: AccessScope.Project,

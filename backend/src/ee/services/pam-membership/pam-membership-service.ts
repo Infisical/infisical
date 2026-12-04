@@ -609,7 +609,7 @@ export const pamMembershipServiceFactory = ({
         await assertWillRetainProjectAdmin({
           scopeProjectId: projectId,
           excludeMembershipIds: [membership.id],
-          productLabel: "Privileged Access Manager",
+          refusal: "Privileged Access Manager must keep at least one admin",
           tx
         });
       }
@@ -666,7 +666,7 @@ export const pamMembershipServiceFactory = ({
       await assertWillRetainProjectAdmin({
         scopeProjectId: projectId,
         excludeMembershipIds: [membership.id],
-        productLabel: "Privileged Access Manager",
+        refusal: "Privileged Access Manager must keep at least one admin",
         tx
       });
 

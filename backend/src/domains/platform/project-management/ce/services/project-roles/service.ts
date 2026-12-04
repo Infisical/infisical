@@ -3,7 +3,6 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { Role, TRoleChanges, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
-  getPredefinedProjectRoles,
   isCustomProjectRole,
   ProjectPermissionActions,
   ProjectPermissionSub,
@@ -11,6 +10,8 @@ import {
   TProjectsService
 } from "@app/domains/platform/projects/ce/module";
 import { UnpackedPermissionSchema } from "@app/lib/casl/permission-schemas";
+
+import { ProjectProductPolicy } from "../../models/project-product-policies";
 
 export type TProjectRoleView = {
   id: string;
@@ -68,7 +69,7 @@ const customView = (role: Role): TProjectRoleView => {
   };
 };
 
-const builtInView = (role: ReturnType<typeof getPredefinedProjectRoles>[number]): TProjectRoleView => ({
+const builtInView = (role: ReturnType<ProjectProductPolicy["builtInRoles"]>[number]): TProjectRoleView => ({
   ...role,
   permissions: UnpackedPermissionSchema.array().parse(role.permissions)
 });
@@ -137,7 +138,7 @@ export class ProjectRoleService implements TProjectRoleService {
   private async builtInRoles(projectId: string): Promise<TProjectRoleView[]> {
     const project = await this.projectsService.findProject(projectId);
     if (!project) throw new RuleViolationError({ message: "Project not found" });
-    return getPredefinedProjectRoles({ projectId: project.id, projectType: project.type }).map(builtInView);
+    return ProjectProductPolicy.forType(project.type).builtInRoles(project.id).map(builtInView);
   }
 
   private async assertAllowed(actor: TActorContext, projectId: string, action: ProjectPermissionActions) {

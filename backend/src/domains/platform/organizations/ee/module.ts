@@ -24,7 +24,7 @@ export type { TEmailDomainService, TEmailDomainView } from "./services/email-dom
 export type { TOrgGroupService, TOrgGroupView } from "./services/org-groups/service";
 export { SubOrgOrderBy } from "./services/sub-orgs/service";
 export type { TSubOrgService, TSubOrgTransaction } from "./services/sub-orgs/service";
-export type { TNewSubOrganization, TSubOrganizationRecord } from "./models/sub-organization";
+export type { TSubOrganizationRecord } from "./models/sub-organization";
 export { registerEmailDomainRouter } from "./router/email-domain-router";
 export { registerOrgGroupRouter } from "./router/group-router";
 export { registerOrgRoleRouter } from "./router/org-role-router";

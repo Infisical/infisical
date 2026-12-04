@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import { OrganizationsSchema, OrgMembershipStatus } from "@app/db/schemas";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 
@@ -206,7 +204,6 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
   async insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow> {
     const now = new Date();
     const row = OrganizationsSchema.parse({
-      id: randomUUID(),
       orgWideSecretValueTrackingEnabled: true,
       ...subOrg,
       createdAt: now,

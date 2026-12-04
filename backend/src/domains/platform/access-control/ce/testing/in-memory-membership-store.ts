@@ -8,6 +8,7 @@ import { Membership, TMembershipScope } from "../models/membership";
 import {
   GroupMembershipOrderBy,
   TAdminCountScope,
+  TRoleHolderRule,
   TGroupMembershipFilter,
   TGroupMembershipRoleView,
   TGroupMembershipScope,
@@ -192,11 +193,13 @@ export class InMemoryMembershipStore implements TMembershipStore {
   async countLiveRoleHolders({
     scope,
     role,
+    holders,
     excludeMembershipIds = [],
     onlyMembershipIds
   }: {
     scope: TAdminCountScope;
     role: string;
+    holders: TRoleHolderRule;
     excludeMembershipIds?: string[];
     onlyMembershipIds?: string[];
   }): Promise<number> {
@@ -208,16 +211,15 @@ export class InMemoryMembershipStore implements TMembershipStore {
       if (onlyMembershipIds && !onlyMembershipIds.includes(membership.id)) return false;
       const isInScope =
         scope.scope === "org"
-          ? membership.scope === AccessScope.Organization &&
-            membership.scopeOrgId === scope.orgId &&
-            Boolean(membership.actorUserId)
+          ? membership.scope === AccessScope.Organization && membership.scopeOrgId === scope.orgId
           : membership.scope === AccessScope.Project && membership.scopeProjectId === scope.projectId;
       if (!isInScope) return false;
+      if (holders.usersOnly && !membership.actorUserId) return false;
       return [...membershipRoles.values()].some((assignment) => {
         if (assignment.membershipId !== membership.id || assignment.role !== role) return false;
         if (!assignment.isTemporary) return true;
         return (
-          scope.scope === "project" &&
+          holders.countsUnexpiredTemporary &&
           Boolean(assignment.temporaryAccessEndTime && assignment.temporaryAccessEndTime > now)
         );
       });

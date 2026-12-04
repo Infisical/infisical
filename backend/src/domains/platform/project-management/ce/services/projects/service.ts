@@ -13,7 +13,6 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import {
-  getPredefinedProjectRoles,
   Project,
   ProjectPermissionActions,
   ProjectPermissionSub,
@@ -166,7 +165,7 @@ export class ProjectManagementService implements TProjectManagementService {
     if (!existing) throw new EntityNotFoundError({ message: `Project with ID '${target.id}' not found` });
     const { hasGracePeriod } = existing.softDelete({
       hardDelete,
-      gracePeriod: ProjectProductPolicy.forType(existing.type).gracePeriod,
+      gracePeriod: ProjectProductPolicy.forType(existing.type).hasDeletionGracePeriod,
       deletedBy: { type: actor.principal.type, id: actor.principal.id }
     });
     const deleted = await this.projectsService.softDeleteProject(existing);
@@ -238,7 +237,7 @@ export class ProjectManagementService implements TProjectManagementService {
       ...project,
       roles: [
         ...(rolesByProject.get(project.id) ?? []),
-        ...getPredefinedProjectRoles({ projectId: project.id, projectType: project.type as ProjectType })
+        ...ProjectProductPolicy.forType(project.type).builtInRoles(project.id)
       ]
     }));
     return { projects: withRoles, totalCount };

@@ -6,6 +6,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { UnpackedPermissionSchema } from "@app/lib/casl/permission-schemas";
 
 import { OrgRoles, TBuiltInOrgRole } from "../../models/org-roles";
+import { Organization } from "../../models/organization";
 import { OrgPermissionActions, OrgPermissionSubjects } from "../../models/permissions/org-permission-set";
 import { TExternalGroupRoleMappingStore } from "../dependencies";
 import { TOrgPermissionService } from "../org-permission/service";
@@ -74,7 +75,7 @@ const builtInView = (role: TBuiltInOrgRole): TOrgRoleView => ({
   permissions: UnpackedPermissionSchema.array().parse(role.permissions)
 });
 
-const isSubOrg = (actor: TActorContext) => actor.org.id !== actor.org.rootOrgId;
+const isSubOrg = (actor: TActorContext) => Organization.fromActorOrg(actor.org).isSubOrg();
 
 // Who may manage custom roles, what the plan allows, and what a sub-org's roles may grant. Access Control stores them.
 export class OrgRoleService implements TOrgRoleService {

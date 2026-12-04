@@ -19,6 +19,7 @@ import { TRoleAssignmentRecord } from "../models/role-assignment";
 import {
   GroupMembershipOrderBy,
   TAdminCountScope,
+  TRoleHolderRule,
   TGroupMembershipFilter,
   TGroupMembershipRoleView,
   TGroupMembershipScope,
@@ -384,9 +385,16 @@ export class MembershipStore implements TMembershipStore {
     {
       scope,
       role,
+      holders,
       excludeMembershipIds = [],
       onlyMembershipIds
-    }: { scope: TAdminCountScope; role: string; excludeMembershipIds?: string[]; onlyMembershipIds?: string[] },
+    }: {
+      scope: TAdminCountScope;
+      role: string;
+      holders: TRoleHolderRule;
+      excludeMembershipIds?: string[];
+      onlyMembershipIds?: string[];
+    },
     options?: TReadOptions
   ): Promise<number> {
     try {
@@ -398,18 +406,21 @@ export class MembershipStore implements TMembershipStore {
       if (scope.scope === "org") {
         void query
           .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-          .where(`${TableName.Membership}.scopeOrgId`, scope.orgId)
-          .whereNotNull(`${TableName.Membership}.actorUserId`)
-          .where(`${TableName.MembershipRole}.isTemporary`, false);
+          .where(`${TableName.Membership}.scopeOrgId`, scope.orgId);
       } else {
         void query
           .where(`${TableName.Membership}.scope`, AccessScope.Project)
-          .where(`${TableName.Membership}.scopeProjectId`, scope.projectId)
-          .where((qb) => {
-            void qb
-              .where(`${TableName.MembershipRole}.isTemporary`, false)
-              .orWhere(`${TableName.MembershipRole}.temporaryAccessEndTime`, ">", new Date());
-          });
+          .where(`${TableName.Membership}.scopeProjectId`, scope.projectId);
+      }
+      if (holders.usersOnly) void query.whereNotNull(`${TableName.Membership}.actorUserId`);
+      if (holders.countsUnexpiredTemporary) {
+        void query.where((qb) => {
+          void qb
+            .where(`${TableName.MembershipRole}.isTemporary`, false)
+            .orWhere(`${TableName.MembershipRole}.temporaryAccessEndTime`, ">", new Date());
+        });
+      } else {
+        void query.where(`${TableName.MembershipRole}.isTemporary`, false);
       }
       if (excludeMembershipIds.length) void query.whereNotIn(`${TableName.Membership}.id`, excludeMembershipIds);
       if (onlyMembershipIds) void query.whereIn(`${TableName.Membership}.id`, onlyMembershipIds);

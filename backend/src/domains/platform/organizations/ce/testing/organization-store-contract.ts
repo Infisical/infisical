@@ -92,6 +92,7 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
 
       // Action
       const inserted = await organizationStore.insertSubOrganization({
+        id: randomUUID(),
         name: "Team",
         slug: "team",
         rootOrgId: root,

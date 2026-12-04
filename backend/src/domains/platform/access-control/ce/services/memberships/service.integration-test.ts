@@ -70,6 +70,8 @@ describe("MembershipService on Postgres", () => {
         mustRetainRole: {
           role: OrgMembershipRole.Admin,
           scope: { scope: "org", orgId: org.id },
+          holders: { usersOnly: true, countsUnexpiredTemporary: false },
+          enforced: "always",
           refusal: ORG_ADMIN_REFUSAL
         }
       });
@@ -232,6 +234,8 @@ describe("Org exit through MembershipsTransaction on Postgres", () => {
         mustRetainRole: {
           role: OrgMembershipRole.Admin,
           scope: { scope: "org", orgId: root.id },
+          holders: { usersOnly: true, countsUnexpiredTemporary: false },
+          enforced: "always",
           refusal: ORG_ADMIN_REFUSAL
         }
       });

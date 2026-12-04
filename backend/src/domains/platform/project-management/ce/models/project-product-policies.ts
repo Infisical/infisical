@@ -1,126 +1,115 @@
+import { randomUUID } from "node:crypto";
+
 import { ProjectMembershipRole, ProjectType } from "@app/db/schemas";
-import { RuleViolationError } from "@app/domains/lib/errors";
+import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TRetainRole } from "@app/domains/platform/access-control/ce/module";
+import { genericProjectRoles } from "@app/domains/platform/projects/ce/module";
 
-export type TProjectCreatePolicy =
-  | {
-      allowed: true;
-      templateRefusal: string | null;
-      onePerOrgRefusal: string | null;
-      defaultEnvironments: boolean;
-    }
-  | { allowed: false; refusal: string };
+type TListedRoleSlug = keyof typeof genericProjectRoles;
 
-export type TProjectUpdatePolicy =
-  | { allowed: true; adminOnlyRefusal: string | null }
-  | { allowed: false; refusal: string };
+type TListedRole = { slug: TListedRoleSlug; name: string; description: string };
 
-export type TProjectDeletePolicy = { allowed: true } | { allowed: false; refusal: string };
-
-export type TProjectRolePolicy = {
-  adminMemberOnly: boolean;
-  retainRefusalSubject: string;
-};
-
-export type TProjectProductPolicyRecord = {
+type TProjectProductRules = {
   label: string;
-  create: TProjectCreatePolicy;
-  countsTowardPlanLimit: boolean;
-  update: TProjectUpdatePolicy;
-  delete: TProjectDeletePolicy;
-  roles: TProjectRolePolicy;
-  temporaryAccessNeedsPlan: boolean;
-  gracePeriod: boolean;
+  // Set when the product's projects can't be created, updated or deleted through the project routes.
+  createRefusal?: string;
+  updateRefusal?: string;
+  deleteRefusal?: string;
+  templateRefusal?: string;
+  onePerOrgRefusal?: string;
+  adminOnlyUpdateRefusal?: string;
+  createsDefaultEnvironments?: boolean;
+  countsTowardPlanLimit?: boolean;
+  temporaryAccessNeedsPlan?: boolean;
+  hasDeletionGracePeriod?: boolean;
+  // Memberships hold one role, admin or member. The subject opens the refusal when the last admin would go.
+  adminOrMemberOnly?: { retainRefusalSubject: string };
+  listedRoles?: TListedRole[];
 };
 
-const ordinary = (label: string): TProjectProductPolicyRecord => ({
-  label,
-  create: {
-    allowed: true,
-    templateRefusal: null,
-    onePerOrgRefusal: null,
-    defaultEnvironments: true
-  },
-  countsTowardPlanLimit: false,
-  update: { allowed: true, adminOnlyRefusal: null },
-  delete: { allowed: true },
-  roles: { adminMemberOnly: false, retainRefusalSubject: label },
-  temporaryAccessNeedsPlan: false,
-  gracePeriod: false
-});
+const ADMIN: TListedRole = {
+  slug: ProjectMembershipRole.Admin,
+  name: "Admin",
+  description: "Full administrative access over a project"
+};
+const MEMBER: TListedRole = {
+  slug: ProjectMembershipRole.Member,
+  name: "Member",
+  description: "Limited read/write role in a project"
+};
+const VIEWER: TListedRole = {
+  slug: ProjectMembershipRole.Viewer,
+  name: "Viewer",
+  description: "Only read role in a project"
+};
+const NO_ACCESS: TListedRole = {
+  slug: ProjectMembershipRole.NoAccess,
+  name: "No Access",
+  description: "No access to any resources in the project"
+};
+const STANDARD_ROLES = [ADMIN, MEMBER, VIEWER, NO_ACCESS];
 
-// byType is keyed by ProjectType, so a new type won't compile without its rules. Refusal messages are API contract.
+// One instance per project type: what sets a product's projects apart on the routes every project shares. byType
+// is keyed by ProjectType, so a new type won't compile without its rules. Refusal messages are API contract.
 export class ProjectProductPolicy {
-  private constructor(
-    readonly label: string,
-    readonly create: TProjectCreatePolicy,
-    readonly countsTowardPlanLimit: boolean,
-    readonly update: TProjectUpdatePolicy,
-    readonly deletePolicy: TProjectDeletePolicy,
-    readonly roles: TProjectRolePolicy,
-    readonly temporaryAccessNeedsPlan: boolean,
-    readonly gracePeriod: boolean
-  ) {}
-
-  private static of(record: TProjectProductPolicyRecord): ProjectProductPolicy {
-    return new ProjectProductPolicy(
-      record.label,
-      record.create,
-      record.countsTowardPlanLimit,
-      record.update,
-      record.delete,
-      record.roles,
-      record.temporaryAccessNeedsPlan,
-      record.gracePeriod
-    );
-  }
+  private constructor(private readonly rules: TProjectProductRules) {}
 
   static readonly byType: Readonly<Record<ProjectType, ProjectProductPolicy>> = {
-    [ProjectType.SecretManager]: ProjectProductPolicy.of({
-      ...ordinary("Secrets Management"),
+    [ProjectType.SecretManager]: new ProjectProductPolicy({
+      label: "Secrets Management",
       countsTowardPlanLimit: true,
       temporaryAccessNeedsPlan: true,
-      gracePeriod: true
+      hasDeletionGracePeriod: true
     }),
-    [ProjectType.CertificateManager]: ProjectProductPolicy.of({
-      ...ordinary("Certificate Manager"),
-      update: { allowed: true, adminOnlyRefusal: "Only admins can update Certificate Manager project settings" },
-      roles: { adminMemberOnly: true, retainRefusalSubject: "Certificate Manager" }
+    [ProjectType.CertificateManager]: new ProjectProductPolicy({
+      label: "Certificate Manager",
+      adminOnlyUpdateRefusal: "Only admins can update Certificate Manager project settings",
+      adminOrMemberOnly: { retainRefusalSubject: "Certificate Manager" }
     }),
-    [ProjectType.KMS]: ProjectProductPolicy.of(ordinary("KMS")),
-    [ProjectType.SecretScanning]: ProjectProductPolicy.of({
-      ...ordinary("Secret Scanning"),
-      create: {
-        allowed: true,
-        templateRefusal: null,
-        onePerOrgRefusal: "Secret Scanning is limited to one project per organization at this time.",
-        defaultEnvironments: true
-      }
+    [ProjectType.KMS]: new ProjectProductPolicy({
+      label: "KMS",
+      listedRoles: [
+        ADMIN,
+        MEMBER,
+        {
+          slug: ProjectMembershipRole.KmsCryptographicOperator,
+          name: "Cryptographic Operator",
+          description: "Perform cryptographic operations, such as encryption and signing, in a project"
+        },
+        VIEWER,
+        NO_ACCESS
+      ]
     }),
-    [ProjectType.PAM]: ProjectProductPolicy.of({
-      ...ordinary("Privileged Access Manager"),
-      create: {
-        allowed: false,
-        refusal:
-          "Privileged Access Manager projects cannot be created directly. One is created for your organization automatically."
-      },
-      update: {
-        allowed: false,
-        refusal:
-          "Privileged Access Manager is managed for your organization and cannot be renamed or reconfigured here."
-      },
-      delete: { allowed: false, refusal: "Privileged Access Manager projects cannot be deleted." },
-      roles: { adminMemberOnly: true, retainRefusalSubject: "Privileged Access Manager" }
+    [ProjectType.SecretScanning]: new ProjectProductPolicy({
+      label: "Secret Scanning",
+      onePerOrgRefusal: "Secret Scanning is limited to one project per organization at this time.",
+      listedRoles: [
+        { ...ADMIN, description: "Full administrative access over secret scanning" },
+        { ...MEMBER, description: "Limited read/write role in secret scanning" },
+        { ...VIEWER, description: "Only read role in secret scanning" },
+        { ...NO_ACCESS, description: "No access to any resources in secret scanning" }
+      ]
     }),
-    [ProjectType.AgentVault]: ProjectProductPolicy.of({
-      ...ordinary("Agent Vault"),
-      create: {
-        allowed: true,
-        templateRefusal: "Agent Vault projects don't use project templates",
-        onePerOrgRefusal: null,
-        defaultEnvironments: false
-      },
-      roles: { adminMemberOnly: true, retainRefusalSubject: "This project" }
+    [ProjectType.PAM]: new ProjectProductPolicy({
+      label: "Privileged Access Manager",
+      createRefusal:
+        "Privileged Access Manager projects cannot be created directly. One is created for your organization automatically.",
+      updateRefusal:
+        "Privileged Access Manager is managed for your organization and cannot be renamed or reconfigured here.",
+      deleteRefusal: "Privileged Access Manager projects cannot be deleted.",
+      adminOrMemberOnly: { retainRefusalSubject: "Privileged Access Manager" }
+    }),
+    [ProjectType.AgentVault]: new ProjectProductPolicy({
+      label: "Agent Vault",
+      templateRefusal: "Agent Vault projects don't use project templates",
+      createsDefaultEnvironments: false,
+      adminOrMemberOnly: { retainRefusalSubject: "This project" },
+      // Every non-admin slug resolves to member rules there, so Viewer and No Access would promise less than
+      // they grant.
+      listedRoles: [
+        { ...ADMIN, description: "Full administrative access over this project" },
+        { ...MEMBER, description: "Create sessions over the access bundles they're granted" }
+      ]
     })
   };
 
@@ -128,30 +117,105 @@ export class ProjectProductPolicy {
   static forType(projectType: string | null | undefined): ProjectProductPolicy {
     return (
       (projectType && ProjectProductPolicy.byType[projectType as ProjectType]) ||
-      ProjectProductPolicy.of(ordinary(projectType ?? "Project"))
+      new ProjectProductPolicy({ label: projectType ?? "Project" })
     );
   }
 
-  assertCanDelete(): void {
-    if (!this.deletePolicy.allowed) throw new RuleViolationError({ message: this.deletePolicy.refusal });
+  get label(): string {
+    return this.rules.label;
   }
 
-  assertAllowsRoles(roles: { role: string }[]): void {
-    if (!this.roles.adminMemberOnly) return;
+  get countsTowardPlanLimit(): boolean {
+    return this.rules.countsTowardPlanLimit ?? false;
+  }
+
+  get temporaryAccessNeedsPlan(): boolean {
+    return this.rules.temporaryAccessNeedsPlan ?? false;
+  }
+
+  get hasDeletionGracePeriod(): boolean {
+    return this.rules.hasDeletionGracePeriod ?? false;
+  }
+
+  get createsDefaultEnvironments(): boolean {
+    return this.rules.createsDefaultEnvironments ?? true;
+  }
+
+  // The caller looks for an existing project only when this is set, then hands the answer to assertFirstInOrg.
+  get isLimitedToOnePerOrg(): boolean {
+    return this.rules.onePerOrgRefusal !== undefined;
+  }
+
+  get isAdminOrMemberOnly(): boolean {
+    return this.rules.adminOrMemberOnly !== undefined;
+  }
+
+  assertCanCreate({ usesTemplate }: { usesTemplate: boolean }): void {
+    if (this.rules.createRefusal) throw new RuleViolationError({ message: this.rules.createRefusal });
+    if (usesTemplate && this.rules.templateRefusal) {
+      throw new RuleViolationError({ message: this.rules.templateRefusal });
+    }
+  }
+
+  assertFirstInOrg({ orgHasProject }: { orgHasProject: boolean }): void {
+    if (orgHasProject && this.rules.onePerOrgRefusal) {
+      throw new RuleViolationError({ message: this.rules.onePerOrgRefusal });
+    }
+  }
+
+  assertCanUpdate(): void {
+    if (this.rules.updateRefusal) throw new RuleViolationError({ message: this.rules.updateRefusal });
+  }
+
+  assertUpdatableBy({ isAdmin }: { isAdmin: boolean }): void {
+    if (!isAdmin && this.rules.adminOnlyUpdateRefusal) {
+      throw new PermissionDeniedError({ message: this.rules.adminOnlyUpdateRefusal });
+    }
+  }
+
+  assertCanDelete(): void {
+    if (this.rules.deleteRefusal) throw new RuleViolationError({ message: this.rules.deleteRefusal });
+  }
+
+  assertAllowsRoleSlugs(roles: { role: string }[]): void {
+    if (!this.isAdminOrMemberOnly) return;
     if (roles.some((role) => role.role !== ProjectMembershipRole.Admin && role.role !== ProjectMembershipRole.Member)) {
       throw new RuleViolationError({ message: `${this.label} only supports Admin and Member roles.` });
     }
-    if (roles.length > 1) {
+  }
+
+  assertAllowsRoles(roles: { role: string }[]): void {
+    this.assertAllowsRoleSlugs(roles);
+    if (this.isAdminOrMemberOnly && roles.length > 1) {
       throw new RuleViolationError({ message: `${this.label} memberships hold a single role.` });
     }
   }
 
+  // Any actor holding admin counts, a temporary one until it ends. A project that already has no admin isn't
+  // locked: only a change that removes one is refused.
   retainAdminIn(projectId: string): TRetainRole | undefined {
-    if (!this.roles.adminMemberOnly) return undefined;
+    if (!this.rules.adminOrMemberOnly) return undefined;
     return {
       role: ProjectMembershipRole.Admin,
       scope: { scope: "project", projectId },
-      refusal: `${this.roles.retainRefusalSubject} must keep at least one admin`
+      holders: { usersOnly: false, countsUnexpiredTemporary: true },
+      enforced: "when-losing-a-holder",
+      refusal: `${this.rules.adminOrMemberOnly.retainRefusalSubject} must keep at least one admin`
     };
+  }
+
+  // The built-in roles a project of this type lists, in display order. Ids are placeholders, new on every call.
+  builtInRoles(projectId: string) {
+    const now = new Date();
+    return (this.rules.listedRoles ?? STANDARD_ROLES).map(({ slug, name, description }) => ({
+      id: randomUUID(),
+      projectId,
+      name,
+      slug,
+      permissions: genericProjectRoles[slug],
+      description,
+      createdAt: now,
+      updatedAt: now
+    }));
   }
 }

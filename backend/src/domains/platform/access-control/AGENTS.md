@@ -58,7 +58,8 @@ permission from what Access Control returns.
   including the counts and access checks a write depends on, and `PrivilegeStore`). It stores rows
   and enforces only rules about the rows: at least one permanent role, temporary roles need a start and a range,
   custom role slugs resolve to the scope's roles, an actor added to a project must still reach its org
-  (`parentAccess`), and a role the owner names in `mustRetainRole` stays held. What a role means, who may change a
+  (`parentAccess`), and a role the owner names in `mustRetainRole` stays held (the owner also says who counts as a holder and whether
+  the rule applies to a scope that already has none: `TRetainRole`). What a role means, who may change a
   membership and the plan (passed in as `plan` flags, never read here) belong to the scope owner, which calls in after
   its own checks. Don't reword its refusal messages: API callers already see them.
 - **Reads for project listings:** `membershipService.pageReachableProjects({ actor, orgIds, type, limit, offset })` (a

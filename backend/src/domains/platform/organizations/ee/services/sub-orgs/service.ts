@@ -5,6 +5,7 @@ import { TTransaction } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
+  Organization,
   OrgRoles,
   OrgPermissionSubjects,
   OrgPermissionSubOrgActions,
@@ -14,7 +15,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { OrderByDirection } from "@app/lib/types";
 
-import { SubOrganization, TNewSubOrganization, TSubOrganizationRecord } from "../../models/sub-organization";
+import { SubOrganization, TSubOrganizationRecord } from "../../models/sub-organization";
 import { TSubOrgStore } from "../dependencies";
 
 export enum SubOrgOrderBy {
@@ -45,14 +46,14 @@ export type TSubOrgService = {
   joinSubOrg(input: { actor: TActorContext; subOrgId: string }): Promise<TSubOrganizationRecord>;
   // Create and delete also touch other domains' rows, so the legacy caller owns them: it authorizes here, then creates
   // through within(tx) or deletes through org deletion.
-  authorizeCreate(input: { actor: TActorContext; name: string; slug?: string }): Promise<TNewSubOrganization>;
+  authorizeCreate(input: { actor: TActorContext; name: string; slug?: string }): Promise<SubOrganization>;
   authorizeDelete(input: { actor: TActorContext; subOrgId: string }): Promise<TSubOrganizationRecord>;
   within(tx: TTransaction): TSubOrgTransaction;
 };
 
 export type TSubOrgTransaction = {
   // Also makes the actor its admin.
-  createSubOrg(input: { subOrg: TNewSubOrganization; actor: TActorContext }): Promise<TSubOrganizationRecord>;
+  createSubOrg(input: { subOrg: SubOrganization; actor: TActorContext }): Promise<TSubOrganizationRecord>;
 };
 
 const notFound = () => new RuleViolationError({ message: "Sub-organization not found" });
@@ -120,13 +121,11 @@ export class SubOrgService implements TSubOrgService {
 
     await this.assertAllowed(await this.rootOrgActor(actor), OrgPermissionSubOrgActions.Edit);
 
-    const changes = SubOrganization.renameChanges({ name, slug });
+    const changes = subOrg.rename({ name, slug });
     if (changes.slug !== undefined) {
-      const holder = await this.subOrgStore.findByParentAndSlug({
-        parentOrgId: subOrg.parentOrgId,
-        slug: changes.slug
-      });
-      if (holder && holder.id !== subOrgId) throw SubOrganization.slugTaken(changes.slug);
+      subOrg.assertSlugFree(
+        await this.subOrgStore.findByParentAndSlug({ parentOrgId: subOrg.parentOrgId, slug: changes.slug })
+      );
     }
     if (!Object.keys(changes).length) return subOrg.toJSON();
     const renamed = await this.organizationsService.renameSubOrganization(subOrgId, changes);
@@ -168,16 +167,16 @@ export class SubOrgService implements TSubOrgService {
     actor: TActorContext;
     name: string;
     slug?: string;
-  }): Promise<TNewSubOrganization> {
+  }): Promise<SubOrganization> {
     await this.assertAllowed(actor, OrgPermissionSubOrgActions.Create);
     await this.assertPlanAllowsSubOrgs(
       actor,
       "Sub-organization creation failed. Please upgrade your instance to Infisical's Enterprise plan."
     );
-    const subOrg = SubOrganization.plan({ name, slug, rootOrgId: actor.org.rootOrgId, parentOrgId: actor.org.id });
-    if (await this.subOrgStore.findByParentAndSlug({ parentOrgId: actor.org.id, slug: subOrg.slug })) {
-      throw SubOrganization.slugTaken(subOrg.slug);
-    }
+    const subOrg = SubOrganization.create({ name, slug, parent: actor.org });
+    subOrg.assertSlugFree(
+      await this.subOrgStore.findByParentAndSlug({ parentOrgId: subOrg.parentOrgId, slug: subOrg.slug })
+    );
     return subOrg;
   }
 
@@ -191,9 +190,11 @@ export class SubOrgService implements TSubOrgService {
   within(tx: TTransaction): TSubOrgTransaction {
     return {
       createSubOrg: async ({ subOrg, actor }) => {
-        const created = await this.organizationsService
-          .within(tx)
-          .createSubOrganization({ subOrg, creator: Actor.fromPrincipal(actor.principal) });
+        const { id, name, slug, rootOrgId, parentOrgId } = subOrg.toJSON();
+        const created = await this.organizationsService.within(tx).createSubOrganization({
+          subOrg: { id, name, slug, rootOrgId, parentOrgId },
+          creator: Actor.fromPrincipal(actor.principal)
+        });
         return toSubOrgRecord(created);
       }
     };
@@ -201,7 +202,7 @@ export class SubOrgService implements TSubOrgService {
 
   // A sub-org's plan is its root's, so the actor's audit configuration holds for the root too.
   private async rootOrgActor(actor: TActorContext): Promise<TActorContext> {
-    if (actor.org.id === actor.org.rootOrgId) return actor;
+    if (!Organization.fromActorOrg(actor.org).isSubOrg()) return actor;
     const root = await this.actorContextService.forPrincipal({
       principal: actor.principal,
       orgId: actor.org.rootOrgId

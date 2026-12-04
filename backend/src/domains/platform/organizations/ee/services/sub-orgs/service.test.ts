@@ -50,6 +50,7 @@ const arrange = async ({
   // A sub-org of the root, registered so an actor can act inside it.
   const subOrg = async (name: string, slug = name) => {
     const created = await organizationStore.insertSubOrganization({
+      id: randomUUID(),
       name,
       slug,
       rootOrgId: root.id,
@@ -176,6 +177,7 @@ describe("SubOrgService.updateSubOrg", () => {
     // Setup
     const stranger = await arrange({ rootRole: OrgMembershipRole.NoAccess });
     const elsewhere = await stranger.organizationStore.insertSubOrganization({
+      id: randomUUID(),
       name: "X",
       slug: "x",
       rootOrgId: randomUUID(),

@@ -39,7 +39,7 @@ export const permissionBoundsMessage = ({
 export class ActorPermission<TSet extends AbilityTuple> extends Permission<TSet> {
   protected constructor(
     ability: MongoAbility<TSet>,
-    private readonly usesNewPrivilegeSystem: boolean
+    protected readonly usesNewPrivilegeSystem: boolean
   ) {
     super(ability);
   }

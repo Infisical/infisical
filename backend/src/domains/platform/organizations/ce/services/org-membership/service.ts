@@ -381,7 +381,7 @@ export class OrgMembershipService implements TOrgMembershipService {
       });
     }
 
-    const keepsActiveAdmin = role === OrgRoles.mustRetainRole.role && isActive !== false;
+    const keepsActiveAdmin = role === OrgRoles.retainAdminIn(orgId).role && isActive !== false;
     const changesNoRoleOrActivation = role === undefined && (isActive === undefined || isActive === true);
     return {
       orgId,

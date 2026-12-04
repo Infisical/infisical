@@ -80,7 +80,6 @@ describe("Organization.create", () => {
     expect(first.createdByUserId).toBe("user-1");
     expect(second.createdByUserId).toBeNull();
     expect(first.orgWideSecretValueTrackingEnabled).toBe(true);
-    expect(Organization.restore(first).isSubOrg()).toBe(false);
   });
 });
 

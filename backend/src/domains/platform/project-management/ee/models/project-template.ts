@@ -4,10 +4,11 @@ import { packRules } from "@casl/ability/extra";
 
 import { ProjectMembershipRole, ProjectType, TProjectTemplates } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { getPredefinedProjectRoles } from "@app/domains/platform/projects/ce/module";
 import { unpackPermissions } from "@app/lib/casl/permission-schemas";
 import { isValidHandleBarTemplate } from "@app/lib/template/validate-handlebars";
 import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
+
+import { ProjectProductPolicy } from "../../ce/models/project-product-policies";
 
 export enum InfisicalProjectTemplate {
   Default = "default"
@@ -51,13 +52,13 @@ export type TProjectTemplateView = Omit<TProjectTemplates, "roles" | "environmen
 };
 
 const builtInRoles = (type: ProjectType) =>
-  getPredefinedProjectRoles({ projectId: "project-template", projectType: type }).map(
-    ({ name, slug, permissions }) => ({
+  ProjectProductPolicy.forType(type)
+    .builtInRoles("project-template")
+    .map(({ name, slug, permissions }) => ({
       name,
       slug,
       permissions: permissions as ReturnType<typeof unpackPermissions>
-    })
-  );
+    }));
 
 // Template roles become project custom roles, so same check as role creation: only escaped {{identity.*}}.
 const assertSafeRoleTemplates = (roles: TProjectTemplateRoleInput[]) => {

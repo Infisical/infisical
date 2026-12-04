@@ -119,10 +119,15 @@ export type TMembershipStore = {
     filter: { actorType?: Actor["type"] },
     options?: TReadOptions
   ): Promise<Membership[]>;
-  // Org: active users holding the built-in role permanently (groups and identities don't keep an org administered).
-  // Project: any active actor holding it permanently or until a future end time.
+  // Active memberships in the scope holding the role, as `holders` says who counts.
   countLiveRoleHolders(
-    input: { scope: TAdminCountScope; role: string; excludeMembershipIds?: string[]; onlyMembershipIds?: string[] },
+    input: {
+      scope: TAdminCountScope;
+      role: string;
+      holders: TRoleHolderRule;
+      excludeMembershipIds?: string[];
+      onlyMembershipIds?: string[];
+    },
     options?: TReadOptions
   ): Promise<number>;
   // An active direct org membership, or none and an active group with one.
@@ -179,6 +184,14 @@ export type TProjectResourceActors = {
 };
 
 export type TAdminCountScope = { scope: "org"; orgId: string } | { scope: "project"; projectId: string };
+
+// Who counts as holding a role a scope must keep. The scope's owner decides, not Access Control.
+export type TRoleHolderRule = {
+  // Leaves out identities and groups.
+  usersOnly: boolean;
+  // Counts a temporary assignment until it ends. Otherwise only permanent ones count.
+  countsUnexpiredTemporary: boolean;
+};
 
 export type TReachableProjectsPage = {
   actor: TPrincipalActor;

@@ -21,7 +21,7 @@ export type TOrganizationPage = { organizations: TOrganization[]; totalCount: nu
 
 // The full org row, columns other domains own included (see ../../AGENTS.md).
 export type TOrganizationRow = TOrganizations;
-export type TNewSubOrganizationRow = { name: string; slug: string; rootOrgId: string; parentOrgId: string };
+export type TNewSubOrganizationRow = { id: string; name: string; slug: string; rootOrgId: string; parentOrgId: string };
 
 // orgAuthMethod is "saml", "oidc" or "ldap" when that SSO config is active, else "".
 export type TOrganizationWithAuthMethod = TOrganizationRow & { orgAuthMethod: string };

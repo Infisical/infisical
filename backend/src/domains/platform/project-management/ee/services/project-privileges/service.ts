@@ -22,7 +22,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 
 import { TProjectPrivilegeLookupStore } from "../dependencies";
 import { memberActorContext } from "./member-actor-context";
-import { assertPrivilegeWithinBounds } from "./privilege-bounds";
 
 // Stored row with its rules unpacked.
 export type TPrivilegeView = Omit<TAdditionalPrivileges, "permissions"> & {
@@ -319,12 +318,10 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
       targetIdentifier = target.type === ActorType.USER ? userEmail : target.id;
     }
 
-    assertPrivilegeWithinBounds({
+    actorPermission.assertCanGrantPrivilege({
       targetType: target.type,
       rules: await rules(),
-      actorPermission,
-      targetPermission,
-      usesNewPrivilegeSystem,
+      target: targetPermission,
       targetIdentifier,
       message
     });

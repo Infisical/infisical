@@ -45,7 +45,7 @@ export const toBoundsTargets = (rolePermissions: { permission: Permission<Abilit
 type TAssertWillRetainProjectAdminArg = {
   scopeProjectId: string;
   excludeMembershipIds: string[];
-  productLabel: string;
+  refusal: string;
   tx: Knex;
 };
 
@@ -57,7 +57,7 @@ type TAssertWillRetainProjectAdminArg = {
 export const assertWillRetainProjectAdmin = async ({
   scopeProjectId,
   excludeMembershipIds,
-  productLabel,
+  refusal,
   tx
 }: TAssertWillRetainProjectAdminArg) => {
   await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.LastAdminGuard("project", scopeProjectId)]);
@@ -88,7 +88,7 @@ export const assertWillRetainProjectAdmin = async ({
     void qb.whereIn(`${TableName.Membership}.id`, excludeMembershipIds);
   });
   if (removing > 0) {
-    throw new BadRequestError({ message: `${productLabel} must keep at least one admin` });
+    throw new BadRequestError({ message: refusal });
   }
 };
 
@@ -104,12 +104,12 @@ export const assertProductWillRetainAdmin = async ({
   tx: Knex;
 }) => {
   if (!project) return;
-  const { roles } = projectProductPolicy(project.type);
-  if (!roles.adminMemberOnly) return;
+  const retainAdmin = projectProductPolicy(project.type).retainAdminIn(project.id);
+  if (!retainAdmin) return;
   await assertWillRetainProjectAdmin({
     scopeProjectId: project.id,
     excludeMembershipIds,
-    productLabel: roles.retainRefusalSubject,
+    refusal: retainAdmin.refusal,
     tx
   });
 };

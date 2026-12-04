@@ -6,11 +6,20 @@ import { ActorType } from "@app/lib/auth/actor-types";
 
 import { Membership, TCustomRoleIds, TMembershipScope } from "../../models/membership";
 import { TRoleInput } from "../../models/role-assignment";
-import { TAccessControlStores, TAdminCountScope, TOrgActors } from "../dependencies";
+import { TAccessControlStores, TAdminCountScope, TOrgActors, TRoleHolderRule } from "../dependencies";
 import { buildOrgMembershipRemovedEvents, ScopedMembershipRemovedEvent } from "../helpers/membership-events";
 
-// A role the scope must keep a holder for, and the refusal if it wouldn't. Counted under the last-admin lock.
-export type TRetainRole = { role: string; scope: TAdminCountScope; refusal: string };
+// A role the scope must keep a holder for, and the refusal if it wouldn't. Counted under the last-admin lock. The
+// scope's owner says who counts as a holder and when the rule applies.
+export type TRetainRole = {
+  role: string;
+  scope: TAdminCountScope;
+  holders: TRoleHolderRule;
+  // "always": the scope must have a holder after the change. "when-losing-a-holder": a change that touches no live
+  // holder passes even if the scope already has none.
+  enforced: "always" | "when-losing-a-holder";
+  refusal: string;
+};
 
 export type TAddMembersInput = {
   scope: TMembershipScope;
@@ -80,24 +89,24 @@ export const assertParentAccess = async (
   if (lost.length) throw new RuleViolationError({ message: lostAccessMessage(lost) });
 };
 
-// Org: must keep at least one holder. Project: a change that touches no live holder passes even if the scope already
-// has none, same as assertWillRetainProjectAdmin.
 const assertWillRetainRole = async (
   stores: TAccessControlStores,
-  { role, scope, refusal }: TRetainRole,
+  { role, scope, holders, enforced, refusal }: TRetainRole,
   changingMembershipIds: string[]
 ) => {
   await stores.accessControlLocks.lastAdmin(scope.scope, scope.scope === "org" ? scope.orgId : scope.projectId);
   const remaining = await stores.membershipStore.countLiveRoleHolders({
     scope,
     role,
+    holders,
     excludeMembershipIds: changingMembershipIds
   });
   if (remaining > 0) return;
-  if (scope.scope === "project") {
+  if (enforced === "when-losing-a-holder") {
     const changing = await stores.membershipStore.countLiveRoleHolders({
       scope,
       role,
+      holders,
       onlyMembershipIds: changingMembershipIds
     });
     if (!changing) return;

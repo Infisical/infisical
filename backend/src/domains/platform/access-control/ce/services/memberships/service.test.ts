@@ -25,11 +25,15 @@ const arrange = () => {
   const retainOrgAdmin = {
     role: OrgMembershipRole.Admin,
     scope: { scope: "org" as const, orgId },
+    holders: { usersOnly: true, countsUnexpiredTemporary: false },
+    enforced: "always" as const,
     refusal: ORG_ADMIN_REFUSAL
   };
   const retainProjectAdmin = {
     role: ProjectMembershipRole.Admin,
     scope: { scope: "project" as const, projectId },
+    holders: { usersOnly: false, countsUnexpiredTemporary: true },
+    enforced: "when-losing-a-holder" as const,
     refusal: "PAM must keep at least one admin"
   };
   return { ...built, orgId, projectId, orgScope, projectScope, orgAdmin, retainOrgAdmin, retainProjectAdmin };

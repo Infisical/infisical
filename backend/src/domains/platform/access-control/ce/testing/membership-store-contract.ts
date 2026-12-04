@@ -353,6 +353,8 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
 
   describe(`MembershipStore access checks contract (${name})`, () => {
     describe("countLiveRoleHolders", () => {
+      const ANY_ACTOR = { usersOnly: false, countsUnexpiredTemporary: true };
+
       test("should count only active users holding the org role permanently", async () => {
         // Setup
         const { seed, membershipStore, orgId, newUser, newIdentity } = await arrange();
@@ -385,7 +387,8 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
         // Action
         const count = await membershipStore.countLiveRoleHolders({
           scope: { scope: "org", orgId },
-          role: "admin"
+          role: "admin",
+          holders: { usersOnly: true, countsUnexpiredTemporary: false }
         });
 
         // Assert
@@ -415,7 +418,8 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
         // Action
         const count = await membershipStore.countLiveRoleHolders({
           scope: { scope: "project", projectId },
-          role: "admin"
+          role: "admin",
+          holders: ANY_ACTOR
         });
 
         // Assert
@@ -439,9 +443,15 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
           membershipStore.countLiveRoleHolders({
             scope: countScope,
             role: "admin",
+            holders: ANY_ACTOR,
             excludeMembershipIds: [first.id]
           }),
-          membershipStore.countLiveRoleHolders({ scope: countScope, role: "admin", onlyMembershipIds: [first.id] })
+          membershipStore.countLiveRoleHolders({
+            scope: countScope,
+            role: "admin",
+            holders: ANY_ACTOR,
+            onlyMembershipIds: [first.id]
+          })
         ]);
 
         // Assert

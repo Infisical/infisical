@@ -2,14 +2,15 @@ import { MongoAbility, RawRule, subject } from "@casl/ability";
 
 import { PERMISSION_BOUNDARY_ERROR_NAME, PermissionDeniedError } from "@app/domains/lib/errors";
 import { permissionBoundsMessage } from "@app/domains/platform/access-control/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
+
 import {
-  ProjectPermission,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
   ProjectPermissionSet,
   ProjectPermissionSub
-} from "@app/domains/platform/projects/ce/module";
-import { ActorType } from "@app/lib/auth/actor-types";
+} from "./permissions/project-permission-set";
+import type { ProjectPermission } from "./project-permission";
 
 type TPermissionRule = RawRule & {
   subject?: string | string[];
@@ -206,8 +207,9 @@ export type TPrivilegeBoundsCheck = {
   message: string;
 };
 
-// The actor needs AssignAdditionalPrivileges (or the older GrantPrivileges) on the target. Under the new privilege
-// system, each rule's subject and action must also fit the actor's grant conditions.
+// Called through ProjectPermission.assertCanGrantPrivilege. The actor needs AssignAdditionalPrivileges (or the
+// older GrantPrivileges) on the target. Under the new privilege system, each rule's subject and action must also
+// fit the actor's grant conditions.
 export const assertPrivilegeWithinBounds = ({
   targetType,
   rules,

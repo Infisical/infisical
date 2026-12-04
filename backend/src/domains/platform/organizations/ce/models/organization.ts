@@ -31,6 +31,9 @@ const NO_SSO_POLICY: TActorOrgSsoPolicy = {
   bypassOrgAuthEnabled: false
 };
 
+// An org as the level a request acts at, root or sub-org, and the rules that follow from it. Built from the
+// request's org, or new for a root org about to be inserted. Reads for the API return the store's rows instead:
+// they carry columns other domains own and no rule applies to them.
 export class Organization {
   private constructor(private readonly record: TOrganizationRecord) {}
 
@@ -48,10 +51,6 @@ export class Organization {
       orgWideSecretValueTrackingEnabled: true,
       ssoPolicy: { ...NO_SSO_POLICY }
     });
-  }
-
-  static restore(record: TOrganizationRecord): Organization {
-    return new Organization({ ...record, ssoPolicy: { ...record.ssoPolicy } });
   }
 
   static fromActorOrg(org: TActorOrg): Organization {

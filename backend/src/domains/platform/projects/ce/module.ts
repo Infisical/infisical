@@ -9,7 +9,7 @@ import type { TOrgPermissionService } from "@app/domains/platform/organizations/
 import { ProjectCache } from "./data-access/project-cache";
 import { ProjectIdentityStore } from "./data-access/project-identity-store";
 import { ProjectStore } from "./data-access/project-store";
-import { StandardProjectRoles, TProjectRoles } from "./models/standard-project-roles";
+import { TProjectRoles } from "./models/standard-project-roles";
 import { TProjectAccessListener, TProjectsStores } from "./services/dependencies";
 import { ProjectPermissionService, TProjectPermissionService } from "./services/project-permission/service";
 import {
@@ -26,8 +26,6 @@ export * from "./models/permissions/project-permission-set";
 export * from "./models/project-resource-permission";
 export * from "./models/permissions/project-roles";
 export * from "./models/standard-project-roles";
-export const getPredefinedProjectRoles = (input: Parameters<typeof StandardProjectRoles.predefinedFor>[0]) =>
-  StandardProjectRoles.predefinedFor(input);
 export type {
   TGetProjectPermissionInput,
   TProjectPermissionAuditSource,

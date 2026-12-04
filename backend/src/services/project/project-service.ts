@@ -298,11 +298,8 @@ export const projectServiceFactory = ({
     type = ProjectType.SecretManager,
     hasDeleteProtection
   }: TCreateProjectDTO) => {
-    const { create: createPolicy } = projectProductPolicy(type);
-    if (!createPolicy.allowed) throw new BadRequestError({ message: createPolicy.refusal });
-    if (createPolicy.templateRefusal && template !== InfisicalProjectTemplate.Default) {
-      throw new BadRequestError({ message: createPolicy.templateRefusal });
-    }
+    const productPolicy = projectProductPolicy(type);
+    productPolicy.assertCanCreate({ usesTemplate: template !== InfisicalProjectTemplate.Default });
 
     const organization = await orgDAL.findOne({ id: actor.org.id });
     const permission = await orgPermissionService.getOrgPermission({ actor, orgId: organization.id });
@@ -323,7 +320,7 @@ export const projectServiceFactory = ({
 
       // Counted under the lock on this transaction, so concurrent creates and restores can't pass the limit
       // together, and an import creating many projects in one transaction counts the ones it already made.
-      if (plan.isLimited(PlanLimit.Projects) && projectProductPolicy(type).countsTowardPlanLimit) {
+      if (plan.isLimited(PlanLimit.Projects) && productPolicy.countsTowardPlanLimit) {
         const currentProjectCount = await projectsService
           .within(sealKnexTransaction(tx))
           .lockAndCountWorkspaces(organization.id);
@@ -344,9 +341,9 @@ export const projectServiceFactory = ({
         });
       }
 
-      if (createPolicy.onePerOrgRefusal) {
+      if (productPolicy.isLimitedToOnePerOrg) {
         const [existingProject] = await projectDAL.find({ orgId: organization.id, type }, { limit: 1, tx });
-        if (existingProject) throw new BadRequestError({ message: createPolicy.onePerOrgRefusal });
+        productPolicy.assertFirstInOrg({ orgHasProject: Boolean(existingProject) });
       }
 
       if (kmsKeyId) {
@@ -570,7 +567,7 @@ export const projectServiceFactory = ({
             }
           }
         }
-      } else if (createDefaultEnvs && createPolicy.defaultEnvironments) {
+      } else if (createDefaultEnvs && productPolicy.createsDefaultEnvironments) {
         envs = await projectEnvDAL.insertMany(
           DEFAULT_PROJECT_ENVS.map((el, i) => ({ ...el, projectId: project.id, position: i + 1 })),
           tx
@@ -838,8 +835,8 @@ export const projectServiceFactory = ({
     const permission = await projectPermissionService.getProjectPermission({ actor, projectId: project.id });
     permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
 
-    const { update: updatePolicy } = projectProductPolicy(project.type);
-    if (!updatePolicy.allowed) throw new BadRequestError({ message: updatePolicy.refusal });
+    const productPolicy = projectProductPolicy(project.type);
+    productPolicy.assertCanUpdate();
 
     if (update.secretDetectionIgnoreValues && !permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
       throw new ForbiddenRequestError({
@@ -847,9 +844,7 @@ export const projectServiceFactory = ({
       });
     }
 
-    if (updatePolicy.adminOnlyRefusal && !permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
-      throw new ForbiddenRequestError({ message: updatePolicy.adminOnlyRefusal });
-    }
+    productPolicy.assertUpdatableBy({ isAdmin: permission.hasRole({ slug: ProjectMembershipRole.Admin }) });
 
     if (update.auditLogsRetentionDays !== undefined) {
       permission.assert({ action: ProjectPermissionAuditLogsActions.Edit, subject: ProjectPermissionSub.AuditLogs });
