@@ -123,7 +123,9 @@ export const WindowsCertificateStorePkiSyncOptionsSchema = z.object({
   allowPrivateKeyExport: z
     .boolean()
     .default(false)
-    .describe("Mark the imported private key exportable. Off by default, so the key can't be exported from the store."),
+    .describe(
+      "Mark the imported private key exportable. Off by default, so the key can't be exported from the store. A change applies to certificates installed after it, not to a copy already in the store."
+    ),
   privateKeyAccess: z
     .array(
       z.object({

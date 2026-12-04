@@ -30,7 +30,7 @@ export const WindowsCertificateStoreSyncOptions = () => {
         name={"syncOptions.allowPrivateKeyExport" as never}
         id="allow-private-key-export"
         label="Allow private key export"
-        description="When disabled, the private key is imported as non-exportable, so it cannot be copied off the server from the certificate store."
+        description="When disabled, the private key is imported as non-exportable, so it cannot be copied off the server from the certificate store. A change applies from the next certificate the sync installs."
       />
       <Field className="mb-4">
         <FieldLabel>
