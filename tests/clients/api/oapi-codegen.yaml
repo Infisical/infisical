@@ -1099,7 +1099,6 @@ output-options:
     - getSecretChangeApprovalPolicyAutoApprovalCatalog
     - createPamFolder
     - createPamAccessApprovalPolicy
-    - getPamAccessApprovalPolicyAutoApprovalCatalog
     - createIdentityProjectAdditionalPrivilege
     - createIdentityProjectPermanentPrivilegeV1
     - createProjectRoleV1

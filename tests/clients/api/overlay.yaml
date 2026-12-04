@@ -188,9 +188,6 @@ actions:
   - target: $.paths['/api/v1/approval-policies/cert-code-signing/requests/{requestId}/approve'].post
     update:
       operationId: approveCertCodeSigningApprovalRequest
-  - target: $.paths['/api/v1/approval-policies/pam-access/auto-approval/catalog'].get
-    update:
-      operationId: getPamAccessApprovalPolicyAutoApprovalCatalog
   - target: $.paths['/api/v1/approval-policies/secret-change/auto-approval/catalog'].get
     update:
       operationId: getSecretChangeApprovalPolicyAutoApprovalCatalog
