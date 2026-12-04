@@ -51,7 +51,7 @@ export type TStoreSyncResult = {
 const PRELUDE = String.raw`
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$Result = @{ thumbprint = $In.thumbprint; imported = $false; createdBindings = @(); unboundBindings = @(); followed = @(); deleted = @(); stillBound = @(); undeletable = @(); released = @() }
+$Result = @{ thumbprint = $In.thumbprint; imported = $false; createdBindings = @(); unboundBindings = @(); deleted = @(); stillBound = @(); undeletable = @(); released = @() }
 $IisAppId = '${IIS_APP_ID}'
 
 function Invoke-Netsh([string[]]$NetshArgs) {
@@ -322,7 +322,6 @@ try {
     $r = Invoke-Netsh @('http', 'update', 'sslcert', $e.Key, ('certhash=' + $Thumb), ('appid=' + $IisAppId), ('certstorename=' + $StoreName))
     $after = Get-SslEntry $e.Key
     if ($r.Code -ne 0 -or -not $after -or $after.Thumb -ne $Thumb) { throw ('HTTP.sys did not accept the certificate for binding ' + ($e.Key -replace '^(ipport|hostnameport)=', '') + ': ' + $r.Out) }
-    $Result.followed += $e.Key
   }
   # Every wait here is bounded and the whole check gets 60 seconds, so the rollback below starts
   # before the Gateway's 90-second limit stops the script.
