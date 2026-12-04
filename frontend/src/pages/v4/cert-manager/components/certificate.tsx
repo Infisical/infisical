@@ -193,7 +193,7 @@ const revokeBlock = (
   if (revocation?.revokeBlockedReason) return revocation.revokeBlockedReason;
   if (!cert.caId || (caType && !caSupportsCapability(caType, CaCapability.REVOKE_CERTIFICATES)))
     return "Its certificate authority cannot revoke certificates";
-  if (cert.deletedAt && !canRevokeAfterDeletion(cert, cert.caType ?? caType))
+  if (cert.deletedAt && !canRevokeAfterDeletion(cert, caType))
     return "A deleted imported certificate cannot be revoked";
   if (isInventoryView && cert.applicationId) return "Revoke it from its application";
   return undefined;
@@ -402,7 +402,7 @@ export const DeleteCertificateDialog = ({
             {getCertificateDeletionWarning(
               cert,
               canRevoke,
-              cert ? canRevokeAfterDeletion(cert, cert.caType ?? caType) : true
+              cert ? canRevokeAfterDeletion(cert, caType) : true
             )}
           </AlertDialogDescription>
         </AlertDialogHeader>
