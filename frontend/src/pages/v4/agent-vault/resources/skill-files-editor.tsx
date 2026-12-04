@@ -47,30 +47,30 @@ import { toast } from "../../access/toast";
 
 import styles from "./skills.module.css";
 
-const CODE_LANGUAGES: Record<string, CodeEditorLanguage> = {
-  md: "markdown",
-  markdown: "markdown",
-  yaml: "yaml",
-  yml: "yaml",
-  json: "json",
-  sh: "shell",
-  bash: "shell",
-  zsh: "shell",
-  py: "python",
-  js: "javascript",
-  mjs: "javascript",
-  cjs: "javascript",
-  jsx: "javascript",
-  ts: "typescript",
-  mts: "typescript",
-  cts: "typescript",
-  tsx: "typescript"
-};
+const CODE_LANGUAGES = new Map<string, CodeEditorLanguage>([
+  ["md", "markdown"],
+  ["markdown", "markdown"],
+  ["yaml", "yaml"],
+  ["yml", "yaml"],
+  ["json", "json"],
+  ["sh", "shell"],
+  ["bash", "shell"],
+  ["zsh", "shell"],
+  ["py", "python"],
+  ["js", "javascript"],
+  ["mjs", "javascript"],
+  ["cjs", "javascript"],
+  ["jsx", "javascript"],
+  ["ts", "typescript"],
+  ["mts", "typescript"],
+  ["cts", "typescript"],
+  ["tsx", "typescript"]
+]);
 
 const codeLanguageOf = (path: string): CodeEditorLanguage => {
   const name = getSkillBaseName(path);
   const extension = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
-  return Object.hasOwn(CODE_LANGUAGES, extension) ? CODE_LANGUAGES[extension] : "markdown";
+  return CODE_LANGUAGES.get(extension) ?? "markdown";
 };
 
 type TEntryType = "file" | "folder";
