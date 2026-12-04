@@ -8,6 +8,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { DomainError } from "@app/domains/lib/errors";
 import { EventModificationType, TEventInput } from "@app/domains/platform/events/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionCommitsActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -17,6 +18,7 @@ import { chunkArray } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { dataKeysOn } from "@app/lib/knex/kms-core-tx";
 import { logger } from "@app/lib/logger";
+import { getResourceLimits, TResourceLimits } from "@app/lib/resource-limits";
 
 import { TFolderCheckpointResourcesDALFactory } from "../folder-checkpoint-resources/folder-checkpoint-resources-dal";
 import { TFolderCheckpointDALFactory } from "../folder-checkpoint/folder-checkpoint-dal";
@@ -28,6 +30,7 @@ import { TProjectDALFactory } from "../project/project-dal";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { FolderModifiedEventV1, previousSecretLocation } from "../secret-folder/secret-folder-events";
+import { assertEnvironmentFolderCapacity } from "../secret-folder/secret-folder-limit";
 import { TSecretFolderVersionDALFactory } from "../secret-folder/secret-folder-version-dal";
 import { TSecretTagDALFactory } from "../secret-tag/secret-tag-dal";
 import { secretModifiedEvents } from "../secret-v2-bridge/secret-events";
@@ -191,6 +194,7 @@ type TFolderCommitServiceFactoryDep = {
     | "saveTagsToSecretVersionV2"
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany" | "delete">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 const pluralizeResource = (count: number, resource: string) => `${count} ${resource}${count === 1 ? "" : "s"}`;
@@ -248,7 +252,8 @@ export const folderCommitServiceFactory = ({
   kmsDataKeyService,
   secretTagDAL,
   resourceMetadataDAL,
-  eventEmitter
+  eventEmitter,
+  licenseService
 }: TFolderCommitServiceFactoryDep) => {
   const appCfg = getConfig();
 
@@ -1345,6 +1350,7 @@ export const folderCommitServiceFactory = ({
     reconstructUpToCommit,
     repairBlindIndexes,
     step = 0,
+    resourceLimits,
     tx
   }: {
     differences: ResourceChange[];
@@ -1355,7 +1361,8 @@ export const folderCommitServiceFactory = ({
     reconstructUpToCommit?: string;
     repairBlindIndexes: TBlindIndexRepairer;
     step: number;
-    tx?: Knex;
+    resourceLimits: TResourceLimits;
+    tx: Knex;
   }): Promise<StateChangeResult> => {
     /**
      * Process folder changes when applying folder state differences
@@ -1393,6 +1400,15 @@ export const folderCommitServiceFactory = ({
                 name: folderVersion.name,
                 description: folderVersion.description
               };
+              await assertEnvironmentFolderCapacity({
+                resourceLimits,
+                folderDAL,
+                envId: folderVersion.envId,
+                environment: parentLocation?.environmentSlug ?? "this environment",
+                tx,
+                describe: (max) =>
+                  `Rolling back would take environment '${parentLocation?.environmentSlug ?? "this environment"}' past the maximum of ${max} folders. Choose a version that restores fewer folders.`
+              });
               await folderDAL.create(newFolder, tx);
               if (parentLocation) {
                 folderEvents.push(
@@ -1438,6 +1454,7 @@ export const folderCommitServiceFactory = ({
                       reconstructNewFolders,
                       reconstructUpToCommit,
                       step: step + 1,
+                      resourceLimits,
                       tx
                     });
                   }
@@ -1611,20 +1628,30 @@ export const folderCommitServiceFactory = ({
     projectId: string;
     reconstructNewFolders: boolean;
     reconstructUpToCommit?: string;
+    resourceLimits?: TResourceLimits;
     tx?: Knex;
   }): Promise<StateChangeResult> => {
+    const { resourceLimits: providedLimits, projectId, tx: providedTx } = params;
+    let resourceLimits = providedLimits;
+    if (!resourceLimits) {
+      const project = await projectDAL.findById(projectId);
+      if (!project) {
+        throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
+      }
+      resourceLimits = await getResourceLimits(licenseService, project.orgId);
+    }
     // Resolved here, before any transaction is opened, because it reaches the KMS: an org on an
     // external provider would otherwise put a network call between BEGIN and COMMIT.
-    const repairBlindIndexes = await $buildBlindIndexRepairer(params.projectId, params.tx);
+    const repairBlindIndexes = await $buildBlindIndexRepairer(projectId, providedTx);
 
     // If a transaction was provided, use it directly
-    if (params.tx) {
-      return applyFolderStateDifferencesFn({ ...params, repairBlindIndexes, step: 0 });
+    if (providedTx) {
+      return applyFolderStateDifferencesFn({ ...params, resourceLimits, repairBlindIndexes, tx: providedTx, step: 0 });
     }
 
     // Otherwise, start a new transaction
     return folderCommitDAL.transaction((newTx) =>
-      applyFolderStateDifferencesFn({ ...params, repairBlindIndexes, tx: newTx, step: 0 })
+      applyFolderStateDifferencesFn({ ...params, resourceLimits, repairBlindIndexes, tx: newTx, step: 0 })
     );
   };
 
@@ -2155,6 +2182,11 @@ export const folderCommitServiceFactory = ({
     message?: string
   ): Promise<{ affectedFolderIds: string[] }> => {
     const affectedFolderIds: string[] = [];
+    const project = await projectDAL.findById(projectId);
+    if (!project) {
+      throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
+    }
+    const resourceLimits = await getResourceLimits(licenseService, project.orgId);
     await folderCommitDAL.transaction(async (tx) => {
       const targetCommit = await folderCommitDAL.findById(targetCommitId, tx);
       if (!targetCommit) {
@@ -2260,6 +2292,7 @@ export const folderCommitServiceFactory = ({
             projectId,
             reconstructNewFolders: true,
             reconstructUpToCommit: targetCommit.commitId.toString(),
+            resourceLimits,
             tx
           });
           affectedFolderIds.push(folder.id);

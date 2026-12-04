@@ -187,6 +187,7 @@ describe("folderCommitServiceFactory", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockProjectDAL.findById.mockResolvedValue({ id: "project-id", orgId: "org-id" });
     mockKmsService.within.mockImplementation(() => mockKmsService);
     mockSealKnexTransaction.mockImplementation((tx: unknown) => ({ sealed: tx }));
 
@@ -221,7 +222,8 @@ describe("folderCommitServiceFactory", () => {
       kmsDataKeyService: mockKmsService as never,
       secretTagDAL: mockSecretTagDAL,
       resourceMetadataDAL: mockResourceMetadataDAL,
-      eventEmitter: mockEventEmitter
+      eventEmitter: mockEventEmitter,
+      licenseService: { getPlan: vi.fn() }
     });
   });
 
@@ -866,7 +868,7 @@ describe("folderCommitServiceFactory", () => {
       mockFolderDAL.updateById.mockResolvedValue({});
       mockFolderDAL.deleteById.mockResolvedValue({});
       mockFolderDAL.findByParentId.mockResolvedValue([]);
-      mockProjectDAL.findById.mockResolvedValue(null);
+      mockProjectDAL.findById.mockResolvedValue({ id: projectId, orgId: "org-id" });
       mockSecretVersionV2BridgeDAL.findByIdsWithLatestVersion.mockResolvedValue({
         "secret-1": { secretId: "secret-1", type: "shared" }
       });

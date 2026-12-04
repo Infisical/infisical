@@ -135,6 +135,7 @@ export type TPlanFeatures = {
   secretsApprovalPoliciesPerEnvironmentLimit?: number | null;
   secretsProjectTemplatesPerOrgLimit?: number | null;
   secretsValidationRulesPerEnvironmentLimit?: number | null;
+  secretsFoldersPerEnvironmentLimit?: number | null;
 };
 
 // Each value is the plan field holding that flag.
@@ -229,7 +230,8 @@ export enum PlanLimit {
   SecretsIntegrationAuthsPerProject = "secretsIntegrationAuthsPerProjectLimit",
   SecretsApprovalPoliciesPerEnvironment = "secretsApprovalPoliciesPerEnvironmentLimit",
   SecretsProjectTemplatesPerOrg = "secretsProjectTemplatesPerOrgLimit",
-  SecretsValidationRulesPerEnvironment = "secretsValidationRulesPerEnvironmentLimit"
+  SecretsValidationRulesPerEnvironment = "secretsValidationRulesPerEnvironmentLimit",
+  SecretsFoldersPerEnvironment = "secretsFoldersPerEnvironmentLimit"
 }
 
 const deepFreeze = <T>(value: T): T => {

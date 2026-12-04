@@ -1460,7 +1460,8 @@ export const registerRoutes = async (
     folderCommitQueueService,
     kmsDataKeyService,
     secretTagDAL,
-    resourceMetadataDAL
+    resourceMetadataDAL,
+    licenseService
   });
 
   const telemetryService = telemetryServiceFactory({
@@ -2825,7 +2826,8 @@ export const registerRoutes = async (
     secretV2BridgeService,
     secretValidationRuleService,
     reminderService,
-    keyStore
+    keyStore,
+    licenseService
   });
 
   const secretSharingService = secretSharingServiceFactory({
@@ -3139,7 +3141,8 @@ export const registerRoutes = async (
     secretV2BridgeService,
     secretV2BridgeDAL,
     folderCommitDAL,
-    secretQueueService
+    secretQueueService,
+    licenseService
   });
 
   const identityOidcAuthService = identityOidcAuthServiceFactory({
@@ -5188,7 +5191,8 @@ export const registerRoutes = async (
     gatewayPoolService,
     folderService,
     folderDAL,
-    projectEnvDAL
+    projectEnvDAL,
+    licenseService
   });
 
   server.addHook("onClose", async () => domains.kmsCoreEe.stop());
