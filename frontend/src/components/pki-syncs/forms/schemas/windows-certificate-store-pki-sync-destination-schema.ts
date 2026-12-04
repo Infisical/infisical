@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { getHostCommandVariables } from "@app/helpers/pkiSyncs";
 import { HostCommandVariable, PkiSync, WindowsCertificateStoreName } from "@app/hooks/api/pkiSyncs";
 
 import {
@@ -7,13 +8,15 @@ import {
   HostCommandSchema,
   PkiSyncConnectionSchema,
   PkiSyncTargetHostSchema,
-  PkiSyncTargetPortSchema
+  PkiSyncTargetPortSchema,
+  WindowsIdentitySchema
 } from "./base-pki-sync-schema";
 
 // The server refuses these in a store sync's commands, since it writes no files. Checked here too so the error shows
 // on the field.
+const AVAILABLE_COMMAND_VARIABLES = getHostCommandVariables(PkiSync.WindowsCertificateStore) ?? [];
 const UNAVAILABLE_COMMAND_VARIABLES = Object.values(HostCommandVariable).filter(
-  (variable) => variable !== HostCommandVariable.CommonName
+  (variable) => !AVAILABLE_COMMAND_VARIABLES.includes(variable)
 );
 
 const StoreHostCommandSchema = HostCommandSchema.superRefine((command, ctx) => {
@@ -30,15 +33,6 @@ const StoreHostCommandSchema = HostCommandSchema.superRefine((command, ctx) => {
     });
   }
 });
-
-const WindowsIdentitySchema = z
-  .string()
-  .trim()
-  .min(1, "Account is required")
-  .max(256)
-  .refine((v) => /^[A-Za-z0-9 ._@$\\-]+$/.test(v), {
-    message: "Account must be a valid Windows user or group (e.g. DOMAIN\\svc-account)"
-  });
 
 const IPV4_PATTERN = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 const HOSTNAME_PATTERN =
@@ -80,7 +74,14 @@ export const MAX_IIS_BINDINGS = 50;
 const WindowsCertificateStoreSyncOptionsSchema = z.object({
   allowPrivateKeyExport: z.boolean().default(false),
   privateKeyAccess: z
-    .array(z.object({ identity: WindowsIdentitySchema }))
+    .array(
+      z.object({
+        identity: WindowsIdentitySchema({
+          requiredMessage: "Account is required",
+          invalidMessage: "Account must be a valid Windows user or group (e.g. DOMAIN\\svc-account)"
+        })
+      })
+    )
     .max(MAX_PRIVATE_KEY_ACCESS_ACCOUNTS)
     .optional(),
   iisBindings: z

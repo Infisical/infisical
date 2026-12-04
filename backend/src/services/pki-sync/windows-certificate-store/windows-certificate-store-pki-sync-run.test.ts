@@ -13,7 +13,7 @@ import { STORE_SYNC_RESULT_MARKER } from "./windows-certificate-store-pki-sync-s
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/services/app-connection/winrm", () => ({ executeWinRMGatewayOperation: vi.fn() }));
-vi.mock("../windows-server/windows-server-pki-sync-fns", () => ({
+vi.mock("../pki-sync-winrm-target-fns", () => ({
   buildWinRMTarget: vi.fn(async () => ({ credentials: { host: "web-01" }, gatewayId: "gateway" }))
 }));
 vi.mock("@app/services/certificate/certificate-fns", () => ({

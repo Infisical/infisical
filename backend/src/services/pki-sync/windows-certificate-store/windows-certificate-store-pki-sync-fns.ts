@@ -22,20 +22,12 @@ import {
   runHealthCheckCommand,
   THealthCheckCommandResult
 } from "../pki-sync-health-check-command-fns";
-import {
-  buildHostCommandContext,
-  commandNeedsCertificateData,
-  HOST_COMMAND_TIMEOUT_MS,
-  HostCommandKind,
-  renderHostCommandContext,
-  THostCommandContext,
-  THostCommandExecutionResult,
-  toPowerShellLiteral
-} from "../pki-sync-host-command-fns";
-import { describeHostFailure, resolveGatewayLabel, withReachabilityDeadline } from "../pki-sync-host-error-fns";
+import { buildHostCommandContext, commandNeedsCertificateData, HostCommandKind } from "../pki-sync-host-command-fns";
+import { describeHostFailure, resolveGatewayLabel } from "../pki-sync-host-error-fns";
 import { runPostSyncCommand } from "../pki-sync-post-sync-command-fns";
 import { TCertificateMap, THealthCheckTarget, TPkiSyncSyncResult, TPkiSyncWithCredentials } from "../pki-sync-types";
-import { buildWinRMTarget, TGatewayServices, TWinRMSyncTarget } from "../windows-server/windows-server-pki-sync-fns";
+import { executeWinRMHostCommand, testWinRMReachability } from "../pki-sync-winrm-fns";
+import { buildWinRMTarget, TGatewayServices, TWinRMSyncTarget } from "../pki-sync-winrm-target-fns";
 import {
   WINDOWS_CERTIFICATE_STORE_MIN_GATEWAY_VERSION,
   WINDOWS_CERTIFICATE_STORE_UNAVAILABLE_HOST_COMMAND_VARIABLES,
@@ -298,26 +290,6 @@ const runStoreScript = async (
   return parsed;
 };
 
-const executeStoreHostCommand = async (
-  kind: HostCommandKind,
-  plan: { command: string; context: THostCommandContext },
-  target: TWinRMSyncTarget,
-  gatewayDeps: TGatewayDeps
-): Promise<THostCommandExecutionResult> => {
-  const result = await executeWinRMGatewayOperation<WinRmRunCommandResult>(
-    {
-      ...target,
-      endpoint: WinRmRpcEndpoint.RunCommand,
-      params: {
-        command: renderHostCommandContext(plan.command, plan.context, toPowerShellLiteral),
-        timeoutMs: HOST_COMMAND_TIMEOUT_MS[kind]
-      }
-    },
-    gatewayDeps
-  );
-  return { stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode };
-};
-
 const buildStoreHostCommandPlan = (
   kind: HostCommandKind,
   command: string | null | undefined,
@@ -365,7 +337,7 @@ const runStoreHealthCheck = async ({
     syncId: pkiSync.id,
     execute: async () => {
       if (target instanceof Error) throw target;
-      return executeStoreHostCommand(HostCommandKind.HealthCheck, plan, target, gatewayDeps);
+      return executeWinRMHostCommand(HostCommandKind.HealthCheck, plan, target, gatewayDeps);
     }
   });
 };
@@ -382,28 +354,8 @@ export const runWindowsCertificateStoreHealthCheck = (
     gatewayDeps
   });
 
-export const testWindowsCertificateStoreReachability = async (
-  pkiSync: TPkiSyncWithCredentials,
-  gatewayDeps: TGatewayDeps
-): Promise<void> => {
-  const target = await buildWinRMTarget(pkiSync, gatewayDeps);
-  try {
-    await withReachabilityDeadline(() =>
-      executeWinRMGatewayOperation({ ...target, endpoint: WinRmRpcEndpoint.Test }, gatewayDeps)
-    );
-  } catch (err) {
-    const gatewayLabel = await resolveGatewayLabel(gatewayDeps.gatewayV2Service, target.gatewayId);
-    throw new PkiSyncError({
-      shouldRetry: false,
-      message: describeHostFailure({
-        error: err,
-        host: target.credentials.host,
-        gatewayLabel,
-        transport: "WinRM"
-      })
-    });
-  }
-};
+export const testWindowsCertificateStoreReachability = (pkiSync: TPkiSyncWithCredentials, gatewayDeps: TGatewayDeps) =>
+  testWinRMReachability(pkiSync, gatewayDeps, (target) => target.credentials.host);
 
 export const windowsCertificateStorePkiSyncFactory = ({
   certificateSyncDAL,
@@ -719,7 +671,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
     const postSyncCommand = postSyncPlan
       ? await runPostSyncCommand({
           syncId: pkiSync.id,
-          execute: () => executeStoreHostCommand(HostCommandKind.PostSync, postSyncPlan, target, gatewayDeps)
+          execute: () => executeWinRMHostCommand(HostCommandKind.PostSync, postSyncPlan, target, gatewayDeps)
         })
       : undefined;
 

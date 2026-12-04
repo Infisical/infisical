@@ -3,7 +3,6 @@ import { z } from "zod";
 
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
-import { buildCertificateNameSchemaTestName } from "@app/services/pki-sync/pki-sync-certificate-name-fns";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import {
   EXPORT_PASSWORD_BLANK_MESSAGE,
@@ -25,8 +24,10 @@ import {
   PkiSyncTargetPortSchema,
   UpdatePkiSyncFiltersField
 } from "@app/services/pki-sync/pki-sync-schemas";
-
-import { WINDOWS_SERVER_NAMING } from "./windows-server-pki-sync-constants";
+import {
+  buildWindowsCertificateNameSchema,
+  buildWindowsIdentitySchema
+} from "@app/services/pki-sync/pki-sync-windows-schemas";
 
 // Accepts only a local drive-letter path (C:\...). UNC paths (\\server\share) are rejected: a
 // UNC destination would make the target host authenticate to, and write private key material to, an
@@ -42,9 +43,6 @@ const WINDOWS_PATH_ALLOWED_CHARS = new RE2("^[A-Za-z0-9 ._\\-\\\\/:]+$");
 // Runs of 2+ separators (e.g. C:\\certs). Windows can normalize these to a different location, so a
 // delivery would silently land elsewhere.
 const WINDOWS_DOUBLE_SEPARATOR = new RE2("[\\\\/]{2,}");
-// A Windows account name (user or group), e.g. "DOMAIN\\svc", "user@domain.com", "BUILTIN\\Administrators",
-// "NT AUTHORITY\\SYSTEM", ".\\localuser". Restricted so it is safe to embed in the icacls command on the host.
-export const WINDOWS_IDENTITY = new RE2("^[A-Za-z0-9 ._@$\\\\-]+$");
 
 // Access level granted on delivered files; mapped to icacls rights on the gateway (R / M / F).
 export enum WindowsFileAccess {
@@ -96,14 +94,9 @@ export const WindowsServerPkiSyncOptionsSchema = z.object({
   fileAccessRules: z
     .array(
       z.object({
-        identity: z
-          .string()
-          .trim()
-          .min(1)
-          .max(256)
-          .refine((v) => WINDOWS_IDENTITY.test(v), {
-            message: "Identity must be a valid Windows user or group (for example DOMAIN\\svc-account)"
-          }),
+        identity: buildWindowsIdentitySchema(
+          "Identity must be a valid Windows user or group (for example DOMAIN\\svc-account)"
+        ),
         access: z.nativeEnum(WindowsFileAccess)
       })
     )
@@ -111,23 +104,9 @@ export const WindowsServerPkiSyncOptionsSchema = z.object({
     .optional(),
   healthCheckCommand: HostCommandSchema,
   postSyncCommand: HostCommandSchema,
-  certificateNameSchema: z
-    .string()
-    .trim()
-    .min(1, "Certificate name schema is required")
-    .refine(
-      (schema) => {
-        const testName = buildCertificateNameSchemaTestName(schema);
-        const hasForbiddenChars = WINDOWS_SERVER_NAMING.FORBIDDEN_CHARACTERS.split("").some((char) =>
-          testName.includes(char)
-        );
-        return WINDOWS_SERVER_NAMING.NAME_PATTERN.test(testName) && !hasForbiddenChars;
-      },
-      {
-        message:
-          "Certificate name schema must resolve to a single file name of 1-200 characters using only letters, digits, dots (.), dashes (-), and underscores (_). Available placeholders: {{certificateId}}, {{shortCertificateId}}, {{profileId}}, {{applicationId}}, {{applicationName}}, {{commonName}}. A schema with no placeholder can be linked to only one certificate."
-      }
-    )
+  certificateNameSchema: buildWindowsCertificateNameSchema(
+    "Certificate name schema must resolve to a single file name of 1-200 characters using only letters, digits, dots (.), dashes (-), and underscores (_). Available placeholders: {{certificateId}}, {{shortCertificateId}}, {{profileId}}, {{applicationId}}, {{applicationName}}, {{commonName}}. A schema with no placeholder can be linked to only one certificate."
+  )
 });
 
 // Sync-level secrets (the PKCS#12 / JKS export password) accepted on create/update. Stored encrypted in

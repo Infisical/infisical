@@ -6,7 +6,6 @@ import { z } from "zod";
 import { HOSTNAME_MAX_LENGTH, isValidHostname } from "@app/lib/validator/validate-hostname";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
-import { buildCertificateNameSchemaTestName } from "@app/services/pki-sync/pki-sync-certificate-name-fns";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import {
   commandUsesHostCommandVariable,
@@ -21,8 +20,10 @@ import {
   PkiSyncTargetPortSchema,
   UpdatePkiSyncFiltersField
 } from "@app/services/pki-sync/pki-sync-schemas";
-import { WINDOWS_SERVER_NAMING } from "@app/services/pki-sync/windows-server/windows-server-pki-sync-constants";
-import { WINDOWS_IDENTITY } from "@app/services/pki-sync/windows-server/windows-server-pki-sync-schemas";
+import {
+  buildWindowsCertificateNameSchema,
+  buildWindowsIdentitySchema
+} from "@app/services/pki-sync/pki-sync-windows-schemas";
 
 import {
   WINDOWS_CERTIFICATE_STORE_MAX_BINDINGS,
@@ -129,14 +130,9 @@ export const WindowsCertificateStorePkiSyncOptionsSchema = z.object({
   privateKeyAccess: z
     .array(
       z.object({
-        identity: z
-          .string()
-          .trim()
-          .min(1)
-          .max(256)
-          .refine((v) => WINDOWS_IDENTITY.test(v), {
-            message: "Account must be a valid Windows user or group (for example DOMAIN\\svc-account)"
-          })
+        identity: buildWindowsIdentitySchema(
+          "Account must be a valid Windows user or group (for example DOMAIN\\svc-account)"
+        )
       })
     )
     .max(WINDOWS_CERTIFICATE_STORE_MAX_KEY_ACCOUNTS)
@@ -167,24 +163,9 @@ export const WindowsCertificateStorePkiSyncOptionsSchema = z.object({
     ),
   healthCheckCommand: StoreHostCommandSchema,
   postSyncCommand: StoreHostCommandSchema,
-  certificateNameSchema: z
-    .string()
-    .trim()
-    .min(1, "Certificate name schema is required")
-    .refine(
-      (schema) => {
-        const testName = buildCertificateNameSchemaTestName(schema);
-        const hasForbiddenChars = WINDOWS_SERVER_NAMING.FORBIDDEN_CHARACTERS.split("").some((char) =>
-          testName.includes(char)
-        );
-        return WINDOWS_SERVER_NAMING.NAME_PATTERN.test(testName) && !hasForbiddenChars;
-      },
-      {
-        message:
-          "Certificate name schema must resolve to a name of 1-200 characters using only letters, digits, dots (.), dashes (-), and underscores (_). Available placeholders: {{certificateId}}, {{shortCertificateId}}, {{profileId}}, {{applicationId}}, {{applicationName}}, {{commonName}}. A schema with no placeholder can be linked to only one certificate."
-      }
-    )
-    .describe("The friendly name given to each certificate in the store.")
+  certificateNameSchema: buildWindowsCertificateNameSchema(
+    "Certificate name schema must resolve to a name of 1-200 characters using only letters, digits, dots (.), dashes (-), and underscores (_). Available placeholders: {{certificateId}}, {{shortCertificateId}}, {{profileId}}, {{applicationId}}, {{applicationName}}, {{commonName}}. A schema with no placeholder can be linked to only one certificate."
+  ).describe("The friendly name given to each certificate in the store.")
 });
 
 export const WindowsCertificateStorePkiSyncSchema = PkiSyncSchema.extend({

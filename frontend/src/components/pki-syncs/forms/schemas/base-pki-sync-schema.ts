@@ -69,6 +69,20 @@ export const PkiSyncTargetHostSchema = z
   .transform((value) => value || undefined)
   .optional();
 
+export const WindowsIdentitySchema = ({
+  requiredMessage,
+  invalidMessage
+}: {
+  requiredMessage: string;
+  invalidMessage: string;
+}) =>
+  z
+    .string()
+    .trim()
+    .min(1, requiredMessage)
+    .max(256)
+    .refine((v) => /^[A-Za-z0-9 ._@$\\-]+$/.test(v), { message: invalidMessage });
+
 export const BasePkiSyncSchema = <T extends AnyZodObject | undefined = undefined>(
   additionalSyncOptions?: T
 ) => {

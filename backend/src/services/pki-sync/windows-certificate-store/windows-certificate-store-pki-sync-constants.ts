@@ -1,7 +1,7 @@
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import { HostCommandVariable } from "@app/services/pki-sync/pki-sync-host-command-fns";
-import { WINDOWS_SERVER_NAMING } from "@app/services/pki-sync/windows-server/windows-server-pki-sync-constants";
+import { WINDOWS_CERTIFICATE_NAMING } from "@app/services/pki-sync/pki-sync-windows-schemas";
 
 export enum WindowsCertificateStoreName {
   My = "My",
@@ -17,10 +17,10 @@ export const WINDOWS_CERTIFICATE_STORE_PKI_SYNC_LIST_OPTION = {
   canRunPostSyncCommand: true,
   canRunHealthCheckCommand: true,
   defaultCertificateNameSchema: "{{commonName}}",
-  forbiddenCharacters: WINDOWS_SERVER_NAMING.FORBIDDEN_CHARACTERS,
-  allowedCharacterPattern: WINDOWS_SERVER_NAMING.ALLOWED_CHARACTER_PATTERN,
-  maxCertificateNameLength: WINDOWS_SERVER_NAMING.MAX_NAME_LENGTH,
-  minCertificateNameLength: WINDOWS_SERVER_NAMING.MIN_NAME_LENGTH
+  forbiddenCharacters: WINDOWS_CERTIFICATE_NAMING.FORBIDDEN_CHARACTERS,
+  allowedCharacterPattern: WINDOWS_CERTIFICATE_NAMING.ALLOWED_CHARACTER_PATTERN,
+  maxCertificateNameLength: WINDOWS_CERTIFICATE_NAMING.MAX_NAME_LENGTH,
+  minCertificateNameLength: WINDOWS_CERTIFICATE_NAMING.MIN_NAME_LENGTH
 } as const;
 
 // HTTP.sys and IIS's own application ID. netsh records it on every sslcert entry IIS owns.

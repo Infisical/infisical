@@ -12,7 +12,8 @@ import {
   HostCommandSchema,
   PkiSyncConnectionSchema,
   PkiSyncTargetHostSchema,
-  PkiSyncTargetPortSchema
+  PkiSyncTargetPortSchema,
+  WindowsIdentitySchema
 } from "./base-pki-sync-schema";
 
 const compileNameSchema = (val: string) =>
@@ -35,14 +36,11 @@ const WindowsServerSyncOptionsSchema = z.object({
   fileAccessRules: z
     .array(
       z.object({
-        identity: z
-          .string()
-          .trim()
-          .min(1, "Identity is required")
-          .max(256)
-          .refine((v) => /^[A-Za-z0-9 ._@$\\-]+$/.test(v), {
-            message: "Identity must be a valid Windows user or group (e.g. DOMAIN\\svc-account)"
-          }),
+        identity: WindowsIdentitySchema({
+          requiredMessage: "Identity is required",
+          invalidMessage:
+            "Identity must be a valid Windows user or group (e.g. DOMAIN\\svc-account)"
+        }),
         access: z.nativeEnum(WindowsFileAccess)
       })
     )
