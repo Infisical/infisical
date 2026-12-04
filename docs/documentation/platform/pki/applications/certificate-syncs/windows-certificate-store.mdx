@@ -24,39 +24,56 @@ To write certificate files to a folder instead, for example for the IIS Centrali
 
 <Tabs>
     <Tab title="Infisical UI">
-        1. In your Application, go to the **Certificate Syncs** tab and select **Add Sync**.
+        <Steps>
+            <Step>
+                In your Application, go to the **Certificate Syncs** tab and select **Add Sync**.
+            </Step>
+            <Step>
+                Select the **Windows Certificate Store** option.
+            </Step>
+            <Step>
+                Configure the **Destination**:
 
-        2. Select the **Windows Certificate Store** option.
+                - **Connection**: The Windows (WinRM) Connection to the server, or an LDAP Connection to the server's domain
+                - **Certificate Store**: **Personal (LocalMachine\My)**, the store most services read from, or **Web Hosting (LocalMachine\WebHosting)**, the store IIS provides for site certificates
+            </Step>
+            <Step>
+                If the connection is an LDAP Connection, configure the **Target Host** the same way as for the [Windows Server sync](/documentation/platform/pki/applications/certificate-syncs/windows-server#create-a-windows-server-sync).
+            </Step>
+            <Step>
+                Configure the **Sync Options**:
 
-        3. Configure the **Destination**:
-            - **Connection**: The Windows (WinRM) Connection to the server, or an LDAP Connection to the server's domain
-            - **Certificate Store**: **Personal (LocalMachine\My)**, the store most services read from, or **Web Hosting (LocalMachine\WebHosting)**, the store IIS provides for site certificates
+                - **Remove certificates from destination**: Delete a certificate from the store when it's revoked, expires, or is [removed from the sync](#removing-certificates)
+                - **Allow private key export**: Import the private key as exportable (leave it off so the key can't be copied off the server). A change applies to certificates installed after it, such as the next renewal.
+                - **Private key access**: Select **Add Account** for each Windows user or group that needs to read the private key, such as the account an application pool runs as. An account you remove loses that access on the next sync, for the certificates the sync still installs.
+                - **Certificate name schema**: The friendly name each certificate gets in the store, using placeholders such as `{{commonName}}`
+                - **Auto-sync on change**: Sync automatically when the certificates in the sync change
+            </Step>
+            <Step>
+                Configure the **IIS Bindings**, or leave them empty to import the certificate without listing bindings. On renewal, the sync still switches any IIS binding that served the old certificate. Select **Add Binding** for each HTTPS binding:
 
-        4. If the connection is an LDAP Connection, configure the **Target Host** the same way as for the [Windows Server sync](/documentation/platform/pki/applications/certificate-syncs/windows-server#create-a-windows-server-sync).
+                - **Site**: The IIS site name, as shown in IIS Manager
+                - **Hostname**: The binding's host name (leave it empty for a binding that answers every name)
+                - **IP Address**: `*` for every address on the server that no other binding on this port uses (**All Unassigned** in IIS Manager), or one IPv4 address
+                - **Port**: The HTTPS port, `443` by default
+                - **SNI**: Serve the certificate only for the binding's host name (needs a **Hostname**)
+            </Step>
+            <Step>
+                Configure the **Details**:
 
-        5. Configure the **Sync Options**:
-            - **Remove certificates from destination**: Delete a certificate from the store when it's revoked, expires, or is [removed from the sync](#removing-certificates)
-            - **Allow private key export**: Import the private key as exportable (leave it off so the key can't be copied off the server). A change applies to certificates installed after it, such as the next renewal.
-            - **Private key access**: Select **Add Account** for each Windows user or group that needs to read the private key, such as the account an application pool runs as. An account you remove loses that access on the next sync, for the certificates the sync still installs.
-            - **Certificate name schema**: The friendly name each certificate gets in the store, using placeholders such as `{{commonName}}`
-            - **Auto-sync on change**: Sync automatically when the certificates in the sync change
-
-        6. Configure the **IIS Bindings**, or leave them empty to import the certificate without listing bindings. On renewal, the sync still switches any IIS binding that served the old certificate. Select **Add Binding** for each HTTPS binding:
-            - **Site**: The IIS site name, as shown in IIS Manager
-            - **Hostname**: The binding's host name (leave it empty for a binding that answers every name)
-            - **IP Address**: `*` for every address on the server that no other binding on this port uses (**All Unassigned** in IIS Manager), or one IPv4 address
-            - **Port**: The HTTPS port, `443` by default
-            - **SNI**: Serve the certificate only for the binding's host name (needs a **Hostname**)
-
-        7. Configure the **Details**:
-            - **Name**: The name of your sync
-            - **Description**: Optional description
-
-        8. Select which certificates to sync. A sync with IIS bindings holds one certificate.
-
-        9. Configure the [**Commands**](#commands), or leave them empty.
-
-        10. Review and select **Create Sync**.
+                - **Name**: The name of your sync
+                - **Description**: Optional description
+            </Step>
+            <Step>
+                Select which certificates to sync. A sync with IIS bindings holds one certificate.
+            </Step>
+            <Step>
+                Configure the [**Commands**](#commands), or leave them empty.
+            </Step>
+            <Step>
+                Review and select **Create Sync**.
+            </Step>
+        </Steps>
     </Tab>
     <Tab title="API">
         To create a **Windows Certificate Store Certificate Sync**, make an API request to the [Create Windows Certificate Store PKI sync](/api-reference/endpoints/pki/syncs/windows-certificate-store/create) endpoint.
