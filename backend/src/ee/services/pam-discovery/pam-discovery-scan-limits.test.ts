@@ -36,7 +36,7 @@ const setup = ({
   stored: string[];
   accounts: ReturnType<typeof discovered>[];
   dependencies?: ReturnType<typeof dependency>[];
-  storedDependencies?: ReturnType<typeof dependency>[];
+  storedDependencies?: (ReturnType<typeof dependency> & { discoveredAccountId?: string })[];
   machineErrors?: { machine: string; error: string }[];
 }) => {
   scanResult.value = {
@@ -184,6 +184,19 @@ describe("PAM discovery scan caps", () => {
     expect(pamAccountDependencyDAL.upsertByIdentity).toHaveBeenCalledTimes(2);
     expect(pamAccountDependencyDAL.deleteStaleForSource).toHaveBeenCalled();
     expect(storedMachineErrors(pamDiscoverySourceRunDAL)[0].error).toContain("1 dependencies were not stored");
+  });
+
+  test("replaces a dependency the scan prunes when the account is at its cap", async () => {
+    const { run, pamAccountDependencyDAL, pamDiscoverySourceRunDAL } = setup({
+      plan: { pamDependenciesPerAccountLimit: 1 },
+      stored: ["a"],
+      accounts: [discovered("a")],
+      storedDependencies: [{ ...dependency("a", "svc-old"), discoveredAccountId: "id-a" }],
+      dependencies: [dependency("a", "svc-new")]
+    });
+    await run();
+    expect(pamAccountDependencyDAL.upsertByIdentity).toHaveBeenCalledWith(expect.objectContaining({ name: "svc-new" }));
+    expect(storedMachineErrors(pamDiscoverySourceRunDAL)).toHaveLength(0);
   });
 
   test("keeps the limit notice when the scan also has hundreds of machine errors", async () => {

@@ -599,8 +599,22 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
           )
         );
         const storedKeys = new Set(stored.map(dependencyKey));
+        const scannedKeys = new Set(scannedDependencies.map(dependencyKey));
+        const prunedMachines = new Set(scannedDependencyMachines);
+        const sourceLinks = await pamDiscoveredAccountDAL.transaction((tx) =>
+          pamDiscoveredAccountDAL.findFingerprintLinks(sourceId, tx)
+        );
+        const sourceAccountIds = new Set(
+          sourceLinks.flatMap((a) => [a.id, a.importedAccountId].filter((v): v is string => Boolean(v)))
+        );
+        const prunedThisScan = (dep: (typeof stored)[number]) =>
+          prunedMachines.has(dep.machine) &&
+          !scannedKeys.has(dependencyKey(dep)) &&
+          sourceAccountIds.has(dep.accountId ?? dep.discoveredAccountId ?? "");
         const perAccount = new Map<string, number>();
-        stored.forEach((dep) => perAccount.set(dep.fingerprint, (perAccount.get(dep.fingerprint) ?? 0) + 1));
+        stored
+          .filter((dep) => !prunedThisScan(dep))
+          .forEach((dep) => perAccount.set(dep.fingerprint, (perAccount.get(dep.fingerprint) ?? 0) + 1));
         dependencies = scannedDependencies.filter((dep) => {
           if (storedKeys.has(dependencyKey(dep))) return true;
           const used = perAccount.get(dep.fingerprint) ?? 0;
