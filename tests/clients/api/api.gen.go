@@ -115575,7 +115575,10 @@ type ListSecretApprovalRequestsResponse struct {
 			Approvers []struct {
 				UserId *string `json:"userId,omitempty"`
 			} `json:"approvers"`
-			BypassReason *string `json:"bypassReason,omitempty"`
+
+			// AutoApprovedAt When a rule approved the request, or null when no rule approved it. An auto-approved request needs no reviews to be merged.
+			AutoApprovedAt *time.Time `json:"autoApprovedAt"`
+			BypassReason   *string    `json:"bypassReason,omitempty"`
 
 			// CanSubmitAutoApproval Whether the caller can submit the request for auto-approval: true only for the user who opened it, while it is open, not auto-approved or rejected, not checked yet, and its policy has auto-approval rules.
 			CanSubmitAutoApproval bool    `json:"canSubmitAutoApproval"`
