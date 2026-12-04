@@ -40,6 +40,7 @@ export const UnusedAccessCard = ({
   environmentName: (slug: string) => string;
 }) => {
   const [search, setSearch] = useState("");
+  const [searched, setSearched] = useState(false);
   const [debouncedSearch] = useDebounce(search, 500);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize("insightsUnusedAccessTable", 10);
@@ -172,7 +173,7 @@ export const UnusedAccessCard = ({
       />
     );
 
-  if (!isPending && !error && !debouncedSearch && totalCount === 0) return null;
+  if (!isPending && !error && !searched && totalCount === 0) return null;
 
   return (
     <Card
@@ -190,6 +191,7 @@ export const UnusedAccessCard = ({
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
+            setSearched(true);
             setPage(1);
           }}
         />

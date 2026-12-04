@@ -120,7 +120,7 @@ const Insights = () => {
           <CalendarCard
             orgId={orgId}
             projectId={projectId}
-            hasRotations={Boolean(counts?.secretRotationCount)}
+            hasRotations={counts ? counts.secretRotationCount > 0 : true}
           />
           <ActivityCards orgId={orgId} projectId={projectId} />
           <AuditReportsCard projectId={projectId} />

@@ -1,7 +1,7 @@
 import { DynamicSecretProviders } from "@app/hooks/api/dynamicSecret/types";
 import { SecretRotation } from "@app/hooks/api/secretRotationsV2/enums";
 
-export const ROTATION_DESCRIPTIONS: Partial<Record<SecretRotation, string>> = {
+export const ROTATION_DESCRIPTIONS: Record<SecretRotation, string> = {
   [SecretRotation.PostgresCredentials]: "Alternate two database user logins",
   [SecretRotation.MsSqlCredentials]: "Alternate two database logins",
   [SecretRotation.MySqlCredentials]: "Alternate two database user logins",
@@ -32,10 +32,12 @@ export const ROTATION_DESCRIPTIONS: Partial<Record<SecretRotation, string>> = {
   [SecretRotation.SnowflakeUserKeyPair]: "Replace a user's RSA key pair",
   [SecretRotation.CloudflareApiToken]: "Roll an account API token",
   [SecretRotation.CloudflareR2AccessKey]: "Replace an R2 bucket access key",
-  [SecretRotation.StripeApiKey]: "Roll a restricted API key"
+  [SecretRotation.StripeApiKey]: "Roll a restricted API key",
+  [SecretRotation.GitLabServiceAccountToken]: "Replace a service account access token",
+  [SecretRotation.GitLabGroupAccessToken]: "Replace a group access token"
 };
 
-export const DYNAMIC_SECRET_DESCRIPTIONS: Partial<Record<DynamicSecretProviders, string>> = {
+export const DYNAMIC_SECRET_DESCRIPTIONS: Record<DynamicSecretProviders, string> = {
   [DynamicSecretProviders.SqlDatabase]: "Temporary users on Postgres, MySQL and more",
   [DynamicSecretProviders.Cassandra]: "Temporary roles on a Cassandra cluster",
   [DynamicSecretProviders.Redis]: "Temporary ACL users on a Redis server",
