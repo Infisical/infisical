@@ -1,6 +1,6 @@
 ---
-title: "Sync certificates to the Windows certificate store"
-sidebarTitle: "Windows certificate store"
+title: "Sync certificates to Windows Server IIS"
+sidebarTitle: "Windows Server IIS"
 description: "Import certificates into the Windows certificate store and bind them to IIS sites over WinRM."
 ---
 
@@ -9,18 +9,18 @@ Import certificates from Infisical into the certificate store of a Windows serve
 To write certificate files to a folder instead, for example for the IIS Centralized Certificate Store, use the [Windows Server sync](/documentation/platform/pki/applications/certificate-syncs/windows-server).
 
 <Info>
-  Certificate Syncs are configured per Application. First select which certificates to sync, then configure the Windows Certificate Store destination.
+  Certificate Syncs are configured per Application. First select which certificates to sync, then configure the Windows Server IIS destination.
 </Info>
 
 ## Prerequisites
 
 - A [Windows (WinRM) Connection](/integrations/app-connections/winrm) to the server, or an [LDAP Connection](/integrations/app-connections/ldap) to the server's domain (the LDAP Connection needs the same setup as for the [Windows Server sync](/documentation/platform/pki/applications/certificate-syncs/windows-server#using-an-ldap-connection-for-many-servers))
-- A connection account that's a local administrator on the server, because Windows only lets administrators add certificates to the Local Machine stores and change IIS bindings
+- A connection account that's a local administrator on the server, to change IIS bindings and add certificates to the certificate store
 - An [Infisical Gateway](/documentation/platform/gateways/overview) that can reach the server, running Infisical CLI v0.43.124 or later
 - An RSA certificate whose private key is stored in Infisical
 - For IIS bindings: IIS installed on the server, and each site you bind already created and started
 
-## Create a Windows certificate store sync
+## Create a Windows Server IIS sync
 
 <Tabs>
     <Tab title="Infisical UI">
@@ -29,13 +29,13 @@ To write certificate files to a folder instead, for example for the IIS Centrali
                 In your Application, go to the **Certificate Syncs** tab and select **Add Sync**.
             </Step>
             <Step>
-                Select the **Windows Certificate Store** option.
+                Select the **Windows Server IIS** option.
             </Step>
             <Step>
                 Configure the **Destination**:
 
                 - **Connection**: The Windows (WinRM) Connection to the server, or an LDAP Connection to the server's domain
-                - **Certificate Store**: **Personal (LocalMachine\My)**, the store most services read from, or **Web Hosting (LocalMachine\WebHosting)**, the store IIS provides for site certificates
+                - **Certificate Store**: The store the certificate is imported into. IIS can serve a site's certificate from either one. **Web Hosting (LocalMachine\WebHosting)** is the store IIS provides for site certificates, built to hold many of them. **Personal (LocalMachine\My)** is the default because other Windows services also read certificates from it.
             </Step>
             <Step>
                 If the connection is an LDAP Connection, configure the **Target Host** the same way as for the [Windows Server sync](/documentation/platform/pki/applications/certificate-syncs/windows-server#create-a-windows-server-sync).
@@ -53,10 +53,10 @@ To write certificate files to a folder instead, for example for the IIS Centrali
                 Configure the **IIS Bindings**, or leave them empty to import the certificate without listing bindings. On renewal, the sync still switches any IIS binding that served the old certificate. Select **Add Binding** for each HTTPS binding:
 
                 - **Site**: The IIS site name, as shown in IIS Manager
-                - **Hostname**: The binding's host name (leave it empty for a binding that answers every name)
+                - **Hostname**: The binding's hostname (leave it empty for a binding that answers requests for any hostname on that IP address and port)
                 - **IP Address**: `*` for every address on the server that no other binding on this port uses (**All Unassigned** in IIS Manager), or one IPv4 address
                 - **Port**: The HTTPS port, `443` by default
-                - **SNI**: Serve the certificate only for the binding's host name (needs a **Hostname**)
+                - **SNI**: Serve the certificate only for the binding's hostname (needs a **Hostname**)
             </Step>
             <Step>
                 Configure the **Details**:
@@ -76,7 +76,7 @@ To write certificate files to a folder instead, for example for the IIS Centrali
         </Steps>
     </Tab>
     <Tab title="API">
-        To create a **Windows Certificate Store Certificate Sync**, make an API request to the [Create Windows Certificate Store PKI sync](/api-reference/endpoints/pki/syncs/windows-certificate-store/create) endpoint.
+        To create a **Windows Server IIS Certificate Sync**, make an API request to the [Create Windows Server IIS PKI sync](/api-reference/endpoints/pki/syncs/windows-certificate-store/create) endpoint.
 
         ### Sample request
 
@@ -135,7 +135,7 @@ If you point the sync at a different server, Infisical doesn't delete what it in
 
 If Windows refuses to delete a certificate, the sync fails with Windows' reason and tries again on the next sync.
 
-When you remove a binding from the sync, the next sync clears its SSL certificate in IIS, and removes the binding from the site if the sync added it. The sync does this only while the binding still has a certificate it installed: a binding that now has another certificate, or none, is left as it is. A binding is also left as it is while a binding still in the sync uses the same SSL certificate entry: the same IP address and port without SNI, or the same host name and port with SNI.
+When you remove a binding from the sync, the next sync clears its SSL certificate in IIS, and removes the binding from the site if the sync added it. The sync does this only while the binding still has a certificate it installed: a binding that now has another certificate, or none, is left as it is. A binding is also left as it is while a binding still in the sync uses the same SSL certificate entry: the same IP address and port without SNI, or the same hostname and port with SNI.
 
 On renewal, Infisical switches only IIS bindings. If another program serves the old certificate through HTTP.sys, Infisical keeps the old certificate and the sync reports it until you point that program at the new one.
 
@@ -169,7 +169,7 @@ This sync writes no files, so the only variable available is `{{commonName}}`, t
     No. An IIS binding serves one certificate, so a sync with IIS bindings holds exactly one. Create a separate sync for each certificate. A sync with no IIS bindings can hold any number.
   </Accordion>
   <Accordion title="Can I import certificates from the store back into Infisical?">
-    No. The Windows Certificate Store sync only sends certificates to the server.
+    No. The Windows Server IIS sync only sends certificates to the server.
   </Accordion>
 </AccordionGroup>
 

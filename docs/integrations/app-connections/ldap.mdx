@@ -29,9 +29,9 @@ Depending on how you intend to use your LDAP connection, there may be additional
     </Tab>
     <Tab title="Certificate Syncs">
         <Note>
-            To back a [Linux Server](/documentation/platform/pki/applications/certificate-syncs/linux-server), [Windows Server](/documentation/platform/pki/applications/certificate-syncs/windows-server) or [Windows Certificate Store](/documentation/platform/pki/applications/certificate-syncs/windows-certificate-store) certificate sync, the following requirements must additionally be met:
+            To back a [Linux Server](/documentation/platform/pki/applications/certificate-syncs/linux-server), [Windows Server](/documentation/platform/pki/applications/certificate-syncs/windows-server) or [Windows Server IIS](/documentation/platform/pki/applications/certificate-syncs/windows-certificate-store) certificate sync, the following requirements must additionally be met:
             - You must use an LDAPS connection, because a hardened domain controller rejects a plaintext simple bind on port 389
-            - Windows Server and Windows Certificate Store syncs must have a Gateway assigned to this connection, and that Gateway must reach both the domain controller and the target servers
+            - Windows Server and Windows Server IIS syncs must have a Gateway assigned to this connection, and that Gateway must reach both the domain controller and the target servers
             - Each target host must accept the binding account in `DOMAIN\user` form, which Infisical derives from the directory
         </Note>
         <Note>
