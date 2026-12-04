@@ -183,6 +183,7 @@ export type TPkiDiscoveryScan = {
   targetsScannedCount: number;
   certificatesFoundCount: number;
   installationsFoundCount: number;
+  installationsRemovedCount: number;
   errorMessage: string | null;
   createdAt: string;
   updatedAt: string;

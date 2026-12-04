@@ -10,6 +10,7 @@ import {
   isGeneratedKubernetesInstallationName,
   KubernetesCertificateScanResponseSchema,
   MAX_KUBERNETES_SCAN_SECRETS,
+  recordRemovedInstallations,
   removeMissingKubernetesSecrets,
   selectKubernetesSecretsToRemove,
   summarizeKubernetesScanIssues,
@@ -22,6 +23,8 @@ import {
   HostScanTruncationReason,
   KubernetesScanScopeStatus
 } from "./pki-discovery-types";
+
+vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
 
 const CLUSTER_ID = "0b0f1c0e-6f1c-4f6e-9d53-2f3a1c9f7a11";
 const ALL_NAMESPACES = "";
@@ -208,7 +211,7 @@ describe("removeMissingKubernetesSecrets", () => {
   const scanTime = new Date("2026-12-02T00:00:00Z");
   const installationDAL = () => ({
     findKubernetesSecretsByCluster: vi.fn().mockResolvedValue([installation("deleted", "prod", "old-tls")]),
-    deleteByIds: vi.fn().mockResolvedValue(1),
+    deleteByIds: vi.fn().mockResolvedValue([{ id: "deleted", name: "prod/old-tls" }]),
     primaryNode: vi.fn().mockReturnValue("primary")
   });
   const remove = (scan: TKubernetesCertificateScanResponse, dal: ReturnType<typeof installationDAL>) =>
@@ -220,7 +223,7 @@ describe("removeMissingKubernetesSecrets", () => {
     const dal = installationDAL();
     const scan = response({ scopes: [{ namespace: "prod", status: KubernetesScanScopeStatus.Ok }] });
 
-    await expect(remove(scan, dal)).resolves.toBe(1);
+    await expect(remove(scan, dal)).resolves.toEqual([{ id: "deleted", name: "prod/old-tls" }]);
     expect(dal.deleteByIds).toHaveBeenCalledWith("project-1", ["deleted"], { lastSeenBefore: scanTime });
   });
 
@@ -231,9 +234,57 @@ describe("removeMissingKubernetesSecrets", () => {
       truncatedReason: HostScanTruncationReason.TimeLimit
     });
 
-    await expect(remove(scan, dal)).resolves.toBe(0);
+    await expect(remove(scan, dal)).resolves.toEqual([]);
     expect(dal.findKubernetesSecretsByCluster).not.toHaveBeenCalled();
     expect(dal.deleteByIds).not.toHaveBeenCalled();
+  });
+});
+
+describe("recordRemovedInstallations", () => {
+  const run = { discoveryId: "job-1", discoveryName: "prod-cluster-tls", projectId: "project-1" };
+
+  test("records each removal as a deletion by the platform that names the discovery job", async () => {
+    const createAuditLog = vi.fn().mockResolvedValue(undefined);
+
+    await recordRemovedInstallations(
+      run,
+      [
+        { id: "a", name: "prod/web-tls" },
+        { id: "b", name: null }
+      ],
+      { auditLogService: { createAuditLog } }
+    );
+
+    expect(createAuditLog).toHaveBeenCalledTimes(2);
+    expect(createAuditLog).toHaveBeenCalledWith({
+      projectId: "project-1",
+      actor: { type: "platform", metadata: {} },
+      event: {
+        type: "delete-pki-installation",
+        metadata: {
+          installationId: "a",
+          name: "prod/web-tls",
+          discoveryJobId: "job-1",
+          discoveryJobName: "prod-cluster-tls"
+        }
+      }
+    });
+  });
+
+  test("keeps recording the rest when one audit log fails", async () => {
+    const createAuditLog = vi.fn().mockRejectedValueOnce(new Error("redis down")).mockResolvedValue(undefined);
+
+    await expect(
+      recordRemovedInstallations(
+        run,
+        [
+          { id: "a", name: "prod/web-tls" },
+          { id: "b", name: "prod/api-tls" }
+        ],
+        { auditLogService: { createAuditLog } }
+      )
+    ).resolves.toBeUndefined();
+    expect(createAuditLog).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -298,6 +349,29 @@ describe("summarizeKubernetesScanIssues", () => {
       response({ scopes: [{ namespace: ALL_NAMESPACES, status: KubernetesScanScopeStatus.Forbidden }] })
     );
     expect(issue).toMatch(/can't list secrets across the cluster/);
+  });
+
+  test("names the namespaces whose listing failed partway", () => {
+    const issues = summarizeKubernetesScanIssues(
+      response({
+        scopes: [
+          { namespace: "prod", status: KubernetesScanScopeStatus.Ok },
+          { namespace: "staging", status: KubernetesScanScopeStatus.Partial }
+        ],
+        truncatedReason: HostScanTruncationReason.Incomplete
+      })
+    );
+    expect(issues).toEqual([
+      "The listing of the secrets in these namespaces failed partway, so some secrets were not checked: staging"
+    ]);
+
+    const [clusterWide] = summarizeKubernetesScanIssues(
+      response({
+        scopes: [{ namespace: ALL_NAMESPACES, status: KubernetesScanScopeStatus.Partial }],
+        truncatedReason: HostScanTruncationReason.Incomplete
+      })
+    );
+    expect(clusterWide).toBe("The listing of the cluster's secrets failed partway, so some secrets were not checked");
   });
 
   test("shortens a long list of unreadable secrets and reports a scan that stopped early", () => {

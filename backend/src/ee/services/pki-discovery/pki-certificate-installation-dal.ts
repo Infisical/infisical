@@ -357,16 +357,18 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
   // lastSeenBefore skips a row that a later scan saw, checked against the row at delete time.
   const deleteByIds = async (projectId: string, ids: string[], { lastSeenBefore }: { lastSeenBefore?: Date } = {}) => {
     try {
-      let deleted = 0;
+      const deleted: Pick<TPkiCertificateInstallations, "id" | "name">[] = [];
       for (let start = 0; start < ids.length; start += DELETE_BATCH_SIZE) {
         // eslint-disable-next-line no-await-in-loop
-        deleted += await db(TableName.PkiCertificateInstallation)
+        const rows = (await db(TableName.PkiCertificateInstallation)
           .where({ projectId })
           .whereIn("id", ids.slice(start, start + DELETE_BATCH_SIZE))
           .modify((query) => {
             if (lastSeenBefore) void query.where("lastSeenAt", "<", lastSeenBefore);
           })
-          .delete();
+          .delete()
+          .returning(["id", "name"])) as Pick<TPkiCertificateInstallations, "id" | "name">[];
+        deleted.push(...rows);
       }
       return deleted;
     } catch (error) {

@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { DomainError } from "@app/domains/lib/errors";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
@@ -97,6 +98,7 @@ export type THostScanDeps = {
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "selectGatewayFromPool">;
   keyStore: Pick<TKeyStoreFactory, "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 };
 
 type TResolvedHost = {
@@ -664,6 +666,7 @@ export const buildScanRequest = (
 
 export type THostScanRun<TConfig> = {
   discoveryId: string;
+  discoveryName: string;
   projectId: string;
   orgId: string;
   targetConfig: TConfig;
@@ -671,6 +674,7 @@ export type THostScanRun<TConfig> = {
   writeLimit: ReturnType<typeof pLimit>;
   certificateIds: Set<string>;
   installationIds: Set<string>;
+  removedInstallationIds: Set<string>;
 };
 
 export type THostScanOutcome = { issues: string[]; failure?: { label: string; message: string } };
@@ -759,6 +763,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
     const hostLimit = pLimit(definition.hostConcurrency ?? HOST_CONCURRENCY);
     const run: THostScanRun<TConfig> = {
       discoveryId,
+      discoveryName: discoveryConfig.name,
       projectId: discoveryConfig.projectId,
       orgId: project.orgId,
       targetConfig,
@@ -772,7 +777,8 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
       },
       writeLimit: pLimit(1),
       certificateIds: new Set(),
-      installationIds: new Set()
+      installationIds: new Set(),
+      removedInstallationIds: new Set()
     };
 
     const connectionsById = new Map(
@@ -814,6 +820,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
         targetsScannedCount: targetConfig.connectionIds.length,
         certificatesFoundCount: run.certificateIds.size,
         installationsFoundCount: run.installationIds.size,
+        installationsRemovedCount: run.removedInstallationIds.size,
         errorMessage
       },
       deps
@@ -831,7 +838,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
     });
 
     logger.info(
-      `${definition.label} discovery scan finished [discoveryId=${discoveryId}] [status=${finalStatus}] [certificates=${run.certificateIds.size}] [installations=${run.installationIds.size}]`
+      `${definition.label} discovery scan finished [discoveryId=${discoveryId}] [status=${finalStatus}] [certificates=${run.certificateIds.size}] [installations=${run.installationIds.size}] [removed=${run.removedInstallationIds.size}]`
     );
   } catch (error) {
     const message = toHostScanErrorMessage(

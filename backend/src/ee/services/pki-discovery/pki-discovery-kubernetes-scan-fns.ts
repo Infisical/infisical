@@ -2,7 +2,9 @@ import { HttpStatusCode } from "axios";
 import RE2 from "re2";
 import { z } from "zod";
 
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
 import {
   callKubernetesCertificateScan,
@@ -356,9 +358,9 @@ export const removeMissingKubernetesSecrets = async (
   response: TKubernetesCertificateScanResponse,
   scanTime: Date,
   deps: Pick<THostScanDeps, "pkiCertificateInstallationDAL">
-): Promise<number> => {
+): Promise<{ id: string; name?: string | null }[]> => {
   if (response.truncatedReason || !response.scopes.some((scope) => scope.status === KubernetesScanScopeStatus.Ok)) {
-    return 0;
+    return [];
   }
   const existing = await deps.pkiCertificateInstallationDAL.findKubernetesSecretsByCluster(
     projectId,
@@ -366,10 +368,41 @@ export const removeMissingKubernetesSecrets = async (
     deps.pkiCertificateInstallationDAL.primaryNode()
   );
   const idsToRemove = selectKubernetesSecretsToRemove(existing, response);
-  if (idsToRemove.length === 0) return 0;
+  if (idsToRemove.length === 0) return [];
   // Another scan of the same cluster can finish first. An installation it saw after this scan started is newer than
   // this listing, so the check runs in the delete itself, against the row as it is then.
   return deps.pkiCertificateInstallationDAL.deleteByIds(projectId, idsToRemove, { lastSeenBefore: scanTime });
+};
+
+// The installation is already gone when this runs, so a failure to record it is logged rather than failing the scan.
+export const recordRemovedInstallations = async (
+  run: Pick<THostScanRun<TKubernetesTargetConfig>, "discoveryId" | "discoveryName" | "projectId">,
+  removed: { id: string; name?: string | null }[],
+  deps: Pick<THostScanDeps, "auditLogService">
+) => {
+  for (const installation of removed) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      await deps.auditLogService.createAuditLog({
+        projectId: run.projectId,
+        actor: { type: ActorType.PLATFORM, metadata: {} },
+        event: {
+          type: EventType.DELETE_PKI_INSTALLATION,
+          metadata: {
+            installationId: installation.id,
+            name: installation.name ?? null,
+            discoveryJobId: run.discoveryId,
+            discoveryJobName: run.discoveryName
+          }
+        }
+      });
+    } catch (error) {
+      logger.error(
+        error,
+        `Failed to record a Kubernetes installation the scan removed [discoveryId=${run.discoveryId}] [installationId=${installation.id}]`
+      );
+    }
+  }
 };
 
 const listItems = (items: string[]) => {
@@ -422,6 +455,17 @@ export const summarizeKubernetesScanIssues = (response: TKubernetesCertificateSc
     );
   } else if (response.truncatedReason === HostScanTruncationReason.TimeLimit) {
     issues.push("The scan ran out of time, so some secrets were not checked");
+  } else if (response.truncatedReason === HostScanTruncationReason.Incomplete) {
+    const partial = scopesWith(KubernetesScanScopeStatus.Partial);
+    if (partial.includes(ALL_NAMESPACES)) {
+      issues.push("The listing of the cluster's secrets failed partway, so some secrets were not checked");
+    } else if (partial.length > 0) {
+      issues.push(
+        `The listing of the secrets in these namespaces failed partway, so some secrets were not checked: ${listItems(partial)}`
+      );
+    } else {
+      issues.push("The scan stopped early, so some secrets were not checked");
+    }
   } else if (response.truncatedReason) {
     issues.push("The scan stopped early, so some secrets were not checked");
   }
@@ -485,10 +529,12 @@ const scanKubernetesConnection = async (
           run.ctx.scanTime,
           deps
         );
-        if (removed > 0) {
+        if (removed.length > 0) {
+          removed.forEach(({ id }) => run.removedInstallationIds.add(id));
           logger.info(
-            `Kubernetes discovery removed secrets that no longer hold a certificate [discoveryId=${run.discoveryId}] [clusterId=${scannedCluster.clusterId}] [removed=${removed}]`
+            `Kubernetes discovery removed secrets that no longer hold a certificate [discoveryId=${run.discoveryId}] [clusterId=${scannedCluster.clusterId}] [removed=${removed.length}]`
           );
+          await recordRemovedInstallations(run, removed, deps);
         }
       } catch (error) {
         const message = toHostScanErrorMessage(
