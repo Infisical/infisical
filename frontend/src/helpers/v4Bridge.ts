@@ -108,7 +108,6 @@ const isDemoPreview = (pathname: string, search: Record<string, unknown>) =>
   DEMO_PATH.test(pathname);
 
 export const classicHrefOf = (v4Href: string) => {
-  if (DEMO_PATH.test(v4Href)) return "/";
   const v3Href = toV3Href(v4Href);
   return hasV3Page(v3Href) ? v3Href : "/";
 };
@@ -120,7 +119,9 @@ export const leaveV4WhenOff = (location: {
 }) => {
   if (isDemoPreview(location.pathname, location.search)) {
     if (canPreviewV4States()) return;
-  } else if (!isV3OnlyRoute(matchesOf(pathOf(location.pathname))) && isV4AppEnabled()) return;
+    throw redirect({ href: "/", replace: true });
+  }
+  if (!isV3OnlyRoute(matchesOf(pathOf(location.pathname))) && isV4AppEnabled()) return;
   throw redirect({ href: classicHrefOf(location.href), replace: true });
 };
 
