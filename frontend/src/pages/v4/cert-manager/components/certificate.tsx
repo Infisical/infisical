@@ -194,7 +194,7 @@ const revokeBlock = (
   if (!cert.caId || (caType && !caSupportsCapability(caType, CaCapability.REVOKE_CERTIFICATES)))
     return "Its certificate authority cannot revoke certificates";
   if (cert.deletedAt && !canRevokeAfterDeletion(cert, caType))
-    return "A deleted imported certificate cannot be revoked";
+    return "This certificate can't be revoked after deletion";
   if (isInventoryView && cert.applicationId) return "Revoke it from its application";
   return undefined;
 };
