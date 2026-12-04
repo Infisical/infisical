@@ -1965,7 +1965,7 @@ export const registerRoutes = async (
 
   const pamSessionEventChunkDAL = pamSessionEventChunkDALFactory(db);
 
-  // Wired after pamSessionDAL/gatewayV2Service: narrowing a member's access has to close the PAM
+  // Wired after pamSessionDAL and the gateway domain: narrowing a member's access has to close the PAM
   // sessions that access was holding open.
   const pamMembershipService = pamMembershipServiceFactory({
     federatedAccountService: domains.userAccounts.federatedAccountService,
