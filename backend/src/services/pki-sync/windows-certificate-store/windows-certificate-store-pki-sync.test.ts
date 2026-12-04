@@ -324,7 +324,8 @@ describe("Windows Certificate Store scripts", () => {
   test("matches a binding's certificate by thumbprint and store", () => {
     const install = buildStoreInstallScript(installInput);
     expect(install).toContain("$previous.Thumb -eq $Thumb -and $previous.Store -eq $StoreName");
-    expect(install).toContain("('certstorename=' + $s.Previous.Store)");
+    expect(install).toContain("Set-SslCertificate $s.Key $s.Previous.Thumb $s.Previous.Store");
+    expect(install).toContain("('certstorename=' + $CertStore)");
     const remove = buildStoreRemoveScript({ retire: [], release: [], managed: [] });
     expect(remove).toContain("$_.Thumb -eq $r.thumbprint -and $_.Store -eq $r.store");
   });
@@ -551,6 +552,59 @@ describe("Windows Certificate Store renewal reach", () => {
   });
 });
 
+describe("Windows Certificate Store HTTP.sys settings", () => {
+  const settingDefaults: [string, string, string][] = [
+    ["Verify Client Certificate Revocation", "verifyclientcertrevocation", "Enabled"],
+    ["Verify Revocation Using Cached Client Certificate Only", "verifyrevocationwithcachedclientcertonly", "Disabled"],
+    ["Usage Check", "usagecheck", "Enabled"],
+    ["Revocation Freshness Time", "revocationfreshnesstime", "0"],
+    ["URL Retrieval Timeout", "urlretrievaltimeout", "0"],
+    ["Ctl Identifier", "sslctlidentifier", "(null)"],
+    ["Ctl Store Name", "sslctlstorename", "(null)"],
+    ["DS Mapper Usage", "dsmapperusage", "Disabled"],
+    ["Negotiate Client Certificate", "clientcertnegotiation", "Disabled"],
+    ["Reject Connections", "reject", "Disabled"],
+    ["Disable HTTP2", "disablehttp2", "Not Set"],
+    ["Disable QUIC", "disablequic", "Not Set"],
+    ["Disable TLS1.2", "disabletls12", "Not Set"],
+    ["Disable TLS1.3", "disabletls13", "Not Set"],
+    ["Disable OCSP Stapling", "disableocspstapling", "Not Set"],
+    ["Enable Token Binding", "enabletokenbinding", "Not Set"],
+    ["Log Extended Events", "logextendedevents", "Not Set"],
+    ["Disable Legacy TLS Versions", "disablelegacytls", "Not Set"],
+    ["Enable Session Ticket", "enablesessionticket", "Not Set"],
+    ["Disable Session ID", "disablesessionid", "Not Set"]
+  ];
+
+  test("every certificate change on an HTTP.sys entry goes through Set-SslCertificate, so none resets its settings", () => {
+    const script = buildStoreInstallScript({ ...installInput, replaces: ["A".repeat(40)] });
+    const fn = script.slice(
+      script.indexOf("function Set-SslCertificate("),
+      script.indexOf("function Get-AllSslEntries")
+    );
+    expect(fn).toContain("Invoke-Netsh (@('http', $verb, 'sslcert', $Key,");
+    const outside = script.replace(fn, "");
+    expect(outside).not.toMatch(/'http', '?\$?(add|update|verb)'?, 'sslcert'/);
+    expect(outside).toContain("$r = Set-SslCertificate $sslKey $Thumb $StoreName $previous");
+    expect(outside).toContain("$r = Set-SslCertificate $e.Key $Thumb $StoreName $e");
+    expect(outside).toContain("$r = Set-SslCertificate $s.Key $s.Previous.Thumb $s.Previous.Store $s.Previous");
+  });
+
+  test("maps every setting netsh can set to its parameter and the value netsh gives it by default", () => {
+    const script = buildStoreInstallScript(installInput);
+    settingDefaults.forEach(([label, parameter, value]) => {
+      expect(script).toContain(`'${label}' = '${parameter}', '${value}'`);
+    });
+    expect(script).toContain("if (-not $p -or $v -eq $p[1]) { continue }");
+  });
+
+  test("reads an entry's settings up to its extended properties", () => {
+    const script = buildStoreInstallScript(installInput);
+    expect(script).toContain("if ($line -match '^\\s*Extended Propert') { break }");
+    expect(script).toContain("Settings = $settings }");
+  });
+});
+
 describe("Windows Certificate Store sync around a run", () => {
   test("keeps its locks alive for the whole run without queueing its removals per host", () => {
     expect(doesPkiSyncRunKeepLocksAlive(PkiSync.WindowsCertificateStore)).toBe(true);
@@ -561,7 +615,7 @@ describe("Windows Certificate Store sync around a run", () => {
   test("a rollback checks each binding it restores and names the ones it could not", () => {
     const script = buildStoreInstallScript(installInput);
     expect(script).toContain(
-      "if ($r.Code -ne 0 -or -not $after -or $after.Thumb -ne $s.Previous.Thumb) { $restored = $false }"
+      "if ($r.Code -ne 0 -or -not $r.After -or $r.After.Thumb -ne $s.Previous.Thumb) { $restored = $false }"
     );
     expect(script).toContain("Not everything could be put back the way it was. Check in IIS Manager: ");
     expect(script.indexOf("if ($notRestored.Count -gt 0)")).toBeLessThan(

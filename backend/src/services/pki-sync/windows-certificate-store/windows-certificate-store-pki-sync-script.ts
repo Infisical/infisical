@@ -81,7 +81,57 @@ function ConvertTo-SslEntry([string]$Text) {
   $key = $null
   if ($where.Success) { $key = $where.Groups[1].Value.ToLower() + 'port=' + $where.Groups[2].Value }
   $app = [regex]::Match($Text, 'Application ID\s*:\s*(\{[0-9a-fA-F-]+\})').Groups[1].Value
-  return @{ Thumb = $hash.Groups[1].Value.ToUpper(); Store = $store; Key = $key; AppId = $app }
+  $settings = [ordered]@{}
+  $inSettings = $false
+  foreach ($line in ($Text -split '\r?\n')) {
+    if ($line -match '^\s*Extended Propert') { break }
+    if ($inSettings -and $line -match '^\s*([^:]+?)\s*:\s*(.*?)\s*$') { $settings[$Matches[1]] = $Matches[2] }
+    elseif ($line -match '^\s*Certificate Store Name\s*:') { $inSettings = $true }
+  }
+  return @{ Thumb = $hash.Groups[1].Value.ToUpper(); Store = $store; Key = $key; AppId = $app; Settings = $settings }
+}
+# The parameter that sets each setting netsh prints, and the value the setting takes when that parameter is left out.
+$SslSettingParams = @{
+  'Verify Client Certificate Revocation' = 'verifyclientcertrevocation', 'Enabled'
+  'Verify Revocation Using Cached Client Certificate Only' = 'verifyrevocationwithcachedclientcertonly', 'Disabled'
+  'Usage Check' = 'usagecheck', 'Enabled'
+  'Revocation Freshness Time' = 'revocationfreshnesstime', '0'
+  'URL Retrieval Timeout' = 'urlretrievaltimeout', '0'
+  'Ctl Identifier' = 'sslctlidentifier', '(null)'
+  'Ctl Store Name' = 'sslctlstorename', '(null)'
+  'DS Mapper Usage' = 'dsmapperusage', 'Disabled'
+  'Negotiate Client Certificate' = 'clientcertnegotiation', 'Disabled'
+  'Reject Connections' = 'reject', 'Disabled'
+  'Disable HTTP2' = 'disablehttp2', 'Not Set'
+  'Disable QUIC' = 'disablequic', 'Not Set'
+  'Disable TLS1.2' = 'disabletls12', 'Not Set'
+  'Disable TLS1.3' = 'disabletls13', 'Not Set'
+  'Disable OCSP Stapling' = 'disableocspstapling', 'Not Set'
+  'Enable Token Binding' = 'enabletokenbinding', 'Not Set'
+  'Log Extended Events' = 'logextendedevents', 'Not Set'
+  'Disable Legacy TLS Versions' = 'disablelegacytls', 'Not Set'
+  'Enable Session Ticket' = 'enablesessionticket', 'Not Set'
+  'Disable Session ID' = 'disablesessionid', 'Not Set'
+}
+# netsh http update sslcert resets every setting it is not given, so each setting of the entry that is not at its
+# default is passed again. One at its default is left out, because older Windows versions don't know every
+# parameter. A setting netsh has no parameter for is not kept. After is the entry as an update left it.
+function Set-SslCertificate([string]$Key, [string]$CertThumb, [string]$CertStore, $Previous) {
+  $verb = 'add'
+  $keep = @()
+  if ($Previous) {
+    $verb = 'update'
+    foreach ($l in @($Previous.Settings.Keys)) {
+      $p = $SslSettingParams[$l]
+      $v = $Previous.Settings[$l]
+      if (-not $p -or $v -eq $p[1]) { continue }
+      if (@('Enabled', 'Set') -contains $v) { $v = 'enable' } elseif (@('Disabled', 'Not Set') -contains $v) { $v = 'disable' }
+      $keep += $p[0] + '=' + $v
+    }
+  }
+  $r = Invoke-Netsh (@('http', $verb, 'sslcert', $Key, ('certhash=' + $CertThumb), ('appid=' + $IisAppId), ('certstorename=' + $CertStore)) + $keep)
+  if ($r.Code -eq 0 -and $Previous) { $r.After = Get-SslEntry $Key }
+  return $r
 }
 # The labels netsh prints are read in English. Output that holds a certificate hash this could not read as an entry,
 # as on a server with another display language, stops the run: treating it as no bindings would let a certificate a
@@ -303,9 +353,7 @@ try {
     if (-not $created -and -not $hadCertificate[$sslKey]) { $Result.unboundBindings += $i }
     [void]$swapped.Add(@{ Binding = $b; Key = $sslKey; Previous = $previous; Created = $created })
     if ($previous -and $previous.Thumb -eq $Thumb -and $previous.Store -eq $StoreName) { continue }
-    $verb = 'add'
-    if ($previous) { $verb = 'update' }
-    $r = Invoke-Netsh @('http', $verb, 'sslcert', $sslKey, ('certhash=' + $Thumb), ('appid=' + $IisAppId), ('certstorename=' + $StoreName))
+    $r = Set-SslCertificate $sslKey $Thumb $StoreName $previous
     if ($r.Code -ne 0) { throw ('HTTP.sys did not accept the certificate for binding ' + $label + ': ' + $r.Out) }
   }
   # Every other IIS binding that serves a certificate this one replaces moves to it as well, so a renewal reaches each
@@ -319,9 +367,9 @@ try {
     if (-not $e.Key -or $e.AppId -ne $IisAppId -or ($configuredKeys -contains $e.Key) -or -not ($Replaces -contains $e.Thumb)) { continue }
     if ($e.Thumb -eq $Thumb -and $e.Store -eq $StoreName) { continue }
     [void]$swapped.Add(@{ Binding = $null; Key = $e.Key; Previous = $e; Created = $false })
-    $r = Invoke-Netsh @('http', 'update', 'sslcert', $e.Key, ('certhash=' + $Thumb), ('appid=' + $IisAppId), ('certstorename=' + $StoreName))
-    $after = Get-SslEntry $e.Key
-    if ($r.Code -ne 0 -or -not $after -or $after.Thumb -ne $Thumb) { throw ('HTTP.sys did not accept the certificate for binding ' + ($e.Key -replace '^(ipport|hostnameport)=', '') + ': ' + $r.Out) }
+    $name = $e.Key -replace '^(ipport|hostnameport)=', ''
+    $r = Set-SslCertificate $e.Key $Thumb $StoreName $e
+    if ($r.Code -ne 0 -or -not $r.After -or $r.After.Thumb -ne $Thumb) { throw ('HTTP.sys did not accept the certificate for binding ' + $name + ': ' + $r.Out) }
   }
   # Every wait here is bounded and the whole check gets 60 seconds, so the rollback below starts
   # before the Gateway's 90-second limit stops the script.
@@ -347,9 +395,8 @@ try {
     $restored = $true
     try {
       if ($s.Previous -and -not ($s.Previous.Thumb -eq $Thumb -and $s.Previous.Store -eq $StoreName)) {
-        $r = Invoke-Netsh @('http', 'update', 'sslcert', $s.Key, ('certhash=' + $s.Previous.Thumb), ('appid=' + $IisAppId), ('certstorename=' + $s.Previous.Store))
-        $after = Get-SslEntry $s.Key
-        if ($r.Code -ne 0 -or -not $after -or $after.Thumb -ne $s.Previous.Thumb) { $restored = $false }
+        $r = Set-SslCertificate $s.Key $s.Previous.Thumb $s.Previous.Store $s.Previous
+        if ($r.Code -ne 0 -or -not $r.After -or $r.After.Thumb -ne $s.Previous.Thumb) { $restored = $false }
       } elseif (-not $s.Previous) {
         $r = Invoke-Netsh @('http', 'delete', 'sslcert', $s.Key)
         if ($r.Code -ne 0 -and (Get-SslEntry $s.Key)) { $restored = $false }
