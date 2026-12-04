@@ -12,6 +12,7 @@ import {
 } from "@app/domains/platform/resource-auth/ce/module";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import { logger } from "@app/lib/logger";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -78,8 +79,9 @@ export const registerRelayV2Router = async (
         userAgent: req.headers["user-agent"] ?? "",
         userAgentType
       });
-    } catch {
-      // a failed audit never fails the login
+    } catch (error) {
+      // A failed audit never fails the login.
+      logger.error(error, `relay login: failed to record audit log [event=${input.type}] [relayId=${relayId}]`);
     }
   };
 
