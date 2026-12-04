@@ -18,6 +18,10 @@ A large enough quantum computer could break the public-key algorithms that most 
 
 Infisical encrypts secrets and other sensitive data at rest with [AES-256-GCM](/internals/security#cryptography), a symmetric cipher. Quantum attacks don't break AES-256, so you don't need to configure anything for data at rest.
 
+<Note>
+  A small number of projects created before Infisical moved to KMS encryption still use the original end-to-end encryption scheme, which protects project keys with X25519, a classical algorithm that isn't post-quantum. Infisical will migrate these remaining projects to KMS encryption and retire the legacy scheme.
+</Note>
+
 <Tip>
   If you self-host Infisical and generated `ENCRYPTION_KEY` with `openssl rand -hex 16`, the key has 128 bits of entropy. To get a full 256-bit key, [rotate the encryption key](/self-hosting/guides/rotating-the-encryption-key).
 </Tip>
