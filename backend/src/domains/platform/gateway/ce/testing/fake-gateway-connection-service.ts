@@ -1,5 +1,11 @@
 import type net from "node:net";
 
+import { isAxiosError } from "axios";
+
+// The real tunnel rethrows a callback failure as this HTTP error, and callers outside the domain match on it.
+// eslint-disable-next-line no-restricted-imports
+import { BadRequestError } from "@app/lib/errors";
+
 import type { TGatewayV2ConnectionDetails } from "../models/gateway-tunnel";
 import {
   TGatewayConnectionService,
@@ -13,7 +19,8 @@ import { FakeGatewayAgent } from "./fake-gateway-agent";
 // For tests of code that tunnels through a gateway. Every gateway resolves to placeholder credentials naming it, except
 // those in `missing` (undefined, as for a deleted gateway) and those in `refusals` (throws that error, as for a
 // gateway with no usable transport). withProxy runs the callback on `proxyPort` unless `proxyFailures` holds an error
-// for that gateway, which it throws instead, as a tunnel that never came up does. Every request is recorded.
+// for that gateway, which it throws instead, as a tunnel that never came up does. Like the real tunnel, it rethrows a
+// callback failure as a BadRequestError carrying the response's message. Every request is recorded.
 export class FakeGatewayConnectionService implements TGatewayConnectionService {
   static readonly proxyPort = 40123;
 
@@ -68,7 +75,14 @@ export class FakeGatewayConnectionService implements TGatewayConnectionService {
     this.proxyRequests.push(options);
     const failure = this.proxyFailures.get(options.gatewayId);
     if (failure) throw failure;
-    return callback(FakeGatewayConnectionService.proxyPort);
+    try {
+      return await callback(FakeGatewayConnectionService.proxyPort);
+    } catch (err) {
+      const responseMessage = isAxiosError(err)
+        ? (err.response?.data as { message?: string } | undefined)?.message
+        : undefined;
+      throw new BadRequestError({ message: responseMessage || (err instanceof Error ? err.message : String(err)) });
+    }
   }
 
   async openProxy(options: TGatewayProxyOptions & { eager?: boolean }): Promise<TGatewayProxyServer> {
