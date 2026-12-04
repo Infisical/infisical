@@ -1,21 +1,15 @@
-import { useId, useRef, useState } from "react";
+import { useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
-import {
-  Detail,
-  DetailGroup,
-  DetailGroupHeader,
-  DetailLabel,
-  DetailValue
-} from "@infisical/cipher/ui/detail";
+import { Detail, DetailLabel, DetailValue } from "@infisical/cipher/ui/detail";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@infisical/cipher/ui/hover-card";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { List, ListRow } from "@infisical/cipher/ui/list";
+import { Grid, Inline, Stack } from "@infisical/cipher/ui/layout";
+import { DataList, List, ListRow } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import {
@@ -26,7 +20,6 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
-import { Tabs, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
 import { Meta, SmallText, StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { Link } from "@tanstack/react-router";
@@ -36,7 +29,8 @@ import { AgentVaultMemberType, AgentVaultSessionStatus } from "@app/hooks/api/ag
 import type { TAgentVaultSession, TAgentVaultSessionActor } from "@app/hooks/api/agentVault/types";
 
 import { MetadataEditor } from "../../access/org/metadata-editor";
-import { failed, readableFailure, saved } from "../../access/toast";
+import { readableFailure, saved } from "../../access/toast";
+import { NoExpiry } from "../../components/no-expiry";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { ServiceIcon } from "../resources/shared";
@@ -141,7 +135,7 @@ const ServiceList = ({
   );
 };
 
-const EditMetadataDialog = ({
+const EditSessionDialog = ({
   orgId,
   projectId,
   session,
@@ -153,23 +147,33 @@ const EditMetadataDialog = ({
   onClose: () => void;
 }) => {
   const update = useV4Adapter("agentVault").useUpdateSession(orgId, projectId);
-  const [initial] = useState(() => metadataRecordToRows(session.metadata));
-  const [entries, setEntries] = useState(initial);
+  const [initialRows] = useState(() => metadataRecordToRows(session.metadata));
+  const [label, setLabel] = useState(session.label ?? "");
+  const [labelError, setLabelError] = useState<string>();
+  const [entries, setEntries] = useState(initialRows);
   const [errors, setErrors] = useState<TMetadataErrors>();
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
-    isDirty: JSON.stringify(entries) !== JSON.stringify(initial),
+    isDirty:
+      label !== (session.label ?? "") || JSON.stringify(entries) !== JSON.stringify(initialRows),
     onDiscard: onClose
   });
 
   const submit = async () => {
+    const nextLabel = sessionLabelSchema.parse(label) || null;
     const metadata = metadataRowsToRecord(entries);
-    if (isSameSessionMetadata(metadata, session.metadata)) {
+    const labelChanged = nextLabel !== (session.label ?? null);
+    const metadataChanged = !isSameSessionMetadata(metadata, session.metadata);
+    if (!labelChanged && !metadataChanged) {
       onClose();
       return;
     }
     await update
-      .mutateAsync({ sessionId: session.id, metadata })
-      .catch(readableFailure("Couldn't save the session metadata"));
+      .mutateAsync({
+        sessionId: session.id,
+        ...(labelChanged && { label: nextLabel }),
+        ...(metadataChanged && { metadata })
+      })
+      .catch(readableFailure("Couldn't save the session"));
     saved("Session updated");
     onClose();
   };
@@ -179,7 +183,7 @@ const EditMetadataDialog = ({
       <MultiStep
         variant="dialog"
         completeVariant="accent"
-        title="Edit metadata"
+        title="Edit session"
         open
         onOpenChange={(next) => {
           if (next || update.isPending) return;
@@ -189,161 +193,85 @@ const EditMetadataDialog = ({
         onComplete={submit}
         steps={[
           {
-            title: "Metadata",
+            title: "Session",
             validate: () => {
+              const parsed = sessionLabelSchema.safeParse(label);
               const next = sessionMetadataErrors(entries);
+              setLabelError(parsed.success ? undefined : parsed.error.issues[0]?.message);
               setErrors(next);
+              if (!parsed.success) return false;
               if (!next) return true;
               const message =
                 next.list ?? next.rows.map((row) => row.key ?? row.value).find(Boolean);
               return message ? { message } : false;
             },
             content: (
-              <MetadataEditor
-                boxed
-                addLabel="Add metadata"
-                entries={entries}
-                errors={errors?.rows}
-                onChange={(next) => {
-                  setEntries(next);
-                  setErrors(undefined);
-                }}
-              />
+              <Stack gap={16}>
+                <Field label="Label" optional error={labelError}>
+                  <Input
+                    value={label}
+                    placeholder="Nightly deploy"
+                    invalid={Boolean(labelError)}
+                    onChange={(event) => {
+                      setLabel(event.target.value);
+                      setLabelError(undefined);
+                    }}
+                  />
+                </Field>
+                <MetadataEditor
+                  boxed
+                  addLabel="Add metadata"
+                  entries={entries}
+                  errors={errors?.rows}
+                  onChange={(next) => {
+                    setEntries(next);
+                    setErrors(undefined);
+                  }}
+                />
+              </Stack>
             )
           }
         ]}
       />
       <DiscardChangesAlertDialog
         {...discardDialogProps}
-        description="Your metadata changes will be lost."
+        description="Your changes to this session will be lost."
       />
     </>
   );
 };
 
-const MetadataGroup = ({
-  orgId,
-  projectId,
-  session
-}: {
-  orgId: string;
-  projectId: string;
-  session: TAgentVaultSession;
-}) => {
-  const canActOn = useCanActOnSession(projectId);
-  const [editing, setEditing] = useState(false);
+const SHOWN_METADATA = 2;
+
+const MetadataDetail = ({ session }: { session: TAgentVaultSession }) => {
   const entries = Object.entries(session.metadata);
-  const canEdit = canEditSession(session) && canActOn(session, "edit");
+  if (entries.length === 0) return null;
+  const more = entries.slice(SHOWN_METADATA);
   return (
-    <DetailGroup>
-      <DetailGroupHeader
-        level={3}
-        action={
-          canEdit && (
-            <Button variant="ghost" size="xs" icon="pencil" onClick={() => setEditing(true)}>
-              Edit
-            </Button>
-          )
-        }
-      >
-        Metadata
-      </DetailGroupHeader>
-      {entries.length > 0 ? (
-        entries.map(([key, value]) => (
-          <Detail key={key}>
-            <DetailLabel>{key}</DetailLabel>
-            <DetailValue>{value}</DetailValue>
-          </Detail>
-        ))
-      ) : (
-        <Meta mono={false}>No metadata</Meta>
-      )}
-      {editing && (
-        <EditMetadataDialog
-          orgId={orgId}
-          projectId={projectId}
-          session={session}
-          onClose={() => setEditing(false)}
-        />
-      )}
-    </DetailGroup>
-  );
-};
-
-const LabelField = ({
-  orgId,
-  projectId,
-  session,
-  inputRef
-}: {
-  orgId: string;
-  projectId: string;
-  session: TAgentVaultSession;
-  inputRef: React.Ref<HTMLInputElement>;
-}) => {
-  const update = useV4Adapter("agentVault").useUpdateSession(orgId, projectId);
-  const canActOn = useCanActOnSession(projectId);
-  const stored = session.label ?? "";
-  const [draft, setDraft] = useState(stored);
-  const [syncedLabel, setSyncedLabel] = useState(stored);
-  const [error, setError] = useState<string>();
-
-  if (stored !== syncedLabel) {
-    setSyncedLabel(stored);
-    if (draft === syncedLabel) setDraft(stored);
-  }
-
-  if (!canEditSession(session) || !canActOn(session, "edit"))
-    return (
-      <Detail>
-        <DetailLabel>Label</DetailLabel>
-        <DetailValue>{session.label ?? <Meta mono={false}>No label</Meta>}</DetailValue>
-      </Detail>
-    );
-
-  const save = async () => {
-    const parsed = sessionLabelSchema.safeParse(draft);
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message);
-      return;
-    }
-    if (parsed.data === stored) {
-      setDraft(stored);
-      return;
-    }
-    try {
-      await update.mutateAsync({ sessionId: session.id, label: parsed.data || null });
-      saved(parsed.data ? "Session label saved" : "Session label removed");
-    } catch (cause) {
-      setDraft(stored);
-      failed("Failed to save the session label", cause);
-    }
-  };
-
-  return (
-    <Field label="Label" error={error} description="Saves when you leave the field.">
-      <Input
-        ref={inputRef}
-        value={draft}
-        placeholder="Nightly deploy"
-        invalid={Boolean(error)}
-        disabled={update.isPending}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          setError(undefined);
-        }}
-        onBlur={save}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") event.currentTarget.blur();
-          if (event.key === "Escape" && draft !== stored) {
-            event.preventDefault();
-            event.stopPropagation();
-            setDraft(stored);
-            setError(undefined);
-          }
-        }}
-      />
-    </Field>
+    <Detail>
+      <DetailLabel>Metadata</DetailLabel>
+      <DetailValue>
+        <Stack gap={0}>
+          {entries.slice(0, SHOWN_METADATA).map(([key, value]) => (
+            <span key={key} className="truncate" title={`${key}: ${value}`}>
+              <Meta mono={false}>{key}</Meta> {value}
+            </span>
+          ))}
+          {more.length > 0 && (
+            <Inline>
+              <HoverCard openDelay={150} closeDelay={100}>
+                <HoverCardTrigger asChild>
+                  <Button variant="link" underline="hover">{`+${more.length} more`}</Button>
+                </HoverCardTrigger>
+                <HoverCardContent align="start">
+                  <DataList variant="props" density="compact" items={more} />
+                </HoverCardContent>
+              </HoverCard>
+            </Inline>
+          )}
+        </Stack>
+      </DetailValue>
+    </Detail>
   );
 };
 
@@ -394,249 +322,184 @@ const SkillDetails = ({ session }: { session: TAgentVaultSession }) => {
   );
 };
 
-const Details = ({
+const SessionStrip = ({
   orgId,
   projectId,
-  session,
-  inputRef
+  session
 }: {
   orgId: string;
   projectId: string;
   session: TAgentVaultSession;
-  inputRef: React.Ref<HTMLInputElement>;
 }) => {
-  const { label, tone, icon } = SESSION_STATUS[session.status];
   const hasExpired = Boolean(
     session.expiresAt && new Date(session.expiresAt).getTime() <= Date.now()
   );
   const inlineServices = sessionInlineServices(session);
   const namedServices = sessionNamedServices(session);
   return (
-    <Stack gap={24}>
-      <LabelField
-        key={session.id}
-        orgId={orgId}
-        projectId={projectId}
-        session={session}
-        inputRef={inputRef}
-      />
-      <DetailGroup>
+    <Grid gap={16} role="group" aria-label="Session details">
+      <Detail>
+        <DetailLabel>
+          {session.actor.type === AgentVaultMemberType.MachineIdentity
+            ? "Machine identity"
+            : "User"}
+        </DetailLabel>
+        <DetailValue>
+          <ActorValue actor={session.actor} />
+        </DetailValue>
+      </Detail>
+      {session.onBehalfOf && (
         <Detail>
-          <DetailLabel>Status</DetailLabel>
+          <DetailLabel>On behalf of</DetailLabel>
           <DetailValue>
-            <StatusText tone={tone} icon={icon}>
-              {label}
-            </StatusText>
+            <ActorValue actor={{ ...session.onBehalfOf, type: AgentVaultMemberType.User }} />
           </DetailValue>
         </Detail>
+      )}
+      {session.accessBundle && (
         <Detail>
-          <DetailLabel>
-            {session.actor.type === AgentVaultMemberType.MachineIdentity
-              ? "Machine identity"
-              : "User"}
-          </DetailLabel>
+          <DetailLabel>Access bundle</DetailLabel>
           <DetailValue>
-            <ActorValue actor={session.actor} />
-          </DetailValue>
-        </Detail>
-        {session.onBehalfOf && (
-          <Detail>
-            <DetailLabel>On behalf of</DetailLabel>
-            <DetailValue>
-              <ActorValue actor={{ ...session.onBehalfOf, type: AgentVaultMemberType.User }} />
-            </DetailValue>
-          </Detail>
-        )}
-        {session.accessBundle && (
-          <Detail>
-            <DetailLabel>Access bundle</DetailLabel>
-            <DetailValue>
-              {session.accessBundle.id ? (
-                <Button
-                  variant="link"
-                  underline="hover"
-                  icon="package"
-                  asChild
-                  style={{ maxWidth: "100%" }}
-                  title={session.accessBundle.name}
+            {session.accessBundle.id ? (
+              <Button
+                variant="link"
+                underline="hover"
+                icon="package"
+                asChild
+                style={{ maxWidth: "100%" }}
+                title={session.accessBundle.name}
+              >
+                <Link
+                  to={v4Path(
+                    "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
+                  )}
+                  params={{ orgId, projectId, accessBundleId: session.accessBundle.id }}
                 >
-                  <Link
-                    to={v4Path(
-                      "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
-                    )}
-                    params={{ orgId, projectId, accessBundleId: session.accessBundle.id }}
-                  >
-                    <span className="truncate">{session.accessBundle.name}</span>
-                  </Link>
-                </Button>
-              ) : (
-                <Meta mono={false}>{`${session.accessBundle.name} (deleted)`}</Meta>
-              )}
-            </DetailValue>
-          </Detail>
-        )}
-        {namedServices.length > 0 && (
-          <Detail>
-            <DetailLabel>Services</DetailLabel>
-            <DetailValue>
-              <ServiceList
-                label="Services"
-                caption="The project's services, named when the session was created."
-                shown={SHOWN_NAMED_SERVICES}
-                services={namedServices.map((service) => ({
+                  <span className="truncate">{session.accessBundle.name}</span>
+                </Link>
+              </Button>
+            ) : (
+              <Meta mono={false}>{`${session.accessBundle.name} (deleted)`}</Meta>
+            )}
+          </DetailValue>
+        </Detail>
+      )}
+      {namedServices.length > 0 && (
+        <Detail>
+          <DetailLabel>Services</DetailLabel>
+          <DetailValue>
+            <ServiceList
+              label="Services"
+              caption="The project's services, named when the session was created."
+              shown={SHOWN_NAMED_SERVICES}
+              services={namedServices.map((service) => ({
+                id: service.id,
+                name: service.name,
+                media: <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />,
+                tooltip: service.description
+                  ? `A project service this session names. ${service.description}`
+                  : "A project service this session names",
+                detail: service.description
+              }))}
+            />
+          </DetailValue>
+        </Detail>
+      )}
+      {inlineServices.length > 0 && (
+        <Detail>
+          <DetailLabel>Inline services</DetailLabel>
+          <DetailValue>
+            <ServiceList
+              label="Inline services"
+              caption="Sent with the session when it was created."
+              shown={SHOWN_INLINE_SERVICES}
+              services={inlineServices.map((service) => {
+                const target = inlineServiceTarget(service);
+                const hookText = inlineServiceHookText(service);
+                return {
                   id: service.id,
                   name: service.name,
                   media: (
-                    <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />
+                    <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
                   ),
-                  tooltip: service.description
-                    ? `A project service this session names. ${service.description}`
-                    : "A project service this session names",
-                  detail: service.description
-                }))}
-              />
-            </DetailValue>
-          </Detail>
-        )}
-        {inlineServices.length > 0 && (
-          <Detail>
-            <DetailLabel>Inline services</DetailLabel>
-            <DetailValue>
-              <ServiceList
-                label="Inline services"
-                caption="Sent with the session when it was created."
-                shown={SHOWN_INLINE_SERVICES}
-                services={inlineServices.map((service) => {
-                  const target = inlineServiceTarget(service);
-                  const hookText = inlineServiceHookText(service);
-                  return {
-                    id: service.id,
-                    name: service.name,
-                    media: (
-                      <ServiceIcon
-                        hostPattern={hostPatternOf(service)}
-                        serviceType={service.type}
-                      />
-                    ),
-                    tooltip: `Sent with this session when it was created, for ${target}.${
-                      hookText ? ` ${hookText}` : ""
-                    }`,
-                    detail:
-                      [target === service.name ? null : target, hookText]
-                        .filter(Boolean)
-                        .join(" · ") || null
-                  };
-                })}
-              />
-            </DetailValue>
-          </Detail>
-        )}
-        <SkillDetails session={session} />
-        <Detail>
-          <DetailLabel>Created</DetailLabel>
-          <DetailValue>{formatTimestamp(session.createdAt)}</DetailValue>
+                  tooltip: `Sent with this session when it was created, for ${target}.${
+                    hookText ? ` ${hookText}` : ""
+                  }`,
+                  detail:
+                    [target === service.name ? null : target, hookText]
+                      .filter(Boolean)
+                      .join(" · ") || null
+                };
+              })}
+            />
+          </DetailValue>
         </Detail>
-        {session.revokedAt && (
-          <Detail>
-            <DetailLabel>Revoked</DetailLabel>
-            <DetailValue>{formatTimestamp(session.revokedAt)}</DetailValue>
-          </Detail>
-        )}
-        {session.status !== AgentVaultSessionStatus.Revoked && (
-          <Detail>
-            <DetailLabel>{hasExpired ? "Expired" : "Expires"}</DetailLabel>
-            <DetailValue>
-              {session.expiresAt ? (
-                <Tooltip content={formatTimestamp(session.expiresAt)}>
-                  <span>{formatSessionExpiry(session.expiresAt)}</span>
-                </Tooltip>
-              ) : (
-                "Never, until someone revokes it"
-              )}
-            </DetailValue>
-          </Detail>
-        )}
-        {session.stats && (
-          <Detail>
-            <DetailLabel>Requests</DetailLabel>
-            <DetailValue>
-              {session.stats.requests.toLocaleString()}
-              {session.stats.brokered !== null &&
-                ` (${session.stats.brokered.toLocaleString()} brokered)`}
-            </DetailValue>
-          </Detail>
-        )}
-      </DetailGroup>
-      <MetadataGroup orgId={orgId} projectId={projectId} session={session} />
-    </Stack>
+      )}
+      <SkillDetails session={session} />
+      <Detail>
+        <DetailLabel>Created</DetailLabel>
+        <DetailValue>{formatTimestamp(session.createdAt)}</DetailValue>
+      </Detail>
+      {session.revokedAt && (
+        <Detail>
+          <DetailLabel>Revoked</DetailLabel>
+          <DetailValue>{formatTimestamp(session.revokedAt)}</DetailValue>
+        </Detail>
+      )}
+      {session.status !== AgentVaultSessionStatus.Revoked && (
+        <Detail>
+          <DetailLabel>{hasExpired ? "Expired" : "Expires"}</DetailLabel>
+          <DetailValue>
+            {session.expiresAt ? (
+              <Tooltip content={formatTimestamp(session.expiresAt)}>
+                <span>{formatSessionExpiry(session.expiresAt)}</span>
+              </Tooltip>
+            ) : (
+              <NoExpiry />
+            )}
+          </DetailValue>
+        </Detail>
+      )}
+      {session.stats && (
+        <Detail>
+          <DetailLabel>Requests</DetailLabel>
+          <DetailValue>
+            {session.stats.requests.toLocaleString()}
+            {session.stats.brokered !== null &&
+              ` (${session.stats.brokered.toLocaleString()} brokered)`}
+          </DetailValue>
+        </Detail>
+      )}
+      <MetadataDetail session={session} />
+    </Grid>
   );
 };
 
-const SessionSummary = ({ session }: { session: TAgentVaultSession }) => {
-  const { label, tone, icon } = SESSION_STATUS[session.status];
-  let expiry: string | null = null;
-  if (session.status === AgentVaultSessionStatus.Active)
-    expiry = session.expiresAt
-      ? `Expires ${formatSessionExpiry(session.expiresAt)}`
-      : "Doesn't expire";
-  else if (session.status === AgentVaultSessionStatus.Expired && session.expiresAt)
-    expiry = `Expired ${formatSessionExpiry(session.expiresAt)}`;
-  return (
-    <SheetDescription asChild>
-      <Inline gap={16} align="center">
-        <StatusText tone={tone} icon={icon} size="sm">
-          {label}
-        </StatusText>
-        {[actorName(session.actor), session.accessBundle?.name, expiry]
-          .filter(Boolean)
-          .map((part) => (
-            <span key={part} className="truncate" style={{ minWidth: 0 }}>
-              {part}
-            </span>
-          ))}
-      </Inline>
-    </SheetDescription>
-  );
-};
-
-const TabPanels = ({
-  orgId,
-  projectId,
-  session,
-  tab,
-  inputRef
-}: {
-  orgId: string;
-  projectId: string;
-  session: TAgentVaultSession;
-  tab: "logs" | "details";
-  inputRef: React.Ref<HTMLInputElement>;
-}) => (
-  <>
-    <div
-      hidden={tab !== "logs"}
-      style={{ display: tab === "logs" ? "flex" : undefined, flex: 1, flexDirection: "column" }}
-    >
-      <SessionLogsPanel key={session.id} orgId={orgId} projectId={projectId} session={session} />
-    </div>
-    {tab === "details" && (
-      <Details orgId={orgId} projectId={projectId} session={session} inputRef={inputRef} />
-    )}
-  </>
-);
-
-const useRevokeAction = (
+const useHeaderActions = (
   projectId: string,
   session: TAgentVaultSession | undefined,
+  onEdit: () => void,
   onRevoke: (session: TAgentVaultSession) => void
 ) => {
   const canActOn = useCanActOnSession(projectId);
-  if (session?.status !== AgentVaultSessionStatus.Active || !canActOn(session, "revoke"))
-    return undefined;
+  if (!session) return undefined;
+  const canEdit = canEditSession(session) && canActOn(session, "edit");
+  const canRevoke =
+    session.status === AgentVaultSessionStatus.Active && canActOn(session, "revoke");
+  if (!canEdit && !canRevoke) return undefined;
   return (
-    <Button variant="outline" icon="x" onClick={() => onRevoke(session)}>
-      Revoke session
-    </Button>
+    <>
+      {canEdit && (
+        <Button variant="outline" icon="pencil" onClick={onEdit}>
+          Edit
+        </Button>
+      )}
+      {canRevoke && (
+        <Button variant="outline" icon="x" onClick={() => onRevoke(session)}>
+          Revoke session
+        </Button>
+      )}
+    </>
   );
 };
 
@@ -663,65 +526,39 @@ export const SessionDetailsSheet = ({
     sessionId
   );
   const session = fetched ?? loaded;
-  const revokeAction = useRevokeAction(projectId, session, onRevoke);
-  const labelRef = useRef<HTMLInputElement>(null);
-  const tabsId = useId();
-  const [tab, setTab] = useState<"logs" | "details">("logs");
+  const [editing, setEditing] = useState(false);
   const [openedFor, setOpenedFor] = useState(sessionId);
   if (openedFor !== sessionId) {
     setOpenedFor(sessionId);
-    if (sessionId) setTab(focusLabel ? "details" : "logs");
+    setEditing(Boolean(sessionId) && focusLabel);
   }
+  const actions = useHeaderActions(projectId, session, () => setEditing(true), onRevoke);
+  const status = session && SESSION_STATUS[session.status];
 
   return (
     <Sheet open={Boolean(sessionId)} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent
-        size="xl"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          if (focusLabel) labelRef.current?.focus();
-        }}
-      >
-        <SheetHeader
-          actions={revokeAction}
-          tabs={
-            session && (
-              <Tabs value={tab} onValueChange={(value) => setTab(value as "logs" | "details")}>
-                <TabsList aria-label="Session">
-                  <TabsTrigger value="logs" id={`${tabsId}-logs`} aria-controls={`${tabsId}-panel`}>
-                    Logs
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="details"
-                    id={`${tabsId}-details`}
-                    aria-controls={`${tabsId}-panel`}
-                  >
-                    Details
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-            )
-          }
-        >
+      <SheetContent size="xl" onOpenAutoFocus={(event) => event.preventDefault()}>
+        <SheetHeader actions={actions}>
           <SheetTitle>{session?.label ?? "Session"}</SheetTitle>
-          {session && <SessionSummary session={session} />}
+          {status && (
+            <SheetDescription asChild>
+              <StatusText tone={status.tone} icon={status.icon} size="sm">
+                {status.label}
+              </StatusText>
+            </SheetDescription>
+          )}
         </SheetHeader>
-        <SheetBody
-          style={{ display: "flex", flexDirection: "column" }}
-          {...(session && {
-            role: "tabpanel",
-            id: `${tabsId}-panel`,
-            "aria-labelledby": `${tabsId}-${tab}`
-          })}
-        >
+        <SheetBody style={{ display: "flex", flexDirection: "column" }}>
           {session && (
-            <TabPanels
-              orgId={orgId}
-              projectId={projectId}
-              session={session}
-              tab={tab}
-              inputRef={labelRef}
-            />
+            <Stack gap={24} style={{ flex: 1 }}>
+              <SessionStrip orgId={orgId} projectId={projectId} session={session} />
+              <SessionLogsPanel
+                key={session.id}
+                orgId={orgId}
+                projectId={projectId}
+                session={session}
+              />
+            </Stack>
           )}
           {!session && isPending && <Loader label="Loading session" />}
           {!session && !isPending && (
@@ -734,6 +571,14 @@ export const SessionDetailsSheet = ({
             />
           )}
         </SheetBody>
+        {editing && session && (
+          <EditSessionDialog
+            orgId={orgId}
+            projectId={projectId}
+            session={session}
+            onClose={() => setEditing(false)}
+          />
+        )}
       </SheetContent>
     </Sheet>
   );

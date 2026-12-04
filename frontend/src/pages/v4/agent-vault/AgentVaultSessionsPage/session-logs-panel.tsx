@@ -242,18 +242,13 @@ const truncate = {
   whiteSpace: "nowrap"
 } as const;
 
-const isThisYear = (date: Date) => date.getFullYear() === new Date().getFullYear();
-
-const logColumns = (startedThisYear: boolean): DataTableColumn<TAgentVaultSessionLogRecord>[] => [
+const LOG_COLUMNS: DataTableColumn<TAgentVaultSessionLogRecord>[] = [
   {
     id: "time",
     header: "Time",
-    width: startedThisYear ? 176 : 216,
+    width: 216,
     mono: true,
-    render: (record) => {
-      const time = new Date(record.ts);
-      return format(time, isThisYear(time) ? "MMM d, HH:mm:ss" : "MMM d, yyyy HH:mm:ss");
-    }
+    render: (record) => format(new Date(record.ts), "MMM dd, yyyy HH:mm:ss")
   },
   {
     id: "method",
@@ -374,10 +369,8 @@ export const SessionLogsPanel = ({
     projectId,
     canAddService ? (bundle?.id ?? "") : ""
   );
-  const startedThisYear = isThisYear(new Date(session.createdAt));
   const columns = useMemo(() => {
-    const logColumnsForSession = logColumns(startedThisYear);
-    if (!canAddService || !bundle?.id || !bundleDetail) return logColumnsForSession;
+    if (!canAddService || !bundle?.id || !bundleDetail) return LOG_COLUMNS;
     const covered = bundleDetail.services.flatMap((service) =>
       "hostPattern" in service ? service.hostPattern.split(",").map((host) => host.trim()) : []
     );
@@ -410,8 +403,8 @@ export const SessionLogsPanel = ({
           </Tooltip>
         ) : null
     };
-    return [...logColumnsForSession, addColumn];
-  }, [canAddService, bundle, bundleDetail, startedThisYear]);
+    return [...LOG_COLUMNS, addColumn];
+  }, [canAddService, bundle, bundleDetail]);
   const [search, setSearch] = useState("");
   const [tableRef, tableHeight] = useFillHeight<HTMLDivElement>();
   const [decisionFilter, setDecisionFilter] = useState<string>();
