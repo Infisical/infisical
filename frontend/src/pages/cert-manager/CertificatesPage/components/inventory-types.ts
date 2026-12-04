@@ -168,7 +168,9 @@ export const filtersToSearchParams = (rules: FilterRule[]): TInventoryViewFilter
       case "keyAlgorithm":
         if (rule.operator === "notIn") {
           if (Array.isArray(rule.value) && rule.value.length > 0) {
-            params.excludeKeyAlgorithm = rule.value;
+            params.excludeKeyAlgorithm = [
+              ...new Set([...(params.excludeKeyAlgorithm ?? []), ...rule.value])
+            ];
           }
         } else if (Array.isArray(rule.value) && rule.value.length > 0) {
           params.keyAlgorithm = rule.value;
