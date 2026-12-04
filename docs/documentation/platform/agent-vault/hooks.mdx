@@ -275,7 +275,9 @@ The body describes the hook, the session, the service, and the request or connec
     "label": "Nightly refunds",
     "actor": { "type": "machineIdentity", "id": "c4a1e8f2-6b3d-4f7a-9e2c-1d5b8a0f3e46", "name": "support-agent", "email": null },
     "onBehalfOf": { "id": "e7d3b9a1-2c4f-4e8b-b6a0-9f1c3d5e7a82", "name": "Ana Silva", "email": "ana@example.com" },
-    "metadata": { "ticket": "SUP-4821", "slackChannel": "C05PAYMENTS" }
+    "metadata": { "ticket": "SUP-4821", "slackChannel": "C05PAYMENTS" },
+    "source": "token",
+    "client": null
   },
   "service": {
     "id": "a9f2c4e1-3b7d-4a6e-8c1f-5d0b2e4a7c93",
@@ -311,7 +313,9 @@ The body describes the hook, the session, the service, and the request or connec
     "label": null,
     "actor": { "type": "user", "id": "e7d3b9a1-2c4f-4e8b-b6a0-9f1c3d5e7a82", "name": "Ana Silva", "email": "ana@example.com" },
     "onBehalfOf": null,
-    "metadata": {}
+    "metadata": {},
+    "source": "app",
+    "client": { "id": "https://claude.ai/oauth/mcp-oauth-client-metadata", "name": "Claude", "host": "claude.ai", "verified": true }
   },
   "service": {
     "id": "3d8b2f6a-9e1c-4a7d-b5f3-0c2e8a4d6b19",
@@ -350,7 +354,9 @@ The body describes the hook, the session, the service, and the request or connec
     "label": "Nightly refunds",
     "actor": { "type": "machineIdentity", "id": "c4a1e8f2-6b3d-4f7a-9e2c-1d5b8a0f3e46", "name": "support-agent", "email": null },
     "onBehalfOf": null,
-    "metadata": { "ticket": "SUP-4821" }
+    "metadata": { "ticket": "SUP-4821" },
+    "source": "token",
+    "client": null
   },
   "service": {
     "id": "6f1a3c5e-7b9d-4e2f-a8c0-2d4b6e8f1a53",
@@ -420,6 +426,27 @@ Here's a reference for each of the body's fields:
       </ResponseField>
       <ResponseField name="metadata" type="object">
         The session's [metadata](/documentation/platform/agent-vault/sessions#label-a-session-and-add-metadata) as keys and values, or an empty object if the session has none. Use it to look up the run, ticket, or user the session belongs to, but don't allow a request because of it (see [Limitations](#limitations)).
+      </ResponseField>
+      <ResponseField name="source" type="string">
+        `token` for a session created with a session token, or `app` for an [app session](/documentation/platform/agent-vault/sessions#app-sessions), which an app such as Claude started through the proxy's [MCP endpoint](/documentation/platform/agent-vault/mcp-endpoint).
+      </ResponseField>
+      <ResponseField name="client" type="object | null">
+        The app that started an app session, or `null` for a `token` session.
+
+        <Expandable title="properties">
+          <ResponseField name="id" type="string">
+            The app's OAuth client ID, such as `https://claude.ai/oauth/mcp-oauth-client-metadata`.
+          </ResponseField>
+          <ResponseField name="name" type="string">
+            The name the app gave itself when the member connected it. Any app can choose any name, so don't allow a request because of it.
+          </ResponseField>
+          <ResponseField name="host" type="string | null">
+            The host of the client ID, such as `claude.ai`, or `null` if the client ID isn't an `https://` URL.
+          </ResponseField>
+          <ResponseField name="verified" type="boolean">
+            `true` if Infisical recognizes the client ID as a known app, such as Claude, Claude Code, ChatGPT, Codex, or VS Code.
+          </ResponseField>
+        </Expandable>
       </ResponseField>
     </Expandable>
   </ResponseField>

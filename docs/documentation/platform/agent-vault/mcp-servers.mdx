@@ -296,11 +296,17 @@ mcp_config = json.dumps({"mcpServers": mcp_servers})
 
 Then start Claude Code with `--mcp-config` set to `mcp_config`.
 
+## Apps you don't run
+
+Apps that you don't run, such as Claude, ChatGPT, or VS Code, can use MCP services through the proxy's [MCP endpoint](/documentation/platform/agent-vault/mcp-endpoint) instead of a session token. Each member adds one MCP URL to the app and signs in to Infisical, and the app gets every MCP service the member has, with the service's [allowed tools](#allowed-tools) and [hook](/documentation/platform/agent-vault/hooks) still applied. Services with **SSE** as the **Transport** aren't available through the MCP endpoint.
+
+To set it up, follow the [Claude, ChatGPT and other apps guide](/documentation/platform/agent-vault/guides/apps).
+
 ## Limitations
 
 - **Remote servers only:** An MCP service covers MCP servers that the agent reaches over HTTPS. A local MCP server that the agent starts as a process isn't an MCP service, but you can add [HTTP services](/documentation/platform/agent-vault/http-apis) for the APIs that the local server calls
 - **No OAuth on private networks:** Infisical connects to the MCP server and to the provider to set up OAuth and refresh the access token, so if either one is on a private network, use a [Bearer token](#bearer-token) instead, or set [`ALLOW_INTERNAL_IP_CONNECTIONS`](/self-hosting/configuration/envars#param-allow-internal-ip-connections) to `true` if you self-host Infisical on that network
-- **No connectors that run in a vendor's cloud:** Custom connectors in claude.ai or ChatGPT connect from the vendor's servers, so their traffic never reaches your proxy
+- **No connectors that run in a vendor's cloud through the HTTP proxy:** Custom connectors in Claude or ChatGPT connect from the vendor's servers, so they can't send traffic through the proxy's HTTP port (they can use the proxy's [MCP endpoint](#apps-you-dont-run) instead)
 - **No WebSocket transports:** The proxy doesn't support [WebSocket connections](/documentation/platform/agent-vault/proxies#supported-connections)
 
 ## Troubleshooting

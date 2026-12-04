@@ -1006,3 +1006,72 @@ describe("mintSession, skills", () => {
     );
   });
 });
+
+describe("revokeSession, a session an app signed in to", () => {
+  const SESSION_ID = "session-mcp";
+  const CLAUDE = "https://claude.ai/oauth/mcp-oauth-client-metadata";
+  const listed = {
+    id: SESSION_ID,
+    userId: "user-1",
+    identityId: null,
+    onBehalfOfUserId: null,
+    onBehalfOfUserName: null,
+    source: "app",
+    oauthTokenSessionId: "ts-1",
+    oauthClientId: CLAUDE,
+    oauthClientName: "Claude",
+    label: null,
+    actor: { type: "user", id: "user-1", username: "ana", email: "ana@acme.com", firstName: null, lastName: null },
+    onBehalfOf: null,
+    expiresAt: null,
+    revokedAt: null,
+    createdAt: new Date(),
+    accessBundle: null,
+    stats: null
+  };
+
+  const build = ({ endsSignIn = true, linkOnPrimary = "ts-1" as string | null } = {}) => {
+    const calls: string[] = [];
+    const tx = { marker: "tx" };
+    const agentVaultSessionDAL = {
+      transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx)),
+      findForList: vi.fn().mockResolvedValue({ sessions: [listed], totalCount: 1 }),
+      findByIdOnPrimary: vi.fn(async () => ({ ...listed, oauthTokenSessionId: linkOnPrimary })),
+      revokeIfActive: vi.fn(async (_id: string, revokedAt: Date, _tx: unknown, opts: { endedOauthSignIn: boolean }) => {
+        calls.push("revokeIfActive");
+        return opts.endedOauthSignIn ? { revokedAt } : undefined;
+      })
+    };
+    const revokeTokenSession = vi.fn(async () => {
+      calls.push("revokeTokenSession");
+      return endsSignIn;
+    });
+    const service = agentVaultSessionServiceFactory({
+      agentVaultSessionDAL,
+      resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
+      agentVaultSessionInlineServiceDAL: { deleteSecretsBySessionId: vi.fn() },
+      agentVaultSessionInlineSkillDAL: { deleteFilesBySessionId: vi.fn() },
+      accessBundlePermissionService: permissionServiceFor({ rules: [{ action: "manage", subject: "all" }] }),
+      oauthClientService: { revokeTokenSession }
+    } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
+    return { service, calls, revokeTokenSession, agentVaultSessionDAL };
+  };
+
+  test("deletes the app's sign-in first, then marks the session revoked", async () => {
+    const { service, calls, revokeTokenSession } = build();
+    const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
+    expect(calls).toEqual(["revokeTokenSession", "revokeIfActive"]);
+    expect(revokeTokenSession).toHaveBeenCalledWith({ userId: "user-1", sessionId: "ts-1" });
+    expect(result.revokedNow).toBe(true);
+    expect(result.session.source).toBe("app");
+    expect(result.session.client).toMatchObject({ name: "Claude", host: "claude.ai", verified: true });
+  });
+
+  test("a sign-in that already ended isn't written over, and the session reads as revoked", async () => {
+    const { service, revokeTokenSession } = build({ linkOnPrimary: null });
+    const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
+    expect(revokeTokenSession).not.toHaveBeenCalled();
+    expect(result.revokedNow).toBe(false);
+    expect(result.session.status).toBe("revoked");
+  });
+});

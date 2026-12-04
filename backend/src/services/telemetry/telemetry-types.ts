@@ -2302,6 +2302,10 @@ export type TAgentVaultSessionCreatedEvent = {
     metadataCount: number;
     ttlSeconds: number | null;
     isOnBehalfOfUser: boolean;
+    // "token" when minted, "app" when an app signed in through a proxy's MCP endpoint.
+    source: string;
+    // For an "app" session, the recognised app ("claude", "chatgpt", ...) or "other". Null when minted.
+    clientKey: string | null;
   };
 };
 
@@ -2325,6 +2329,7 @@ export type TAgentVaultProxyRegisteredEvent = {
     proxyId: string;
     trafficPolicy: AgentVaultTrafficPolicy;
     allowedHostCount: number;
+    mcpEndpointEnabled: boolean;
   };
 };
 
@@ -2334,6 +2339,7 @@ export type TAgentVaultProxyUpdatedEvent = {
     proxyId: string;
     trafficPolicy: AgentVaultTrafficPolicy;
     allowedHostCount: number;
+    mcpEndpointEnabled: boolean;
   };
 };
 

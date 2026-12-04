@@ -33,6 +33,9 @@ export const PgSqlLock = {
   PamResourceSshCaInit: (resourceId: string) => pgAdvisoryLockHashText(`pam-resource-ssh-ca-init:${resourceId}`),
   CreateGateway: (orgId: string) => pgAdvisoryLockHashText(`create-gateway:${orgId}`),
   CreateAgentVaultProxy: (projectId: string) => pgAdvisoryLockHashText(`create-agent-vault-proxy:${projectId}`),
+  // Taken by every write of a proxy's MCP public URL, so the per-org uniqueness check under it holds. Per org, since a
+  // URL only has to be unique within one.
+  AgentVaultProxyPublicUrl: (orgId: string) => pgAdvisoryLockHashText(`agent-vault-proxy-public-url:${orgId}`),
   CreateAgentVaultVariable: (projectId: string) => pgAdvisoryLockHashText(`create-agent-vault-variable:${projectId}`),
   CreateAgentVaultSkill: (projectId: string) => pgAdvisoryLockHashText(`create-agent-vault-skill:${projectId}`),
   // Taken by every write that adds a service name to a bundle or a session, so names checked under it stay unique.

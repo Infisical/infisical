@@ -34,6 +34,8 @@ import {
 import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { ConnectAppCard, useAgentVaultMcpEndpoints } from "./components/ConnectAppCard";
+
 const ORDER_BY: Record<ServiceSortColumn, "name" | "type" | "createdAt"> = {
   [ServiceSortColumn.Name]: "name",
   [ServiceSortColumn.Type]: "type",
@@ -90,6 +92,7 @@ export const AgentVaultServicesPage = () => {
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [serviceToEdit, setServiceToEdit] = useState<TAgentVaultService | null>(null);
   const [serviceToSetUp, setServiceToSetUp] = useState<TAgentVaultService | null>(null);
+  const mcpEndpoints = useAgentVaultMcpEndpoints();
 
   return (
     <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col">
@@ -128,9 +131,12 @@ export const AgentVaultServicesPage = () => {
         </Alert>
       )}
 
+      <ConnectAppCard {...mcpEndpoints} />
+
       <ServicesCard
         services={data?.services ?? []}
         canManage={canManageServices}
+        marksAppAvailability={mcpEndpoints.endpoints.length > 0}
         isPending={isPending}
         onRetryLoad={isError && !data ? () => refetch() : undefined}
         emptyDescription={

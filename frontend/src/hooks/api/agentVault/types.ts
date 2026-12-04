@@ -2,6 +2,8 @@ import {
   AgentVaultCredentialType,
   AgentVaultDelegationScope,
   AgentVaultHttpMethod,
+  AgentVaultMcpAuthorizationRefusal,
+  AgentVaultMcpAvailability,
   AgentVaultMcpTransport,
   AgentVaultMemberType,
   AgentVaultOauthAuthorizationStatus,
@@ -11,6 +13,7 @@ import {
   AgentVaultSessionLogDecision,
   AgentVaultSessionLogStorageType,
   AgentVaultSessionScope,
+  AgentVaultSessionSource,
   AgentVaultSessionStatus,
   AgentVaultSubstitutionSurface,
   AgentVaultTrafficPolicy,
@@ -298,6 +301,8 @@ export type TAgentVaultProductMemberOf<T extends AgentVaultMemberType> = Extract
 
 export type TListAgentVaultProxiesDTO = {
   search?: string;
+  /** Only the proxies whose MCP endpoint is on. */
+  mcpEndpointEnabled?: boolean;
   orderBy?: "name" | "createdAt";
   orderDirection?: "asc" | "desc";
   limit?: number;
@@ -470,12 +475,28 @@ export type TAgentVaultSessionOnBehalfOf = Extract<
   { type: AgentVaultMemberType.User }
 >;
 
+/**
+ * An app that signed in to a proxy's MCP endpoint. The name is what the app calls itself, so unless Infisical recognizes
+ * the app (`verified`, which also sets `iconKey`) it is shown with the host of its client ID.
+ */
+export type TAgentVaultMcpApp = {
+  id: string;
+  name: string;
+  /** Null for an OAuth application registered in the organization, whose name an admin set. */
+  host: string | null;
+  verified: boolean;
+  iconKey: string | null;
+};
+
 export type TAgentVaultSession = {
   id: string;
   label: string | null;
   metadata: Record<string, string>;
   actor: TAgentVaultSessionActor;
   onBehalfOf: TAgentVaultSessionOnBehalfOf | null;
+  source: AgentVaultSessionSource;
+  /** The app an app session was signed in from. Null for a session created with a session token. */
+  client: TAgentVaultMcpApp | null;
   status: AgentVaultSessionStatus;
   expiresAt: string | null;
   revokedAt: string | null;
@@ -593,6 +614,10 @@ export type TAgentVaultProxy = {
   allowedHosts?: string | null;
   pollInterval?: number;
   createdAt?: string;
+  /** Set for everyone while the proxy's MCP endpoint is on. */
+  mcpEndpoint: { url: string } | null;
+  mcpEndpointEnabled?: boolean;
+  mcpPublicUrl?: string | null;
 };
 
 export type TAgentVaultProxyCa = {
@@ -612,6 +637,7 @@ export type TAgentVaultProxyWithToken = TAgentVaultProxyToken & {
 export type TListAgentVaultSessionsDTO = {
   scope?: AgentVaultSessionScope;
   statuses?: AgentVaultSessionStatus[];
+  sources?: AgentVaultSessionSource[];
   limit?: number;
   offset?: number;
   search?: string;
@@ -780,6 +806,9 @@ export type TAgentVaultProxySettingsDTO = {
   trafficPolicy?: AgentVaultTrafficPolicy;
   allowedHosts?: string | null;
   pollInterval?: number;
+  mcpEndpointEnabled?: boolean;
+  /** An origin only, such as https://mcp.example.com. */
+  mcpPublicUrl?: string | null;
 };
 
 export type TCreateAgentVaultProxyDTO = TAgentVaultProxySettingsDTO & {
@@ -953,6 +982,10 @@ export type TAgentVaultSessionLogRecord = {
   native?: TAgentVaultSessionLogNativeDetail;
   hook?: TAgentVaultSessionLogHookOutcome;
   llm?: TAgentVaultSessionLogLlmDetail;
+  /** How the request reached the proxy when not through the forward proxy, such as "mcp-endpoint". */
+  via?: string;
+  /** The app the session signed in from. Written by the proxy, never the app's self-reported clientInfo. */
+  client?: Pick<TAgentVaultMcpApp, "id" | "name" | "verified"> & { host: string | null };
 };
 
 export type TAgentVaultSessionLogGapReason =
@@ -1292,4 +1325,53 @@ export type TUpdateAgentVaultHookDTO = {
   description?: string | null;
   url?: string;
   secret?: string;
+};
+
+export type TAgentVaultMcpOrgRef = { id: string; name: string };
+
+export type TAgentVaultMcpAuthorizationService = {
+  id: string;
+  name: string;
+  type: AgentVaultServiceType;
+  hostPattern: string | null;
+  needsPersonalSetup: boolean;
+  personalValuesSet: boolean;
+  mcpAvailability: AgentVaultMcpAvailability;
+};
+
+/** What the MCP endpoint's approval page shows. Project, proxy and services come only once nothing refuses. */
+export type TAgentVaultMcpAuthorizationRequest = {
+  app: TAgentVaultMcpApp;
+  organization: TAgentVaultMcpOrgRef | null;
+  organizations?: TAgentVaultMcpOrgRef[];
+  refusal: { code: AgentVaultMcpAuthorizationRefusal; message: string } | null;
+  project?: { id: string; name: string };
+  proxy?: { name: string; publicUrl: string };
+  services?: TAgentVaultMcpAuthorizationService[];
+};
+
+/** The OAuth parameters the app sent to /authorize, which the approval page passes through. */
+export type TGetAgentVaultMcpAuthorizationRequestDTO = {
+  clientId: string;
+  redirectUri: string;
+  scope?: string;
+  resource: string;
+  orgId?: string;
+};
+
+export type TCreateAgentVaultMcpAuthorizationDTO = {
+  clientId: string;
+  redirectUri: string;
+  state?: string;
+  codeChallenge: string;
+  codeChallengeMethod: "S256";
+  scope?: string;
+  resource: string;
+  orgId: string;
+};
+
+export type TDenyAgentVaultMcpAuthorizationDTO = {
+  clientId: string;
+  redirectUri: string;
+  state?: string;
 };

@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import {
   BanIcon,
   ChevronDownIcon,
+  CopyIcon,
   DownloadIcon,
   MoreHorizontalIcon,
   PencilIcon,
@@ -27,6 +28,7 @@ import {
   AlertDialogHeader,
   AlertDialogMedia,
   AlertDialogTitle,
+  Badge,
   Button,
   Card,
   CardAction,
@@ -80,7 +82,7 @@ import {
   useRevokeAgentVaultProxyAccess,
   useRotateAgentVaultProxyToken
 } from "@app/hooks/api/agentVault";
-import { TAgentVaultProxy, TAgentVaultProxyToken } from "@app/hooks/api/agentVault/types";
+import { TAgentVaultProxy, TAgentVaultProxyWithToken } from "@app/hooks/api/agentVault/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 
@@ -200,7 +202,7 @@ export const AgentVaultProxiesPage = () => {
   const [proxyToDelete, setProxyToDelete] = useState<TAgentVaultProxy | null>(null);
   const [proxyToRevoke, setProxyToRevoke] = useState<TAgentVaultProxy | null>(null);
   const [proxyToRotate, setProxyToRotate] = useState<TAgentVaultProxy | null>(null);
-  const [proxyToken, setProxyToken] = useState<TAgentVaultProxyToken | null>(null);
+  const [proxyToken, setProxyToken] = useState<TAgentVaultProxyWithToken | null>(null);
 
   const handleSort = (column: SortColumn, direction: "ascending" | "descending" | "none") => {
     setPage(1);
@@ -219,6 +221,16 @@ export const AgentVaultProxiesPage = () => {
       sortColumn === column && sortDirection === "descending" && "rotate-180",
       sortColumn !== column && "opacity-30"
     );
+
+  const copyMcpUrl = async (proxy: TAgentVaultProxy) => {
+    if (!proxy.mcpEndpoint) return;
+    try {
+      await navigator.clipboard.writeText(proxy.mcpEndpoint.url);
+      createNotification({ text: "MCP URL copied to clipboard", type: "success" });
+    } catch {
+      createNotification({ text: "Couldn't copy the MCP URL", type: "error" });
+    }
+  };
 
   const handleDelete = async () => {
     try {
@@ -352,6 +364,16 @@ export const AgentVaultProxiesPage = () => {
                         <span className="truncate" title={proxy.name}>
                           {proxy.name}
                         </span>
+                        {proxy.mcpEndpoint && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Badge variant="av">MCP</Badge>
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-sm break-all">
+                              {proxy.mcpEndpoint.url}
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
                         {proxy.description && (
                           <span
                             className="min-w-0 flex-1 truncate text-sm text-muted"
@@ -424,7 +446,7 @@ export const AgentVaultProxiesPage = () => {
                       </TableCell>
                     )}
                     <TableCell variant="action">
-                      {hasProxyActions && (
+                      {(hasProxyActions || proxy.mcpEndpoint) && (
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <IconButton variant="ghost" size="xs" aria-label="Open proxy actions">
@@ -432,6 +454,12 @@ export const AgentVaultProxiesPage = () => {
                             </IconButton>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent sideOffset={2} align="end">
+                            {proxy.mcpEndpoint && (
+                              <DropdownMenuItem onClick={() => copyMcpUrl(proxy)}>
+                                <CopyIcon />
+                                Copy MCP URL
+                              </DropdownMenuItem>
+                            )}
                             {showsSettings && (
                               <DropdownMenuItem onClick={() => setProxyToEdit(proxy)}>
                                 <PencilIcon />

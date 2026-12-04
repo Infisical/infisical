@@ -39,6 +39,7 @@ import {
   TCreateAgentVaultAccessBundleDTO,
   TCreateAgentVaultOauthAuthorizationDTO,
   TCreateAgentVaultOauthAuthorizationResponse,
+  TCreateAgentVaultMcpAuthorizationDTO,
   TCreateAgentVaultProxyDTO,
   TCreateAgentVaultServiceDTO,
   TCreateAgentVaultSessionDTO,
@@ -52,6 +53,7 @@ import {
   TSetAgentVaultPersonalValuesDTO,
   TUpdateAgentVaultAccessBundleDTO,
   TUpdateAgentVaultMemberRolesDTO,
+  TDenyAgentVaultMcpAuthorizationDTO,
   TUpdateAgentVaultProxyDTO,
   TUpdateAgentVaultServiceDTO,
   TUpdateAgentVaultSessionDTO,
@@ -457,6 +459,8 @@ export const useCreateAgentVaultProxy = (projectId: string) => {
   const { currentOrg } = useOrganization();
   const queryClient = useQueryClient();
   return useMutation({
+    // The form shows these beside the field they're about, such as a public URL another proxy uses.
+    meta: { handledErrorCodes: [ApiErrorTypes.BadRequestError, ApiErrorTypes.ConflictError] },
     mutationFn: async (params: TCreateAgentVaultProxyDTO) => {
       const { data } = await apiRequest.post<TAgentVaultProxyWithToken>(
         "/api/v1/agent-vault/proxies",
@@ -474,6 +478,7 @@ export const useUpdateAgentVaultProxy = (projectId: string) => {
   const { currentOrg } = useOrganization();
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { handledErrorCodes: [ApiErrorTypes.BadRequestError, ApiErrorTypes.ConflictError] },
     mutationFn: async ({ proxyId, ...params }: TUpdateAgentVaultProxyDTO) => {
       const { data } = await apiRequest.patch<{ proxy: TAgentVaultProxy }>(
         `/api/v1/agent-vault/proxies/${proxyId}`,
@@ -1082,3 +1087,45 @@ export const useDeleteAgentVaultHook = (projectId: string) => {
     }
   });
 };
+
+// RPC-shaped like core's consent: the server records the approval and answers with where to send the browser.
+export const useCreateAgentVaultMcpAuthorization = () =>
+  useMutation({
+    mutationFn: async ({
+      clientId,
+      redirectUri,
+      state,
+      codeChallenge,
+      codeChallengeMethod,
+      scope,
+      resource,
+      orgId
+    }: TCreateAgentVaultMcpAuthorizationDTO) => {
+      const { data } = await apiRequest.post<{ authorization: { callbackUrl: string } }>(
+        "/api/v1/agent-vault/mcp/authorizations",
+        {
+          client_id: clientId,
+          redirect_uri: redirectUri,
+          state,
+          code_challenge: codeChallenge,
+          code_challenge_method: codeChallengeMethod,
+          scope,
+          resource,
+          orgId
+        }
+      );
+      return data.authorization;
+    }
+  });
+
+// Builds the access_denied redirect only for a client and redirect URI the server accepts.
+export const useDenyAgentVaultMcpAuthorization = () =>
+  useMutation({
+    mutationFn: async ({ clientId, redirectUri, state }: TDenyAgentVaultMcpAuthorizationDTO) => {
+      const { data } = await apiRequest.post<{ authorization: { callbackUrl: string } }>(
+        "/api/v1/agent-vault/mcp/authorizations/deny",
+        { client_id: clientId, redirect_uri: redirectUri, state }
+      );
+      return data.authorization;
+    }
+  });

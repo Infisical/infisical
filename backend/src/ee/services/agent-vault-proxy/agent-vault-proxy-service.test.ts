@@ -101,6 +101,9 @@ const setup = (
     licenseService = new FakeLicenseService(),
     metadata = {},
     freeLimitReached = false,
+    verifyResourceAccessToken = vi.fn(async () => {
+      throw new UnauthorizedError({ message: "no tokens in this test" });
+    }) as (...args: unknown[]) => Promise<unknown>,
     proxy = {
       projectId: PROJECT_ID,
       orgId: "org-1",
@@ -118,6 +121,7 @@ const setup = (
     // The session was minted a moment ago and hasn't reached the replica.
     onlyOnPrimary?: boolean;
     freeLimitReached?: boolean;
+    verifyResourceAccessToken?: (...args: unknown[]) => Promise<unknown>;
     personalRows?: { serviceId: string; field: string; encryptedValue: Buffer; oauthConfig: unknown }[];
     session?: Record<string, unknown>;
     hooks?: { id: string; name: string; url: string; encryptedSecret: Buffer }[];
@@ -132,6 +136,8 @@ const setup = (
       name: string;
       trafficPolicy: string;
       allowedHosts?: string | null;
+      mcpEndpointEnabled?: boolean;
+      mcpPublicUrl?: string | null;
     };
   } = {}
 ) => {
@@ -147,6 +153,7 @@ const setup = (
     oauthVariables.filter((variable) => variableIds.includes(variable.id))
   );
   const findResolvableServices = vi.fn(async () => rows);
+  const findOwnerMcpServices = vi.fn(async () => rows);
   const findReachableBundles = vi.fn(async () => [{ id: "bundle-1", name: "bundle" }]);
   const findHooks = vi.fn(async ({ hookIds, onPrimary }: { hookIds: string[]; onPrimary?: boolean }) =>
     hooksOnlyOnPrimary && !onPrimary ? [] : hooks.filter((hook) => hookIds.includes(hook.id))
@@ -175,6 +182,7 @@ const setup = (
     } as never,
     agentVaultResolveDAL: {
       findResolvableServices,
+      findOwnerMcpServices,
       findSessionSkills: async () => [],
       findReachableBundles,
       findHooks,
@@ -186,7 +194,9 @@ const setup = (
     agentVaultPersonalValueDAL: { findForResolve: async () => personalRows },
     agentVaultSessionDAL: {
       findByTokenHash: findSession,
-      findByTokenHashOnPrimary: findSessionOnPrimary
+      findByTokenHashOnPrimary: findSessionOnPrimary,
+      findByOauthTokenSessionId: async (_id: string, { onPrimary = false } = {}) =>
+        (onlyOnPrimary && !onPrimary ? undefined : sessionRow) as never
     } as never,
     agentVaultSessionInlineServiceDAL: {
       findBySessionId: findInlineServices,
@@ -239,10 +249,12 @@ const setup = (
     agentVaultOauthService: {
       refreshServiceToken: refreshServiceToken as never,
       reportMissingScopes: reportMissingScopes as never
-    }
+    },
+    oauthClientService: { verifyResourceAccessToken: verifyResourceAccessToken as never }
   });
   return {
     service,
+    findOwnerMcpServices,
     findSessionOnPrimary,
     recordHeartbeat,
     refreshServiceToken,
@@ -632,6 +644,7 @@ describe("resolve for a session on a user's behalf", () => {
       } as never,
       agentVaultResolveDAL: {
         findResolvableServices,
+        findOwnerMcpServices: async () => [],
         findSessionSkills: async () => [],
         findReachableBundles: async () => [],
         findHooks: async () => [],
@@ -714,6 +727,7 @@ describe("resolve for a session on a user's behalf", () => {
         refreshServiceToken: vi.fn() as never,
         reportMissingScopes: vi.fn() as never
       },
+      oauthClientService: { verifyResourceAccessToken: vi.fn() as never },
       projectDAL: { findById: async () => ({ id: PROJECT_ID, orgId: "org-1" }) as never },
       userDAL: { findById: async () => undefined as never }
     });
@@ -1067,6 +1081,8 @@ describe("hooks on resolve", () => {
     });
     const { session } = await resolve(service);
     expect(session).toEqual({
+      source: "token",
+      client: null,
       label: "Nightly refunds",
       metadata: {},
       actor: { type: "machineIdentity", id: "identity-1", name: "support-agent", email: null },
@@ -1561,5 +1577,168 @@ describe("OAuth variables on resolve", () => {
     await expect(
       service.refreshCredential({ ...refreshArgs, serviceId: "inline-1", hostPattern: "www.googleapis.com" })
     ).rejects.toThrow(NotFoundError);
+  });
+});
+
+describe("resolve at the MCP endpoint", () => {
+  const PUBLIC_URL = "https://mcp.example.com";
+  const CLAUDE = "https://claude.ai/oauth/mcp-oauth-client-metadata";
+  const TOKEN_EXPIRES_AT = new Date(Date.now() + 3600_000);
+  const mcpProxy = (overrides: { mcpEndpointEnabled?: boolean; projectId?: string } = {}) => ({
+    projectId: PROJECT_ID,
+    orgId: "org-1",
+    pollInterval: 60,
+    name: "prod-proxy",
+    trafficPolicy: "any-host",
+    mcpEndpointEnabled: true,
+    mcpPublicUrl: PUBLIC_URL,
+    ...overrides
+  });
+  const mcpSession = {
+    source: "app",
+    oauthTokenSessionId: "token-session-1",
+    oauthClientId: CLAUDE,
+    oauthClientName: "Claude",
+    serviceScope: "all"
+  };
+  const signedIn = () =>
+    vi.fn(async () => ({
+      userId: "user-1",
+      tokenSessionId: "token-session-1",
+      oauthClientId: CLAUDE,
+      expiresAt: TOKEN_EXPIRES_AT
+    }));
+  const resolveWithToken = (service: ReturnType<typeof setup>["service"]) =>
+    service.resolveSession({ proxyId: "proxy-1", orgId: "org-1", accessToken: "jwt", hasSessionLogKey: false });
+
+  test("checks the token against this proxy's URL and org, and answers with the owner's MCP services", async () => {
+    const verifyResourceAccessToken = signedIn();
+    const { service, findOwnerMcpServices, findResolvableServices } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: mcpSession,
+      verifyResourceAccessToken
+    });
+    const result = await resolveWithToken(service);
+
+    expect(verifyResourceAccessToken).toHaveBeenCalledWith({
+      accessToken: "jwt",
+      kind: "agent-vault-mcp",
+      orgId: "org-1",
+      resourceUrl: `${PUBLIC_URL}/mcp`
+    });
+    expect(findOwnerMcpServices).toHaveBeenCalled();
+    expect(findResolvableServices).not.toHaveBeenCalled();
+    expect(result.expiresAt).toEqual(TOKEN_EXPIRES_AT);
+    expect(result.session.source).toBe("app");
+    expect(result.session.client).toEqual({ id: CLAUDE, name: "Claude", host: "claude.ai", verified: true });
+    expect(result.services[0].mcp).toEqual({ serverUrl: SERVER_URL, transport: "streamable-http" });
+  });
+
+  test("a session whose reach isn't 'all' reaches no services", async () => {
+    const { service, findOwnerMcpServices } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: { ...mcpSession, serviceScope: "selected" },
+      verifyResourceAccessToken: signedIn()
+    });
+    const result = await resolveWithToken(service);
+
+    expect(findOwnerMcpServices).not.toHaveBeenCalled();
+    expect(result.services).toEqual([]);
+  });
+
+  test("an endpoint that is off is a 403 named AgentVaultMcpEndpointDisabled, before the token is checked", async () => {
+    const verifyResourceAccessToken = signedIn();
+    const { service } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy({ mcpEndpointEnabled: false }),
+      session: mcpSession,
+      verifyResourceAccessToken
+    });
+    await expect(resolveWithToken(service)).rejects.toMatchObject({ name: "AgentVaultMcpEndpointDisabled" });
+    expect(verifyResourceAccessToken).not.toHaveBeenCalled();
+  });
+
+  test("a session in another project of the same org is a 401, even when the token checks out", async () => {
+    const { service } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy({ projectId: "22222222-2222-4222-8222-222222222222" }),
+      session: mcpSession,
+      verifyResourceAccessToken: signedIn()
+    });
+    await expect(resolveWithToken(service)).rejects.toThrow(UnauthorizedError);
+  });
+
+  test("a session of another user is a 401", async () => {
+    const { service } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: { ...mcpSession, userId: "user-2" },
+      verifyResourceAccessToken: signedIn()
+    });
+    await expect(resolveWithToken(service)).rejects.toThrow(UnauthorizedError);
+  });
+
+  test("a session minted with a token can't be reached with an access token", async () => {
+    const { service } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      verifyResourceAccessToken: signedIn()
+    });
+    await expect(resolveWithToken(service)).rejects.toThrow(UnauthorizedError);
+  });
+
+  test("a session whose sign-in was deleted is a 401", async () => {
+    const { service } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: { ...mcpSession, oauthTokenSessionId: null },
+      verifyResourceAccessToken: signedIn()
+    });
+    await expect(resolveWithToken(service)).rejects.toThrow(UnauthorizedError);
+  });
+
+  test("a token core refuses stays a plain 401 and checks nothing else", async () => {
+    const { service, findOwnerMcpServices } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: mcpSession
+    });
+    await expect(resolveWithToken(service)).rejects.toMatchObject({ name: "UnauthorizedError" });
+    expect(findOwnerMcpServices).not.toHaveBeenCalled();
+  });
+
+  test("the free limit is checked after the session, never before", async () => {
+    const { service } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy({ projectId: "22222222-2222-4222-8222-222222222222" }),
+      session: mcpSession,
+      verifyResourceAccessToken: signedIn(),
+      freeLimitReached: true
+    });
+    await expect(resolveWithToken(service)).rejects.toThrow(UnauthorizedError);
+  });
+
+  test("credential refresh for an MCP session reads the service from the owner's MCP services", async () => {
+    const { service, findOwnerMcpServices, refreshServiceToken } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: mcpSession,
+      verifyResourceAccessToken: signedIn()
+    });
+    await expect(
+      service.refreshCredential({
+        ...refreshArgs,
+        sessionToken: undefined,
+        accessToken: "jwt",
+        hostPattern: "mcp.linear.app"
+      })
+    ).resolves.toEqual(refreshed);
+    expect(findOwnerMcpServices).toHaveBeenCalledWith(expect.objectContaining({ serviceId: SERVICE_ID }));
+    expect(refreshServiceToken).toHaveBeenCalled();
+  });
+
+  test("a resolve with a session token sends each MCP service's server and transport too", async () => {
+    const { service } = setup(async () => refreshed);
+    const result = await service.resolveSession({
+      proxyId: "proxy-1",
+      orgId: "org-1",
+      sessionToken: "token",
+      hasSessionLogKey: false
+    });
+    expect(result.session.source).toBe("token");
+    expect(result.session.client).toBeNull();
+    expect(result.services[0].mcp).toEqual({ serverUrl: SERVER_URL, transport: "streamable-http" });
   });
 });

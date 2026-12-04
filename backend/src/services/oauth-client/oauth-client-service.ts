@@ -25,6 +25,7 @@ import { safeRequest } from "@app/lib/validator";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
 import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
 import { getUserAllowedMfaMethods, isIdpMfaTrusted, isMfaRequired } from "@app/services/auth/auth-fns";
+import { AuthModeJwtTokenPayload } from "@app/services/auth/auth-type";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { UserAliasType } from "@app/services/user-alias/user-alias-types";
@@ -35,6 +36,7 @@ import { TOauthClientDALFactory } from "./oauth-client-dal";
 import {
   assertOrgAllowsMcp,
   assertValidOauthClientGrantConfig,
+  canonicalizeOauthResourceUrl,
   computePkceChallenge,
   getMcpOauthUrls,
   getOauthClientIdFromSessionUserAgent,
@@ -58,12 +60,15 @@ import {
   TCreateOauthClientDTO,
   TOauthAuthorizeInfoDTO,
   TOauthConsentDTO,
+  TOauthProviderResource,
   TOauthRefreshJwtTokenPayload,
+  TOauthResourceConsentDTO,
   TOauthTokenExchangeDTO,
   TListMcpConnectionsDTO,
   TRevokeMcpConnectionDTO,
   TUpdateOauthClientDTO
 } from "./oauth-client-types";
+import { TOauthResourceProviderRegistry } from "./oauth-resource-provider-types";
 import { getOauthScopeDescriptions, OAUTH_SCOPE_DEFINITIONS, OauthScope, parseOauthScopeString } from "./oauth-scope";
 import { OauthTokenError, OauthTokenErrorCode } from "./oauth-token-error";
 import { verifySubjectToken } from "./oauth-token-exchange-fns";
@@ -72,8 +77,9 @@ type TOauthClientServiceFactoryDep = {
   oauthClientDAL: TOauthClientDALFactory;
   oauthAuthorizationDAL: Pick<
     TOauthAuthorizationDALFactory,
-    "transaction" | "create" | "insertIfMissing" | "findByOrg" | "findOneInOrg"
+    "transaction" | "create" | "insertIfMissing" | "findByOrg" | "findOneInOrg" | "findOne"
   >;
+  oauthResourceProviders: TOauthResourceProviderRegistry;
   actorContextService: TActorContextService;
   ssoSessionService: TSsoSessionService;
   orgPermissionService: TOrgPermissionService;
@@ -88,6 +94,8 @@ type TOauthClientServiceFactoryDep = {
     | "rotateRefreshToken"
     | "revokeSessionsByUserAgent"
     | "revokeMySessionById"
+    | "fnValidateJwtIdentity"
+    | "markSessionUsed"
   >;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findEffectiveOrgMembership">;
   userDAL: Pick<TUserDALFactory, "findById">;
@@ -143,6 +151,7 @@ type TOauthTokenClaims = {
   isMfaVerified?: boolean;
   mfaMethod?: MfaMethod;
   resource?: string;
+  resourceKind?: TOauthProviderResource;
 } & ({ scopes: string[]; delegation?: never } | { delegation: OauthDelegationMode.Full; scopes?: never });
 
 type TGrantConfigInput = {
@@ -183,7 +192,10 @@ const signOauthToken = (
       // consented to, `delegation` carries it unnarrowed. Neither claim means zero permissions, so
       // dropping one by mistake fails closed. See OauthDelegationMode.
       ...(claims.delegation ? { delegation: claims.delegation } : { scopes: claims.scopes }),
-      ...(claims.resource ? { aud: claims.resource } : {})
+      ...(claims.resource ? { aud: claims.resource } : {}),
+      // A token for a product's resource is refused by the Infisical API outright (inject-identity), not only by the
+      // `aud` path lock, so it stays unusable there even if that lock ever loosens.
+      ...(claims.resourceKind ? { oauthResourceKind: claims.resourceKind } : {})
     },
     appCfg.AUTH_SECRET,
     { expiresIn }
@@ -193,6 +205,7 @@ const signOauthToken = (
 export const oauthClientServiceFactory = ({
   oauthClientDAL,
   oauthAuthorizationDAL,
+  oauthResourceProviders,
   actorContextService,
   ssoSessionService,
   orgPermissionService,
@@ -676,6 +689,64 @@ export const oauthClientServiceFactory = ({
     }
   };
 
+  // What every consent checks about the person consenting, in the org the grant is for: the session's SSO standing there,
+  // membership, and MFA. The consent endpoints authenticate with AuthMode.JWT, which also accepts the pre-MFA access token
+  // issued right after password verification (organization not yet selected, MFA not yet completed). Issuing a delegation
+  // code from such a session would let anyone holding only the password mint OAuth tokens, bypassing MFA entirely. So we
+  // re-derive whether MFA is required for this user in the org and reject the request unless the session actually completed
+  // the matching MFA challenge, or the org trusts the MFA its IdP performed, the same waiver org selection applies.
+  const $assertUserMayConsent = async (
+    dto: Pick<
+      TOauthConsentDTO,
+      "userId" | "authMethod" | "issuingRootOrgId" | "isMfaVerified" | "mfaMethod" | "idpMfaOrgId"
+    >,
+    orgId: string
+  ) => {
+    const user = await userDAL.findById(dto.userId);
+    const consentActor = await $userContextInOrg({
+      userId: dto.userId,
+      user,
+      authMethod: dto.authMethod,
+      sessionRootOrgId: dto.issuingRootOrgId,
+      orgId
+    });
+
+    // A session the org's sign-in policy refuses (enforced SSO, or another org's IdP) can't consent for it.
+    await assertSsoSessionAllowed(consentActor);
+
+    // Called only for its side effects: it throws if the consenting user is not a member of the org. The returned ability
+    // is intentionally unused here; scope narrowing happens later when the delegated token builds its permission.
+    await orgPermissionService.getOrgPermission({
+      actor: consentActor,
+      scope: OrganizationActionScope.ParentOrganization
+    });
+
+    const org = await getClientOrg(orgId);
+    if (!user) throw new UnauthorizedError({ message: "User not found" });
+
+    const allowedMfaMethods = getUserAllowedMfaMethods(org, user);
+    const isMfaSatisfiedByIdp = isIdpMfaTrusted({ org, authMethod: dto.authMethod, idpMfaOrgId: dto.idpMfaOrgId });
+    if (
+      isMfaRequired(org, user) &&
+      !isMfaSatisfiedByIdp &&
+      (!dto.isMfaVerified || !dto.mfaMethod || !allowedMfaMethods.includes(dto.mfaMethod))
+    ) {
+      throw new UnauthorizedError({
+        message: "Multi-factor authentication is required before authorizing this application"
+      });
+    }
+
+    return { user, org };
+  };
+
+  const $toCallbackUrl = (redirectUri: string, params: { code: string } | { error: string }, state?: string) => {
+    const callbackUrl = new URL(redirectUri);
+    if ("code" in params) callbackUrl.searchParams.set("code", params.code);
+    else callbackUrl.searchParams.set("error", params.error);
+    if (state) callbackUrl.searchParams.set("state", state);
+    return callbackUrl.toString();
+  };
+
   const authorizeConsent = async (dto: TOauthConsentDTO) => {
     const client = await getAuthorizationClient(dto.clientId);
     const resource = assertValidAuthorizationRequest(client, dto);
@@ -694,50 +765,8 @@ export const oauthClientServiceFactory = ({
       });
     }
 
-    const user = await userDAL.findById(dto.userId);
-    const consentActor = await $userContextInOrg({
-      userId: dto.userId,
-      user,
-      authMethod: dto.authMethod,
-      sessionRootOrgId: dto.issuingRootOrgId,
-      orgId
-    });
-
-    // A session the client org's sign-in policy refuses (enforced SSO, or another org's IdP) can't consent for it.
-    await assertSsoSessionAllowed(consentActor);
-
-    // Called only for its side effects: it throws if the consenting user is not a member of the
-    // client's org. This blocks issuing a delegation code to a user
-    // who has no standing in the org the client belongs to. The returned ability is intentionally
-    // unused here; scope narrowing happens later when the delegated token builds its permission.
-    await orgPermissionService.getOrgPermission({
-      actor: consentActor,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-
-    // The consent endpoint authenticates with AuthMode.JWT, which also accepts the pre-MFA access
-    // token issued right after password verification (organization not yet selected, MFA not yet
-    // completed). Issuing a delegation code from such a session would let anyone holding only the
-    // password mint OAuth tokens, bypassing MFA entirely. So we re-derive whether MFA is required
-    // for this user in the client's organization and reject the request unless the session actually
-    // completed the matching MFA challenge, or the org trusts the MFA its IdP performed, the same waiver
-    // org selection applies.
-    const org = await getClientOrg(orgId);
+    const { org } = await $assertUserMayConsent(dto, orgId);
     if (resource) assertOrgAllowsMcp(org);
-
-    if (!user) throw new UnauthorizedError({ message: "User not found" });
-
-    const allowedMfaMethods = getUserAllowedMfaMethods(org, user);
-    const isMfaSatisfiedByIdp = isIdpMfaTrusted({ org, authMethod: dto.authMethod, idpMfaOrgId: dto.idpMfaOrgId });
-    if (
-      isMfaRequired(org, user) &&
-      !isMfaSatisfiedByIdp &&
-      (!dto.isMfaVerified || !dto.mfaMethod || !allowedMfaMethods.includes(dto.mfaMethod))
-    ) {
-      throw new UnauthorizedError({
-        message: "Multi-factor authentication is required before authorizing this application"
-      });
-    }
 
     // Each MCP consent gets its own session. Sessions are otherwise shared per user, IP and client, so a second connection
     // (another org, another config) would rotate the first one's refresh token, and its next refresh would look like
@@ -790,12 +819,254 @@ export const oauthClientServiceFactory = ({
       })
     );
 
-    const callbackUrl = new URL(dto.redirectUri);
-    callbackUrl.searchParams.set("code", code);
-    if (dto.state) callbackUrl.searchParams.set("state", dto.state);
-
-    return { callbackUrl: callbackUrl.toString(), clientName: client.name, orgId, scopes: grantedScopes, resource };
+    return {
+      callbackUrl: $toCallbackUrl(dto.redirectUri, { code }, dto.state),
+      clientName: client.name,
+      orgId,
+      scopes: grantedScopes,
+      resource
+    };
   };
+
+  // Infisical's own MCP server and the products' resources share one /authorize. A resource that isn't the MCP server goes
+  // to the product's consent page without being looked up, so this unauthenticated redirect never says which URLs
+  // belong to a customer; the page decides after sign-in, inside the user's own orgs.
+  const $providerFor = (resource: string | undefined) => {
+    if (resource === undefined) return null;
+    const { mcpResource } = getMcpOauthUrls();
+    if (removeTrailingSlash(resource) === mcpResource) return null;
+    // A spelling of the MCP server's URL (another case, a trailing dot) stays with core, which names the right URL.
+    const canonical = canonicalizeOauthResourceUrl(resource);
+    if (canonical && canonical === canonicalizeOauthResourceUrl(mcpResource)) return null;
+    return oauthResourceProviders[OauthAuthorizationResource.AgentVaultMcp] ?? null;
+  };
+
+  // The checks that make a redirect safe to send at all: a known client, the code grant, a registered redirect URI.
+  // Shared by every path that ends with a redirect to the client, including a product's refusal and Deny.
+  const $assertResourceClient = async (clientId: string, redirectUri: string) => {
+    const client = await getAuthorizationClient(clientId);
+    assertGrantEnabled(client, OauthGrantType.AuthorizationCode, (message) => new BadRequestError({ message }));
+    if (!isRegisteredRedirectUri(client.redirectUris, redirectUri)) {
+      throw new BadRequestError({ message: "Redirect URI is not registered for this OAuth client" });
+    }
+    return client;
+  };
+
+  const getAuthorizeRedirect = async ({
+    clientId,
+    redirectUri,
+    resource,
+    codeChallengeMethod
+  }: {
+    clientId: string;
+    redirectUri: string;
+    resource?: string;
+    codeChallengeMethod?: string;
+  }) => {
+    // The product's page checks the client, redirect URI and PKCE itself after sign-in and explains a refusal there,
+    // instead of the browser showing a raw error. The redirect is same-origin, so nothing is ever sent to an
+    // unregistered redirect URI (RFC 6749 3.1.2.4).
+    const provider = $providerFor(resource);
+    if (provider) return { requirePkce: false, path: provider.consentPath };
+
+    if (codeChallengeMethod !== undefined && codeChallengeMethod !== "S256") {
+      throw new BadRequestError({
+        message: `Unsupported code_challenge_method '${codeChallengeMethod}'. Only S256 is supported.`
+      });
+    }
+    const info = await getAuthorizeInfo({ clientId, redirectUri, resource });
+    return { requirePkce: info.requirePkce, path: "/organization/oauth-consent" };
+  };
+
+  // The app a product's consent page names. Validates the client and redirect URI first, so the page only ever redirects
+  // to an address the client registered.
+  const getResourceClient = async ({ clientId, redirectUri }: { clientId: string; redirectUri: string }) => {
+    const client = await $assertResourceClient(clientId, redirectUri);
+    return {
+      clientId: client.clientId,
+      name: client.name,
+      // Shown beside the name for every app, so a self-reported name can't pass as another app.
+      host: client.orgId ? null : new URL(client.clientId).hostname,
+      // A registered application belongs to one org and can be granted only that org, the same as core consent.
+      orgId: client.orgId
+    };
+  };
+
+  // Builds the redirect for a refusal or Deny (RFC 6749 4.1.2.1). Only after the client and redirect URI were validated.
+  const getResourceDenyUrl = async ({
+    clientId,
+    redirectUri,
+    state
+  }: {
+    clientId: string;
+    redirectUri: string;
+    state?: string;
+  }) => {
+    await $assertResourceClient(clientId, redirectUri);
+    return $toCallbackUrl(redirectUri, { error: "access_denied" }, state);
+  };
+
+  const authorizeResourceConsent = async (dto: TOauthResourceConsentDTO) => {
+    const client = await $assertResourceClient(dto.clientId, dto.redirectUri);
+    if (!dto.codeChallenge) {
+      throw new BadRequestError({ message: "This resource requires PKCE (code_challenge is missing)" });
+    }
+    if (client.orgId && client.orgId !== dto.orgId) {
+      throw new BadRequestError({
+        message: "This application belongs to another organization and can only be authorized there."
+      });
+    }
+    if (canonicalizeOauthResourceUrl(dto.resourceUrl) !== dto.resourceUrl) {
+      throw new BadRequestError({ message: "The resource URL is not in canonical form." });
+    }
+
+    await $assertUserMayConsent(dto, dto.orgId);
+
+    // Its own session, like every MCP connection: shared sessions would rotate each other's refresh tokens.
+    const tokenSession = await oauthAuthorizationDAL.transaction(async (tx) => {
+      const session = await tokenService.createUserTokenSession(
+        { userId: dto.userId, ip: dto.ip, userAgent: getOauthClientSessionUserAgent(client.clientId) },
+        tx
+      );
+      if (!session) return session;
+      await oauthAuthorizationDAL.create(
+        { sessionId: session.id, orgId: dto.orgId, clientName: client.name, scopes: [], resource: dto.kind },
+        tx
+      );
+      await dto.recordConsent({ tx, tokenSessionId: session.id, clientId: client.clientId, clientName: client.name });
+      return session;
+    });
+    if (!tokenSession) throw new BadRequestError({ message: "Failed to create user token session" });
+
+    const code = crypto.randomBytes(32).toString("hex");
+    await keyStore.setItemWithExpiry(
+      KeyStorePrefixes.OauthAuthorizationCode(code),
+      KeyStoreTtls.OauthAuthorizationCodeInSeconds,
+      JSON.stringify({
+        clientId: client.clientId,
+        orgId: dto.orgId,
+        userId: dto.userId,
+        authMethod: dto.authMethod,
+        issuingRootOrgId: dto.issuingRootOrgId,
+        isMfaVerified: dto.isMfaVerified,
+        mfaMethod: dto.mfaMethod,
+        tokenVersionId: tokenSession.id,
+        redirectUri: dto.redirectUri,
+        codeChallenge: dto.codeChallenge,
+        codeChallengeMethod: dto.codeChallengeMethod,
+        scopes: [],
+        resource: dto.resourceUrl,
+        resourceKind: dto.kind
+      })
+    );
+
+    return {
+      callbackUrl: $toCallbackUrl(dto.redirectUri, { code }, dto.state),
+      clientId: client.clientId,
+      clientName: client.name,
+      tokenSessionId: tokenSession.id
+    };
+  };
+
+  // The only way a product accepts a token issued for its resource; products never decode one themselves. Every refusal
+  // is a plain UnauthorizedError, which the caller answers as "sign in again" rather than an outage.
+  const verifyResourceAccessToken = async ({
+    accessToken,
+    kind,
+    orgId,
+    resourceUrl
+  }: {
+    accessToken: string;
+    kind: TOauthProviderResource;
+    orgId: string;
+    resourceUrl: string;
+  }) => {
+    const refuse = (message: string) => new UnauthorizedError({ message });
+
+    let token: AuthModeJwtTokenPayload;
+    try {
+      token = crypto.jwt().verify(accessToken, getConfig().AUTH_SECRET) as AuthModeJwtTokenPayload;
+    } catch {
+      throw refuse("The access token is invalid or has expired. Sign in again.");
+    }
+
+    if (
+      token.authTokenType !== AuthTokenType.ACCESS_TOKEN ||
+      !token.oauthClientId ||
+      token.oauthResourceKind !== kind ||
+      token.aud !== resourceUrl ||
+      token.organizationId !== orgId ||
+      token.subOrganizationId
+    ) {
+      throw refuse("This access token was not issued for this server. Sign in again.");
+    }
+
+    const validate = async (readFromPrimary: boolean) => {
+      const identity = await tokenService.fnValidateJwtIdentity(token, { readFromPrimary });
+      // Written in the same transaction as the session, so a retry on the primary reads it there too.
+      const authorization = readFromPrimary
+        ? await oauthAuthorizationDAL.transaction((tx) =>
+            oauthAuthorizationDAL.findOne({ sessionId: token.tokenVersionId }, tx)
+          )
+        : await oauthAuthorizationDAL.findOne({ sessionId: token.tokenVersionId });
+      return { identity, authorization };
+    };
+
+    let result: Awaited<ReturnType<typeof validate>>;
+    try {
+      // A session created a moment ago may not have reached the replica yet; the primary answers for it.
+      result = await validate(false)
+        .then((found) => (found.authorization ? found : validate(true)))
+        .catch((error) => {
+          if (error instanceof UnauthorizedError) return validate(true);
+          throw error;
+        });
+    } catch (error) {
+      if (
+        error instanceof UnauthorizedError ||
+        error instanceof ForbiddenRequestError ||
+        error instanceof NotFoundError
+      ) {
+        throw refuse(`This sign-in is no longer valid: ${error.message}`);
+      }
+      throw error;
+    }
+
+    const { identity, authorization } = result;
+    if (authorization?.resource !== kind || authorization.orgId !== orgId) {
+      throw refuse("This sign-in has ended. Sign in again.");
+    }
+
+    // The proxy's own request is what passes the auth plugin, so the org's sign-in policy is applied to the token's
+    // user here: the same refusal core's own MCP tokens get on every call.
+    const actor = await $userContextInOrg({
+      userId: identity.user.id,
+      user: identity.user,
+      authMethod: token.authMethod,
+      sessionRootOrgId: token.issuingRootOrgId,
+      orgId
+    });
+    if (await ssoSessionService.findSsoSessionRefusal(actor)) {
+      throw refuse(
+        "This organization requires you to sign in with its SSO. Connect the app again and sign in through your organization's SSO."
+      );
+    }
+
+    void tokenService.markSessionUsed(identity.tokenVersionId, identity.sessionLastUsed).catch((error) => {
+      logger.warn(error, `Failed to record the use of an OAuth session [sessionId=${identity.tokenVersionId}]`);
+    });
+
+    return {
+      userId: identity.user.id,
+      tokenSessionId: identity.tokenVersionId,
+      oauthClientId: token.oauthClientId,
+      expiresAt: token.exp ? new Date(token.exp * 1000) : null
+    };
+  };
+
+  // Ends a sign-in, and with it every record that points at its session. Returns false when it had already ended.
+  const revokeTokenSession = async ({ userId, sessionId }: { userId: string; sessionId: string }) =>
+    (await tokenService.revokeMySessionById(userId, sessionId)).length > 0;
 
   // Every MCP tool call checks this, because turning MCP access off keeps existing connections.
   const assertOrgMcpAccess = async (orgId: string, buildError?: (message: string) => Error) => {
@@ -1085,7 +1356,7 @@ export const oauthClientServiceFactory = ({
       }
 
       // A code outlives the consent that issued it, so one issued just before MCP access was turned off is refused here.
-      if (codePayload.resource) {
+      if (codePayload.resource && !codePayload.resourceKind) {
         await assertOrgMcpAccess(
           codePayload.orgId,
           (message) => new OauthTokenError({ code: OauthTokenErrorCode.InvalidGrant, message })
@@ -1112,7 +1383,8 @@ export const oauthClientServiceFactory = ({
         isMfaVerified: codePayload.isMfaVerified,
         mfaMethod: codePayload.mfaMethod,
         scopes: grantedScopes,
-        resource: codePayload.resource
+        resource: codePayload.resource,
+        resourceKind: codePayload.resourceKind
       };
 
       const accessToken = signOauthToken(
@@ -1171,11 +1443,45 @@ export const oauthClientServiceFactory = ({
     // Carry the originally-granted scopes forward; a refresh must never broaden delegation.
     const grantedScopes = oauthDecodedToken.scopes ?? [];
 
+    // A product's resource is chosen by the session's authorization row, not by the token's claims: a token re-signed by a
+    // pod from before the claim existed would otherwise lose it and be recorded below as an Infisical MCP connection.
+    // A consent a moment ago may not have reached the replica yet, and a missing row would end the sign-in.
+    const authorization =
+      (await oauthAuthorizationDAL.findOne({ sessionId: tokenVersion.id })) ??
+      (oauthDecodedToken.aud
+        ? await oauthAuthorizationDAL.transaction((tx) =>
+            oauthAuthorizationDAL.findOne({ sessionId: tokenVersion.id }, tx)
+          )
+        : undefined);
+    const resourceKind: TOauthProviderResource | undefined =
+      authorization?.resource === OauthAuthorizationResource.AgentVaultMcp
+        ? OauthAuthorizationResource.AgentVaultMcp
+        : undefined;
+    if (resourceKind || oauthDecodedToken.oauthResourceKind) {
+      if (!resourceKind || !oauthDecodedToken.aud || authorization?.orgId !== decodedToken.organizationId) {
+        throw $sessionEnded();
+      }
+
+      const provider = oauthResourceProviders[resourceKind];
+      if (!provider) throw $sessionEnded();
+      const check = await provider.checkRefresh({
+        resourceUrl: oauthDecodedToken.aud,
+        orgId: decodedToken.organizationId,
+        userId: decodedToken.userId,
+        tokenSessionId: tokenVersion.id
+      });
+      if (check.refused) {
+        // Ending the session clears every record that points at it, so the product shows the sign-in as ended.
+        await tokenService.revokeMySessionById(decodedToken.userId, tokenVersion.id);
+        throw new UnauthorizedError({ name: "InvalidToken", message: check.reason });
+      }
+    }
+
     // Consent records new MCP connections. One made before oauth_authorizations existed gets its row here, from its
     // token's claims; a public client's name is only known at consent, so it is named after its host. An organization's
     // own application may have shared that older session with a REST grant, which revoking the connection ends too.
     // That is still better than MCP access an admin can't see or revoke.
-    if (oauthDecodedToken.aud) {
+    if (oauthDecodedToken.aud && !resourceKind) {
       const isRecorded = await oauthAuthorizationDAL.insertIfMissing({
         sessionId: tokenVersion.id,
         orgId: decodedToken.organizationId,
@@ -1195,7 +1501,8 @@ export const oauthClientServiceFactory = ({
       isMfaVerified: decodedToken.isMfaVerified,
       mfaMethod: decodedToken.mfaMethod,
       scopes: grantedScopes,
-      resource: oauthDecodedToken.aud
+      resource: oauthDecodedToken.aud,
+      resourceKind
     };
 
     // A grace hit returns no refresh_token, so the client keeps the one it holds (RFC 6749 section 6). Echoing
@@ -1298,7 +1605,13 @@ export const oauthClientServiceFactory = ({
     deleteOauthClient,
     rotateOauthClientSecret,
     getAuthorizeInfo,
+    getAuthorizeRedirect,
+    getResourceClient,
+    getResourceDenyUrl,
     authorizeConsent,
+    authorizeResourceConsent,
+    verifyResourceAccessToken,
+    revokeTokenSession,
     assertOrgMcpAccess,
     exchangeToken,
     listMcpConnections,

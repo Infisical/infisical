@@ -1,3 +1,5 @@
+import { Knex } from "knex";
+
 import { OrgMembershipStatus, ProjectType, TAgentVaultProxies, TAgentVaultSessions } from "@app/db/schemas";
 import {
   TAccessBundlePermissionService,
@@ -15,9 +17,20 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { BadRequestError, ConflictError, InternalServerError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
+import { getConfig } from "@app/lib/config/env";
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenRequestError,
+  InternalServerError,
+  NotFoundError,
+  UnauthorizedError
+} from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
+import { canonicalizeOauthResourceUrl, getMcpOauthUrls } from "@app/services/oauth-client/oauth-client-fns";
+import { TOauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
+import { OauthAuthorizationResource } from "@app/services/oauth-client/oauth-client-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -26,6 +39,12 @@ import { TAgentVaultServiceCustomHeaderDALFactory } from "../agent-vault-access-
 import { TAgentVaultServiceSubstitutionDALFactory } from "../agent-vault-access-bundle/agent-vault-service-substitution-dal";
 import { TAgentVaultDelegationDALFactory } from "../agent-vault-delegation/agent-vault-delegation-dal";
 import { pickHookNarrowing } from "../agent-vault-hook/agent-vault-hook-fns";
+import {
+  parseMcpPublicUrl,
+  toMcpEndpointConfig,
+  toMcpEndpointView,
+  toMcpResource
+} from "../agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-fns";
 import {
   AGENT_VAULT_SERVICE_MOVED_MESSAGE,
   TAgentVaultOauthServiceFactory
@@ -45,7 +64,11 @@ import { getSessionLogEntitlement } from "../agent-vault-session-log/agent-vault
 import { openSessionLogKey } from "../agent-vault-session-log/agent-vault-session-log-secrets";
 import { getEffectiveSessionLogConfig } from "../agent-vault-session-log/agent-vault-session-log-storage-fns";
 import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
-import { describeSessionForAudit, hashSessionToken } from "../agent-vault-session/agent-vault-session-fns";
+import {
+  describeSessionForAudit,
+  hashSessionToken,
+  isEndedOauthSession
+} from "../agent-vault-session/agent-vault-session-fns";
 import { TAgentVaultSessionInlineServiceDALFactory } from "../agent-vault-session/agent-vault-session-inline-service-dal";
 import {
   inlineServiceDisplayName,
@@ -62,19 +85,23 @@ import { TAgentVaultOauthVariableConfig } from "../agent-vault-variable/agent-va
 import { isUniqueViolation } from "../agent-vault/agent-vault-db-error-fns";
 import {
   AgentVaultCredentialType,
+  AgentVaultMcpTransport,
   AgentVaultMemberType,
   AgentVaultOauthStatus,
   AgentVaultServiceType,
+  AgentVaultSessionServiceScope,
+  AgentVaultSessionSource,
   AgentVaultTrafficPolicy,
   AgentVaultVariableReferenceField,
   TAgentVaultMemberProvidedField,
   toStoredTrafficPolicy,
   toTrafficPolicyView
 } from "../agent-vault/agent-vault-enums";
+import { toMcpAppAudit, toMcpAppView } from "../agent-vault/agent-vault-known-mcp-apps";
 import { toResolvedNativeTarget } from "../agent-vault/agent-vault-native-config-schemas";
 import { TAgentVaultOwner } from "../agent-vault/agent-vault-owner-fns";
 import { agentVaultActorContext } from "../agent-vault/agent-vault-permission";
-import { getServiceServerUrl } from "../agent-vault/agent-vault-service-type-fns";
+import { getServiceServerUrl, getServiceTransport } from "../agent-vault/agent-vault-service-type-fns";
 import { expandStoredVariableReferences, findStoredVariableIds } from "../agent-vault/agent-vault-variable-fns";
 import {
   mintAgentVaultProxyJwt,
@@ -85,6 +112,7 @@ import { generateProxyRootCa, getRootCaFingerprint, parseRootCaCertificate } fro
 import { TAgentVaultProxyDALFactory } from "./agent-vault-proxy-dal";
 import {
   TAgentVaultProxyConfig,
+  TAgentVaultProxyMcpSettings,
   TAgentVaultProxyScoped,
   TAuthorizeSessionDTO,
   TBootstrapProxyDTO,
@@ -126,7 +154,12 @@ type TAgentVaultProxyServiceFactoryDep = {
   agentVaultProxyDAL: TAgentVaultProxyDALFactory;
   agentVaultResolveDAL: Pick<
     TAgentVaultResolveDALFactory,
-    "findResolvableServices" | "findSessionSkills" | "findReachableBundles" | "findHooks" | "findSessionMetadata"
+    | "findResolvableServices"
+    | "findOwnerMcpServices"
+    | "findSessionSkills"
+    | "findReachableBundles"
+    | "findHooks"
+    | "findSessionMetadata"
   >;
   agentVaultServiceCustomHeaderDAL: Pick<TAgentVaultServiceCustomHeaderDALFactory, "findByServiceIds">;
   agentVaultServiceSubstitutionDAL: Pick<TAgentVaultServiceSubstitutionDALFactory, "findByServiceIds">;
@@ -136,6 +169,7 @@ type TAgentVaultProxyServiceFactoryDep = {
     TAgentVaultSessionDALFactory,
     | "findByTokenHash"
     | "findByTokenHashOnPrimary"
+    | "findByOauthTokenSessionId"
     | "revokeIfActive"
     | "findByIdOnPrimary"
     | "findForList"
@@ -166,6 +200,7 @@ type TAgentVaultProxyServiceFactoryDep = {
   agentVaultAccessService: Pick<TAgentVaultAccessService, "assertCanBroker">;
   resourceAuthMethodService: Pick<TResourceAuthMethodServiceFactory, "initAtCreate" | "revokeAccess">;
   agentVaultOauthService: Pick<TAgentVaultOauthServiceFactory, "refreshServiceToken" | "reportMissingScopes">;
+  oauthClientService: Pick<TOauthClientServiceFactory, "verifyResourceAccessToken">;
 };
 
 export type TAgentVaultProxyServiceFactory = ReturnType<typeof agentVaultProxyServiceFactory>;
@@ -228,7 +263,8 @@ export const agentVaultProxyServiceFactory = ({
   licenseService,
   agentVaultAccessService,
   resourceAuthMethodService,
-  agentVaultOauthService
+  agentVaultOauthService,
+  oauthClientService
 }: TAgentVaultProxyServiceFactoryDep) => {
   const isHealthy = (proxy: Pick<TAgentVaultProxies, "heartbeat" | "pollInterval" | "heartbeatTTL">) => {
     if (!proxy.heartbeat) return false;
@@ -242,7 +278,8 @@ export const agentVaultProxyServiceFactory = ({
   const toConfig = (proxy: TAgentVaultProxies): TAgentVaultProxyConfig => ({
     trafficPolicy: toStoredTrafficPolicy(proxy.trafficPolicy as AgentVaultTrafficPolicy),
     allowedHosts: proxy.allowedHosts ?? null,
-    pollInterval: proxy.pollInterval
+    pollInterval: proxy.pollInterval,
+    mcp: toMcpEndpointConfig(proxy)
   });
 
   const toMemberView = (proxy: TAgentVaultProxies) => ({
@@ -252,18 +289,94 @@ export const agentVaultProxyServiceFactory = ({
     heartbeat: proxy.heartbeat ?? null,
     isHealthy: isHealthy(proxy),
     rootCaFingerprint: proxy.rootCaFingerprint ?? null,
-    rootCaExpiresAt: proxy.rootCaExpiresAt ?? null
+    rootCaExpiresAt: proxy.rootCaExpiresAt ?? null,
+    mcpEndpoint: toMcpEndpointView(proxy)
   });
 
   const toAdminView = (proxy: TAgentVaultProxies) => {
-    const config = toConfig(proxy);
+    const { mcp, ...config } = toConfig(proxy);
     return {
       ...toMemberView(proxy),
       ...config,
       trafficPolicy: toTrafficPolicyView(config.trafficPolicy),
+      mcpEndpointEnabled: proxy.mcpEndpointEnabled,
+      mcpPublicUrl: proxy.mcpPublicUrl ?? null,
       createdAt: proxy.createdAt
     };
   };
+
+  // The MCP settings a create or update leaves the proxy with. Run inside the write's transaction, after the URL lock,
+  // against the row read there, since every write of these columns takes that lock.
+  const $toMcpSettings = (
+    ctx: TAgentVaultProxyScoped["ctx"],
+    requested: { mcpEndpointEnabled?: boolean; mcpPublicUrl?: string | null },
+    current: { mcpEndpointEnabled: boolean; mcpPublicUrl: string | null }
+  ) => {
+    const mcpEndpointEnabled = requested.mcpEndpointEnabled ?? current.mcpEndpointEnabled;
+    const mcpPublicUrl = requested.mcpPublicUrl === undefined ? current.mcpPublicUrl : requested.mcpPublicUrl;
+    // Sign-in to the endpoint is granted in the root organization, like OAuth applications.
+    if ((mcpEndpointEnabled || mcpPublicUrl) && ctx.org.rootOrgId !== ctx.org.id) {
+      throw new BadRequestError({
+        message:
+          "The MCP endpoint is only available on proxies in the parent organization's projects, not in a sub-organization. Use a proxy in a project of the parent organization."
+      });
+    }
+    if (mcpEndpointEnabled && !mcpPublicUrl) {
+      throw new BadRequestError({
+        message:
+          current.mcpEndpointEnabled && requested.mcpEndpointEnabled === undefined
+            ? "Turn off the proxy's MCP endpoint before clearing its public URL."
+            : "Set the proxy's MCP public URL before turning on its MCP endpoint."
+      });
+    }
+    if (mcpEndpointEnabled && !getConfig().SITE_URL) {
+      throw new BadRequestError({
+        message:
+          "The MCP endpoint needs this Infisical instance's public address, which apps sign in at. Set SITE_URL on the Infisical server, then turn the endpoint on."
+      });
+    }
+    // The proxy refuses to send apps to a sign-in address they'd reach over plain HTTP, so it would serve nothing.
+    if (mcpEndpointEnabled && !canonicalizeOauthResourceUrl(getMcpOauthUrls().issuer)) {
+      throw new BadRequestError({
+        message:
+          "The MCP endpoint needs Infisical to be reachable over HTTPS, since apps sign in there. Set SITE_URL to an https:// address, then turn the endpoint on."
+      });
+    }
+    return { mcpEndpointEnabled, mcpPublicUrl };
+  };
+
+  // A URL is unique within an org, which nothing in the schema enforces (the proxy has no org column), so every write
+  // that sets one takes the org's lock and checks under it. Only that org's proxies are looked at or named.
+  const $lockMcpPublicUrls = async (orgId: string, tx: Knex) => {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-call
+    await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.AgentVaultProxyPublicUrl(orgId)]);
+  };
+
+  const $assertMcpPublicUrlFree = async (
+    { orgId, mcpPublicUrl, proxyId }: { orgId: string; mcpPublicUrl: string; proxyId?: string },
+    tx: Knex
+  ) => {
+    const [taken] = await agentVaultProxyDAL.findByMcpPublicUrlInOrgs(
+      { orgIds: [orgId], mcpPublicUrl, excludeProxyId: proxyId, includeDeletedProjects: true },
+      tx
+    );
+    // Names the project, which org members can already see, but not its proxy, which the caller may have no access to.
+    if (taken?.projectPendingDeletion) {
+      throw new ConflictError({
+        message: `'${mcpPublicUrl}' is still used by a proxy in project '${taken.projectName}', which is waiting to be deleted. Restore or permanently delete project '${taken.projectName}' to free it.`
+      });
+    }
+    if (taken) {
+      throw new ConflictError({
+        message: `'${mcpPublicUrl}' is already used by a proxy in project '${taken.projectName}'. Each proxy needs its own MCP public URL.`
+      });
+    }
+  };
+
+  const $parseMcpSettings = ({ mcpEndpointEnabled, mcpPublicUrl }: TAgentVaultProxyMcpSettings) => ({
+    mcpEndpointEnabled,
+    mcpPublicUrl: mcpPublicUrl ? parseMcpPublicUrl(mcpPublicUrl) : mcpPublicUrl
+  });
 
   const $authorize = async (
     { projectId, ctx }: TAgentVaultProxyScoped,
@@ -351,7 +464,15 @@ export const agentVaultProxyServiceFactory = ({
     return { rootCa: opened, recorded: false };
   };
 
-  const listProxies = async ({ search, orderBy, orderDirection, limit, offset, ...dto }: TListProxiesDTO) => {
+  const listProxies = async ({
+    search,
+    mcpEndpointEnabled,
+    orderBy,
+    orderDirection,
+    limit,
+    offset,
+    ...dto
+  }: TListProxiesDTO) => {
     const { permission } = await $authorize(dto, ProjectPermissionAgentVaultProxyActions.Read);
     // Whoever can change a proxy's settings sees them; everyone else gets the view without them.
     const showsSettings = permission.can({
@@ -361,6 +482,7 @@ export const agentVaultProxyServiceFactory = ({
     const { proxies, totalCount } = await agentVaultProxyDAL.findForList({
       projectId: dto.projectId,
       search,
+      mcpEndpointEnabled,
       orderBy,
       orderDirection,
       limit,
@@ -396,8 +518,21 @@ export const agentVaultProxyServiceFactory = ({
   const $signProxyToken = (proxyId: string, orgId: string, tokenVersion: number) =>
     mintAgentVaultProxyJwt({ agentVaultProxyId: proxyId, orgId, tokenVersion, accessTokenTTL: 0 });
 
-  const createProxy = async ({ projectId, ctx, name, description, ...settings }: TCreateProxyDTO) => {
+  const createProxy = async ({
+    projectId,
+    ctx,
+    name,
+    description,
+    mcpEndpointEnabled: requestedMcpEndpointEnabled,
+    mcpPublicUrl: requestedMcpPublicUrl,
+    ...settings
+  }: TCreateProxyDTO) => {
     await $authorize({ projectId, ctx }, ProjectPermissionAgentVaultProxyActions.Create);
+    const requestedMcp = $parseMcpSettings({
+      mcpEndpointEnabled: requestedMcpEndpointEnabled,
+      mcpPublicUrl: requestedMcpPublicUrl
+    });
+    const mcp = $toMcpSettings(ctx, requestedMcp, { mcpEndpointEnabled: false, mcpPublicUrl: null });
 
     const existing = await agentVaultProxyDAL.findOne({ projectId, name });
     if (existing) throw new BadRequestError({ message: `A proxy named '${name}' already exists` });
@@ -415,6 +550,11 @@ export const agentVaultProxyServiceFactory = ({
             message: `Agent Vault allows up to ${AGENT_VAULT_MAX_PROXIES_PER_PROJECT} proxies per project. Delete one you no longer use to add another.`
           });
         }
+        // After the project's lock, which every create takes first.
+        if (mcp.mcpPublicUrl) {
+          await $lockMcpPublicUrls(ctx.org.id, tx);
+          await $assertMcpPublicUrlFree({ orgId: ctx.org.id, mcpPublicUrl: mcp.mcpPublicUrl }, tx);
+        }
 
         // tokenVersion starts at 1: Revoke Access only counts a resource as revocable once it is above 0.
         const created = await agentVaultProxyDAL.create(
@@ -425,6 +565,8 @@ export const agentVaultProxyServiceFactory = ({
             trafficPolicy: toStoredTrafficPolicy(settings.trafficPolicy ?? AgentVaultTrafficPolicy.AnyHost),
             allowedHosts: settings.allowedHosts ?? null,
             pollInterval: settings.pollInterval ?? 60,
+            mcpEndpointEnabled: mcp.mcpEndpointEnabled,
+            mcpPublicUrl: mcp.mcpPublicUrl,
             tokenVersion: 1,
             ...rootCa
           },
@@ -490,7 +632,17 @@ export const agentVaultProxyServiceFactory = ({
     };
   };
 
-  const updateProxy = async ({ projectId, ctx, proxyId, name, ...settings }: TUpdateProxyDTO) => {
+  // Changing or clearing the MCP public URL, or deleting the proxy, reaps nothing: tokens issued for the old URL fail
+  // their `aud` check at once, and each app's next refresh is refused (checkRefresh), which ends its sign-in.
+  const updateProxy = async ({
+    projectId,
+    ctx,
+    proxyId,
+    name,
+    mcpEndpointEnabled,
+    mcpPublicUrl,
+    ...settings
+  }: TUpdateProxyDTO) => {
     await $authorize({ projectId, ctx }, ProjectPermissionAgentVaultProxyActions.Edit);
     const proxy = await $findProxyOr404({ projectId, proxyId });
 
@@ -499,12 +651,39 @@ export const agentVaultProxyServiceFactory = ({
       if (existing) throw new BadRequestError({ message: `A proxy named '${name}' already exists` });
     }
 
+    const requestedMcp = $parseMcpSettings({ mcpEndpointEnabled, mcpPublicUrl });
+    const isMcpChange = requestedMcp.mcpEndpointEnabled !== undefined || requestedMcp.mcpPublicUrl !== undefined;
+    const update = (mcp: { mcpEndpointEnabled: boolean; mcpPublicUrl: string | null } | null, tx?: Knex) =>
+      agentVaultProxyDAL.updateById(
+        proxy.id,
+        {
+          name,
+          ...settings,
+          ...(settings.trafficPolicy && { trafficPolicy: toStoredTrafficPolicy(settings.trafficPolicy) }),
+          ...mcp
+        },
+        tx
+      );
+
     try {
-      const updated = await agentVaultProxyDAL.updateById(proxy.id, {
-        name,
-        ...settings,
-        ...(settings.trafficPolicy && { trafficPolicy: toStoredTrafficPolicy(settings.trafficPolicy) })
-      });
+      const updated = isMcpChange
+        ? await agentVaultProxyDAL.transaction(async (tx) => {
+            await $lockMcpPublicUrls(ctx.org.id, tx);
+            const current = await agentVaultProxyDAL.findByIdInProject({ id: proxy.id, projectId }, tx);
+            if (!current) throw new NotFoundError({ message: `Proxy with ID '${proxyId}' not found` });
+            const mcp = $toMcpSettings(ctx, requestedMcp, {
+              mcpEndpointEnabled: current.mcpEndpointEnabled,
+              mcpPublicUrl: current.mcpPublicUrl ?? null
+            });
+            if (mcp.mcpPublicUrl && mcp.mcpPublicUrl !== current.mcpPublicUrl) {
+              await $assertMcpPublicUrlFree(
+                { orgId: ctx.org.id, mcpPublicUrl: mcp.mcpPublicUrl, proxyId: proxy.id },
+                tx
+              );
+            }
+            return update(mcp, tx);
+          })
+        : await update(null);
       return toAdminView(updated);
     } catch (err) {
       if (isUniqueViolation(err)) throw new BadRequestError({ message: `A proxy named '${name}' already exists` });
@@ -900,6 +1079,9 @@ export const agentVaultProxyServiceFactory = ({
     if (!session.userId && !session.identityId) {
       throw new UnauthorizedError({ message: "The identity this session belonged to has been deleted" });
     }
+    if (isEndedOauthSession(session)) {
+      throw new UnauthorizedError({ message: "This app's sign-in has ended. Sign in again." });
+    }
     // The name marks an on-behalf-of session, even after deleting the user nulls its id.
     const onBehalfOf =
       session.onBehalfOfUserName != null
@@ -988,7 +1170,65 @@ export const agentVaultProxyServiceFactory = ({
     return { session: fromPrimary, onPrimary: Boolean(fromPrimary) };
   };
 
-  const $authorizeSession = async ({ proxyId, orgId, sessionToken }: TAuthorizeSessionDTO) => {
+  // At the MCP endpoint the selector is the access token an app holds for this proxy. Core checks the token (signature,
+  // audience = this proxy's URL, org = this proxy's org, the sign-in and its user); this checks the session it belongs
+  // to is an MCP session in this proxy's project, owned by that user. Every refusal of the token is a plain 401, which the
+  // proxy reads as "sign in again". Never decoded here.
+  const $authorizeMcpSession = async ({
+    proxyId,
+    orgId,
+    accessToken
+  }: TAuthorizeSessionDTO & { accessToken: string }) => {
+    const proxy = await agentVaultProxyDAL.findByIdWithOrg(proxyId);
+    // A 401 like every other refusal here: the proxy reads a 404 on credential refresh as "service gone".
+    if (!proxy || proxy.orgId !== orgId) {
+      throw new UnauthorizedError({ message: "This sign-in can't be used at this proxy. Sign in again." });
+    }
+    if (!proxy.mcpEndpointEnabled || !proxy.mcpPublicUrl) {
+      throw new ForbiddenRequestError({
+        name: "AgentVaultMcpEndpointDisabled",
+        message: `The MCP endpoint of proxy '${proxy.name}' is turned off. An Agent Vault admin can turn it on in the proxy's settings.`
+      });
+    }
+
+    const signIn = await oauthClientService.verifyResourceAccessToken({
+      accessToken,
+      kind: OauthAuthorizationResource.AgentVaultMcp,
+      orgId: proxy.orgId,
+      resourceUrl: toMcpResource(proxy.mcpPublicUrl)
+    });
+
+    let onPrimary = false;
+    let session = await agentVaultSessionDAL.findByOauthTokenSessionId(signIn.tokenSessionId);
+    if (!session) {
+      session = await agentVaultSessionDAL.findByOauthTokenSessionId(signIn.tokenSessionId, { onPrimary: true });
+      onPrimary = Boolean(session);
+    }
+    if (
+      !session ||
+      session.source !== AgentVaultSessionSource.App ||
+      session.projectId !== proxy.projectId ||
+      !session.userId ||
+      session.userId !== signIn.userId
+    ) {
+      throw new UnauthorizedError({ message: "This sign-in can't be used at this proxy. Sign in again." });
+    }
+
+    const { accessBundleIds } = await $authorizeSessionOwner(session, orgId);
+    return {
+      session,
+      onPrimary,
+      proxy,
+      accessBundleIds,
+      ownerCanUseInlineServices: false,
+      accessTokenExpiresAt: signIn.expiresAt
+    };
+  };
+
+  const $authorizeSession = async ({ proxyId, orgId, sessionToken, accessToken }: TAuthorizeSessionDTO) => {
+    if (accessToken) return $authorizeMcpSession({ proxyId, orgId, accessToken });
+    if (!sessionToken) throw new UnauthorizedError({ message: "Send a session token or an access token" });
+
     const { session, onPrimary } = await $findSessionByToken(sessionToken);
     if (!session) throw new NotFoundError({ message: "Session not found" });
 
@@ -999,28 +1239,61 @@ export const agentVaultProxyServiceFactory = ({
     }
 
     const { accessBundleIds, ownerCanUseInlineServices } = await $authorizeSessionOwner(session, orgId);
-    return { session, onPrimary, proxy, accessBundleIds, ownerCanUseInlineServices };
+    return { session, onPrimary, proxy, accessBundleIds, ownerCanUseInlineServices, accessTokenExpiresAt: null };
+  };
+
+  // What a session reaches before inline services: an MCP session every MCP service its owner reaches, read live; any
+  // other session its bundle and the services it lists.
+  const $findSessionServices = async (
+    session: TAgentVaultSessions,
+    {
+      accessBundleIds,
+      onPrimary,
+      serviceId
+    }: { accessBundleIds: string[] | null; onPrimary: boolean; serviceId?: string }
+  ) => {
+    if (session.source !== AgentVaultSessionSource.App) {
+      return agentVaultResolveDAL.findResolvableServices({
+        sessionId: session.id,
+        projectId: session.projectId,
+        accessBundleIds,
+        serviceId,
+        onPrimary
+      });
+    }
+    // Only `all` has a meaning yet. Any other reach gets nothing, so a future `selected` row can't reach everything
+    // before resolve learns to read its list.
+    if (session.serviceScope !== AgentVaultSessionServiceScope.All) return [];
+    return agentVaultResolveDAL.findOwnerMcpServices({
+      projectId: session.projectId,
+      accessBundleIds,
+      serviceId,
+      onPrimary
+    });
   };
 
   /** Resolve services and decrypt their credentials. The proxy's JWT authorizes; the session token is a selector. */
-  const resolveSession = async ({ proxyId, orgId, sessionToken, hasSessionLogKey }: TResolveSessionDTO) => {
-    const { session, onPrimary, proxy, accessBundleIds, ownerCanUseInlineServices } = await $authorizeSession({
-      proxyId,
-      orgId,
-      sessionToken
-    });
+  const resolveSession = async ({
+    proxyId,
+    orgId,
+    sessionToken,
+    accessToken,
+    hasSessionLogKey
+  }: TResolveSessionDTO) => {
+    const { session, onPrimary, proxy, accessBundleIds, ownerCanUseInlineServices, accessTokenExpiresAt } =
+      await $authorizeSession({
+        proxyId,
+        orgId,
+        sessionToken,
+        accessToken
+      });
     // After the session check, so a refusal never tells a caller anything about a token that isn't theirs.
     await agentVaultAccessService.assertCanBroker(orgId);
 
     // Sending inline services takes its own permission, and like a grant it is re-checked on every resolve: an owner who
     // loses it keeps the session's bundle, if it has one, and loses its inline services until they hold it again.
     const { bundleServices: rows, inlineServices: inlineServiceRows } = withoutShadowedServices(
-      await agentVaultResolveDAL.findResolvableServices({
-        sessionId: session.id,
-        projectId: session.projectId,
-        accessBundleIds,
-        onPrimary
-      }),
+      await $findSessionServices(session, { accessBundleIds, onPrimary }),
       ownerCanUseInlineServices
         ? await agentVaultSessionInlineServiceDAL.findBySessionId(session.id, { onPrimary })
         : []
@@ -1412,8 +1685,19 @@ export const agentVaultProxyServiceFactory = ({
         });
       }
     });
+    const mcpByServiceId = new Map<string, NonNullable<TResolvedService["mcp"]>>();
+    [...rows, ...liveInlineRows].forEach((row) => {
+      const serverUrl = row.type === AgentVaultServiceType.Mcp ? getServiceServerUrl(row.config) : null;
+      if (serverUrl) {
+        mcpByServiceId.set(row.id, {
+          serverUrl,
+          transport: getServiceTransport(row.config) ?? AgentVaultMcpTransport.StreamableHttp
+        });
+      }
+    });
     const withHook = (service: TResolvedService): TResolvedService => ({
       ...service,
+      mcp: mcpByServiceId.get(service.id) ?? null,
       hook: hooksByServiceId.get(service.id) ?? null
     });
 
@@ -1448,12 +1732,24 @@ export const agentVaultProxyServiceFactory = ({
       `agentVaultResolve: resolved [sessionId=${session.id}] [proxyId=${proxyId}] [services=${services.length}] [inlineServices=${inlineServices.length}] [personalValuesMissing=${services.filter((service) => service.personalValuesMissing).length}]`
     );
 
+    const isMcpSession = session.source === AgentVaultSessionSource.App;
     return {
       sessionId: session.id,
-      expiresAt: session.expiresAt ?? null,
+      // An MCP session itself never expires; the access token the app sent does, and the proxy caches it until then.
+      expiresAt: isMcpSession ? accessTokenExpiresAt : (session.expiresAt ?? null),
       services,
       sessionLogs,
       session: {
+        source: isMcpSession ? AgentVaultSessionSource.App : AgentVaultSessionSource.Token,
+        client:
+          isMcpSession && session.oauthClientId
+            ? toMcpAppAudit(
+                toMcpAppView({
+                  clientId: session.oauthClientId,
+                  clientName: session.oauthClientName ?? session.oauthClientId
+                })
+              )
+            : null,
         label: session.label ?? null,
         metadata: sessionMetadata,
         actor: {
@@ -1481,21 +1777,20 @@ export const agentVaultProxyServiceFactory = ({
     proxyId,
     orgId,
     sessionToken,
+    accessToken,
     serviceId,
     hostPattern
-  }: Pick<TRefreshCredentialDTO, "proxyId" | "orgId" | "sessionToken" | "serviceId" | "hostPattern">) => {
+  }: Pick<
+    TRefreshCredentialDTO,
+    "proxyId" | "orgId" | "sessionToken" | "accessToken" | "serviceId" | "hostPattern"
+  >) => {
     const { session, onPrimary, accessBundleIds, ownerCanUseInlineServices } = await $authorizeSession({
       proxyId,
       orgId,
-      sessionToken
+      sessionToken,
+      accessToken
     });
-    const [bundleRow] = await agentVaultResolveDAL.findResolvableServices({
-      sessionId: session.id,
-      projectId: session.projectId,
-      accessBundleIds,
-      serviceId,
-      onPrimary
-    });
+    const [bundleRow] = await $findSessionServices(session, { accessBundleIds, serviceId, onPrimary });
     // A session's own service, while its owner may still send them and its secrets are kept, as resolve sends it.
     const inlineRow =
       !bundleRow && ownerCanUseInlineServices

@@ -1,7 +1,8 @@
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Control, Controller, useForm, useFormState } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { InfoIcon } from "lucide-react";
+import axios from "axios";
+import { CircleAlertIcon, InfoIcon } from "lucide-react";
 import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
@@ -12,6 +13,13 @@ import {
   AccordionTrigger,
   Alert,
   AlertDescription,
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
   Dialog,
   DialogContent,
@@ -28,6 +36,7 @@ import {
   Input,
   RadioGroup,
   RadioGroupItem,
+  Toggle,
   Tooltip,
   TooltipContent,
   TooltipTrigger
@@ -41,7 +50,8 @@ import {
   useCreateAgentVaultProxy,
   useUpdateAgentVaultProxy
 } from "@app/hooks/api/agentVault";
-import { TAgentVaultProxy, TAgentVaultProxyToken } from "@app/hooks/api/agentVault/types";
+import { TAgentVaultProxy, TAgentVaultProxyWithToken } from "@app/hooks/api/agentVault/types";
+import { ApiErrorTypes } from "@app/hooks/api/types";
 import { slugSchema } from "@app/lib/schemas";
 
 const TRAFFIC_POLICY_CHOICES = [
@@ -56,6 +66,23 @@ const TRAFFIC_POLICY_CHOICES = [
     description: "Only allow requests to reach hosts that the session's services cover."
   }
 ];
+
+const MCP_PUBLIC_URL_MAX_LENGTH = 2048;
+
+// The origin the server would store, or null when the value can't be one. Only the shape is checked here: the server
+// refuses Infisical's own address and a URL another proxy uses.
+const toMcpOrigin = (value: string) => {
+  try {
+    const url = new URL(value.trim());
+    const isLocalhost = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocalhost)) return null;
+    if (url.username || url.password || url.search || url.hash) return null;
+    if (url.pathname !== "/") return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+};
 
 const schema = z
   .object({
@@ -74,11 +101,26 @@ const schema = z
           .int("Poll interval must be a whole number of seconds")
           .min(10, "Poll interval must be at least 10 seconds")
           .max(300, "Poll interval must be at most 300 seconds")
-      )
+      ),
+    mcpEndpointEnabled: z.boolean(),
+    mcpPublicUrl: z.string().trim().max(MCP_PUBLIC_URL_MAX_LENGTH)
   })
-  // Only under the service-hosts policy, where the field is on screen: an any-host proxy ignores the
-  // list, and a stale value in a hidden field would block Save with an error nothing shows.
   .superRefine((data, ctx) => {
+    if (data.mcpPublicUrl && !toMcpOrigin(data.mcpPublicUrl)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["mcpPublicUrl"],
+        message: "Enter only the https address, with no path, such as https://mcp.example.com."
+      });
+    } else if (data.mcpEndpointEnabled && !data.mcpPublicUrl) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["mcpPublicUrl"],
+        message: "Enter the address apps reach this proxy at."
+      });
+    }
+    // Only under the service-hosts policy, where the field is on screen: an any-host proxy ignores the
+    // list, and a stale value in a hidden field would block Save with an error nothing shows.
     if (data.trafficPolicy !== AgentVaultTrafficPolicy.ServiceHosts) return;
     addHostListIssues(data.allowedHosts, ctx, ["allowedHosts"]);
   });
@@ -124,7 +166,7 @@ type Props = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   proxy?: TAgentVaultProxy;
-  onCreated?: (proxyToken: TAgentVaultProxyToken) => void;
+  onCreated?: (proxyToken: TAgentVaultProxyWithToken) => void;
 };
 
 export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Props) => {
@@ -142,11 +184,19 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
     control,
     handleSubmit,
     reset,
+    setValue,
     watch,
     formState: { isSubmitting }
   } = useForm<FormData>({ resolver: zodResolver(schema) });
 
   const isServiceHostsOnly = watch("trafficPolicy") === AgentVaultTrafficPolicy.ServiceHosts;
+  const isMcpEndpointEnabled = watch("mcpEndpointEnabled");
+  const savedMcpPublicUrl = shownProxy?.mcpPublicUrl ?? null;
+  // A saved URL stays on screen with the endpoint off, so it can be cleared.
+  const showsMcpPublicUrl = isMcpEndpointEnabled || Boolean(savedMcpPublicUrl);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [dataToConfirm, setDataToConfirm] = useState<FormData | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const saveDelayNote = (() => {
     if (!shownProxy?.heartbeat) return null;
@@ -166,13 +216,19 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
           ? AgentVaultTrafficPolicy.ServiceHosts
           : AgentVaultTrafficPolicy.AnyHost,
       allowedHosts: proxy?.allowedHosts ?? "",
-      pollInterval: proxy?.pollInterval ?? 60
+      pollInterval: proxy?.pollInterval ?? 60,
+      mcpEndpointEnabled: proxy?.mcpEndpointEnabled ?? false,
+      mcpPublicUrl: proxy?.mcpPublicUrl ?? ""
     });
+    setFormError(null);
+    setDataToConfirm(null);
 
     return () => clearErrors();
   }, [isOpen, proxy, reset, clearErrors]);
 
-  const onSubmit = async (data: FormData) => {
+  const save = async (data: FormData) => {
+    setFormError(null);
+    const mcpPublicUrl = data.mcpPublicUrl ? toMcpOrigin(data.mcpPublicUrl) : null;
     try {
       const payload = {
         name: data.name,
@@ -182,25 +238,53 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
       };
 
       if (proxy) {
+        // Sent only when changed, so saving other settings never trips a check on the endpoint.
+        const isEnabledChanged = data.mcpEndpointEnabled !== (proxy.mcpEndpointEnabled ?? false);
+        const isUrlChanged = mcpPublicUrl !== (proxy.mcpPublicUrl ?? null);
         await updateProxy.mutateAsync({
           proxyId: proxy.id,
           ...payload,
-          description: data.description || null
+          description: data.description || null,
+          ...(isEnabledChanged && { mcpEndpointEnabled: data.mcpEndpointEnabled }),
+          ...(isUrlChanged && { mcpPublicUrl })
         });
         createNotification({ text: `Proxy "${data.name}" updated`, type: "success" });
       } else {
         const result = await createProxy.mutateAsync({
           ...payload,
-          description: data.description || undefined
+          description: data.description || undefined,
+          ...(data.mcpEndpointEnabled && { mcpEndpointEnabled: true }),
+          ...(mcpPublicUrl ? { mcpPublicUrl } : {})
         });
         createNotification({ text: `Proxy "${data.name}" created`, type: "success" });
-        onCreated?.({ proxyToken: result.proxyToken });
+        onCreated?.(result);
       }
 
       onOpenChange(false);
-    } catch {
-      // A failed request returns a 4xx that the global request handler surfaces as a toast
+    } catch (error) {
+      // The mutations leave 400s and 409s to this form; anything else is a toast from the global handler.
+      if (!axios.isAxiosError<{ error?: string; message?: unknown }>(error)) return;
+      const { error: code, message } = error.response?.data ?? {};
+      if (
+        (code !== ApiErrorTypes.BadRequestError && code !== ApiErrorTypes.ConflictError) ||
+        typeof message !== "string"
+      ) {
+        return;
+      }
+      setFormError(message);
     }
+  };
+
+  // Apps signed in through the saved URL stop working once it changes or the endpoint turns off, so both take a
+  // confirmation.
+  const onSubmit = async (data: FormData) => {
+    const mcpPublicUrl = data.mcpPublicUrl ? toMcpOrigin(data.mcpPublicUrl) : null;
+    const isTurningOff = Boolean(proxy?.mcpEndpointEnabled) && !data.mcpEndpointEnabled;
+    if (isTurningOff || (proxy?.mcpPublicUrl && mcpPublicUrl !== proxy.mcpPublicUrl)) {
+      setDataToConfirm(data);
+      return;
+    }
+    await save(data);
   };
 
   const settingsFields = (
@@ -279,6 +363,81 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
     </>
   );
 
+  const mcpFields = (
+    <>
+      <Controller
+        control={control}
+        name="mcpEndpointEnabled"
+        render={({ field }) => (
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="proxy-mcp-endpoint">MCP Endpoint</FieldLabel>
+              <FieldDescription>
+                Lets apps such as Claude and ChatGPT use your members&apos; MCP services. Start the
+                proxy with <code className="font-mono text-xs">--mcp-port</code>.
+              </FieldDescription>
+            </FieldContent>
+            <Toggle
+              id="proxy-mcp-endpoint"
+              variant="av"
+              checked={field.value ?? false}
+              onCheckedChange={(checked) => {
+                field.onChange(checked);
+                // Otherwise a URL typed before turning it off would be saved, or its error would block saving.
+                if (!checked && !savedMcpPublicUrl) {
+                  setValue("mcpPublicUrl", "");
+                  clearErrors("mcpPublicUrl");
+                }
+              }}
+            />
+          </Field>
+        )}
+      />
+      {showsMcpPublicUrl && (
+        <Controller
+          control={control}
+          name="mcpPublicUrl"
+          render={({ field, fieldState }) => (
+            <Field>
+              <FieldLabel htmlFor="proxy-mcp-public-url">Public URL</FieldLabel>
+              <FieldContent>
+                <Input
+                  {...field}
+                  id="proxy-mcp-public-url"
+                  placeholder="https://mcp.acme.com"
+                  autoComplete="off"
+                  spellCheck={false}
+                  isError={Boolean(fieldState.error)}
+                />
+                <FieldDescription>
+                  Apps send your members&apos; sign-in tokens to this address. Use a domain your
+                  organization controls.
+                </FieldDescription>
+                <FieldError>{fieldState.error?.message}</FieldError>
+              </FieldContent>
+            </Field>
+          )}
+        />
+      )}
+    </>
+  );
+
+  const confirmation = (() => {
+    if (!dataToConfirm) return null;
+    if (proxy?.mcpEndpointEnabled && !dataToConfirm.mcpEndpointEnabled) {
+      const url = proxy.mcpEndpoint?.url ?? proxy.mcpPublicUrl ?? "this proxy";
+      return {
+        title: "Turn Off MCP Endpoint?",
+        description: `Apps connected through ${url} stop working until you turn it back on.`,
+        action: "Turn Off"
+      };
+    }
+    const description = "Apps connected through the old URL stop working.";
+    return dataToConfirm.mcpPublicUrl
+      ? { title: "Change MCP URL?", description, action: "Change URL" }
+      : { title: "Clear MCP URL?", description, action: "Clear URL" };
+  })();
+
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -323,14 +482,26 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
               )}
             />
             {shownProxy ? (
-              settingsFields
+              <>
+                {settingsFields}
+                {mcpFields}
+              </>
             ) : (
-              <AdvancedOptions control={control}>{settingsFields}</AdvancedOptions>
+              <>
+                {mcpFields}
+                <AdvancedOptions control={control}>{settingsFields}</AdvancedOptions>
+              </>
             )}
             {saveDelayNote && (
               <Alert variant="info">
                 <InfoIcon />
                 <AlertDescription>{saveDelayNote}</AlertDescription>
+              </Alert>
+            )}
+            {formError && (
+              <Alert variant="danger">
+                <CircleAlertIcon />
+                <AlertDescription>{formError}</AlertDescription>
               </Alert>
             )}
           </div>
@@ -339,11 +510,44 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="av" isPending={isSubmitting}>
+            <Button type="submit" variant="av" isPending={isSubmitting || isSaving}>
               {isUpdate ? "Save" : "Create"}
             </Button>
           </DialogFooter>
         </form>
+
+        <AlertDialog
+          open={Boolean(dataToConfirm)}
+          isPending={isSaving}
+          onOpenChange={(open) => {
+            if (!open) setDataToConfirm(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{confirmation?.title}</AlertDialogTitle>
+              <AlertDialogDescription>{confirmation?.description}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel variant="outline">Cancel</AlertDialogCancel>
+              {/* A plain button rather than AlertDialogAction, which closes before the save settles. */}
+              <Button
+                variant="danger"
+                size="sm"
+                isPending={isSaving}
+                onClick={async () => {
+                  if (!dataToConfirm) return;
+                  setIsSaving(true);
+                  await save(dataToConfirm);
+                  setIsSaving(false);
+                  setDataToConfirm(null);
+                }}
+              >
+                {confirmation?.action}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );

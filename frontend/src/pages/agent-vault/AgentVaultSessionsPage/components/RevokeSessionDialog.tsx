@@ -1,3 +1,4 @@
+import { mcpAppLabel } from "@app/components/agent-vault/McpApp";
 import { memberDisplayName } from "@app/components/agent-vault/MemberName";
 import { createNotification } from "@app/components/notifications";
 import { ConfirmationAlertDialog } from "@app/components/v3";
@@ -5,11 +6,17 @@ import { useProject } from "@app/context";
 import { useRevokeAgentVaultSession } from "@app/hooks/api/agentVault";
 import { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
 
+import { appOf } from "./appSession";
+
 // The label tells sessions apart when one identity holds several, so it leads when there is one.
-const describeSession = (session: TAgentVaultSession) =>
-  session.label
-    ? `"${session.label}" for "${memberDisplayName(session.actor)}"`
+// An app session without a label goes by its app.
+const describeSession = (session: TAgentVaultSession) => {
+  const app = appOf(session);
+  const name = session.label ?? (app ? mcpAppLabel(app) : null);
+  return name
+    ? `"${name}" for "${memberDisplayName(session.actor)}"`
     : `for "${memberDisplayName(session.actor)}"`;
+};
 
 type Props = {
   session: TAgentVaultSession | null;
@@ -19,6 +26,7 @@ type Props = {
 export const RevokeSessionDialog = ({ session, onOpenChange }: Props) => {
   const { projectId } = useProject();
   const revokeSession = useRevokeAgentVaultSession(projectId);
+  const app = session ? appOf(session) : null;
 
   const handleRevoke = async () => {
     if (!session) return;
@@ -40,7 +48,11 @@ export const RevokeSessionDialog = ({ session, onOpenChange }: Props) => {
       isOpen={Boolean(session)}
       onOpenChange={onOpenChange}
       title={session ? `Revoke Session ${describeSession(session)}` : "Revoke Session"}
-      description="Proxies stop attaching credentials for this session at their next poll. This cannot be undone."
+      description={
+        app
+          ? `This also disconnects ${mcpAppLabel(app)}. Proxies stop attaching credentials for this session at their next poll. This cannot be undone.`
+          : "Proxies stop attaching credentials for this session at their next poll. This cannot be undone."
+      }
       confirmKey="revoke"
       confirmLabel="Revoke Session"
       isPending={revokeSession.isPending}

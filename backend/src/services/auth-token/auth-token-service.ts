@@ -558,11 +558,15 @@ export const tokenServiceFactory = ({
     };
   };
 
-  const fnValidateJwtIdentity = async (token: AuthModeJwtTokenPayload) => {
+  const fnValidateJwtIdentity = async (
+    token: AuthModeJwtTokenPayload,
+    { readFromPrimary = false }: { readFromPrimary?: boolean } = {}
+  ) => {
     const { user, session } = await validateUserSessionFreshness({
       userId: token.userId,
       tokenVersionId: token.tokenVersionId,
-      accessVersion: token.accessVersion
+      accessVersion: token.accessVersion,
+      readFromPrimary
     });
 
     const { orgId, orgName, rootOrgId, parentOrgId, org } = await validateTokenOrgScope({

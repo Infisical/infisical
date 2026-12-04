@@ -95,6 +95,10 @@ These people and machine identities can revoke a session:
   </Tab>
 </Tabs>
 
+## App sessions
+
+If a member connected an app, such as Claude or ChatGPT, to a proxy's [MCP endpoint](/documentation/platform/agent-vault/mcp-endpoint), revoking the app's session disconnects the app. The app's next request fails, and the member has to connect the app again to use it. To disconnect the app, go to **Sessions** in your Agent Vault project, open the menu on the app's session, and select **Revoke Session**. The member who connected the app and admins of the project can revoke its session.
+
 ## Revoked sessions
 
 - The **Sessions** page shows the session as **Revoked**, and keeps the session so you can still see the access bundle and services the agent had

@@ -16,7 +16,7 @@ export const AgentVaultSessionsSchema = z.object({
   identityId: z.string().uuid().nullable().optional(),
   actorName: z.string(),
   actorEmail: z.string().nullable().optional(),
-  tokenHash: z.string(),
+  tokenHash: z.string().nullable().optional(),
   expiresAt: z.date().nullable().optional(),
   revokedAt: z.date().nullable().optional(),
   createdAt: z.date(),
@@ -26,7 +26,12 @@ export const AgentVaultSessionsSchema = z.object({
   onBehalfOfUserId: z.string().uuid().nullable().optional(),
   onBehalfOfUserName: z.string().nullable().optional(),
   onBehalfOfUserEmail: z.string().nullable().optional(),
-  label: z.string().nullable().optional()
+  label: z.string().nullable().optional(),
+  source: z.string().default("token"),
+  oauthTokenSessionId: z.string().uuid().nullable().optional(),
+  oauthClientId: z.string().nullable().optional(),
+  oauthClientName: z.string().nullable().optional(),
+  serviceScope: z.string().nullable().optional()
 });
 
 export type TAgentVaultSessions = z.infer<typeof AgentVaultSessionsSchema>;

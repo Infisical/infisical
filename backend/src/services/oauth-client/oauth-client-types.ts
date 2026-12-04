@@ -1,3 +1,4 @@
+import { Knex } from "knex";
 import { z } from "zod";
 
 import { TActorContext } from "@app/domains/lib/actor-context";
@@ -39,8 +40,13 @@ export enum OauthDelegationMode {
 // What a session's tokens were issued for. Stored as a word rather than the MCP server's URL, which changes with the
 // instance's address.
 export enum OauthAuthorizationResource {
-  Mcp = "mcp"
+  Mcp = "mcp",
+  // An Agent Vault proxy's MCP endpoint. The token's `aud` is that proxy's URL, so the word alone doesn't say which one.
+  AgentVaultMcp = "agent-vault-mcp"
 }
+
+// The kinds a product registers through TOauthResourceProviderRegistry, as opposed to Infisical's own MCP server.
+export type TOauthProviderResource = Exclude<OauthAuthorizationResource, OauthAuthorizationResource.Mcp>;
 
 export const DEFAULT_OAUTH_ACCESS_TOKEN_TTL_SECONDS = 86400;
 export const MIN_OAUTH_ACCESS_TOKEN_TTL_SECONDS = 60;
@@ -98,6 +104,16 @@ export type TOauthConsentDTO = {
   ip: string;
 };
 
+// Consent for a resource a product registered. The product resolved the resource and checked its own rules before
+// calling; core still checks the client, the session's SSO and MFA standing, and org membership.
+export type TOauthResourceConsentDTO = Omit<TOauthConsentDTO, "scope" | "resource"> & {
+  kind: TOauthProviderResource;
+  // Already canonical (canonicalizeOauthResourceUrl); signed into the token as `aud`.
+  resourceUrl: string;
+  // Writes the product's own record of the sign-in, in the transaction that creates its session.
+  recordConsent: (args: { tx: Knex; tokenSessionId: string; clientId: string; clientName: string }) => Promise<void>;
+};
+
 export type TOauthTokenExchangeDTO = {
   clientId?: string;
   clientSecret?: string;
@@ -135,12 +151,15 @@ export const OauthAuthorizationCodePayloadSchema = z.object({
   // Granted, validated delegation scopes (recognized OauthScope values only). Resolved at consent
   // time so the token exchange does not have to re-parse the original space-delimited request.
   scopes: z.array(z.string()).optional(),
-  resource: z.string().optional()
+  resource: z.string().optional(),
+  // Set only for a resource a product registered; absent means Infisical's own MCP server (or no resource).
+  resourceKind: z.literal(OauthAuthorizationResource.AgentVaultMcp).optional()
 });
 
 export type TOauthRefreshJwtTokenPayload = AuthModeRefreshJwtTokenPayload & {
   oauthClientId?: string;
   aud?: string;
+  oauthResourceKind?: string;
 };
 
 export type TListMcpConnectionsDTO = {

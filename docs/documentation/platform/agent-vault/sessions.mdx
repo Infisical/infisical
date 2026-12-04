@@ -32,6 +32,16 @@ The **Sessions** page shows each session as **Active**, **Revoked**, or **Expire
   <img src="/images/platform/agent-vault/sessions-list.png" alt="The Sessions page listing active, revoked, and expired sessions with their label, identity, access bundle, creation time, and expiry, including a release-bot session on behalf of a user and a session with an inline service" />
 </Frame>
 
+## App sessions
+
+When a member connects an app, such as Claude or ChatGPT, to a proxy's [MCP endpoint](/documentation/platform/agent-vault/mcp-endpoint), Infisical creates a session for the app instead of a session token. On the **Sessions** page, an app session differs from other sessions in these ways:
+
+- **Identity:** the app's icon and name, and **On behalf of** with the member who connected it (if Infisical doesn't recognize the app, it shows the app's host with a **Self-reported** badge instead)
+- **Access:** **All MCP services**, which includes services the member gets access to later
+- **Expires:** **Never**, because the session lasts until someone [revokes it](/documentation/platform/agent-vault/revoke-a-session#app-sessions), or until the app goes unused for longer than the **Session Length** in your organization's **Security** settings
+
+To list only these sessions, set the **Source** filter to **App sign-in**. To list only sessions created with a session token, set it to **Session token**.
+
 ## Label a session and add metadata
 
 A label is a short description of what a session is for, such as `nightly deploy` or `support ticket triage`. If one identity creates many sessions, you can use the labels to tell the sessions apart on the **Sessions** page and to search for them. A label can be up to 128 characters, and can't contain line breaks, tabs, or invisible characters such as zero-width spaces.

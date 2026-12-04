@@ -65,9 +65,13 @@ export type AuthModeJwtTokenPayload = {
   // Set instead of `scopes` on RFC 8693 token exchange tokens, which carry the user's authorization
   // unnarrowed. Never both. See OauthDelegationMode.
   delegation?: string;
-  // The resource (RFC 8707) a delegated OAuth token is bound to. Only the MCP endpoint, which accepts such a
-  // token nowhere else.
+  // The resource (RFC 8707) a delegated OAuth token is bound to: the Infisical MCP endpoint, or a product's resource
+  // named by oauthResourceKind. Accepted nowhere else.
   aud?: string;
+  // Set on tokens for a product's resource (OauthAuthorizationResource), such as an Agent Vault proxy's MCP endpoint.
+  // The Infisical API refuses these outright.
+  oauthResourceKind?: string;
+  exp?: number;
 };
 
 export type AuthModeMfaJwtTokenPayload = {

@@ -477,6 +477,17 @@ product's scopes, so a connection only lists the tools of products it was grante
 `registerTool`, which applies the scope check, the organization's MCP access switch (`mcpEnabled`, checked by
 `assertOrgMcpAccess` because turning it off keeps existing connections) and the denial audit every tool needs.
 
+**Resources products serve.** A product can serve its own OAuth resource (Agent Vault's proxy MCP endpoint) through
+`oauthResourceProviders` (`oauth-resource-provider-types.ts`), filled in by reference in `server/routes/index.ts` after
+the product's services are built. `/authorize` sends any resource that isn't Infisical's MCP server to the provider's
+`consentPath` without looking it up; the product resolves and checks the resource itself, then calls
+`authorizeResourceConsent`, writing its own row in core's transaction (`recordConsent`). Tokens carry the
+`oauthResourceKind` claim and `aud` = the canonical resource URL, and `inject-identity.ts` refuses them everywhere.
+`verifyResourceAccessToken` is the only way to accept one, and it applies the org's sign-in policy to the token's user,
+because the product's request authenticates as something else (a proxy). Refresh asks the provider's `checkRefresh`: a refusal deletes
+the sign-in, a thrown error fails only that refresh. Read `src/ee/services/agent-vault/AGENTS.md` ("MCP endpoint")
+before touching Agent Vault's side.
+
 **Recording connections.** Every MCP grant records the session's organization, client name, scopes and resource in
 `oauth_authorizations` (`oauth-authorization-dal.ts`), because the session row holds none of them and the
 organization's MCP connections list reads only this table. MCP consent writes it in the transaction that creates the

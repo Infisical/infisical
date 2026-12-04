@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 
 import {
   assertValidOauthClientGrantConfig,
+  canonicalizeOauthResourceUrl,
   computePkceChallenge,
   hasClientAuthorityChanged,
   hasWithdrawnTokenExchangeTrust,
@@ -468,5 +469,36 @@ describe("assertValidOauthClientGrantConfig", () => {
         supplied: { grantTypes: [OauthGrantType.AuthorizationCode] } as never
       })
     ).not.toThrow();
+  });
+});
+
+describe("canonicalizeOauthResourceUrl", () => {
+  test.each([
+    ["https://mcp.acme.com/mcp", "https://mcp.acme.com/mcp"],
+    ["https://MCP.Acme.com/mcp", "https://mcp.acme.com/mcp"],
+    ["https://mcp.acme.com:443/mcp", "https://mcp.acme.com/mcp"],
+    ["https://mcp.acme.com./mcp", "https://mcp.acme.com/mcp"],
+    ["https://mcp.acme.com/mcp/", "https://mcp.acme.com/mcp"],
+    ["https://mcp.acme.com/", "https://mcp.acme.com"],
+    ["https://mcp.acme.com", "https://mcp.acme.com"],
+    ["https://mcp.acme.com:8443", "https://mcp.acme.com:8443"],
+    ["https://bücher.example/mcp", "https://xn--bcher-kva.example/mcp"],
+    ["http://localhost:8080/mcp", "http://localhost:8080/mcp"],
+    ["  https://mcp.acme.com/mcp  ", "https://mcp.acme.com/mcp"]
+  ])("writes %s as %s", (raw, canonical) => {
+    expect(canonicalizeOauthResourceUrl(raw)).toBe(canonical);
+  });
+
+  test.each([
+    "http://mcp.acme.com/mcp",
+    "https://user:pass@mcp.acme.com/mcp",
+    "https://mcp.acme.com/mcp?x=1",
+    "https://mcp.acme.com/mcp?",
+    "https://mcp.acme.com/mcp#frag",
+    "ftp://mcp.acme.com",
+    "not a url",
+    ""
+  ])("refuses %s", (raw) => {
+    expect(canonicalizeOauthResourceUrl(raw)).toBeNull();
   });
 });

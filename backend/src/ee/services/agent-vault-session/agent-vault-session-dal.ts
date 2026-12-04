@@ -8,7 +8,11 @@ import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify } from "@app/lib/knex";
 import { applyMetadataFilter } from "@app/services/resource-metadata/resource-metadata-fns";
 
-import { AgentVaultMemberType, AgentVaultSessionStatus } from "../agent-vault/agent-vault-enums";
+import {
+  AgentVaultMemberType,
+  AgentVaultSessionSource,
+  AgentVaultSessionStatus
+} from "../agent-vault/agent-vault-enums";
 import { isOrphanedSession } from "./agent-vault-session-fns";
 import {
   TAgentVaultSessionActor,
@@ -25,6 +29,10 @@ export type TAgentVaultSessionListRow = {
   onBehalfOfUserId: string | null;
   onBehalfOfUserName: string | null;
   label: string | null;
+  source: AgentVaultSessionSource;
+  oauthTokenSessionId: string | null;
+  oauthClientId: string | null;
+  oauthClientName: string | null;
   actor: TAgentVaultSessionActor;
   onBehalfOf: TAgentVaultSessionOnBehalfOf | null;
   expiresAt: Date | null;
@@ -39,7 +47,8 @@ export type TAgentVaultSessionListRow = {
 // The on-behalf-of user's own alias, since the actor's user is joined under the table's name.
 const ON_BEHALF_OF_USER = "onBehalfOfUser";
 
-// Mirrors deriveSessionStatus: a session with neither actor id, or whose on-behalf-of user was deleted, counts as revoked.
+// Mirrors deriveSessionStatus: a session with neither actor id, whose on-behalf-of user was deleted, or an MCP session
+// whose sign-in was deleted, counts as revoked.
 const orphaned = (qb: Knex.QueryBuilder) =>
   void qb
     .where((sub) => {
@@ -51,6 +60,11 @@ const orphaned = (qb: Knex.QueryBuilder) =>
       void sub
         .whereNotNull(`${TableName.AgentVaultSession}.onBehalfOfUserName`)
         .whereNull(`${TableName.AgentVaultSession}.onBehalfOfUserId`);
+    })
+    .orWhere((sub) => {
+      void sub
+        .where(`${TableName.AgentVaultSession}.source`, AgentVaultSessionSource.App)
+        .whereNull(`${TableName.AgentVaultSession}.oauthTokenSessionId`);
     });
 const live = (qb: Knex.QueryBuilder) =>
   void qb
@@ -63,6 +77,11 @@ const live = (qb: Knex.QueryBuilder) =>
       void sub
         .whereNull(`${TableName.AgentVaultSession}.onBehalfOfUserName`)
         .orWhereNotNull(`${TableName.AgentVaultSession}.onBehalfOfUserId`);
+    })
+    .where((sub) => {
+      void sub
+        .whereNot(`${TableName.AgentVaultSession}.source`, AgentVaultSessionSource.App)
+        .orWhereNotNull(`${TableName.AgentVaultSession}.oauthTokenSessionId`);
     });
 
 const statusFilter = (query: Knex.QueryBuilder, status: AgentVaultSessionStatus, now: Date) => {
@@ -177,12 +196,29 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
     }
   };
 
+  // An MCP session by the sign-in behind it. The replica may not have a sign-in made a moment ago, so callers that must
+  // not refuse a new one read the primary (onPrimary) on a miss.
+  const findByOauthTokenSessionId = async (
+    oauthTokenSessionId: string,
+    { onPrimary = false }: { onPrimary?: boolean } = {},
+    tx?: Knex
+  ): Promise<TAgentVaultSessions | undefined> => {
+    try {
+      return (await (tx || (onPrimary ? db : db.replicaNode()))(TableName.AgentVaultSession)
+        .where({ oauthTokenSessionId, source: AgentVaultSessionSource.App })
+        .first()) as TAgentVaultSessions | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find agent vault session by OAuth sign-in" });
+    }
+  };
+
   const findForList = async (
     {
       projectId,
       sessionId,
       actor,
       statuses,
+      sources,
       search,
       metadataFilter,
       limit,
@@ -192,6 +228,7 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
       sessionId?: string;
       actor?: { type: ActorType.USER | ActorType.IDENTITY; id: string };
       statuses?: AgentVaultSessionStatus[];
+      sources?: AgentVaultSessionSource[];
       search?: string;
       metadataFilter?: TAgentVaultSessionMetadataFilter;
       limit: number;
@@ -216,6 +253,7 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
             });
           });
         }
+        if (sources?.length) void query.whereIn(`${TableName.AgentVaultSession}.source`, sources);
         // Shared with the count query, so the pager describes the filtered set rather than the whole one.
         if (search) {
           const term = `%${sanitizeSqlLikeString(search)}%`;
@@ -251,6 +289,9 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
               ])
               .orWhereILike(`${TableName.AgentVaultSession}.onBehalfOfUserName`, term)
               .orWhereILike(`${TableName.AgentVaultSession}.onBehalfOfUserEmail`, term)
+              .orWhereILike(`${TableName.AgentVaultSession}.oauthClientName`, term)
+              // The app's host, shown beside its self-reported name, comes from the client ID.
+              .orWhereILike(`${TableName.AgentVaultSession}.oauthClientId`, term)
               .orWhereExists((sub) => {
                 void sub
                   .select(db.raw("1"))
@@ -327,6 +368,10 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
           db.ref("userId").withSchema(TableName.AgentVaultSession),
           db.ref("identityId").withSchema(TableName.AgentVaultSession),
           db.ref("label").withSchema(TableName.AgentVaultSession),
+          db.ref("source").withSchema(TableName.AgentVaultSession),
+          db.ref("oauthTokenSessionId").withSchema(TableName.AgentVaultSession),
+          db.ref("oauthClientId").withSchema(TableName.AgentVaultSession),
+          db.ref("oauthClientName").withSchema(TableName.AgentVaultSession),
           db.ref("expiresAt").withSchema(TableName.AgentVaultSession),
           db.ref("revokedAt").withSchema(TableName.AgentVaultSession),
           db.ref("createdAt").withSchema(TableName.AgentVaultSession),
@@ -356,6 +401,10 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
         userId: string | null;
         identityId: string | null;
         label: string | null;
+        source: string;
+        oauthTokenSessionId: string | null;
+        oauthClientId: string | null;
+        oauthClientName: string | null;
         expiresAt: Date | null;
         revokedAt: Date | null;
         createdAt: Date;
@@ -390,6 +439,10 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
           onBehalfOfUserId: row.onBehalfOfUserId,
           onBehalfOfUserName: row.onBehalfOfUserName,
           label: row.label,
+          source: row.source as AgentVaultSessionSource,
+          oauthTokenSessionId: row.oauthTokenSessionId,
+          oauthClientId: row.oauthClientId,
+          oauthClientName: row.oauthClientName,
           actor: toSessionActor(row),
           onBehalfOf:
             row.onBehalfOfUserName !== null
@@ -430,10 +483,16 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
   // Conditional so two concurrent revokes cannot both believe they were the one that revoked it. The loser
   // gets no row back, which is what keeps the audit trail down to a single revocation. A session whose owner, or the
   // user it was started on behalf of, was deleted is skipped too: updatedAt is the only record of when, and this write
-  // would move it.
-  const revokeIfActive = async (id: string, revokedAt: Date, tx?: Knex) => {
+  // would move it. So is an MCP session whose sign-in is gone, unless the caller deleted that sign-in a moment ago
+  // (endedOauthSignIn), when updatedAt already says now.
+  const revokeIfActive = async (
+    id: string,
+    revokedAt: Date,
+    tx?: Knex,
+    { endedOauthSignIn = false }: { endedOauthSignIn?: boolean } = {}
+  ) => {
     try {
-      const [row] = (await (tx || db)(TableName.AgentVaultSession)
+      const query = (tx || db)(TableName.AgentVaultSession)
         .where({ id })
         .whereNull("revokedAt")
         .where((qb) => {
@@ -441,8 +500,13 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
         })
         .where((qb) => {
           void qb.whereNull("onBehalfOfUserName").orWhereNotNull("onBehalfOfUserId");
-        })
-        .update({ revokedAt }, "*")) as TAgentVaultSessions[];
+        });
+      if (!endedOauthSignIn) {
+        void query.where((qb) => {
+          void qb.whereNot("source", AgentVaultSessionSource.App).orWhereNotNull("oauthTokenSessionId");
+        });
+      }
+      const [row] = (await query.update({ revokedAt }, "*")) as TAgentVaultSessions[];
       return row as TAgentVaultSessions | undefined;
     } catch (error) {
       throw new DatabaseError({ error, name: "Revoke agent vault session" });
@@ -450,7 +514,7 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
   };
 
   // One statement on the primary: the row is locked, then rewritten only if it still has an owner (and, on a
-  // user's behalf, its user), and its label
+  // user's behalf, its user; for an MCP session, its sign-in), and its label
   // before the write comes back. So two quick edits can't both read a stale label, the caller audits what
   // actually changed, and a session whose owner was just deleted isn't written even if a replica hasn't seen
   // that yet: updatedAt is the only record of when the owner went. No row back means no such session.
@@ -458,12 +522,14 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
     try {
       const { rows } = (await (tx || db).raw(
         `WITH previous AS (
-          SELECT id, label, "userId", "identityId", "onBehalfOfUserId", "onBehalfOfUserName"
+          SELECT id, label, "userId", "identityId", "onBehalfOfUserId", "onBehalfOfUserName", "source",
+            "oauthTokenSessionId"
           FROM ?? WHERE id = ? AND "projectId" = ? FOR UPDATE
         ), updated AS (
           UPDATE ?? AS session SET label = ? FROM previous
           WHERE session.id = previous.id AND (previous."userId" IS NOT NULL OR previous."identityId" IS NOT NULL)
             AND (previous."onBehalfOfUserName" IS NULL OR previous."onBehalfOfUserId" IS NOT NULL)
+            AND (previous."source" <> 'oauth' OR previous."oauthTokenSessionId" IS NOT NULL)
           RETURNING session.id
         )
         SELECT previous.label AS "previousLabel", EXISTS (SELECT 1 FROM updated) AS "isUpdated" FROM previous`,
@@ -482,8 +548,25 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
       const row = (await (tx || db)(TableName.AgentVaultSession)
         .where({ id, projectId })
         .forUpdate()
-        .first("label", "userId", "identityId", "onBehalfOfUserId", "onBehalfOfUserName")) as
-        | Pick<TAgentVaultSessions, "label" | "userId" | "identityId" | "onBehalfOfUserId" | "onBehalfOfUserName">
+        .first(
+          "label",
+          "userId",
+          "identityId",
+          "onBehalfOfUserId",
+          "onBehalfOfUserName",
+          "source",
+          "oauthTokenSessionId"
+        )) as
+        | Pick<
+            TAgentVaultSessions,
+            | "label"
+            | "userId"
+            | "identityId"
+            | "onBehalfOfUserId"
+            | "onBehalfOfUserName"
+            | "source"
+            | "oauthTokenSessionId"
+          >
         | undefined;
       if (!row) return undefined;
       return { previousLabel: row.label ?? null, isEditable: !isOrphanedSession(row) };
@@ -519,6 +602,7 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
     ...orm,
     findByTokenHash,
     findByTokenHashOnPrimary,
+    findByOauthTokenSessionId,
     findForList,
     revokeIfActive,
     updateLabel,

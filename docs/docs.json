@@ -777,6 +777,7 @@
                 "group": "Guides",
                 "pages": [
                   "documentation/platform/agent-vault/guides/overview",
+                  "documentation/platform/agent-vault/guides/apps",
                   {
                     "group": "Agents",
                     "icon": "/images/agent-vault-agents/stack-agents.svg",
@@ -894,7 +895,8 @@
                     "root": "documentation/platform/agent-vault/proxies",
                     "pages": [
                       "documentation/platform/agent-vault/certificate-trust",
-                      "documentation/platform/agent-vault/socks5"
+                      "documentation/platform/agent-vault/socks5",
+                      "documentation/platform/agent-vault/mcp-endpoint"
                     ]
                   },
                   "documentation/platform/agent-vault/hooks",

@@ -1,6 +1,7 @@
 import { registerAgentVaultAccessBundleRouter } from "./agent-vault-access-bundle-router";
 import { registerAgentVaultDelegationRouter } from "./agent-vault-delegation-router";
 import { registerAgentVaultHookRouter } from "./agent-vault-hook-router";
+import { registerAgentVaultMcpEndpointRouter } from "./agent-vault-mcp-endpoint-router";
 import { registerAgentVaultMembershipRouter } from "./agent-vault-membership-router";
 import { registerAgentVaultOauthRouter } from "./agent-vault-oauth-router";
 import { registerAgentVaultProxyAgentRouter } from "./agent-vault-proxy-agent-router";
@@ -38,4 +39,5 @@ export const registerAgentVaultRouters = async (server: FastifyZodProvider) => {
   await server.register(registerAgentVaultDelegationRouter, { prefix: "/delegations" });
   await server.register(registerAgentVaultOauthRouter, { prefix: "/oauth" });
   await server.register(registerAgentVaultProxyAgentRouter, { prefix: "/proxy" });
+  await server.register(registerAgentVaultMcpEndpointRouter, { prefix: "/mcp" });
 };
