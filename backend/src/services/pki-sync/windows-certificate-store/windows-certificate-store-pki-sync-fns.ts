@@ -774,6 +774,12 @@ export const windowsCertificateStorePkiSyncFactory = ({
       );
     }
 
+    // An earlier removal's copy left behind fails only a retry with nothing selected, which is about those copies. It
+    // stays marked either way, so it never fails a removal of an unrelated certificate.
+    const isRequested = (entry: TStoreInstalledCertificate | undefined) =>
+      entry !== undefined &&
+      (targetIds.size === 0 || Boolean(entry.certificateId && targetIds.has(entry.certificateId)));
+
     let stillBound: TStoreInstalledCertificate[] = [];
     let undeletable: { entry: TStoreInstalledCertificate; reason: string }[] = [];
     if (retire.length > 0) {
@@ -783,10 +789,10 @@ export const windowsCertificateStorePkiSyncFactory = ({
         target,
         gatewayDeps
       );
-      stillBound = result.stillBound.map((index) => retire[index]).filter(Boolean);
+      stillBound = result.stillBound.map((index) => retire[index]).filter(isRequested);
       undeletable = result.undeletable
         .map(({ index, reason }) => ({ entry: retire[index], reason }))
-        .filter(({ entry }) => Boolean(entry));
+        .filter(({ entry }) => isRequested(entry));
       const deletedKeys = new Set(
         result.deleted
           .map((index) => retire[index])
