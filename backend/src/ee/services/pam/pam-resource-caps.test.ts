@@ -264,6 +264,13 @@ describe("PAM discovery import caps", () => {
     expect(results.every((r) => !r.message?.includes("maximum"))).toBe(true);
   });
 
+  test("imports a repeated discovered account once", async () => {
+    const { importAccounts, pamAccountService } = setup({ folderCap: 5, folderUsed: 4 });
+    const { results } = await importAccounts(["a", "a"]);
+    expect(pamAccountService.create).toHaveBeenCalledTimes(1);
+    expect(results[1]).toMatchObject({ discoveredAccountId: "a", status: "error" });
+  });
+
   test("checks the paid account limit against the whole batch", async () => {
     const { importAccounts, pamAccountService } = setup({ folderUsed: 0, accountsCap: 41, orgAccounts: 39 });
     const { results } = await importAccounts(["a", "b", "c"]);

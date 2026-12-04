@@ -324,10 +324,30 @@ export const membershipDALFactory = (db: TDbClient) => {
     }
   };
 
+  const deleteLapsedResourceMembers = async (scopeResourceType: string, scopeResourceId: string, tx?: Knex) => {
+    try {
+      const conn = tx || db;
+      await conn(TableName.Membership)
+        .where({ scope: RESOURCE_SCOPE, scopeResourceType, scopeResourceId })
+        .whereNotIn(
+          `${TableName.Membership}.id`,
+          conn(TableName.MembershipRole)
+            .where((qb) => {
+              void qb.where("isTemporary", false).orWhere("temporaryAccessEndTime", ">", new Date());
+            })
+            .select("membershipId")
+        )
+        .delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "DeleteLapsedResourceMembers" });
+    }
+  };
+
   return {
     ...orm,
     lockById,
     countResourceMembers,
+    deleteLapsedResourceMembers,
     findResourceMembershipsForActor,
     findResourceMembershipsForActors,
     findResourceMembershipsForGroup,

@@ -302,6 +302,7 @@ describe("pamMembership member caps", () => {
           .mockResolvedValue([]),
         transaction: vi.fn((cb: (trx: unknown) => unknown) => cb({})),
         countResourceMembers: vi.fn().mockResolvedValue(used),
+        deleteLapsedResourceMembers: vi.fn(),
         create: vi.fn().mockResolvedValue({ id: "membership-new", createdAt: new Date() })
       },
       membershipRoleDAL: {
@@ -329,6 +330,7 @@ describe("pamMembership member caps", () => {
   test("refuses a member once the folder holds as many as its plan allows", async () => {
     const { deps, addToFolder } = buildCapService({ cap: 2, used: 2 });
     await expect(addToFolder()).rejects.toThrow("This folder already has the maximum of 2 members");
+    expect(deps.membershipDAL.deleteLapsedResourceMembers).toHaveBeenCalledWith("pam-folder", FOLDER_ID, {});
     expect(deps.membershipDAL.countResourceMembers).toHaveBeenCalledWith("pam-folder", FOLDER_ID, {});
     expect(deps.membershipDAL.create).not.toHaveBeenCalled();
   });

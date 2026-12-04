@@ -1031,8 +1031,17 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
       return { rotationAccountId, rotationStatus, rotationMessage: message, accountType, scheduledRotationEnabled };
     };
 
+    const seenIds = new Set<string>();
     const results = await Promise.all(
       accounts.map(async (item): Promise<TImportDiscoveredResult> => {
+        if (seenIds.has(item.discoveredAccountId)) {
+          return {
+            discoveredAccountId: item.discoveredAccountId,
+            status: PamDiscoveryImportStatus.Error,
+            message: "This discovered account appears more than once in the import"
+          };
+        }
+        seenIds.add(item.discoveredAccountId);
         const capMessage = overCap.get(item.discoveredAccountId);
         if (capMessage) {
           return {

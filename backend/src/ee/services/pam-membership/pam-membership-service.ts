@@ -71,6 +71,7 @@ type TPamMembershipServiceFactoryDep = {
     | "lockById"
     | "transaction"
     | "countResourceMembers"
+    | "deleteLapsedResourceMembers"
   >;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "find" | "delete" | "update">;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "deleteStepApproversBySubject" | "deleteBypassersBySubject">;
@@ -791,6 +792,7 @@ export const pamMembershipServiceFactory = ({
       }
 
       if (resourceLimits.max(memberLimit) !== null) {
+        await membershipDAL.deleteLapsedResourceMembers(resourceType, resourceId, tx);
         resourceLimits.assertWithin({
           limit: memberLimit,
           used: await membershipDAL.countResourceMembers(resourceType, resourceId, tx),
