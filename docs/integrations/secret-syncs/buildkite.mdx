@@ -88,7 +88,7 @@ Infisical needs a Buildkite API access token that can read organizations, cluste
 
         - **Organization**: The Buildkite organization that owns the cluster
         - **Cluster**: The Buildkite cluster to sync secrets to
-        - **Pipelines (optional)**: The pipelines in the cluster that can read the synced secrets (leave it empty to let every pipeline in the cluster read them)
+        - **Pipelines (optional)**: The pipelines in the cluster that can read the synced secrets (if you select none, the sync doesn't set or change access policies)
 
         ![Configure Destination](/images/secret-syncs/buildkite/configure-destination.png)
 

@@ -12,6 +12,21 @@ import {
 import { TSyncOptionsConfig } from "@app/services/secret-sync/secret-sync-types";
 
 import { SECRET_SYNC_NAME_MAP } from "../secret-sync-maps";
+import { BUILDKITE_MAX_PIPELINES } from "./buildkite-sync-constants";
+
+const BuildkitePipelineSchema = z.object({
+  id: z
+    .string()
+    .trim()
+    .uuid("Pipeline ID must be a UUID")
+    .describe(SecretSyncs.DESTINATION_CONFIG.BUILDKITE.pipelineId),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Pipeline name required")
+    .max(255)
+    .describe(SecretSyncs.DESTINATION_CONFIG.BUILDKITE.pipelineName)
+});
 
 const BuildkiteSyncDestinationConfigSchema = z.object({
   organizationSlug: BuildkiteOrganizationSlugSchema.describe(SecretSyncs.DESTINATION_CONFIG.BUILDKITE.organizationSlug),
@@ -26,12 +41,13 @@ const BuildkiteSyncDestinationConfigSchema = z.object({
     .min(1, "Cluster name required")
     .max(255)
     .describe(SecretSyncs.DESTINATION_CONFIG.BUILDKITE.clusterName),
-  pipelines: z
-    .object({
-      id: z.string().trim().uuid("Pipeline ID must be a UUID"),
-      name: z.string().trim().min(1, "Pipeline name required").max(255)
-    })
-    .array()
+  pipelines: BuildkitePipelineSchema.array().optional().describe(SecretSyncs.DESTINATION_CONFIG.BUILDKITE.pipelines)
+});
+
+// Bounded only on input, so lowering the limit later never stops a saved sync from loading
+const BuildkiteSyncDestinationConfigInputSchema = BuildkiteSyncDestinationConfigSchema.extend({
+  pipelines: BuildkitePipelineSchema.array()
+    .max(BUILDKITE_MAX_PIPELINES, `Select at most ${BUILDKITE_MAX_PIPELINES} pipelines`)
     .optional()
     .describe(SecretSyncs.DESTINATION_CONFIG.BUILDKITE.pipelines)
 });
@@ -49,14 +65,14 @@ export const CreateBuildkiteSyncSchema = GenericCreateSecretSyncFieldsSchema(
   SecretSync.Buildkite,
   BuildkiteSyncOptionsConfig
 ).extend({
-  destinationConfig: BuildkiteSyncDestinationConfigSchema
+  destinationConfig: BuildkiteSyncDestinationConfigInputSchema
 });
 
 export const UpdateBuildkiteSyncSchema = GenericUpdateSecretSyncFieldsSchema(
   SecretSync.Buildkite,
   BuildkiteSyncOptionsConfig
 ).extend({
-  destinationConfig: BuildkiteSyncDestinationConfigSchema.optional()
+  destinationConfig: BuildkiteSyncDestinationConfigInputSchema.optional()
 });
 
 export const BuildkiteSyncListItemSchema = z

@@ -117,7 +117,8 @@ export const BuildkiteConnectionForm = ({ appConnection, onSubmit }: Props) => {
               />
               <FieldDescription id="api-token-description">
                 Create one in Buildkite under Personal settings &gt; API Access Tokens, with READ
-                access to Organizations and Clusters, and READ and WRITE access to Secrets.
+                access to Organizations, Clusters, and Pipelines, and READ and WRITE access to
+                Secrets.
               </FieldDescription>
               <FieldError id="api-token-error" errors={[error]} />
             </Field>

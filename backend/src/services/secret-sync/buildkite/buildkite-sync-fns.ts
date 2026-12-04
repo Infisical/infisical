@@ -108,25 +108,39 @@ const writeBuildkiteSecret = async (
   policy?: string,
   existing?: TBuildkiteSecret
 ) => {
-  const { apiToken } = secretSync.connection.credentials;
   const secretsPath = getSecretsPath(secretSync);
 
   try {
-    if (!existing) {
-      await buildkiteRequest(apiToken, { method: "POST", path: secretsPath, data: { key, value, policy } }, options);
-      return;
-    }
-
-    const secretPath = `${secretsPath}/${encodeURIComponent(existing.id)}`;
-    // Before the value, so a new value never reaches a pipeline the policy is about to exclude.
-    // shortcut: compares the policy text, so a policy Buildkite stores reformatted is rewritten on every run; parse
-    // both as YAML if that happens.
-    if (policy && existing.policy?.trim() !== policy) {
-      await buildkiteRequest(apiToken, { method: "PUT", path: secretPath, data: { policy } }, options);
-    }
-    await buildkiteRequest(apiToken, { method: "PUT", path: `${secretPath}/value`, data: { value } }, options);
+    await buildkiteRequest(
+      secretSync.connection.credentials.apiToken,
+      existing
+        ? { method: "PUT", path: `${secretsPath}/${encodeURIComponent(existing.id)}/value`, data: { value } }
+        : { method: "POST", path: secretsPath, data: { key, value, policy } },
+      options
+    );
   } catch (error) {
     throw toSyncError(error, `Failed to write Buildkite secret '${key}'`, key);
+  }
+};
+
+// shortcut: compares the policy text, so a policy Buildkite stores reformatted is rewritten on every run; parse both as
+// YAML if that happens.
+const applyBuildkiteSecretPolicy = async (
+  secretSync: TBuildkiteSyncWithCredentials,
+  options: TBuildkiteRequestOptions,
+  secret: TBuildkiteSecret,
+  policy?: string
+) => {
+  if (!policy || secret.policy?.trim() === policy) return;
+
+  try {
+    await buildkiteRequest(
+      secretSync.connection.credentials.apiToken,
+      { method: "PUT", path: `${getSecretsPath(secretSync)}/${encodeURIComponent(secret.id)}`, data: { policy } },
+      options
+    );
+  } catch (error) {
+    throw toSyncError(error, `Failed to set the access policy of Buildkite secret '${secret.key}'`, secret.key);
   }
 };
 
@@ -246,6 +260,11 @@ export const BuildkiteSyncFns = {
     }
 
     for (const [key, { value }] of Object.entries(secretMap)) {
+      const existing = secretsByKey.get(key);
+      // Before the value, so a new value never reaches a pipeline the policy excludes. Also when the value is empty,
+      // because Buildkite then keeps the old value, which those pipelines could otherwise still read.
+      if (existing) await applyBuildkiteSecretPolicy(secretSync, options, existing, policy);
+
       if (!value) {
         // Buildkite refuses a blank value
         logger.info(`Skipping Buildkite secret with no value [syncId=${secretSync.id}] [key=${key}]`);
@@ -253,7 +272,7 @@ export const BuildkiteSyncFns = {
         continue;
       }
 
-      await writeBuildkiteSecret(secretSync, options, key, value, policy, secretsByKey.get(key));
+      await writeBuildkiteSecret(secretSync, options, key, value, policy, existing);
     }
 
     const renamedIds = new Set(renamedSecrets.map(({ id }) => id));

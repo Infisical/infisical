@@ -24,3 +24,5 @@ export const isValidBuildkiteSecretKey = (key: string) =>
 // Buildkite documents 8 KB but accepts up to this many bytes, and answers anything larger with a 500 rather than a
 // validation error
 export const BUILDKITE_MAX_SECRET_VALUE_BYTES = 32_767;
+
+export const BUILDKITE_MAX_PIPELINES = 100;

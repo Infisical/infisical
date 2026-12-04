@@ -21,9 +21,7 @@ export const BuildkiteSyncDestinationSection = ({ secretSync }: Props) => {
       <Detail>
         <DetailLabel>Pipelines</DetailLabel>
         <DetailValue>
-          {pipelines?.length
-            ? pipelines.map(({ name }) => name).join(", ")
-            : "All pipelines in the cluster"}
+          {pipelines?.length ? pipelines.map(({ name }) => name).join(", ") : "None selected"}
         </DetailValue>
       </Detail>
     </>

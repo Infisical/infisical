@@ -203,6 +203,15 @@ describe("BuildkiteSyncFns.syncSecrets", () => {
       );
     });
 
+    it("restricts an existing secret even when its new value is empty, because Buildkite keeps the old value", async () => {
+      const destination = fakeBuildkite({ API_KEY: "old" });
+
+      await BuildkiteSyncFns.syncSecrets(syncWith({}, { pipelines }), payloadOf({ API_KEY: "" }));
+
+      expect(destination()).toEqual({ API_KEY: "old" });
+      expect(destination.secret("API_KEY")?.policy).toBe(policy);
+    });
+
     it("doesn't rewrite a policy that already allows exactly those pipelines", async () => {
       fakeBuildkite({ API_KEY: "old" }, { API_KEY: { policy } });
 

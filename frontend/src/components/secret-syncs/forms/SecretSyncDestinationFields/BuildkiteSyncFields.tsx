@@ -176,7 +176,7 @@ export const BuildkiteSyncFields = () => {
                   onChange(options.map((option) => ({ id: option.id, name: option.name })))
                 }
                 options={pipelines}
-                placeholder="All pipelines in the cluster"
+                placeholder="Select pipelines..."
                 emptyMessage={
                   pipelinesError
                     ? "Unable to load Buildkite pipelines. Check that the connection's API access token has the read_pipelines scope."
@@ -188,8 +188,9 @@ export const BuildkiteSyncFields = () => {
                 modal
               />
               <FieldDescription id="secret-sync-buildkite-pipelines-description">
-                Only these pipelines can read the synced secrets. Leave empty to let every pipeline
-                in the cluster read them.
+                Only these pipelines can read the synced secrets. If you select none, Infisical
+                creates secrets without an access policy and doesn&apos;t change the policies of
+                existing secrets.
               </FieldDescription>
               <FieldError id="secret-sync-buildkite-pipelines-error" errors={[error]} />
             </FieldContent>
