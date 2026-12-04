@@ -2,6 +2,7 @@ import { AxiosResponse, isAxiosError } from "axios";
 import RE2 from "re2";
 
 import { isRetryableRequestError, request } from "@app/lib/config/request";
+import { applyJitter, delay } from "@app/lib/delay";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
@@ -41,9 +42,10 @@ const BUILDKITE_MAX_PAGES = 100;
 const BUILDKITE_MAX_RATE_LIMIT_WAITS = 5;
 const BUILDKITE_MAX_RATE_LIMIT_WAIT_SECONDS = 60;
 const BUILDKITE_MIN_RATE_LIMIT_WAIT_SECONDS = 3;
-// Every sync on a token waits for the same reset, so the retries are spread over an extra 0-50% of the wait
-// instead of all landing at the same instant and hitting the limit again
-const BUILDKITE_RATE_LIMIT_JITTER_RATIO = 0.5;
+// Every sync on a token waits for the same reset, so the retries are spread instead of all landing at the same instant
+// and hitting the limit again. applyJitter moves a delay up to 20% either way, so jittering 1.25 times the wait lands
+// between 1 and 1.5 times it, never before the reset.
+const BUILDKITE_RATE_LIMIT_JITTER_BASE = 1.25;
 
 const NEXT_PAGE_LINK = new RE2('rel="next"');
 
@@ -88,11 +90,6 @@ export const getBuildkiteErrorMessage = (error: unknown) => {
   return error instanceof Error ? error.message : "Unknown error";
 };
 
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-
 // Buildkite counts requests per user and per organization each minute. A 429 says in its body when the limit it hit
 // resets, and the headers carry the reset of both limits. The wait never drops below a floor, because a reset of 0
 // would retry every waiting request at once.
@@ -112,7 +109,7 @@ const getRateLimitDelayMs = (error: unknown) => {
     BUILDKITE_MAX_RATE_LIMIT_WAIT_SECONDS
   );
 
-  return waitSeconds * 1000 * (1 + Math.random() * BUILDKITE_RATE_LIMIT_JITTER_RATIO);
+  return applyJitter(waitSeconds * 1000 * BUILDKITE_RATE_LIMIT_JITTER_BASE);
 };
 
 export const buildkiteRequest = async <T>(
@@ -143,7 +140,7 @@ export const buildkiteRequest = async <T>(
 
     if (!waitOnRateLimit || delayMs === undefined || rateLimitWaits >= BUILDKITE_MAX_RATE_LIMIT_WAITS) throw error;
 
-    await sleep(delayMs);
+    await delay(delayMs);
 
     return buildkiteRequest(apiToken, { method, path, params, data }, { waitOnRateLimit }, rateLimitWaits + 1);
   }
