@@ -1,7 +1,15 @@
 import { Controller, useFieldArray, useFormContext } from "react-hook-form";
 import { Plus, Trash2 } from "lucide-react";
 
-import { Button, Field, FieldError, FieldLabel, Input, Toggle } from "@app/components/v3";
+import {
+  Button,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  Input,
+  Toggle
+} from "@app/components/v3";
 
 import { TPkiSyncForm } from "./schemas/pki-sync-schema";
 import { MAX_IIS_BINDINGS } from "./schemas/windows-certificate-store-pki-sync-destination-schema";
@@ -101,6 +109,7 @@ export const PkiSyncIisBindingsFields = () => {
             <Plus className="size-4" /> Add Binding
           </Button>
         </div>
+        <FieldDescription>Up to {MAX_IIS_BINDINGS} bindings.</FieldDescription>
       </div>
     </Field>
   );

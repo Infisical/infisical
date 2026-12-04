@@ -4,6 +4,7 @@ import { Info, Plus, Trash2 } from "lucide-react";
 import {
   Button,
   Field,
+  FieldDescription,
   FieldError,
   FieldLabel,
   Input,
@@ -86,6 +87,7 @@ export const WindowsCertificateStoreSyncOptions = () => {
               <Plus className="size-4" /> Add Account
             </Button>
           </div>
+          <FieldDescription>Up to {MAX_PRIVATE_KEY_ACCESS_ACCOUNTS} accounts.</FieldDescription>
         </div>
       </Field>
     </>
