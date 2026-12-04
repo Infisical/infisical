@@ -286,7 +286,9 @@ const Dashboard = () => {
         <StatusBand
           stats={stats}
           history={history}
-          issuedThisWeek={weekTrend?.periods.reduce((sum, period) => sum + period.issued, 0)}
+          issuedThisWeek={weekTrend?.periods
+            .slice(-7)
+            .reduce((sum, period) => sum + period.issued, 0)}
         />
         <AttentionList stats={stats} />
         <TrendCard
