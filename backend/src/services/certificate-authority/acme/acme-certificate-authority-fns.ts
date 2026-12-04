@@ -7,10 +7,9 @@ import RE2 from "re2";
 
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { getConfig } from "@app/lib/config/env";
@@ -173,8 +172,8 @@ type TAcmeCertificateAuthorityFnsDeps = {
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById">;
   certificateProfileDAL?: Pick<TCertificateProfileDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   instanceConfigService: TInstanceConfigService;
@@ -190,8 +189,8 @@ type TOrderCertificateDeps = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   certificateProfileDAL?: Pick<TCertificateProfileDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   instanceConfigService: TInstanceConfigService;
@@ -378,14 +377,14 @@ export const executeAcmeOrder = async (
     kmsDataKeyService,
     kmsKeyService,
     certificateProfileDAL,
-    gatewayV2Service,
-    gatewayPoolService,
+    gatewayConnectionService,
+    gatewayRoutingService,
     keyStore,
     oidcIssuerService,
     instanceConfigService
   } = deps;
 
-  const powerDnsDeps: TPowerDnsProviderDeps = { gatewayV2Service, gatewayPoolService, keyStore };
+  const powerDnsDeps: TPowerDnsProviderDeps = { gatewayConnectionService, gatewayRoutingService, keyStore };
 
   const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
   if (!ca.externalCa || ca.externalCa.type !== CaType.ACME) {
@@ -574,7 +573,7 @@ export const executeAcmeOrder = async (
             acmeCa.configuration.dnsProviderConfig.hostedZoneId,
             recordName,
             recordValue,
-            { gatewayV2Service, gatewayPoolService, abortSignal }
+            { gatewayConnectionService, gatewayRoutingService, abortSignal }
           );
           break;
         }
@@ -681,7 +680,7 @@ export const executeAcmeOrder = async (
             acmeCa.configuration.dnsProviderConfig.hostedZoneId,
             recordName,
             recordValue,
-            { gatewayV2Service, gatewayPoolService }
+            { gatewayConnectionService, gatewayRoutingService }
           );
           break;
         }
@@ -802,8 +801,8 @@ export const AcmeCertificateAuthorityFns = ({
   pkiSyncDAL,
   pkiSyncQueue,
   certificateProfileDAL,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   keyStore,
   oidcIssuerService,
   instanceConfigService
@@ -1079,8 +1078,8 @@ export const AcmeCertificateAuthorityFns = ({
         certificateSecretDAL,
         kmsDataKeyService,
         kmsKeyService,
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         keyStore,
         oidcIssuerService,
         instanceConfigService
@@ -1154,8 +1153,8 @@ export const AcmeCertificateAuthorityFns = ({
         kmsDataKeyService,
         kmsKeyService,
         certificateProfileDAL,
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         keyStore,
         oidcIssuerService,
         instanceConfigService

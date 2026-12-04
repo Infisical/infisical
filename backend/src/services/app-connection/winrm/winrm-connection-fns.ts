@@ -1,5 +1,4 @@
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
@@ -11,8 +10,8 @@ import { WinRMConnectionMethod } from "./winrm-connection-enums";
 import { TWinRMConnectionConfig } from "./winrm-connection-types";
 
 export type TWinRMGatewayDeps = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 export type TWinRMCredentials = {
@@ -48,15 +47,17 @@ export const executeWinRMGatewayOperation = async <T>(
   },
   deps: TWinRMGatewayDeps
 ): Promise<T> => {
-  const { gatewayV2Service, gatewayPoolService } = deps;
+  const { gatewayConnectionService, gatewayRoutingService } = deps;
 
-  if (args.gatewayPoolId && !gatewayPoolService) {
-    throw new InternalServerError({ message: "Pool-backed connections require gatewayPoolService at the call site" });
+  if (args.gatewayPoolId && !gatewayRoutingService) {
+    throw new InternalServerError({
+      message: "Pool-backed connections require gatewayRoutingService at the call site"
+    });
   }
 
   const gatewayId =
-    args.gatewayPoolId && gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({
+    args.gatewayPoolId && gatewayRoutingService
+      ? await gatewayRoutingService.resolveEffectiveGatewayId({
           gatewayId: args.gatewayId,
           gatewayPoolId: args.gatewayPoolId
         })
@@ -70,7 +71,7 @@ export const executeWinRMGatewayOperation = async <T>(
 
   await blockLocalAndPrivateIpAddresses(`winrm://${args.credentials.host}:${args.credentials.port}`, true);
 
-  const connectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const connectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost: args.credentials.host,
     targetPort: args.credentials.port
@@ -111,7 +112,7 @@ export const executeWinRMGatewayOperation = async <T>(
 
 export const validateWinRMConnectionCredentials = async (
   config: TWinRMConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
 ) => {
   try {
     await executeWinRMGatewayOperation<{ ok: boolean }>(
@@ -121,7 +122,7 @@ export const validateWinRMConnectionCredentials = async (
         credentials: config.credentials,
         endpoint: WinRmRpcEndpoint.Test
       },
-      { gatewayV2Service }
+      { gatewayConnectionService }
     );
 
     return config.credentials;

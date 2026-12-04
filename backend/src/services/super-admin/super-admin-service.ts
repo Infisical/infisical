@@ -1,6 +1,7 @@
 import { AccessScope, IdentityAuthMethod, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import {
   LoginMethod,
   ReadFrom,
@@ -26,7 +27,6 @@ import {
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
@@ -82,7 +82,7 @@ type TSuperAdminServiceFactoryDep = {
   membershipRoleDAL: TMembershipRoleDALFactory;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients" | "deleteByPrincipals">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "delete">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
   membershipService: Pick<TMembershipService, "within">;
@@ -128,7 +128,7 @@ export const superAdminServiceFactory = ({
   membershipRoleDAL,
   alertChannelRecipientDAL,
   pamSessionDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   projectAccessRevokeService,
   membershipService,
   orgMembershipService,
@@ -428,7 +428,7 @@ export const superAdminServiceFactory = ({
         orgIds: orgMemberships.map((m) => m.scopeOrgId),
         userIds: [userId],
         pamSessionDAL,
-        gatewayV2Service,
+        gatewayConnectionService,
         tx
       });
 
@@ -462,7 +462,7 @@ export const superAdminServiceFactory = ({
         orgIds: orgMemberships.map((m) => m.scopeOrgId),
         userIds,
         pamSessionDAL,
-        gatewayV2Service,
+        gatewayConnectionService,
         tx
       });
 

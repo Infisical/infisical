@@ -5,10 +5,12 @@ import pLimit from "p-limit";
 import { z } from "zod";
 
 import { DomainError } from "@app/domains/lib/errors";
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { delay } from "@app/lib/delay";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
@@ -93,9 +95,9 @@ export type THostScanDeps = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "find">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "selectGatewayFromPool">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "selectGatewayFromPool">;
   keyStore: Pick<TKeyStoreFactory, "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
 };
@@ -158,7 +160,7 @@ const selectScanGateway = async (
   deps: THostScanDeps
 ): Promise<TScanGateway> => {
   if (connection.gatewayPoolId) {
-    const selected = await deps.gatewayPoolService.selectGatewayFromPool({
+    const selected = await deps.gatewayRoutingService.selectGatewayFromPool({
       poolId: connection.gatewayPoolId,
       filter: (gateway) => hasCapability(gateway.capabilities, type.capability),
       unavailableMessage:
@@ -166,7 +168,7 @@ const selectScanGateway = async (
     });
     return { gatewayId: selected.id, gatewayName: selected.name, fingerprintGatewayKey: connection.gatewayPoolId };
   }
-  const gateway = await deps.gatewayV2DAL.findById(connection.gatewayId as string);
+  const gateway = await deps.gatewayReadService.findGatewayById({ gatewayId: connection.gatewayId as string });
   if (!gateway) {
     throw new BadRequestError({
       message: `The gateway of ${connectionKindOf(type.app)} connection '${connection.name}' no longer exists`
@@ -312,7 +314,7 @@ export const runGatewayScan = async <TFailure extends TGatewayScanFailure, TResu
   },
   deps: THostScanDeps
 ): Promise<TResult> => {
-  const connectionDetails = await deps.gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const connectionDetails = await deps.gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId: host.gatewayId,
     targetHost: host.targetHost,
     targetPort: host.targetPort

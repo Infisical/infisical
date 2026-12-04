@@ -48,7 +48,7 @@ const KERBEROS_CREDENTIALS: TADCSKerberosCredentials = {
 const NTLM_CREDENTIALS = { host: "ca01.corp.example.com", username: "CORP\\svc-pki", password: "s3cret-pass" };
 
 const buildDeps = ({ adcsKerberos }: { adcsKerberos?: boolean } = {}) => {
-  const getGatewayById = vi.fn(async ({ gatewayId }: { gatewayId: string }) => ({
+  const getGatewayById = vi.fn(async (gatewayId: string) => ({
     id: gatewayId,
     name: "gw-east",
     capabilities: adcsKerberos === undefined ? {} : { adcsKerberos }
@@ -57,11 +57,11 @@ const buildDeps = ({ adcsKerberos }: { adcsKerberos?: boolean } = {}) => {
     async () => POOL_GATEWAY_ID
   );
   const deps = {
-    gatewayV2Service: {
-      getGatewayById,
+    gatewayReadService: { getGatewayById },
+    gatewayConnectionService: {
       getPlatformConnectionDetailsByGatewayId: vi.fn(async () => ({ relayHost: "relay", gateway: {}, relay: {} }))
     },
-    gatewayPoolService: { resolveEffectiveGatewayId }
+    gatewayRoutingService: { resolveEffectiveGatewayId }
   } as unknown as Required<TADCSGatewayDeps>;
   return { deps, getGatewayById, resolveEffectiveGatewayId };
 };
@@ -450,7 +450,11 @@ describe("validateADCSConnectionCredentials", () => {
       const { deps } = buildDeps({ adcsKerberos: true });
 
       await expect(
-        validateADCSConnectionCredentials(kerberosConfig({ username }), deps.gatewayV2Service)
+        validateADCSConnectionCredentials(
+          kerberosConfig({ username }),
+          deps.gatewayConnectionService,
+          deps.gatewayReadService
+        )
       ).resolves.toMatchObject({ username });
     }
   );
@@ -462,7 +466,11 @@ describe("validateADCSConnectionCredentials", () => {
       const { deps } = buildDeps({ adcsKerberos: true });
 
       await expect(
-        validateADCSConnectionCredentials(kerberosConfig({ username }), deps.gatewayV2Service)
+        validateADCSConnectionCredentials(
+          kerberosConfig({ username }),
+          deps.gatewayConnectionService,
+          deps.gatewayReadService
+        )
       ).rejects.toThrow("Enter the pre-Windows 2000 logon name without a domain, such as svc-pki.");
       expect(state.requests).toHaveLength(0);
     }
@@ -472,7 +480,11 @@ describe("validateADCSConnectionCredentials", () => {
     const { deps } = buildDeps({ adcsKerberos: true });
 
     await expect(
-      validateADCSConnectionCredentials(kerberosConfig({ username: "svc@acme.com" }), deps.gatewayV2Service)
+      validateADCSConnectionCredentials(
+        kerberosConfig({ username: "svc@acme.com" }),
+        deps.gatewayConnectionService,
+        deps.gatewayReadService
+      )
     ).rejects.toThrow(
       "Username 'svc@acme.com' doesn't match Realm 'CORP.EXAMPLE.COM'. Use the pre-Windows 2000 logon name."
     );
@@ -489,7 +501,8 @@ describe("validateADCSConnectionCredentials", () => {
         gatewayId: GATEWAY_ID,
         credentials: { ...NTLM_CREDENTIALS, realm: "CORP.EXAMPLE.COM", spn: "host/ca01" }
       } as TADCSConnectionConfig,
-      deps.gatewayV2Service
+      deps.gatewayConnectionService,
+      deps.gatewayReadService
     );
 
     expect(credentials).toEqual(NTLM_CREDENTIALS);
@@ -499,7 +512,9 @@ describe("validateADCSConnectionCredentials", () => {
     respondWithError({ message: "logon failed for password s3cret-pass" });
     const { deps } = buildDeps({ adcsKerberos: true });
 
-    await expect(validateADCSConnectionCredentials(kerberosConfig({}), deps.gatewayV2Service)).rejects.toThrow(
+    await expect(
+      validateADCSConnectionCredentials(kerberosConfig({}), deps.gatewayConnectionService, deps.gatewayReadService)
+    ).rejects.toThrow(
       "Unable to validate connection: ADCS gateway operation failed: logon failed for password ********************"
     );
   });
@@ -595,7 +610,12 @@ describe("gateway changed without revalidating", () => {
       gatewayPoolId: null,
       credentials: KERBEROS_CREDENTIALS
     } as unknown as TADCSConnection;
-    const service = adcsConnectionService(async () => connection, deps.gatewayV2Service, deps.gatewayPoolService);
+    const service = adcsConnectionService(
+      async () => connection,
+      deps.gatewayConnectionService,
+      deps.gatewayReadService,
+      deps.gatewayRoutingService
+    );
 
     await expect(
       service.listCertificateTemplates(

@@ -1,6 +1,5 @@
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { getChefDataBagItem, updateChefDataBagItem } from "@app/ee/services/app-connections/chef";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { crypto } from "@app/lib/crypto";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
@@ -17,14 +16,14 @@ import {
   TGetChefSecrets
 } from "./chef-sync-types";
 
-type TChefSyncGatewayV2Service = Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-type TChefSyncGatewayPoolService = Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+type TChefSyncGatewayV2Service = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+type TChefSyncGatewayPoolService = Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 
 const resolveGatewayId = async (
   secretSync: TChefSyncWithCredentials,
-  gatewayPoolService: TChefSyncGatewayPoolService
+  gatewayRoutingService: TChefSyncGatewayPoolService
 ) => {
-  return gatewayPoolService.resolveEffectiveGatewayId({
+  return gatewayRoutingService.resolveEffectiveGatewayId({
     gatewayId: secretSync.connection.gatewayId,
     gatewayPoolId: secretSync.connection.gatewayPoolId
   });
@@ -110,7 +109,7 @@ const decryptValue = (secretKey: string, value: TChefEncryptedValue, secretSync:
 
 const getChefSecretsRaw = async (
   { serverUrl, userName, privateKey, orgName, dataBagName, dataBagItemName, gatewayId }: TGetChefSecrets,
-  gatewayV2Service: TChefSyncGatewayV2Service
+  gatewayConnectionService: TChefSyncGatewayV2Service
 ): Promise<TChefDataBagItemContent> => {
   const dataBagItem = await getChefDataBagItem(
     {
@@ -122,7 +121,7 @@ const getChefSecretsRaw = async (
       dataBagItemName,
       gatewayId
     },
-    gatewayV2Service
+    gatewayConnectionService
   );
 
   // Ensure the data bag item has an id field
@@ -136,7 +135,7 @@ const getChefSecretsRaw = async (
 const getChefSecrets = async (
   secretSync: TChefSyncWithCredentials,
   gatewayId: string | null,
-  gatewayV2Service: TChefSyncGatewayV2Service
+  gatewayConnectionService: TChefSyncGatewayV2Service
 ): Promise<TChefSecrets> => {
   const {
     connection,
@@ -155,7 +154,7 @@ const getChefSecrets = async (
       dataBagItemName,
       gatewayId
     },
-    gatewayV2Service
+    gatewayConnectionService
   );
 
   const { id, ...existingSecrets } = dataBagItem;
@@ -177,7 +176,7 @@ const updateChefSecrets = async (
   id: string,
   secrets: Record<string, TChefSecret>,
   gatewayId: string | null,
-  gatewayV2Service: TChefSyncGatewayV2Service
+  gatewayConnectionService: TChefSyncGatewayV2Service
 ) => {
   const {
     connection,
@@ -220,7 +219,7 @@ const updateChefSecrets = async (
       data: dataBagItemContent,
       gatewayId
     },
-    gatewayV2Service
+    gatewayConnectionService
   );
 };
 
@@ -228,8 +227,8 @@ export const ChefSyncFns = {
   async syncSecrets(
     secretSync: TChefSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayV2Service: TChefSyncGatewayV2Service,
-    gatewayPoolService: TChefSyncGatewayPoolService
+    gatewayConnectionService: TChefSyncGatewayV2Service,
+    gatewayRoutingService: TChefSyncGatewayPoolService
   ) {
     const secretMap = payload.flatten();
 
@@ -247,9 +246,9 @@ export const ChefSyncFns = {
       syncOptions: { disableSecretDeletion, keySchema }
     } = secretSync;
 
-    const gatewayId = await resolveGatewayId(secretSync, gatewayPoolService);
+    const gatewayId = await resolveGatewayId(secretSync, gatewayRoutingService);
 
-    const { id, secrets } = await getChefSecrets(secretSync, gatewayId, gatewayV2Service);
+    const { id, secrets } = await getChefSecrets(secretSync, gatewayId, gatewayConnectionService);
 
     // Create a map of the existing secrets
     const updatedSecretsMap = new Map(secrets.map((secret) => [secret.key, secret.value]));
@@ -273,17 +272,17 @@ export const ChefSyncFns = {
     // Convert map to object for Chef API
     const updatedSecrets = Object.fromEntries(updatedSecretsMap.entries());
 
-    await updateChefSecrets(secretSync, id, updatedSecrets, gatewayId, gatewayV2Service);
+    await updateChefSecrets(secretSync, id, updatedSecrets, gatewayId, gatewayConnectionService);
   },
 
   async getSecrets(
     secretSync: TChefSyncWithCredentials,
-    gatewayV2Service: TChefSyncGatewayV2Service,
-    gatewayPoolService: TChefSyncGatewayPoolService
+    gatewayConnectionService: TChefSyncGatewayV2Service,
+    gatewayRoutingService: TChefSyncGatewayPoolService
   ): Promise<TSecretMap> {
-    const gatewayId = await resolveGatewayId(secretSync, gatewayPoolService);
+    const gatewayId = await resolveGatewayId(secretSync, gatewayRoutingService);
 
-    const { secrets } = await getChefSecrets(secretSync, gatewayId, gatewayV2Service);
+    const { secrets } = await getChefSecrets(secretSync, gatewayId, gatewayConnectionService);
 
     return Object.fromEntries(secrets.map((secret) => [secret.key, { value: secret.value }]));
   },
@@ -291,13 +290,13 @@ export const ChefSyncFns = {
   async removeSecrets(
     secretSync: TChefSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayV2Service: TChefSyncGatewayV2Service,
-    gatewayPoolService: TChefSyncGatewayPoolService
+    gatewayConnectionService: TChefSyncGatewayV2Service,
+    gatewayRoutingService: TChefSyncGatewayPoolService
   ) {
     const secretMap = payload.flatten();
-    const gatewayId = await resolveGatewayId(secretSync, gatewayPoolService);
+    const gatewayId = await resolveGatewayId(secretSync, gatewayRoutingService);
 
-    const { id, secrets: existingSecrets } = await getChefSecrets(secretSync, gatewayId, gatewayV2Service);
+    const { id, secrets: existingSecrets } = await getChefSecrets(secretSync, gatewayId, gatewayConnectionService);
 
     const newSecrets = existingSecrets.filter((secret) => !Object.hasOwn(secretMap, secret.key));
 
@@ -307,6 +306,6 @@ export const ChefSyncFns = {
 
     const updatedSecrets = Object.fromEntries(newSecrets.map((secret) => [secret.key, secret.value]));
 
-    await updateChefSecrets(secretSync, id, updatedSecrets, gatewayId, gatewayV2Service);
+    await updateChefSecrets(secretSync, id, updatedSecrets, gatewayId, gatewayConnectionService);
   }
 };

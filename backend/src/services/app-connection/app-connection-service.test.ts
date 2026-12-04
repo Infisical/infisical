@@ -285,7 +285,10 @@ describe("pool validation runs only on members that support the connection's met
         ...connection
       },
       { org: canManageOrgConnections },
-      { gatewayPoolService: { resolveAttachableGatewayFromPool: vi.fn(), runWithPoolFailover } }
+      {
+        gatewayRoutingService: { runWithPoolFailover },
+        gatewayAttachService: { resolveAttachableGatewayFromPool: vi.fn() }
+      }
     );
     return { service, runWithPoolFailover };
   };

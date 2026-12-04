@@ -3,7 +3,7 @@ import https from "node:https";
 import axios, { AxiosInstance, isAxiosError } from "axios";
 import { v4 as uuidv4 } from "uuid";
 
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
@@ -22,7 +22,9 @@ type VaultData = {
   secretData: Record<string, string>;
 };
 
-const vaultFactory = (gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">) => {
+const vaultFactory = (
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+) => {
   const $gatewayProxyWrapper = async <T>(
     inputs: {
       gatewayId: string;
@@ -34,7 +36,7 @@ const vaultFactory = (gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatf
   ): Promise<T> => {
     const { gatewayId, targetProtocol, targetHostname, targetPort } = inputs;
 
-    const gatewayV2Details = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const gatewayV2Details = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: targetHostname,
       targetPort
@@ -550,9 +552,9 @@ export const importVaultDataFn = async (
     orgId: string;
   },
   {
-    gatewayV2Service
+    gatewayConnectionService
   }: {
-    gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
   }
 ) => {
   await blockLocalAndPrivateIpAddresses(vaultUrl, Boolean(gatewayId));
@@ -582,7 +584,7 @@ export const importVaultDataFn = async (
     `[importVaultDataFn]: Running ${orgId in vaultMigrationTransformMappings ? "custom" : "default"} transform`
   );
 
-  const vaultApi = vaultFactory(gatewayV2Service);
+  const vaultApi = vaultFactory(gatewayConnectionService);
 
   const vaultData = await vaultApi.collectVaultData({
     accessToken: vaultAccessToken,

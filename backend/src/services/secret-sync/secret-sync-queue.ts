@@ -4,13 +4,12 @@ import { randomUUID } from "crypto";
 import { Knex } from "knex";
 
 import { SecretType, TableName } from "@app/db/schemas";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -154,8 +153,8 @@ type TSecretSyncQueueFactoryDep = {
   eventEmitter: TEventEmitter;
   alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResources" | "findOrphanedResourceIds">;
   licenseService: TLicenseService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   projectSlackConfigDAL: Pick<TProjectSlackConfigDALFactory, "getIntegrationDetailsByProject">;
   projectMicrosoftTeamsConfigDAL: Pick<TProjectMicrosoftTeamsConfigDALFactory, "getIntegrationDetailsByProject">;
@@ -212,8 +211,8 @@ export const secretSyncQueueFactory = ({
   eventEmitter,
   alertService,
   licenseService,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   inAppNotificationService,
   projectSlackConfigDAL,
   projectMicrosoftTeamsConfigDAL,
@@ -467,8 +466,8 @@ export const secretSyncQueueFactory = ({
       gitHubAppDAL,
       instanceConfigService,
       kmsDataKeyService,
-      gatewayV2Service,
-      gatewayPoolService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       oidcIssuerService
     });
 
@@ -656,8 +655,8 @@ export const secretSyncQueueFactory = ({
         gitHubAppDAL,
         instanceConfigService,
         kmsDataKeyService,
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         oidcIssuerService,
         keyStore
       });
@@ -994,8 +993,8 @@ export const secretSyncQueueFactory = ({
           gitHubAppDAL,
           instanceConfigService,
           kmsDataKeyService,
-          gatewayV2Service,
-          gatewayPoolService,
+          gatewayConnectionService,
+          gatewayRoutingService,
           oidcIssuerService
         }
       );

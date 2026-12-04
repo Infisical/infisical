@@ -3,8 +3,7 @@ import { AxiosError, AxiosRequestConfig } from "axios";
 import RE2 from "re2";
 
 import { TCertificateSyncs } from "@app/db/schemas";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { logger } from "@app/lib/logger";
 import { executeNetScalerOperationWithGateway } from "@app/services/app-connection/netscaler/netscaler-connection-fns";
 import { TNetScalerConnection } from "@app/services/app-connection/netscaler/netscaler-connection-types";
@@ -49,8 +48,8 @@ type TNetScalerPkiSyncFactoryDeps = {
     | "claimExternalIdentifier"
   >;
   certificateDAL: Pick<TCertificateDALFactory, "findById">;
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 const getNetScalerCredentials = (pkiSync: TPkiSyncWithCredentials): TNetScalerCredentials => {
@@ -309,12 +308,12 @@ export const buildManagedCertNamePattern = (certificateNameSchema: string | unde
 export const netScalerPkiSyncFactory = ({
   certificateSyncDAL,
   certificateDAL,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService
 }: TNetScalerPkiSyncFactoryDeps) => {
   const resolveGateway = async (pkiSync: TPkiSyncWithCredentials) => {
-    return gatewayPoolService
-      ? gatewayPoolService.resolveEffectiveGatewayId({
+    return gatewayRoutingService
+      ? gatewayRoutingService.resolveEffectiveGatewayId({
           gatewayId: pkiSync.connection.gatewayId,
           gatewayPoolId: pkiSync.connection.gatewayPoolId
         })
@@ -348,7 +347,7 @@ export const netScalerPkiSyncFactory = ({
 
     return executeNetScalerOperationWithGateway(
       { gatewayId: effectiveGatewayId, credentials },
-      gatewayV2Service,
+      gatewayConnectionService,
       async (makeRequest) => {
         let uploaded = 0;
         let removed = 0;
@@ -682,7 +681,7 @@ export const netScalerPkiSyncFactory = ({
 
     await executeNetScalerOperationWithGateway(
       { gatewayId: effectiveGatewayId, credentials },
-      gatewayV2Service,
+      gatewayConnectionService,
       async (makeRequest) => {
         const session = await createNetScalerSession(credentials, makeRequest);
 

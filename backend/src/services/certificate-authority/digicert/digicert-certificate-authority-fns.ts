@@ -183,16 +183,16 @@ export const DigiCertCertificateAuthorityFns = ({
   kmsKeyService,
   instanceConfigService,
   oidcIssuerService,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService
 }: TDigiCertCertificateAuthorityFnsDeps) => {
   const dnsZoneLookupDeps: TDnsZoneLookupDeps = {
     appConnectionDAL,
     kmsDataKeyService,
     instanceConfigService,
     oidcIssuerService,
-    gatewayV2Service,
-    gatewayPoolService
+    gatewayConnectionService,
+    gatewayRoutingService
   };
 
   const $resolveDnsZones = async ({

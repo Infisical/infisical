@@ -8,11 +8,11 @@ import {
   PamResourcePermissionSub,
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -100,7 +100,7 @@ type TPamAccessApprovalResourceDep = {
   projectPermissionService: TProjectPermissionService;
   pamPermissionService: TPamPermissionService;
   userDAL: Pick<TUserDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
   kmsDataKeyService: TKmsDataKeyService;
   pamFolderNotificationConfigDAL: Pick<TPamFolderNotificationConfigDALFactory, "findByFolderIdWithIntegration">;
 };
@@ -162,7 +162,7 @@ export const pamAccessApprovalResourceFactory = ({
   projectPermissionService,
   pamPermissionService,
   userDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   kmsDataKeyService,
   pamFolderNotificationConfigDAL
 }: TPamAccessApprovalResourceDep): TPamAccessApprovalResource => {
@@ -746,7 +746,7 @@ export const pamAccessApprovalResourceFactory = ({
       actorId,
       actorEmail: actor?.email ?? "",
       pamSessionDAL,
-      gatewayV2Service,
+      gatewayConnectionService,
       tx
     });
   };

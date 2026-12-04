@@ -39,15 +39,19 @@ const scanDeps = (admitted: boolean) => {
     incrementByAndRefreshExpiryIfUnderLimit: vi.fn().mockResolvedValue(admitted ? 1 : -1),
     decrementByOrDelete: vi.fn().mockResolvedValue(0)
   };
-  const gatewayV2Service = { getPlatformConnectionDetailsByGatewayId: vi.fn().mockResolvedValue(null) };
-  return { keyStore, gatewayV2Service, deps: { keyStore, gatewayV2Service } as unknown as THostScanDeps };
+  const gatewayConnectionService = { getPlatformConnectionDetailsByGatewayId: vi.fn().mockResolvedValue(null) };
+  return {
+    keyStore,
+    gatewayConnectionService,
+    deps: { keyStore, gatewayConnectionService } as unknown as THostScanDeps
+  };
 };
 
 describe("scanHost", () => {
   test("gives up on a busy connection without reaching the gateway", async () => {
-    const { keyStore, gatewayV2Service, deps } = scanDeps(false);
+    const { keyStore, gatewayConnectionService, deps } = scanDeps(false);
     await expect(scanHost(host, request, deps)).rejects.toThrow("The SSH connection is busy");
-    expect(gatewayV2Service.getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
+    expect(gatewayConnectionService.getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
     expect(keyStore.decrementByOrDelete).not.toHaveBeenCalled();
   });
 

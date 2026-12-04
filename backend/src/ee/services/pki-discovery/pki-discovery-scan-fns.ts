@@ -4,10 +4,12 @@ import net from "net";
 import pLimit from "p-limit";
 
 import { TCertificatesInsert, TPkiCertificateInstallationsInsert } from "@app/db/schemas";
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
@@ -68,9 +70,9 @@ type TExecuteScanDeps = {
   projectDAL: Pick<TProjectDALFactory, "findOne">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayV2DAL?: Pick<TGatewayV2DALFactory, "findById">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayReadService?: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   telemetryService?: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
 };
 
@@ -124,8 +126,8 @@ export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): 
     projectDAL,
     kmsDataKeyService,
     kmsKeyService,
-    gatewayV2Service,
-    gatewayPoolService,
+    gatewayConnectionService,
+    gatewayRoutingService,
     telemetryService
   } = deps;
 
@@ -152,16 +154,16 @@ export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): 
 
     scanHistoryId = await startScanRun(discoveryId, startedAt, deps);
 
-    const effectiveGatewayId = gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({
+    const effectiveGatewayId = gatewayRoutingService
+      ? await gatewayRoutingService.resolveEffectiveGatewayId({
           gatewayId: discoveryConfig.gatewayId,
           gatewayPoolId: discoveryConfig.gatewayPoolId
         })
       : (discoveryConfig.gatewayId ?? null);
 
     let gatewayName: string | undefined;
-    if (effectiveGatewayId && deps.gatewayV2DAL) {
-      const gw = await deps.gatewayV2DAL.findById(effectiveGatewayId);
+    if (effectiveGatewayId && deps.gatewayReadService) {
+      const gw = await deps.gatewayReadService.findGatewayById({ gatewayId: effectiveGatewayId });
       gatewayName = gw?.name;
     }
 
@@ -196,7 +198,7 @@ export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): 
     const limit = pLimit(SCAN_CONCURRENCY);
     let results: TScanEndpointResult[];
 
-    if (effectiveGatewayId && gatewayV2Service) {
+    if (effectiveGatewayId && gatewayConnectionService) {
       logger.info(
         { discoveryId, gatewayId: effectiveGatewayId, gatewayPoolId: discoveryConfig.gatewayPoolId ?? undefined },
         "Scanning via gateway proxy"
@@ -211,7 +213,7 @@ export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): 
         let targetSuccess = false;
 
         try {
-          const targetGatewayDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+          const targetGatewayDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
             gatewayId: effectiveGatewayId,
             targetHost: target.host,
             targetPort: target.port

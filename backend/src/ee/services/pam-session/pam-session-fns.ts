@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 import net from "net";
 
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
@@ -98,7 +98,7 @@ export const sendPamSessionCancellationSignal = ({
   actorId,
   actorType = ActorType.USER,
   actorEmail,
-  gatewayV2Service
+  gatewayConnectionService
 }: {
   sessionId: string;
   gatewayId: string;
@@ -106,11 +106,11 @@ export const sendPamSessionCancellationSignal = ({
   actorId: string;
   actorType?: ActorType.USER | ActorType.IDENTITY;
   actorEmail: string;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
 }) => {
   void (async () => {
     try {
-      const certs = await gatewayV2Service.getPAMConnectionDetails({
+      const certs = await gatewayConnectionService.getPAMConnectionDetails({
         gatewayId,
         sessionId,
         accountType: accountType as PamAccountType,
@@ -159,14 +159,14 @@ export const terminatePamSessions = async ({
   actorId,
   actorEmail,
   pamSessionDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   tx
 }: {
   sessions: { id: string; gatewayId?: string | null; accountType: string }[];
   actorId: string;
   actorEmail: string;
   pamSessionDAL: Pick<TPamSessionDALFactory, "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
   tx?: Knex;
 }) => {
   // One statement rather than one per session: callers run this inside a transaction, holding a connection.
@@ -190,7 +190,7 @@ export const terminatePamSessions = async ({
           accountType: session.accountType,
           actorId,
           actorEmail,
-          gatewayV2Service
+          gatewayConnectionService
         });
       }
     }

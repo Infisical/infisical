@@ -2,6 +2,7 @@ import handlebars from "handlebars";
 import knex, { Knex } from "knex";
 import { z } from "zod";
 
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
@@ -13,8 +14,6 @@ import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { validateHandlebarTemplate } from "@app/lib/template/validate-handlebars";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
-import { TGatewayPoolServiceFactory } from "../../gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "../../gateway-v2/gateway-v2-service";
 import { DynamicSecretVerticaSchema, PasswordRequirements, TDynamicProviderFns } from "./models";
 
 const EXTERNAL_REQUEST_TIMEOUT = 10 * 1000;
@@ -134,11 +133,14 @@ const generateUsername = (usernameTemplate?: string | null) => {
 };
 
 type TVerticaProviderDTO = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
-export const VerticaProvider = ({ gatewayV2Service, gatewayPoolService }: TVerticaProviderDTO): TDynamicProviderFns => {
+export const VerticaProvider = ({
+  gatewayConnectionService,
+  gatewayRoutingService
+}: TVerticaProviderDTO): TDynamicProviderFns => {
   const validateProviderInputs = async (inputs: unknown) => {
     const providerInputs = await DynamicSecretVerticaSchema.parseAsync(inputs);
 
@@ -198,8 +200,8 @@ export const VerticaProvider = ({ gatewayV2Service, gatewayPoolService }: TVerti
     providerInputs: z.infer<typeof DynamicSecretVerticaSchema>,
     gatewayCallback: (host: string, port: number) => Promise<void>
   ) => {
-    const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId(providerInputs);
-    const gatewayV2ConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId(providerInputs);
+    const gatewayV2ConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId: effectiveGatewayId as string,
       targetHost: providerInputs.host,
       targetPort: providerInputs.port

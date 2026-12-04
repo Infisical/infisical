@@ -38,8 +38,8 @@ import { JenkinsSyncScope } from "./jenkins-sync-enums";
 import { buildJenkinsSecretTextCredentialXml, getJenkinsCredentialStorePath, JenkinsSyncFns } from "./jenkins-sync-fns";
 /* eslint-enable import/first */
 
-const gatewayV2Service = { getPlatformConnectionDetailsByGatewayId: vi.fn() };
-const gatewayPoolService = { resolveEffectiveGatewayId: vi.fn() };
+const gatewayConnectionService = { getPlatformConnectionDetailsByGatewayId: vi.fn() };
+const gatewayRoutingService = { resolveEffectiveGatewayId: vi.fn() };
 
 const INSTANCE_URL = "https://ci.example.com/jenkins";
 const GLOBAL_STORE = `${INSTANCE_URL}/credentials/store/system/domain/_`;
@@ -84,10 +84,10 @@ const requestsWith = (method: string) =>
 const deletedUrls = () => requestsWith("DELETE").map(({ url }) => url);
 
 const sync = (secretSync: any, payload: any) =>
-  JenkinsSyncFns.syncSecrets(secretSync, payload, gatewayV2Service as any, gatewayPoolService as any);
+  JenkinsSyncFns.syncSecrets(secretSync, payload, gatewayConnectionService as any, gatewayRoutingService as any);
 
 const remove = (secretSync: any, payload: any) =>
-  JenkinsSyncFns.removeSecrets(secretSync, payload, gatewayV2Service as any, gatewayPoolService as any);
+  JenkinsSyncFns.removeSecrets(secretSync, payload, gatewayConnectionService as any, gatewayRoutingService as any);
 
 describe("JenkinsSyncFns", () => {
   beforeEach(() => {

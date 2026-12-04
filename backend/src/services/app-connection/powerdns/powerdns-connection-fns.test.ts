@@ -17,7 +17,7 @@ const CONFIG = {
 const KMS_REFUSAL = new RuleViolationError({ message: "The KMS key for this organization is disabled" });
 
 const deps = {
-  gatewayV2Service: {
+  gatewayConnectionService: {
     getPlatformConnectionDetailsByGatewayId: async () => {
       throw KMS_REFUSAL;
     }

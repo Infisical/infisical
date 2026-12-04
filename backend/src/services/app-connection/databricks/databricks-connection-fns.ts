@@ -1,8 +1,8 @@
 import { AxiosError, AxiosRequestConfig } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
@@ -40,15 +40,15 @@ export const getDatabricksConnectionListItem = () => {
 // Gateway the connection is configured to use
 export const assertDatabricksGatewaySupported = (
   { gatewayId, gatewayPoolId }: Pick<TDatabricksRequestConfig, "gatewayId" | "gatewayPoolId">,
-  { gatewayV2Service, gatewayPoolService }: TDatabricksGatewayDeps
+  { gatewayConnectionService, gatewayRoutingService }: TDatabricksGatewayDeps
 ) => {
-  if (gatewayPoolId && !gatewayPoolService) {
+  if (gatewayPoolId && !gatewayRoutingService) {
     throw new BadRequestError({
       message: "This Databricks connection uses a Gateway pool, which is not supported on this operation"
     });
   }
 
-  if ((gatewayId || gatewayPoolId) && !gatewayV2Service) {
+  if ((gatewayId || gatewayPoolId) && !gatewayConnectionService) {
     throw new BadRequestError({
       message: "This Databricks connection uses a Gateway, which is not supported on this operation"
     });
@@ -61,18 +61,18 @@ export const databricksRequest = async <T>(
   deps: TDatabricksGatewayDeps = {}
 ): Promise<T> => {
   const { credentials, gatewayId: directGatewayId, gatewayPoolId } = config;
-  const { gatewayV2Service, gatewayPoolService } = deps;
+  const { gatewayConnectionService, gatewayRoutingService } = deps;
 
   assertDatabricksGatewaySupported(config, deps);
 
   const gatewayId =
-    gatewayPoolId && gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
+    gatewayPoolId && gatewayRoutingService
+      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
       : directGatewayId;
 
   const url = new URL(`${removeTrailingSlash(credentials.workspaceUrl)}${path}`);
 
-  if (!gatewayId || !gatewayV2Service) {
+  if (!gatewayId || !gatewayConnectionService) {
     // validates the URL and pins the connection to the checked IPs, so DNS rebinding cannot redirect it
     const { data } = await safeRequest.request<T>({ ...requestConfig, url: url.toString(), headers });
 
@@ -83,7 +83,7 @@ export const databricksRequest = async <T>(
   const isHttps = url.protocol === "https:";
   const targetPort = url.port ? Number(url.port) : (isHttps && 443) || 80;
 
-  const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost,
     targetPort
@@ -178,12 +178,12 @@ export const getDatabricksConnectionAccessToken = async (
 
 export const validateDatabricksConnectionCredentials = async (
   appConnection: TDatabricksConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
 ) => {
   const { credentials } = appConnection;
 
   try {
-    const { accessToken, expiresAt } = await authorizeDatabricksConnection(appConnection, { gatewayV2Service });
+    const { accessToken, expiresAt } = await authorizeDatabricksConnection(appConnection, { gatewayConnectionService });
 
     return {
       ...credentials,

@@ -4,6 +4,12 @@ import type WebSocket from "ws";
 
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
+import type {
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   TMfaFactorService,
@@ -12,9 +18,6 @@ import {
   TokenType
 } from "@app/domains/platform/user-accounts/ce/module";
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import {
   assertGatewaySupportsRecording,
   combineGatewayOptions,
@@ -86,12 +89,10 @@ type TPamWebAccessServiceFactoryDep = {
     | "transaction"
   >;
   membershipDAL: Pick<TMembershipDALFactory, "lockOrgMembershipForUser">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">;
-  gatewayPoolService: Pick<
-    TGatewayPoolServiceFactory,
-    "resolveEffectiveGatewayId" | "runWithPoolFailover" | "assertGatewayBindingInOrg"
-  >;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "runWithPoolFailover">;
+  gatewayAttachService: Pick<TGatewayAttachService, "assertGatewayBindingInOrg">;
   kmsDataKeyService: TKmsDataKeyService;
   userDAL: Pick<TUserDALFactory, "findById">;
   mfaFactorService: Pick<TMfaFactorService, "getEnrolledMethods">;
@@ -134,9 +135,10 @@ export const pamWebAccessServiceFactory = ({
   auditLogService,
   oneTimeTokenService,
   pamSessionDAL,
-  gatewayV2Service,
-  gatewayV2DAL,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayReadService,
+  gatewayRoutingService,
+  gatewayAttachService,
   kmsDataKeyService,
   userDAL,
   mfaSessionService,
@@ -260,7 +262,7 @@ export const pamWebAccessServiceFactory = ({
 
     const directGatewayId = account.gatewayId ?? account.templateGatewayId;
     if (directGatewayId) {
-      await assertGatewaySupportsRecording(gatewayV2DAL, directGatewayId, account);
+      await assertGatewaySupportsRecording(gatewayReadService, directGatewayId, account);
     }
 
     const connectionDetails = await decrypt(projectId, account.encryptedConnectionDetails);
@@ -541,12 +543,12 @@ export const pamWebAccessServiceFactory = ({
         sessionDurationCapMs = Math.min(sessionDurationCapMs, launchAccessRemainingMs);
       }
 
-      await gatewayPoolService.assertGatewayBindingInOrg({
+      await gatewayAttachService.assertGatewayBindingInOrg({
         gatewayId: account.gatewayId ?? account.templateGatewayId,
         gatewayPoolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
         orgId
       });
-      const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+      const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
         gatewayId: account.gatewayId ?? account.templateGatewayId,
         gatewayPoolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
         ...combineGatewayOptions(outputMaskingGatewayOptions(account), recordingGatewayOptions(account))
@@ -611,14 +613,14 @@ export const pamWebAccessServiceFactory = ({
 
       // Certs are minted per gateway, so each attempt has to re-mint. `eager` opens the tunnel
       // during setup, so an unreachable gateway fails here where another member can still be tried.
-      const attempt = await gatewayPoolService.runWithPoolFailover(
+      const attempt = await gatewayRoutingService.runWithPoolFailover(
         {
           gatewayId: account.gatewayId ?? account.templateGatewayId,
           poolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
           ...combineGatewayOptions(outputMaskingGatewayOptions(account), recordingGatewayOptions(account))
         },
         async (gatewayId) => {
-          const attemptGatewayDetails = await gatewayV2Service.getPAMConnectionDetails({
+          const attemptGatewayDetails = await gatewayConnectionService.getPAMConnectionDetails({
             gatewayId,
             sessionId: createdSession.id,
             accountType: handlerEntry.gatewayAccountType,

@@ -3,6 +3,7 @@ import { ScimEventType, type TScimService } from "@app/domains/domains";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import {
@@ -10,7 +11,6 @@ import {
   TClearPersonalValuesInProjectsDeps
 } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { reapDeletedGroupFolderGrants } from "@app/ee/services/group/group-folder-grant-fns";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
@@ -85,7 +85,7 @@ type TScimUserChangeServiceFactoryDep = {
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients" | "deleteByPrincipals">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "findLiveByOrgAndUserIds" | "update">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   eventEmitter: TEventEmitter;
   agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
@@ -113,12 +113,12 @@ export const scimUserChangeServiceFactory = ({
   emailDomainDAL,
   pamSessionDAL,
   pamAccountDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   eventEmitter,
   agentVaultPersonalValueDAL,
   scimService
 }: TScimUserChangeServiceFactoryDep): TScimUserChangeServiceFactory => {
-  const pamSessionDeps = { pamPermissionService, pamAccountDAL, pamSessionDAL, userDAL, gatewayV2Service };
+  const pamSessionDeps = { pamPermissionService, pamAccountDAL, pamSessionDAL, userDAL, gatewayConnectionService };
 
   /**
    * SCIM addresses people by the identifier the IdP asserts, but ours is users.username, which is
@@ -317,7 +317,7 @@ export const scimUserChangeServiceFactory = ({
             orgIds: [orgId, ...childOrgs.map((el) => el.id)],
             userIds: [membership.actorUserId as string],
             pamSessionDAL,
-            gatewayV2Service,
+            gatewayConnectionService,
             tx
           });
         }
@@ -466,7 +466,7 @@ export const scimUserChangeServiceFactory = ({
             orgIds: [orgId, ...childOrgs.map((el) => el.id)],
             userIds: [membership.actorUserId as string],
             pamSessionDAL,
-            gatewayV2Service,
+            gatewayConnectionService,
             tx
           });
         }

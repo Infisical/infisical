@@ -1,6 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
@@ -23,8 +22,8 @@ type TGetAppConnectionFunc = (
 
 export const paloAltoNetworksConnectionService = (
   getAppConnection: TGetAppConnectionFunc,
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {
   const withClient = async <T>(
     connectionId: string,
@@ -34,7 +33,7 @@ export const paloAltoNetworksConnectionService = (
   ): Promise<T> => {
     const appConnection = await getAppConnection(AppConnection.PaloAltoNetworks, connectionId, actor);
     try {
-      return await withPanOsClient(appConnection, { gatewayV2Service, gatewayPoolService }, operation);
+      return await withPanOsClient(appConnection, { gatewayConnectionService, gatewayRoutingService }, operation);
     } catch (error) {
       throw new BadRequestError({
         message: `Failed to list ${resourceLabel} for Palo Alto Networks connection '${appConnection.name}': ${describePanOsError(error)}`

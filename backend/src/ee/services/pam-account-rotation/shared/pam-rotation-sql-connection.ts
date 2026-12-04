@@ -1,7 +1,6 @@
 import { Knex } from "knex";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import type { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { executeWithPotentialGateway } from "@app/services/app-connection/shared/sql";
 import { TSqlConnectionConfig } from "@app/services/app-connection/shared/sql/sql-connection-types";
 
@@ -20,8 +19,8 @@ export type TPamSqlConnectionDetails = {
 };
 
 export type TPamRotationGatewayDeps = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 // Delegates to executeWithPotentialGateway so rotation reuses the one gateway/SSRF path every other SQL path uses.
@@ -33,7 +32,7 @@ export const withPamSqlClient = async <T>(
     gatewayId?: string | null;
     gatewayPoolId?: string | null;
   },
-  { gatewayV2Service, gatewayPoolService }: TPamRotationGatewayDeps,
+  { gatewayConnectionService, gatewayRoutingService }: TPamRotationGatewayDeps,
   operation: (client: Knex) => Promise<T>
 ): Promise<T> => {
   const { accountType, connectionDetails, auth, gatewayId, gatewayPoolId } = input;
@@ -54,5 +53,5 @@ export const withPamSqlClient = async <T>(
     gatewayPoolId
   } as TSqlConnectionConfig;
 
-  return executeWithPotentialGateway(config, gatewayV2Service, operation, gatewayPoolService);
+  return executeWithPotentialGateway(config, gatewayConnectionService, operation, gatewayRoutingService);
 };

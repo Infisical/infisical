@@ -6,6 +6,12 @@ import RE2 from "re2";
 
 import { AccessScope, IdentityAuthMethod, TIdentityKubernetesAuthsUpdate } from "@app/db/schemas";
 import { TIdentityAuthTemplates } from "@app/db/schemas/identity-auth-templates";
+import {
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -17,11 +23,6 @@ import {
   OrgPermissionSubjects
 } from "@app/domains/platform/organizations/ce/module";
 import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
-import { TGatewayPoolDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-dal";
-import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/gateway-pool-policy-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TIdentityAuthTemplateDALFactory } from "@app/ee/services/identity-auth-template/identity-auth-template-dal";
 import { IdentityAuthTemplateMethod } from "@app/ee/services/identity-auth-template/identity-auth-template-enums";
 import { assertTemplateUnchangedForLink } from "@app/ee/services/identity-auth-template/identity-auth-template-fns";
@@ -108,10 +109,10 @@ type TIdentityKubernetesAuthServiceFactoryDep = {
   licenseService: TLicenseService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  gatewayV2Service: TGatewayV2ServiceFactory;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "find">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "pickHealthyGateway" | "runWithPoolFailover">;
-  gatewayPoolDAL: Pick<TGatewayPoolDALFactory, "findById">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "findPoolById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "pickHealthyGateway" | "runWithPoolFailover">;
+  gatewayAttachService: Pick<TGatewayAttachService, "assertIndividualGatewayAllowed">;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findOne" | "findEffectiveOrgMembership">;
   identityAccessTokenService: Pick<
     TIdentityAccessTokenServiceFactory,
@@ -148,11 +149,11 @@ export const identityKubernetesAuthServiceFactory = ({
   actorGrantsService,
   licenseService,
   instanceConfigService,
-  gatewayV2Service,
-  gatewayV2DAL,
+  gatewayConnectionService,
+  gatewayReadService,
   kmsDataKeyService,
-  gatewayPoolService,
-  gatewayPoolDAL,
+  gatewayRoutingService,
+  gatewayAttachService,
   orgDAL,
   identityAccessTokenService,
   eventEmitter
@@ -203,10 +204,10 @@ export const identityKubernetesAuthServiceFactory = ({
       );
 
     if (inputs.gatewayPoolId) {
-      const { result } = await gatewayPoolService.runWithPoolFailover(
+      const { result } = await gatewayRoutingService.runWithPoolFailover(
         { poolId: inputs.gatewayPoolId },
         async (gatewayId) => {
-          const details = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+          const details = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
             gatewayId,
             targetHost: inputs.targetHost ?? GATEWAY_AUTH_DEFAULT_HOST,
             targetPort: inputs.targetPort ?? 443
@@ -220,7 +221,7 @@ export const identityKubernetesAuthServiceFactory = ({
       return result;
     }
 
-    const gatewayV2ConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const gatewayV2ConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId: inputs.gatewayId!,
       targetHost: inputs.targetHost ?? GATEWAY_AUTH_DEFAULT_HOST,
       targetPort: inputs.targetPort ?? 443
@@ -961,7 +962,10 @@ export const identityKubernetesAuthServiceFactory = ({
         });
       }
 
-      const [gatewayV2] = await gatewayV2DAL.find({ id: gatewayId, orgId: identityMembershipOrg.scopeOrgId });
+      const gatewayV2 = await gatewayReadService.findGatewayById({
+        gatewayId,
+        orgId: identityMembershipOrg.scopeOrgId
+      });
       if (!gatewayV2) {
         throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
       }
@@ -979,8 +983,7 @@ export const identityKubernetesAuthServiceFactory = ({
         });
       }
       // A template's gateway can predate the org's pool requirement, so it is checked here as well.
-      await assertIndividualGatewayAllowed({
-        orgDAL,
+      await gatewayAttachService.assertIndividualGatewayAllowed({
         orgId: identityMembershipOrg.scopeOrgId,
         gatewayId,
         inheritedFrom: template ? `Auth template '${template.name}'` : undefined
@@ -1022,13 +1025,16 @@ export const identityKubernetesAuthServiceFactory = ({
         });
       }
 
-      const pool = await gatewayPoolDAL.findById(gatewayPoolId);
-      if (!pool || pool.orgId !== identityMembershipOrg.scopeOrgId) {
+      const pool = await gatewayReadService.findPoolById({
+        poolId: gatewayPoolId,
+        orgId: identityMembershipOrg.scopeOrgId
+      });
+      if (!pool) {
         throw new NotFoundError({ message: `Gateway pool with ID ${gatewayPoolId} not found` });
       }
 
       // Validate connectivity through a random healthy pool member
-      const validationGateway = await gatewayPoolService.pickHealthyGateway(gatewayPoolId);
+      const validationGateway = await gatewayRoutingService.pickHealthyGateway(gatewayPoolId);
       if (tokenReviewMode === IdentityKubernetesAuthTokenReviewMode.Gateway) {
         const gatewayExecutor = $createGatewayValidationRequest(validationGateway.id);
         await validateKubernetesHostConnectivity({ gatewayExecutor });
@@ -1314,7 +1320,10 @@ export const identityKubernetesAuthServiceFactory = ({
         });
       }
 
-      const [gatewayV2] = await gatewayV2DAL.find({ id: gatewayId, orgId: identityMembershipOrg.scopeOrgId });
+      const gatewayV2 = await gatewayReadService.findGatewayById({
+        gatewayId,
+        orgId: identityMembershipOrg.scopeOrgId
+      });
 
       if (!gatewayV2) {
         throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
@@ -1331,8 +1340,7 @@ export const identityKubernetesAuthServiceFactory = ({
         });
       }
       // A template's gateway can predate the org's pool requirement, so it is checked here as well.
-      await assertIndividualGatewayAllowed({
-        orgDAL,
+      await gatewayAttachService.assertIndividualGatewayAllowed({
         orgId: identityMembershipOrg.scopeOrgId,
         gatewayId,
         previousGatewayId: identityKubernetesAuth.gatewayV2Id,
@@ -1358,8 +1366,11 @@ export const identityKubernetesAuthServiceFactory = ({
         });
       }
 
-      const pool = await gatewayPoolDAL.findById(gatewayPoolId);
-      if (!pool || pool.orgId !== identityMembershipOrg.scopeOrgId) {
+      const pool = await gatewayReadService.findPoolById({
+        poolId: gatewayPoolId,
+        orgId: identityMembershipOrg.scopeOrgId
+      });
+      if (!pool) {
         throw new NotFoundError({ message: `Gateway pool with ID ${gatewayPoolId} not found` });
       }
     }
@@ -1445,7 +1456,7 @@ export const identityKubernetesAuthServiceFactory = ({
 
     let validationGatewayId: string | null = effectiveGatewayId ?? null;
     if (!validationGatewayId && effectiveGatewayPoolId) {
-      const picked = await gatewayPoolService.pickHealthyGateway(effectiveGatewayPoolId);
+      const picked = await gatewayRoutingService.pickHealthyGateway(effectiveGatewayPoolId);
       validationGatewayId = picked.id;
     }
 

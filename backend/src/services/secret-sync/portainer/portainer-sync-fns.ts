@@ -1,8 +1,7 @@
 import { isAxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import {
   getPortainerErrorMessage,
@@ -109,9 +108,9 @@ export const buildPortainerGitUpdatePayload = (
 };
 
 const getGatewayDeps = (
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
-): TPortainerGatewayDeps => ({ gatewayV2Service, gatewayPoolService });
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
+): TPortainerGatewayDeps => ({ gatewayConnectionService, gatewayRoutingService });
 
 const toSyncError = (error: unknown, message: string) => {
   // A gateway that cannot be reached is a configuration problem a retry will not fix
@@ -269,10 +268,10 @@ const toEnvVars = (secretMap: TSecretMap, stackType: PortainerStackType): TPorta
 export const PortainerSyncFns = {
   async getSecrets(
     secretSync: TPortainerSyncWithCredentials,
-    gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+    gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ): Promise<TSecretMap> {
-    const stack = await getPortainerStack(secretSync, getGatewayDeps(gatewayV2Service, gatewayPoolService));
+    const stack = await getPortainerStack(secretSync, getGatewayDeps(gatewayConnectionService, gatewayRoutingService));
 
     return Object.fromEntries(
       (stack.Env ?? []).map(({ name, value }) => [name, { value: decodePortainerEnvValue(value ?? "", stack.Type) }])
@@ -282,15 +281,15 @@ export const PortainerSyncFns = {
   async syncSecrets(
     secretSync: TPortainerSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+    gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) {
     const secretMap = payload.flatten();
     const {
       environment,
       syncOptions: { disableSecretDeletion, keySchema }
     } = secretSync;
-    const deps = getGatewayDeps(gatewayV2Service, gatewayPoolService);
+    const deps = getGatewayDeps(gatewayConnectionService, gatewayRoutingService);
 
     const stack = await getPortainerStack(secretSync, deps);
 
@@ -310,11 +309,11 @@ export const PortainerSyncFns = {
   async removeSecrets(
     secretSync: TPortainerSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+    gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) {
     const secretMap = payload.flatten();
-    const deps = getGatewayDeps(gatewayV2Service, gatewayPoolService);
+    const deps = getGatewayDeps(gatewayConnectionService, gatewayRoutingService);
 
     const stack = await getPortainerStack(secretSync, deps);
 

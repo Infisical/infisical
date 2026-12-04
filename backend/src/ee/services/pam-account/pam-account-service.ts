@@ -7,16 +7,18 @@ import {
   PamResourcePermissionSub,
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
+import type {
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanLimit, PlanProduct, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectResourcePermission, TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { TMfaFactorService, TMfaSessionService } from "@app/domains/platform/user-accounts/ce/module";
-import { TGatewayPoolMembershipDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-membership-dal";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
@@ -31,7 +33,6 @@ import { TMembershipRoleDALFactory } from "@app/services/membership/membership-r
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { testBuiltConnectionWithGateway } from "../gateway-v2/gateway-v2-fns";
 import { TPamAccessRequestServiceFactory } from "../pam-access-request/pam-access-request-service";
 import {
   HEARTBEAT_PAUSED_FOR_ROUTING_CHANGE,
@@ -57,6 +58,7 @@ import {
   PamProductRole,
   PamSessionStatus
 } from "../pam/pam-enums";
+import { testBuiltConnectionWithGateway } from "../pam/pam-gateway-fns";
 import { enforceMfa } from "../pam/pam-mfa";
 import {
   accountAccessAllows,
@@ -130,15 +132,15 @@ type TPamAccountServiceFactoryDep = {
   pamPermissionService: TPamPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findOne" | "find">;
-  gatewayPoolMembershipDAL: Pick<TGatewayPoolMembershipDALFactory, "findHealthyGatewaysByPoolId">;
-  gatewayV2Service: Pick<
-    TGatewayV2ServiceFactory,
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "listGatewaysByIds">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
     "getPlatformConnectionDetailsByGatewayId" | "getPAMConnectionDetails"
   >;
-  gatewayPoolService: Pick<
-    TGatewayPoolServiceFactory,
-    "resolveAttachableGatewayFromPool" | "resolveEffectiveGatewayId" | "assertGatewayBindingInOrg"
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "listHealthyGateways">;
+  gatewayAttachService: Pick<
+    TGatewayAttachService,
+    "resolveAttachableGatewayFromPool" | "assertGatewayBindingInOrg" | "assertIndividualGatewayAllowed"
   >;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findOne" | "findById">;
   pamAccessRequestService: Pick<
@@ -221,10 +223,10 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     projectPermissionService,
     pamPermissionService,
     kmsDataKeyService,
-    gatewayV2Service,
-    gatewayPoolService,
-    gatewayPoolMembershipDAL,
-    gatewayV2DAL,
+    gatewayConnectionService,
+    gatewayRoutingService,
+    gatewayAttachService,
+    gatewayReadService,
     licenseService,
     instanceConfigService
   } = deps;
@@ -296,7 +298,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     const poolDegraded = new Map<string, boolean>();
     await Promise.all(
       poolIds.map(async (poolId) => {
-        const healthy = await gatewayPoolMembershipDAL.findHealthyGatewaysByPoolId(poolId);
+        const healthy = await gatewayRoutingService.listHealthyGateways(poolId);
         poolDegraded.set(
           poolId,
           healthy.some((gateway) => !supportsMasking(gateway))
@@ -307,7 +309,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     const directIds = [...new Set(candidates.filter((c) => c.enabled && c.gatewayId).map((c) => c.gatewayId!))];
     const unsupported = new Set(
       directIds.length
-        ? (await gatewayV2DAL.find({ orgId, $in: { id: directIds } }))
+        ? (await gatewayReadService.listGatewaysByIds({ orgId, gatewayIds: directIds }))
             .filter((g) => !supportsMasking(g))
             .map((g) => g.id)
         : []
@@ -636,14 +638,14 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       return true;
     }
 
-    await gatewayPoolService.assertGatewayBindingInOrg({
+    await gatewayAttachService.assertGatewayBindingInOrg({
       gatewayId: gateway.gatewayId ?? gateway.templateGatewayId,
       gatewayPoolId: gateway.gatewayPoolId ?? gateway.templateGatewayPoolId,
       orgId
     });
 
     const effectiveGatewayId = gateway.gatewayId ?? gateway.templateGatewayId;
-    const gatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+    const gatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: effectiveGatewayId,
       gatewayPoolId: effectiveGatewayId ? null : (gateway.gatewayPoolId ?? gateway.templateGatewayPoolId)
     });
@@ -652,7 +654,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       throw new BadRequestError({ message: "A gateway must be attached to this account." });
     }
 
-    const attachedGateway = await gatewayV2DAL.findOne({ id: gatewayId });
+    const attachedGateway = await gatewayReadService.findGatewayById({ gatewayId });
     const capabilities = attachedGateway?.capabilities as {
       supported_account_types?: string[];
       clickhouseNativeProtocol?: boolean;
@@ -675,7 +677,12 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     });
     if (!test) return false;
 
-    const result = await testBuiltConnectionWithGateway(test, gatewayId, gatewayV2Service, CONNECTION_TEST_TIMEOUT_MS);
+    const result = await testBuiltConnectionWithGateway(
+      test,
+      gatewayId,
+      gatewayConnectionService,
+      CONNECTION_TEST_TIMEOUT_MS
+    );
 
     // a null result means the gateway couldn't be reached (offline / pre-protocol) — skip rather than block
     if (result && !result.ok) {
@@ -1227,7 +1234,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
             actorId: ctx.principal.id,
             actorEmail: actor?.email ?? "",
             pamSessionDAL,
-            gatewayV2Service,
+            gatewayConnectionService,
             tx
           });
         }

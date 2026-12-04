@@ -97,8 +97,8 @@ const setup = (runJudge: (args: { deadline?: number }) => Promise<TAiJudgeResult
     appConnectionService: {} as never,
     aiService: aiService as never,
     kmsDataKeyService: {} as never,
-    gatewayV2Service: {} as never,
-    gatewayPoolService: {} as never,
+    gatewayConnectionService: {} as never,
+    gatewayRoutingService: {} as never,
     membershipDAL: {} as never,
     userDAL: {} as never,
     groupDAL: {} as never,
@@ -226,8 +226,8 @@ describe("autoApprovalService requester checks", () => {
       appConnectionService: {} as never,
       aiService: { getOrgAiModel: vi.fn(), runJudge: vi.fn() } as never,
       kmsDataKeyService: {} as never,
-      gatewayV2Service: {} as never,
-      gatewayPoolService: {} as never,
+      gatewayConnectionService: {} as never,
+      gatewayRoutingService: {} as never,
       membershipDAL: {
         find: async ({ $in }: { $in: { actorUserId?: string[]; actorGroupId?: string[] } }) => [
           ...($in.actorUserId ?? [])
@@ -374,8 +374,8 @@ describe("autoApprovalService checks that need another check", () => {
     } as never,
     aiService: { getOrgAiModel: vi.fn(), runJudge: vi.fn() } as never,
     kmsDataKeyService: {} as never,
-    gatewayV2Service: {} as never,
-    gatewayPoolService: {} as never,
+    gatewayConnectionService: {} as never,
+    gatewayRoutingService: {} as never,
     membershipDAL: {} as never,
     userDAL: {} as never,
     groupDAL: {} as never,

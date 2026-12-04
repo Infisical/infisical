@@ -3,7 +3,7 @@ import { Knex } from "knex";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor, TPrincipalActor } from "@app/domains/platform/access-control/ce/module";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { ForbiddenRequestError } from "@app/lib/errors";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
@@ -54,7 +54,7 @@ type TTerminatePamSessionsWithoutLaunchAccessDTO = {
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
   tx: Knex;
 };
 
@@ -89,7 +89,7 @@ export const terminatePamSessionsWithoutLaunchAccess = async ({
   pamAccountDAL,
   pamSessionDAL,
   userDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   tx
 }: TTerminatePamSessionsWithoutLaunchAccessDTO): Promise<() => void> => {
   const noop = () => {};
@@ -149,7 +149,7 @@ export const terminatePamSessionsWithoutLaunchAccess = async ({
     actorId: actorId ?? "",
     actorEmail: actor?.email ?? "",
     pamSessionDAL,
-    gatewayV2Service,
+    gatewayConnectionService,
     tx
   });
 };
@@ -209,7 +209,7 @@ type TTerminatePamSessionsForUsersDTO = {
   orgIds: string[];
   userIds: string[];
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
   tx?: Knex;
 };
 
@@ -219,7 +219,7 @@ export const terminatePamSessionsForUsers = async ({
   orgIds,
   userIds,
   pamSessionDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   tx
 }: TTerminatePamSessionsForUsersDTO): Promise<() => void> => {
   const noop = () => {};
@@ -247,7 +247,7 @@ export const terminatePamSessionsForUsers = async ({
           actorId: sessionActor?.id ?? "",
           actorType: sessionActor?.type,
           actorEmail: session.actorEmail || session.actorName,
-          gatewayV2Service
+          gatewayConnectionService
         });
       }
     }

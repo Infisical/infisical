@@ -41,8 +41,8 @@ import {
 } from "./portainer-sync-fns";
 /* eslint-enable import/first */
 
-const gatewayV2Service = { getPlatformConnectionDetailsByGatewayId: vi.fn() };
-const gatewayPoolService = { resolveEffectiveGatewayId: vi.fn() };
+const gatewayConnectionService = { getPlatformConnectionDetailsByGatewayId: vi.fn() };
+const gatewayRoutingService = { resolveEffectiveGatewayId: vi.fn() };
 
 const secretSync = {
   connection: {
@@ -266,8 +266,8 @@ describe("PortainerSyncFns", () => {
     await PortainerSyncFns.syncSecrets(
       secretSync,
       payloadOf({ B: "2", A: "1" }) as any,
-      gatewayV2Service,
-      gatewayPoolService
+      gatewayConnectionService,
+      gatewayRoutingService
     );
 
     expect(requestsMade()).toEqual(["GET /api/stacks/4"]);
@@ -283,8 +283,8 @@ describe("PortainerSyncFns", () => {
     await PortainerSyncFns.syncSecrets(
       secretSync,
       payloadOf({ B: "x\ny" }) as any,
-      gatewayV2Service,
-      gatewayPoolService
+      gatewayConnectionService,
+      gatewayRoutingService
     );
 
     expect(requestsMade()).toEqual(["GET /api/stacks/4", "GET /api/stacks/4/file", "PUT /api/stacks/4?endpointId=1"]);
@@ -310,8 +310,8 @@ describe("PortainerSyncFns", () => {
     await PortainerSyncFns.syncSecrets(
       { ...secretSync, syncOptions: { disableSecretDeletion: true } },
       payloadOf({ A: "1" }) as any,
-      gatewayV2Service,
-      gatewayPoolService
+      gatewayConnectionService,
+      gatewayRoutingService
     );
 
     const putConfig = requestConfigs().find((config) => config.method === "PUT");
@@ -334,7 +334,12 @@ describe("PortainerSyncFns", () => {
     });
 
     await expect(
-      PortainerSyncFns.syncSecrets(secretSync, payloadOf({ A: "2" }) as any, gatewayV2Service, gatewayPoolService)
+      PortainerSyncFns.syncSecrets(
+        secretSync,
+        payloadOf({ A: "2" }) as any,
+        gatewayConnectionService,
+        gatewayRoutingService
+      )
     ).rejects.toMatchObject({
       name: "SecretSyncError",
       message: expect.stringContaining("Stack deployment is already in progress"),
@@ -348,7 +353,12 @@ describe("PortainerSyncFns", () => {
       "POST /api/stacks/4/git": [{}]
     });
 
-    await PortainerSyncFns.syncSecrets(secretSync, payloadOf({ A: "2" }) as any, gatewayV2Service, gatewayPoolService);
+    await PortainerSyncFns.syncSecrets(
+      secretSync,
+      payloadOf({ A: "2" }) as any,
+      gatewayConnectionService,
+      gatewayRoutingService
+    );
 
     expect(requestsMade()).toEqual(["GET /api/stacks/4", "POST /api/stacks/4/git?endpointId=1"]);
   });
@@ -356,7 +366,9 @@ describe("PortainerSyncFns", () => {
   it("reports a domain rule violation as its own message without a retry", async () => {
     respondWith({ "GET /api/stacks/4": [new RuleViolationError({ message: "The KMS key is disabled" })] });
 
-    await expect(PortainerSyncFns.getSecrets(secretSync, gatewayV2Service, gatewayPoolService)).rejects.toMatchObject({
+    await expect(
+      PortainerSyncFns.getSecrets(secretSync, gatewayConnectionService, gatewayRoutingService)
+    ).rejects.toMatchObject({
       name: "SecretSyncError",
       message: "The KMS key is disabled",
       shouldRetry: false
@@ -366,14 +378,16 @@ describe("PortainerSyncFns", () => {
   it("rejects a Kubernetes stack with a non-retryable error", async () => {
     respondWith({ "GET /api/stacks/4": [fileStack({ Type: PortainerStackType.Kubernetes })] });
 
-    await expect(PortainerSyncFns.getSecrets(secretSync, gatewayV2Service, gatewayPoolService)).rejects.toMatchObject({
+    await expect(
+      PortainerSyncFns.getSecrets(secretSync, gatewayConnectionService, gatewayRoutingService)
+    ).rejects.toMatchObject({
       name: "SecretSyncError",
       message: expect.stringContaining("Kubernetes stack"),
       shouldRetry: false
     });
-    await expect(PortainerSyncFns.getSecrets(secretSync, gatewayV2Service, gatewayPoolService)).rejects.toBeInstanceOf(
-      SecretSyncError
-    );
+    await expect(
+      PortainerSyncFns.getSecrets(secretSync, gatewayConnectionService, gatewayRoutingService)
+    ).rejects.toBeInstanceOf(SecretSyncError);
   });
 
   it("decodes multiline and dollar-escaped Compose values on import", async () => {
@@ -388,7 +402,9 @@ describe("PortainerSyncFns", () => {
       ]
     });
 
-    await expect(PortainerSyncFns.getSecrets(secretSync, gatewayV2Service, gatewayPoolService)).resolves.toEqual({
+    await expect(
+      PortainerSyncFns.getSecrets(secretSync, gatewayConnectionService, gatewayRoutingService)
+    ).resolves.toEqual({
       PEM: { value: "a\nb" },
       PASS: { value: "pa$word" }
     });

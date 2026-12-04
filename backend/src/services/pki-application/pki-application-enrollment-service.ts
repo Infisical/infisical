@@ -7,10 +7,9 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { readChannelBindingStatus } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-channel-binding-fns";
 import {
   buildMicrosoftAutoenrollmentState,
@@ -174,8 +173,8 @@ type TPkiApplicationEnrollmentServiceFactoryDep = {
   >;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   licenseService: TLicenseService;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "matchPolicy">;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findById">;
@@ -206,8 +205,8 @@ export const pkiApplicationEnrollmentServiceFactory = ({
   microsoftAutoenrollmentEnrollmentConfigDAL,
   appConnectionService,
   appConnectionDAL,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   licenseService,
   approvalPolicyService,
   certificateProfileDAL,
@@ -980,7 +979,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
     if (isAllowedGroupsChanged && ldapConnection) {
       allowedGroups = await resolveMicrosoftAutoenrollmentAllowedGroups(
         { connection: ldapConnection, isConnectionChanged, allowedGroupSids, storedGroups },
-        { gatewayV2Service, gatewayPoolService }
+        { gatewayConnectionService, gatewayRoutingService }
       );
     }
 

@@ -8,6 +8,7 @@ import {
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionIdentityActions,
@@ -16,7 +17,6 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
@@ -83,7 +83,7 @@ type TPamMembershipServiceFactoryDep = {
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   projectPermissionService: TProjectPermissionService;
   pamPermissionService: TPamPermissionService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
   usageMeteringService: TUsageMeteringService;
 };
 
@@ -129,7 +129,7 @@ export const pamMembershipServiceFactory = ({
   identityDAL,
   projectPermissionService,
   pamPermissionService,
-  gatewayV2Service,
+  gatewayConnectionService,
   usageMeteringService
 }: TPamMembershipServiceFactoryDep) => {
   // Shared helpers
@@ -326,7 +326,7 @@ export const pamMembershipServiceFactory = ({
       pamAccountDAL,
       pamSessionDAL,
       userDAL,
-      gatewayV2Service,
+      gatewayConnectionService,
       tx
     });
   };

@@ -1,11 +1,14 @@
 import RE2 from "re2";
 import { z, ZodSchema } from "zod";
 
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError } from "@app/lib/errors";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
@@ -324,8 +327,9 @@ export const PkiSyncFns = {
       kmsDataKeyService: TKmsDataKeyService;
       certificateDAL: TCertificateDALFactory;
       certificateSyncDAL: TCertificateSyncDALFactory;
-      gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-      gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+      gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+      gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+      gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
       keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
       oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
       instanceConfigService: TInstanceConfigService;
@@ -369,8 +373,8 @@ export const PkiSyncFns = {
         const chefPkiSync = chefPkiSyncFactory({
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService
         });
         return chefPkiSync.syncCertificates(pkiSync, certificateMap);
       }
@@ -398,8 +402,8 @@ export const PkiSyncFns = {
         const netScalerPkiSync = netScalerPkiSyncFactory({
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService
         });
         return netScalerPkiSync.syncCertificates(pkiSync, certificateMap);
       }
@@ -408,8 +412,8 @@ export const PkiSyncFns = {
         const paloAltoNetworksPkiSync = paloAltoNetworksPkiSyncFactory({
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService
         });
         return paloAltoNetworksPkiSync.syncCertificates(pkiSync, certificateMap);
       }
@@ -418,8 +422,8 @@ export const PkiSyncFns = {
         const f5BigIpPkiSync = f5BigIpPkiSyncFactory({
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService
         });
         return f5BigIpPkiSync.syncCertificates(pkiSync, certificateMap);
       }
@@ -428,8 +432,8 @@ export const PkiSyncFns = {
         const kempLoadMasterPkiSync = kempLoadMasterPkiSyncFactory({
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService
         });
         return kempLoadMasterPkiSync.syncCertificates(pkiSync, certificateMap);
       }
@@ -438,8 +442,8 @@ export const PkiSyncFns = {
         const impervaPkiSync = impervaPkiSyncFactory({
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService
         });
         return impervaPkiSync.syncCertificates(pkiSync, certificateMap);
       }
@@ -448,22 +452,24 @@ export const PkiSyncFns = {
         const linuxServerPkiSync = linuxServerPkiSyncFactory({
           certificateSyncDAL: dependencies.certificateSyncDAL,
           certificateDAL: dependencies.certificateDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService,
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService,
+          gatewayReadService: dependencies.gatewayReadService,
           keyStore: dependencies.keyStore
         });
         return linuxServerPkiSync.syncCertificates(pkiSync, certificateMap);
       }
       case PkiSync.WindowsServer: {
         checkPkiSyncDestination(pkiSync, PkiSync.WindowsServer as PkiSync);
-        if (!dependencies.gatewayV2Service) {
+        if (!dependencies.gatewayConnectionService) {
           throw new Error("Windows Server sync requires a gateway to reach the host.");
         }
         const windowsServerPkiSync = windowsServerPkiSyncFactory({
           certificateSyncDAL: dependencies.certificateSyncDAL,
           certificateDAL: dependencies.certificateDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService,
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService,
+          gatewayReadService: dependencies.gatewayReadService,
           keyStore: dependencies.keyStore
         });
         return windowsServerPkiSync.syncCertificates(pkiSync, certificateMap);
@@ -473,8 +479,8 @@ export const PkiSyncFns = {
         const nutanixPkiSync = nutanixPrismCentralPkiSyncFactory({
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService
         });
         return nutanixPkiSync.syncCertificates(pkiSync, certificateMap);
       }
@@ -503,8 +509,9 @@ export const PkiSyncFns = {
     dependencies: {
       certificateSyncDAL: TCertificateSyncDALFactory;
       certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds">;
-      gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-      gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+      gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+      gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+      gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
       keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
     }
   ): Promise<THostCommandResult | undefined> => {
@@ -513,14 +520,15 @@ export const PkiSyncFns = {
         const linuxServerPkiSync = linuxServerPkiSyncFactory({
           certificateSyncDAL: dependencies.certificateSyncDAL,
           certificateDAL: dependencies.certificateDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService,
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService,
+          gatewayReadService: dependencies.gatewayReadService,
           keyStore: dependencies.keyStore
         });
         return linuxServerPkiSync.runHealthCheck(pkiSync, certificateMap);
       }
       case PkiSync.WindowsServer: {
-        if (!dependencies.gatewayV2Service) {
+        if (!dependencies.gatewayConnectionService) {
           throw new PkiSyncError({
             shouldRetry: false,
             message: "Windows Server sync requires a gateway to reach the host."
@@ -529,8 +537,9 @@ export const PkiSyncFns = {
         const windowsServerPkiSync = windowsServerPkiSyncFactory({
           certificateSyncDAL: dependencies.certificateSyncDAL,
           certificateDAL: dependencies.certificateDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService,
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService,
+          gatewayReadService: dependencies.gatewayReadService,
           keyStore: dependencies.keyStore
         });
         return windowsServerPkiSync.runHealthCheck(pkiSync, certificateMap);
@@ -545,8 +554,9 @@ export const PkiSyncFns = {
     dependencies: {
       certificateSyncDAL: TCertificateSyncDALFactory;
       certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "find">;
-      gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-      gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+      gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+      gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+      gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
       keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
     }
   ): Promise<void> => {
@@ -557,8 +567,8 @@ export const PkiSyncFns = {
       await paloAltoNetworksPkiSyncFactory({
         certificateDAL: dependencies.certificateDAL,
         certificateSyncDAL: dependencies.certificateSyncDAL,
-        gatewayV2Service: dependencies.gatewayV2Service,
-        gatewayPoolService: dependencies.gatewayPoolService
+        gatewayConnectionService: dependencies.gatewayConnectionService,
+        gatewayRoutingService: dependencies.gatewayRoutingService
       }).testReachability(pkiSync as unknown as TPkiSyncWithCredentials);
       return;
     }
@@ -567,8 +577,9 @@ export const PkiSyncFns = {
       const linuxServerPkiSync = linuxServerPkiSyncFactory({
         certificateSyncDAL: dependencies.certificateSyncDAL,
         certificateDAL: dependencies.certificateDAL,
-        gatewayV2Service: dependencies.gatewayV2Service,
-        gatewayPoolService: dependencies.gatewayPoolService,
+        gatewayConnectionService: dependencies.gatewayConnectionService,
+        gatewayRoutingService: dependencies.gatewayRoutingService,
+        gatewayReadService: dependencies.gatewayReadService,
         keyStore: dependencies.keyStore
       });
       await linuxServerPkiSync.testReachability(pkiSync as unknown as TPkiSyncWithCredentials);
@@ -576,7 +587,7 @@ export const PkiSyncFns = {
     }
 
     if (pkiSync.destination === PkiSync.WindowsServer) {
-      if (!dependencies.gatewayV2Service) {
+      if (!dependencies.gatewayConnectionService) {
         throw new PkiSyncError({
           shouldRetry: false,
           message: "Windows Server sync requires a gateway to reach the host."
@@ -585,8 +596,9 @@ export const PkiSyncFns = {
       const windowsServerPkiSync = windowsServerPkiSyncFactory({
         certificateSyncDAL: dependencies.certificateSyncDAL,
         certificateDAL: dependencies.certificateDAL,
-        gatewayV2Service: dependencies.gatewayV2Service,
-        gatewayPoolService: dependencies.gatewayPoolService,
+        gatewayConnectionService: dependencies.gatewayConnectionService,
+        gatewayRoutingService: dependencies.gatewayRoutingService,
+        gatewayReadService: dependencies.gatewayReadService,
         keyStore: dependencies.keyStore
       });
       await windowsServerPkiSync.testReachability(pkiSync as unknown as TPkiSyncWithCredentials);
@@ -603,8 +615,9 @@ export const PkiSyncFns = {
       certificateDAL: TCertificateDALFactory;
       certificateMap: TCertificateMap;
       removalOptions?: TPkiSyncRemovalOptions;
-      gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-      gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+      gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+      gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+      gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
       keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
       oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
       instanceConfigService: TInstanceConfigService;
@@ -657,8 +670,8 @@ export const PkiSyncFns = {
         const chefPkiSync = chefPkiSyncFactory({
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService
         });
         await chefPkiSync.removeCertificates(pkiSync, certificateNames, {
           certificateSyncDAL: dependencies.certificateSyncDAL,
@@ -698,8 +711,8 @@ export const PkiSyncFns = {
         const netScalerPkiSync = netScalerPkiSyncFactory({
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService
         });
         await netScalerPkiSync.removeCertificates(pkiSync, certificateNames, {
           certificateSyncDAL: dependencies.certificateSyncDAL,
@@ -712,8 +725,8 @@ export const PkiSyncFns = {
         const paloAltoNetworksPkiSync = paloAltoNetworksPkiSyncFactory({
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService
         });
         await paloAltoNetworksPkiSync.removeCertificates(pkiSync, certificateNames, {
           certificateMap: dependencies.certificateMap,
@@ -726,8 +739,8 @@ export const PkiSyncFns = {
         const f5BigIpPkiSync = f5BigIpPkiSyncFactory({
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService
         });
         await f5BigIpPkiSync.removeCertificates(pkiSync, certificateNames, {
           certificateSyncDAL: dependencies.certificateSyncDAL,
@@ -740,8 +753,8 @@ export const PkiSyncFns = {
         const kempLoadMasterPkiSync = kempLoadMasterPkiSyncFactory({
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService
         });
         await kempLoadMasterPkiSync.removeCertificates(pkiSync, certificateNames, {
           certificateSyncDAL: dependencies.certificateSyncDAL,
@@ -754,8 +767,8 @@ export const PkiSyncFns = {
         const impervaPkiSync = impervaPkiSyncFactory({
           certificateDAL: dependencies.certificateDAL,
           certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService
         });
         await impervaPkiSync.removeCertificates(pkiSync, certificateNames, {
           certificateSyncDAL: dependencies.certificateSyncDAL,
@@ -768,8 +781,9 @@ export const PkiSyncFns = {
         const linuxServerPkiSync = linuxServerPkiSyncFactory({
           certificateSyncDAL: dependencies.certificateSyncDAL,
           certificateDAL: dependencies.certificateDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService,
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService,
+          gatewayReadService: dependencies.gatewayReadService,
           keyStore: dependencies.keyStore
         });
         await linuxServerPkiSync.removeCertificates(pkiSync, certificateNames, {
@@ -780,14 +794,15 @@ export const PkiSyncFns = {
       }
       case PkiSync.WindowsServer: {
         checkPkiSyncDestination(pkiSync, PkiSync.WindowsServer as PkiSync);
-        if (!dependencies.gatewayV2Service) {
+        if (!dependencies.gatewayConnectionService) {
           throw new Error("Windows Server sync requires a gateway to reach the host.");
         }
         const windowsServerPkiSync = windowsServerPkiSyncFactory({
           certificateSyncDAL: dependencies.certificateSyncDAL,
           certificateDAL: dependencies.certificateDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService,
+          gatewayConnectionService: dependencies.gatewayConnectionService,
+          gatewayRoutingService: dependencies.gatewayRoutingService,
+          gatewayReadService: dependencies.gatewayReadService,
           keyStore: dependencies.keyStore
         });
         await windowsServerPkiSync.removeCertificates(pkiSync, certificateNames, {
