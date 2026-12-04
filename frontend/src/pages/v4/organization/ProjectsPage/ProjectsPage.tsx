@@ -139,7 +139,7 @@ export const ProjectsPage = () => {
                 backdrop={<Halftone seed={product.type} ambient />}
                 title={
                   <Stack gap={12} className={styles.productTitle}>
-                    <Icon name={product.icon} size={24} motion="draw" />
+                    <Icon name={product.icon} size={40} motion="draw" />
                     <Inline gap={8} align="center">
                       <CardLink disabled={blocked.has(product.type)} link={link}>
                         {product.label}
