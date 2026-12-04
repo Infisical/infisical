@@ -1,6 +1,8 @@
 import { EventType } from "../event-type";
 import type { TAuditLogObjectStorageType } from "./shared";
 
+export type TAgentVaultSessionClientAudit = { id: string; name: string; host: string | null; verified: boolean };
+
 export interface AgentVaultProxyRegisterEvent {
   type: EventType.AGENT_VAULT_PROXY_REGISTER;
   metadata: {
@@ -45,6 +47,8 @@ export interface AgentVaultProxyUpdateEvent {
     trafficPolicy?: string;
     allowedHosts?: string | null;
     pollInterval?: number;
+    mcpEndpointEnabled?: boolean;
+    mcpPublicUrl?: string | null;
   };
 }
 
@@ -661,6 +665,15 @@ export interface AgentVaultSessionMintEvent {
     onBehalfOfUserId?: string;
     onBehalfOfUserName?: string;
     onBehalfOfUserEmail?: string;
+    // How the session was created: "token" when minted, "oauth" when an AI app signed in through a proxy's MCP endpoint.
+    // Absent on events recorded before AI app sessions existed, which were all minted.
+    source?: string;
+    // The AI app an "oauth" session was signed in from. host is the client ID's host, null for an OAuth application
+    // registered in the organization; verified says Infisical recognises the client ID.
+    client?: TAgentVaultSessionClientAudit;
+    // The proxy whose MCP endpoint the app signed in to, and that endpoint's public address.
+    proxyName?: string;
+    publicUrl?: string;
   };
 }
 
@@ -690,6 +703,10 @@ export interface AgentVaultSessionRevokeEvent {
     accessBundleName: string | null;
     // Set when the session was ended with its own token rather than by a signed-in user or identity.
     revokedWithToken?: boolean;
+    // "token" or "oauth", as on the mint event. Absent on events recorded before AI app sessions existed.
+    source?: string;
+    // The AI app an "oauth" session was signed in from, as on the mint event.
+    client?: TAgentVaultSessionClientAudit;
     // Set when the machine identity in sessionOwner started the session on this user's behalf.
     onBehalfOfUserId?: string;
     onBehalfOfUserName?: string;

@@ -13,20 +13,23 @@ import {
 import { AGENT_VAULT_SESSION_TOKEN_PREFIX } from "@app/ee/services/agent-vault-session/agent-vault-session-fns";
 import {
   AgentVaultCredentialType,
+  AgentVaultMcpTransport,
   AgentVaultMemberType,
   AgentVaultOauthStatus,
   AgentVaultServiceType,
+  AgentVaultSessionSource,
   AgentVaultTrafficPolicy
 } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
-import { UnauthorizedError } from "@app/lib/errors";
+import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
 import {
+  AGENT_VAULT_ACCESS_TOKEN_HEADER,
   agentVaultBootstrapLimit,
-  agentVaultCredentialRefreshLimit,
+  agentVaultCredentialRefreshSelectorLimit,
   agentVaultHeartbeatLimit,
-  agentVaultResolveLimit,
+  agentVaultResolveSelectorLimit,
   agentVaultSessionLogChunkLimit,
   agentVaultUsageLimit
 } from "@app/server/config/rateLimiter";
@@ -41,7 +44,16 @@ const ProxyConfigSchema = z.object({
     .enum([AgentVaultTrafficPolicy.AnyHost, AgentVaultTrafficPolicy.BundleHosts])
     .describe(AGENT_VAULT.PROXY.trafficPolicyProxy),
   allowedHosts: z.string().nullable().describe(AGENT_VAULT.PROXY.allowedHosts),
-  pollInterval: z.number().describe(AGENT_VAULT.PROXY.pollInterval)
+  pollInterval: z.number().describe(AGENT_VAULT.PROXY.pollInterval),
+  // Null while the endpoint is off. A proxy that predates the MCP endpoint ignores it.
+  mcp: z
+    .object({
+      enabled: z.boolean(),
+      publicUrl: z.string(),
+      authorizationServer: z.string()
+    })
+    .nullable()
+    .describe(AGENT_VAULT.PROXY.mcpConfig)
 });
 
 const RootCaSchema = z
@@ -53,7 +65,9 @@ const RootCaSchema = z
 
 const SESSION_HEADER = "x-infisical-agent-session";
 
-const SessionHeaderSchema = z
+// Resolve, credential refresh and missing scopes name the session either way: by its agv_ token, or, from the proxy's
+// MCP endpoint, by the access token an app signed in for (never an agv_ token, which the endpoint refuses).
+const SessionSelectorHeaderSchema = z
   .object({
     [SESSION_HEADER]: z
       .string()
@@ -61,9 +75,32 @@ const SessionHeaderSchema = z
       .min(1)
       .max(128)
       .startsWith(AGENT_VAULT_SESSION_TOKEN_PREFIX)
-      .describe(AGENT_VAULT.PROXY.sessionToken)
+      .optional()
+      .describe(AGENT_VAULT.PROXY.sessionToken),
+    [AGENT_VAULT_ACCESS_TOKEN_HEADER]: z
+      .string()
+      .trim()
+      .min(1)
+      .max(8192)
+      .refine(
+        (token) => !token.startsWith(AGENT_VAULT_SESSION_TOKEN_PREFIX),
+        `Send a session token in the ${SESSION_HEADER} header`
+      )
+      .optional()
+      .describe(AGENT_VAULT.PROXY.accessToken)
   })
   .passthrough();
+
+const sessionSelectorOf = (headers: z.infer<typeof SessionSelectorHeaderSchema>) => {
+  const sessionToken = headers[SESSION_HEADER];
+  const accessToken = headers[AGENT_VAULT_ACCESS_TOKEN_HEADER];
+  if (Boolean(sessionToken) === Boolean(accessToken)) {
+    throw new BadRequestError({
+      message: `Send exactly one of the ${SESSION_HEADER} and ${AGENT_VAULT_ACCESS_TOKEN_HEADER} headers.`
+    });
+  }
+  return { sessionToken, accessToken };
+};
 
 // `source` and `expiresAt` are only on an OAuth credential. A proxy that predates them injects it as any bearer.
 const ResolvedBearerCredentialSchema = z
@@ -182,13 +219,13 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
   server.route({
     method: "POST",
     url: "/resolve",
-    config: { rateLimit: agentVaultResolveLimit },
+    config: { rateLimit: agentVaultResolveSelectorLimit },
     schema: {
       hide: true,
       operationId: "resolveAgentVaultSession",
       description: "Resolve a session into the services and credentials the proxy should attach",
       tags: [ApiDocsTags.AgentVaultProxies],
-      headers: SessionHeaderSchema,
+      headers: SessionSelectorHeaderSchema,
       // Nullish, not optional: proxies predating session logs send no body, which arrives as null. They can't
       // record, so the handler counts them as already holding the key and never sends it.
       body: z
@@ -256,6 +293,11 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
               memberProvided: z.boolean(),
               // The bundle the service came from. Null for a service sent with the session.
               accessBundleId: z.string().uuid().nullable(),
+              // Where an MCP service's server is, for the proxy's MCP endpoint. Null for every other type.
+              mcp: z
+                .object({ serverUrl: z.string(), transport: z.nativeEnum(AgentVaultMcpTransport) })
+                .nullable()
+                .optional(),
               // Asked before the requests its narrowing picks, or every request without one: each HTTP or MCP request,
               // or each database or SSH connection. Proxies from before narrowing read only url and secret and ask about
               // every request of the service, which checks more, never less.
@@ -277,6 +319,11 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
             sessionKey: z.string().nullable().describe(AGENT_VAULT.SESSION_LOGS.proxySessionKey)
           }),
           session: z.object({
+            source: z.nativeEnum(AgentVaultSessionSource),
+            // The app an MCP session was signed in from, shown as its name and the client ID's host.
+            client: z
+              .object({ id: z.string(), name: z.string(), host: z.string().nullable(), verified: z.boolean() })
+              .nullable(),
             label: z.string().nullable(),
             metadata: z.record(z.string(), z.string()),
             actor: z.object({
@@ -296,7 +343,7 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
       return server.services.agentVaultProxy.resolveSession({
         proxyId: req.actor.id,
         orgId: req.actor.orgId,
-        sessionToken: req.headers[SESSION_HEADER],
+        ...sessionSelectorOf(req.headers),
         hasSessionLogKey: req.body ? req.body.hasSessionLogKey : true
       });
     }
@@ -306,14 +353,14 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
   server.route({
     method: "POST",
     url: "/services/:serviceId/credential-refresh",
-    config: { rateLimit: agentVaultCredentialRefreshLimit },
+    config: { rateLimit: agentVaultCredentialRefreshSelectorLimit },
     schema: {
       hide: true,
       operationId: "refreshAgentVaultServiceCredential",
       description:
         "Get a new access token after the MCP server rejected the current one. Returns 409 if the service now points at a different server.",
       tags: [ApiDocsTags.AgentVaultProxies],
-      headers: SessionHeaderSchema,
+      headers: SessionSelectorHeaderSchema,
       params: z.object({ serviceId: z.string().uuid().describe(AGENT_VAULT.SERVICE.serviceId) }),
       body: z.object({
         hostPattern: AgentVaultHostPatternSchema.describe(AGENT_VAULT.CREDENTIAL_REFRESH.hostPattern),
@@ -331,7 +378,7 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
       server.services.agentVaultProxy.refreshCredential({
         proxyId: req.actor.id,
         orgId: req.actor.orgId,
-        sessionToken: req.headers[SESSION_HEADER],
+        ...sessionSelectorOf(req.headers),
         serviceId: req.params.serviceId,
         hostPattern: req.body.hostPattern,
         rejectedTokenHash: req.body.rejectedTokenHash
@@ -341,14 +388,14 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
   server.route({
     method: "POST",
     url: "/services/:serviceId/missing-scopes",
-    config: { rateLimit: agentVaultCredentialRefreshLimit },
+    config: { rateLimit: agentVaultCredentialRefreshSelectorLimit },
     schema: {
       hide: true,
       operationId: "reportAgentVaultServiceMissingScopes",
       description:
         "Record the scopes an MCP server asked for in an insufficient_scope challenge, so the service shows it needs reauthorizing with them. The token is not refreshed. A report for a token that is no longer current changes nothing. A 409 means the service's host pattern no longer matches `hostPattern`.",
       tags: [ApiDocsTags.AgentVaultProxies],
-      headers: SessionHeaderSchema,
+      headers: SessionSelectorHeaderSchema,
       params: z.object({ serviceId: z.string().uuid().describe(AGENT_VAULT.SERVICE.serviceId) }),
       body: z.object({
         hostPattern: AgentVaultHostPatternSchema.describe(AGENT_VAULT.CREDENTIAL_REFRESH.hostPattern),
@@ -375,7 +422,7 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
       await server.services.agentVaultProxy.reportMissingScopes({
         proxyId: req.actor.id,
         orgId: req.actor.orgId,
-        sessionToken: req.headers[SESSION_HEADER],
+        ...sessionSelectorOf(req.headers),
         serviceId: req.params.serviceId,
         hostPattern: req.body.hostPattern,
         rejectedTokenHash: req.body.rejectedTokenHash,

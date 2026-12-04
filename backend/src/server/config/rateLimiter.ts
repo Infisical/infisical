@@ -161,6 +161,32 @@ export const agentVaultResolveLimit: RateLimitOptions = {
   }
 };
 
+// The header a proxy's MCP endpoint sends instead of a session token, naming the app's access token.
+export const AGENT_VAULT_ACCESS_TOKEN_HEADER = "x-infisical-agent-vault-access-token";
+
+// The proxy calls made for its MCP endpoint get their own bucket per proxy, keyed on the proxy the auth plugin
+// authenticated (not on req.permission, which nothing sets for a proxy). Anyone on the internet can make a proxy's MCP
+// endpoint send tokens here, so a flood of them must not starve the proxy's agent sessions, and a proxy behind a
+// tunnel shares its address with others. Requests with a session token keep the limiter they had.
+const withAgentVaultMcpEndpointBucket = (base: RateLimitOptions, name: string, mcpMax: number): RateLimitOptions => {
+  const proxyIdOf = (req: Parameters<NonNullable<RateLimitOptions["keyGenerator"]>>[0]) => {
+    const { auth } = req as { auth?: { agentVaultProxyId?: string } };
+    return auth?.agentVaultProxyId;
+  };
+  const isMcpEndpointCall = (req: Parameters<NonNullable<RateLimitOptions["keyGenerator"]>>[0]) =>
+    Boolean(req.headers[AGENT_VAULT_ACCESS_TOKEN_HEADER]);
+  return {
+    ...base,
+    // The limiters wrapped here all have a fixed max.
+    max: (req) => (isMcpEndpointCall(req) ? mcpMax : (base.max as number)),
+    keyGenerator: (req) => {
+      const proxyId = proxyIdOf(req);
+      if (isMcpEndpointCall(req)) return proxyId ? `agent-vault-mcp-${name}:${proxyId}` : req.realIp;
+      return base.keyGenerator ? base.keyGenerator(req) : req.realIp;
+    }
+  };
+};
+
 // Its own bucket, so a proxy retrying refreshes against a failing provider can't eat into resolve. A refresh
 // follows an upstream 401 or 403, so steady traffic needs few; this leaves room for many sessions at once.
 export const agentVaultCredentialRefreshLimit: RateLimitOptions = {
@@ -172,6 +198,15 @@ export const agentVaultCredentialRefreshLimit: RateLimitOptions = {
     return actorId ? `agent-vault-credential-refresh:${actorId}` : req.realIp;
   }
 };
+
+// One resolve per signed-in app per poll, the same budget as sessions, in a bucket of its own.
+export const agentVaultResolveSelectorLimit = withAgentVaultMcpEndpointBucket(agentVaultResolveLimit, "resolve", 4200);
+
+export const agentVaultCredentialRefreshSelectorLimit = withAgentVaultMcpEndpointBucket(
+  agentVaultCredentialRefreshLimit,
+  "credential-refresh",
+  600
+);
 
 export const agentVaultSessionLogChunkLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,

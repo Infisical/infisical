@@ -12,7 +12,7 @@ never in anything the agent holds.
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | **Access bundle** | A named set of the project's services and skills. The unit you grant                                                               |
 | **Service**       | One host pattern set (or database or SSH server) plus its credential, defined once per project and linked to any number of bundles |
-| **Session**       | A minted token naming one actor, one of their bundles, services of its own, or both, and an expiry. The token _is_ the session     |
+| **Session**       | One actor, one of their bundles, services of its own, or both, and an expiry. A minted `agv_` token _is_ the session; an MCP session (`source = oauth`) is found by the app's sign-in instead |
 | **Proxy**         | One egress identity and its CA. Any number of processes can run it from its proxy token                                            |
 
 ```
@@ -28,6 +28,7 @@ agent-vault-session/         mint, revoke, list, get, edit label and metadata
 agent-vault-proxy/           create/rotate (proxy token + CA), bootstrap, heartbeat, resolve, credential refresh, session skills
 agent-vault-oauth/           OAuth sign-ins for services and OAuth variables: discovery, registration, authorizations, refresh
 agent-vault-session-log/     storage settings, chunk ingest, playback
+agent-vault-mcp-endpoint/    a proxy's MCP endpoint: public URL rules, the approval page API, the OAuth resource provider
 agent-vault-llm-usage/       LLM token usage from chunk uploads, the list price table and the estimate
 agent-vault-project/         project resolver: projectId lookup and the temporary fallback
 ```
@@ -556,6 +557,46 @@ The proxy then runs PAM's protocol handler, which logs in as the service's accou
   accepts both, time for older CLIs to age out, then a migration of the rows and a switch of what proxies are sent.
 - Resolve is not audited: once per poll per session would swamp the audit table. Bootstrap is not audited
   either, since a proxy run as a sidecar starts once per agent run.
+
+## MCP endpoint
+
+A proxy can serve an MCP endpoint (`mcpEndpointEnabled`, `mcpPublicUrl`) that apps we don't run (Claude, ChatGPT, VS Code,
+Codex) sign in to through Infisical's OAuth server. Never call it a gateway: Infisical Gateway is another product.
+
+- **One sign-in is one MCP session**: an `agent_vault_sessions` row with `source = 'oauth'`, no `tokenHash`, the user as
+  owner (never an identity or on-behalf-of; DB checks enforce it), `oauthClientId` and `oauthClientName` snapshotted, and
+  `oauthTokenSessionId` pointing at core's `auth_token_sessions` row (`ON DELETE SET NULL`). `recordConsent`
+  (`agent-vault-mcp-endpoint-service.ts`) inserts it in core's consent transaction after re-reading the proxy `FOR SHARE`,
+  and refuses if the endpoint went off or the URL changed. Do the KMS work and every read before core's transaction.
+- **Status rule**: an MCP session has ended when `revokedAt` is set or `oauthTokenSessionId IS NULL`
+  (`isEndedOauthSession`, inside `isOrphanedSession`). Every write guard, status filter and the late-chunk window use
+  it; a new write to sessions needs the same guard. Core deleting the sign-in (password change, sign out everywhere, a
+  refused refresh) ends the session with no Agent Vault audit event.
+- **Reach is `serviceScope`, never the absence of rows**: `all` is every MCP service the owner reaches, read live by
+  `findOwnerMcpServices` (one row per service; empty reach is `[]`). `selected` is reserved for a service picker.
+- **Resolve, credential-refresh and missing-scopes** take exactly one selector: `x-infisical-agent-session` or
+  `x-infisical-agent-vault-access-token`. For the access token: endpoint off is a 403 named
+  `AgentVaultMcpEndpointDisabled`; then `oauthClientService.verifyResourceAccessToken` with the calling proxy's org and
+  `${mcpPublicUrl}/mcp`; then the session found by `oauthTokenSessionId` must be `oauth`, in the proxy's project
+  (load-bearing: no proxy id is stored, and a URL can move to another project's proxy) and owned by the token's user.
+  Every refusal of the token is a plain 401 `UnauthorizedError`, never a 404, which the CLI reads as "service gone" on a
+  refresh. Never decode an OAuth JWT in Agent Vault.
+- **The public URL is unique per org** with no DB constraint (the proxy has no org column; one named `orgId` would
+  shadow `projects.orgId` in `findByIdWithOrg`). Every write of it goes through `createProxy` / `updateProxy`, under
+  `PgSqlLock.AgentVaultProxyPublicUrl(orgId)` with the check inside. Every lookup by URL (`findByMcpPublicUrlInOrgs`)
+  names its orgs: the approval page only the user's root orgs (a registered app only its own), refresh only the token's
+  org. Never search URLs across orgs, and never name another org's proxy or project.
+- **Changing or clearing the URL, or deleting the proxy or its project, reaps nothing**: old tokens fail `aud` at once,
+  and the provider's `checkRefresh` refuses the next refresh, which deletes the sign-in. Endpoint off keeps sessions and
+  still allows refresh.
+- **Revoke** reads the link on the primary, deletes core's sign-in first (`revokeTokenSession`, outside the
+  transaction, since its `SET NULL` would wait on the row lock), then `revokeIfActive(..., { endedOauthSignIn })`. A
+  sign-in that had already ended is not written over.
+- Root orgs only, and turning it on needs `SITE_URL`. The approval routes (`/mcp/authorization-requests`,
+  `/mcp/authorizations`, `/mcp/authorizations/deny`) are JWT only and hidden from the API reference; the GET answers 200
+  with a `refusal` once the client and redirect URI check out, so the page can always send the user back.
+- Apps are always shown as their self-reported name plus the client ID's host; `agent-vault-known-mcp-apps.ts` only adds
+  an icon and `verified`.
 
 ## Host and path grammar
 

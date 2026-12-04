@@ -25,6 +25,8 @@ import { agentVaultFreeUsageNoticeServiceFactory } from "@app/ee/services/agent-
 import { agentVaultHookDALFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-dal";
 import { agentVaultHookServiceFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-service";
 import { agentVaultLlmUsageDALFactory } from "@app/ee/services/agent-vault-llm-usage/agent-vault-llm-usage-dal";
+import { agentVaultMcpEndpointOauthResourceFactory } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-oauth-resource";
+import { agentVaultMcpEndpointServiceFactory } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-service";
 import { agentVaultMemberDALFactory } from "@app/ee/services/agent-vault-member/agent-vault-member-dal";
 import { agentVaultMembershipServiceFactory } from "@app/ee/services/agent-vault-member/agent-vault-membership-service";
 import { agentVaultOauthServiceFactory } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
@@ -476,6 +478,8 @@ import { projectMicrosoftTeamsConfigDALFactory } from "@app/services/microsoft-t
 import { oauthAuthorizationDALFactory } from "@app/services/oauth-client/oauth-authorization-dal";
 import { oauthClientDALFactory } from "@app/services/oauth-client/oauth-client-dal";
 import { oauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
+import { OauthAuthorizationResource } from "@app/services/oauth-client/oauth-client-types";
+import { TOauthResourceProviderRegistry } from "@app/services/oauth-client/oauth-resource-provider-types";
 import { objectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
 import { offlineUsageReportDALFactory } from "@app/services/offline-usage-report/offline-usage-report-dal";
 import { offlineUsageReportServiceFactory } from "@app/services/offline-usage-report/offline-usage-report-service";
@@ -1364,8 +1368,11 @@ export const registerRoutes = async (
     eventEmitter
   });
 
+  // Filled in once the products serving their own OAuth resources are built (Agent Vault's MCP endpoint).
+  const oauthResourceProviders: TOauthResourceProviderRegistry = {};
   const oauthClientService = oauthClientServiceFactory({
     oauthAuthorizationDAL,
+    oauthResourceProviders,
     actorContextService,
     ssoSessionService,
     orgPermissionService,
@@ -2197,7 +2204,8 @@ export const registerRoutes = async (
     orgDAL,
     kmsDataKeyService,
     licenseService,
-    agentVaultLlmUsageDAL
+    agentVaultLlmUsageDAL,
+    oauthClientService
   });
 
   const agentVaultDelegationService = agentVaultDelegationServiceFactory({
@@ -2350,7 +2358,23 @@ export const registerRoutes = async (
     licenseService,
     agentVaultAccessService: domains.agentVault.agentVaultAccessService,
     resourceAuthMethodService,
-    agentVaultOauthService
+    agentVaultOauthService,
+    oauthClientService
+  });
+
+  const agentVaultMcpEndpointService = agentVaultMcpEndpointServiceFactory({
+    oauthClientService,
+    agentVaultProxyDAL,
+    agentVaultSessionDAL,
+    agentVaultResolveDAL,
+    agentVaultPersonalValueDAL,
+    orgDAL,
+    accessBundlePermissionService,
+    kmsDataKeyService
+  });
+  oauthResourceProviders[OauthAuthorizationResource.AgentVaultMcp] = agentVaultMcpEndpointOauthResourceFactory({
+    agentVaultSessionDAL,
+    agentVaultProxyDAL
   });
 
   const relayService = relayServiceFactory({
@@ -5357,6 +5381,7 @@ export const registerRoutes = async (
     agentVaultSkill: agentVaultSkillService,
     agentVaultHook: agentVaultHookService,
     agentVaultProxy: agentVaultProxyService,
+    agentVaultMcpEndpoint: agentVaultMcpEndpointService,
     agentVaultAccessService: domains.agentVault.agentVaultAccessService,
     agentVaultUsageService: domains.agentVault.agentVaultUsageService,
     agentVaultFreeUsageNotice: agentVaultFreeUsageNoticeService,

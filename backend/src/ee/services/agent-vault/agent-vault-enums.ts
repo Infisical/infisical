@@ -103,6 +103,18 @@ export enum AgentVaultSessionScope {
   All = "all"
 }
 
+/** How a session was created: a minted `agv_` token, or an app's sign-in to a proxy's MCP endpoint. */
+export enum AgentVaultSessionSource {
+  Token = "token",
+  OAuth = "oauth"
+}
+
+/** Which services an MCP session reaches. `all` is every MCP service its owner reaches, read live on each resolve. */
+export enum AgentVaultSessionServiceScope {
+  All = "all",
+  Selected = "selected"
+}
+
 /** Which users a machine identity may start sessions on behalf of. */
 export enum AgentVaultDelegationScope {
   AllMembers = "all-members",

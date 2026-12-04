@@ -5812,6 +5812,18 @@ export const AGENT_VAULT = {
   },
   PROXY: {
     proxyId: "The ID of the proxy.",
+    mcpEndpointEnabled:
+      "Whether the proxy serves an MCP endpoint that AI apps such as Claude and ChatGPT sign in to. Needs `mcpPublicUrl`.",
+    mcpPublicUrl:
+      "The public HTTPS address apps reach the proxy's MCP endpoint at, as an origin with no path, such as `https://mcp.example.com`. Apps connect to this address followed by `/mcp`. Unique within your organization.",
+    mcpEndpoint: "The proxy's MCP endpoint, which members paste into an AI app. Null when the endpoint is off.",
+    mcpEndpointUrl: "The MCP URL to paste into an AI app.",
+    accessToken:
+      "The access token an AI app sent to the proxy's MCP endpoint. Sent instead of a session token; send exactly one.",
+    mcpConfig:
+      "The proxy's MCP endpoint settings: its public URL and the authorization server apps sign in at. Null while the endpoint is off.",
+    mcpEndpointEnabledFilter:
+      "Return only proxies whose MCP endpoint is on (`true`) or off (`false`). Leave it out to return every proxy.",
     name: "The name of the proxy.",
     description: "A description of what this proxy is for.",
     orderBy: "What to sort proxies by: name or createdAt.",
@@ -5925,6 +5937,12 @@ export const AGENT_VAULT = {
   },
 
   SESSION: {
+    source:
+      "How the session was created: `token` for a session minted with a session token, `oauth` for one an AI app signed in to through a proxy's MCP endpoint.",
+    sourceFilter:
+      "Return only sessions created this way: `token`, `oauth`, or both separated by commas. Leave it out to return both.",
+    client:
+      "The AI app a session from a proxy's MCP endpoint was signed in from: its client ID, the name it gives itself, the client ID's host (null for an OAuth application registered in your organization), whether Infisical recognises it, and its icon. Null for a session minted with a token.",
     proxyCaFingerprints:
       "The SHA-256 fingerprints of the certificate authorities the Agent Vault proxies in the session's project serve, as `SHA256:AA:BB:...`.",
     sessionId: "The ID of the session.",
@@ -6056,7 +6074,7 @@ export const AGENT_VAULT = {
     status:
       "Filter by session status: `active`, `revoked` or `expired`. Separate several with commas to match any of them.",
     search:
-      "Match sessions by label, actor name, actor email, the name or email of the user a session was started on behalf of, or access bundle name.",
+      "Match sessions by label, actor name, actor email, the name or email of the user a session was started on behalf of, access bundle name, or the name of the AI app a session was signed in from.",
     metadataFilter:
       "Filter by metadata, as `key=value`, such as `metadata=runId=8812`. Repeat the parameter to filter by several entries; a session must match all of them. Keys and values match exactly, after trimming, and a value can't be empty. Up to 20 entries.",
     limit: "The maximum number of sessions to return.",
