@@ -108,7 +108,7 @@ export const buildPortainerGitUpdatePayload = (
 };
 
 const getGatewayDeps = (
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ): TPortainerGatewayDeps => ({ gatewayConnectionService, gatewayRoutingService });
 
@@ -268,7 +268,7 @@ const toEnvVars = (secretMap: TSecretMap, stackType: PortainerStackType): TPorta
 export const PortainerSyncFns = {
   async getSecrets(
     secretSync: TPortainerSyncWithCredentials,
-    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
     gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ): Promise<TSecretMap> {
     const stack = await getPortainerStack(secretSync, getGatewayDeps(gatewayConnectionService, gatewayRoutingService));
@@ -281,7 +281,7 @@ export const PortainerSyncFns = {
   async syncSecrets(
     secretSync: TPortainerSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
     gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) {
     const secretMap = payload.flatten();
@@ -309,7 +309,7 @@ export const PortainerSyncFns = {
   async removeSecrets(
     secretSync: TPortainerSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
     gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) {
     const secretMap = payload.flatten();

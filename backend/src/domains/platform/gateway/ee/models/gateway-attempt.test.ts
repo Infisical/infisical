@@ -1,4 +1,4 @@
-import { isAttemptRetryable, isGatewayTransportFailure } from "./gateway-retry";
+import { isAttemptRetryable, isGatewayTransportFailure } from "./gateway-attempt";
 
 const RELAY_ERR = "TLS connection error: ECONNREFUSED";
 

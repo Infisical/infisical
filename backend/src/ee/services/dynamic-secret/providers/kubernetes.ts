@@ -2,13 +2,16 @@ import { AxiosError, isAxiosError } from "axios";
 import https from "https";
 
 import { TDynamicSecrets } from "@app/db/schemas";
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayHttpProxyActions,
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayHttpProxyActions, GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
 import { TKubernetesTokenRequest } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-types";
 
@@ -31,7 +34,7 @@ const EXTERNAL_REQUEST_TIMEOUT = 10 * 1000;
 const GATEWAY_AUTH_DEFAULT_URL = "https://kubernetes.default.svc.cluster.local";
 
 type TKubernetesProviderDTO = {
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
@@ -69,7 +72,7 @@ export const KubernetesProvider = ({
       throw new NotFoundError({ message: getMissingGatewayMessage(inputs.gatewayId) });
     }
 
-    const callbackResult = await withGatewayV2Proxy(
+    const callbackResult = await gatewayConnectionService.withProxy(
       async (port) => {
         // Needs to be https protocol or the kubernetes API server will fail with "Client sent an HTTP request to an HTTPS server"
         return gatewayCallback(

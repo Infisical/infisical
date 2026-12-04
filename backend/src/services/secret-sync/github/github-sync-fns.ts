@@ -31,7 +31,7 @@ import { TGitHubPublicKey, TGitHubSecret, TGitHubSecretPayload, TGitHubSyncWithC
 type TGitHubSyncDestinationConfig = TGitHubSyncWithCredentials["destinationConfig"];
 
 type TGitHubSyncDeps = {
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
@@ -392,7 +392,7 @@ export const GithubSyncFns = {
   syncSecrets: async (
     secretSync: TGitHubSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
     gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">,
     gitHubAppDeps: TGitHubAppCredentialResolverDeps
   ) => {
@@ -461,7 +461,7 @@ export const GithubSyncFns = {
   removeSecrets: async (
     secretSync: TGitHubSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
     gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">,
     gitHubAppDeps: TGitHubAppCredentialResolverDeps
   ) => {

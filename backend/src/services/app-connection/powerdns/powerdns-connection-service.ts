@@ -13,7 +13,7 @@ type TGetAppConnectionFunc = (
 
 export const powerDnsConnectionService = (
   getAppConnection: TGetAppConnectionFunc,
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {
   const listZones = async (connectionId: string, actor: TActorContext) => {

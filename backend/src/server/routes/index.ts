@@ -205,7 +205,6 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { formatSmtpOAuthConfig, getConfig, TEnvConfig } from "@app/lib/config/env";
 import { TCronJobFactory } from "@app/lib/cron/cron-job";
 import { TLocalRefreshHandle } from "@app/lib/cron/local-refresh";
-import { initGatewayLoadTracker } from "@app/lib/gateway-v2/gateway-load-tracker";
 import { legacyEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { RunMode } from "@app/lib/types";
@@ -642,10 +641,6 @@ export const registerRoutes = async (
   if (envConfig.isApiRunModeEnabled) {
     workerHeartbeat.startMonitoring(RunMode.GeneralWorkers);
   }
-
-  // Reached from the gateway proxy layer in src/lib, which has no DI, so it is installed as a module
-  // singleton rather than threaded through every call site.
-  const gatewayLoadTracker = initGatewayLoadTracker(keyStore);
 
   if (envConfig.isApiRunModeEnabled) {
     await server.register(registerSecretScanningV2Webhooks, {
@@ -5021,7 +5016,7 @@ export const registerRoutes = async (
   });
 
   server.addHook("onClose", async () => {
-    gatewayLoadTracker.shutdown();
+    domains.gatewayEe.stop();
     cronJobs.forEach((job) => job.stop());
     await cronJob.stop();
     await workerHeartbeat.stop();

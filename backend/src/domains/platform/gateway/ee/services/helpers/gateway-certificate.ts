@@ -9,9 +9,10 @@ import {
   keyAlgorithmToAlgCfg
 } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto";
-import { parseDirectAddress } from "@app/lib/gateway-v2/gateway-transport-fns";
-import { GATEWAY_IDENTITY_URI_PREFIX } from "@app/lib/gateway-v2/gateway-v2-constants";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
+
+import { parseDirectAddress } from "../../../ce/models/gateway-transport";
+import { GATEWAY_IDENTITY_URI_PREFIX } from "../../../ce/models/gateway-tunnel";
 
 export const issueGatewayServerCertificate = async ({
   orgId,

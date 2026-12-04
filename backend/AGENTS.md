@@ -1202,7 +1202,7 @@ to the `projectId` cascade (so a failed delete leaves them, correctly marked rev
 
 **Gateways: there is only one generation.** Gateway v1 (`ee/services/gateway`, `lib/gateway`, the QUIC
 transport over `@infisical/quic`, and `/api/v1/gateways`) is gone; the Gateway domain
-(`src/domains/platform/gateway`) is the whole story, and `lib/gateway-v2/types.ts` owns `GatewayProxyProtocol` / `GatewayHttpProxyActions`. What
+(`src/domains/platform/gateway`) is the whole story, including the tunnel and the gateway agent client, reached through `gatewayConnectionService.withProxy` and `.agent` (read `src/domains/platform/gateway/AGENTS.md` first). What
 survives is DB-only, and deliberately: the `gateways`, `org_gateway_config` and `project_gateways` tables
 and the `gatewayId` columns on `dynamic_secrets`, `identity_kubernetes_auths` and
 `identity_auth_templates` are still populated but never read or written, so the removal stays revertible.
@@ -1210,7 +1210,7 @@ Those three tables' `TableName` members exist for that reason alone.
 
 Two consequences when touching a gateway dial path. Resolve the gateway with
 `gatewayConnectionService.getPlatformConnectionDetailsByGatewayId`, and when it returns nothing **throw**
-(`getMissingGatewayMessage` in `lib/gateway-v2/gateway-errors.ts`) rather than continuing: every one of
+(`getMissingGatewayMessage` from the gateway `ce/module`) rather than continuing: every one of
 these call sites sits in front of an `if (gatewayId)` guard whose else-branch dials the target host
 directly, so falling through turns a dangling gateway reference into a silent bypass of the network
 boundary the gateway exists to enforce. And `app_connections.gatewayId` is **not** a v1 column — unlike the

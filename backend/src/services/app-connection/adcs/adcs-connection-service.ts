@@ -1,10 +1,10 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
 import {
+  AdcsTemplatesResult,
   TGatewayConnectionService,
   TGatewayReadService,
   TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
-import { AdcsTemplatesResult } from "@app/lib/gateway-v2/adcs-rpc";
 
 import { AppConnection } from "../app-connection-enums";
 import { ADCSConnectionMethod } from "./adcs-connection-enums";
@@ -19,7 +19,10 @@ type TGetAppConnectionFunc = (
 
 export const adcsConnectionService = (
   getAppConnection: TGetAppConnectionFunc,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >,
   gatewayReadService: Pick<TGatewayReadService, "getGatewayById">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {

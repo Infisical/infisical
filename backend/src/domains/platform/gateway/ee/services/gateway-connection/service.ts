@@ -9,18 +9,25 @@ import {
   keyAlgorithmToAlgCfg
 } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto";
-import { resolveClientTransports, resolveTransports } from "@app/lib/gateway-v2/gateway-transport-fns";
-import { GATEWAY_ACTOR_OID, GATEWAY_ROUTING_INFO_OID, PAM_INFO_OID } from "@app/lib/gateway-v2/gateway-v2-constants";
-import { TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
 
+import { resolveClientTransports, resolveTransports } from "../../../ce/models/gateway-transport";
 import {
+  GATEWAY_ACTOR_OID,
+  GATEWAY_ROUTING_INFO_OID,
+  PAM_INFO_OID,
+  TGatewayV2ConnectionDetails
+} from "../../../ce/models/gateway-tunnel";
+import {
+  TGatewayAgent,
   TGatewayConnectionService,
+  TGatewayProxyOptions,
+  TGatewayProxyServer,
   TGetPamConnectionDetailsInput,
   TGetPlatformConnectionDetailsInput,
   TGatewayWithOrgName
 } from "../../../ce/services/dependencies";
-import { TGatewayStore, TRelayCredentialIssuer } from "../dependencies";
+import { TGatewayStore, TGatewayTunnelClient, TRelayCredentialIssuer } from "../dependencies";
 import { constructPemChain } from "../helpers/pem-chain";
 import { TOrgGatewayCas, TOrgGatewayCaService } from "../org-gateway-ca/service";
 
@@ -104,8 +111,18 @@ export class GatewayConnectionService implements TGatewayConnectionService {
   constructor(
     private readonly gatewayStore: TGatewayStore,
     private readonly orgGatewayCaService: TOrgGatewayCaService,
-    private readonly relayCredentialIssuer: TRelayCredentialIssuer
+    private readonly relayCredentialIssuer: TRelayCredentialIssuer,
+    private readonly tunnelClient: TGatewayTunnelClient,
+    readonly agent: TGatewayAgent
   ) {}
+
+  withProxy<T>(callback: (port: number) => Promise<T>, options: TGatewayProxyOptions): Promise<T> {
+    return this.tunnelClient.withProxy(callback, options);
+  }
+
+  openProxy(options: TGatewayProxyOptions & { eager?: boolean }): Promise<TGatewayProxyServer> {
+    return this.tunnelClient.openProxy(options);
+  }
 
   async getPlatformConnectionDetailsByGatewayId({
     gatewayId,

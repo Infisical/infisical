@@ -1,9 +1,7 @@
 import net from "node:net";
 
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol, TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
-
-import { TGatewayProbeClient } from "../../services/dependencies";
+import { GatewayProxyProtocol, TGatewayV2ConnectionDetails } from "../../../ce/models/gateway-tunnel";
+import { TGatewayProbeClient, TGatewayTunnelClient } from "../../services/dependencies";
 
 const PROBE_TIMEOUT_MS = 10_000;
 const PROBE_MAX_RESPONSE_BYTES = 1024;
@@ -12,9 +10,10 @@ const PROBE_MAX_RESPONSE_BYTES = 1024;
 const isCompleteReply = (reply: string) => reply === "PONG" || reply.includes("\n") || reply.endsWith("}");
 
 export class GatewayProbeClient implements TGatewayProbeClient {
-  // eslint-disable-next-line class-methods-use-this
+  constructor(private readonly tunnelClient: TGatewayTunnelClient) {}
+
   async probe(connectionDetails: TGatewayV2ConnectionDetails): Promise<string> {
-    return withGatewayV2Proxy(
+    return this.tunnelClient.withProxy(
       (port) =>
         new Promise<string>((resolve, reject) => {
           const socket = new net.Socket();

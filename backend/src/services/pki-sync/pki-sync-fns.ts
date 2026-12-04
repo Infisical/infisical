@@ -327,7 +327,10 @@ export const PkiSyncFns = {
       kmsDataKeyService: TKmsDataKeyService;
       certificateDAL: TCertificateDALFactory;
       certificateSyncDAL: TCertificateSyncDALFactory;
-      gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+      gatewayConnectionService?: Pick<
+        TGatewayConnectionService,
+        "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+      >;
       gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
       gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
       keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
@@ -509,7 +512,10 @@ export const PkiSyncFns = {
     dependencies: {
       certificateSyncDAL: TCertificateSyncDALFactory;
       certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds">;
-      gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+      gatewayConnectionService?: Pick<
+        TGatewayConnectionService,
+        "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+      >;
       gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
       gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
       keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
@@ -554,7 +560,10 @@ export const PkiSyncFns = {
     dependencies: {
       certificateSyncDAL: TCertificateSyncDALFactory;
       certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "find">;
-      gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+      gatewayConnectionService?: Pick<
+        TGatewayConnectionService,
+        "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+      >;
       gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
       gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
       keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
@@ -615,7 +624,10 @@ export const PkiSyncFns = {
       certificateDAL: TCertificateDALFactory;
       certificateMap: TCertificateMap;
       removalOptions?: TPkiSyncRemovalOptions;
-      gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+      gatewayConnectionService?: Pick<
+        TGatewayConnectionService,
+        "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+      >;
       gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
       gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
       keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;

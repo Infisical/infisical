@@ -1,7 +1,7 @@
 import { TDbClient } from "@app/db";
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, TableName } from "@app/db/schemas";
+import { buildGatewayReachableSql } from "@app/domains/platform/gateway/ce/module";
 import { DatabaseError } from "@app/lib/errors";
-import { buildGatewayReachableSql } from "@app/lib/gateway-v2/gateway-transport-fns";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 const BUILT_IN_ROLE_SLUGS = [...Object.values(OrgMembershipRole), ...Object.values(ProjectMembershipRole)] as string[];

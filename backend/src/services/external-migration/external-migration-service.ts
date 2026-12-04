@@ -6,7 +6,8 @@ import {
   TGatewayAttachService,
   TGatewayConnectionService,
   TGatewayReadService,
-  TGatewayRoutingService
+  TGatewayRoutingService,
+  getMissingGatewayMessage
 } from "@app/domains/platform/gateway/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -24,7 +25,6 @@ import {
 } from "@app/ee/services/audit-log/audit-log-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { logger } from "@app/lib/logger";
 import { recordLegacyRootKeyUsageMetric } from "@app/lib/telemetry/metrics";
 import { toGenericPermission } from "@app/lib/types";
@@ -165,7 +165,7 @@ type TExternalMigrationServiceFactoryDep = {
     "connectAppConnectionById" | "validateAppConnectionUsageById"
   >;
   userDAL: Pick<TUserDALFactory, "findById">;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "pickHealthyGateway">;
   gatewayAttachService: Pick<TGatewayAttachService, "resolveAttachableGatewayFromPool">;

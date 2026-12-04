@@ -1,11 +1,8 @@
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { GatewayTransportError } from "@app/lib/errors";
-import { runGatewayAttempt } from "@app/lib/gateway-v2/gateway-attempt-context";
-import { canLoadBalance, pickRandomGateway, shuffleForTieBreak } from "@app/lib/gateway-v2/gateway-pool-selection-fns";
-import { isAttemptRetryable } from "@app/lib/gateway-v2/gateway-retry";
-import { TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 
+import { TGatewayV2ConnectionDetails } from "../../../ce/models/gateway-tunnel";
 import {
   TGatewayConnectionService,
   TGatewayPoolMemberFilter,
@@ -14,7 +11,9 @@ import {
   TRunWithPoolFailoverInput,
   TSelectGatewayFromPoolInput
 } from "../../../ce/services/dependencies";
-import { TGatewayPoolStore, TGetLoadTracker } from "../dependencies";
+import { isAttemptRetryable } from "../../models/gateway-attempt";
+import { TGatewayAttemptContext, TGatewayLoadCache, TGatewayPoolStore } from "../dependencies";
+import { canLoadBalance, pickRandomGateway, shuffleForTieBreak } from "../helpers/gateway-pool-selection";
 
 // One retry past the first attempt. Higher multiplies load onto whichever members are still up, which is the flood
 // this is meant to avoid.
@@ -26,7 +25,8 @@ export class GatewayRoutingService implements TGatewayRoutingService {
   constructor(
     private readonly gatewayPoolStore: TGatewayPoolStore,
     private readonly gatewayConnectionService: TGatewayConnectionService,
-    private readonly getLoadTracker: TGetLoadTracker
+    private readonly loadCache: TGatewayLoadCache,
+    private readonly attemptContext: TGatewayAttemptContext
   ) {}
 
   async selectGatewayFromPool({
@@ -50,48 +50,44 @@ export class GatewayRoutingService implements TGatewayRoutingService {
       throw new RuleViolationError({ message: unavailableMessage ?? NO_HEALTHY_GATEWAYS_MESSAGE });
     }
 
-    const loadTracker = this.getLoadTracker();
     let selected: TGatewayRecord | undefined;
     let claimedAtomically = false;
     // Outlives the try so the fallback keeps the suspect filter.
     let pool = eligible;
 
-    if (loadTracker) {
-      try {
-        const ids = eligible.map((gateway) => gateway.id);
-        const suspect = await loadTracker.getSuspect(ids);
-        // All-suspect is still worth attempting: refusing to route is a guaranteed outage.
-        const candidates = eligible.filter((gateway) => !suspect.has(gateway.id));
-        pool = candidates.length > 0 ? candidates : eligible;
+    try {
+      const ids = eligible.map((gateway) => gateway.id);
+      const suspect = await this.loadCache.getSuspect(ids);
+      // All-suspect is still worth attempting: refusing to route is a guaranteed outage.
+      const candidates = eligible.filter((gateway) => !suspect.has(gateway.id));
+      pool = candidates.length > 0 ? candidates : eligible;
 
-        const scores = await loadTracker.getScores(pool.map((gateway) => gateway.id));
+      const scores = await this.loadCache.getScores(pool.map((gateway) => gateway.id));
 
-        if (canLoadBalance(pool, scores)) {
-          // Two calls would let every concurrent selection read the same minimum and pile onto it.
-          const claimed = await loadTracker.claimLeastLoaded(
-            shuffleForTieBreak(pool, Math.random).map((gateway) => ({
-              id: gateway.id,
-              base: scores.get(gateway.id)?.base ?? 0
-            }))
-          );
-          selected = pool.find((gateway) => gateway.id === claimed);
-          if (selected) claimedAtomically = true;
-        } else {
-          // A member too old to report leaves nothing sound to compare or claim against.
-          selected = pickRandomGateway(pool);
-        }
-      } catch (err) {
-        logger.warn({ err, poolId }, `Gateway load lookup failed, falling back to random selection [poolId=${poolId}]`);
+      if (canLoadBalance(pool, scores)) {
+        // Two calls would let every concurrent selection read the same minimum and pile onto it.
+        const claimed = await this.loadCache.claimLeastLoaded(
+          shuffleForTieBreak(pool, Math.random).map((gateway) => ({
+            id: gateway.id,
+            base: scores.get(gateway.id)?.base ?? 0
+          }))
+        );
+        selected = pool.find((gateway) => gateway.id === claimed);
+        if (selected) claimedAtomically = true;
+      } else {
+        // A member too old to report leaves nothing sound to compare or claim against.
+        selected = pickRandomGateway(pool);
       }
+    } catch (err) {
+      logger.warn({ err, poolId }, `Gateway load lookup failed, falling back to random selection [poolId=${poolId}]`);
     }
-
     if (!selected) selected = pickRandomGateway(pool);
     if (!selected) throw new RuleViolationError({ message: unavailableMessage ?? NO_HEALTHY_GATEWAYS_MESSAGE });
 
     // Bookkeeping must never fail a selection. The atomic path already claimed its member.
     if (!claimedAtomically) {
       try {
-        await loadTracker?.reserve(selected.id);
+        await this.loadCache.reserve(selected.id);
       } catch (err) {
         logger.warn({ err, poolId }, `Failed to reserve gateway capacity [poolId=${poolId}]`);
       }
@@ -149,7 +145,7 @@ export class GatewayRoutingService implements TGatewayRoutingService {
       const gatewayAttempt = { transportFailed: false, tunnelEstablished: false };
       try {
         return {
-          result: await runGatewayAttempt(gatewayAttempt, () => operation(selected.id)),
+          result: await this.attemptContext.run(gatewayAttempt, () => operation(selected.id)),
           gatewayId: selected.id
         };
       } catch (err) {

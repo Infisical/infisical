@@ -100,7 +100,7 @@ type TPamAccessApprovalResourceDep = {
   projectPermissionService: TProjectPermissionService;
   pamPermissionService: TPamPermissionService;
   userDAL: Pick<TUserDALFactory, "findById">;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   kmsDataKeyService: TKmsDataKeyService;
   pamFolderNotificationConfigDAL: Pick<TPamFolderNotificationConfigDALFactory, "findByFolderIdWithIntegration">;
 };

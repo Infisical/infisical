@@ -3,12 +3,12 @@ import type {
   TKubernetesProxyResolver,
   TKubernetesRequestExecutor
 } from "@app/domains/platform/resource-auth/ce/module";
-import type { TGatewayLoadTracker as TLibGatewayLoadTracker } from "@app/lib/gateway-v2/gateway-load-tracker";
-import type { TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 
+import type { TGatewayV2ConnectionDetails } from "../../ce/models/gateway-tunnel";
 import { GatewayUsageKind } from "../../ce/models/gateway-usage";
 import {
   TGatewayConnectedResources,
+  TGatewayConnectionService,
   TGatewayPoolConnectedResources,
   TGatewayRecord,
   TGatewayUsageItems,
@@ -182,14 +182,42 @@ export type TGatewayLocks = {
   createGateway(orgId: string): Promise<void>;
 };
 
-// The per-pod load tracker stays in lib/gateway-v2: the tunnel code reports channels to it without DI. Undefined
-// before boot.
-export type TGatewayLoadTracker = Pick<
-  TLibGatewayLoadTracker,
-  "recordReportedLoad" | "reserve" | "claimLeastLoaded" | "getScores" | "getSuspect"
->;
+export type TGatewayScore = {
+  // Occupancy without reservations; the claim reads those keys itself.
+  base: number;
+  // False when this member is too old to report, which disables load-aware selection.
+  reported: boolean;
+};
 
-export type TGetLoadTracker = () => TGatewayLoadTracker | undefined;
+// Per-pod channel counts plus the shared reported loads, reservations and suspects in the key store. The tunnel writes
+// it and pool selection reads it, so the module builds one and hands it to both.
+export type TGatewayLoadCache = {
+  recordReportedLoad(gatewayId: string, activeChannels: number): Promise<void>;
+
+  reserve(gatewayId: string): Promise<void>;
+  // Ties fall to the caller's ordering, so callers shuffle first for a random tie-break.
+  claimLeastLoaded(candidates: { id: string; base: number }[]): Promise<string | undefined>;
+  channelOpened(gatewayId: string): void;
+  channelClosed(gatewayId: string): void;
+  markSuspect(gatewayId: string): Promise<void>;
+  getScores(gatewayIds: string[]): Promise<Map<string, TGatewayScore>>;
+  getSuspect(gatewayIds: string[]): Promise<Set<string>>;
+  // Clears the release timers. Reservations still held are left to their TTL, which exists for exactly this case.
+  stop(): void;
+};
+
+export type TGatewayAttempt = {
+  transportFailed: boolean;
+  tunnelEstablished: boolean;
+};
+
+// Lets pool failover learn whether an attempt failed in transport or ever reached the target, even when a provider
+// rewraps the error the tunnel threw.
+export type TGatewayAttemptContext = {
+  run<T>(attempt: TGatewayAttempt, fn: () => Promise<T>): Promise<T>;
+  markTransportFailure(): void;
+  markTunnelEstablished(): void;
+};
 
 // Seams between the services of this module. Each is implemented by one service and injected into the others.
 
@@ -246,8 +274,12 @@ export type TKubernetesGatewayReview = {
 
 // Seams over the network calls GatewayService and KubernetesGatewayReviewService make, implemented in ee/clients/.
 
+// Opens tunnels to a gateway. Implemented by GatewayTunnelClient; reached from outside the module only through
+// TGatewayConnectionService.
+export type TGatewayTunnelClient = Pick<TGatewayConnectionService, "withProxy" | "openProxy">;
+
 // Sends the health probe through a fresh tunnel and returns the gateway's raw reply. Tunnel failures propagate as
-// withGatewayV2Proxy raised them, so failover can still tell a transport error apart.
+// withProxy raised them, so failover can still tell a transport error apart.
 export type TGatewayProbeClient = {
   probe(connectionDetails: TGatewayV2ConnectionDetails): Promise<string>;
 };

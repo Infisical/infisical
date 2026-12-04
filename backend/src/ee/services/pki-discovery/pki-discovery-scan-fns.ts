@@ -5,6 +5,7 @@ import pLimit from "p-limit";
 
 import { TCertificatesInsert, TPkiCertificateInstallationsInsert } from "@app/db/schemas";
 import {
+  GatewayProxyProtocol,
   TGatewayConnectionService,
   TGatewayReadService,
   TGatewayRoutingService
@@ -12,8 +13,6 @@ import {
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -70,7 +69,7 @@ type TExecuteScanDeps = {
   projectDAL: Pick<TProjectDALFactory, "findOne">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayReadService?: Pick<TGatewayReadService, "findGatewayById">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   telemetryService?: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
@@ -230,7 +229,7 @@ export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): 
               sniHostname: target.sniHostname
             });
           } else {
-            const scanResult = await withGatewayV2Proxy(
+            const scanResult = await gatewayConnectionService.withProxy(
               async (proxyPort) => {
                 const sniHostname = target.sniHostname || target.host;
                 return scanEndpoint("localhost", proxyPort, DEFAULT_SCAN_TIMEOUT, sniHostname);

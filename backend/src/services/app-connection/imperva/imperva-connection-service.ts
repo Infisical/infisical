@@ -13,7 +13,7 @@ type TGetAppConnectionFunc = (
 
 export const impervaConnectionService = (
   getAppConnection: TGetAppConnectionFunc,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {
   const listSites = async (connectionId: string, actor: TActorContext) => {

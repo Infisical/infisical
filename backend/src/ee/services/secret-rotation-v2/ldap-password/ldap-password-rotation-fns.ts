@@ -230,7 +230,7 @@ export const ldapPasswordRotationFactory: TRotationFactory<
         "LDAP password rotation — attempting modify operation"
       );
 
-      // The gateway proxy (withGatewayV2Proxy) wraps all errors into a generic
+      // The gateway proxy (gatewayConnectionService.withProxy) wraps all errors into a generic
       // BadRequestError, destroying the ldapjs error metadata (name, code, dn,
       // referrals) that the referral chase loop needs. We capture the raw
       // referral error here so we can re-throw it after the proxy's catch block.

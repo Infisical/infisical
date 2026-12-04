@@ -6,6 +6,10 @@ import { z } from "zod";
 
 import { DomainError } from "@app/domains/lib/errors";
 import {
+  GatewayFailureKind,
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TCertificateScanRequest,
   TGatewayConnectionService,
   TGatewayReadService,
   TGatewayRoutingService
@@ -17,11 +21,6 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, GatewayTransportError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { asNonSharedBuffer } from "@app/lib/fn";
-import { callCertificateScan, TCertificateScanRequest } from "@app/lib/gateway-v2/certificate-scan-rpc";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayFailureKind } from "@app/lib/gateway-v2/test-connection-rpc";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import {
@@ -95,7 +94,10 @@ export type THostScanDeps = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "find">;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "selectGatewayFromPool">;
   keyStore: Pick<TKeyStoreFactory, "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
@@ -325,7 +327,7 @@ export const runGatewayScan = async <TFailure extends TGatewayScanFailure, TResu
 
   let response: { ok: true; result: unknown } | TFailure;
   try {
-    response = await withGatewayV2Proxy(call, { protocol, longLived: true, ...connectionDetails });
+    response = await deps.gatewayConnectionService.withProxy(call, { protocol, longLived: true, ...connectionDetails });
   } catch (error) {
     if (error instanceof GatewayTransportError) throw error;
     logger.warn(
@@ -364,7 +366,8 @@ const runCertificateScan = (
     host,
     {
       protocol: GatewayProxyProtocol.Discovery,
-      call: (port) => callCertificateScan({ port, credentials: host.credentials, request }),
+      call: (port) =>
+        deps.gatewayConnectionService.agent.certificateScan({ port, credentials: host.credentials, request }),
       describeFailure: (failure) => describeCertificateScanFailure(failure, host.gatewayName),
       schema: CertificateScanResponseSchema,
       logLabel: "Certificate scan"

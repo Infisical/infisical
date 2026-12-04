@@ -3,10 +3,9 @@ import { AxiosError, AxiosResponse } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // `vi.mock` factories are hoisted above imports, so the spies they reference must come from `vi.hoisted`.
-const { safeRequestMock, gatewayRequestMock, withGatewayV2ProxyMock } = vi.hoisted(() => ({
+const { safeRequestMock, gatewayRequestMock } = vi.hoisted(() => ({
   safeRequestMock: vi.fn(),
-  gatewayRequestMock: vi.fn(),
-  withGatewayV2ProxyMock: vi.fn()
+  gatewayRequestMock: vi.fn()
 }));
 
 vi.mock("@app/lib/validator/safe-request", () => ({
@@ -22,15 +21,12 @@ vi.mock("@app/lib/logger", () => ({
   sanitizeUrlForLog: (url: string) => url
 }));
 vi.mock("@app/lib/crypto", () => ({ crypto: {} }));
-vi.mock("@app/lib/gateway-v2/types", () => ({ GatewayProxyProtocol: { Tcp: "tcp", Http: "http" } }));
-vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({
-  withGatewayV2Proxy: (...args: unknown[]) => (withGatewayV2ProxyMock as any)(...args)
-}));
 vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: vi.fn(async () => ["host"])
 }));
 
 /* eslint-disable import/first */
+import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
 import { BadRequestError } from "@app/lib/errors";
 
 import { listCoolifyResources, validateCoolifyConnectionCredentials } from "./coolify-connection-fns";
@@ -45,7 +41,7 @@ const connection = {
   gatewayPoolId: null
 } as any;
 
-const gatewayConnectionService = { getPlatformConnectionDetailsByGatewayId: vi.fn() } as any;
+const gatewayConnectionService = new FakeGatewayConnectionService();
 const gatewayRoutingService = { resolveEffectiveGatewayId: vi.fn(async () => null) } as any;
 
 const axiosErrorWithStatus = (status: number, data?: unknown) =>
@@ -100,17 +96,16 @@ describe("validateCoolifyConnectionCredentials", () => {
 
   it("accepts a token through a Gateway, which would otherwise hide Coolify's 404 behind its own error", async () => {
     gatewayRequestMock.mockImplementation(answerFrom({ "GET /projects": [], ...PERMISSION_CHECKS }));
-    withGatewayV2ProxyMock.mockImplementation(async (callback: (port: number) => Promise<unknown>) => {
+    const gateway = new FakeGatewayConnectionService();
+    vi.spyOn(gateway, "withProxy").mockImplementation(async (callback) => {
       try {
         return await callback(1234);
       } catch {
         throw new BadRequestError({ message: "Application not found" });
       }
     });
-    gatewayConnectionService.getPlatformConnectionDetailsByGatewayId.mockResolvedValue({});
-
     await expect(
-      validateCoolifyConnectionCredentials({ ...connection, gatewayId: "gateway-id" }, gatewayConnectionService)
+      validateCoolifyConnectionCredentials({ ...connection, gatewayId: "gateway-id" }, gateway)
     ).resolves.toEqual(connection.credentials);
     expect(safeRequestMock).not.toHaveBeenCalled();
   });

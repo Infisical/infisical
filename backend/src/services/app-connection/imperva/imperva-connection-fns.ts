@@ -1,13 +1,14 @@
 import { AxiosError, AxiosRequestConfig } from "axios";
 import https from "https";
 
-import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService
+} from "@app/domains/platform/gateway/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -139,7 +140,9 @@ const buildDirectRequestFn =
 // One tunnel per host per operation, not per request: each proxy costs a relay connection.
 export const withImpervaOperation = async <T>(
   config: { gatewayId?: string | null; credentials: TImpervaCredentials },
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined,
   operation: (makeRequest: TImpervaRequestFn) => Promise<T>
 ): Promise<T> => {
   const { gatewayId, credentials } = config;
@@ -166,7 +169,7 @@ export const withImpervaOperation = async <T>(
     resolveTarget(IMPERVA_REST_HOST)
   ]);
 
-  // withGatewayV2Proxy replaces the thrown error with one of its own, so Imperva's status and
+  // gatewayConnectionService.withProxy replaces the thrown error with one of its own, so Imperva's status and
   // message are kept here and rethrown once the proxies have been torn down.
   let operationError: Error | undefined;
   // Pooled per host for the operation, then destroyed: the proxy's port goes away with it, so a
@@ -177,9 +180,9 @@ export const withImpervaOperation = async <T>(
   };
 
   try {
-    return await withGatewayV2Proxy(
+    return await gatewayConnectionService.withProxy(
       async (provPort) =>
-        withGatewayV2Proxy(
+        gatewayConnectionService.withProxy(
           async (restPort) => {
             const makeRequest: TImpervaRequestFn = async <R>({ host, path, ...requestCfg }: TImpervaRequestArgs) => {
               try {
@@ -230,7 +233,9 @@ type TImpervaSitesResponse = {
 
 export const listImpervaSites = async (
   config: { gatewayId?: string | null; credentials: TImpervaCredentials },
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ): Promise<TImpervaSite[]> => {
   try {
     return await withImpervaOperation(config, gatewayConnectionService, async (makeRequest) => {
@@ -283,7 +288,7 @@ export const listImpervaSites = async (
 
 export const validateImpervaConnectionCredentials = async (
   config: TImpervaConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const { credentials } = config;
 

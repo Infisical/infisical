@@ -1,12 +1,14 @@
 import { AxiosError, AxiosRequestConfig, isAxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger, sanitizeUrlForLog } from "@app/lib/logger";
 import { getSharedHttpsAgent, safeRequest } from "@app/lib/validator/safe-request";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
@@ -158,7 +160,7 @@ export const coolifyRequest = async <T>(
     throw new BadRequestError({ message: "Unable to connect to the Gateway assigned to this Coolify connection" });
   }
 
-  const result = await withGatewayV2Proxy<{ responseData: T } | { coolifyError: AxiosError }>(
+  const result = await gatewayConnectionService.withProxy<{ responseData: T } | { coolifyError: AxiosError }>(
     async (proxyPort) => {
       const proxiedUrl = new URL(url.toString());
       proxiedUrl.host = `localhost:${proxyPort}`;
@@ -211,7 +213,7 @@ const assertCoolifyPermission = async (
 
 export const validateCoolifyConnectionCredentials = async (
   config: TCoolifyConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const deps = { gatewayConnectionService };
 
@@ -263,7 +265,7 @@ const toCoolifyResourceType = (type: string) => {
 
 export const listCoolifyResources = async (
   appConnection: TCoolifyConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ): Promise<TCoolifyResource[]> => {
   try {

@@ -22,7 +22,7 @@ export enum AutoApprovalConstraintValue {
 export type TAutoApprovalOption = { value: string; label: string };
 
 export type TAutoApprovalProviderDeps = {
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "runWithPoolFailover">;
   signal?: AbortSignal;
 };

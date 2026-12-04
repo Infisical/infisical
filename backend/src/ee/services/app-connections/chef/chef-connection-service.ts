@@ -26,7 +26,7 @@ export const checkPlan = async (licenseService: TLicenseService, orgId: string) 
 export const chefConnectionService = (
   getAppConnection: TGetAppConnectionFunc,
   licenseService: TLicenseService,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {
   const $getResolvedConnection = async (appConnectionId: string, actor: TActorContext) => {

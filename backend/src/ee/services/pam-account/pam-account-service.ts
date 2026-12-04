@@ -135,7 +135,7 @@ type TPamAccountServiceFactoryDep = {
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "listGatewaysByIds">;
   gatewayConnectionService: Pick<
     TGatewayConnectionService,
-    "getPlatformConnectionDetailsByGatewayId" | "getPAMConnectionDetails"
+    "getPlatformConnectionDetailsByGatewayId" | "getPAMConnectionDetails" | "withProxy" | "agent"
   >;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "listHealthyGateways">;
   gatewayAttachService: Pick<

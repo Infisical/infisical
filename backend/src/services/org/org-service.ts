@@ -94,7 +94,7 @@ type TOrgServiceFactoryDep = {
   membershipService: Pick<TMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   certificatePolicyDAL: Pick<TCertificatePolicyDALFactory, "create">;
 };
 

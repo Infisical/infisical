@@ -1,6 +1,7 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
-import type {
+import {
+  GatewayFailureKind,
   TGatewayAttachService,
   TGatewayConnectionService,
   TGatewayRoutingService
@@ -9,7 +10,6 @@ import { TInstanceConfigService } from "@app/domains/platform/instance-config-co
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { testBuiltConnectionWithGateway } from "@app/ee/services/pam/pam-gateway-fns";
 import { NotFoundError } from "@app/lib/errors";
-import { GatewayFailureKind } from "@app/lib/gateway-v2/test-connection-rpc";
 import { logger } from "@app/lib/logger";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -49,7 +49,10 @@ import {
 
 type TPamAccountHeartbeatServiceFactoryDep = {
   pamAccountDAL: TPamAccountDALFactory;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   gatewayAttachService: Pick<TGatewayAttachService, "assertGatewayBindingInOrg">;
   kmsDataKeyService: TKmsDataKeyService;

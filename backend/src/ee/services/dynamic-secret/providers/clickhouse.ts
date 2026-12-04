@@ -3,13 +3,15 @@ import handlebars from "handlebars";
 import { z } from "zod";
 
 import { TDynamicSecrets } from "@app/db/schemas";
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { validateHandlebarTemplate } from "@app/lib/template/validate-handlebars";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
@@ -98,7 +100,7 @@ const generatePassword = (requirements?: PasswordRequirements) => {
 };
 
 type TClickhouseProviderDTO = {
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
@@ -184,7 +186,7 @@ export const ClickhouseProvider = ({
       throw new NotFoundError({ message: getMissingGatewayMessage(effectiveGatewayId as string) });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (port) => {
         await gatewayCallback("localhost", port);
       },

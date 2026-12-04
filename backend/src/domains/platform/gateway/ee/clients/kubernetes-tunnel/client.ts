@@ -1,9 +1,12 @@
 import { request as httpRequest } from "@app/lib/config/request";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayHttpProxyActions, GatewayProxyProtocol, TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 import { getSharedHttpsAgent } from "@app/lib/validator/safe-request";
 
-import { TKubernetesTunnelClient } from "../../services/dependencies";
+import {
+  GatewayHttpProxyActions,
+  GatewayProxyProtocol,
+  TGatewayV2ConnectionDetails
+} from "../../../ce/models/gateway-tunnel";
+import { TGatewayTunnelClient, TKubernetesTunnelClient } from "../../services/dependencies";
 
 const PROXY_TIMEOUT_MS = 10_000;
 const PROXY_MAX_RESPONSE_BYTES = 64 * 1024;
@@ -23,12 +26,13 @@ const resolveTarget = (kubernetesHost?: string) => {
 //   no kubernetesHost -> HTTP proxy, and the gateway reviews with its own service account (it runs in the cluster).
 //   kubernetesHost    -> TCP tunnel to that address, and Infisical performs the review as usual.
 export class KubernetesTunnelClient implements TKubernetesTunnelClient {
+  constructor(private readonly tunnelClient: TGatewayTunnelClient) {}
+
   // eslint-disable-next-line class-methods-use-this
   resolveTarget(kubernetesHost?: string) {
     return resolveTarget(kubernetesHost);
   }
 
-  // eslint-disable-next-line class-methods-use-this
   buildExecutor({
     connectionDetails,
     kubernetesHost,
@@ -54,7 +58,7 @@ export class KubernetesTunnelClient implements TKubernetesTunnelClient {
         });
 
     return async <T>(method: "get" | "post", path: string, body?: object, headers?: Record<string, string>) =>
-      withGatewayV2Proxy(
+      this.tunnelClient.withProxy(
         async (port) => {
           const url = `${isGatewayReviewer ? "http" : "https"}://localhost:${port}${path}`;
           const config = {

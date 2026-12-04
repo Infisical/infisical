@@ -1,7 +1,7 @@
 import net from "net";
 import { z } from "zod";
 
-import { CertificateScanRpcStatus, TCertificateScanRpcFailure } from "@app/lib/gateway-v2/certificate-scan-rpc";
+import { CertificateScanRpcStatus, TCertificateScanRpcFailure } from "@app/domains/platform/gateway/ce/module";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 

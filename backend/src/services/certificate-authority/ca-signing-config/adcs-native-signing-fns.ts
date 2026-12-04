@@ -3,11 +3,13 @@ import RE2 from "re2";
 import {
   TGatewayConnectionService,
   TGatewayReadService,
-  TGatewayRoutingService
+  TGatewayRoutingService,
+  ADCS_DISPOSITION_ISSUED,
+  AdcsEnrollResult,
+  describeAdcsDisposition
 } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { ADCS_DISPOSITION_ISSUED, AdcsEnrollResult, describeAdcsDisposition } from "@app/lib/gateway-v2/adcs-rpc";
 import { logger } from "@app/lib/logger";
 import { executeAdcsGatewayOperation, resolveAdcsCaName } from "@app/services/app-connection/adcs";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
@@ -20,7 +22,10 @@ const RE_CSR_NEWLINES = new RE2("\\s", "g");
 const RE_CRLF_NORMALIZE = new RE2("\\r\\n?", "g");
 
 type TAdcsNativeGatewayDeps = {
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   gatewayReadService: Pick<TGatewayReadService, "getGatewayById">;
 };

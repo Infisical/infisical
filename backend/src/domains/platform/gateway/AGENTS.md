@@ -22,7 +22,7 @@ consumer uses to tunnel through a gateway. It is EE: `ce/` holds only the types,
 - **Host checks** for a direct gateway address and a relay host go through `clients/host-validation`, so services and
   their tests never resolve DNS themselves.
 - **Frozen.** Advisory lock ids (`ee/data-access/gateway-locks.ts`, equal to the legacy `PgSqlLock` values), the Redis
-  load keys (`lib/gateway-v2/gateway-load-tracker.ts`), the `HealthAlert` cron name and schedule, the
+  load keys (`ee/data-access/gateway-load-cache.ts`), the `HealthAlert` cron name and schedule, the
   `networking.gateway.offline` event type and payload, error messages and status codes.
 - **Routes** live in `ee/router` (gateway v2/v3, pool v1, relay v1/v2, gateway and relay login), mounted from
   `server/routes/v{1,2,3}/gateway-routers.ts` with deps from `server/routes/gateway-router-deps.ts`. Login routes have
@@ -33,8 +33,13 @@ consumer uses to tunnel through a gateway. It is EE: `ce/` holds only the types,
   reachable gateways with `buildGatewayReachableSql`, and `ee/services/pam-session/pam-session-dal.ts` joins
   `gateways_v2` for the gateway name on session lists. Add no others; new code reads through `TGatewayReadService`.
 - **Token checks** in `inject-identity.ts` go through `gatewayTokenCheck` (`TGatewayTokenCheck`), on the replica.
-- **The load tracker stays in `lib/gateway-v2`**: the tunnel code reports opened and closed channels to it without DI.
-  The module takes it through `getLoadTracker`.
+- **Tunnels and gateway agent calls** go only through `TGatewayConnectionService`: `withProxy` (and `openProxy` for a
+  tunnel the caller holds open) and `agent` (the gateway agent's own endpoints, such as `/v1/exec`, over a port
+  `withProxy` opened). Never open a socket to a gateway or relay from outside the module. The module builds one
+  `GatewayLoadCache` and one `GatewayAttemptContext` and hands them to the tunnel client and the routing service,
+  because the tunnel counts channels and marks failures that pool selection and failover read; `stop()` clears its
+  timers at shutdown. Tests pass `FakeGatewayConnectionService`, whose `withProxy` runs the callback on a fixed port
+  and whose `agent` answers from `responses`.
 
 ## Offline alerts
 

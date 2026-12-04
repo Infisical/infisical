@@ -1,5 +1,6 @@
 import { AxiosError, AxiosRequestConfig } from "axios";
 
+import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { DatabricksConnectionMethod, DatabricksConnectionScope } from "./databricks-connection-enums";
@@ -23,12 +24,8 @@ vi.mock("@app/services/app-connection/app-connection-fns", () => ({ encryptAppCo
 vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: async ({ host }: { host: string }) => [host]
 }));
-vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({
-  withGatewayV2Proxy: async (callback: (port: number) => Promise<unknown>) => callback(4444)
-}));
-
-const getPlatformConnectionDetailsByGatewayId = vi.fn();
-const gatewayConnectionService = { getPlatformConnectionDetailsByGatewayId };
+let gatewayConnectionService = new FakeGatewayConnectionService();
+const { proxyPort } = FakeGatewayConnectionService;
 
 const validate = (scopes?: DatabricksConnectionScope[], gatewayId?: string) =>
   validateDatabricksConnectionCredentials(
@@ -53,8 +50,7 @@ describe("validateDatabricksConnectionCredentials", () => {
     sendRequest.mockResolvedValue({ data: { access_token: "access-token", expires_in: 3600 } });
     safeSendRequest.mockReset();
     safeSendRequest.mockResolvedValue({ data: { access_token: "access-token", expires_in: 3600 } });
-    getPlatformConnectionDetailsByGatewayId.mockReset();
-    getPlatformConnectionDetailsByGatewayId.mockResolvedValue({ relayHost: "relay" });
+    gatewayConnectionService = new FakeGatewayConnectionService();
   });
 
   test("requests the selected scopes", async () => {
@@ -84,7 +80,7 @@ describe("validateDatabricksConnectionCredentials", () => {
   test("calls the workspace through safeRequest when no gateway is set", async () => {
     await validate();
 
-    expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
+    expect(gatewayConnectionService.platformRequests).toEqual([]);
     expect(sendRequest).not.toHaveBeenCalled();
     expect(safeSendRequest.mock.calls[0][0].url).toBe("https://example.cloud.databricks.com/oidc/v1/token");
   });
@@ -93,14 +89,16 @@ describe("validateDatabricksConnectionCredentials", () => {
     await validate(undefined, "gateway-id");
 
     expect(safeSendRequest).not.toHaveBeenCalled();
-    expect(getPlatformConnectionDetailsByGatewayId).toHaveBeenCalledWith({
-      gatewayId: "gateway-id",
-      targetHost: "example.cloud.databricks.com",
-      targetPort: 443
-    });
+    expect(gatewayConnectionService.platformRequests).toEqual([
+      {
+        gatewayId: "gateway-id",
+        targetHost: "example.cloud.databricks.com",
+        targetPort: 443
+      }
+    ]);
 
     const [config] = sendRequest.mock.calls[0];
-    expect(config.url).toBe("https://localhost:4444/oidc/v1/token");
+    expect(config.url).toBe(`https://localhost:${proxyPort}/oidc/v1/token`);
     expect(config.headers).toMatchObject({
       Host: "example.cloud.databricks.com",
       "Content-Type": "application/x-www-form-urlencoded"
@@ -110,7 +108,7 @@ describe("validateDatabricksConnectionCredentials", () => {
   });
 
   test("fails with a clear message when the gateway is unavailable", async () => {
-    getPlatformConnectionDetailsByGatewayId.mockResolvedValue(undefined);
+    gatewayConnectionService.missing.add("gateway-id");
 
     await expect(validate(undefined, "gateway-id")).rejects.toThrow(
       "Unable to connect to the Gateway assigned to this Databricks connection"
@@ -146,7 +144,7 @@ describe("getDatabricksConnectionAccessToken", () => {
     sendRequest.mockReset();
     safeSendRequest.mockReset();
     safeSendRequest.mockResolvedValue({ data: { access_token: "access-token", expires_in: 3600 } });
-    getPlatformConnectionDetailsByGatewayId.mockReset();
+    gatewayConnectionService = new FakeGatewayConnectionService();
   });
 
   test("returns the cached token when the connection has no gateway", async () => {
@@ -170,7 +168,6 @@ describe("getDatabricksConnectionAccessToken", () => {
   );
 
   test("refreshes the token through the gateway when the caller passes the gateway service", async () => {
-    getPlatformConnectionDetailsByGatewayId.mockResolvedValue({ relayHost: "relay" });
     sendRequest.mockResolvedValue({ data: { access_token: "access-token", expires_in: 3600 } });
     const connection = connectionOf({ gatewayId: "gateway-id" });
     connection.credentials.expiresAt = 0;
@@ -179,6 +176,6 @@ describe("getDatabricksConnectionAccessToken", () => {
       getDatabricksConnectionAccessToken(connection, { updateById: vi.fn() }, {} as never, { gatewayConnectionService })
     ).resolves.toBe("access-token");
     expect(safeSendRequest).not.toHaveBeenCalled();
-    expect(sendRequest.mock.calls[0][0].url).toBe("https://localhost:4444/oidc/v1/token");
+    expect(sendRequest.mock.calls[0][0].url).toBe(`https://localhost:${proxyPort}/oidc/v1/token`);
   });
 });

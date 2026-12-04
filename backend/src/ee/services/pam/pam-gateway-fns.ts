@@ -1,12 +1,13 @@
-import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  TestConnectionResponse,
+  TGatewayConnectionService,
+  TSqlRpcResponse
+} from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { callSqlRotateCredential, TSqlRpcResponse } from "@app/lib/gateway-v2/sql-rpc";
-import { callTestConnection, TestConnectionResponse } from "@app/lib/gateway-v2/test-connection-rpc";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
-type TGatewayDep = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+type TGatewayDep = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent">;
 
 // runs a connection test against the target via the gateway's test-connection handler
 export const testConnectionWithGateway = async (
@@ -30,8 +31,9 @@ export const testConnectionWithGateway = async (
     });
     if (!platform) return null;
 
-    return await withGatewayV2Proxy(
-      (proxyPort) => callTestConnection({ port: proxyPort, body: request, timeoutMs, signal }),
+    return await gatewayConnectionService.withProxy(
+      (proxyPort) =>
+        gatewayConnectionService.agent.testConnection({ port: proxyPort, body: request, timeoutMs, signal }),
       {
         protocol: GatewayProxyProtocol.ConnectionTest,
         ...platform
@@ -79,8 +81,11 @@ export const rotateSqlCredentialWithGateway = async (
     throw new BadRequestError({ message: "Unable to reach the gateway for this account" });
   }
 
-  return withGatewayV2Proxy((proxyPort) => callSqlRotateCredential({ port: proxyPort, body: request, timeoutMs }), {
-    protocol: GatewayProxyProtocol.Sql,
-    ...platform
-  });
+  return gatewayConnectionService.withProxy(
+    (proxyPort) => gatewayConnectionService.agent.sqlRotateCredential({ port: proxyPort, body: request, timeoutMs }),
+    {
+      protocol: GatewayProxyProtocol.Sql,
+      ...platform
+    }
+  );
 };
