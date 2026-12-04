@@ -65,7 +65,7 @@ export {
   PAM_INFO_OID
 } from "./models/gateway-tunnel";
 export type { TGatewayV2ConnectionDetails } from "./models/gateway-tunnel";
-export { buildGatewayReachableSql } from "./models/gateway-transport";
+export { buildGatewayReachableSql } from "./data-access/gateway-reachability-sql";
 export {
   GATEWAY_OFFLINE_BATCH_SIZE,
   GATEWAY_OFFLINE_EVENT,

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
+import { KeyStorePrefixes } from "@app/keystore/keystore";
 
 import { GatewayLoadCache } from "../data-access/gateway-load-cache";
 
@@ -11,12 +12,14 @@ export const inMemoryLoadCacheKeyStore = async (): Promise<TDomainKeyStore> => n
 // suspects. Each backend hands over its own key store.
 export const describeGatewayLoadCacheContract = (name: string, newKeyStore: () => Promise<TDomainKeyStore>) => {
   describe(`GatewayLoadCache contract: ${name}`, () => {
+    let keyStore: TDomainKeyStore;
     let cache: GatewayLoadCache;
     let gwA: string;
     let gwB: string;
 
     beforeEach(async () => {
-      cache = new GatewayLoadCache(await newKeyStore());
+      keyStore = await newKeyStore();
+      cache = new GatewayLoadCache(keyStore);
       gwA = randomUUID();
       gwB = randomUUID();
     });
@@ -48,6 +51,21 @@ export const describeGatewayLoadCacheContract = (name: string, newKeyStore: () =
 
       // Assert
       expect(claimed).toBe(gwB);
+    });
+
+    test("should hand a reservation back one at a time as channels open, deleting the key at the last", async () => {
+      // Setup
+      const reservationKey = KeyStorePrefixes.GatewayLoadReservation(gwA);
+      await cache.reserve(gwA);
+      await cache.reserve(gwA);
+
+      // Action
+      cache.channelOpened(gwA);
+
+      // Assert
+      await vi.waitFor(async () => expect(await keyStore.getItemsPrimary([reservationKey])).toEqual(["1"]));
+      cache.channelOpened(gwA);
+      await vi.waitFor(async () => expect(await keyStore.getItemsPrimary([reservationKey])).toEqual([null]));
     });
 
     test("should resolve a tie by the order given", async () => {
