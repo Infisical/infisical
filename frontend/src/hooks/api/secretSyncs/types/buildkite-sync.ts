@@ -8,6 +8,7 @@ export type TBuildkiteSync = TRootSecretSync & {
     organizationSlug: string;
     clusterId: string;
     clusterName: string;
+    pipelines?: { id: string; name: string }[];
   };
   connection: {
     app: AppConnection.Buildkite;

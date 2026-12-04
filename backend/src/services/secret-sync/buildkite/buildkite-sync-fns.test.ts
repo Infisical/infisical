@@ -26,7 +26,7 @@ import { BuildkiteSyncFns } from "./buildkite-sync-fns";
 
 const SECRETS_PATH = "/v2/organizations/acme/clusters/9bf7650d-52ba-40e6-a18e-7a34a109f8bc/secrets";
 
-const syncWith = (syncOptions: Record<string, unknown> = {}) =>
+const syncWith = (syncOptions: Record<string, unknown> = {}, destinationConfig: Record<string, unknown> = {}) =>
   ({
     id: "sync-id",
     destination: "buildkite",
@@ -34,7 +34,8 @@ const syncWith = (syncOptions: Record<string, unknown> = {}) =>
     destinationConfig: {
       organizationSlug: "acme",
       clusterId: "9bf7650d-52ba-40e6-a18e-7a34a109f8bc",
-      clusterName: "Default"
+      clusterName: "Default",
+      ...destinationConfig
     },
     environment: { slug: "prod" },
     syncOptions: { disableSecretDeletion: false, ...syncOptions }
@@ -84,7 +85,8 @@ const fakeBuildkite = (initial: Record<string, string>, details: Record<string, 
       return { data: {}, headers: {} };
     }
     if (!secrets.has(id)) throw axiosErrorWithStatus(404, { message: "No secret found" });
-    if (method === "PUT") secrets.get(id)!.value = data.value;
+    if (method === "PUT" && url.endsWith("/value")) secrets.get(id)!.value = data.value;
+    else if (method === "PUT") secrets.get(id)!.policy = data.policy;
     if (method === "DELETE") secrets.delete(id);
 
     return { data: {}, headers: {} };
@@ -178,6 +180,54 @@ describe("BuildkiteSyncFns.syncSecrets", () => {
       "this sync can't delete, because the key doesn't match the sync's key schema or secret deletion is turned off: 'API_KEY' (Buildkite has 'api_key')"
     );
     expect(destination()).toEqual({ api_key: "theirs" });
+  });
+
+  describe("with pipelines selected", () => {
+    const pipelines = [
+      { id: "pipeline-b", name: "Deploy" },
+      { id: "pipeline-a", name: "Build" }
+    ];
+    const policy = '- pipeline_id: "pipeline-a"\n- pipeline_id: "pipeline-b"';
+    const calls = () => requestMock.mock.calls.map(([options]) => `${options.method} ${options.url}`);
+
+    it("gives new and existing secrets a policy for those pipelines, before writing the new value", async () => {
+      const destination = fakeBuildkite({ API_KEY: "old" }, { API_KEY: { policy: "- pipeline_slug: other" } });
+
+      await BuildkiteSyncFns.syncSecrets(syncWith({}, { pipelines }), payloadOf({ API_KEY: "new", DB_URL: "db" }));
+
+      expect(destination()).toEqual({ API_KEY: "new", DB_URL: "db" });
+      expect(destination.secret("API_KEY")?.policy).toBe(policy);
+      expect(destination.secret("DB_URL")?.policy).toBe(policy);
+      expect(calls().indexOf(`PUT ${SECRETS_PATH}/id-API_KEY`)).toBeLessThan(
+        calls().indexOf(`PUT ${SECRETS_PATH}/id-API_KEY/value`)
+      );
+    });
+
+    it("doesn't rewrite a policy that already allows exactly those pipelines", async () => {
+      fakeBuildkite({ API_KEY: "old" }, { API_KEY: { policy } });
+
+      await BuildkiteSyncFns.syncSecrets(syncWith({}, { pipelines }), payloadOf({ API_KEY: "new" }));
+
+      expect(calls()).not.toContain(`PUT ${SECRETS_PATH}/id-API_KEY`);
+    });
+
+    it("replaces a secret with a policy renamed only in case, because the new secret gets the sync's policy", async () => {
+      const destination = fakeBuildkite({ api_key: "old" }, { api_key: { policy: "- pipeline_slug: other" } });
+
+      await BuildkiteSyncFns.syncSecrets(syncWith({}, { pipelines }), payloadOf({ API_KEY: "new" }));
+
+      expect(destination()).toEqual({ API_KEY: "new" });
+      expect(destination.secret("API_KEY")?.policy).toBe(policy);
+    });
+  });
+
+  it("leaves access policies alone when no pipelines are selected", async () => {
+    const destination = fakeBuildkite({ API_KEY: "old" }, { API_KEY: { policy: "- pipeline_slug: deploy" } });
+
+    await BuildkiteSyncFns.syncSecrets(syncWith({}, { pipelines: [] }), payloadOf({ API_KEY: "new", NEW: "n" }));
+
+    expect(destination.secret("API_KEY")?.policy).toBe("- pipeline_slug: deploy");
+    expect(destination.secret("NEW")?.policy).toBeUndefined();
   });
 
   it.each([

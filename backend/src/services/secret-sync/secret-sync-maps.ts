@@ -232,7 +232,7 @@ export const SECRET_SYNC_SKIP_FIELDS_MAP: Record<SecretSync, string[]> = {
   [SecretSync.Portainer]: [],
   [SecretSync.Jenkins]: [],
   [SecretSync.Coolify]: ["resourceName"],
-  [SecretSync.Buildkite]: ["clusterName"],
+  [SecretSync.Buildkite]: ["clusterName", "pipelines"],
   [SecretSync.Zabbix]: ["hostName", "macroType"],
   [SecretSync.Railway]: ["projectName", "environmentName", "serviceName"],
   [SecretSync.Checkly]: ["groupName", "accountName"],

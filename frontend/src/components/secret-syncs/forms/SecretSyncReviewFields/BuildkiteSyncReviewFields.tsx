@@ -6,7 +6,7 @@ import { SecretSync } from "@app/hooks/api/secretSyncs";
 
 export const BuildkiteSyncReviewFields = () => {
   const { watch } = useFormContext<TSecretSyncForm & { destination: SecretSync.Buildkite }>();
-  const { organizationSlug, clusterName } = watch("destinationConfig");
+  const { organizationSlug, clusterName, pipelines } = watch("destinationConfig");
 
   return (
     <>
@@ -17,6 +17,14 @@ export const BuildkiteSyncReviewFields = () => {
       <Detail>
         <DetailLabel>Cluster</DetailLabel>
         <DetailValue>{clusterName}</DetailValue>
+      </Detail>
+      <Detail>
+        <DetailLabel>Pipelines</DetailLabel>
+        <DetailValue>
+          {pipelines?.length
+            ? pipelines.map(({ name }) => name).join(", ")
+            : "All pipelines in the cluster"}
+        </DetailValue>
       </Detail>
     </>
   );

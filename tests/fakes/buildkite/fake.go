@@ -28,7 +28,7 @@ func (service) Scope(r *http.Request) (string, bool) {
 // one away.
 func (service) New(events fakenet.Emitter) fakenet.Fake {
 	a := &Account{
-		Scopes:        []string{"read_organizations", "read_clusters", "read_secrets_details", "write_secrets"},
+		Scopes:        []string{"read_organizations", "read_clusters", "read_pipelines", "read_secrets_details", "write_secrets"},
 		Organizations: map[string]*Organization{},
 		events:        events,
 	}
@@ -49,6 +49,7 @@ func (a *Account) routes() *http.ServeMux {
 
 	mux.HandleFunc("GET /v2/organizations/{org}/clusters/{cluster}/secrets", a.listSecrets)
 	mux.HandleFunc("POST /v2/organizations/{org}/clusters/{cluster}/secrets", a.createSecret)
+	mux.HandleFunc("PUT /v2/organizations/{org}/clusters/{cluster}/secrets/{id}", a.updateSecret)
 	mux.HandleFunc("PUT /v2/organizations/{org}/clusters/{cluster}/secrets/{id}/value", a.updateSecretValue)
 	mux.HandleFunc("DELETE /v2/organizations/{org}/clusters/{cluster}/secrets/{id}", a.deleteSecret)
 
@@ -150,6 +151,44 @@ func (a *Account) createSecret(w http.ResponseWriter, r *http.Request) {
 	c.Secrets = append(c.Secrets, s)
 	a.events.Publish(SecretCreated{a.detail(r, s)})
 	writeJSON(w, http.StatusCreated, secretJSON(s))
+}
+
+// updateSecret changes a secret's description and access policy. Buildkite refuses a key
+// or a value on this endpoint.
+func (a *Account) updateSecret(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s, ok := a.secret(w, r)
+	if !ok {
+		return
+	}
+
+	var body struct {
+		Key         *string `json:"key"`
+		Value       *string `json:"value"`
+		Description *string `json:"description"`
+		Policy      *string `json:"policy"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	switch {
+	case body.Key != nil:
+		writeErr(w, http.StatusUnprocessableEntity, "The key parameter cannot be updated.")
+		return
+	case body.Value != nil:
+		writeErr(w, http.StatusUnprocessableEntity, "The value parameter cannot be updated on this endpoint.")
+		return
+	}
+	if body.Description != nil {
+		s.Description = *body.Description
+	}
+	if body.Policy != nil {
+		s.Policy = *body.Policy
+	}
+	writeJSON(w, http.StatusOK, secretJSON(*s))
 }
 
 func (a *Account) updateSecretValue(w http.ResponseWriter, r *http.Request) {

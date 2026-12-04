@@ -24,7 +24,7 @@ func TestBuildkiteAppConnection_Create(t *testing.T) {
 		tn := h.NewTenant(t)
 		token := id.Nonce()
 		bk := buildkite.Open(t, fixture.FakenetAdmin(t, tn), token)
-		bk.Seed(t, buildkite.WithScopes("read_organizations", "read_clusters", "read_secrets_details"))
+		bk.Seed(t, buildkite.WithScopes("read_organizations", "read_clusters", "read_pipelines", "read_secrets_details"))
 		body, err := fixture.BuildkiteAPITokenAppConnectionBody("refused-"+id.Short(), token)
 		require.NoError(t, err)
 

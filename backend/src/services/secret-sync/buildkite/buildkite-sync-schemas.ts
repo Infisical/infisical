@@ -25,7 +25,15 @@ const BuildkiteSyncDestinationConfigSchema = z.object({
     .trim()
     .min(1, "Cluster name required")
     .max(255)
-    .describe(SecretSyncs.DESTINATION_CONFIG.BUILDKITE.clusterName)
+    .describe(SecretSyncs.DESTINATION_CONFIG.BUILDKITE.clusterName),
+  pipelines: z
+    .object({
+      id: z.string().trim().uuid("Pipeline ID must be a UUID"),
+      name: z.string().trim().min(1, "Pipeline name required").max(255)
+    })
+    .array()
+    .optional()
+    .describe(SecretSyncs.DESTINATION_CONFIG.BUILDKITE.pipelines)
 });
 
 const BuildkiteSyncOptionsConfig: TSyncOptionsConfig = { canImportSecrets: false };

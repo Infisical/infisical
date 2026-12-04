@@ -42,7 +42,10 @@ describe("validateBuildkiteConnectionCredentials", () => {
   });
 
   it("names the scopes a token is missing", async () => {
-    requestMock.mockResolvedValue({ data: { scopes: ["read_organizations", "read_clusters"] }, headers: {} });
+    requestMock.mockResolvedValue({
+      data: { scopes: ["read_organizations", "read_clusters", "read_pipelines"] },
+      headers: {}
+    });
 
     await expect(validateBuildkiteConnectionCredentials(config)).rejects.toThrow(
       "The Buildkite API access token is missing the read_secrets_details, write_secrets scopes."

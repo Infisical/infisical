@@ -31,18 +31,31 @@ const (
 // setupBuildkite seeds the cluster with secrets, then creates a sync of dev:/ to it.
 func setupBuildkite(t *testing.T, secrets ...buildkite.Secret) (*fixture.Project, uuid.UUID, *buildkite.ControlPlane) {
 	t.Helper()
+	return setupBuildkiteForPipelines(t, nil, secrets...)
+}
+
+// setupBuildkiteForPipelines is setupBuildkite for a sync whose secrets only the given
+// pipelines can read.
+func setupBuildkiteForPipelines(t *testing.T, pipelines []map[string]string, secrets ...buildkite.Secret) (*fixture.Project, uuid.UUID, *buildkite.ControlPlane) {
+	t.Helper()
 	tn := harness.From(t).NewTenant(t)
 	proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 	conn := fixture.NewAppConnection(t, tn, fixture.BuildkiteAPITokenAppConnection)
 	fake := buildkite.Open(t, conn.FakenetAdmin(t), conn.Nonce())
 	fake.Seed(t, buildkite.WithCluster(buildkiteOrg, buildkiteCluster, "Default", secrets...))
-	return proj, newBuildkiteSync(t, proj, conn), fake
+	return proj, newBuildkiteSync(t, proj, conn, pipelines), fake
 }
 
 // newBuildkiteSync is sent as JSON because the generated body's destination config is a
 // union and would serialise as {}.
-func newBuildkiteSync(t *testing.T, proj *fixture.Project, conn *fixture.AppConnection) uuid.UUID {
+func newBuildkiteSync(t *testing.T, proj *fixture.Project, conn *fixture.AppConnection, pipelines []map[string]string) uuid.UUID {
 	t.Helper()
+	destinationConfig := map[string]any{
+		"organizationSlug": buildkiteOrg, "clusterId": buildkiteCluster, "clusterName": "Default",
+	}
+	if pipelines != nil {
+		destinationConfig["pipelines"] = pipelines
+	}
 	raw, err := json.Marshal(map[string]any{
 		"name":              "sync-" + uuid.NewString()[:8],
 		"projectId":         proj.ID,
@@ -51,9 +64,7 @@ func newBuildkiteSync(t *testing.T, proj *fixture.Project, conn *fixture.AppConn
 		"secretPath":        "/",
 		"isAutoSyncEnabled": false,
 		"syncOptions":       map[string]any{"initialSyncBehavior": "overwrite-destination"},
-		"destinationConfig": map[string]any{
-			"organizationSlug": buildkiteOrg, "clusterId": buildkiteCluster, "clusterName": "Default",
-		},
+		"destinationConfig": destinationConfig,
 	})
 	require.NoError(t, err)
 	res, err := proj.Tenant().Admin.API.CreateBuildkiteSecretSyncWithBodyWithResponse(t.Context(), "application/json", bytes.NewReader(raw))
@@ -180,6 +191,36 @@ func TestBuildkiteSecretSync_Writes(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, "old", kept.Value)
 		require.Equal(t, policy, kept.Policy)
+	})
+
+	t.Run("should give every secret an access policy for the selected pipelines", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Buildkite secrets belong to a cluster, and an access policy is the only way to
+			keep them from the cluster's other pipelines. A secret that already exists gets the
+			policy too, or it would stay readable by every pipeline.`)
+
+		// Setup
+		pipelines := []map[string]string{
+			{"id": "f3a1c2d4-0b6e-4c55-9a8e-2d7b1e4f6a90", "name": "Deploy"},
+			{"id": "0c9d8e7f-6a5b-4c3d-8e2f-1a0b9c8d7e6f", "name": "Build"},
+		}
+		proj, syncID, fake := setupBuildkiteForPipelines(t, pipelines, buildkite.Secret{Key: "API_KEY", Value: "old"})
+		secretmanager.CreateSecret(t, proj, "dev", "API_KEY", "new")
+		secretmanager.CreateSecret(t, proj, "dev", "DB_URL", "postgres://db")
+
+		// Action
+		got := syncBuildkite(t, proj, syncID)
+
+		// Assert
+		require.Equalf(t, "succeeded", got.status, "the sync failed: %s", got.message)
+		policy := "- pipeline_id: \"0c9d8e7f-6a5b-4c3d-8e2f-1a0b9c8d7e6f\"\n- pipeline_id: \"f3a1c2d4-0b6e-4c55-9a8e-2d7b1e4f6a90\""
+		for _, key := range []string{"API_KEY", "DB_URL"} {
+			s, ok := fake.Secret(t, buildkiteOrg, buildkiteCluster, key)
+			require.Truef(t, ok, "Buildkite has no secret %s", key)
+			require.Equalf(t, policy, s.Policy, "the access policy of %s", key)
+		}
+		require.Equal(t, map[string]string{"API_KEY": "new", "DB_URL": "postgres://db"},
+			fake.Secrets(t, buildkiteOrg, buildkiteCluster))
 	})
 
 	t.Run("should wait out Buildkite's rate limit instead of failing", func(t *testing.T) {

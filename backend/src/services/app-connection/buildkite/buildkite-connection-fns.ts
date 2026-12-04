@@ -13,7 +13,8 @@ import {
   TBuildkiteCluster,
   TBuildkiteConnection,
   TBuildkiteConnectionConfig,
-  TBuildkiteOrganization
+  TBuildkiteOrganization,
+  TBuildkitePipeline
 } from "./buildkite-connection-types";
 
 type TBuildkiteRequest = {
@@ -32,6 +33,7 @@ export type TBuildkiteRequestOptions = {
 export const BUILDKITE_REQUIRED_SCOPES = [
   "read_organizations",
   "read_clusters",
+  "read_pipelines",
   "read_secrets_details",
   "write_secrets"
 ] as const;
@@ -240,6 +242,35 @@ export const listBuildkiteClusters = async (
     );
     throw new BadRequestError({
       message: `Failed to list clusters of Buildkite organization '${organizationSlug}': ${getBuildkiteErrorMessage(
+        error
+      )}`
+    });
+  }
+};
+
+// Buildkite can't filter pipelines by cluster, so this lists the organization's pipelines and keeps the cluster's
+export const listBuildkitePipelines = async (
+  appConnection: TBuildkiteConnection,
+  organizationSlug: string,
+  clusterId: string
+): Promise<TBuildkitePipeline[]> => {
+  try {
+    const pipelines = await listBuildkiteItems<TBuildkitePipeline & { cluster_id?: string | null }>(
+      appConnection.credentials.apiToken,
+      `/v2/organizations/${encodeURIComponent(organizationSlug)}/pipelines`
+    );
+
+    return pipelines
+      .filter((pipeline) => pipeline.cluster_id === clusterId)
+      .map(({ id, name }) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  } catch (error) {
+    logger.error(
+      toLoggableError(error),
+      `Failed to list Buildkite pipelines [appConnectionId=${appConnection.id}] [organizationSlug=${organizationSlug}]`
+    );
+    throw new BadRequestError({
+      message: `Failed to list pipelines of Buildkite organization '${organizationSlug}': ${getBuildkiteErrorMessage(
         error
       )}`
     });

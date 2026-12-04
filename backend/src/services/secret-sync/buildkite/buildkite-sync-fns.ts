@@ -47,6 +47,16 @@ const getRequestOptions = (
 const getSecretsPath = ({ destinationConfig: { organizationSlug, clusterId } }: TBuildkiteSyncWithCredentials) =>
   `/v2/organizations/${encodeURIComponent(organizationSlug)}/clusters/${encodeURIComponent(clusterId)}/secrets`;
 
+// A build can read the secret when any rule matches, so one rule per pipeline allows each of them. Sorted, so the same
+// selection always gives the same text to compare with the policy Buildkite returns.
+const getAccessPolicy = ({ destinationConfig: { pipelines } }: TBuildkiteSyncWithCredentials) =>
+  pipelines?.length
+    ? [...new Set(pipelines.map(({ id }) => id))]
+        .sort()
+        .map((id) => `- pipeline_id: "${id}"`)
+        .join("\n")
+    : undefined;
+
 const toSyncError = (error: unknown, message: string, secretKey?: string) => {
   if (error instanceof SecretSyncError) return error;
 
@@ -95,18 +105,26 @@ const writeBuildkiteSecret = async (
   options: TBuildkiteRequestOptions,
   key: string,
   value: string,
+  policy?: string,
   existing?: TBuildkiteSecret
 ) => {
+  const { apiToken } = secretSync.connection.credentials;
   const secretsPath = getSecretsPath(secretSync);
 
   try {
-    await buildkiteRequest(
-      secretSync.connection.credentials.apiToken,
-      existing
-        ? { method: "PUT", path: `${secretsPath}/${encodeURIComponent(existing.id)}/value`, data: { value } }
-        : { method: "POST", path: secretsPath, data: { key, value } },
-      options
-    );
+    if (!existing) {
+      await buildkiteRequest(apiToken, { method: "POST", path: secretsPath, data: { key, value, policy } }, options);
+      return;
+    }
+
+    const secretPath = `${secretsPath}/${encodeURIComponent(existing.id)}`;
+    // Before the value, so a new value never reaches a pipeline the policy is about to exclude.
+    // shortcut: compares the policy text, so a policy Buildkite stores reformatted is rewritten on every run; parse
+    // both as YAML if that happens.
+    if (policy && existing.policy?.trim() !== policy) {
+      await buildkiteRequest(apiToken, { method: "PUT", path: secretPath, data: { policy } }, options);
+    }
+    await buildkiteRequest(apiToken, { method: "PUT", path: `${secretPath}/value`, data: { value } }, options);
   } catch (error) {
     throw toSyncError(error, `Failed to write Buildkite secret '${key}'`, key);
   }
@@ -165,6 +183,7 @@ export const BuildkiteSyncFns = {
   ) {
     const secretMap = payload.flatten();
     const options = getRequestOptions(secretSync, extendLockForWait);
+    const policy = getAccessPolicy(secretSync);
     const {
       environment,
       syncOptions: { disableSecretDeletion, keySchema }
@@ -182,8 +201,9 @@ export const BuildkiteSyncFns = {
     const secretsByLowerCaseKey = new Map(secrets.map((secret) => [secret.key.toLowerCase(), secret]));
 
     // Buildkite keys are case-insensitive, so a key renamed only in case can't be created until the old secret is gone.
-    // A secret with an access policy is never replaced: if the create failed after the delete, the retry would have no
-    // record of the policy and would create a secret every build in the cluster can read.
+    // Unless the sync sets its own policy, a secret with an access policy is never replaced: if the create failed after
+    // the delete, the retry would have no record of the policy and would create a secret every build in the cluster can
+    // read.
     const renamedSecrets: TBuildkiteSecret[] = [];
     const unmanagedConflicts: { key: string; existingKey: string }[] = [];
     const policyConflicts: { key: string; existingKey: string }[] = [];
@@ -194,7 +214,7 @@ export const BuildkiteSyncFns = {
 
       const conflict = { key, existingKey: sameKeySecret.key };
       if (!isStale(sameKeySecret)) unmanagedConflicts.push(conflict);
-      else if (sameKeySecret.policy) policyConflicts.push(conflict);
+      else if (sameKeySecret.policy && !policy) policyConflicts.push(conflict);
       else renamedSecrets.push(sameKeySecret);
     });
 
@@ -233,7 +253,7 @@ export const BuildkiteSyncFns = {
         continue;
       }
 
-      await writeBuildkiteSecret(secretSync, options, key, value, secretsByKey.get(key));
+      await writeBuildkiteSecret(secretSync, options, key, value, policy, secretsByKey.get(key));
     }
 
     const renamedIds = new Set(renamedSecrets.map(({ id }) => id));

@@ -1,7 +1,7 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
 
 import { AppConnection } from "../app-connection-enums";
-import { listBuildkiteClusters, listBuildkiteOrganizations } from "./buildkite-connection-fns";
+import { listBuildkiteClusters, listBuildkiteOrganizations, listBuildkitePipelines } from "./buildkite-connection-fns";
 import { TBuildkiteConnection } from "./buildkite-connection-types";
 
 type TGetAppConnectionFunc = (
@@ -23,8 +23,20 @@ export const buildkiteConnectionService = (getAppConnection: TGetAppConnectionFu
     return listBuildkiteClusters(appConnection, organizationSlug);
   };
 
+  const listPipelines = async (
+    connectionId: string,
+    organizationSlug: string,
+    clusterId: string,
+    actor: TActorContext
+  ) => {
+    const appConnection = await getAppConnection(AppConnection.Buildkite, connectionId, actor);
+
+    return listBuildkitePipelines(appConnection, organizationSlug, clusterId);
+  };
+
   return {
     listOrganizations,
-    listClusters
+    listClusters,
+    listPipelines
   };
 };

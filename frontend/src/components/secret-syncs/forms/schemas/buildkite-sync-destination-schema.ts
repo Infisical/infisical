@@ -9,7 +9,8 @@ export const BuildkiteSyncDestinationSchema = BaseSecretSyncSchema().merge(
     destinationConfig: z.object({
       organizationSlug: z.string().trim().min(1, "Organization is required"),
       clusterId: z.string().trim().min(1, "Cluster is required"),
-      clusterName: z.string()
+      clusterName: z.string(),
+      pipelines: z.object({ id: z.string(), name: z.string() }).array().optional()
     })
   })
 );

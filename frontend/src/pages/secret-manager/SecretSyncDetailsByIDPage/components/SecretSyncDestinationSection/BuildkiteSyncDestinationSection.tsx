@@ -6,7 +6,7 @@ type Props = {
 };
 
 export const BuildkiteSyncDestinationSection = ({ secretSync }: Props) => {
-  const { organizationSlug, clusterName } = secretSync.destinationConfig;
+  const { organizationSlug, clusterName, pipelines } = secretSync.destinationConfig;
 
   return (
     <>
@@ -17,6 +17,14 @@ export const BuildkiteSyncDestinationSection = ({ secretSync }: Props) => {
       <Detail>
         <DetailLabel>Cluster</DetailLabel>
         <DetailValue>{clusterName}</DetailValue>
+      </Detail>
+      <Detail>
+        <DetailLabel>Pipelines</DetailLabel>
+        <DetailValue>
+          {pipelines?.length
+            ? pipelines.map(({ name }) => name).join(", ")
+            : "All pipelines in the cluster"}
+        </DetailValue>
       </Detail>
     </>
   );

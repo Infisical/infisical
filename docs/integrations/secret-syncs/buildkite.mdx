@@ -8,7 +8,7 @@ description: "Learn how to configure a Buildkite sync for Infisical."
 import CreateApiAccessToken from "/snippets/app-connections/buildkite/create-api-access-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/buildkite/form-fields.mdx";
 
-A Buildkite Secret Sync pushes secrets from Infisical into the [Buildkite secrets](https://buildkite.com/docs/pipelines/security/secrets/buildkite-secrets) of a cluster, where the cluster's agents read them with `buildkite-agent secret get` or the `secrets` key of a pipeline step. Each Infisical secret becomes a Buildkite secret with the same key, unless you customize key names to add a prefix or suffix.
+A Buildkite Secret Sync pushes secrets from Infisical into the [Buildkite secrets](https://buildkite.com/docs/pipelines/security/secrets/buildkite-secrets) of a cluster, where the cluster's agents read them with `buildkite-agent secret get` or the `secrets` key of a pipeline step. Each Infisical secret becomes a Buildkite secret with the same key, unless you customize key names to add a prefix or suffix. You can also limit the synced secrets to selected pipelines in the cluster.
 
 <Note>
     The Buildkite Secret Sync requires a [Buildkite app connection](/integrations/app-connections/buildkite). This guide walks you through creating a project-scoped app connection.
@@ -21,7 +21,7 @@ A Buildkite Secret Sync pushes secrets from Infisical into the [Buildkite secret
 
 ## Step 1: Create a Buildkite API access token
 
-Infisical needs a Buildkite API access token that can read organizations and clusters, and read and write secrets.
+Infisical needs a Buildkite API access token that can read organizations, clusters, and pipelines, and read and write secrets.
 
 <CreateApiAccessToken />
 
@@ -88,6 +88,7 @@ Infisical needs a Buildkite API access token that can read organizations and clu
 
         - **Organization**: The Buildkite organization that owns the cluster
         - **Cluster**: The Buildkite cluster to sync secrets to
+        - **Pipelines (optional)**: The pipelines in the cluster that can read the synced secrets (leave it empty to let every pipeline in the cluster read them)
 
         ![Configure Destination](/images/secret-syncs/buildkite/configure-destination.png)
 
@@ -153,12 +154,14 @@ Infisical needs a Buildkite API access token that can read organizations and clu
 
 <AccordionGroup>
     <Accordion title="Which builds can read the synced secrets?">
-        Every build in the cluster, until you add an [access policy](https://buildkite.com/docs/pipelines/security/secrets/buildkite-secrets/access-policies) to the secret in Buildkite. The sync creates secrets without a policy, and when it updates a secret, it changes only the value, so a policy you add in Buildkite stays in place. The sync never deletes a secret with a policy to replace it.
+        If you select pipelines in the **Pipelines** field, only builds of those pipelines can read the secrets. The sync gives each secret it writes an [access policy](https://buildkite.com/docs/pipelines/security/secrets/buildkite-secrets/access-policies) that allows only those pipelines, and replaces any other policy the secret has.
+
+        If you leave **Pipelines** empty, every build in the cluster can read the secrets, unless a secret has an access policy in Buildkite. The sync creates secrets without a policy and changes only the value of an existing secret, so it keeps a policy you add in Buildkite, or one it set while pipelines were selected.
     </Accordion>
     <Accordion title="What happens if I change only the case of a secret's key?">
         Buildkite treats keys that differ only in case as the same key, so the sync deletes the old Buildkite secret and creates one with the new key. The sync fails without changing anything if the old secret can't be replaced:
 
-        - The old secret has an access policy, which the new secret would lose
+        - The sync has no pipelines selected and the old secret has an access policy, which the new secret would lose
         - The sync can't delete the old secret, because its key doesn't match your customized key names or **Prevent secret deletion** is on
 
         To rename a secret with a policy, delete the old secret in Buildkite, let the sync create the new one, and add the policy to it.

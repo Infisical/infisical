@@ -81,4 +81,38 @@ export const registerBuildkiteConnectionRouter = async (server: FastifyZodProvid
       return { clusters };
     }
   });
+
+  server.route({
+    method: "GET",
+    url: `/:connectionId/organizations/:organizationSlug/clusters/:clusterId/pipelines`,
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      operationId: "listBuildkitePipelines",
+      params: z.object({
+        connectionId: z.string().uuid(),
+        organizationSlug: BuildkiteOrganizationSlugSchema,
+        clusterId: z.string().uuid()
+      }),
+      response: {
+        200: z.object({
+          pipelines: z.object({ id: z.string(), name: z.string() }).array()
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    handler: async (req) => {
+      const { connectionId, organizationSlug, clusterId } = req.params;
+
+      const pipelines = await server.services.appConnection.buildkite.listPipelines(
+        connectionId,
+        organizationSlug,
+        clusterId,
+        req.actor
+      );
+
+      return { pipelines };
+    }
+  });
 };

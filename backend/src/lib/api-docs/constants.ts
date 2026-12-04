@@ -3730,7 +3730,7 @@ export const AppConnections = {
     },
     BUILDKITE: {
       apiToken:
-        "The Buildkite API access token used to authenticate. It needs the read_organizations, read_clusters, read_secrets_details and write_secrets scopes."
+        "The Buildkite API access token used to authenticate. It needs the read_organizations, read_clusters, read_pipelines, read_secrets_details and write_secrets scopes."
     },
     QOVERY: {
       accessToken: "The project access token used to authenticate with Qovery."
@@ -4290,7 +4290,9 @@ export const SecretSyncs = {
     BUILDKITE: {
       organizationSlug: "The slug of the Buildkite organization that owns the cluster to sync secrets to.",
       clusterId: "The ID of the Buildkite cluster to sync secrets to.",
-      clusterName: "The name of the Buildkite cluster to sync secrets to."
+      clusterName: "The name of the Buildkite cluster to sync secrets to.",
+      pipelines:
+        "The pipelines in the cluster that can read the synced secrets, each with its ID and name. When set, Infisical gives every secret it syncs an access policy that allows only these pipelines, and replaces any other policy the secret has. When empty or omitted, Infisical doesn't set or change access policies, so every pipeline in the cluster can read a new secret."
     }
   }
 };
