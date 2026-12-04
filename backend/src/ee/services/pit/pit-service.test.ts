@@ -9,7 +9,7 @@ import { scanSecretPolicyViolations } from "../secret-scanning-v2/secret-scannin
 import { pitServiceFactory } from "./pit-service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ isCloud: false }) }));
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ isCloud: false, SECRET_SIZE_LIMIT_MODE: "off" }) }));
 vi.mock("../secret-scanning-v2/secret-scanning-v2-fns", () => ({ scanSecretPolicyViolations: vi.fn() }));
 
 const actor = {

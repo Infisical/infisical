@@ -759,6 +759,28 @@ export const recordSecretReadBytesMetric = (params: {
   if (params.isLarge) secretReadLargeResponseCounter.add(1, attributes);
 };
 
+export enum SecretSizeLimit {
+  Value = "value",
+  Folder = "folder"
+}
+
+export const secretSizeLimitExceededCounter = infisicalCoreMeter.createCounter(
+  "infisical.secret.size_limit.exceeded.count",
+  {
+    description:
+      "Secret writes a size limit refused, or would have refused while SECRET_SIZE_LIMIT_MODE only observes, by limit and outcome.",
+    unit: "{write}"
+  }
+);
+
+export const recordSecretSizeLimitExceededMetric = (params: {
+  limit: SecretSizeLimit;
+  outcome: SecretRateLimitOutcome;
+}) => {
+  if (!isTelemetryEnabled()) return;
+  secretSizeLimitExceededCounter.add(1, { "size_limit.name": params.limit, outcome: params.outcome });
+};
+
 // -- Authentication latency (InfisicalCore meter) ---------------------------------------------------
 export const authAttemptDurationHistogram = infisicalCoreMeter.createHistogram("infisical.auth.attempt.duration", {
   description:

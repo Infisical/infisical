@@ -834,7 +834,7 @@ export const secretV2BridgeServiceFactory = ({
         });
         await assertRewrittenSecretsWithinSizeLimits({
           rewrites: referenceRewrites.values(),
-          deferredFolderId: folderId,
+          deferredFolderIds: [folderId],
           sumSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
         });
       }
@@ -2812,7 +2812,7 @@ export const secretV2BridgeServiceFactory = ({
           }
           await assertRewrittenSecretsWithinSizeLimits({
             rewrites: referenceRewrites.values(),
-            deferredFolderId: folderId,
+            deferredFolderIds: [folderId],
             sumSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
           });
         }

@@ -42,7 +42,9 @@ import {
   assertFolderBytesWithinLimit,
   assertRewrittenSecretsWithinSizeLimits,
   assertSecretValuesWithinSizeLimit,
+  isSecretSizeLimitActive,
   recordRewrittenSecret,
+  secretFolderBytes,
   startDeferredFolderSizeCheck,
   TRewrittenSecret
 } from "./secret-size-limit-fns";
@@ -117,8 +119,11 @@ export const fnSecretBulkInsert = async ({
   const identityActorId = actor && actor.type === ActorType.IDENTITY ? actor.actorId : undefined;
   const actorType = actor?.type || ActorType.PLATFORM;
 
-  assertSecretValuesWithinSizeLimit(sanitizedInputSecrets, { providerGenerated: providerGeneratedValues });
-  if (!providerGeneratedValues && !deferFolderSizeCheck && inputSecrets.length) {
+  assertSecretValuesWithinSizeLimit(sanitizedInputSecrets, {
+    providerGenerated: providerGeneratedValues,
+    scope: eventScope
+  });
+  if (!providerGeneratedValues && !deferFolderSizeCheck && inputSecrets.length && isSecretSizeLimitActive()) {
     const folderBytesBefore = await secretDAL.sumSecretBytesInFolder(folderId, tx);
     assertFolderBytesWithinLimit({
       before: folderBytesBefore,
@@ -305,13 +310,14 @@ export const fnSecretBulkUpdate = async ({
       key: data.key ?? filter.key,
       encryptedValue: data.encryptedValue
     })),
-    { providerGenerated: providerGeneratedValues }
+    { providerGenerated: providerGeneratedValues, scope: eventScope }
   );
   // Which row a filter matches is only known after the update, so compare the folder's size before and after it
   // and let the transaction roll the update back.
   const changesFolderSize =
     !providerGeneratedValues &&
     !deferFolderSizeCheck &&
+    isSecretSizeLimitActive() &&
     inputSecrets.some(
       ({ data }) =>
         data.encryptedValue !== undefined ||
@@ -2073,6 +2079,7 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
   );
 
   let destinationSecretIdByKey: Record<string, string | undefined> = {};
+  let finishDestinationFolderSizeCheck: (() => Promise<void>) | undefined;
 
   if (shouldApplyPolicy(destinationFolderPolicy, actor)) {
     // if secret approval policy exists for destination, we create the secret approval request
@@ -2120,6 +2127,10 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
     );
   } else {
     // apply changes directly
+    finishDestinationFolderSizeCheck = await startDeferredFolderSizeCheck(
+      () => secretDAL.sumSecretBytesInFolder(destinationFolder.id, tx),
+      { projectId, environment: destinationEnvironment, secretPath: destinationFolder.path }
+    );
     let createdSecrets: { id: string; key: string }[] = [];
 
     if (locallyCreatedSecrets.length) {
@@ -2160,7 +2171,8 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
           type: actor,
           actorId
         },
-        inputSecrets: inputSecretsForCreate
+        inputSecrets: inputSecretsForCreate,
+        deferFolderSizeCheck: true
       });
     }
     if (locallyUpdatedSecrets.length) {
@@ -2211,7 +2223,8 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
           type: actor,
           actorId
         },
-        inputSecrets: inputSecretsForUpdate
+        inputSecrets: inputSecretsForUpdate,
+        deferFolderSizeCheck: true
       });
     }
 
@@ -2242,9 +2255,17 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
 
   // The move takes its secrets out of the source folder before it rewrites the references left there, so the source is
   // checked by its size after both, and a move out of a folder already over the cap is not refused for shrinking it.
+  // A source held by a change policy keeps the moved secrets until the request merges, so they are left out of its
+  // size: the references are rewritten now, and the folder is judged by what it holds once the merge deletes them.
+  const pendingSourceDeletionBytes = shouldApplyPolicy(sourceFolderPolicy, actor)
+    ? sourceSecrets.reduce((total, secret) => total + secretFolderBytes(secret), 0)
+    : 0;
   const finishSourceFolderSizeCheck = await startDeferredFolderSizeCheck(
-    () => secretDAL.sumSecretBytesInFolder(sourceFolder.id, tx),
-    { environment: sourceEnvironment, secretPath: sourceFolder.path }
+    async () => {
+      const bytes = await secretDAL.sumSecretBytesInFolder(sourceFolder.id, tx);
+      return { ...bytes, shared: bytes.shared - pendingSourceDeletionBytes };
+    },
+    { projectId, environment: sourceEnvironment, secretPath: sourceFolder.path }
   );
   const referenceRewrites = new Map<string, TRewrittenSecret>();
   const referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
@@ -2344,10 +2365,11 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
 
   await assertRewrittenSecretsWithinSizeLimits({
     rewrites: referenceRewrites.values(),
-    deferredFolderId: sourceFolder.id,
+    deferredFolderIds: [sourceFolder.id, ...(finishDestinationFolderSizeCheck ? [destinationFolder.id] : [])],
     sumSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
   });
   await finishSourceFolderSizeCheck();
+  if (finishDestinationFolderSizeCheck) await finishDestinationFolderSizeCheck();
 
   return {
     isSourceUpdated,
