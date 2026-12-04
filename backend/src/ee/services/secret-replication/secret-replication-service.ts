@@ -290,11 +290,11 @@ export const secretReplicationServiceFactory = ({
             jobToken
           )
         )
-      );
+      ).catch((error) => logger.warn(error, `Failed to set replication running markers [jobId=${jobToken}]`));
     const clearReplicationRunning = (importIds: string[]) =>
       Promise.all(
         importIds.map((id) => keyStore.deleteItemIfValue(KeyStorePrefixes.SecretImportReplicationRunning(id), jobToken))
-      );
+      ).catch((error) => logger.warn(error, `Failed to clear replication running markers [jobId=${jobToken}]`));
 
     if (shouldUseSecretV2Bridge) {
       const { secretManager: projectCipher, blindIndexer } = await prepareSecretWriteCiphers({
