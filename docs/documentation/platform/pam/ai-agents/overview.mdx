@@ -15,16 +15,7 @@ infisical pam access prod/orders-db -- psql -c "select count(*) from orders wher
 
 ## PAM or Agent Vault
 
-PAM and [Agent Vault](/documentation/platform/agent-vault/overview) both keep credentials away from an agent. Which one fits depends on who runs the agent.
-
-| | PAM | Agent Vault |
-| --- | --- | --- |
-| Who runs the agent | You, on your own machine | Your infrastructure, such as a server, a container, or a scheduled job |
-| How long it runs | For a task you're working on with it | Long-running or unattended |
-| Whose access it uses | Yours | Its own, from the [access bundles](/documentation/platform/agent-vault/access-bundles) it connects with |
-| What it reaches | Databases, servers, clusters, and cloud accounts in PAM | APIs, MCP servers, databases, and SSH servers |
-
-Use PAM when a person starts the agent or connects to an account directly. For an agent that runs on its own on a server, use Agent Vault. To set one up, follow the [Agent Vault quickstart](/documentation/platform/agent-vault/quickstart).
+Use PAM when you start an agent yourself and it works with your access. For a long-running agent on a server, or one that runs on a schedule, use [Agent Vault](/documentation/platform/agent-vault/overview) instead. To set one up, follow the [Agent Vault quickstart](/documentation/platform/agent-vault/quickstart).
 
 ## Agent workflow
 
