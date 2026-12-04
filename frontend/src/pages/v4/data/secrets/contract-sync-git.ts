@@ -3,6 +3,11 @@ import type {
   TBitbucketRepo,
   TBitbucketWorkspace
 } from "@app/hooks/api/appConnections/bitbucket/types";
+import type {
+  TBuildkiteCluster,
+  TBuildkiteOrganization,
+  TBuildkitePipeline
+} from "@app/hooks/api/appConnections/buildkite/types";
 import type { TCircleCIOrganization } from "@app/hooks/api/appConnections/circleci/types";
 import type { TGitLabGroup, TGitLabProject } from "@app/hooks/api/appConnections/gitlab/types";
 import type { TTeamCityProjectWithBuildTypes } from "@app/hooks/api/appConnections/teamcity/types";
@@ -27,6 +32,8 @@ export type BitbucketEnvironmentsDTO = {
   repositorySlug: string;
 };
 export type TravisCIBranchesDTO = { connectionId: string; repositoryId: string };
+export type BuildkiteClustersDTO = { connectionId: string; organizationSlug: string };
+export type BuildkitePipelinesDTO = BuildkiteClustersDTO & { clusterId: string };
 
 export type SyncGitLookups = {
   useGitLabProjects: (
@@ -53,4 +60,13 @@ export type SyncGitLookups = {
     options?: QueryOptions
   ) => V4QueryResult<TTravisCIBranch[]>;
   useTeamCityProjects: ConnectionOptions<TTeamCityProjectWithBuildTypes>;
+  useBuildkiteOrganizations: ConnectionOptions<TBuildkiteOrganization>;
+  useBuildkiteClusters: (
+    dto: BuildkiteClustersDTO,
+    options?: QueryOptions
+  ) => V4QueryResult<TBuildkiteCluster[]>;
+  useBuildkitePipelines: (
+    dto: BuildkitePipelinesDTO,
+    options?: QueryOptions
+  ) => V4QueryResult<TBuildkitePipeline[]>;
 };
