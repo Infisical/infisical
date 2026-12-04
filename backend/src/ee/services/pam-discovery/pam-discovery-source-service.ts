@@ -918,12 +918,12 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
       subject: PamResourcePermissionSub.PamResource
     });
 
-    // The creates below run in parallel and all see the pre-import count: check the whole batch here.
+    // The creates below run in parallel and all see the pre-import count: hand out the room here, in request order.
     const plan = await licenseService.getPlan(ctx.org.id);
     const resourceLimits = resourceLimitsForPlan(plan);
-    const limitsBatch =
-      plan.isLimited(PlanLimit.PamAccounts) || resourceLimits.max(ResourceLimit.PamAccountsPerFolder) !== null;
-    if (limitsBatch) {
+    const folderCap = resourceLimits.max(ResourceLimit.PamAccountsPerFolder);
+    const overCap = new Map<string, string>();
+    if (plan.isLimited(PlanLimit.PamAccounts) || folderCap !== null) {
       const alreadyImported = new Set(
         (
           await pamDiscoveredAccountDAL.find({
@@ -934,25 +934,30 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
           .filter((row) => row.importedAccountId)
           .map((row) => row.id)
       );
-      const adding = accounts.filter((a) => !alreadyImported.has(a.discoveredAccountId)).length;
-      if (
-        adding > 0 &&
-        plan.isLimited(PlanLimit.PamAccounts) &&
-        plan.exceeds(PlanLimit.PamAccounts, await pamAccountDAL.countByOrgId(ctx.org.id), adding)
-      ) {
-        throw new BadRequestError({
-          name: "PAM_ACCOUNT_LIMIT_REACHED",
-          message: "Failed to import PAM accounts due to plan limit reached. Upgrade plan to add more PAM accounts."
-        });
-      }
-      if (adding > 0 && resourceLimits.max(ResourceLimit.PamAccountsPerFolder) !== null) {
-        const used = await pamFolderDAL.countAccountsByFolderId(folderId);
-        resourceLimits.assertWithin({
-          limit: ResourceLimit.PamAccountsPerFolder,
-          used,
-          adding,
-          describe: (max) =>
-            `This folder has room for ${Math.max(max - used, 0)} more accounts (maximum ${max}). Import fewer accounts or choose another folder.`
+      const adding = [...new Set(accounts.map((a) => a.discoveredAccountId).filter((id) => !alreadyImported.has(id)))];
+      if (adding.length) {
+        let planRoom = adding.length;
+        if (plan.isLimited(PlanLimit.PamAccounts)) {
+          const orgUsed = await pamAccountDAL.countByOrgId(ctx.org.id);
+          planRoom = 0;
+          while (planRoom < adding.length && !plan.exceeds(PlanLimit.PamAccounts, orgUsed, planRoom + 1)) planRoom += 1;
+        }
+        let folderRoom = adding.length;
+        if (folderCap !== null) {
+          folderRoom = Math.max(folderCap - (await pamFolderDAL.countAccountsByFolderId(folderId)), 0);
+        }
+        adding.forEach((id, index) => {
+          if (index >= planRoom) {
+            overCap.set(
+              id,
+              "Failed to import PAM accounts due to plan limit reached. Upgrade plan to add more PAM accounts."
+            );
+          } else if (index >= folderRoom) {
+            overCap.set(
+              id,
+              `This folder has reached its maximum of ${folderCap} accounts. Import the rest into another folder.`
+            );
+          }
         });
       }
     }
@@ -1036,6 +1041,14 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
 
     const results = await Promise.all(
       accounts.map(async (item): Promise<TImportDiscoveredResult> => {
+        const capMessage = overCap.get(item.discoveredAccountId);
+        if (capMessage) {
+          return {
+            discoveredAccountId: item.discoveredAccountId,
+            status: PamDiscoveryImportStatus.Error,
+            message: capMessage
+          };
+        }
         try {
           const discovered = await pamDiscoveredAccountDAL.findById(item.discoveredAccountId);
           if (!discovered || discovered.discoverySourceId !== sourceId) {

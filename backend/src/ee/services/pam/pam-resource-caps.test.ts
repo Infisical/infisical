@@ -210,15 +210,28 @@ describe("PAM discovery import caps", () => {
     orgAccounts?: number;
     imported?: string[];
   }) => {
-    const pamAccountService = { create: vi.fn() };
+    const pamAccountService = { create: vi.fn(async () => ({ id: "account-new" })) };
     const service = pamDiscoverySourceServiceFactory({
+      kmsDataKeyService: {
+        createCipherPairWithDataKey: vi.fn(async () => ({ decryptor: () => Buffer.from("{}") }))
+      },
+      pamAccountDependencyDAL: { backfillImported: vi.fn() },
       pamDiscoverySourceDAL: { findById: vi.fn().mockResolvedValue({ id: "source-1", projectId: PROJECT_ID }) },
       pamFolderDAL: {
         findById: vi.fn().mockResolvedValue({ id: FOLDER_ID, projectId: PROJECT_ID }),
         countAccountsByFolderId: vi.fn().mockResolvedValue(folderUsed)
       },
       pamDiscoveredAccountDAL: {
-        find: vi.fn().mockResolvedValue(imported.map((id) => ({ id, importedAccountId: `account-${id}` })))
+        find: vi.fn().mockResolvedValue(imported.map((id) => ({ id, importedAccountId: `account-${id}` }))),
+        findById: vi.fn(async (id: string) => ({
+          id,
+          discoverySourceId: "source-1",
+          accountType: "postgres",
+          name: id,
+          encryptedDetails: Buffer.from("{}"),
+          importedAccountId: imported.includes(id) ? `account-${id}` : null
+        })),
+        updateById: vi.fn()
       },
       pamAccountDAL: { countByOrgId: vi.fn().mockResolvedValue(orgAccounts) },
       pamAccountService,
@@ -237,23 +250,26 @@ describe("PAM discovery import caps", () => {
     return { importAccounts, pamAccountService };
   };
 
-  test("refuses a batch larger than the room left in the folder", async () => {
+  test("imports up to the room left in the folder and reports the rest", async () => {
     const { importAccounts, pamAccountService } = setup({ folderCap: 5, folderUsed: 3 });
-    expect(isCapError(await settle(importAccounts(["a", "b", "c"])))).toBe(true);
-    expect(pamAccountService.create).not.toHaveBeenCalled();
+    const { results } = await importAccounts(["a", "b", "c"]);
+    expect(pamAccountService.create).toHaveBeenCalledTimes(2);
+    expect(results[2]).toMatchObject({ discoveredAccountId: "c", status: "error" });
+    expect(results[2].message).toContain("maximum of 5 accounts");
   });
 
   test("does not count accounts the batch already imported", async () => {
-    const { importAccounts, pamAccountService } = setup({ folderCap: 5, folderUsed: 5, imported: ["a", "b"] });
-    expect(isCapError(await settle(importAccounts(["a", "b"])))).toBe(false);
-    expect(pamAccountService.create).not.toHaveBeenCalled();
+    const { importAccounts } = setup({ folderCap: 5, folderUsed: 5, imported: ["a", "b"] });
+    const { results } = await importAccounts(["a", "b"]);
+    expect(results.every((r) => !r.message?.includes("maximum"))).toBe(true);
   });
 
   test("checks the paid account limit against the whole batch", async () => {
     const { importAccounts, pamAccountService } = setup({ folderUsed: 0, accountsCap: 41, orgAccounts: 39 });
-    const err = await settle(importAccounts(["a", "b", "c"]));
-    expect((err as { name?: string })?.name).toBe("PAM_ACCOUNT_LIMIT_REACHED");
-    expect(pamAccountService.create).not.toHaveBeenCalled();
+    const { results } = await importAccounts(["a", "b", "c"]);
+    expect(pamAccountService.create).toHaveBeenCalledTimes(2);
+    expect(results[2]).toMatchObject({ discoveredAccountId: "c", status: "error" });
+    expect(results[2].message).toContain("plan limit reached");
   });
 });
 
