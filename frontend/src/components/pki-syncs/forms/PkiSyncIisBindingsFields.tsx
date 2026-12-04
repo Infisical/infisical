@@ -1,3 +1,4 @@
+import { ReactNode } from "react";
 import { Controller, useFieldArray, useFormContext } from "react-hook-form";
 import { Plus, Trash2 } from "lucide-react";
 
@@ -12,7 +13,10 @@ import {
 } from "@app/components/v3";
 
 import { TPkiSyncForm } from "./schemas/pki-sync-schema";
-import { MAX_IIS_BINDINGS } from "./schemas/windows-certificate-store-pki-sync-destination-schema";
+import {
+  EMPTY_IIS_BINDING_ROW,
+  MAX_IIS_BINDINGS
+} from "./schemas/windows-certificate-store-pki-sync-destination-schema";
 
 const base = "syncOptions.iisBindings";
 
@@ -30,9 +34,10 @@ export const PkiSyncIisBindingsFields = () => {
   const textField = (
     index: number,
     key: string,
-    label: string,
+    label: ReactNode,
     placeholder: string,
-    cls: string
+    cls: string,
+    description?: string
   ) => (
     <Controller
       control={control}
@@ -46,6 +51,7 @@ export const PkiSyncIisBindingsFields = () => {
             placeholder={placeholder}
             isError={Boolean(error)}
           />
+          {description && <FieldDescription>{description}</FieldDescription>}
           <FieldError errors={[error]} />
         </Field>
       )}
@@ -62,9 +68,18 @@ export const PkiSyncIisBindingsFields = () => {
           >
             <div className="flex items-start gap-2">
               {textField(index, "siteName", "Site", "Default Web Site", "flex-1")}
-              {textField(index, "hostname", "Hostname", "Any", "flex-1")}
+              {textField(
+                index,
+                "hostname",
+                <>
+                  Hostname <span className="text-muted">(optional)</span>
+                </>,
+                "www.example.com",
+                "flex-1",
+                "Leave empty to answer requests for any hostname on this IP address and port. SNI needs a hostname."
+              )}
             </div>
-            <div className="flex items-end gap-2">
+            <div className="flex items-start gap-2">
               {textField(index, "ipAddress", "IP Address", "*", "flex-1")}
               {textField(index, "port", "Port", "443", "w-24")}
               <Controller
@@ -84,15 +99,22 @@ export const PkiSyncIisBindingsFields = () => {
                   </Field>
                 )}
               />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Remove binding"
-                onClick={() => remove(index)}
-              >
-                <Trash2 className="size-4" />
-              </Button>
+              <Field className="mb-0 w-auto">
+                <FieldLabel aria-hidden className="invisible">
+                  Remove
+                </FieldLabel>
+                <div className="flex h-9 items-center">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Remove binding"
+                    onClick={() => remove(index)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+              </Field>
             </div>
           </div>
         ))}
@@ -102,9 +124,7 @@ export const PkiSyncIisBindingsFields = () => {
             variant="outline"
             size="sm"
             isDisabled={fields.length >= MAX_IIS_BINDINGS}
-            onClick={() =>
-              append({ siteName: "", ipAddress: "*", port: 443, hostname: "", sni: false })
-            }
+            onClick={() => append({ ...EMPTY_IIS_BINDING_ROW })}
           >
             <Plus className="size-4" /> Add Binding
           </Button>

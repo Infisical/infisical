@@ -53,7 +53,7 @@ export const PkiSyncIisBindingsSection = ({ pkiSync }: Props) => {
                 <TableCell className="font-mono">{binding.port}</TableCell>
                 <TableCell>
                   <div className="w-max max-w-md wrap-anywhere whitespace-normal">
-                    {binding.hostname || "Any"}
+                    {binding.hostname || <span className="text-muted">Any hostname</span>}
                   </div>
                 </TableCell>
                 <TableCell>{binding.sni ? "On" : "Off"}</TableCell>

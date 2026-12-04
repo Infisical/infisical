@@ -317,7 +317,7 @@ export const PkiSyncFns = {
         throw new Error("Windows Server does not support importing certificates into Infisical");
       }
       case PkiSync.WindowsCertificateStore: {
-        throw new Error("Windows Certificate Store does not support importing certificates into Infisical");
+        throw new Error("Windows Server IIS does not support importing certificates into Infisical");
       }
       case PkiSync.NutanixPrismCentral: {
         throw new Error(
@@ -490,7 +490,7 @@ export const PkiSyncFns = {
       case PkiSync.WindowsCertificateStore: {
         checkPkiSyncDestination(pkiSync, PkiSync.WindowsCertificateStore as PkiSync);
         if (!dependencies.gatewayV2Service) {
-          throw new Error("Windows Certificate Store sync requires a gateway to reach the host.");
+          throw new Error("Windows Server IIS sync requires a gateway to reach the host.");
         }
         return windowsCertificateStorePkiSyncFactory({
           certificateSyncDAL: dependencies.certificateSyncDAL,
@@ -572,7 +572,7 @@ export const PkiSyncFns = {
         if (!dependencies.gatewayV2Service) {
           throw new PkiSyncError({
             shouldRetry: false,
-            message: "Windows Certificate Store sync requires a gateway to reach the host."
+            message: "Windows Server IIS sync requires a gateway to reach the host."
           });
         }
         return runWindowsCertificateStoreHealthCheck(pkiSync, certificateMap, {
@@ -643,7 +643,7 @@ export const PkiSyncFns = {
       if (!dependencies.gatewayV2Service) {
         throw new PkiSyncError({
           shouldRetry: false,
-          message: "Windows Certificate Store sync requires a gateway to reach the host."
+          message: "Windows Server IIS sync requires a gateway to reach the host."
         });
       }
       await testWindowsCertificateStoreReachability(pkiSync as unknown as TPkiSyncWithCredentials, {
@@ -860,7 +860,7 @@ export const PkiSyncFns = {
       case PkiSync.WindowsCertificateStore: {
         checkPkiSyncDestination(pkiSync, PkiSync.WindowsCertificateStore as PkiSync);
         if (!dependencies.gatewayV2Service) {
-          throw new Error("Windows Certificate Store sync requires a gateway to reach the host.");
+          throw new Error("Windows Server IIS sync requires a gateway to reach the host.");
         }
         await windowsCertificateStorePkiSyncFactory({
           certificateSyncDAL: dependencies.certificateSyncDAL,

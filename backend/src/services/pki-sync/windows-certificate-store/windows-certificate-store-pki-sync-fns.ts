@@ -77,7 +77,7 @@ type TGatewayDeps = TGatewayServices;
 const OLD_GATEWAY_COMMAND_LIMIT = new RE2("command exceeds 2048 characters", "i");
 
 export const ONE_CERTIFICATE_WITH_BINDINGS_MESSAGE =
-  "A Windows Certificate Store sync with IIS bindings holds exactly one certificate, because a binding serves one certificate. Unlink the others, or create a separate sync for each certificate.";
+  "A Windows Server IIS sync with IIS bindings holds exactly one certificate, because a binding serves one certificate. Unlink the others, or create a separate sync for each certificate.";
 
 const getThumbprint = (certificatePem: string) =>
   new crypto.nativeCrypto.X509Certificate(certificatePem).fingerprint.split(":").join("").toUpperCase();
@@ -463,8 +463,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
       if (!isRsaKey(data.privateKey)) {
         failedUploads.push({
           name,
-          error:
-            "The Windows Certificate Store sync supports RSA certificates only. This certificate uses another key type."
+          error: "The Windows Server IIS sync supports RSA certificates only. This certificate uses another key type."
         });
         // eslint-disable-next-line no-continue
         continue;

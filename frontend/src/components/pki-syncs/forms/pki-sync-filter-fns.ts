@@ -1,6 +1,8 @@
 import { getCertificateDisplayName } from "@app/helpers/pkiSyncs";
 import { TPkiSyncFilters } from "@app/hooks/api/pkiSyncs/types";
 
+import { isEmptyIisBindingRow } from "./schemas/windows-certificate-store-pki-sync-destination-schema";
+
 export const FILTER_KINDS = ["certificateOrderIds", "profileIds", "metadata"] as const;
 
 export type TFilterKind = (typeof FILTER_KINDS)[number];
@@ -89,7 +91,12 @@ export const getPkiSyncCertificateCap = ({
   }
 
   // An IIS binding serves one certificate, so a sync with bindings holds one.
-  if (Array.isArray(syncOptions?.iisBindings) && syncOptions.iisBindings.length > 0) caps.push(1);
+  if (
+    Array.isArray(syncOptions?.iisBindings) &&
+    syncOptions.iisBindings.some((binding) => !isEmptyIisBindingRow(binding))
+  ) {
+    caps.push(1);
+  }
 
   const certificateMapBinding = destinationConfig?.certificateMapBinding as
     | { certificateMap?: string }

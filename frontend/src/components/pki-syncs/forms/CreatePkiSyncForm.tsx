@@ -32,7 +32,8 @@ import {
   PALO_ALTO_NETWORKS_PRIVATE_KEY_NOTE,
   PKI_SYNC_MAP,
   PRESERVE_ARN_DESTINATIONS,
-  PRESERVE_ITEM_ON_RENEWAL_DESTINATIONS
+  PRESERVE_ITEM_ON_RENEWAL_DESTINATIONS,
+  WINDOWS_CERTIFICATE_STORE_SYNC_OPTIONS_HELP
 } from "@app/helpers/pkiSyncs";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { usePaloAltoNetworksConnectionListTemplates } from "@app/hooks/api/appConnections/palo-alto-networks";
@@ -68,6 +69,7 @@ import {
   removeUnusedKeystoreOptions,
   TPkiSyncForm
 } from "./schemas/pki-sync-schema";
+import { StepTitle } from "./StepTitle";
 
 type Props = {
   onComplete: (pkiSync: TPkiSync) => void;
@@ -145,12 +147,19 @@ const STEP_META: Record<
   }
 };
 
+type TFormTab = {
+  name: string;
+  key: string;
+  fields: FieldPath<TPkiSyncForm>[];
+  isOptional?: boolean;
+};
+
 const getFormTabs = (
   destination: PkiSync,
   canRunHostCommands: boolean,
   needsTargetHost: boolean
-): { name: string; key: string; fields: FieldPath<TPkiSyncForm>[] }[] => {
-  const baseTabs = [
+): TFormTab[] => {
+  const baseTabs: TFormTab[] = [
     {
       name: "Destination",
       key: "destination",
@@ -176,7 +185,8 @@ const getFormTabs = (
     baseTabs.push({
       name: "IIS Bindings",
       key: "iisBindings",
-      fields: ["syncOptions"] as FieldPath<TPkiSyncForm>[]
+      fields: ["syncOptions"] as FieldPath<TPkiSyncForm>[],
+      isOptional: true
     });
   }
 
@@ -208,7 +218,8 @@ const getFormTabs = (
       fields: [
         "syncOptions.healthCheckCommand",
         "syncOptions.postSyncCommand"
-      ] as FieldPath<TPkiSyncForm>[]
+      ] as FieldPath<TPkiSyncForm>[],
+      isOptional: true
     });
   }
 
@@ -400,11 +411,16 @@ export const CreatePkiSyncForm = ({
 
   const currentKey = FORM_TABS[selectedTabIndex].key;
   const currentName = FORM_TABS[selectedTabIndex].name;
+  const isCurrentOptional = FORM_TABS[selectedTabIndex].isOptional;
   const currentDetail = STEP_META[currentKey];
-  const rightDescription =
-    currentKey === "certificates" && isPaloAltoNetworksPkiSync(destination)
-      ? `${currentDetail.rightDescription}\n\n${PALO_ALTO_NETWORKS_PRIVATE_KEY_NOTE}`
-      : currentDetail.rightDescription;
+  const getRightDescription = () => {
+    if (currentKey === "certificates" && isPaloAltoNetworksPkiSync(destination))
+      return `${currentDetail.rightDescription}\n\n${PALO_ALTO_NETWORKS_PRIVATE_KEY_NOTE}`;
+    if (currentKey === "options" && destination === PkiSync.WindowsCertificateStore)
+      return WINDOWS_CERTIFICATE_STORE_SYNC_OPTIONS_HELP;
+    return currentDetail.rightDescription;
+  };
+  const rightDescription = getRightDescription();
 
   return (
     <form
@@ -427,7 +443,7 @@ export const CreatePkiSyncForm = ({
                   <StepperStep
                     key={tab.key}
                     index={index}
-                    title={tab.name}
+                    title={<StepTitle name={tab.name} isOptional={tab.isOptional} />}
                     description={STEP_META[tab.key].short}
                   />
                 ))}
@@ -437,7 +453,9 @@ export const CreatePkiSyncForm = ({
 
           <div className="flex min-w-0 flex-1 flex-col gap-y-2 overflow-y-auto px-8 py-6">
             <div className="mb-6">
-              <h2 className="text-lg font-normal text-foreground">{currentName}</h2>
+              <h2 className="text-lg font-normal text-foreground">
+                <StepTitle name={currentName} isOptional={isCurrentOptional} />
+              </h2>
               <p className="mt-1 text-sm text-muted">{currentDetail.subtitle}</p>
             </div>
             {currentKey === "destination" && <PkiSyncDestinationFields />}

@@ -20,7 +20,7 @@ export const PKI_SYNC_NAME_MAP: Record<PkiSync, string> = {
   [PkiSync.Imperva]: "Imperva",
   [PkiSync.LinuxServer]: "Linux Server",
   [PkiSync.WindowsServer]: "Windows Server",
-  [PkiSync.WindowsCertificateStore]: "Windows Certificate Store",
+  [PkiSync.WindowsCertificateStore]: "Windows Server IIS",
   [PkiSync.NutanixPrismCentral]: "Nutanix Prism Central"
 };
 

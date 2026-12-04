@@ -111,7 +111,7 @@ export const PkiSyncTargetHostField = ({ applicationId }: Props) => {
           {!error && (
             <FieldDescription>
               {isError
-                ? "The directory could not be listed, so enter the host name."
+                ? "The directory could not be listed, so enter the hostname."
                 : "Choose a machine from the directory, or enter a host this sync should reach."}
             </FieldDescription>
           )}

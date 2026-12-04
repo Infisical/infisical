@@ -32,12 +32,17 @@ import {
 } from "@app/hooks/api/pkiSyncs";
 import {
   TPaloAltoNetworksSslTlsProfilePkiSync,
-  TPkiSyncFilters
+  TPkiSyncFilters,
+  TWindowsIisBinding
 } from "@app/hooks/api/pkiSyncs/types";
 
 import { buildOrderNameMap, getPkiSyncCertificateCap, hasAnyFilter } from "./pki-sync-filter-fns";
 import { PkiSyncMatchedCertificatesTable } from "./PkiSyncMatchedCertificatesTable";
 import { TPkiSyncForm } from "./schemas/pki-sync-schema";
+import {
+  isEmptyIisBindingRow,
+  isEmptyPrivateKeyAccessRow
+} from "./schemas/windows-certificate-store-pki-sync-destination-schema";
 
 const MATCHED_PAGE_SIZE = 20;
 
@@ -112,12 +117,22 @@ export const PkiSyncReviewFields = ({ applicationId }: Props = {}) => {
   } = watch();
 
   const destinationName = PKI_SYNC_MAP[destination].name;
+  const iisBindings = (
+    ((syncOptions as { iisBindings?: unknown[] } | undefined)?.iisBindings ??
+      []) as TWindowsIisBinding[]
+  ).filter((binding) => !isEmptyIisBindingRow(binding));
+  const windowsSyncOptions = syncOptions as
+    | { allowPrivateKeyExport?: boolean; privateKeyAccess?: { identity?: string }[] }
+    | undefined;
+  const privateKeyAccounts = (windowsSyncOptions?.privateKeyAccess ?? []).filter(
+    (row) => !isEmptyPrivateKeyAccessRow(row)
+  );
 
   const { syncOption } = usePkiSyncOption(destination);
   const acceptsOnlyCertificateOrders =
     getPkiSyncCertificateCap({
       destinationMaxCertificates: syncOption?.maxCertificates,
-      syncOptions: syncOptions as Record<string, unknown> | undefined,
+      syncOptions: { ...(syncOptions as Record<string, unknown> | undefined), iisBindings },
       destinationConfig: destinationConfig as Record<string, unknown> | undefined
     }) !== undefined;
 
@@ -236,25 +251,14 @@ export const PkiSyncReviewFields = ({ applicationId }: Props = {}) => {
           )}
           {destination === PkiSync.WindowsCertificateStore && (
             <ReviewFieldLabel label="IIS Bindings">
-              {(
-                (
-                  syncOptions as {
-                    iisBindings?: {
-                      siteName: string;
-                      ipAddress: string;
-                      port: number;
-                      hostname?: string;
-                    }[];
-                  }
-                )?.iisBindings ?? []
-              ).map((b) => (
+              {iisBindings.map((b) => (
                 <div key={`${b.siteName}-${b.ipAddress}-${b.port}-${b.hostname}`}>
                   {b.siteName} {b.ipAddress}:{b.port}
                   {b.hostname ? `:${b.hostname}` : ""}
+                  {b.sni ? ", SNI" : ""}
                 </div>
               ))}
-              {!(syncOptions as { iisBindings?: unknown[] })?.iisBindings?.length &&
-                "None, store only"}
+              {!iisBindings.length && "None, store only"}
             </ReviewFieldLabel>
           )}
           {isPaloAltoNetworksPkiSync(destination) && destinationConfig && (
@@ -274,6 +278,24 @@ export const PkiSyncReviewFields = ({ applicationId }: Props = {}) => {
               {isAutoSyncEnabled ? "Enabled" : "Disabled"}
             </Badge>
           </ReviewFieldLabel>
+          {destination === PkiSync.WindowsCertificateStore && (
+            <>
+              <ReviewFieldLabel label="Private Key Export">
+                {windowsSyncOptions?.allowPrivateKeyExport ? "Allowed" : "Not allowed"}
+              </ReviewFieldLabel>
+              {privateKeyAccounts.length > 0 && (
+                <ReviewFieldLabel label="Private Key Access">
+                  <div className="flex flex-wrap gap-1">
+                    {privateKeyAccounts.map((account) => (
+                      <Badge key={account.identity} variant="neutral" isTruncatable>
+                        <span>{account.identity}</span>
+                      </Badge>
+                    ))}
+                  </div>
+                </ReviewFieldLabel>
+              )}
+            </>
+          )}
           {BOOLEAN_SYNC_OPTION_FIELDS.map(({ key, label }) => {
             const optionValue = (syncOptions as Record<string, unknown> | undefined)?.[key];
             if (typeof optionValue !== "boolean" || inapplicableOptionKeys.has(key)) return null;

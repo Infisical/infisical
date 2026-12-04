@@ -120,7 +120,7 @@ export const PkiSyncOptionsFields = ({ destination, isUpdate }: Props) => {
               {currentDestination === PkiSync.AwsElasticLoadBalancer &&
                 " For AWS Elastic Load Balancer, this removes the certificate from both the load balancer listeners and AWS Certificate Manager, affecting only certificates managed by this sync."}
               {currentDestination === PkiSync.WindowsCertificateStore &&
-                " For Windows Certificate Store, a certificate an HTTPS binding still uses is deleted once no binding uses it, and a certificate replaced by its renewal is deleted even when this is off."}
+                " For Windows Server IIS, a certificate an HTTPS binding still uses is deleted once no binding uses it, and a certificate replaced by its renewal is deleted even when this is off."}
             </>
           }
         />

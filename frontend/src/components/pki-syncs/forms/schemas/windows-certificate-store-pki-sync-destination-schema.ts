@@ -5,6 +5,7 @@ import { HostCommandVariable, PkiSync, WindowsCertificateStoreName } from "@app/
 
 import {
   BasePkiSyncSchema,
+  buildWindowsCertificateNameSchema,
   HostCommandSchema,
   PkiSyncConnectionSchema,
   PkiSyncTargetHostSchema,
@@ -71,27 +72,68 @@ const IisBindingSchema = z
 export const MAX_PRIVATE_KEY_ACCESS_ACCOUNTS = 20;
 export const MAX_IIS_BINDINGS = 50;
 
+export const EMPTY_PRIVATE_KEY_ACCESS_ROW = { identity: "" };
+export const EMPTY_IIS_BINDING_ROW = {
+  siteName: "",
+  ipAddress: "*",
+  port: 443,
+  hostname: "",
+  sni: false
+};
+
+const isBlank = (value: unknown) =>
+  value === undefined || value === null || String(value).trim() === "";
+
+export const isEmptyPrivateKeyAccessRow = (row: unknown) =>
+  isBlank((row as { identity?: unknown } | undefined)?.identity);
+
+export const isEmptyIisBindingRow = (row: unknown) => {
+  const binding = (row ?? {}) as Record<string, unknown>;
+  return (
+    isBlank(binding.siteName) &&
+    isBlank(binding.hostname) &&
+    !binding.sni &&
+    (isBlank(binding.ipAddress) ||
+      String(binding.ipAddress).trim() === EMPTY_IIS_BINDING_ROW.ipAddress) &&
+    (isBlank(binding.port) || Number(binding.port) === EMPTY_IIS_BINDING_ROW.port)
+  );
+};
+
+// A row the user added and left empty is not input: it is neither validated nor sent. Empty rows are
+// skipped in place rather than filtered out first, so every error keeps the index of the row it is on.
+const listIgnoringEmptyRows = <T extends z.ZodTypeAny>(
+  row: T,
+  isEmptyRow: (value: unknown) => boolean,
+  max: number,
+  refineRows?: (rows: (z.output<T> | undefined)[], ctx: z.RefinementCtx) => void
+) =>
+  z
+    .array(z.preprocess((value) => (isEmptyRow(value) ? undefined : value), row.optional()))
+    .max(max)
+    .superRefine((rows, ctx) => refineRows?.(rows as (z.output<T> | undefined)[], ctx))
+    .transform((rows) => rows.filter((value): value is z.output<T> => value !== undefined));
+
 const WindowsCertificateStoreSyncOptionsSchema = z.object({
   allowPrivateKeyExport: z.boolean().default(false),
-  privateKeyAccess: z
-    .array(
-      z.object({
-        identity: WindowsIdentitySchema({
-          requiredMessage: "Account is required",
-          invalidMessage: "Account must be a valid Windows user or group (e.g. DOMAIN\\svc-account)"
-        })
+  privateKeyAccess: listIgnoringEmptyRows(
+    z.object({
+      identity: WindowsIdentitySchema({
+        requiredMessage: "Account is required",
+        invalidMessage: "Account must be a valid Windows user or group (e.g. DOMAIN\\svc-account)"
       })
-    )
-    .max(MAX_PRIVATE_KEY_ACCESS_ACCOUNTS)
-    .optional(),
-  iisBindings: z
-    .array(IisBindingSchema)
-    .max(MAX_IIS_BINDINGS)
-    .optional()
-    .superRefine((bindings, ctx) => {
+    }),
+    isEmptyPrivateKeyAccessRow,
+    MAX_PRIVATE_KEY_ACCESS_ACCOUNTS
+  ).optional(),
+  iisBindings: listIgnoringEmptyRows(
+    IisBindingSchema,
+    isEmptyIisBindingRow,
+    MAX_IIS_BINDINGS,
+    (bindings, ctx) => {
       // The same key the server uses to refuse a binding listed twice, so the error shows on the field.
       const seen = new Set<string>();
-      bindings?.forEach((binding, index) => {
+      bindings.forEach((binding, index) => {
+        if (!binding) return;
         const key = `${binding.ipAddress.toLowerCase()}:${binding.port}:${(binding.hostname ?? "").toLowerCase()}`;
         if (seen.has(key)) {
           ctx.addIssue({
@@ -102,10 +144,13 @@ const WindowsCertificateStoreSyncOptionsSchema = z.object({
         }
         seen.add(key);
       });
-    }),
+    }
+  ).optional(),
   healthCheckCommand: StoreHostCommandSchema,
   postSyncCommand: StoreHostCommandSchema,
-  certificateNameSchema: z.string().optional()
+  certificateNameSchema: buildWindowsCertificateNameSchema(
+    "Certificate name schema must resolve to a name of 1-200 characters using only letters, digits, dots (.), dashes (-), and underscores (_). Available placeholders: {{certificateId}}, {{shortCertificateId}}, {{profileId}}, {{applicationId}}, {{applicationName}}, {{commonName}}. A schema with no placeholder can be linked to only one certificate."
+  )
 });
 
 export const WindowsCertificateStorePkiSyncDestinationSchema = BasePkiSyncSchema(

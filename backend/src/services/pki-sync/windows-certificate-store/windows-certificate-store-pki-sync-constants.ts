@@ -9,7 +9,7 @@ export enum WindowsCertificateStoreName {
 }
 
 export const WINDOWS_CERTIFICATE_STORE_PKI_SYNC_LIST_OPTION = {
-  name: "Windows Certificate Store" as const,
+  name: "Windows Server IIS" as const,
   connection: AppConnection.WinRM,
   destination: PkiSync.WindowsCertificateStore,
   canImportCertificates: false,

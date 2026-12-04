@@ -112,11 +112,11 @@ export const PKI_SYNC_MAP: Record<
     description: "Push certificate files to a Windows server over WinRM."
   },
   [PkiSync.WindowsCertificateStore]: {
-    name: "Windows Certificate Store",
+    name: "Windows Server IIS",
     image: "Windows.png",
     category: "Infrastructure",
     description:
-      "Import certificates into the Windows certificate store and bind them to IIS sites."
+      "Bind certificates to IIS sites, or import them into the Windows certificate store for other services."
   },
   [PkiSync.NutanixPrismCentral]: {
     name: "Nutanix Prism Central",
@@ -236,6 +236,9 @@ export const INCLUDE_ROOT_CA_UNSUPPORTED_DESTINATIONS: PkiSync[] = [
 
 export const PALO_ALTO_NETWORKS_PRIVATE_KEY_NOTE =
   "Palo Alto Networks needs each certificate's private key. Certificates without one, such as those issued from a CSR generated outside Infisical, are skipped.";
+
+export const WINDOWS_CERTIFICATE_STORE_SYNC_OPTIONS_HELP =
+  "Choose whether removed certificates are deleted from the server, who can read the private key, and whether changes sync automatically.";
 
 export const isPaloAltoNetworksPkiSync = (destination?: PkiSync) =>
   destination === PkiSync.PaloAltoNetworks || destination === PkiSync.PaloAltoNetworksSslTlsProfile;

@@ -202,7 +202,7 @@ export const UpdateWindowsCertificateStorePkiSyncSchema = z.object({
 });
 
 export const WindowsCertificateStorePkiSyncListItemSchema = z.object({
-  name: z.literal("Windows Certificate Store"),
+  name: z.literal("Windows Server IIS"),
   connection: z.literal(AppConnection.WinRM),
   additionalConnections: z.literal(AppConnection.LDAP).array().optional(),
   destination: z.literal(PkiSync.WindowsCertificateStore),

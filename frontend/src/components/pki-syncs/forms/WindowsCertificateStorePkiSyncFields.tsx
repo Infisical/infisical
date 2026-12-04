@@ -41,9 +41,11 @@ export const WindowsCertificateStorePkiSyncFields = () => {
                   <Info />
                 </TooltipTrigger>
                 <TooltipContent className="max-w-sm">
-                  The Local Machine store the certificate and its private key are imported into.
-                  Personal is where most services look; Web Hosting is the store IIS provides for
-                  site certificates.
+                  IIS can serve a site&apos;s certificate from either store. Web Hosting is the
+                  store IIS provides for site certificates, built to hold many of them. Personal is
+                  the default because other Windows services also read certificates from it. The
+                  sync imports the certificate and its private key into the Local Machine store you
+                  select.
                 </TooltipContent>
               </Tooltip>
             </FieldLabel>
@@ -60,8 +62,8 @@ export const WindowsCertificateStorePkiSyncFields = () => {
               </SelectContent>
             </Select>
             <FieldDescription>
-              The connection&apos;s account must be a local administrator on the server: Windows
-              only lets administrators add certificates to these stores and change IIS bindings.
+              The connection&apos;s account must be a local administrator to change IIS bindings and
+              add certificates to the certificate store.
             </FieldDescription>
             <FieldError errors={[error]} />
           </Field>
