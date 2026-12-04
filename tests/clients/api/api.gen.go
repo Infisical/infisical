@@ -45411,7 +45411,7 @@ type ListOrganizationAuditLogsParams struct {
 	// Actor The ID of a specific actor to filter audit logs by. For user actors this is the userId; for identity actors this is the identityId. When filtering non-user actor types, the actorType parameter must also be provided.
 	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
 
-	// Certificate Return only events about one certificate. Accepts the certificate's ID, its serial number, or its SHA-1 or SHA-256 thumbprint, in any case and with or without colons. Matches every event that records the certificate's ID or serial number, including renewals and revocations that name it.
+	// Certificate Return only events about a certificate. Accepts the certificate's ID, serial number, or SHA-1 or SHA-256 thumbprint (in any case, with or without colons), or a common name, which covers every certificate that uses it. Matches every event that records the certificate's ID, serial number, common name, or certificate request, including renewals, revocations, and approvals.
 	Certificate *string `form:"certificate,omitempty" json:"certificate,omitempty"`
 }
 

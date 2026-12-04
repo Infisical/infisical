@@ -72,7 +72,10 @@ const FILTER_PROPERTIES: FilterProperty[] = [
   { key: "environment", hints: "e.g. production, staging, dev" },
   { key: "secret_path", hints: "e.g. /, /app, /services" },
   { key: "secret_key", hints: "e.g. DATABASE_URL, API_KEY" },
-  { key: "certificate", hints: "serial number, SHA-1 or SHA-256 thumbprint, or certificate ID" }
+  {
+    key: "certificate",
+    hints: "common name, serial number, SHA-1 or SHA-256 thumbprint, or certificate ID"
+  }
 ];
 
 const PROJECT_DEPENDENT_KEYS = new Set(["environment", "secret_path", "secret_key"]);

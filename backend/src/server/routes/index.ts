@@ -1284,6 +1284,7 @@ export const registerRoutes = async (
     : undefined;
 
   const certificateDAL = certificateDALFactory(db);
+  const certificateRequestDAL = certificateRequestDALFactory(db);
   const auditLogService = auditLogServiceFactory({
     orgPermissionService,
     projectPermissionService,
@@ -1299,6 +1300,7 @@ export const registerRoutes = async (
     userDAL,
     inAppNotificationService,
     certificateDAL,
+    certificateRequestDAL,
     resolvePamAuditScope: pamAuditLogScopeResolverFactory({
       projectPermissionService,
       projectDAL,
@@ -1972,7 +1974,6 @@ export const registerRoutes = async (
   const certificateInventoryViewDAL = certificateInventoryViewDALFactory(db);
   const certificateBodyDAL = certificateBodyDALFactory(db);
   const certificateSecretDAL = certificateSecretDALFactory(db);
-  const certificateRequestDAL = certificateRequestDALFactory(db);
   const certificateSyncDAL = certificateSyncDALFactory(db);
 
   const pkiAlertDAL = pkiAlertDALFactory(db);

@@ -25,6 +25,7 @@ import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
+import { TCertificateRequestDALFactory } from "@app/services/certificate-request/certificate-request-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -32,6 +33,7 @@ import { TUserDALFactory } from "@app/services/user/user-dal";
 import {
   buildCertificateFilter,
   getSerialNumberSpellingsInEitherCase,
+  MAX_CERTIFICATES_PER_COMMON_NAME,
   parseCertificateFilterValue,
   TAuditLogCertificateFilter
 } from "./audit-log-certificate-filter";
@@ -76,7 +78,8 @@ type TAuditLogServiceFactoryDep = {
   smtpService: Pick<TSmtpService, "sendMail">;
   userDAL: Pick<TUserDALFactory, "getUsersByFilter">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
-  certificateDAL: Pick<TCertificateDALFactory, "findByAnyIdentifierInOrg">;
+  certificateDAL: Pick<TCertificateDALFactory, "findByAnyIdentifierInOrg" | "findByCommonNameInOrg">;
+  certificateRequestDAL: Pick<TCertificateRequestDALFactory, "findIdsByCertificateIds">;
   resolvePamAuditScope?: (args: { projectId: string; actor: TActorContext }) => Promise<TPamAuditLogScope | null>;
 };
 
@@ -95,12 +98,15 @@ export const auditLogServiceFactory = ({
   userDAL,
   inAppNotificationService,
   certificateDAL,
+  certificateRequestDAL,
   resolvePamAuditScope
 }: TAuditLogServiceFactoryDep): TAuditLogServiceFactory => {
   // The certificate row supplies the ID and serial that events record, so a thumbprint (which no event records) or
   // an ID still finds events that only carry the serial, and the reverse. A second lookup by the matched serials
-  // collects every copy of a certificate that was deleted and imported again, whose events carry a different ID.
-  // The input's own serial spellings are kept so a certificate whose row was removed still matches its events.
+  // collects every copy of a certificate that was deleted and imported again, whose events carry a different ID. A
+  // common name covers every certificate that uses it, renewals included. The certificates' requests are looked up
+  // too, because a request and its approval are recorded before the certificate exists. The input's own serial
+  // spellings are kept so a certificate whose row was removed still matches its events.
   const $resolveCertificateFilter = async ({
     value,
     orgId,
@@ -111,13 +117,8 @@ export const auditLogServiceFactory = ({
     projectId?: string;
   }): Promise<TAuditLogCertificateFilter> => {
     const parsed = parseCertificateFilterValue(value);
-    if (!parsed) {
-      throw new BadRequestError({
-        message: `Certificate filter '${value}' is not a certificate ID, serial number, or SHA-1 or SHA-256 thumbprint.`
-      });
-    }
 
-    const matches = await certificateDAL.findByAnyIdentifierInOrg({
+    const identifierMatches = await certificateDAL.findByAnyIdentifierInOrg({
       orgId,
       projectId,
       certificateId: parsed.certificateId,
@@ -128,13 +129,32 @@ export const auditLogServiceFactory = ({
 
     const searchedSerials = new Set(parsed.serialNumbers);
     const matchedSerials = [
-      ...new Set(matches.flatMap((match) => getSerialNumberSpellingsInEitherCase(match.serialNumber)))
+      ...new Set(identifierMatches.flatMap((match) => getSerialNumberSpellingsInEitherCase(match.serialNumber)))
     ].filter((serialNumber) => !searchedSerials.has(serialNumber));
     const copies = matchedSerials.length
       ? await certificateDAL.findByAnyIdentifierInOrg({ orgId, projectId, serialNumbers: matchedSerials })
       : [];
 
-    return buildCertificateFilter(parsed, [...matches, ...copies]);
+    const commonNameMatches = parsed.commonName
+      ? await certificateDAL.findByCommonNameInOrg({
+          orgId,
+          projectId,
+          commonName: parsed.commonName,
+          limit: MAX_CERTIFICATES_PER_COMMON_NAME + 1
+        })
+      : [];
+    if (commonNameMatches.length > MAX_CERTIFICATES_PER_COMMON_NAME) {
+      throw new BadRequestError({
+        message: `More than ${MAX_CERTIFICATES_PER_COMMON_NAME.toLocaleString("en-US")} certificates use the common name '${value.trim()}'. Filter by the certificate's serial number, thumbprint, or ID instead.`
+      });
+    }
+
+    const matches = [...identifierMatches, ...copies, ...commonNameMatches];
+    const certificateRequestIds = await certificateRequestDAL.findIdsByCertificateIds([
+      ...new Set(matches.map((match) => match.id))
+    ]);
+
+    return buildCertificateFilter(parsed, matches, certificateRequestIds);
   };
 
   const listAuditLogs: TAuditLogServiceFactory["listAuditLogs"] = async ({ actor, filter }) => {

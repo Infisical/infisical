@@ -9,13 +9,7 @@ import { DatabaseError, GatewayTimeoutError } from "@app/lib/errors";
 import { ormify, selectAllTableCols, TOrmify } from "@app/lib/knex";
 import { logger } from "@app/lib/logger";
 
-import {
-  CERTIFICATE_ID_LIST_METADATA_KEYS,
-  CERTIFICATE_ID_METADATA_KEYS,
-  CERTIFICATE_SERIAL_LIST_METADATA_KEYS,
-  CERTIFICATE_SERIAL_METADATA_KEYS,
-  TAuditLogCertificateFilter
-} from "./audit-log-certificate-filter";
+import { getCertificateFilterMatchers, TAuditLogCertificateFilter } from "./audit-log-certificate-filter";
 import { ACTOR_TYPE_TO_METADATA_ID_KEY, EventType, filterableSecretEvents } from "./audit-log-types";
 
 type TAggregateQuery = {
@@ -181,33 +175,50 @@ export const auditLogDALFactory = (db: TDbClient) => {
         });
       }
 
-      // Keys are compile-time constants from the catalog, so they are inlined; only the values are bound
+      // Keys are compile-time constants from the catalog, so they are inlined. Each list of values is bound as one JSON
+      // array, so a common name shared by many certificates can't run past the bind parameter limit.
       if (certificateFilter) {
         const metaColumn = `"${TableName.AuditLog}"."eventMetadata"`;
-        const placeholders = (values: string[]) => values.map(() => "?").join(", ");
-        const { serialNumbers, certificateIds } = certificateFilter;
-        const withValues = (keys: readonly string[], values: string[]) =>
-          values.length ? keys.map((key) => ({ key, values })) : [];
-        const scalarMatches = [
-          ...withValues(CERTIFICATE_SERIAL_METADATA_KEYS, serialNumbers),
-          ...withValues(CERTIFICATE_ID_METADATA_KEYS, certificateIds)
-        ];
-        const listMatches = [
-          ...withValues(CERTIFICATE_SERIAL_LIST_METADATA_KEYS, serialNumbers),
-          ...withValues(CERTIFICATE_ID_LIST_METADATA_KEYS, certificateIds)
-        ];
+        const jsonArray = (values: string[]) => JSON.stringify(values);
+        const arrayItems = (key: string) =>
+          `jsonb_array_elements(CASE WHEN jsonb_typeof(${metaColumn}->'${key}') = 'array' THEN ${metaColumn}->'${key}' ELSE '[]'::jsonb END)`;
+        const matchers = getCertificateFilterMatchers(certificateFilter);
 
         void sqlQuery.where((certificateScope) => {
-          scalarMatches.forEach(({ key, values }) => {
-            void certificateScope.orWhereRaw(`${metaColumn}->>'${key}' IN (${placeholders(values)})`, values);
+          matchers.forEach((matcher) => {
+            switch (matcher.kind) {
+              case "value":
+                void certificateScope.orWhereRaw(
+                  `${metaColumn}->>'${matcher.key}' IN (SELECT jsonb_array_elements_text(?::jsonb))`,
+                  [jsonArray(matcher.values)]
+                );
+                break;
+              case "list":
+                void certificateScope.orWhereRaw(
+                  `jsonb_exists_any(${metaColumn}->'${matcher.key}', ARRAY(SELECT jsonb_array_elements_text(?::jsonb)))`,
+                  [jsonArray(matcher.values)]
+                );
+                break;
+              case "objectList":
+                void certificateScope.orWhereRaw(
+                  `EXISTS (SELECT 1 FROM ${arrayItems(matcher.key)} AS item WHERE item->>'${matcher.field}' IN (SELECT jsonb_array_elements_text(?::jsonb)))`,
+                  [jsonArray(matcher.values)]
+                );
+                break;
+              case "caseInsensitiveValue":
+                void certificateScope.orWhereRaw(`lower(${metaColumn}->>'${matcher.key}') = ?`, [matcher.value]);
+                break;
+              case "caseInsensitiveObjectList":
+                void certificateScope.orWhereRaw(
+                  `EXISTS (SELECT 1 FROM ${arrayItems(matcher.key)} AS item WHERE lower(item->>'${matcher.field}') = ?)`,
+                  [matcher.value]
+                );
+                break;
+              default:
+                break;
+            }
           });
-          listMatches.forEach(({ key, values }) => {
-            void certificateScope.orWhereRaw(
-              `jsonb_exists_any(${metaColumn}->'${key}', ARRAY[${placeholders(values)}]::text[])`,
-              values
-            );
-          });
-          if (!scalarMatches.length && !listMatches.length) {
+          if (!matchers.length) {
             void certificateScope.whereRaw("1 = 0");
           }
         });

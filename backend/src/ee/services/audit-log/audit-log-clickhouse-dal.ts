@@ -7,13 +7,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
-import {
-  CERTIFICATE_ID_LIST_METADATA_KEYS,
-  CERTIFICATE_ID_METADATA_KEYS,
-  CERTIFICATE_SERIAL_LIST_METADATA_KEYS,
-  CERTIFICATE_SERIAL_METADATA_KEYS,
-  TAuditLogCertificateFilter
-} from "./audit-log-certificate-filter";
+import { getCertificateFilterMatchers, TAuditLogCertificateFilter } from "./audit-log-certificate-filter";
 import { TPamAuditLogScope } from "./audit-log-dal";
 import { ACTOR_TYPE_TO_METADATA_ID_KEY, EventType, filterableSecretEvents } from "./audit-log-types";
 
@@ -209,30 +203,28 @@ export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient,
 
     // Keys are compile-time constants from the catalog, so they are inlined; only the values are bound
     if (arg.certificateFilter) {
-      const { serialNumbers, certificateIds } = arg.certificateFilter;
-      const certificateClauses: string[] = [];
-      if (serialNumbers.length) {
-        params.certSerialNumbers = serialNumbers;
-        CERTIFICATE_SERIAL_METADATA_KEYS.forEach((key) => {
-          certificateClauses.push(`JSONExtractString(eventMetadata, '${key}') IN ({certSerialNumbers:Array(String)})`);
-        });
-        CERTIFICATE_SERIAL_LIST_METADATA_KEYS.forEach((key) => {
-          certificateClauses.push(
-            `hasAny(JSONExtract(eventMetadata, '${key}', 'Array(String)'), {certSerialNumbers:Array(String)})`
-          );
-        });
-      }
-      if (certificateIds.length) {
-        params.certIds = certificateIds;
-        CERTIFICATE_ID_METADATA_KEYS.forEach((key) => {
-          certificateClauses.push(`JSONExtractString(eventMetadata, '${key}') IN ({certIds:Array(String)})`);
-        });
-        CERTIFICATE_ID_LIST_METADATA_KEYS.forEach((key) => {
-          certificateClauses.push(
-            `hasAny(JSONExtract(eventMetadata, '${key}', 'Array(String)'), {certIds:Array(String)})`
-          );
-        });
-      }
+      const certificateClauses = getCertificateFilterMatchers(arg.certificateFilter).map((matcher, index) => {
+        const param = `certMatch${index}`;
+        switch (matcher.kind) {
+          case "value":
+            params[param] = matcher.values;
+            return `JSONExtractString(eventMetadata, '${matcher.key}') IN ({${param}:Array(String)})`;
+          case "list":
+            params[param] = matcher.values;
+            return `hasAny(JSONExtract(eventMetadata, '${matcher.key}', 'Array(String)'), {${param}:Array(String)})`;
+          case "objectList":
+            params[param] = matcher.values;
+            return `arrayExists(x -> JSONExtractString(x, '${matcher.field}') IN ({${param}:Array(String)}), JSONExtractArrayRaw(eventMetadata, '${matcher.key}'))`;
+          case "caseInsensitiveValue":
+            params[param] = matcher.value;
+            return `lowerUTF8(JSONExtractString(eventMetadata, '${matcher.key}')) = {${param}:String}`;
+          case "caseInsensitiveObjectList":
+            params[param] = matcher.value;
+            return `arrayExists(x -> lowerUTF8(JSONExtractString(x, '${matcher.field}')) = {${param}:String}, JSONExtractArrayRaw(eventMetadata, '${matcher.key}'))`;
+          default:
+            return "1 = 0";
+        }
+      });
       conditions.push(certificateClauses.length ? `(${certificateClauses.join(" OR ")})` : "1 = 0");
     }
 

@@ -640,6 +640,27 @@ export const certificateDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Includes deleted certificates. Matches case-insensitively, served by the `lower("commonName")` index.
+  const findByCommonNameInOrg = async (
+    { orgId, projectId, commonName, limit }: { orgId: string; projectId?: string; commonName: string; limit: number },
+    tx?: Knex
+  ): Promise<Pick<TCertificates, "id" | "serialNumber">[]> => {
+    try {
+      const query = (tx || db.replicaNode())(TableName.Certificate)
+        .join(TableName.Project, `${TableName.Certificate}.projectId`, `${TableName.Project}.id`)
+        .where(`${TableName.Project}.orgId`, orgId)
+        .whereRaw(`lower("${TableName.Certificate}"."commonName") = ?`, [commonName.toLowerCase()])
+        .select(`${TableName.Certificate}.id`, `${TableName.Certificate}.serialNumber`)
+        .limit(limit);
+
+      if (projectId) void query.where(`${TableName.Certificate}.projectId`, projectId);
+
+      return (await query) as Pick<TCertificates, "id" | "serialNumber">[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find certificates by common name in org" });
+    }
+  };
+
   const findByThumbprintInOrg = async (
     {
       orgId,
@@ -1875,6 +1896,7 @@ export const certificateDALFactory = (db: TDbClient) => {
     findScepCertsByValidationConnectionsAndSerials,
     findExpiredSyncedCertificates,
     findByAnyIdentifierInOrg,
+    findByCommonNameInOrg,
     findByThumbprintInOrg,
     findBySerialNumberInOrg,
     findSameCertificateRecords,

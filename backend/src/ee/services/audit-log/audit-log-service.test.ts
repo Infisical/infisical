@@ -92,7 +92,8 @@ const createHarness = ({
     smtpService: {} as never,
     userDAL: {} as never,
     inAppNotificationService: {} as never,
-    certificateDAL: {} as never
+    certificateDAL: {} as never,
+    certificateRequestDAL: {} as never
   });
 
   const flush = startHandlers.get(QueueName.AuditLogCollapsedFlush);
@@ -351,12 +352,30 @@ describe("listAuditLogs certificate filter", () => {
   type TMatch = { id: string; serialNumber: string };
   type TLookup = { certificateId?: string; serialNumbers: string[] };
 
-  const createListHarness = (matches: TMatch[] | ((lookup: TLookup) => TMatch[]) = []) => {
+  type TCommonNameLookup = { commonName: string; limit: number };
+  type TCertificateFilter = {
+    certificateIds: string[];
+    serialNumbers: string[];
+    certificateRequestIds: string[];
+    commonName?: string;
+  };
+
+  const createListHarness = (
+    matches: TMatch[] | ((lookup: TLookup) => TMatch[]) = [],
+    {
+      commonNameMatches = [],
+      certificateRequestIds = []
+    }: { commonNameMatches?: TMatch[]; certificateRequestIds?: string[] } = {}
+  ) => {
     const auditLogDAL = { find: vi.fn<(arg: Record<string, unknown>) => Promise<never[]>>(async () => []) };
     const certificateDAL = {
       findByAnyIdentifierInOrg: vi.fn<(lookup: TLookup) => Promise<TMatch[]>>(async (lookup) =>
         typeof matches === "function" ? matches(lookup) : matches
-      )
+      ),
+      findByCommonNameInOrg: vi.fn<(lookup: TCommonNameLookup) => Promise<TMatch[]>>(async () => commonNameMatches)
+    };
+    const certificateRequestDAL = {
+      findIdsByCertificateIds: vi.fn<(certificateIds: string[]) => Promise<string[]>>(async () => certificateRequestIds)
     };
     const licenseService = new FakeLicenseService();
     licenseService.defaultPlan = { ...licenseService.defaultPlan, auditLogs: true };
@@ -374,7 +393,8 @@ describe("listAuditLogs certificate filter", () => {
       smtpService: {} as never,
       userDAL: {} as never,
       inAppNotificationService: {} as never,
-      certificateDAL
+      certificateDAL,
+      certificateRequestDAL
     });
 
     const list = (certificate: string, projectId?: string) =>
@@ -389,7 +409,10 @@ describe("listAuditLogs certificate filter", () => {
         }
       });
 
-    return { list, auditLogDAL, certificateDAL };
+    const appliedFilter = () =>
+      (auditLogDAL.find.mock.calls[0][0] as { certificateFilter: TCertificateFilter }).certificateFilter;
+
+    return { list, auditLogDAL, certificateDAL, certificateRequestDAL, appliedFilter };
   };
 
   test("a thumbprint resolves to the certificate's ID and serial, which the query matches on", async () => {
@@ -422,12 +445,69 @@ describe("listAuditLogs certificate filter", () => {
     expect(certificateFilter.serialNumbers).toEqual(expect.arrayContaining(["8a1b2c", SERIAL]));
   });
 
-  test("a value that is not an ID, serial or thumbprint is refused without querying", async () => {
-    const { list, auditLogDAL, certificateDAL } = createListHarness();
+  test("a common name covers every certificate that uses it, and their requests", async () => {
+    const RENEWED_ID = "9b2e1c44-7d1a-4f0e-8c3b-2a6f5d4e3c21";
+    const { list, certificateDAL, certificateRequestDAL, appliedFilter } = createListHarness([], {
+      commonNameMatches: [
+        { id: CERT_ID, serialNumber: SERIAL },
+        { id: RENEWED_ID, serialNumber: "5555555555555555555555555555555555555555" }
+      ],
+      certificateRequestIds: ["request-1", "request-2"]
+    });
 
-    await expect(list("not-a-cert")).rejects.toThrow(BadRequestError);
-    expect(certificateDAL.findByAnyIdentifierInOrg).not.toHaveBeenCalled();
+    await list("API.acme.internal", "project-1");
+
+    expect(certificateDAL.findByCommonNameInOrg.mock.calls[0][0]).toMatchObject({
+      commonName: "api.acme.internal",
+      limit: 1001
+    });
+    expect(certificateRequestDAL.findIdsByCertificateIds).toHaveBeenCalledWith([CERT_ID, RENEWED_ID]);
+    expect(appliedFilter()).toMatchObject({
+      certificateIds: [CERT_ID, RENEWED_ID],
+      certificateRequestIds: ["request-1", "request-2"],
+      commonName: "api.acme.internal"
+    });
+    expect(appliedFilter().serialNumbers).toEqual(
+      expect.arrayContaining([SERIAL, "5555555555555555555555555555555555555555"])
+    );
+  });
+
+  test("a common name with no certificate still matches events that record the name", async () => {
+    const { list, appliedFilter } = createListHarness();
+
+    await list("never-issued.acme.internal");
+
+    expect(appliedFilter()).toEqual({
+      certificateIds: [],
+      serialNumbers: [],
+      certificateRequestIds: [],
+      commonName: "never-issued.acme.internal"
+    });
+  });
+
+  test("a common name used by more than 1,000 certificates is refused instead of silently truncated", async () => {
+    const commonNameMatches = Array.from({ length: 1001 }, (_, index) => ({
+      id: `cert-${index}`,
+      serialNumber: SERIAL
+    }));
+    const { list, auditLogDAL } = createListHarness([], { commonNameMatches });
+
+    await expect(list("api.acme.internal")).rejects.toThrow(BadRequestError);
+    await expect(list("api.acme.internal")).rejects.toThrow("More than 1,000 certificates use the common name");
     expect(auditLogDAL.find).not.toHaveBeenCalled();
+  });
+
+  test("a certificate ID also matches the requests that issued it", async () => {
+    const { list, certificateDAL, certificateRequestDAL, appliedFilter } = createListHarness(
+      [{ id: CERT_ID, serialNumber: SERIAL }],
+      { certificateRequestIds: ["request-1"] }
+    );
+
+    await list(CERT_ID);
+
+    expect(certificateDAL.findByCommonNameInOrg).not.toHaveBeenCalled();
+    expect(certificateRequestDAL.findIdsByCertificateIds).toHaveBeenCalledWith([CERT_ID]);
+    expect(appliedFilter().certificateRequestIds).toEqual(["request-1"]);
   });
 
   test("an ID search collects every copy that shares the certificate's serial", async () => {

@@ -1209,10 +1209,10 @@ domain, after its transaction commits, and never reads the plan, the project's r
 actor context's `audit` key supplies them. Legacy code keeps calling `auditLogService.createAuditLog`, which goes
 through the same recorder. Read `src/domains/platform/audit-log/AGENTS.md` before changing either.
 
-An event that names a certificate records its ID or serial number under a key already listed in
-`ee/services/audit-log/audit-log-certificate-filter.ts` (`certId`, `certificateId`, `serialNumber`, ...), or adds the new
-key there. The audit log `certificate` filter matches only those keys, so an event that uses any other key drops out of
-the certificate's history without an error.
+An event that names a certificate records its ID, serial number, common name or certificate request ID under a key
+already listed in `ee/services/audit-log/audit-log-certificate-filter.ts` (`certId`, `certificateId`, `serialNumber`,
+`commonName`, `certificateRequestId`, ...), or adds the new key there. The audit log `certificate` filter matches only
+those keys, so an event that uses any other key drops out of the certificate's history without an error.
 
 ### Audit Log Storage
 
