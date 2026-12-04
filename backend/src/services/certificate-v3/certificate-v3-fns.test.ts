@@ -197,7 +197,11 @@ describe("describeExternalCaValidityRetry", () => {
   it.each([
     [CaType.DIGICERT, undefined, "Remove them and pass ttl."],
     [CaType.DIGICERT, 30, "Remove them and pass ttl, or leave ttl out to use the profile's default TTL."],
-    [CaType.AZURE_AD_CS, undefined, "Remove them and pass ttl."],
+    [
+      CaType.AZURE_AD_CS,
+      undefined,
+      "Remove them, or replace them with ttl if the CA has custom validity periods turned on. Otherwise Azure ADCS takes the validity from its certificate template."
+    ],
     [
       CaType.AWS_ACM_PUBLIC_CA,
       30,
@@ -208,11 +212,7 @@ describe("describeExternalCaValidityRetry", () => {
       198,
       'Remove them and pass ttl "198d", or leave ttl out to use the profile\'s default TTL. AWS Certificate Manager issues every certificate for 198 days.'
     ],
-    [
-      CaType.ADCS,
-      undefined,
-      "Remove them and pass ttl. Microsoft ADCS takes the validity from its certificate template, so it doesn't apply the ttl."
-    ],
+    [CaType.ADCS, undefined, "Remove them. Microsoft ADCS takes the validity from its certificate template."],
     [CaType.ADCS, 30, "Remove them. Microsoft ADCS takes the validity from its certificate template."]
   ])("advises a %s profile with default TTL %s days to: %s", (caType, defaultDays, expected) => {
     expect(retry(caType, defaultDays)).toBe(expected);

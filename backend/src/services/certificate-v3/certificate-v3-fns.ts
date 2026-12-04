@@ -70,9 +70,10 @@ export const describeExternalCaValidityRetry = ({
     return `Remove them and pass ttl "${days}d"${profileDefaultTtlDays === days ? useDefault : ""}. AWS Certificate Manager issues every certificate for ${days} days.`;
   }
   if (caType === CaType.ADCS) {
-    return profileDefaultTtlDays
-      ? `Remove them. Microsoft ADCS takes the validity from its certificate template.`
-      : `Remove them and pass ttl. Microsoft ADCS takes the validity from its certificate template, so it doesn't apply the ttl.`;
+    return `Remove them. Microsoft ADCS takes the validity from its certificate template.`;
+  }
+  if (caType === CaType.AZURE_AD_CS) {
+    return `Remove them, or replace them with ttl if the CA has custom validity periods turned on. Otherwise Azure ADCS takes the validity from its certificate template.`;
   }
   return `Remove them and pass ttl${profileDefaultTtlDays ? useDefault : ""}.`;
 };
