@@ -115899,7 +115899,10 @@ type GetSecretApprovalRequestResponse struct {
 					UserId                *string `json:"userId,omitempty"`
 					Username              string  `json:"username"`
 				} `json:"approvers"`
-				Bypassers []struct {
+
+				// AutoApprovalInputsRequiredTogether Whether every rule that reads a request form field reads all of autoApprovalInputs, so a rule can approve the request only when each field has a value. False when the caller can't submit the request.
+				AutoApprovalInputsRequiredTogether bool `json:"autoApprovalInputsRequiredTogether"`
+				Bypassers                          []struct {
 					Email     *string `json:"email,omitempty"`
 					FirstName *string `json:"firstName,omitempty"`
 					LastName  *string `json:"lastName,omitempty"`
