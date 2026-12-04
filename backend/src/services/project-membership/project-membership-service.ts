@@ -260,7 +260,10 @@ export const projectMembershipServiceFactory = ({
             } deactivated in this organization. Reactivate them before adding them to this project.`
           });
         }
-        return orgMembershipUsernames.map((addedUser) => ({ userEmail: addedUser.email || undefined }));
+        return orgMembershipUsernames.map((addedUser) => ({
+          member: Actor.user(addedUser.id),
+          fields: { userEmail: addedUser.email || undefined }
+        }));
       }
     });
 
@@ -278,7 +281,6 @@ export const projectMembershipServiceFactory = ({
     await membershipUserDAL.transaction(async (tx) => {
       await projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
         addition,
-        actors: orgMembers.map(({ actorUserId }) => Actor.user(actorUserId as string)),
         ifAlreadyMember: "refuse"
       });
       const encKeyGroupByOrgMembId = groupBy(members, (i) => i.orgMembershipId);

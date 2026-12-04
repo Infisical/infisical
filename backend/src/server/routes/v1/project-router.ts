@@ -13,7 +13,7 @@ import {
 } from "@app/db/schemas";
 import { ProjectMicrosoftTeamsConfigsSchema } from "@app/db/schemas/project-microsoft-teams-configs";
 import { InfisicalProjectTemplate } from "@app/domains/domains";
-import { deletedBySchema } from "@app/domains/platform/project-management/ce/module";
+import { projectWithEnv } from "@app/domains/platform/project-management/ce/module";
 import { MAX_PROJECT_AUDIT_LOG_RETENTION_DAYS } from "@app/ee/services/audit-log/audit-log-retention-fns";
 import {
   AuditLogSettingsResponseSchema,
@@ -49,23 +49,6 @@ import {
 } from "../sanitizedSchemas";
 import { sanitizedServiceTokenSchema } from "../v2/service-token-router";
 import { ProjectAccessRequestCommentSchema } from "./project-access-request-schema";
-
-const projectWithEnv = SanitizedProjectSchema.merge(
-  z.object({
-    _id: z.string(),
-    environments: z.object({ name: z.string(), slug: z.string(), id: z.string() }).array(),
-    deletedEnvironments: z
-      .object({
-        id: z.string(),
-        name: z.string(),
-        slug: z.string(),
-        deleteAfter: z.date(),
-        softDeletedAt: z.date(),
-        deletedBy: deletedBySchema
-      })
-      .array()
-  })
-);
 
 export const registerProjectRouter = async (server: FastifyZodProvider) => {
   server.route({

@@ -67,7 +67,6 @@ export class FakeProjectsService implements TProjectsService {
     insertProject: async (): Promise<never> => {
       throw new Error("FakeProjectsService doesn't create projects");
     },
-    findProject: (projectId: string) => this.findProject(projectId),
     findIncludingDeleted: (projectId: string) => this.findIncludingDeleted(projectId),
     restoreProject: async () => null,
     deleteProject: async () => null

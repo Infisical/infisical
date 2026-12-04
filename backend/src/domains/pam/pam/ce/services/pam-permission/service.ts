@@ -155,7 +155,7 @@ export class PamPermissionService implements TPamPermissionService {
     projectId: string;
     actions: TPamActionFilter;
   }): Promise<TPamResourceIds> {
-    const principal = PamPermissionService.grantActorOf(actor);
+    const principal = Actor.fromPrincipal(actor.principal);
     const byActor = PamPermissionService.resourceIdsByActor(
       [principal],
       await this.actorGrantsService.listResourceMembershipsForActors({
@@ -241,7 +241,7 @@ export class PamPermissionService implements TPamPermissionService {
     const now = new Date();
     const memberships = (
       await this.actorGrantsService.listResourceMembershipsForActors({
-        actors: [PamPermissionService.grantActorOf(actor)],
+        actors: [Actor.fromPrincipal(actor.principal)],
         projectId,
         resourceTypes: PAM_RESOURCE_TYPES
       })
@@ -279,11 +279,6 @@ export class PamPermissionService implements TPamPermissionService {
           this.folderRoles
         )
     };
-  }
-
-  // PAM is never reached through assumed privileges, so use the principal directly.
-  private static grantActorOf(actor: TActorContext): TPrincipalActor {
-    return Actor.fromPrincipal(actor.principal);
   }
 
   private static resourceIdsByActor(

@@ -1,12 +1,20 @@
 import crypto from "node:crypto";
 
-import { AccessScope, OrgMembershipStatus, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
+import {
+  AccessScope,
+  OrgMembershipRole,
+  OrgMembershipStatus,
+  ProjectMembershipRole,
+  RESOURCE_SCOPE,
+  TMemberships
+} from "@app/db/schemas";
 import { Actor, TActorKind, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { asDate } from "@app/lib/fn/dates";
 
 import { RoleAssignment, TRoleAssignmentRecord, TRoleInput } from "./role-assignment";
+import { TemporaryAccess, TTemporaryAccessRecord } from "./temporary-access";
 
 export type TMembershipScope =
   | { scope: AccessScope.Organization; orgId: string }
@@ -15,6 +23,9 @@ export type TMembershipScope =
 
 // Custom role slug to id. A slug not in it is a built-in role.
 export type TCustomRoleIds = ReadonlyMap<string, string>;
+
+// A held role as stored: custom roles carry their slug.
+export type THeldRole = TTemporaryAccessRecord & { role: string; customRoleSlug?: string | null };
 
 export type TNewMembership = {
   scope: TMembershipScope;
@@ -181,18 +192,25 @@ export class Membership {
     return this.record.inviteEmail ?? null;
   }
 
-  // Which orgs the actor is active in. Its own row wins over its groups'.
+  // Which orgs the actor is active in.
   static activeOrgIds(memberships: Membership[], actor: TPrincipalActor): Set<string> {
-    const direct = new Map<string, boolean>();
-    const viaGroup = new Set<string>();
+    const own: [string, boolean][] = [];
+    const viaGroup: string[] = [];
     memberships.forEach((membership) => {
-      if (actor.equals(membership.actor)) direct.set(membership.orgId, membership.isActive);
-      else if (membership.isActive) viaGroup.add(membership.orgId);
+      if (actor.equals(membership.actor)) own.push([membership.orgId, membership.isActive]);
+      else if (membership.isActive) viaGroup.push(membership.orgId);
     });
-    const active = new Set([...direct].filter(([, isActive]) => isActive).map(([orgId]) => orgId));
-    viaGroup.forEach((orgId) => {
-      if (!direct.has(orgId)) active.add(orgId);
-    });
+    return Membership.activeAccess(own, viaGroup);
+  }
+
+  // Active org access: a principal's own row wins over its groups', so a deactivated member stays out even through an
+  // active group. Keyed by org for one actor, or by actor for one org.
+  static activeAccess<K>(own: Iterable<[K, boolean]>, activeViaGroup: Iterable<K>): Set<K> {
+    const ownRows = new Map(own);
+    const active = new Set([...ownRows].filter(([, isActive]) => isActive).map(([key]) => key));
+    for (const key of activeViaGroup) {
+      if (!ownRows.has(key)) active.add(key);
+    }
     return active;
   }
 
@@ -253,6 +271,36 @@ export class Membership {
 
   activeRoles(now: Date = new Date()): RoleAssignment[] {
     return this.roleAssignments.filter((role) => role.isActive(now));
+  }
+
+  // What the permissions endpoints show the actor about its own memberships. Expired temporary roles are left out.
+  toPermissionsView(now: Date = new Date()) {
+    return {
+      id: this.id,
+      actorUserId: this.actor.type === ActorType.USER ? this.actor.id : null,
+      actorGroupId: this.viaGroupId,
+      roles: this.activeRoles(now).map((role) => ({ role: role.role }))
+    };
+  }
+
+  // The roles the actor's own permission must outrank before it changes this member.
+  boundedRoleSlugs(now: Date = new Date()): string[] {
+    return Membership.boundedSlugsOf(
+      this.roleAssignments.map((role) => role.toJSON()),
+      now
+    );
+  }
+
+  // Active roles, custom ones by slug, once each. No-access grants nothing, so it never needs outranking.
+  static boundedSlugsOf(roles: THeldRole[], now: Date = new Date()): string[] {
+    return [
+      ...new Set(
+        roles
+          .filter((role) => TemporaryAccess.restore(role).isActive(now))
+          .map((role) => role.customRoleSlug || role.role)
+          .filter((slug) => slug !== OrgMembershipRole.NoAccess && slug !== ProjectMembershipRole.NoAccess)
+      )
+    ];
   }
 
   isFor({ actor, groupIds }: { actor: TPrincipalActor; groupIds: Set<string> }): boolean {

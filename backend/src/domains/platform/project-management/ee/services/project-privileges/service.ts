@@ -23,6 +23,7 @@ import type {
   TProjectPermissionService,
   TProjectsService
 } from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { TProjectPrivilegeLookupStore } from "../dependencies";
@@ -110,7 +111,9 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     private readonly actorContextService: TActorContextService<TActorContextBase>,
     private readonly membershipService: TMembershipService,
     private readonly privilegeService: TPrivilegeService,
-    private readonly projectPrivilegeLookupStore: TProjectPrivilegeLookupStore
+    private readonly projectPrivilegeLookupStore: TProjectPrivilegeLookupStore,
+    // Folder grants count in the privilege boundary, for the actor and the target alike.
+    private readonly secretsPermissionService: TSecretsPermissionService
   ) {}
 
   async createPrivilege({
@@ -121,7 +124,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     permissions,
     temporary
   }: TCreateProjectPrivilegeInput): Promise<TPrivilegeView> {
-    const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
+    const permission = await this.secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId });
     permission.assert(editOf(target));
 
     const project = await this.projectsService.findProject(projectId);
@@ -158,7 +161,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     privilegeId,
     changes
   }: TUpdateProjectPrivilegeInput): Promise<TPrivilegeView> {
-    const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
+    const permission = await this.secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId });
     permission.assert(editOf(target));
 
     await this.assertCanGrant({
@@ -387,7 +390,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
         target
       }
     );
-    const targetPermission = await this.projectPermissionService.getProjectPermission({
+    const targetPermission = await this.secretsPermissionService.getProjectPermissionWithFolderGrants({
       actor: targetActor,
       projectId
     });

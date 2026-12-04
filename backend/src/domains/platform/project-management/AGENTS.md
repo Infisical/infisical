@@ -41,7 +41,9 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   through `secretsPermissionService.getProjectPermissionWithFolderGrants`, because folder grants count in the
   privilege boundary. Pass the checks only the actor's owner can make as callbacks
   (`beforeRoleRules`, `checkTargets`, `checkTarget`, `resolveTargets`). Where each runs fixes the order of refusals, which is API
-  contract, and they return the fields the privilege boundary matches on (`userEmail`, `identityId`, `groupName`).
+  contract, and they return the fields the privilege boundary matches on (`TProjectMemberTargetFields`). `checkTargets`
+  also names each member it checked, and the addition `authorizeAdd` returns carries them, so `addMembers` writes
+  exactly the members that were authorized.
   Product role rules (PAM and Agent Vault: one role, admin or member) and the must-keep-an-admin rule live on
   `ProjectMemberRules`; a removal nobody authorizes (a member leaving) passes `ProjectMemberRules.retainAdminIn(project)`
   to `removeMembers` itself.
@@ -72,8 +74,9 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   `groups` and `identities` to resolve the members a template names.
 - **Additional privileges (`projectPrivilegeService`, EE):** who may give, change, read and take a project user's or
   identity's additional privileges; Access Control's `privilegeService` stores them. Only projects with
-  `isLegacyAdditionalPrivilegesEnabled` accept new ones. Checks read Projects Core's `getProjectPermission`. The
-  grant bounds (`ProjectPermission.assertCanGrantPrivilege` in Projects Core) cover both the new and the old privilege system. The user and v2 identity
+  `isLegacyAdditionalPrivilegesEnabled` accept new ones. The grant check reads the actor's and the target's
+  permission with folder grants (`getProjectPermissionWithFolderGrants`), since the old system bounds by everything
+  either holds. The grant bounds (`ProjectPermission.assertCanGrantPrivilege` in Projects Core) cover both the new and the old privilege system. The user and v2 identity
   routers mount from `server/routes/v1/projects-ee-routers.ts` and `server/routes/v2/index.ts`; the deprecated v1
   identity router stays in `ee/routes/v1/identity-project-additional-privilege-router.ts`, taking the service as a
   dep, because one refusal there answers 401, which a domain error can't express. `ProjectPrivilegeLookupStore` reads
@@ -81,19 +84,21 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   lookups go through Projects Core's `projectsService`.
 - **Per-product rules come from `ProjectProductPolicy` (`ce/models/project-product-policies.ts`):** one instance per
   `ProjectType` in `ProjectProductPolicy.byType` (compile-checked, so a new type must declare its rules), read through
-  `ProjectProductPolicy.forType(type)` (re-exported as `projectProductPolicy`). It holds what sets a product's projects
-  apart (create, update and delete refusals, templates, one per org, default environments, the plan's project limit,
+  `ProjectProductPolicy.forType(type)`. It holds what sets a product's projects
+  apart (create, update and delete refusals, which types take templates and whether those carry environments, one per
+  org, default environments, the plan's project limit and the projects-per-org cap,
   admin/member-only roles and the must-keep-an-admin rule, paid temporary access, the grace period, and the built-in
   roles a project lists, `builtInRoles`), with the refusal messages, which are API contract. Callers ask it
-  (`assertCanCreate`, `assertCanUpdate`, `assertUpdatableBy`, `assertCanDelete`, `assertAllowsRoles`,
+  (`assertCanCreate`, `assertSupportsTemplates`, `assertTemplateEnvironments`, `assertCanUpdate`, `assertUpdatableBy`,
+  `assertCanDelete`, `assertAllowsRoles`,
   `retainAdminIn`); its rules are private, so never branch on `project.type` or on a refusal string here or in
   legacy callers (`project-service`, `membership-fns`, `identity-v2`): add a method instead. A rule that needs a
   query (Cert Manager's last or active project) stays a normal check.
-- **Folder grants only in `projectPermissionsService` (EE):** `GET /api/v1/projects/:projectId/permissions` returns
-  the actor's permission with Secrets' folder grants, for the frontend, taking `secretsPermissionService` as a
-  constructor dependency. Folder roles only touch secret subjects, so role and privilege checks use Projects
-  Core's `getProjectPermission`. `projectMembershipService` is the one other reader: under the old privilege system
-  a member change is bounded by everything the actor holds, folder grants included.
+- **Folder grants are read only where they bound a grant:** `projectPermissionsService` (EE,
+  `GET /api/v1/projects/:projectId/permissions`, for the frontend), and `projectMembershipService` and
+  `projectPrivilegeService`, because under the old privilege system a member or privilege change is bounded by
+  everything the actor and target hold, folder grants included. Folder roles only touch secret subjects, so role
+  checks use Projects Core's `getProjectPermission`.
 - **Still legacy:** the project group membership routes stay legacy because `membership-group` runs
   approval-policy checks, resource and folder-grant cleanup, alert recipients and PAM termination inside their
   transaction.

@@ -14,7 +14,6 @@ export type TPrivilegeService = {
   getPrivilege(input: TActorPrivilegeScope & { privilegeId: string }): Promise<Privilege>;
   getPrivilegeByName(input: TActorPrivilegeScope & { name: string }): Promise<Privilege>;
   // Null when not found, for callers that handle that themselves.
-  findPrivilege(input: TActorPrivilegeScope & { privilegeId: string }): Promise<Privilege | null>;
   listPrivileges(input: TActorPrivilegeScope): Promise<Privilege[]>;
   listPrivilegesWithApprovalStatus(
     input: TActorPrivilegeScope
@@ -78,10 +77,6 @@ export class PrivilegeService implements TPrivilegeService {
     const privilege = await this.privilegeStore.findForActor({ ...scope, name });
     if (!privilege) throw new EntityNotFoundError({ message: `Additional privilege with name ${name} doesn't exist` });
     return privilege;
-  }
-
-  findPrivilege({ privilegeId, ...scope }: TActorPrivilegeScope & { privilegeId: string }): Promise<Privilege | null> {
-    return this.privilegeStore.findForActor({ ...scope, id: privilegeId });
   }
 
   listPrivileges(scope: TActorPrivilegeScope): Promise<Privilege[]> {

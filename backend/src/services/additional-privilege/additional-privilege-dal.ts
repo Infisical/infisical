@@ -5,32 +5,12 @@ import { TableName, TAdditionalPrivileges } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 import { ormify } from "@app/lib/knex";
-import { ApprovalPolicyType, ApprovalRequestGrantStatus } from "@app/services/approval-policy/approval-policy-enums";
+import { ApprovalRequestGrantStatus } from "@app/services/approval-policy/approval-policy-enums";
 
 export type TAdditionalPrivilegeDALFactory = ReturnType<typeof additionalPrivilegeDALFactory>;
 
 export const additionalPrivilegeDALFactory = (db: TDbClient) => {
   const orm = ormify(db, TableName.AdditionalPrivilege);
-
-  const isLinkedToAccessApproval = async (privilegeId: string): Promise<boolean> => {
-    const result = await db
-      .replicaNode()(TableName.AdditionalPrivilege)
-      .join(
-        TableName.ApprovalRequestGrants,
-        `${TableName.AdditionalPrivilege}.grantId`,
-        `${TableName.ApprovalRequestGrants}.id`
-      )
-      .join(
-        TableName.ApprovalRequests,
-        `${TableName.ApprovalRequestGrants}.requestId`,
-        `${TableName.ApprovalRequests}.id`
-      )
-      .where(`${TableName.AdditionalPrivilege}.id`, privilegeId)
-      .where(`${TableName.ApprovalRequests}.type`, ApprovalPolicyType.SecretAccess)
-      .first(db.ref("id").withSchema(TableName.ApprovalRequests));
-
-    return Boolean(result);
-  };
 
   const findOneForUpdate = async (filter: Partial<TAdditionalPrivileges>, tx: Knex) => {
     try {
@@ -97,7 +77,6 @@ export const additionalPrivilegeDALFactory = (db: TDbClient) => {
     ...orm,
     deleteById,
     delete: deleteFn,
-    isLinkedToAccessApproval,
     findOneForUpdate,
     remapFolderIds
   };

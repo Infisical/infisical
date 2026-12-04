@@ -36,7 +36,7 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import type { TInitialProjectMember } from "@app/domains/platform/project-management/ce/module";
-import { projectProductPolicy, TProjectManagementService } from "@app/domains/platform/project-management/ce/module";
+import { ProjectProductPolicy, TProjectManagementService } from "@app/domains/platform/project-management/ce/module";
 import {
   Project,
   TProjectsService,
@@ -298,7 +298,7 @@ export const projectServiceFactory = ({
     type = ProjectType.SecretManager,
     hasDeleteProtection
   }: TCreateProjectDTO) => {
-    const productPolicy = projectProductPolicy(type);
+    const productPolicy = ProjectProductPolicy.forType(type);
     productPolicy.assertCanCreate({ usesTemplate: template !== InfisicalProjectTemplate.Default });
 
     const organization = await orgDAL.findOne({ id: actor.org.id });
@@ -331,7 +331,7 @@ export const projectServiceFactory = ({
         }
       }
 
-      if (type === ProjectType.SecretManager && resourceLimits.max(ResourceLimit.ProjectsPerOrg) !== null) {
+      if (productPolicy.countsTowardProjectsPerOrgCap && resourceLimits.max(ResourceLimit.ProjectsPerOrg) !== null) {
         // The limit spans the root org and its sub-orgs, so sub-orgs cannot multiply it.
         resourceLimits.assertWithin({
           limit: ResourceLimit.ProjectsPerOrg,
@@ -757,12 +757,13 @@ export const projectServiceFactory = ({
 
         const resourceLimits = await getResourceLimits(licenseService, project.orgId);
         const isProjectCapped =
-          project.type === ProjectType.SecretManager && resourceLimits.max(ResourceLimit.ProjectsPerOrg) !== null;
+          ProjectProductPolicy.forType(project.type).countsTowardProjectsPerOrgCap &&
+          resourceLimits.max(ResourceLimit.ProjectsPerOrg) !== null;
         const restored = await projectDAL.transaction(async (tx) => {
           if (isProjectCapped) {
             await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.CreateProject(project.orgId)]);
           }
-          if (plan.isLimited(PlanLimit.Projects) && projectProductPolicy(project.type).countsTowardPlanLimit) {
+          if (plan.isLimited(PlanLimit.Projects) && ProjectProductPolicy.forType(project.type).countsTowardPlanLimit) {
             const currentProjectCount = await projectsService
               .within(sealKnexTransaction(tx))
               .lockAndCountWorkspaces(project.orgId);
@@ -835,7 +836,7 @@ export const projectServiceFactory = ({
     const permission = await projectPermissionService.getProjectPermission({ actor, projectId: project.id });
     permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
 
-    const productPolicy = projectProductPolicy(project.type);
+    const productPolicy = ProjectProductPolicy.forType(project.type);
     productPolicy.assertCanUpdate();
 
     if (update.secretDetectionIgnoreValues && !permission.hasRole({ slug: ProjectMembershipRole.Admin })) {

@@ -37,7 +37,7 @@ export type TAddMembersInput = {
   parentAccess?: { rootOrgId: string };
 };
 
-export type TAddMembersResult = { added: Membership[]; alreadyMembers: Actor[] };
+export type TAddMembersResult = { added: Membership[] };
 
 export type TChangeMembershipInput = {
   membershipId: string;
@@ -133,7 +133,7 @@ export const addMembers = async (
     throw new RuleViolationError({ message: `${alreadyMembers[0].label} is already a member` });
   }
   const candidates = actors.filter((actor) => !alreadyMembers.some((member) => member.equals(actor)));
-  if (!candidates.length) return { added: [], alreadyMembers };
+  if (!candidates.length) return { added: [] };
 
   if (parentAccess && scope.scope !== AccessScope.Organization) {
     await assertParentAccess(stores, scope, candidates, parentAccess.rootOrgId);
@@ -153,7 +153,7 @@ export const addMembers = async (
     await stores.membershipStore.insert(membership);
     added.push(membership);
   }
-  return { added, alreadyMembers };
+  return { added };
 };
 
 // Lock order every writer takes: last-admin lock (when a role must stay held), then the row. What it returns is the

@@ -325,6 +325,21 @@ describe("EmailDomainService.deleteEmailDomain", () => {
     expect(store.rows.has(ids[1])).toBe(true);
   });
 
+  test("should let only one of two concurrent deletes take an enforced org's last two verified domains", async () => {
+    // Setup
+    const { service, store, actor, org, ids } = await verifiedDomains(["example.com", "example.org"]);
+    store.authEnforcedOrgs.add(org.id);
+
+    // Action
+    const results = await Promise.allSettled(
+      ids.map((emailDomainId) => service.deleteEmailDomain({ actor: actor(), emailDomainId }))
+    );
+
+    // Assert
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+  });
+
   test("should delete the only verified domain when SSO isn't enforced", async () => {
     // Setup
     const { service, store, actor, ids } = await verifiedDomains(["example.com"]);

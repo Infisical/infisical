@@ -15,8 +15,6 @@ import {
 
 import { groupServiceFactory } from "./group-service";
 
-// The create and update boundaries are tested in Organizations (OrgGroupService).
-
 const ORG_ID = "org-id";
 const GROUP_ID = "group-id";
 

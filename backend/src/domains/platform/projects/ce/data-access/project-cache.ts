@@ -2,7 +2,7 @@ import { type TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { withCacheFingerprint } from "@app/lib/cache/with-cache";
 
-import { Project, TProjectRecord } from "../models/project";
+import { Project, TProjectRestoreInput } from "../models/project";
 import { TProjectCache } from "../services/dependencies";
 
 // Cached per actor for 10 min. Served without a DB read for 10s after the last check, then revalidated against the
@@ -36,14 +36,17 @@ export class ProjectCache implements TProjectCache {
     fingerprint: () => Promise<string>;
     load: () => Promise<Project>;
   }): Promise<Project> {
-    const record = await withCacheFingerprint<TProjectRecord>({
+    const record = await withCacheFingerprint<TProjectRestoreInput>({
       keyStore: this.keyStore,
       dataKey: ProjectKeys.data(projectId, actor),
       markerKey: ProjectKeys.marker(projectId, actor),
       markerTtlSeconds: this.markerTtlSeconds,
       dataTtlSeconds: DATA_TTL_SECONDS,
       fingerprintFetcher: fingerprint,
-      dataFetcher: async () => (await load()).toJSON()
+      dataFetcher: async () => {
+        const { kmsSecretManagerEncryptedDataKey, ...cached } = (await load()).toJSON();
+        return cached;
+      }
     });
     return Project.restore(record);
   }

@@ -1,11 +1,9 @@
-import { AbilityTuple } from "@casl/ability";
 import { Knex } from "knex";
 
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { Permission, TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
-import { projectProductPolicy } from "@app/domains/platform/project-management/ce/module";
+import { ProjectProductPolicy } from "@app/domains/platform/project-management/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorAuthMethod, ActorType } from "@app/lib/auth/actor-types";
 import { delegatedOauthOf } from "@app/lib/auth/principal";
@@ -15,32 +13,11 @@ import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-type TMembershipRole = {
-  role: string;
-  customRoleSlug?: string | null;
-  isTemporary?: boolean;
-  temporaryAccessEndTime?: Date | null;
-};
-
 export const roleNeedsPrivilegeBoundary = (role: string) =>
   role !== OrgMembershipRole.NoAccess && role !== ProjectMembershipRole.NoAccess;
 
 export const filterRolesNeedingPrivilegeBoundary = <T extends { role: string }>(roles: T[]) =>
   roles.filter((el) => roleNeedsPrivilegeBoundary(el.role));
-
-const isActiveRole = (role: TMembershipRole) => TemporaryAccess.restore(role).isActive();
-
-export const resolveMembershipRoleSlugs = (roles: TMembershipRole[]) => [
-  ...new Set(
-    roles
-      .filter(isActiveRole)
-      .map((role) => role.customRoleSlug || role.role)
-      .filter((slug) => slug !== OrgMembershipRole.NoAccess && slug !== ProjectMembershipRole.NoAccess)
-  )
-];
-
-export const toBoundsTargets = (rolePermissions: { permission: Permission<AbilityTuple>; role?: { slug: string } }[]) =>
-  rolePermissions.map(({ permission, role }) => ({ permission, roleSlug: role?.slug }));
 
 type TAssertWillRetainProjectAdminArg = {
   scopeProjectId: string;
@@ -104,7 +81,7 @@ export const assertProductWillRetainAdmin = async ({
   tx: Knex;
 }) => {
   if (!project) return;
-  const retainAdmin = projectProductPolicy(project.type).retainAdminIn(project.id);
+  const retainAdmin = ProjectProductPolicy.forType(project.type).retainAdminIn(project.id);
   if (!retainAdmin) return;
   await assertWillRetainProjectAdmin({
     scopeProjectId: project.id,

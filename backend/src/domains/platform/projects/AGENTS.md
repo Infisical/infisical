@@ -38,9 +38,9 @@ delete, memberships, roles, privileges, templates, KMS settings) are Project Man
   `restoreProject`, `deleteProject`. Each write changes nothing and returns null when the row isn't in the state it
   starts from. When to call them, and what else happens around them, is Project Management's.
 - **No product knowledge:** Projects Core never imports a product or takes one as a dependency. Folder grants are
-  Secrets' and are read only in Project Management's `projectPermissionsService`.
-- **Declared exception:** it reads tables no domain owns yet (`organizations`, `projects`, `memberships`, `users`,
-  `groups`, `identities`, `user_group_membership`, `identity_group_membership`). Those move behind the owning domain's
-  service once it exists.
+  Secrets' and are read only in Project Management, where they bound a grant.
+- **Declared exception:** it reads tables other domains own (`organizations`, Organizations; `memberships`, Access
+  Control) or no domain owns yet (`users`, `identities`, `user_group_membership`, `identity_group_membership`). Those
+  move behind the owning domain's service once it exists.
 - Tests: model and service tests on in-memory stores (`testing/build-projects.ts`); `testing/projects-module.ts`
   builds the module on Postgres.

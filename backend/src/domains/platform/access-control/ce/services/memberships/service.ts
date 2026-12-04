@@ -120,7 +120,7 @@ export class MembershipService implements TMembershipService {
   }
 
   async addMembers({ builtInRoles, plan, ...input }: TAddMembersRequest): Promise<TAddMembersResult> {
-    if (!input.actors.length) return { added: [], alreadyMembers: [] };
+    if (!input.actors.length) return { added: [] };
     const customRoleIds = await this.resolveRoles({
       scope: input.scope,
       actor: input.actors[0],

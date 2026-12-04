@@ -2,11 +2,10 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { Role, TRoleChanges, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { ActorType } from "@app/lib/auth/actor-types";
 import { UnpackedPermissionSchema } from "@app/lib/casl/permission-schemas";
 
+import { OrgLevel } from "../../models/org-level";
 import { OrgRoles, TBuiltInOrgRole } from "../../models/org-roles";
-import { Organization } from "../../models/organization";
 import { OrgPermissionActions, OrgPermissionSubjects } from "../../models/permissions/org-permission-set";
 import { TExternalGroupRoleMappingStore } from "../dependencies";
 import { TOrgPermissionService } from "../org-permission/service";
@@ -75,7 +74,7 @@ const builtInView = (role: TBuiltInOrgRole): TOrgRoleView => ({
   permissions: UnpackedPermissionSchema.array().parse(role.permissions)
 });
 
-const isSubOrg = (actor: TActorContext) => Organization.fromActorOrg(actor.org).isSubOrg();
+const isSubOrg = (actor: TActorContext) => OrgLevel.of(actor.org).isSubOrg();
 
 // Who may manage custom roles, what the plan allows, and what a sub-org's roles may grant. Access Control stores them.
 export class OrgRoleService implements TOrgRoleService {
@@ -149,13 +148,7 @@ export class OrgRoleService implements TOrgRoleService {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     return {
       permissions: permission.pack(),
-      // Expired temporary roles are left out.
-      memberships: permission.memberships.map((membership) => ({
-        id: membership.id,
-        actorUserId: membership.actor.type === ActorType.USER ? membership.actor.id : null,
-        actorGroupId: membership.viaGroupId,
-        roles: membership.activeRoles().map((role) => ({ role: role.role }))
-      }))
+      memberships: permission.memberships.map((membership) => membership.toPermissionsView())
     };
   }
 

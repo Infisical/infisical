@@ -6,7 +6,7 @@ import { TMembershipService } from "@app/domains/platform/access-control/ce/modu
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { isUserPrincipal } from "@app/lib/auth/principal";
 
-import { Organization } from "../../models/organization";
+import { OrgLevel } from "../../models/org-level";
 import {
   TBillableActorStore,
   TIdentityOwnership,
@@ -124,7 +124,7 @@ export class OrganizationsService implements TOrganizationsService {
     if (!rootOrg) throw new EntityNotFoundError({ message: `Organization with ID '${rootOrgId}' not found` });
 
     let organization: TOrganizationRow = rootOrg;
-    if (Organization.fromActorOrg(actor.org).isSubOrg()) {
+    if (OrgLevel.of(actor.org).isSubOrg()) {
       const subOrg = await this.organizationStore.findSubOrg(rootOrgId, actorOrgId);
       if (!subOrg) throw new EntityNotFoundError({ message: `Sub-organization with ID '${actorOrgId}' not found` });
       organization = subOrg;

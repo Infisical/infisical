@@ -93,18 +93,14 @@ describe("ProjectMembershipService adding members", () => {
         projectId: t.project.id,
         kind: ProjectMemberKind.User,
         roles,
-        checkTargets: async () => [{ userEmail: "ada@example.com" }]
+        checkTargets: async () => [{ member: Actor.user(userId), fields: { userEmail: "ada@example.com" } }]
       });
 
     // Action
     const first = await authorize();
-    const added = await t.inTx((tx) =>
-      t.service.within(tx).addMembers({ addition: first, actors: [Actor.user(userId)], ifAlreadyMember: "skip" })
-    );
+    const added = await t.inTx((tx) => t.service.within(tx).addMembers({ addition: first, ifAlreadyMember: "skip" }));
     const again = await t.inTx(async (tx) =>
-      t.service
-        .within(tx)
-        .addMembers({ addition: await authorize(), actors: [Actor.user(userId)], ifAlreadyMember: "skip" })
+      t.service.within(tx).addMembers({ addition: await authorize(), ifAlreadyMember: "skip" })
     );
 
     // Assert
@@ -122,13 +118,11 @@ describe("ProjectMembershipService adding members", () => {
       projectId: t.project.id,
       kind: ProjectMemberKind.User,
       roles: [permanent(ProjectMembershipRole.Member)],
-      checkTargets: async () => [{}]
+      checkTargets: async () => [{ member: Actor.user(outsider), fields: {} }]
     });
 
     // Action
-    const result = t.inTx((tx) =>
-      t.service.within(tx).addMembers({ addition, actors: [Actor.user(outsider)], ifAlreadyMember: "skip" })
-    );
+    const result = t.inTx((tx) => t.service.within(tx).addMembers({ addition, ifAlreadyMember: "skip" }));
 
     // Assert
     await expect(result).rejects.toThrow("no longer an active member of this organization");
@@ -146,7 +140,7 @@ describe("ProjectMembershipService adding members", () => {
           projectId: t.project.id,
           kind: ProjectMemberKind.Group,
           roles,
-          checkTargets: async () => [{}]
+          checkTargets: async () => [{ member: Actor.group(randomUUID()), fields: {} }]
         });
 
       // Action
@@ -171,7 +165,7 @@ describe("ProjectMembershipService adding members", () => {
         projectId: t.project.id,
         kind: ProjectMemberKind.Identity,
         roles: [permanent("auditor")],
-        checkTargets: async () => [{}]
+        checkTargets: async () => [{ member: Actor.identity(randomUUID()), fields: {} }]
       });
 
     // Action

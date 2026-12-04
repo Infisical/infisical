@@ -29,6 +29,10 @@ export const buildProjectManagement = ({
     },
     (locks) => ({ locks })
   );
+  // Folder grants add nothing here, so the permission with them is Projects Core's own.
+  const secretsPermissionService = new FakeSecretsPermissionService();
+  secretsPermissionService.getProjectPermissionWithFolderGrants = (input) =>
+    projects.projectPermissionService.getProjectPermission(input);
   const projectMembershipService = new ProjectMembershipService(
     projects.orgPermissionService,
     projects.membershipService,
@@ -36,7 +40,7 @@ export const buildProjectManagement = ({
     transactionRunner,
     projects.projectPermissionService,
     licenseService,
-    { getProjectPermissionWithFolderGrants: (input) => projects.projectPermissionService.getProjectPermission(input) }
+    secretsPermissionService
   );
   const organizationsService = new FakeOrganizationsService();
   const secretsEnvironmentService = new FakeSecretsEnvironmentService();

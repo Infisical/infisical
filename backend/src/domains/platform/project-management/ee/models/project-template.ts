@@ -145,22 +145,9 @@ export class ProjectTemplate {
     environmentLimit: TProjectTemplateEnvironmentLimit
   ): void {
     if (roles) assertSafeRoleTemplates(roles);
-    if (action === "create") {
-      if (type === ProjectType.CertificateManager) {
-        throw new RuleViolationError({ message: "Certificate Manager project templates are not supported" });
-      }
-      if (type === ProjectType.AgentVault) {
-        throw new RuleViolationError({ message: "Agent Vault project templates are not supported" });
-      }
-    }
-    if (environments && type !== ProjectType.SecretManager) {
-      throw new RuleViolationError({
-        message: "Cannot configure environments for non-SecretManager project templates"
-      });
-    }
-    if (action === "update" && type === ProjectType.SecretManager && environments === null) {
-      throw new RuleViolationError({ message: "Environments cannot be removed for SecretManager project templates" });
-    }
+    const policy = ProjectProductPolicy.forType(type);
+    if (action === "create") policy.assertSupportsTemplates();
+    policy.assertTemplateEnvironments({ environments, action });
     if (environments && environmentLimit.exceeds(environments.length)) {
       throw new RuleViolationError({
         message: `Failed to ${action} project template due to environment count exceeding your current limit of ${environmentLimit.limit}. Contact Infisical to increase limit.`
@@ -193,7 +180,7 @@ export class ProjectTemplate {
     now: Date = new Date()
   ): ProjectTemplate {
     const templateEnvironments =
-      type === ProjectType.SecretManager && environments === undefined
+      ProjectProductPolicy.forType(type).templatesCarryEnvironments && environments === undefined
         ? PROJECT_TEMPLATE_DEFAULT_ENVIRONMENTS
         : environments;
     return new ProjectTemplate(
@@ -358,7 +345,9 @@ export class ProjectTemplate {
       createdAt: new Date(),
       updatedAt: new Date(),
       description: `Infisical's ${type} default project template`,
-      environments: type === ProjectType.SecretManager ? PROJECT_TEMPLATE_DEFAULT_ENVIRONMENTS : null,
+      environments: ProjectProductPolicy.forType(type).templatesCarryEnvironments
+        ? PROJECT_TEMPLATE_DEFAULT_ENVIRONMENTS
+        : null,
       roles: builtInRoles(type),
       users: null,
       groups: null,

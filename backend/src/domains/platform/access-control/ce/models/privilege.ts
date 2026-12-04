@@ -8,7 +8,6 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { unpackPermissions } from "@app/lib/casl/permission-schemas";
 import { asDate } from "@app/lib/fn/dates";
-import { ms } from "@app/lib/ms";
 import { isValidHandleBarTemplate } from "@app/lib/template/validate-handlebars";
 
 import { Grant } from "./grant";
@@ -54,15 +53,15 @@ const assertSafeTemplates = (rules: unknown) => {
 };
 
 const temporaryColumns = (temporaryRange?: string | null, temporaryAccessStartTime?: string | Date | null) => {
-  if (!temporaryAccessStartTime || !temporaryRange) {
-    throw new RuleViolationError({ message: "Temporary mode expects start time and range" });
-  }
-  const startsAt = new Date(temporaryAccessStartTime);
+  const { range, startsAt, endsAt } = TemporaryAccess.window(
+    { temporaryRange, temporaryAccessStartTime },
+    "Temporary mode expects start time and range"
+  );
   return {
     temporaryMode: TemporaryPermissionMode.Relative,
-    temporaryRange,
+    temporaryRange: range,
     temporaryAccessStartTime: startsAt,
-    temporaryAccessEndTime: new Date(startsAt.getTime() + ms(temporaryRange))
+    temporaryAccessEndTime: endsAt
   };
 };
 

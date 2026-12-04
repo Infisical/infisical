@@ -20,7 +20,7 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import { projectProductPolicy } from "@app/domains/platform/project-management/ce/module";
+import { ProjectProductPolicy } from "@app/domains/platform/project-management/ce/module";
 import {
   isCustomProjectRole,
   ProjectPermissionIdentityActions,
@@ -152,7 +152,7 @@ export const identityV2ServiceFactory = ({
       const project = await requestMemoize(requestMemoKeys.projectFindById(scopeData.projectId), () =>
         projectDAL.findById(scopeData.projectId)
       );
-      projectProductPolicy(project?.type).assertAllowsRoleSlugs(data.roles);
+      ProjectProductPolicy.forType(project?.type).assertAllowsRoleSlugs(data.roles);
 
       const permissionRoles = await projectPermissionService.getProjectPermissionByRoles({
         projectId: scopeData.projectId,
@@ -391,7 +391,7 @@ export const identityV2ServiceFactory = ({
     const deletedIdentity = await identityDAL.transaction(async (tx) => {
       if (scopeData.scope === AccessScope.Project) {
         const project = await projectDAL.findById(scopeData.projectId, tx);
-        if (projectProductPolicy(project?.type).isAdminOrMemberOnly) {
+        if (ProjectProductPolicy.forType(project?.type).isAdminOrMemberOnly) {
           const memberships = await membershipIdentityDAL.find(
             {
               scope: AccessScope.Project,

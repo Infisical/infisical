@@ -43,7 +43,7 @@ describe("IncidentContactsService", () => {
     const created = await service.create({ actor: inRoot(), orgId: root.id, email: "security@acme.com" });
 
     // Assert
-    expect(created.toJSON()).toMatchObject({ orgId: root.id, email: "security@acme.com" });
+    expect(created).toMatchObject({ orgId: root.id, email: "security@acme.com" });
     const listed = await service.list({ actor: inRoot(), orgId: root.id });
     expect(listed.map((contact) => contact.id)).toEqual([created.id]);
   });

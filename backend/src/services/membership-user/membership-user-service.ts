@@ -315,13 +315,16 @@ export const membershipUserServiceFactory = ({
       kind: ProjectMemberKind.User,
       roles: data.roles,
       beforeRoleRules: () => $assertUsersInOrg(dto.actor.org.id, newExistingUsers, newUserEmails),
-      checkTargets: async () => newExistingUsers.map((user) => ({ userEmail: user.email ?? undefined }))
+      checkTargets: async () =>
+        newExistingUsers.map((user) => ({
+          member: Actor.user(user.id),
+          fields: { userEmail: user.email ?? undefined }
+        }))
     });
 
     const added = await membershipUserDAL.transaction((tx) =>
       projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
         addition,
-        actors: newExistingUsers.map((user) => Actor.user(user.id)),
         ifAlreadyMember: "skip"
       })
     );
@@ -343,7 +346,7 @@ export const membershipUserServiceFactory = ({
     return { memberships, signUpTokens };
   };
 
-  const $updateProjectMembership = async (dto: TUpdateMembershipUserDTO) => {
+  const updateMembership = async (dto: TUpdateMembershipUserDTO) => {
     const { scopeData, data } = dto;
     if (scopeData.scope !== AccessScope.Project) throw new BadRequestError({ message: "Expected a project scope" });
     const { projectId } = scopeData;
@@ -372,7 +375,7 @@ export const membershipUserServiceFactory = ({
     return { membership: $toMembershipRow(membership.toJSON()) };
   };
 
-  const $deleteProjectMembership = async (dto: TDeleteMembershipUserDTO, externalTx?: Knex) => {
+  const deleteMembership = async (dto: TDeleteMembershipUserDTO, externalTx?: Knex) => {
     const { scopeData } = dto;
     if (scopeData.scope !== AccessScope.Project) throw new BadRequestError({ message: "Expected a project scope" });
     const { projectId } = scopeData;
@@ -624,13 +627,6 @@ export const membershipUserServiceFactory = ({
 
     return { memberships: membershipDoc, signUpTokens };
   };
-
-  // Org members are updated through orgService.updateOrgMembership.
-  const updateMembership = (dto: TUpdateMembershipUserDTO) => $updateProjectMembership(dto);
-
-  // Org members are removed through orgService.deleteOrgMembership.
-  const deleteMembership = (dto: TDeleteMembershipUserDTO, externalTx?: Knex) =>
-    $deleteProjectMembership(dto, externalTx);
 
   const listMemberships = async (dto: TListMembershipUserDTO) => {
     const { scopeData } = dto;

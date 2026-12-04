@@ -1,5 +1,6 @@
 import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { Membership } from "@app/domains/platform/access-control/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionGroupActions,
@@ -26,7 +27,6 @@ import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipGroupServiceFactory } from "@app/services/membership-group/membership-group-service";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
-import { resolveMembershipRoleSlugs, toBoundsTargets } from "@app/services/membership/membership-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { emitGroupRemoved, toOrgMembershipActors } from "@app/services/org/org-membership-events";
 import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
@@ -234,17 +234,17 @@ export const groupServiceFactory = ({
     }
     const { group } = groupMembership;
 
-    const targetRoles = resolveMembershipRoleSlugs(groupMembership.roles);
+    const targetRoles = Membership.boundedSlugsOf(groupMembership.roles);
     const targetPermissions = await orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
       roles: targetRoles,
       ignoreUnresolvedRoles: true
     });
 
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: OrgPermissionGroupActions.Delete,
       subject: OrgPermissionSubjects.Groups,
-      targets: toBoundsTargets(targetPermissions),
+      held: targetPermissions,
       message: "Failed to delete a more privileged group"
     });
 
@@ -443,17 +443,17 @@ export const groupServiceFactory = ({
       });
     }
 
-    const groupRoles = resolveMembershipRoleSlugs(groupMembership.roles);
+    const groupRoles = Membership.boundedSlugsOf(groupMembership.roles);
     const rolePermissionDetails = await orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
       roles: groupRoles,
       ignoreUnresolvedRoles: true
     });
 
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: OrgPermissionGroupActions.AddMembers,
       subject: OrgPermissionSubjects.Groups,
-      targets: toBoundsTargets(rolePermissionDetails),
+      held: rolePermissionDetails,
       message: "Failed to add user to more privileged group"
     });
 
@@ -525,17 +525,17 @@ export const groupServiceFactory = ({
       });
     }
 
-    const groupRoles = resolveMembershipRoleSlugs(groupMembership.roles);
+    const groupRoles = Membership.boundedSlugsOf(groupMembership.roles);
     const rolePermissionDetails = await orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
       roles: groupRoles,
       ignoreUnresolvedRoles: true
     });
 
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: OrgPermissionGroupActions.AddIdentities,
       subject: OrgPermissionSubjects.Groups,
-      targets: toBoundsTargets(rolePermissionDetails),
+      held: rolePermissionDetails,
       message: "Failed to add identity to more privileged group"
     });
 
@@ -605,17 +605,17 @@ export const groupServiceFactory = ({
       });
     }
 
-    const groupRoles = resolveMembershipRoleSlugs(groupMembership.roles);
+    const groupRoles = Membership.boundedSlugsOf(groupMembership.roles);
     const rolePermissionDetails = await orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
       roles: groupRoles,
       ignoreUnresolvedRoles: true
     });
 
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: OrgPermissionGroupActions.RemoveMembers,
       subject: OrgPermissionSubjects.Groups,
-      targets: toBoundsTargets(rolePermissionDetails),
+      held: rolePermissionDetails,
       message: "Failed to delete user from more privileged group"
     });
 
@@ -666,17 +666,17 @@ export const groupServiceFactory = ({
       });
     }
 
-    const groupRoles = resolveMembershipRoleSlugs(groupMembership.roles);
+    const groupRoles = Membership.boundedSlugsOf(groupMembership.roles);
     const rolePermissionDetails = await orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
       roles: groupRoles,
       ignoreUnresolvedRoles: true
     });
 
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: OrgPermissionGroupActions.RemoveIdentities,
       subject: OrgPermissionSubjects.Groups,
-      targets: toBoundsTargets(rolePermissionDetails),
+      held: rolePermissionDetails,
       message: "Failed to remove identity from more privileged group"
     });
 

@@ -9,7 +9,7 @@ import {
   projectViewerPermission
 } from "@app/domains/platform/projects/ce/module";
 
-import { getPredefinedRoles } from "./project-role-fns";
+import { getPredefinedProjectRoles } from "./module";
 
 describe("ProjectPermissionV2Schema secret-folders actions", () => {
   test("rejects manage-access, which is only obtainable through the folder access flow", () => {
@@ -51,12 +51,12 @@ describe("built-in project roles round-trip through the role API schema", () => 
     [ProjectPermissionSub.SecretFolders]: [ProjectPermissionSecretFolderActions.ManageAccess]
   };
 
-  // The roles tab lists whatever getPredefinedRoles returns and duplicates a role by re-submitting
+  // The roles tab lists whatever getPredefinedProjectRoles returns and duplicates a role by re-submitting
   // its rules, so enumerate that rather than hardcoding a list of built-in roles here.
   const builtInRoles = [
     ...new Map(
       Object.values(ProjectType)
-        .flatMap((projectType) => getPredefinedRoles({ projectId: "project-id", projectType }))
+        .flatMap((projectType) => getPredefinedProjectRoles({ projectId: "project-id", projectType }))
         .map((role) => [role.slug, role.permissions])
     ).entries()
   ];

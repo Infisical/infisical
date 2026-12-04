@@ -19,7 +19,9 @@ import {
   ProjectPermissionSet,
   TOrgProjectPage,
   TProjectPermissionService,
-  TProjectRolePermission,
+  GroupSubjectFields,
+  IdentityManagementSubjectFields,
+  MemberSubjectFields,
   TProjectsService
 } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
@@ -53,9 +55,14 @@ export type TGrantAdminAccessResult = {
   isNewMember: boolean;
 };
 
+// What the member's permission conditions match on. Typed so a misspelled field can't silently skip a condition.
+export type TProjectMemberTargetFields = Pick<MemberSubjectFields, "userEmail"> &
+  Pick<IdentityManagementSubjectFields, "identityId"> &
+  Pick<GroupSubjectFields, "groupName">;
+
 // Only the actor's owner can make this check (user's org access, identity's project, group's org link). Where it runs
-// sets the refusal order (API contract). Returns boundary fields (userEmail, identityId, groupName). Errors pass up.
-type TTargetCheck = () => Promise<Record<string, unknown>>;
+// sets the refusal order (API contract). Returns the member's boundary fields. Errors pass up.
+type TTargetCheck = () => Promise<TProjectMemberTargetFields>;
 
 type TProjectMemberInput = {
   actor: TActorContext;
@@ -67,8 +74,8 @@ export type TAuthorizeProjectMemberAddInput = TProjectMemberInput & {
   roles: TRoleInput[];
   // Runs after the permission check, before the product's role rules (a user's org access).
   beforeRoleRules?: () => Promise<void>;
-  // Runs after the product's role rules. One entry of boundary fields per member added.
-  checkTargets: () => Promise<Record<string, unknown>[]>;
+  // Runs after the product's role rules. Names who is added, each with its boundary fields.
+  checkTargets: () => Promise<{ member: Actor; fields: TProjectMemberTargetFields }[]>;
 };
 
 export type TAuthorizeProjectMemberUpdateInput = TProjectMemberInput & {
@@ -85,7 +92,7 @@ export type TAuthorizeProjectMemberRemovalInput = TProjectMemberInput & {
 
 export type TAuthorizeProjectMemberRemovalsInput = TProjectMemberInput & {
   // Runs after the permission check. Names who is removed, each with its boundary fields.
-  resolveTargets: () => Promise<{ member: Actor; fields: Record<string, unknown> }[]>;
+  resolveTargets: () => Promise<{ member: Actor; fields: TProjectMemberTargetFields }[]>;
 };
 
 export type TProjectMembershipService = {
@@ -109,20 +116,6 @@ export type TProjectMembershipService = {
   within(tx: TTransaction): TProjectMembershipTransaction;
 };
 
-const toBoundsTargets = (rolePermissions: TProjectRolePermission[]) =>
-  rolePermissions.map(({ permission, role }) => ({ permission, roleSlug: role?.slug }));
-
-const heldSlugsOf = (membership: Membership | null) =>
-  membership
-    ? [
-        ...new Set(
-          ProjectMemberRules.rolesNeedingBounds(
-            membership.activeRoles().map((assignment) => ({ role: assignment.effectiveSlug }))
-          ).map((role) => role.role)
-        )
-      ]
-    : [];
-
 type TAction = ProjectPermissionSet[0];
 type TSubject = Extract<ProjectPermissionSet[1], string>;
 
@@ -135,7 +128,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     private readonly projectPermissionService: TProjectPermissionService,
     private readonly licenseService: TLicenseService,
     // Folder grants count in the privilege boundary, so the actor's permission is read with them.
-    private readonly secretsPermissionService: Pick<TSecretsPermissionService, "getProjectPermissionWithFolderGrants">
+    private readonly secretsPermissionService: TSecretsPermissionService
   ) {}
 
   async listOrgProjects({
@@ -213,16 +206,14 @@ export class ProjectMembershipService implements TProjectMembershipService {
       projectId,
       roles: ProjectMemberRules.rolesNeedingBounds(roles).map((role) => role.role)
     });
-    for (const { permission: rolePermission, role } of requested) {
-      for (const fields of targets) {
-        permission.assertBounds({
-          actions: [rules.actions.assignRole, rules.actions.grantPrivileges] as TAction[],
-          subject,
-          fields: { ...fields, assignableRole: role?.slug },
-          targets: [{ permission: rolePermission }],
-          message: `Failed to create ${rules.membershipNoun} project membership`
-        });
-      }
+    for (const { fields } of targets) {
+      permission.assertCanGrant({
+        actions: [rules.actions.assignRole, rules.actions.grantPrivileges] as TAction[],
+        subject,
+        fields,
+        roles: requested,
+        message: `Failed to create ${rules.membershipNoun} project membership`
+      });
     }
 
     const scope = this.scopeOf(project);
@@ -233,7 +224,13 @@ export class ProjectMembershipService implements TProjectMembershipService {
       builtInRoles: ProjectMemberRules.builtInRoles,
       plan: await this.planFlags(project, roles)
     });
-    return { scope, rootOrgId: actor.org.rootOrgId, roles, customRoleIds };
+    return {
+      scope,
+      members: targets.map(({ member }) => member),
+      rootOrgId: actor.org.rootOrgId,
+      roles,
+      customRoleIds
+    };
   }
 
   async authorizeUpdate({
@@ -258,30 +255,28 @@ export class ProjectMembershipService implements TProjectMembershipService {
     const current = await this.membershipService.getMember(scope, member);
     const held = await this.projectPermissionService.getProjectPermissionByRoles({
       projectId,
-      roles: heldSlugsOf(current),
+      roles: current ? current.boundedRoleSlugs() : [],
       ignoreUnresolvedRoles: true
     });
     const actions = [rules.actions.assignRole, rules.actions.grantPrivileges] as TAction[];
-    permission.assertBounds({
+    permission.assertOutranks({
       actions,
       subject,
       fields,
-      targets: toBoundsTargets(held),
+      held,
       message: `Failed to change the roles of a more privileged ${rules.privilegedNoun}`
     });
     const requested = await this.projectPermissionService.getProjectPermissionByRoles({
       projectId,
       roles: ProjectMemberRules.rolesNeedingBounds(roles).map((role) => role.role)
     });
-    for (const { permission: rolePermission, role } of requested) {
-      permission.assertBounds({
-        actions,
-        subject,
-        fields: { ...fields, assignableRole: role?.slug },
-        targets: [{ permission: rolePermission }],
-        message: `Failed to update ${rules.membershipNoun} project membership`
-      });
-    }
+    permission.assertCanGrant({
+      actions,
+      subject,
+      fields,
+      roles: requested,
+      message: `Failed to update ${rules.membershipNoun} project membership`
+    });
 
     // Refusal order is API contract: plan, role rules, then membership.
     const plan = await this.planFlags(project, roles);
@@ -363,19 +358,19 @@ export class ProjectMembershipService implements TProjectMembershipService {
     rules: ProjectMemberRules;
     scope: TProjectScope;
     member: Actor;
-    fields: Record<string, unknown>;
+    fields: TProjectMemberTargetFields;
   }): Promise<string> {
     const current = await this.membershipService.getMember(scope, member);
     const held = await this.projectPermissionService.getProjectPermissionByRoles({
       projectId: scope.projectId,
-      roles: heldSlugsOf(current),
+      roles: current ? current.boundedRoleSlugs() : [],
       ignoreUnresolvedRoles: true
     });
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: rules.actions.delete as TAction,
       subject: rules.subject as TSubject,
       fields,
-      targets: toBoundsTargets(held),
+      held,
       message: `Failed to remove a more privileged ${rules.privilegedNoun} from the project`
     });
 

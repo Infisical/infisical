@@ -15,11 +15,16 @@ type TProjectProductRules = {
   createRefusal?: string;
   updateRefusal?: string;
   deleteRefusal?: string;
+  // Creating a project of this type from a template.
   templateRefusal?: string;
+  // Creating a project template of this type.
+  templateTypeRefusal?: string;
+  templatesCarryEnvironments?: boolean;
   onePerOrgRefusal?: string;
   adminOnlyUpdateRefusal?: string;
   createsDefaultEnvironments?: boolean;
   countsTowardPlanLimit?: boolean;
+  countsTowardProjectsPerOrgCap?: boolean;
   temporaryAccessNeedsPlan?: boolean;
   hasDeletionGracePeriod?: boolean;
   // Memberships hold one role, admin or member. The subject opens the refusal when the last admin would go.
@@ -57,12 +62,15 @@ export class ProjectProductPolicy {
   static readonly byType: Readonly<Record<ProjectType, ProjectProductPolicy>> = {
     [ProjectType.SecretManager]: new ProjectProductPolicy({
       label: "Secrets Management",
+      templatesCarryEnvironments: true,
       countsTowardPlanLimit: true,
+      countsTowardProjectsPerOrgCap: true,
       temporaryAccessNeedsPlan: true,
       hasDeletionGracePeriod: true
     }),
     [ProjectType.CertificateManager]: new ProjectProductPolicy({
       label: "Certificate Manager",
+      templateTypeRefusal: "Certificate Manager project templates are not supported",
       adminOnlyUpdateRefusal: "Only admins can update Certificate Manager project settings",
       adminOrMemberOnly: { retainRefusalSubject: "Certificate Manager" }
     }),
@@ -102,6 +110,7 @@ export class ProjectProductPolicy {
     [ProjectType.AgentVault]: new ProjectProductPolicy({
       label: "Agent Vault",
       templateRefusal: "Agent Vault projects don't use project templates",
+      templateTypeRefusal: "Agent Vault project templates are not supported",
       createsDefaultEnvironments: false,
       adminOrMemberOnly: { retainRefusalSubject: "This project" },
       // Every non-admin slug resolves to member rules there, so Viewer and No Access would promise less than
@@ -129,6 +138,14 @@ export class ProjectProductPolicy {
     return this.rules.countsTowardPlanLimit ?? false;
   }
 
+  get countsTowardProjectsPerOrgCap(): boolean {
+    return this.rules.countsTowardProjectsPerOrgCap ?? false;
+  }
+
+  get templatesCarryEnvironments(): boolean {
+    return this.rules.templatesCarryEnvironments ?? false;
+  }
+
   get temporaryAccessNeedsPlan(): boolean {
     return this.rules.temporaryAccessNeedsPlan ?? false;
   }
@@ -154,6 +171,28 @@ export class ProjectProductPolicy {
     if (this.rules.createRefusal) throw new RuleViolationError({ message: this.rules.createRefusal });
     if (usesTemplate && this.rules.templateRefusal) {
       throw new RuleViolationError({ message: this.rules.templateRefusal });
+    }
+  }
+
+  assertSupportsTemplates(): void {
+    if (this.rules.templateTypeRefusal) throw new RuleViolationError({ message: this.rules.templateTypeRefusal });
+  }
+
+  // null removes a template's environments, undefined leaves them as they are.
+  assertTemplateEnvironments({
+    environments,
+    action
+  }: {
+    environments: unknown[] | null | undefined;
+    action: "create" | "update";
+  }): void {
+    if (environments && !this.templatesCarryEnvironments) {
+      throw new RuleViolationError({
+        message: "Cannot configure environments for non-SecretManager project templates"
+      });
+    }
+    if (action === "update" && this.templatesCarryEnvironments && environments === null) {
+      throw new RuleViolationError({ message: "Environments cannot be removed for SecretManager project templates" });
     }
   }
 

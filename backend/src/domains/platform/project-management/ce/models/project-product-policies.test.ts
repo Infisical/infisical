@@ -187,3 +187,45 @@ describe("ProjectProductPolicy.builtInRoles", () => {
     ]);
   });
 });
+
+describe("ProjectProductPolicy templates and project caps", () => {
+  const supportsTemplates = (type: ProjectType) => () => ProjectProductPolicy.forType(type).assertSupportsTemplates();
+
+  test("should refuse templates of Certificate Manager and Agent Vault projects only", () => {
+    expect(supportsTemplates(ProjectType.CertificateManager)).toThrow(
+      new RuleViolationError({ message: "Certificate Manager project templates are not supported" })
+    );
+    expect(supportsTemplates(ProjectType.AgentVault)).toThrow(
+      new RuleViolationError({ message: "Agent Vault project templates are not supported" })
+    );
+    [ProjectType.SecretManager, ProjectType.KMS, ProjectType.SecretScanning, ProjectType.PAM].forEach((type) =>
+      expect(supportsTemplates(type)).not.toThrow()
+    );
+  });
+
+  test("should let only Secrets Management templates carry environments", () => {
+    const withEnvironments = Object.values(ProjectType).filter(
+      (type) => ProjectProductPolicy.forType(type).templatesCarryEnvironments
+    );
+    expect(withEnvironments).toEqual([ProjectType.SecretManager]);
+    expect(() =>
+      ProjectProductPolicy.forType(ProjectType.KMS).assertTemplateEnvironments({ environments: [{}], action: "create" })
+    ).toThrow("Cannot configure environments for non-SecretManager project templates");
+  });
+
+  test("should refuse removing a Secrets Management template's environments, but not leaving them unchanged", () => {
+    const policy = ProjectProductPolicy.forType(ProjectType.SecretManager);
+    expect(() => policy.assertTemplateEnvironments({ environments: null, action: "update" })).toThrow(
+      "Environments cannot be removed for SecretManager project templates"
+    );
+    expect(() => policy.assertTemplateEnvironments({ environments: undefined, action: "update" })).not.toThrow();
+    expect(() => policy.assertTemplateEnvironments({ environments: null, action: "create" })).not.toThrow();
+  });
+
+  test("should cap only Secrets Management projects per org", () => {
+    const capped = Object.values(ProjectType).filter(
+      (type) => ProjectProductPolicy.forType(type).countsTowardProjectsPerOrgCap
+    );
+    expect(capped).toEqual([ProjectType.SecretManager]);
+  });
+});

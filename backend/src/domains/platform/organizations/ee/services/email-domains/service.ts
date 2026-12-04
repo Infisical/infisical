@@ -135,18 +135,22 @@ export class EmailDomainService implements TEmailDomainService {
     const emailDomain = await this.emailDomainStore.findInOrg({ id: emailDomainId, orgId: actor.org.id });
     if (!emailDomain) throw notFound();
 
-    // With SSO enforced, members sign in only with an email on a verified domain, so keep the last one.
-    if (
-      emailDomain.isVerified &&
-      (await this.emailDomainStore.isOrgAuthEnforced(actor.org.id)) &&
-      (await this.emailDomainStore.countVerifiedInOrg(actor.org.id)) <= 1
-    ) {
-      throw new RuleViolationError({
-        message: `Email domain '${emailDomain.domain}' is the organization's only verified domain and SSO enforcement is on. Turn off SSO enforcement before deleting it.`
-      });
-    }
-
-    await this.emailDomainStore.deleteById(emailDomain.id);
+    // With SSO enforced, members sign in only with an email on a verified domain, so keep the last one. Counted under
+    // the lock, or two deletes of an org's last two verified domains would both pass.
+    await this.transactionRunner.run(async ({ stores }) => {
+      if (emailDomain.isVerified) {
+        await stores.emailDomainLocks.domainClaim();
+        if (
+          (await stores.emailDomainStore.isOrgAuthEnforced(actor.org.id)) &&
+          (await stores.emailDomainStore.countVerifiedInOrg(actor.org.id)) <= 1
+        ) {
+          throw new RuleViolationError({
+            message: `Email domain '${emailDomain.domain}' is the organization's only verified domain and SSO enforcement is on. Turn off SSO enforcement before deleting it.`
+          });
+        }
+      }
+      await stores.emailDomainStore.deleteById(emailDomain.id);
+    });
     return toEmailDomainView(emailDomain);
   }
 

@@ -30,7 +30,7 @@ What every request and every domain needs about orgs.
 - **Org membership management is owned here, for every kind of member.** `orgMembershipService` decides who may
   change an org's members (the org permission for that kind: `Member`, `Identity` or `Groups`, see
   `ORG_MEMBER_PERMISSIONS` in `models/permissions/org-permission-set.ts`), checks the privilege boundary and applies
-  the org's rules (`OrgRoles`: built-in role slugs and that the org must keep an admin; `Organization`: a sub-org links
+  the org's rules (`OrgRoles`: built-in role slugs and that the org must keep an admin; `OrgLevel`: a sub-org links
   only its root org's groups), then writes through Access Control's `membershipService`. The plan is read here
   (`PlanFeature.Rbac`, only when a role is custom) and handed to Access Control as values.
   - Groups: `addGroup`, `updateGroup`, `getGroup`, `listGroups` write themselves.
@@ -93,9 +93,9 @@ What every request and every domain needs about orgs.
 - **Registers with License:** `domains.ts` passes `organizationsService` as the `orgDirectory` of `license.register`.
   License counts the seat meters from it. The billable actor reads move to User Accounts and Machine Identities when
   those own users and identities.
-- **Declared exception:** it reads tables no domain owns yet (`organizations`, `projects`, `memberships`, `users`,
-  `identities`, `user_group_membership`, `identity_group_membership`, and `saml_configs`/`oidc_configs`/`ldap_configs` for an org's
-  `orgAuthMethod`), and its org rows carry columns other domains own (login, MFA, secret sharing, AI, billing). Updating
+- **Declared exception:** it reads tables other domains own (`projects`, Projects; `memberships`, Access Control)
+  or no domain owns yet (`users`, `identities`, `user_group_membership`, `identity_group_membership`, and
+  `saml_configs`/`oidc_configs`/`ldap_configs` for an org's `orgAuthMethod`), and its org rows carry columns other domains own (login, MFA, secret sharing, AI, billing). Updating
   those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for now. Each moves behind the owning
   domain's service once it exists. Also read, never written: `organizations.authEnforced` (deleting the last verified
   email domain) and `external_group_org_role_mappings` (User Federation's). Sub-org rows are written only through

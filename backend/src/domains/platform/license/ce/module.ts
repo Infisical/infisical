@@ -31,14 +31,11 @@ export type {
   TSubscriptionResponse
 } from "./services/helpers/license-server-types";
 export type {
-  TLicenseDependents,
-  TLicenseOrgDirectory,
   TLicensePolicyService,
   TLicenseServer,
   TPlanCache,
   TUsageAttribution,
   TUsageBreakdown,
-  TProductCountMeterKey,
   TProductUsageCounters,
   TUsageCounter,
   TUsageReportCache
@@ -120,11 +117,7 @@ export class LicenseModule {
 
   // Call once at boot. Counts are DB-heavy, so the usage worker is rate limited to spare the read replica.
   start(): void {
-    if (!this.dependents.isRegistered()) {
-      throw new Error(
-        "License's dependents were never registered. Call license.register in createDomains before license.start."
-      );
-    }
+    this.dependents.assertRegistered();
     this.deps.queueService.start(
       UsageQueues.usageEvent,
       (job) => this.usageReportService.handleUsageEvent(job.data.orgId, job.data.dimensionKey),

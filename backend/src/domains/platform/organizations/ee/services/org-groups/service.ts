@@ -3,15 +3,9 @@ import slugify from "@sindresorhus/slugify";
 import { OrgMembershipRole, TGroups } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import {
-  TemporaryAccess,
-  TGroupManagementService,
-  TGroupRoleInput,
-  TOrgGroupRole
-} from "@app/domains/platform/access-control/ce/module";
+import { Membership, TGroupManagementService, TGroupRoleInput } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
-  OrgRoles,
   OrgPermissionGroupActions,
   OrgPermissionSubjects,
   TOrgPermissionService,
@@ -47,20 +41,6 @@ export type TOrgGroupService = {
   listGroups(input: { actor: TActorContext }): Promise<(TGroups & { role: string; roleId: string | null })[]>;
 };
 
-const toBoundsTargets = (rolePermissions: TOrgRolePermission[]) =>
-  rolePermissions.map(({ permission, role }) => ({ permission, roleSlug: role?.slug }));
-
-// Slugs of the roles held now, to compare against the actor's own permission.
-const heldRoleSlugs = (roles: TOrgGroupRole[]) => [
-  ...new Set(
-    OrgRoles.rolesNeedingBounds(
-      roles
-        .filter((role) => TemporaryAccess.restore(role).isActive())
-        .map((role) => ({ role: role.customRoleSlug || role.role }))
-    ).map((role) => role.role)
-  )
-];
-
 const groupRoleOf = (role: string, resolved: TOrgRolePermission): TGroupRoleInput => ({
   slug: role,
   customRoleId: resolved.role?.id ?? null
@@ -85,10 +65,10 @@ export class OrgGroupService implements TOrgGroupService {
 
     const [requested] = await this.orgPermissionService.getOrgPermissionByRoles({ orgId: actor.org.id, roles: [role] });
     if (role !== OrgMembershipRole.NoAccess) {
-      permission.assertBounds({
+      permission.assertCanGrant({
         actions: OrgPermissionGroupActions.GrantPrivileges,
         subject: OrgPermissionSubjects.Groups,
-        targets: [{ permission: requested.permission }],
+        roles: [requested],
         message: "Failed to create group"
       });
     }
@@ -123,17 +103,17 @@ export class OrgGroupService implements TOrgGroupService {
 
     const held = await this.orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
-      roles: heldRoleSlugs(orgGroup.roles),
+      roles: Membership.boundedSlugsOf(orgGroup.roles),
       ignoreUnresolvedRoles: true
     });
 
     // IdP syncs match groups by name, so a rename can pull an IdP group's members into a more privileged group.
     // Bound it like adding a member.
     if (name && name !== group.name) {
-      permission.assertBounds({
+      permission.assertOutranks({
         actions: OrgPermissionGroupActions.AddMembers,
         subject: OrgPermissionSubjects.Groups,
-        targets: toBoundsTargets(held),
+        held,
         message: "Failed to rename a more privileged group"
       });
     }
@@ -144,16 +124,16 @@ export class OrgGroupService implements TOrgGroupService {
         orgId: actor.org.id,
         roles: [role]
       });
-      permission.assertBounds({
+      permission.assertOutranks({
         actions: OrgPermissionGroupActions.GrantPrivileges,
         subject: OrgPermissionSubjects.Groups,
-        targets: toBoundsTargets(held),
+        held,
         message: "Failed to change the roles of a more privileged group"
       });
-      permission.assertBounds({
+      permission.assertCanGrant({
         actions: OrgPermissionGroupActions.GrantPrivileges,
         subject: OrgPermissionSubjects.Groups,
-        targets: [{ permission: requested.permission }],
+        roles: [requested],
         message: "Failed to update group"
       });
       newRole = groupRoleOf(role, requested);

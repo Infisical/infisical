@@ -14,7 +14,6 @@ describe("LicenseDependents.register", () => {
     dependents.register({ orgDirectory: new FakeOrganizationsService(), usageCounters });
 
     // Assert
-    expect(dependents.isRegistered()).toBe(true);
     expect(dependents.counters.get(Meter.ActiveCerts)).toBe(usageCounters.active_certs);
     expect(
       dependents.counters

@@ -38,7 +38,7 @@ permission from what Access Control returns.
   custom role follows: a slug unique per owner, rules that template only `{{identity.*}}` (checked on the packed rules
   JSON-encoded twice, the form stored roles were checked in, so don't change the encoding), and no delete
   while a membership role uses it (the assignment foreign key catches one added after the count). Who may manage
-  roles, the RBAC plan and built-in roles belong to the owner (Organizations' `OrgRoleService`, Projects'
+  roles, the RBAC plan and built-in roles belong to the owner (Organizations' `OrgRoleService`, Project Management's
   `ProjectRoleService`). A new project copies its template's roles as stored with `Role.copyStored` and
   `within(tx).createRoles`, skipping the template check they passed when saved.
 - **Groups are EE.** `ee/` `GroupManagementService` creates a group with its org membership in one transaction,
@@ -52,8 +52,9 @@ permission from what Access Control returns.
   Org and resource grants are read on every call.
 - **Actors:** memberships, grants and privileges name their holder with `Actor` (`domains/lib/actor-context`);
   permission reads take `TPrincipalActor`, privilege writes `Actor<TPrivilegeHolderKind>`. Every kind-to-column mapping
-  lives in `ce/data-access/actor-columns.ts` (exhaustive records), so adding a kind is a compile error until each store
-  maps it. The steps for a new kind are in `src/domains/AGENTS.md` (Actors).
+  is an exhaustive record (`MEMBERSHIP_ACTOR_COLUMNS` in `ce/models/membership.ts`, `PRIVILEGE_ACTOR_COLUMNS` in
+  `ce/models/privilege.ts`, the rest in `ce/data-access/actor-columns.ts`), so adding a kind is a compile error until
+  each store maps it. The steps for a new kind are in `src/domains/AGENTS.md` (Actors).
 - **Writes go through `membershipService`** (`MembershipStore` over `memberships` + `membership_roles`,
   including the counts and access checks a write depends on, and `PrivilegeStore`). It stores rows
   and enforces only rules about the rows: at least one permanent role, temporary roles need a start and a range,

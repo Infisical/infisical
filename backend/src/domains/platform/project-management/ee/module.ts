@@ -74,7 +74,8 @@ export class ProjectManagementEeModule {
       actorContextService,
       membershipService,
       privilegeService,
-      projectPrivilegeLookupStore
+      projectPrivilegeLookupStore,
+      secretsPermissionService
     );
     this.projectPermissionsService = new ProjectPermissionsService(
       secretsPermissionService,

@@ -328,8 +328,7 @@ export class OrganizationStore implements TOrganizationStore {
   }
 
   async insert(organization: Organization): Promise<TOrganizationRow> {
-    const { id, name, slug, createdByUserId, orgWideSecretValueTrackingEnabled } = organization.toJSON();
-    const insert = { id, name, slug: slug as string, createdByUserId, orgWideSecretValueTrackingEnabled };
+    const insert = organization.toJSON();
     try {
       const [row] = (await this.connection
         .writer()(TableName.Organization)

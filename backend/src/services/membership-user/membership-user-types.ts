@@ -29,7 +29,6 @@ export interface TMembershipUserScopeFactory extends TMembershipUserScopeReadFac
     arg: TCreateMembershipUserDTO,
     newMemberCount: number
   ) => Promise<TMembershipReservation | undefined>;
-  onUpdateMembershipUserGuard: (arg: TUpdateMembershipUserDTO) => Promise<void>;
 }
 
 export type TMembershipReservation = {

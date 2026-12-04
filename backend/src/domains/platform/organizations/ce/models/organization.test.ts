@@ -5,13 +5,14 @@ import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
 import { actorOrg } from "../testing/actor-context-fixture";
+import { OrgLevel } from "./org-level";
 import { Organization } from "./organization";
 import { FOREIGN_SSO_SESSION_ERROR_NAME } from "./sso-policy";
 
-describe("Organization.assertLevel", () => {
+describe("OrgLevel.assertLevel", () => {
   test("should refuse a sub-org for a parent-only operation", () => {
     // Setup
-    const org = Organization.fromActorOrg(actorOrg({ rootOrgId: randomUUID() }));
+    const org = OrgLevel.of(actorOrg({ rootOrgId: randomUUID() }));
 
     // Action
     const result = () => org.assertLevel(OrganizationActionScope.ParentOrganization);
@@ -23,7 +24,7 @@ describe("Organization.assertLevel", () => {
 
   test("should refuse a root org for a child-only operation", () => {
     // Setup
-    const org = Organization.fromActorOrg(actorOrg());
+    const org = OrgLevel.of(actorOrg());
 
     // Action
     const result = () => org.assertLevel(OrganizationActionScope.ChildOrganization);
@@ -34,8 +35,8 @@ describe("Organization.assertLevel", () => {
 
   test("should allow each level its own operations and any level the shared ones", () => {
     // Setup
-    const root = Organization.fromActorOrg(actorOrg());
-    const sub = Organization.fromActorOrg(actorOrg({ rootOrgId: randomUUID() }));
+    const root = OrgLevel.of(actorOrg());
+    const sub = OrgLevel.of(actorOrg({ rootOrgId: randomUUID() }));
 
     // Action
     const allowed = () => {
@@ -50,12 +51,12 @@ describe("Organization.assertLevel", () => {
   });
 });
 
-describe("Organization.ssoPolicy", () => {
+describe("OrgLevel.ssoPolicy", () => {
   test("should check a sub-org session against the root org's IdP, not the sub-org's own id", () => {
     // Setup
     const rootOrgId = randomUUID();
     const subOrg = actorOrg({ rootOrgId, ssoPolicy: { authEnforced: true } });
-    const policy = Organization.fromActorOrg(subOrg).ssoPolicy();
+    const policy = OrgLevel.of(subOrg).ssoPolicy();
 
     // Action
     const fromRoot = policy.refusalFor({ authMethod: AuthMethod.OKTA_SAML, sessionRootOrgId: rootOrgId });
@@ -68,7 +69,7 @@ describe("Organization.ssoPolicy", () => {
 });
 
 describe("Organization.create", () => {
-  test("should make a root org with a suffixed slug, its creator and value tracking on from the start", () => {
+  test("should make an org with a suffixed slug, its creator and value tracking on from the start", () => {
     // Action
     const first = Organization.create({ name: "Acme Corp", createdByUserId: "user-1" }).toJSON();
     const second = Organization.create({ name: "Acme Corp" }).toJSON();
@@ -76,19 +77,18 @@ describe("Organization.create", () => {
     // Assert
     expect(first.slug).toMatch(/^acme-corp-[a-z0-9-]+$/);
     expect(second.slug).not.toBe(first.slug);
-    expect(first.rootOrgId).toBe(first.id);
     expect(first.createdByUserId).toBe("user-1");
     expect(second.createdByUserId).toBeNull();
     expect(first.orgWideSecretValueTrackingEnabled).toBe(true);
   });
 });
 
-describe("Organization group links", () => {
+describe("OrgLevel group links", () => {
   test("should let only a sub-org link its root's groups, and see its own and its root's groups", () => {
     // Setup
     const rootOrg = actorOrg();
-    const root = Organization.fromActorOrg(rootOrg);
-    const sub = Organization.fromActorOrg(actorOrg({ rootOrgId: rootOrg.id, parentOrgId: rootOrg.id }));
+    const root = OrgLevel.of(rootOrg);
+    const sub = OrgLevel.of(actorOrg({ rootOrgId: rootOrg.id, parentOrgId: rootOrg.id }));
     const rootGroup = { orgId: rootOrg.id, name: "Ops" };
     const ownGroup = { orgId: sub.id, name: "Local" };
 

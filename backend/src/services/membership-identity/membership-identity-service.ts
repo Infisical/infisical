@@ -202,14 +202,13 @@ export const membershipIdentityServiceFactory = ({
         if (identityDetails.projectId) {
           throw new BadRequestError({ message: "Failed to create project membership for a project scoped identity" });
         }
-        return [{ identityId: identityDetails.id }];
+        return [{ member: Actor.identity(identityId), fields: { identityId: identityDetails.id } }];
       }
     });
 
     const [added] = await membershipIdentityDAL.transaction((tx) =>
       projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
         addition,
-        actors: [Actor.identity(identityId)],
         ifAlreadyMember: "refuse"
       })
     );

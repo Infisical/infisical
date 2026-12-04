@@ -1,6 +1,5 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
-import type { Membership } from "@app/domains/platform/access-control/ce/module";
 import type { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
@@ -17,16 +16,6 @@ export type TProjectPermissionsService = {
   getMyPermissions(input: { actor: TActorContext; projectId: string }): Promise<TProjectPermissionsView>;
 };
 
-// Expired temporary roles are left out.
-const membershipRows = (memberships: Membership[]) =>
-  memberships.map((membership) => ({
-    id: membership.id,
-    actorUserId: membership.actor.type === ActorType.USER ? membership.actor.id : null,
-    actorGroupId: membership.viaGroupId,
-    roles: membership.activeRoles().map((role) => ({ role: role.role }))
-  }));
-
-// The only place in Project Management that reads folder grants. Every other check uses Projects Core's permission.
 export class ProjectPermissionsService implements TProjectPermissionsService {
   constructor(
     private readonly secretsPermissionService: TSecretsPermissionService,
@@ -37,7 +26,7 @@ export class ProjectPermissionsService implements TProjectPermissionsService {
     const permission = await this.secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId });
     return {
       permissions: permission.pack(),
-      memberships: membershipRows(permission.memberships),
+      memberships: permission.memberships.map((membership) => membership.toPermissionsView()),
       assumedPrivilegeDetails: await this.assumedPrivilegeDetails(actor, projectId)
     };
   }

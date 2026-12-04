@@ -668,17 +668,16 @@ export class MembershipStore implements TMembershipStore {
         knex.ref(actorColumn).withSchema(TableName.Membership).as("actorId"),
         knex.ref("isActive").withSchema(TableName.Membership)
       )) as { actorId: string; isActive: boolean }[];
-    const withDirectRow = new Set(direct.map((row) => row.actorId));
     const viaGroup = (await orgRows()
       .join(groupTable, `${groupTable}.groupId`, `${TableName.Membership}.actorGroupId`)
       .whereIn(`${groupTable}.${groupActorColumn}`, ids)
       .where(`${TableName.Membership}.isActive`, true)
       .select(knex.ref(groupActorColumn).withSchema(groupTable).as("actorId"))) as { actorId: string }[];
 
-    return new Set([
-      ...direct.filter((row) => row.isActive).map((row) => row.actorId),
-      ...viaGroup.map((row) => row.actorId).filter((actorId) => !withDirectRow.has(actorId))
-    ]);
+    return Membership.activeAccess(
+      direct.map((row): [string, boolean] => [row.actorId, row.isActive]),
+      viaGroup.map((row) => row.actorId)
+    );
   }
 
   static actorColumn(type: TActorKind): "actorUserId" | "actorIdentityId" | "actorGroupId" {

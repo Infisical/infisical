@@ -35,6 +35,7 @@ describe("ProjectMembershipService on Postgres", () => {
     const { project } = await h.factories.project({ orgId: org.id, environments: [] });
     const addition: TProjectMemberAddition = {
       scope: { scope: AccessScope.Project, orgId: org.id, projectId: project.id },
+      members: [Actor.user(user.id)],
       rootOrgId: org.id,
       roles: [{ role: ProjectMembershipRole.Viewer, isTemporary: false }],
       customRoleIds: new Map()
@@ -46,7 +47,6 @@ describe("ProjectMembershipService on Postgres", () => {
     const adding = h.db.transaction((tx) =>
       projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
         addition,
-        actors: [Actor.user(user.id)],
         ifAlreadyMember: "skip"
       })
     );
@@ -72,6 +72,7 @@ describe("ProjectMembershipService on Postgres", () => {
     const { project } = await h.factories.project({ orgId: org.id, environments: [] });
     const addition: TProjectMemberAddition = {
       scope: { scope: AccessScope.Project, orgId: org.id, projectId: project.id },
+      members: [Actor.user(user.id)],
       rootOrgId: org.id,
       roles: [{ role: ProjectMembershipRole.Member, isTemporary: false }],
       customRoleIds: new Map()
@@ -81,7 +82,6 @@ describe("ProjectMembershipService on Postgres", () => {
     const result = h.db.transaction(async (tx) => {
       await projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
         addition,
-        actors: [Actor.user(user.id)],
         ifAlreadyMember: "skip"
       });
       throw new Error("project keys failed");

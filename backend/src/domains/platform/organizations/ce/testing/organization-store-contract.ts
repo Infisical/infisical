@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import { OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 
-import { IncidentContact } from "../models/incident-contact";
 import { Organization } from "../models/organization";
 import { TIncidentContactStore, TOrganizationStore } from "../services/dependencies";
 import { actorOrg } from "./actor-context-fixture";
@@ -236,8 +235,8 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       const { incidentContactStore, newOrg } = await setup();
       const orgId = await newOrg();
       const otherOrgId = await newOrg();
-      const contact = await incidentContactStore.insert(IncidentContact.create({ orgId, email: "sec@acme.com" }));
-      await incidentContactStore.insert(IncidentContact.create({ orgId: otherOrgId, email: "sec@acme.com" }));
+      const contact = await incidentContactStore.insert({ orgId, email: "sec@acme.com" });
+      await incidentContactStore.insert({ orgId: otherOrgId, email: "sec@acme.com" });
 
       // Action
       const listed = await incidentContactStore.listByOrg(orgId);

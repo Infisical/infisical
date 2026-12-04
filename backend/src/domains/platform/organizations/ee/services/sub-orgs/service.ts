@@ -5,7 +5,7 @@ import { TTransaction } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
-  Organization,
+  OrgLevel,
   OrgRoles,
   OrgPermissionSubjects,
   OrgPermissionSubOrgActions,
@@ -88,7 +88,7 @@ export class SubOrgService implements TSubOrgService {
     private readonly membershipService: TMembershipService,
     private readonly subOrgStore: TSubOrgStore,
     // Sub-orgs are rows of `organizations`, so writes go through here.
-    private readonly organizationsService: Pick<TOrganizationsService, "renameSubOrganization" | "within">
+    private readonly organizationsService: TOrganizationsService
   ) {}
 
   async listSubOrgs({ actor, filter }: TListSubOrgsInput) {
@@ -202,7 +202,7 @@ export class SubOrgService implements TSubOrgService {
 
   // A sub-org's plan is its root's, so the actor's audit configuration holds for the root too.
   private async rootOrgActor(actor: TActorContext): Promise<TActorContext> {
-    if (!Organization.fromActorOrg(actor.org).isSubOrg()) return actor;
+    if (!OrgLevel.of(actor.org).isSubOrg()) return actor;
     const root = await this.actorContextService.forPrincipal({
       principal: actor.principal,
       orgId: actor.org.rootOrgId

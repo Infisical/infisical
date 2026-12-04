@@ -60,6 +60,24 @@ describe("Privilege.create", () => {
     expect(create).toThrow(new RuleViolationError({ message: "Temporary mode expects start time and range" }));
   });
 
+  test("should refuse an unparseable range or start time instead of storing an invalid end time", () => {
+    // Setup
+    const create = (temporaryRange: string, temporaryAccessStartTime: string) => () =>
+      Privilege.create({
+        projectId: "project-1",
+        actor: Actor.user("user-1"),
+        name: "temp",
+        rules: readSecrets,
+        isTemporary: true,
+        temporaryRange,
+        temporaryAccessStartTime
+      });
+
+    // Assert
+    expect(create("soon", "2030-01-01T00:00:00.000Z")).toThrow("Temporary mode expects start time and range");
+    expect(create("1h", "not-a-date")).toThrow("Temporary mode expects start time and range");
+  });
+
   test("should keep the name and rules it holds when the change leaves them out", () => {
     // Setup
     const privilege = permanent();

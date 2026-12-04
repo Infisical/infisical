@@ -4,9 +4,7 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { TTransaction } from "@app/domains/lib/transactions";
 import {
   Membership,
-  TemporaryAccess,
   TGroupMembershipFilter,
-  TGroupMembershipRoleView,
   TGroupMembershipView,
   TGroupService,
   TMembershipPlanFlags,
@@ -18,8 +16,8 @@ import {
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
+import { OrgLevel } from "../../models/org-level";
 import { OrgRoles } from "../../models/org-roles";
-import { Organization } from "../../models/organization";
 import {
   ORG_MEMBER_PERMISSIONS,
   OrgMemberKind,
@@ -27,7 +25,7 @@ import {
   OrgPermissionSubOrgActions
 } from "../../models/permissions/org-permission-set";
 import { TActorContextService } from "../actor-context/service";
-import { TOrgPermissionService, TOrgRolePermission } from "../org-permission/service";
+import { TOrgPermissionService } from "../org-permission/service";
 
 export type TOrgGroupMember = { id: string; name: string };
 
@@ -135,28 +133,6 @@ export type TOrgMembershipTransaction = {
 
 const orgScopeOf = (actor: TActorContext) => ({ scope: AccessScope.Organization as const, orgId: actor.org.id });
 
-const toBoundsTargets = (rolePermissions: TOrgRolePermission[]) =>
-  rolePermissions.map(({ permission, role }) => ({ permission, roleSlug: role?.slug }));
-
-// Slugs of the roles held now, to compare against the actor's own permission.
-const heldRoleSlugs = (roles: TGroupMembershipRoleView[]) => [
-  ...new Set(
-    OrgRoles.rolesNeedingBounds(
-      roles
-        .filter((role) => TemporaryAccess.restore(role).isActive())
-        .map((role) => ({ role: role.customRoleSlug || role.role }))
-    ).map((role) => role.role)
-  )
-];
-
-const heldSlugsOf = (membership: Membership) => [
-  ...new Set(
-    OrgRoles.rolesNeedingBounds(membership.activeRoles().map((assignment) => ({ role: assignment.effectiveSlug }))).map(
-      (role) => role.role
-    )
-  )
-];
-
 const membershipNotFound = (membershipId: string) =>
   new EntityNotFoundError({ message: `Organization membership with ID '${membershipId}' not found` });
 
@@ -174,7 +150,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     const groupRef = Actor.group(groupId);
     Membership.assertValidRoles(groupRef, roles);
 
-    const level = Organization.fromActorOrg(actor.org);
+    const level = OrgLevel.of(actor.org);
     level.assertCanLinkGroups();
     await this.assertCanLinkRootGroups(actor);
 
@@ -192,14 +168,12 @@ export class OrgMembershipService implements TOrgMembershipService {
       orgId: actor.org.id,
       roles: OrgRoles.rolesNeedingBounds(roles).map((role) => role.role)
     });
-    requested.forEach(({ permission: target }) =>
-      permission.assertBounds({
-        actions: grantPrivileges,
-        subject,
-        targets: [{ permission: target }],
-        message: "Failed to link group to sub-organization"
-      })
-    );
+    permission.assertCanGrant({
+      actions: grantPrivileges,
+      subject,
+      roles: requested,
+      message: "Failed to link group to sub-organization"
+    });
 
     await this.membershipService.addMembers({
       scope: orgScopeOf(actor),
@@ -217,7 +191,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: edit, subject });
 
-    const level = Organization.fromActorOrg(actor.org);
+    const level = OrgLevel.of(actor.org);
     const group = await this.findVisibleGroup(actor, groupId);
     if (level.isLinkedFromRoot(group)) await this.assertCanLinkRootGroups(actor);
 
@@ -228,34 +202,31 @@ export class OrgMembershipService implements TOrgMembershipService {
     const current = await this.groupService.findGroupMembership(orgScopeOf(actor), groupId);
     const held = await this.orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
-      roles: current ? heldRoleSlugs(current.roles) : [],
+      roles: current ? Membership.boundedSlugsOf(current.roles) : [],
       ignoreUnresolvedRoles: true
     });
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: grantPrivileges,
       subject,
-      targets: toBoundsTargets(held),
+      held,
       message: "Failed to change the roles of a more privileged group"
     });
-    requested.forEach(({ permission: target }) =>
-      permission.assertBounds({
-        actions: grantPrivileges,
-        subject,
-        targets: [{ permission: target }],
-        message: "Failed to create group org membership"
-      })
-    );
+    permission.assertCanGrant({
+      actions: grantPrivileges,
+      subject,
+      roles: requested,
+      message: "Failed to create group org membership"
+    });
 
     // Clients rely on this refusal order: plan, then the role rules, then whether the group is a member.
     const plan = await this.planFlags(actor.org.id, roles);
     Membership.assertPlanAllowsRoles(Actor.group(groupId), roles, OrgRoles.builtInSlugs, plan);
     Membership.assertValidRoles(Actor.group(groupId), roles);
 
-    const membership = await this.membershipService.getMember(orgScopeOf(actor), Actor.group(groupId));
-    if (!membership) throw new RuleViolationError({ message: "Group doesn't have membership" });
+    if (!current) throw new RuleViolationError({ message: "Group doesn't have membership" });
 
     await this.membershipService.changeMembership({
-      membershipId: membership.id,
+      membershipId: current.id,
       roles,
       builtInRoles: OrgRoles.builtInSlugs,
       plan
@@ -272,19 +243,19 @@ export class OrgMembershipService implements TOrgMembershipService {
     permission.assert({ action: remove, subject });
 
     const group = await this.findVisibleGroup(actor, groupId);
-    Organization.fromActorOrg(actor.org).assertGroupIsUnlinkable(group);
+    OrgLevel.of(actor.org).assertGroupIsUnlinkable(group);
     await this.assertCanLinkRootGroups(actor);
 
     const current = await this.groupService.findGroupMembership(orgScopeOf(actor), groupId);
     const held = await this.orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
-      roles: current ? heldRoleSlugs(current.roles) : [],
+      roles: current ? Membership.boundedSlugsOf(current.roles) : [],
       ignoreUnresolvedRoles: true
     });
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: remove,
       subject,
-      targets: toBoundsTargets(held),
+      held,
       message: "Failed to remove a more privileged group from the organization"
     });
     if (!current) throw new RuleViolationError({ message: "Group doesn't have membership" });
@@ -338,15 +309,13 @@ export class OrgMembershipService implements TOrgMembershipService {
       targetOps.push({ action: edit, message: "Failed to change the activation status of this org member" });
     }
     if (targetOps.length) {
-      const held = toBoundsTargets(
-        await this.orgPermissionService.getOrgPermissionByRoles({
-          orgId,
-          roles: heldSlugsOf(membership),
-          ignoreUnresolvedRoles: true
-        })
-      );
+      const held = await this.orgPermissionService.getOrgPermissionByRoles({
+        orgId,
+        roles: membership.boundedRoleSlugs(),
+        ignoreUnresolvedRoles: true
+      });
       targetOps.forEach(({ action, message }) =>
-        permission.assertBounds({ actions: action, subject, targets: held, message })
+        permission.assertOutranks({ actions: action, subject, held, message })
       );
     }
 
@@ -370,13 +339,10 @@ export class OrgMembershipService implements TOrgMembershipService {
     }
 
     if (role && OrgRoles.rolesNeedingBounds([{ role }]).length) {
-      const requested = toBoundsTargets(
-        await this.orgPermissionService.getOrgPermissionByRoles({ orgId, roles: [role] })
-      );
-      permission.assertBounds({
+      permission.assertCanGrant({
         actions: grantPrivileges,
         subject,
-        targets: requested,
+        roles: await this.orgPermissionService.getOrgPermissionByRoles({ orgId, roles: [role] }),
         message: "Failed to assign the requested role to an org member"
       });
     }
@@ -410,17 +376,15 @@ export class OrgMembershipService implements TOrgMembershipService {
     const missing = membershipIds.filter((id) => !foundIds.has(id));
     if (missing.length) throw membershipNotFound(missing.join("', '"));
 
-    const held = toBoundsTargets(
-      await this.orgPermissionService.getOrgPermissionByRoles({
-        orgId,
-        roles: [...new Set(found.flatMap(heldSlugsOf))],
-        ignoreUnresolvedRoles: true
-      })
-    );
-    permission.assertBounds({
+    const held = await this.orgPermissionService.getOrgPermissionByRoles({
+      orgId,
+      roles: [...new Set(found.flatMap((membership) => membership.boundedRoleSlugs()))],
+      ignoreUnresolvedRoles: true
+    });
+    permission.assertOutranks({
       actions: remove,
       subject,
-      targets: held,
+      held,
       message: "Failed to remove this member from the organization"
     });
   }
@@ -445,14 +409,12 @@ export class OrgMembershipService implements TOrgMembershipService {
       orgId: actor.org.id,
       roles: OrgRoles.rolesNeedingBounds(roles).map((role) => role.role)
     });
-    requested.forEach(({ permission: target }) =>
-      permission.assertBounds({
-        actions: grantPrivileges,
-        subject,
-        targets: [{ permission: target }],
-        message: "Failed to update identity org membership"
-      })
-    );
+    permission.assertCanGrant({
+      actions: grantPrivileges,
+      subject,
+      roles: requested,
+      message: "Failed to update identity org membership"
+    });
 
     const customRoleIds = await this.membershipService.resolveRoles({
       scope: orgScopeOf(actor),
@@ -483,23 +445,21 @@ export class OrgMembershipService implements TOrgMembershipService {
     const current = await this.membershipService.getMember(orgScopeOf(actor), identity);
     const held = await this.orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
-      roles: current ? heldSlugsOf(current) : [],
+      roles: current ? current.boundedRoleSlugs() : [],
       ignoreUnresolvedRoles: true
     });
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: grantPrivileges,
       subject,
-      targets: toBoundsTargets(held),
+      held,
       message: "Failed to change the roles of a more privileged identity"
     });
-    requested.forEach(({ permission: target }) =>
-      permission.assertBounds({
-        actions: grantPrivileges,
-        subject,
-        targets: [{ permission: target }],
-        message: "Failed to update identity org membership"
-      })
-    );
+    permission.assertCanGrant({
+      actions: grantPrivileges,
+      subject,
+      roles: requested,
+      message: "Failed to update identity org membership"
+    });
     await assertIdentity();
 
     // Clients rely on this refusal order: plan, then the role rules, then whether the identity is a member.
@@ -542,13 +502,13 @@ export class OrgMembershipService implements TOrgMembershipService {
     const current = await this.membershipService.getMember(orgScopeOf(actor), identity);
     const held = await this.orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
-      roles: current ? heldSlugsOf(current) : [],
+      roles: current ? current.boundedRoleSlugs() : [],
       ignoreUnresolvedRoles: true
     });
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: remove,
       subject,
-      targets: toBoundsTargets(held),
+      held,
       message: "Failed to remove a more privileged identity from the organization"
     });
 
@@ -646,7 +606,7 @@ export class OrgMembershipService implements TOrgMembershipService {
 
   private async findVisibleGroup(actor: TActorContext, groupId: string) {
     const [group] = await this.groupService.findGroupsByIds({ ids: [groupId] });
-    if (!group || !Organization.fromActorOrg(actor.org).isGroupVisible(group)) {
+    if (!group || !OrgLevel.of(actor.org).isGroupVisible(group)) {
       throw new EntityNotFoundError({ message: `Group with ID '${groupId}' not found` });
     }
     return group;

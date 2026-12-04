@@ -13,6 +13,8 @@ export type TProjectScope = { scope: AccessScope.Project; orgId: string; project
 
 export type TProjectMemberAddition = {
   scope: TProjectScope;
+  // Exactly the members authorizeAdd checked.
+  members: Actor[];
   rootOrgId: string;
   roles: TRoleInput[];
   customRoleIds: TCustomRoleIds;
@@ -39,11 +41,7 @@ export type TProjectMembersRemoval = {
 
 export type TProjectMembershipTransaction = {
   // Rechecks active org access for users and identities under the org-access locks.
-  addMembers(input: {
-    addition: TProjectMemberAddition;
-    actors: Actor[];
-    ifAlreadyMember: "skip" | "refuse";
-  }): Promise<Membership[]>;
+  addMembers(input: { addition: TProjectMemberAddition; ifAlreadyMember: "skip" | "refuse" }): Promise<Membership[]>;
   applyChange(change: TProjectMemberChange): Promise<Membership>;
   // Also removes the membership's privileges in the project. Empty when the row was already gone.
   removeMembers(input: {
@@ -60,17 +58,15 @@ export class ProjectMembershipTransaction implements TProjectMembershipTransacti
   ) {}
 
   async addMembers({
-    addition: { scope, rootOrgId, roles, customRoleIds },
-    actors,
+    addition: { scope, members, rootOrgId, roles, customRoleIds },
     ifAlreadyMember
   }: {
     addition: TProjectMemberAddition;
-    actors: Actor[];
     ifAlreadyMember: "skip" | "refuse";
   }): Promise<Membership[]> {
     const { added } = await this.membershipService.within(this.tx).addMembers({
       scope,
-      actors,
+      actors: members,
       roles,
       customRoleIds,
       ifAlreadyMember,

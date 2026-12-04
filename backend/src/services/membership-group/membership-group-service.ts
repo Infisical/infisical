@@ -101,7 +101,6 @@ export const membershipGroupServiceFactory = ({
 }: TMembershipGroupServiceFactoryDep) => {
   const projectFactory = newProjectMembershipGroupFactory({ secretsPermissionService });
 
-  // Org group links are served by the Organizations domain.
   const $projectOf = (scopeData: TCreateMembershipGroupDTO["scopeData"]) => {
     if (scopeData.scope !== AccessScope.Project) throw new BadRequestError({ message: "Expected a project scope" });
     return scopeData.projectId;
@@ -132,14 +131,13 @@ export const membershipGroupServiceFactory = ({
       roles: data.roles,
       checkTargets: async () => {
         group = await $findLinkedGroup(data.groupId, dto.actor.org.id);
-        return [{ groupName: group.name }];
+        return [{ member: Actor.group(data.groupId), fields: { groupName: group.name } }];
       }
     });
 
     const [added] = await membershipGroupDAL.transaction((tx) =>
       projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
         addition,
-        actors: [Actor.group(data.groupId)],
         ifAlreadyMember: "refuse"
       })
     );

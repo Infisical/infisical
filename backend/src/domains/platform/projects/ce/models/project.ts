@@ -31,8 +31,8 @@ const toDate = (value: Date | string | null | undefined): Date | null => {
 const releasedSlug = () => `del-${alphaNumericNanoId(20)}`;
 
 export class Project {
-  // Same grace period as a deleted environment.
-  static readonly SOFT_DELETE_GRACE_MS = 14 * 24 * 60 * 60 * 1000;
+  static readonly SOFT_DELETE_GRACE_DAYS = 14;
+  static readonly SOFT_DELETE_GRACE_MS = Project.SOFT_DELETE_GRACE_DAYS * 24 * 60 * 60 * 1000;
 
   private constructor(
     private readonly idValue: string,

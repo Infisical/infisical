@@ -1,9 +1,6 @@
 import crypto from "node:crypto";
 
-import msFn, { StringValue } from "ms";
-
 import { ProjectMembershipRole, TemporaryPermissionMode, TMembershipRoles } from "@app/db/schemas";
-import { RuleViolationError } from "@app/domains/lib/errors";
 import { asDate } from "@app/lib/fn/dates";
 
 import { Grant } from "./grant";
@@ -62,18 +59,14 @@ export class RoleAssignment {
       });
     }
 
-    const rangeMs = input.temporaryRange ? msFn(input.temporaryRange as StringValue) : undefined;
-    const startsAt = input.temporaryAccessStartTime ? new Date(input.temporaryAccessStartTime) : null;
-    if (!startsAt || Number.isNaN(startsAt.getTime()) || typeof rangeMs !== "number" || Number.isNaN(rangeMs)) {
-      throw new RuleViolationError({ message: "Temporary role must have access start time and range" });
-    }
+    const { startsAt, endsAt } = TemporaryAccess.window(input, "Temporary role must have access start time and range");
     return RoleAssignment.restore({
       ...base,
       isTemporary: true,
       temporaryMode: TemporaryPermissionMode.Relative,
       temporaryRange: input.temporaryRange,
       temporaryAccessStartTime: startsAt,
-      temporaryAccessEndTime: new Date(startsAt.getTime() + rangeMs)
+      temporaryAccessEndTime: endsAt
     });
   }
 

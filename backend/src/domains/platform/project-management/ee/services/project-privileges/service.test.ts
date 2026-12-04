@@ -9,6 +9,7 @@ import type { TActorContextService } from "@app/domains/platform/organizations/c
 import {
   Project,
   ProjectPermission,
+  ProjectPermissionActions,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
   ProjectPermissionSecretActions,
@@ -17,6 +18,7 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
+import { FakeSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-permission-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { InMemoryProjectPrivilegeLookupStore } from "../../testing/in-memory-project-privilege-lookup-store";
@@ -30,8 +32,12 @@ const ACTOR_ID = "actor-user";
 const TARGET_ID = "target-user";
 const IDENTITY_ID = "target-identity";
 
-const readSecrets = [{ subject: ProjectPermissionSub.Secrets, action: [ProjectPermissionSecretActions.ReadValue] }];
-const readEnvironments = [{ subject: ProjectPermissionSub.Environments, action: ["read"] }];
+const readSecrets: Rule[] = [
+  { subject: ProjectPermissionSub.Secrets, action: [ProjectPermissionSecretActions.ReadValue] }
+];
+const readEnvironments: Rule[] = [
+  { subject: ProjectPermissionSub.Environments, action: [ProjectPermissionActions.Read] }
+];
 
 const grantMembers: Rule = {
   action: [
@@ -57,7 +63,7 @@ const actorContext = (shouldUseNewPrivilegeSystem = true) =>
   }) as unknown as TActorContext;
 
 // A permission that also says which actors hold a direct project membership, as a resolved one does.
-const permissionOf = (rules: Rule[], directMembers: { type: ActorType; id: string }[]) =>
+const permissionOf = (rules: Rule[], directMembers: { type: ActorType; id: string }[], usesNewPrivilegeSystem = true) =>
   Object.defineProperty(
     ProjectPermission.build({
       rules: RuleSet.of(rules),
@@ -72,7 +78,7 @@ const permissionOf = (rules: Rule[], directMembers: { type: ActorType; id: strin
       grants: ActorGrants.empty(),
       principal: { type: ActorType.USER, id: ACTOR_ID, authMethod: null } as TActorContext["principal"],
       identity: RuleIdentity.create({ id: ACTOR_ID, username: "", metadata: {} }),
-      usesNewPrivilegeSystem: true
+      usesNewPrivilegeSystem
     }),
     "memberships",
     { value: directMembers.map((actor) => ({ actor })) }
@@ -81,8 +87,16 @@ const permissionOf = (rules: Rule[], directMembers: { type: ActorType; id: strin
 const setup = ({
   actorRules = [grantMembers, grantIdentities],
   targetIsMember = true,
-  allowsAdditionalPrivileges = true
-}: { actorRules?: Rule[]; targetIsMember?: boolean; allowsAdditionalPrivileges?: boolean } = {}) => {
+  allowsAdditionalPrivileges = true,
+  usesNewPrivilegeSystem = true,
+  targetFolderGrantRules = []
+}: {
+  actorRules?: Rule[];
+  targetIsMember?: boolean;
+  allowsAdditionalPrivileges?: boolean;
+  usesNewPrivilegeSystem?: boolean;
+  targetFolderGrantRules?: Rule[];
+} = {}) => {
   const accessControl = buildAccessControl();
   const projectsService = new FakeProjectsService();
   projectsService.rows.set(PROJECT_ID, {
@@ -98,12 +112,16 @@ const setup = ({
   lookupStore.addIdentity(IDENTITY_ID, { name: "deployer" });
 
   const targetMembers = targetIsMember ? [Actor.user(TARGET_ID), Actor.identity(IDENTITY_ID)] : [];
-  const actorPermission = permissionOf(actorRules, [Actor.user(ACTOR_ID)]);
-  const targetPermission = permissionOf([], targetMembers);
+  const actorPermission = permissionOf(actorRules, [Actor.user(ACTOR_ID)], usesNewPrivilegeSystem);
+  const targetPermission = permissionOf([], targetMembers, usesNewPrivilegeSystem);
+  const targetPermissionWithFolderGrants = permissionOf(targetFolderGrantRules, targetMembers, usesNewPrivilegeSystem);
   const projectPermissionService = {
     getProjectPermission: async ({ actor }: { actor: TActorContext }) =>
       actor.principal.id === ACTOR_ID ? actorPermission : targetPermission
   } as unknown as TProjectPermissionService;
+  const secretsPermissionService = new FakeSecretsPermissionService();
+  secretsPermissionService.getProjectPermissionWithFolderGrants = async ({ actor }: { actor: TActorContext }) =>
+    actor.principal.id === ACTOR_ID ? actorPermission : targetPermissionWithFolderGrants;
   const actorContextService = {
     forPrincipal: async ({ principal }: { principal: unknown }) =>
       ({ principal, org: { id: ORG_ID } }) as unknown as TActorContext,
@@ -117,7 +135,8 @@ const setup = ({
     actorContextService,
     accessControl.membershipService,
     accessControl.privilegeService,
-    lookupStore
+    lookupStore,
+    secretsPermissionService
   );
   const seedMembers = async () => {
     if (!targetIsMember) return;
@@ -450,6 +469,40 @@ describe("ProjectPrivilegeService grant bounds under the new privilege system", 
       actor: Actor.user(TARGET_ID)
     });
     expect(unchanged.name).toBe("held");
+  });
+});
+
+describe("ProjectPrivilegeService grant bounds under the legacy privilege system", () => {
+  test("should refuse an actor who lacks the secret access the target holds through a folder grant", async () => {
+    // Setup
+    const { service, seedMembers } = setup({
+      actorRules: [grantMembers, grantIdentities],
+      usesNewPrivilegeSystem: false,
+      targetFolderGrantRules: readSecrets
+    });
+    await seedMembers();
+
+    // Action
+    const result = create(service, readEnvironments, { actor: actorContext(false) });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
+  });
+
+  test("should let an actor who holds everything the target holds grant on top of it", async () => {
+    // Setup
+    const { service, seedMembers } = setup({
+      actorRules: [grantMembers, grantIdentities, ...readSecrets, ...readEnvironments],
+      usesNewPrivilegeSystem: false,
+      targetFolderGrantRules: readSecrets
+    });
+    await seedMembers();
+
+    // Action
+    const result = create(service, readEnvironments, { actor: actorContext(false) });
+
+    // Assert
+    await expect(result).resolves.toEqual(expect.objectContaining({ name: "extra" }));
   });
 });
 

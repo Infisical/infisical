@@ -142,6 +142,70 @@ describe("OrgMembershipService.authorizeUserUpdate", () => {
     );
   });
 
+  test("should refuse a member manager changing an admin's role on the legacy privilege system", async () => {
+    // Setup
+    const { service, root, addUser, seed } = await arrange({ newPrivilegeSystem: false });
+    const manager = await seed.role({
+      owner: { orgId: root.id },
+      slug: "member-manager",
+      permissions: packRules([
+        {
+          action: [
+            OrgPermissionMemberActions.Read,
+            OrgPermissionMemberActions.Edit,
+            OrgPermissionMemberActions.GrantPrivileges
+          ],
+          subject: OrgPermissionSubjects.Member
+        }
+      ])
+    });
+    const managerUser = await addUser(root.id, OrgMembershipRole.Custom, randomUUID(), manager.id);
+    const admin = await addUser(root.id, OrgMembershipRole.Admin);
+
+    // Action
+    const result = service.authorizeUserUpdate({
+      actor: actorContext({ principal: userPrincipal({ id: managerUser.userId }), org: root }),
+      orgId: root.id,
+      membershipId: admin.membershipId,
+      role: OrgMembershipRole.NoAccess
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("Failed to change the roles or attributes of this org member");
+  });
+
+  test("should refuse granting a role above the acting member manager on the legacy privilege system", async () => {
+    // Setup
+    const { service, root, addUser, seed } = await arrange({ newPrivilegeSystem: false });
+    const manager = await seed.role({
+      owner: { orgId: root.id },
+      slug: "member-manager",
+      permissions: packRules([
+        {
+          action: [
+            OrgPermissionMemberActions.Read,
+            OrgPermissionMemberActions.Edit,
+            OrgPermissionMemberActions.GrantPrivileges
+          ],
+          subject: OrgPermissionSubjects.Member
+        }
+      ])
+    });
+    const managerUser = await addUser(root.id, OrgMembershipRole.Custom, randomUUID(), manager.id);
+    const target = await addUser(root.id, OrgMembershipRole.NoAccess);
+
+    // Action
+    const result = service.authorizeUserUpdate({
+      actor: actorContext({ principal: userPrincipal({ id: managerUser.userId }), org: root }),
+      orgId: root.id,
+      membershipId: target.membershipId,
+      role: OrgMembershipRole.Admin
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("Failed to assign the requested role to an org member");
+  });
+
   test("should refuse demoting the org's last admin and leave the membership as it was", async () => {
     // Setup
     const { service, inRoot, root, actorId, memberOf, apply } = await arrange();

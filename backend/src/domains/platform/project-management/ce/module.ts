@@ -50,12 +50,10 @@ export type {
 } from "./services/project-roles/service";
 export type { TProjectAccessNotifier } from "./services/dependencies";
 export { ProjectProductPolicy } from "./models/project-product-policies";
-export const projectProductPolicy = (projectType: string | null | undefined) =>
-  ProjectProductPolicy.forType(projectType);
 export const getPredefinedProjectRoles = ({ projectId, projectType }: { projectId: string; projectType: string }) =>
   ProjectProductPolicy.forType(projectType).builtInRoles(projectId);
 export { registerOrgAdminProjectRouter } from "./router/org-admin-project-router";
-export { deletedBySchema, projectWithEnv, registerProjectRouter } from "./router/project-router";
+export { projectWithEnv, registerProjectRouter } from "./router/project-router";
 export type { TProjectRouterDeps } from "./router/project-router";
 export type { TProjectsRouterDeps } from "./router/types";
 

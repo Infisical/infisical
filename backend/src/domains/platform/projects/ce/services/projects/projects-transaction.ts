@@ -10,7 +10,6 @@ export type TProjectsTransaction = {
   lockAndCountWorkspaces(orgId: string): Promise<number>;
   // Refuses a chosen slug the org already uses and fields too long for their columns.
   insertProject(input: TNewProjectInput): Promise<Project>;
-  findProject(projectId: string): Promise<Project | null>;
   // Deleted projects too.
   findIncludingDeleted(projectId: string): Promise<Project | null>;
   // Null unless it's deleted and still in its grace period.
@@ -42,10 +41,6 @@ export class ProjectsTransaction implements TProjectsTransaction {
       }
       return stores.projectStore.insert(project);
     });
-  }
-
-  findProject(projectId: string): Promise<Project | null> {
-    return this.transactionRunner.run(({ stores }) => stores.projectStore.findById(projectId));
   }
 
   findIncludingDeleted(projectId: string): Promise<Project | null> {

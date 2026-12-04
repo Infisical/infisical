@@ -261,7 +261,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     groupManagementService: accessControlEe.groupManagementService,
     actorContextService: organizations.actorContextService,
     membershipService: accessControl.membershipService,
-    organizationsService: organizations.organizationsService
+    organizationsService
   });
   const projects = new ProjectsModule({
     db: deps.db,
@@ -312,7 +312,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     roleService: accessControl.roleService,
     eventEmitterService: events.eventEmitterService,
     licenseService: license.licenseService,
-    organizationsService: organizations.organizationsService,
+    organizationsService,
     secretsEnvironmentService: secrets.secretsEnvironmentService,
     secretsPermissionService: secrets.secretsPermissionService
   });

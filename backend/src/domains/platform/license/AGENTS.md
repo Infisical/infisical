@@ -22,7 +22,7 @@ anyone can edit into a paid one.
 | `ce/models/`                  | `Plan`, `InstanceEntitlements`, `SeatUsage`, `Meter`. No feature data                                                                                                                                                                                                                                   |
 | `ce/data-access/`             | `PlanCache`, `UsageReportCache` (key store) and their key names; `InstanceEntitlementsCache` (in memory)                                                                                                                                                                                                |
 | `ce/services/`                | `license/`, `usage-metering/`, `usage-report/`, `dependencies.ts`                                                                                                                                                                                                                                       |
-| `ce/services/helpers/`        | `UsageQueue`, `usage-counters.ts` (`CounterRegistry`), `license-dependents.ts` (`LicenseDependents`), and the License Server billing and entitlement shapes (`license-server-types.ts`, with `TLicenseServerBilling`)                                                                                                            |
+| `ce/services/helpers/`        | `UsageQueue`, `usage-counters.ts` (`seatUsageCounters`), `license-dependents.ts` (`LicenseDependents`), and the License Server billing and entitlement shapes (`license-server-types.ts`, with `TLicenseServerBilling`)                                                                                 |
 | `ee/services/license-policy/` | `LicensePolicyService` (the instance's license: cloud, online or offline key, or community; and cloud org plans), with `default-features.ts` (the free tier only), `license-key.ts` (key parsing, offline key shape), entitlement projection (the only place the free tier is applied), feature mapping |
 | `ee/clients/license-server/`  | `LicenseServerClient` (entitlements, billing, usage) for both cloud and self-hosted, the self-hosted token provider, error mapping                                                                                                                                                                      |
 
@@ -110,7 +110,7 @@ Rules:
   `LicenseServerClient`, which `domains.ts` hands only to the Billing domain (`platform/billing`). License never calls
   them.
 - **Every counter explains its count.** A `TUsageCounter` supplies `breakdown(orgId)` beside `count(orgId)`, built on the
-  same query rules (`projectIdentityEntities`, the billable-actor filter, the cert quota-key attribution), so the billed figure and its per-org and per-project split agree; `CounterRegistry` refuses a
+  same query rules (`projectIdentityEntities`, the billable-actor filter, the cert quota-key attribution), so the billed figure and its per-org and per-project split agree; the `TUsageCounter` type refuses a
   counter without one. `usageMeteringService.getUsageBreakdown(meter, orgId)` passes the scope through as given (no
   self-hosted switch, unlike `countUsage`): the caller decides between a root org and `null` for the whole instance.
 - **A failed renewal reaches the org as the `subscription_payment_failed` plan notice**, pulled with the plan since
