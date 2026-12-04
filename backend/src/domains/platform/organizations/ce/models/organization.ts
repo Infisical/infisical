@@ -1,40 +1,36 @@
-import { OrganizationActionScope } from "@app/db/schemas";
-import type { TActorOrg } from "@app/domains/lib/actor-context";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
+import crypto from "node:crypto";
 
-import { SsoPolicy } from "./sso-policy";
+import slugify from "@sindresorhus/slugify";
 
-// The org a request acts in, as the auth middleware loaded it.
+import { alphaNumericNanoId } from "@app/lib/nanoid";
+
+export type TOrganizationRecord = {
+  id: string;
+  name: string;
+  slug: string;
+  createdByUserId: string | null;
+  // New orgs write the org-scoped secret value digest from day one, so no backfill. The column defaults to false so an
+  // org an older replica creates mid-deploy isn't marked complete.
+  orgWideSecretValueTrackingEnabled: boolean;
+};
+
+// A new root org, about to be inserted. The rules for the org a request acts at are on OrgLevel; reads for the API
+// return the store's rows, which carry columns other domains own.
 export class Organization {
-  private constructor(private readonly org: TActorOrg) {}
+  private constructor(private readonly record: TOrganizationRecord) {}
 
-  static fromActorOrg(org: TActorOrg): Organization {
-    return new Organization({ ...org, ssoPolicy: { ...org.ssoPolicy } });
+  // The random slug suffix lets two orgs share a name.
+  static create({ name, createdByUserId = null }: { name: string; createdByUserId?: string | null }): Organization {
+    return new Organization({
+      id: crypto.randomUUID(),
+      name,
+      slug: slugify(`${name}-${alphaNumericNanoId(4)}`),
+      createdByUserId,
+      orgWideSecretValueTrackingEnabled: true
+    });
   }
 
-  get id(): string {
-    return this.org.id;
-  }
-
-  get rootOrgId(): string {
-    return this.org.rootOrgId;
-  }
-
-  isSubOrg(): boolean {
-    return this.org.rootOrgId !== this.org.id;
-  }
-
-  assertLevel(scope: OrganizationActionScope): void {
-    if (scope === OrganizationActionScope.ParentOrganization && this.isSubOrg()) {
-      throw new PermissionDeniedError({ message: "Child organization cannot do this operation" });
-    }
-    if (scope === OrganizationActionScope.ChildOrganization && !this.isSubOrg()) {
-      throw new PermissionDeniedError({ message: "Parent organization cannot do this operation" });
-    }
-  }
-
-  // Comes from the root org: every session in the org tree has to satisfy it.
-  ssoPolicy(): SsoPolicy {
-    return SsoPolicy.restore({ rootOrgId: this.org.rootOrgId, ...this.org.ssoPolicy });
+  toJSON(): TOrganizationRecord {
+    return { ...this.record };
   }
 }

@@ -9,26 +9,12 @@ import {
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectSecretScanningProjectId } from "@app/server/plugins/inject-secret-scanning-project-id";
 
-import { registerDeprecatedProjectRoleRouter } from "./deprecated-project-role-router";
 import { registerGatewayV2Router } from "./gateway-router";
-import { registerIdentityProjectAdditionalPrivilegeRouter } from "./identity-project-additional-privilege-router";
 import { registerRelayV2Router } from "./relay-router";
 import { registerSecretApprovalPolicyRouter } from "./secret-approval-policy-router";
 import { registerSecretVersionRouter } from "./secret-version-router";
 
 export const registerV2EERoutes = async (server: FastifyZodProvider) => {
-  await server.register(
-    async (projectRouter) => {
-      // this has been depreciated and moved to /api/v1/projects
-      await projectRouter.register(registerDeprecatedProjectRoleRouter);
-    },
-    { prefix: "/workspace" }
-  );
-
-  await server.register(registerIdentityProjectAdditionalPrivilegeRouter, {
-    prefix: "/identity-project-additional-privilege"
-  });
-
   await server.register(registerGatewayV2Router, { prefix: "/gateways" });
 
   await server.register(registerSecretApprovalPolicyRouter, { prefix: "/secret-approvals" });

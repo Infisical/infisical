@@ -188,6 +188,61 @@ actions:
   - target: $.paths['/api/v1/approval-policies/cert-code-signing/requests/{requestId}/approve'].post
     update:
       operationId: approveCertCodeSigningApprovalRequest
+  # PAM access is another approval type on the same generic routes.
+  - target: $.paths['/api/v1/approval-policies/pam-access'].post
+    update:
+      operationId: createPamAccessApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/pam-access'].get
+    update:
+      operationId: listPamAccessApprovalPolicies
+  - target: $.paths['/api/v1/approval-policies/pam-access/{policyId}'].get
+    update:
+      operationId: getPamAccessApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/pam-access/{policyId}'].patch
+    update:
+      operationId: updatePamAccessApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/pam-access/{policyId}'].delete
+    update:
+      operationId: deletePamAccessApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/pam-access/requests'].get
+    update:
+      operationId: listPamAccessApprovalRequests
+  - target: $.paths['/api/v1/approval-policies/pam-access/requests'].post
+    update:
+      operationId: createPamAccessApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/pam-access/requests/{requestId}'].get
+    update:
+      operationId: getPamAccessApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/pam-access/requests/{requestId}/approve'].post
+    update:
+      operationId: approvePamAccessApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/pam-access/requests/{requestId}/reject'].post
+    update:
+      operationId: rejectPamAccessApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/pam-access/auto-approval/catalog'].get
+    update:
+      operationId: getPamAccessAutoApprovalCatalog
+  - target: $.paths['/api/v1/approval-policies/pam-access/auto-approval/options'].get
+    update:
+      operationId: listPamAccessAutoApprovalOptions
+  - target: $.paths['/api/v1/approval-policies/pam-access/check-policy-match'].post
+    update:
+      operationId: checkPamAccessPolicyMatch
+  - target: $.paths['/api/v1/approval-policies/pam-access/requests/{requestId}/cancel'].post
+    update:
+      operationId: cancelPamAccessApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/pam-access/requests/{requestId}/break-glass'].post
+    update:
+      operationId: breakGlassPamAccessApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/pam-access/grants'].get
+    update:
+      operationId: listPamAccessApprovalGrants
+  - target: $.paths['/api/v1/approval-policies/pam-access/grants/{grantId}'].get
+    update:
+      operationId: getPamAccessApprovalGrant
+  - target: $.paths['/api/v1/approval-policies/pam-access/grants/{grantId}/revoke'].post
+    update:
+      operationId: revokePamAccessApprovalGrant
   - target: $.paths['/api/v1/cert-manager/certificates/certificate-requests'].get.parameters[?(@.name == 'profileIds')].schema.allOf
     remove: true
   - target: $.paths['/api/v1/cert-manager/certificates/certificate-requests'].get.parameters[?(@.name == 'profileIds')].schema

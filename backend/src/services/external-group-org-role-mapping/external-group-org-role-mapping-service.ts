@@ -10,7 +10,7 @@ import {
 import { BadRequestError } from "@app/lib/errors";
 import { constructGroupOrgMembershipRoleMappings } from "@app/services/external-group-org-role-mapping/external-group-org-role-mapping-fns";
 import { TSyncExternalGroupOrgMembershipRoleMappingsDTO } from "@app/services/external-group-org-role-mapping/external-group-org-role-mapping-types";
-import { roleNeedsPrivilegeBoundary, toBoundsTargets } from "@app/services/membership/membership-fns";
+import { roleNeedsPrivilegeBoundary } from "@app/services/membership/membership-fns";
 
 import { TRoleDALFactory } from "../role/role-dal";
 import { TExternalGroupOrgRoleMappingDALFactory } from "./external-group-org-role-mapping-dal";
@@ -134,10 +134,10 @@ export const externalGroupOrgRoleMappingServiceFactory = ({
       });
 
       for (const { roleSlug, baseMessage } of boundaryChecks) {
-        permission.assertBounds({
+        permission.assertCanGrant({
           actions: OrgPermissionMemberActions.GrantPrivileges,
           subject: OrgPermissionSubjects.Member,
-          targets: toBoundsTargets([rolePermissions[roleSlugsToCheck.indexOf(roleSlug)]]),
+          roles: [rolePermissions[roleSlugsToCheck.indexOf(roleSlug)]],
           message: baseMessage
         });
       }
