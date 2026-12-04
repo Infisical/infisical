@@ -1602,6 +1602,7 @@ export const certificateAuthorityServiceFactory = ({
     return {
       ...result,
       projectId: certificateRequest.projectId,
+      commonName: certificateRequest.commonName ?? null,
       applicationId: certificateRequest.applicationId ?? null,
       applicationName: certificateRequest.applicationId
         ? ((await pkiApplicationDAL.findById(certificateRequest.applicationId))?.name ?? null)
