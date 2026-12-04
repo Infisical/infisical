@@ -220,13 +220,6 @@ const PKCS12_OID = {
   friendlyName: "1.2.840.113549.1.9.20"
 } as const;
 
-// RFC 8018
-const PBES2_OID = {
-  pbes2: "1.2.840.113549.1.5.13",
-  pbkdf2: "1.2.840.113549.1.5.12",
-  aes256Cbc: "2.16.840.1.101.3.4.1.42"
-} as const;
-
 // The MAC, and PBKDF2 for the key's AES-256 encryption key, stay on SHA-1 with 2048 iterations, the profile
 // Infisical's exports have always had: OpenJDK 8 before 8u345 and Java 11 before 11.0.12 can't verify a SHA-256 MAC.
 const PKCS12_ITERATION_COUNT = 2048;
@@ -301,41 +294,18 @@ export const generatePkcs12FromCertificate = async ({
         })
     );
 
-    // Encrypted here rather than by pkijs, which always uses a 64-byte salt. The PBKDF2 parameters leave out the PRF,
-    // which means HMAC-SHA1.
-    const keySalt = crypto.randomBytes(PKCS12_SALT_BYTES);
-    const keyIv = crypto.randomBytes(16);
-    // node-forge turns the password into both keys, this one and the MAC's, so Infisical's .p12 import (node-forge)
-    // reads the export whatever the password. Node's PBKDF2 can't reproduce forge's key for characters above U+00FF.
-    // OpenSSL reads the password as UTF-8, so it can't decrypt the key when the password has characters like ä or €.
-    const keyEncryptionKey = Buffer.from(
-      forge.pkcs5.pbkdf2(password, keySalt.toString("binary"), PKCS12_ITERATION_COUNT, 32, forge.md.sha1.create()),
-      "binary"
+    // Encrypted by node-forge rather than by pkijs, which always uses a 64-byte salt. forge turns the password into
+    // both keys, this one and the MAC's, so Infisical's .p12 import (node-forge) reads the export whatever the
+    // password. OpenSSL reads the password as UTF-8, so it can't decrypt the key when the password has characters
+    // like ä or €.
+    const encryptedKeyInfo = forge.pki.encryptPrivateKeyInfo(
+      forge.asn1.fromDer(keyObject.export({ format: "der", type: "pkcs8" }).toString("binary")),
+      password,
+      { algorithm: "aes256", saltSize: PKCS12_SALT_BYTES, count: PKCS12_ITERATION_COUNT, prfAlgorithm: "sha1" }
     );
-    const keyCipher = crypto.nativeCrypto.createCipheriv("aes-256-cbc", keyEncryptionKey, keyIv);
-    const encryptedKey = Buffer.concat([
-      keyCipher.update(keyObject.export({ format: "der", type: "pkcs8" })),
-      keyCipher.final()
-    ]);
-    const shroudedKey = new pkijs.PKCS8ShroudedKeyBag({
-      encryptionAlgorithm: new pkijs.AlgorithmIdentifier({
-        algorithmId: PBES2_OID.pbes2,
-        algorithmParams: new pkijs.PBES2Params({
-          keyDerivationFunc: new pkijs.AlgorithmIdentifier({
-            algorithmId: PBES2_OID.pbkdf2,
-            algorithmParams: new pkijs.PBKDF2Params({
-              salt: new asn1js.OctetString({ valueHex: toArrayBuffer(keySalt) }),
-              iterationCount: PKCS12_ITERATION_COUNT
-            }).toSchema()
-          }),
-          encryptionScheme: new pkijs.AlgorithmIdentifier({
-            algorithmId: PBES2_OID.aes256Cbc,
-            algorithmParams: new asn1js.OctetString({ valueHex: toArrayBuffer(keyIv) })
-          })
-        }).toSchema()
-      }),
-      encryptedData: new asn1js.OctetString({ valueHex: toArrayBuffer(encryptedKey) })
-    });
+    const shroudedKey = pkijs.PKCS8ShroudedKeyBag.fromBER(
+      toArrayBuffer(Buffer.from(forge.asn1.toDer(encryptedKeyInfo).getBytes(), "binary"))
+    );
     const keyBag = new pkijs.SafeBag({
       bagId: PKCS12_OID.pkcs8ShroudedKeyBag,
       bagValue: shroudedKey,
