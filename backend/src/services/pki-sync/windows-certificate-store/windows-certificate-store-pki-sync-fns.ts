@@ -247,18 +247,22 @@ const firstLine = (text: string) =>
     .map((line) => line.trim())
     .find(Boolean);
 
-const runStoreScript = async (
-  script: string,
-  target: TWinRMSyncTarget,
-  gatewayDeps: TGatewayDeps,
-  secret?: string
-): Promise<TStoreSyncResult> => {
+const assertScriptFitsRunCommand = (script: string) => {
   if (script.length > WINDOWS_RUN_COMMAND_MAX_CHARS) {
     throw new PkiSyncError({
       shouldRetry: false,
       message: `This certificate is too large to send through the Gateway (${script.length} of ${WINDOWS_RUN_COMMAND_MAX_CHARS} characters). Reduce the number of IIS bindings or key access accounts.`
     });
   }
+};
+
+const runStoreScript = async (
+  script: string,
+  target: TWinRMSyncTarget,
+  gatewayDeps: TGatewayDeps,
+  secret?: string
+): Promise<TStoreSyncResult> => {
+  assertScriptFitsRunCommand(script);
 
   let result: WinRmRunCommandResult;
   try {
@@ -527,35 +531,33 @@ export const windowsCertificateStorePkiSyncFactory = ({
           alias: name
         });
 
+        const installScript = buildStoreInstallScript({
+          pfxBase64: pfx.toString("base64"),
+          syncId: pkiSync.id,
+          thumbprint,
+          store,
+          friendlyName: name,
+          allowExport: options.allowPrivateKeyExport ?? false,
+          accounts,
+          revoke,
+          bindings,
+          managed,
+          replaces: replacedThumbprints({
+            certificateId,
+            installed: state.installed,
+            records,
+            holdsOneCertificate: bindings.length > 0
+          })
+        });
+        // Checked before the password is staged, so a refused install leaves no password file on the server.
+        assertScriptFitsRunCommand(installScript);
         await runStoreScript(
           buildStoreSecretScript({ syncId: pkiSync.id, secret: pfxPassword }),
           target,
           gatewayDeps,
           pfxPassword
         );
-        const result = await runStoreScript(
-          buildStoreInstallScript({
-            pfxBase64: pfx.toString("base64"),
-            syncId: pkiSync.id,
-            thumbprint,
-            store,
-            friendlyName: name,
-            allowExport: options.allowPrivateKeyExport ?? false,
-            accounts,
-            revoke,
-            bindings,
-            managed,
-            replaces: replacedThumbprints({
-              certificateId,
-              installed: state.installed,
-              records,
-              holdsOneCertificate: bindings.length > 0
-            })
-          }),
-          target,
-          gatewayDeps,
-          pfxPassword
-        );
+        const result = await runStoreScript(installScript, target, gatewayDeps, pfxPassword);
         result.createdBindings.forEach((index) => createdBindingIndexes.add(index));
         result.unboundBindings.forEach((index) => unboundBindingIndexes.add(index));
         current.push({ thumbprint, store, certificateId });

@@ -4,12 +4,14 @@ import * as x509 from "@peculiar/x509";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { executeWinRMGatewayOperation } from "@app/services/app-connection/winrm";
+import { generatePkcs12FromCertificate } from "@app/services/certificate/certificate-fns";
 
 import { PkiSyncStatus } from "../pki-sync-enums";
 import { TCertificateMap, TPkiSyncWithCredentials } from "../pki-sync-types";
 import { windowsCertificateStorePkiSyncFactory } from "./windows-certificate-store-pki-sync-fns";
 import { STORE_SYNC_RESULT_MARKER } from "./windows-certificate-store-pki-sync-script";
 
+vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/services/app-connection/winrm", () => ({ executeWinRMGatewayOperation: vi.fn() }));
 vi.mock("../windows-server/windows-server-pki-sync-fns", () => ({
   buildWinRMTarget: vi.fn(async () => ({ credentials: { host: "web-01" }, gatewayId: "gateway" }))
@@ -318,6 +320,18 @@ describe("Windows Certificate Store sync run", () => {
     expect(install).toBeGreaterThan(stage);
     expect(run.scripts[stage].pfx).toBeUndefined();
     expect(JSON.stringify(run.scripts[install])).not.toContain(run.scripts[stage].secret);
+  });
+
+  test("an install too large to send stages nothing on the server", async () => {
+    const run = harness({ bindings: [shop], rows: [], record: { installed: [], bindings: [] } });
+    vi.mocked(generatePkcs12FromCertificate).mockResolvedValueOnce(Buffer.alloc(30000));
+    const result = await run.factory.syncCertificates(
+      run.pkiSync,
+      asMap({ shop: { issued: newCert, certificateId: "c1" } })
+    );
+
+    expect(executeWinRMGatewayOperation).not.toHaveBeenCalled();
+    expect(result.details?.failedUploads?.[0].error).toContain("too large to send through the Gateway");
   });
 
   test("an account taken out of the settings loses key access on the next sync, and the record follows", async () => {
