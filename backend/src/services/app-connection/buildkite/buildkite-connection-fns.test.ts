@@ -14,6 +14,8 @@ vi.mock("@app/lib/logger", () => ({
 }));
 
 /* eslint-disable import/first */
+import { isRetryableRequestError } from "@app/lib/config/request";
+
 import {
   BUILDKITE_REQUIRED_SCOPES,
   buildkiteRequest,
@@ -165,6 +167,19 @@ describe("buildkiteRequest", () => {
     ).rejects.toThrow("lock lost");
     expect(beforeRateLimitWait).toHaveBeenCalledWith(16_250);
     expect(requestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the client retry a failed read, but never a create Buildkite may already have saved", async () => {
+    vi.mocked(isRetryableRequestError).mockReturnValueOnce(true);
+    requestMock.mockResolvedValue({ data: {}, headers: {} });
+    const networkError = new AxiosError("socket hang up", "ECONNRESET");
+
+    await buildkiteRequest("bkua_token", { method: "GET", path: "/v2/organizations" });
+    await buildkiteRequest("bkua_token", { method: "POST", path: "/v2/secrets", data: {} });
+
+    const [read, create] = requestMock.mock.calls.map(([options]) => options["axios-retry"].retryCondition);
+    expect(read(networkError)).toBe(true);
+    expect(create(networkError)).toBe(false);
   });
 
   it("fails on a 429 straight away unless asked to wait", async () => {

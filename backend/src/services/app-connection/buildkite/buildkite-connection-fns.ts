@@ -132,9 +132,11 @@ export const buildkiteRequest = async <T>(
         Authorization: `Bearer ${apiToken}`,
         Accept: "application/json"
       },
-      // The client retries a 429 within a second, long before a per-minute limit resets
+      // The client retries a 429 within a second, long before a per-minute limit resets. It never repeats a create:
+      // Buildkite may have saved a secret whose response was lost, and would refuse the second create as a duplicate.
+      // The failed create fails the run instead, and its retry lists the secrets again and updates the saved one.
       "axios-retry": {
-        retryCondition: (error) => error.response?.status !== 429 && isRetryableRequestError(error)
+        retryCondition: (error) => method !== "POST" && error.response?.status !== 429 && isRetryableRequestError(error)
       }
     });
   } catch (error) {
