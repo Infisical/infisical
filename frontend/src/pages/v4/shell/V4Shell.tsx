@@ -364,7 +364,7 @@ export const V4Shell = ({
     content = (
       <>
         <PageTitle title={adminOnlyPage.label} />
-        <AccessRestricted requirement="Cert Manager admin" />
+        <AccessRestricted requirement="Certificate Management admin" />
       </>
     );
   else if (gatedProjectId)

@@ -546,7 +546,7 @@ const InventoryGate = ({ orgId }: { orgId: string }) => {
         description={errorMessage(admin.error) ?? "Reload the page to try again."}
       />
     );
-  if (!admin.isAdmin) return <AccessRestricted requirement="Cert Manager admin" />;
+  if (!admin.isAdmin) return <AccessRestricted requirement="Certificate Management admin" />;
   return <Inventory orgId={orgId} projectId={projectId} />;
 };
 

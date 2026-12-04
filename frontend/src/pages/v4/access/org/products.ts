@@ -12,7 +12,7 @@ const CERT_MANAGER_ROLES: RoleOption[] = [
   {
     value: "admin",
     label: "Admin",
-    description: "Full administrative access over Certificate Manager"
+    description: "Full administrative access over Certificate Management"
   },
   {
     value: "member",
@@ -56,7 +56,7 @@ const SINGLE_PROJECT_PRODUCTS: string[] = [
   ProjectType.PAM
 ];
 
-// Legacy orgs can still hold several Certificate Manager or Secret Scanning projects, so a membership
+// Legacy orgs can still hold several Certificate Management or Secret Scanning projects, so a membership
 // is named by its product only while the org has one of them.
 export const useIsNamedByProduct = () => {
   const orgId = useOrgId();

@@ -68,7 +68,7 @@ import {
   OrgPermissionProjectActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
-import { getProjectTitle, hasProjectTemplates, urlSlugToProjectType } from "@app/helpers/project";
+import { hasProjectTemplates, urlSlugToProjectType } from "@app/helpers/project";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { INTERNAL_KMS_KEY_ID } from "@app/hooks/api/kms/types";
 import {
@@ -344,7 +344,7 @@ const NoProjects = ({
       size="sm"
       ghost={layout === "rows" ? "rows" : undefined}
       icon={productOf(projectType).folder}
-      title={`No ${getProjectTitle(projectType)} projects yet`}
+      title={`No ${productOf(projectType).label} projects yet`}
       actions={
         <Button variant="outline" icon="plus" disabled={!canCreate} onClick={onCreate}>
           Create project
@@ -463,7 +463,7 @@ const MyProjects = ({
   } else if (viewMode === ProjectsViewMode.LIST) {
     body = (
       <DataTable
-        label={`${getProjectTitle(projectType)} projects`}
+        label={`${productOf(projectType).label} projects`}
         rows={rows}
         columns={columns}
         loading={isPending}
@@ -728,7 +728,7 @@ const AllProjects = ({
         />
       ) : (
         <DataTable
-          label={`All ${getProjectTitle(projectType)} projects`}
+          label={`All ${productOf(projectType).label} projects`}
           rows={data?.projects ?? []}
           columns={columns}
           loading={isPending}
@@ -988,7 +988,7 @@ const NewProjectDialog = ({
   const [kmsKeyId, setKmsKeyId] = useState(INTERNAL_KMS_KEY_ID);
   const [submitted, setSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
-  const title = getProjectTitle(projectType);
+  const title = productOf(projectType).label;
 
   let nameError: string | undefined;
   if (!name.trim()) nameError = "Required";
@@ -1153,7 +1153,7 @@ const ProjectTypeContent = ({
     <AccessFrame>
       <Stack gap={24}>
         <PageHeader
-          title={getProjectTitle(projectType)}
+          title={productOf(projectType).label}
           description={productOf(projectType).blurb}
           actions={
             canCreate ? (

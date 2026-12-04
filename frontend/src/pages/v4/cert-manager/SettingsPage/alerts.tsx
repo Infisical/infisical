@@ -61,7 +61,7 @@ import {
 import { AlertDetailsSheet, AlertWizard, FilterValue } from "./alert-sheet";
 import { RESTRICTED, useCertManagerSettingsScope, useSettingsPermission } from "./shared";
 
-const CREATE_RESTRICTED = "Only Certificate Manager admins can create these alerts";
+const CREATE_RESTRICTED = "Only Certificate Management admins can create these alerts";
 
 const FILTER_VALUES_SHOWN = 2;
 
@@ -303,7 +303,7 @@ export const AlertsTab = () => {
             <EmptyState
               icon="bell"
               title="No alerts"
-              description="Create one to get notified about certificate events across Certificate Manager."
+              description="Create one to get notified about certificate events across Certificate Management."
             />
           )
         )}

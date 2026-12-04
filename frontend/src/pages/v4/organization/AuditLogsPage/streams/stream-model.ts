@@ -12,11 +12,11 @@ import type { TAuditLogStream } from "@app/hooks/api/auditLogStreams/types";
 export type FormProvider = Exclude<LogProvider, LogProvider.QRadar>;
 
 export const PRODUCT_LABELS: Record<AuditLogStreamProduct, string> = {
-  [AuditLogStreamProduct.SecretManager]: "Secret Management",
-  [AuditLogStreamProduct.CertificateManager]: "Certificate Manager",
-  [AuditLogStreamProduct.KMS]: "KMS",
+  [AuditLogStreamProduct.SecretManager]: "Secrets Management",
+  [AuditLogStreamProduct.CertificateManager]: "Certificate Management",
+  [AuditLogStreamProduct.KMS]: "Key Management (KMS)",
   [AuditLogStreamProduct.SecretScanning]: "Secret Scanning",
-  [AuditLogStreamProduct.PAM]: "PAM",
+  [AuditLogStreamProduct.PAM]: "Privileged Access Management",
   [AuditLogStreamProduct.AgentVault]: "Agent Vault",
   [AuditLogStreamProduct.Organization]: "Organization"
 };

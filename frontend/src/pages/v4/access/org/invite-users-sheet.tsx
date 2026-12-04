@@ -18,12 +18,12 @@ import {
 import { TagsInput } from "@infisical/cipher/ui/tags-input";
 
 import { isValidEmail, MAX_INVITE_EMAILS, normalizeEmail } from "@app/helpers/email";
-import { getProjectTitle } from "@app/helpers/project";
 import { findOrgMembershipRole } from "@app/helpers/roles";
 
 import { RoleSelect } from "../../components/role-select";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
+import { productOf } from "../../shell/navigation";
 import { useOrgId } from "../permissions";
 import { roleOptions } from "../roles";
 import { failed, saved } from "../toast";
@@ -283,7 +283,7 @@ export const InviteUsersSheet = ({
                       { value: NONE, label: "None" },
                       ...availableProducts.map((entry) => ({
                         value: entry.type,
-                        label: getProjectTitle(entry.type)
+                        label: productOf(entry.type).label
                       }))
                     ]}
                   />

@@ -93,7 +93,7 @@ export const PoliciesTab = ({ projectId }: { projectId: string }) => {
       <EmptyState
         icon="lock"
         title="Access restricted"
-        description="Only Certificate Manager admins can view and manage certificate approval policies."
+        description="Only Certificate Management admins can view and manage certificate approval policies."
       />
     );
   const rows = [...policies].sort(

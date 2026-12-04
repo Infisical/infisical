@@ -53,8 +53,8 @@ export const products = [
   {
     type: ProjectType.CertificateManager,
     slug: "cert-manager",
-    keywords: ["cert", "certs", "certificates", "pki", "tls"],
-    label: "Certificate Manager",
+    keywords: ["cert", "certs", "certificates", "certificate manager", "pki", "tls"],
+    label: "Certificate Management",
     icon: "cert",
     folder: "folder-cert",
     blurb: "Issue and renew certificates for TLS and code signing.",
@@ -63,8 +63,8 @@ export const products = [
   {
     type: ProjectType.KMS,
     slug: "kms",
-    keywords: ["key management", "keys", "encryption"],
-    label: "KMS",
+    keywords: ["kms", "keys", "encryption"],
+    label: "Key Management (KMS)",
     icon: "keyhole",
     folder: "folder-kms",
     blurb: "Manage keys to encrypt, decrypt, and sign data.",
@@ -84,7 +84,7 @@ export const products = [
     type: ProjectType.PAM,
     slug: "pam",
     keywords: ["pam", "privileged access"],
-    label: "Privileged Access Manager",
+    label: "Privileged Access Management",
     icon: "terminal-key",
     folder: "folder-pam",
     blurb: "Broker and record access to databases and servers.",
@@ -282,9 +282,6 @@ export const productSections = (product: ShellProduct): readonly ShellNavSection
   return [{ items }];
 };
 
-const productNavLabel = (product: ShellProduct) =>
-  product.type === ProjectType.PAM ? "Privileged Access" : product.label;
-
 /** The org sidebar's Products section. A product with product-level pages expands in place to them; the rest link to their home. */
 export const productNavItems = (blocked: ReadonlySet<ProjectType>): ShellProductNavItem[] =>
   products
@@ -293,7 +290,7 @@ export const productNavItems = (blocked: ReadonlySet<ProjectType>): ShellProduct
       const pages = productSections(product)[0].items;
       return {
         id: product.slug,
-        label: productNavLabel(product),
+        label: product.label,
         icon: product.icon,
         path: productHome(product),
         children: pages.length > 1 ? pages : undefined
@@ -341,7 +338,8 @@ export const projectSections = (base: string): readonly ShellNavSection[] => [
         tab("policies", "Policies", "shield-check", "tab-secret-policies"),
         tab("encryption", "Encryption", "lock", "tab-project-encryption"),
         tab("workflow", "Workflow integrations", "apps", "tab-workflow-integrations"),
-        tab("webhooks", "Webhooks", "webhook", "tab-project-webhooks")
+        tab("webhooks", "Webhooks", "webhook", "tab-project-webhooks"),
+        tab("audit-log-settings", "Audit logs", "history", "tab-audit-logs")
       ])
     ]
   }
@@ -356,7 +354,14 @@ export const kmsSections = (base: string): readonly ShellNavSection[] => [
   },
   {
     label: "Administration",
-    items: [access(base), audit(base), settings(base)]
+    items: [
+      access(base),
+      audit(base),
+      settings(base, (tab) => [
+        tab("general", "General", "settings", "tab-project-general"),
+        tab("audit-log-settings", "Audit logs", "history", "tab-audit-logs")
+      ])
+    ]
   }
 ];
 
@@ -445,7 +450,8 @@ export const pkiSections: readonly ShellNavSection[] = [
         tab("app-connections", "App connections", "cable", "app-connections"),
         tab("hsm-connectors", "HSM connectors", "server", "hsm-connectors"),
         tab("cleanup", "Cleanup", "trash", "cleanup"),
-        tab("alerts", "Alerts", "bell", "alerts")
+        tab("alerts", "Alerts", "bell", "alerts"),
+        tab("audit-log-settings", "Audit logs", "history", "audit-logs")
       ])
     ]
   }
@@ -477,7 +483,14 @@ export const scanningSections: readonly ShellNavSection[] = [
   },
   {
     label: "Administration",
-    items: [access(scanning), audit(scanning), settings(scanning)]
+    items: [
+      access(scanning),
+      audit(scanning),
+      settings(scanning, (tab) => [
+        tab("scanning-settings", "Scanning settings", "scan-key", "scanning-settings"),
+        tab("audit-log-settings", "Audit logs", "history", "audit-logs")
+      ])
+    ]
   }
 ];
 
@@ -580,7 +593,8 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
       audit(base),
       settings(base, (tab) => [
         tab("general", "General", "settings", "tab-project-general"),
-        tab("session-logs", "Session logs", "history", "tab-session-logs")
+        tab("session-logs", "Session logs", "history", "tab-session-logs"),
+        tab("audit-log-settings", "Audit logs", "history", "tab-audit-logs")
       ])
     ]
   }

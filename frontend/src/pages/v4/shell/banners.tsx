@@ -51,8 +51,8 @@ const SIGNUP_BANNER_MAX_SERVER_AGE_MS = 7 * ONE_DAY_MS;
 const PRODUCT_LABELS: Record<string, string> = {
   secrets_management: "Secrets Management",
   cert_management: "Certificate Management",
-  pam: "PAM",
-  kms: "KMS"
+  pam: "Privileged Access Management",
+  kms: "Key Management (KMS)"
 };
 
 const humanizeKey = (key: string) =>
@@ -486,7 +486,7 @@ const CertManagerInstanceBanner = ({ orgId }: { orgId: string }) => {
         )
       }
     >
-      You&apos;re viewing a legacy Certificate Manager project.
+      You&apos;re viewing a legacy Certificate Management project.
     </Alert>
   );
 };

@@ -26,6 +26,7 @@ import { failed, saved } from "../../access/toast";
 import { AccessRestricted } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { AuditLogSettings } from "../../project/AuditLogsPage/settings";
 import { ProjectGeneralSettings } from "../../project/SettingsPage/general";
 import { SecretScanningLegacyProjects } from "../components/legacy-projects";
 
@@ -126,7 +127,8 @@ const ScanningConfig = ({ orgId, projectId }: { orgId: string; projectId: string
 
 const tabs = [
   { value: "general", label: "General" },
-  { value: "scanning-settings", label: "Scanning settings" }
+  { value: "scanning-settings", label: "Scanning settings" },
+  { value: "audit-logs", label: "Audit logs" }
 ];
 
 const Settings = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
@@ -139,7 +141,9 @@ const Settings = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
     !hasMultipleProjects && isGeneralRequested ? "scanning-settings" : selectedTab || "general";
 
   let body = <ScanningConfig orgId={orgId} projectId={projectId} />;
-  if (isGeneralRequested && isPending) body = <Loader label="Loading settings" />;
+  if (activeTab === "audit-logs")
+    body = <AuditLogSettings projectId={projectId} projectType={ProjectType.SecretScanning} />;
+  else if (isGeneralRequested && isPending) body = <Loader label="Loading settings" />;
   else if (activeTab === "general")
     body = (
       <Stack gap={24}>
@@ -153,7 +157,7 @@ const Settings = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
   return (
     <Stack gap={24}>
       <PageHeader
-        title="Settings"
+        title={!hasMultipleProjects && activeTab === "audit-logs" ? "Audit logs" : "Settings"}
         tabs={
           hasMultipleProjects ? (
             <Tabs

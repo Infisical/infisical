@@ -71,7 +71,7 @@ export const getAlertEventDescription = (
   ALERT_EVENT_DESCRIPTIONS[eventType](
     scope.kind === CertificateAlertScopeKind.Application
       ? "in this application"
-      : "in Certificate Manager"
+      : "in Certificate Management"
   );
 
 const ALERT_EVENT_GROUPS: {

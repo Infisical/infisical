@@ -76,13 +76,13 @@ export const SUB_ORG_SUBJECTS = ORG_SUBJECTS.filter(
 
 const PRODUCT_TEMPLATES: Record<string, Pick<PolicyTemplate, "name" | "icon">> = {
   "project-manager": { name: "Project management policies", icon: "Users" },
-  "kms-viewer": { name: "KMS viewing policies", icon: "Eye" },
+  "kms-viewer": { name: "Key Management (KMS) viewing policies", icon: "Eye" },
   "key-editor": { name: "KMS key editing policies", icon: "KeyRound" },
   "kmip-editor": { name: "KMIP client editing policies", icon: "Server" },
   "cert-viewer": { name: "Certificate viewing policies", icon: "Eye" },
   "cert-editor": { name: "Certificate editing policies", icon: "Pencil" },
-  "scanning-viewer": { name: "Secret scanning viewing policies", icon: "Eye" },
-  "scanning-editor": { name: "Secret scanning editing policies", icon: "Pencil" }
+  "scanning-viewer": { name: "Secret Scanning viewing policies", icon: "Eye" },
+  "scanning-editor": { name: "Secret Scanning editing policies", icon: "Pencil" }
 };
 
 export const policyTemplatesFor = (projectType: ProjectType): PolicyTemplate[] => {

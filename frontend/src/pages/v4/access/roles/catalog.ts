@@ -113,7 +113,7 @@ export const ORG_SUBJECTS: PermissionSubject[] = [
   },
   {
     subject: "secret-scanning",
-    title: "Secret scanning",
+    title: "Secret Scanning",
     actions: [
       {
         value: "read",
@@ -225,7 +225,7 @@ export const ORG_SUBJECTS: PermissionSubject[] = [
   },
   {
     subject: "project-templates",
-    title: "Secrets management project templates",
+    title: "Secrets Management project templates",
     description: "Applied when creating projects",
     actions: [
       {
@@ -568,7 +568,7 @@ export const ORG_SUBJECTS: PermissionSubject[] = [
   },
   {
     subject: "secret-share",
-    title: "Secrets management secret sharing",
+    title: "Secrets Management secret sharing",
     description: "Settings for sharing secrets externally",
     actions: [
       {
@@ -579,7 +579,7 @@ export const ORG_SUBJECTS: PermissionSubject[] = [
   },
   {
     subject: "secrets-management-insights",
-    title: "Secrets management insights",
+    title: "Secrets Management insights",
     actions: [
       {
         value: "read",
@@ -602,7 +602,7 @@ export const ORG_SUBJECTS: PermissionSubject[] = [
   },
   {
     subject: "honey-tokens",
-    title: "Secrets management honey tokens",
+    title: "Secrets Management honey tokens",
     description: "Decoy credentials that alert when used",
     actions: [
       {
@@ -2514,9 +2514,13 @@ export const CERT_MANAGER_SUBJECTS: PermissionSubject[] = [
         value: "read",
         label: "Read",
         description:
-          "See all applications in Certificate Manager. An application's details stay hidden unless you are a member of it"
+          "See all applications in Certificate Management. An application's details stay hidden unless you are a member of it"
       },
-      { value: "list", label: "List", description: "List the applications in Certificate Manager" },
+      {
+        value: "list",
+        label: "List",
+        description: "List the applications in Certificate Management"
+      },
       { value: "create", label: "Create", description: "Create new applications" }
     ]
   },
@@ -2694,13 +2698,13 @@ export const CERT_MANAGER_SUBJECTS: PermissionSubject[] = [
 export const SECRET_SCANNING_SUBJECTS: PermissionSubject[] = [
   {
     subject: "secret-scanning-data-sources",
-    title: "Secret scanning data sources",
+    title: "Secret Scanning data sources",
     conditional: false,
     actions: [
       {
         value: "read-data-sources",
         label: "Read data sources",
-        description: "View configured data sources for secret scanning"
+        description: "View configured data sources for Secret Scanning"
       },
       {
         value: "create-data-sources",
@@ -2736,7 +2740,7 @@ export const SECRET_SCANNING_SUBJECTS: PermissionSubject[] = [
   },
   {
     subject: "secret-scanning-findings",
-    title: "Secret scanning findings",
+    title: "Secret Scanning findings",
     conditional: false,
     actions: [
       {
@@ -2753,13 +2757,13 @@ export const SECRET_SCANNING_SUBJECTS: PermissionSubject[] = [
   },
   {
     subject: "secret-scanning-configs",
-    title: "Secret scanning config",
+    title: "Secret Scanning config",
     conditional: false,
     actions: [
       {
         value: "read-configs",
         label: "Read config",
-        description: "View secret scanning configuration"
+        description: "View Secret Scanning configuration"
       },
       {
         value: "update-configs",

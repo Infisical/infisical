@@ -41,7 +41,7 @@ const Page = () => {
       membership.roles.some((role) => role.role === "admin")
     )
   );
-  if (!isAdmin) return <AccessRestricted requirement="Cert Manager admin" />;
+  if (!isAdmin) return <AccessRestricted requirement="Certificate Management admin" />;
   const tab = selectedTab === "installations" ? "installations" : "jobs";
   const canRead =
     tab === "jobs"

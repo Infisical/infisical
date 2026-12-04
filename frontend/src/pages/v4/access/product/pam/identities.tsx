@@ -171,7 +171,7 @@ const AddIdentityForm = ({
               <Muted>
                 {currentMode === "assign"
                   ? "Reuse an organization machine identity across products."
-                  : "Creates a machine identity that belongs to PAM only."}
+                  : "Creates a machine identity that belongs to Privileged Access Management only."}
               </Muted>
             </Stack>
             {currentMode === "create" ? (
@@ -359,7 +359,9 @@ export const PamIdentitiesTab = () => {
           onSelect={() => setRemoving(member)}
         >
           <Icon name="trash" />
-          {isPamManaged(member, projectId) ? "Delete machine identity" : "Remove from PAM"}
+          {isPamManaged(member, projectId)
+            ? "Delete machine identity"
+            : "Remove from Privileged Access Management"}
         </DropdownMenuItem>
       </>
     )
@@ -458,15 +460,17 @@ export const PamIdentitiesTab = () => {
         title={
           managedRemoval
             ? `Delete ${removing?.name ?? "this machine identity"}?`
-            : `Remove ${removing?.name ?? "this machine identity"} from PAM?`
+            : `Remove ${removing?.name ?? "this machine identity"} from Privileged Access Management?`
         }
         description={
           managedRemoval
-            ? "PAM manages this machine identity, so it is deleted permanently and cannot be recovered."
-            : "It loses its PAM access but stays available in your organization."
+            ? "Privileged Access Management manages this machine identity, so it is deleted permanently and cannot be recovered."
+            : "It loses its Privileged Access Management access but stays available in your organization."
         }
         confirmText={managedRemoval ? "delete" : "remove"}
-        actionLabel={managedRemoval ? "Delete machine identity" : "Remove from PAM"}
+        actionLabel={
+          managedRemoval ? "Delete machine identity" : "Remove from Privileged Access Management"
+        }
         onConfirm={remove}
       />
     </Stack>

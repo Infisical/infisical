@@ -7,6 +7,7 @@ import { useProjectScope } from "../../access/project/scope";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref, useGo } from "../../links";
+import { ProjectAuditLogSettings } from "../../project/AuditLogsPage/settings";
 import { ProjectGeneralSettings } from "../../project/SettingsPage/general";
 import { ProjectSettingsLayout, type ProjectSettingsTab } from "../../project/SettingsPage/layout";
 import { EncryptionSettings } from "./encryption";
@@ -42,7 +43,8 @@ export const SettingsPage = () => {
         "Send access request, secret approval and secret sync error notifications to Slack or Microsoft Teams.",
       Body: WorkflowIntegrationsSettings
     },
-    { key: "tab-project-webhooks", name: "Webhooks", Body: WebhooksSettings }
+    { key: "tab-project-webhooks", name: "Webhooks", Body: WebhooksSettings },
+    { key: "tab-audit-logs", name: "Audit logs", Body: ProjectAuditLogSettings }
   ];
   return (
     <ProjectSettingsLayout

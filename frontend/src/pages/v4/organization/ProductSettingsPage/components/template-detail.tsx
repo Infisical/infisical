@@ -22,7 +22,6 @@ import {
   OrgPermissionActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
-import { getProjectTitle } from "@app/helpers/project";
 import { isCustomProjectRole } from "@app/helpers/roles";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { InfisicalProjectTemplate, type TProjectTemplate } from "@app/hooks/api/projectTemplates";
@@ -37,6 +36,7 @@ import { failed, saved } from "../../../access/toast";
 import { AccessRestricted, RESTRICTED } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
 import { useGo } from "../../../links";
+import { productOf } from "../../../shell/navigation";
 import { PageLoader } from "../../../shell/project-gate";
 import {
   TemplateGroupsCard,
@@ -201,7 +201,7 @@ const TemplateOverview = ({
       <PageHeader
         breadcrumb={[{ label: links.backLabel, link: go.link(links.back) }]}
         title={template.name}
-        badges={<Badge tone="soft">{getProjectTitle(template.type)}</Badge>}
+        badges={<Badge tone="soft">{productOf(template.type).label}</Badge>}
         description={template.description || undefined}
         actions={
           !isDefault && (

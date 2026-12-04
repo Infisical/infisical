@@ -281,7 +281,7 @@ export const usePendingRequestCount = (orgId: string, enabled: boolean) => {
 export const CertManagerNotSetUp = ({ orgId }: { orgId: string }) => (
   <EmptyState
     icon="cert"
-    title="Certificate Manager is not set up"
+    title="Certificate Management is not set up"
     actions={
       <Button variant="outline" asChild>
         <a href={orgHref(orgId, "/projects/cert-manager")}>Set up</a>

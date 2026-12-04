@@ -44,7 +44,7 @@ export const PamMyAccountsPage = () => {
           showFolder
           overlays={overlays}
           emptyTitle="No accounts available"
-          emptyDescription="Ask your PAM admin to grant you access to a folder or account."
+          emptyDescription="Ask your Privileged Access Management admin to grant you access to a folder or account."
         />
       </Stack>
       {overlays.overlays}
