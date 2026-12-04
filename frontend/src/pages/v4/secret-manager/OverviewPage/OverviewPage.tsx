@@ -20,7 +20,6 @@ import {
 import { Button } from "@infisical/cipher/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@infisical/cipher/ui/button-group";
 import { Checkbox } from "@infisical/cipher/ui/checkbox";
-import { ColumnPager, useColumnWindow } from "@infisical/cipher/ui/column-window";
 import {
   Dialog,
   DialogContent,
@@ -167,7 +166,7 @@ import {
   TruncatedLabel,
   useStableHandlers
 } from "./secrets/overview-cells";
-import { PendingApprovalsLine } from "./secrets/pending-approvals-line";
+import { PendingApprovalsBadge } from "./secrets/pending-approvals-badge";
 import { usePlanGateHost } from "./secrets/plan-gates";
 import { ProjectUpgradeState } from "./secrets/project-upgrade";
 import { RequestAccessLine } from "./secrets/request-access-line";
@@ -286,18 +285,6 @@ const filterRowTypes: Record<ResourceKind, string> = {
   honey: "honeyToken",
   proxy: "proxiedService"
 };
-const SELECTION_COLUMN = 40;
-const actionsColumn = (width: number) => (width < 640 ? 40 : 68);
-const environmentColumnMin = (width: number) => {
-  if (width < 640) return 80;
-  return width <= 800 ? 112 : 160;
-};
-const nameColumnMin = (width: number) => {
-  if (width < 640) return 160;
-  return width <= 800 ? 240 : 400;
-};
-const pinnedColumns = (width: number) =>
-  SELECTION_COLUMN + nameColumnMin(width) + actionsColumn(width);
 const parseList = (value?: string) =>
   (value ?? "")
     .split(",")
@@ -1299,13 +1286,15 @@ export const OverviewPage = () => {
     onRevertPending: (id) =>
       setPending((current) => current.filter((change) => pendingTarget(change).id !== id))
   });
-  const columnWindow = useColumnWindow({
-    total: single ? 0 : visibleEnvironments.length,
-    columnMinWidth: environmentColumnMin,
-    reserve: pinnedColumns
-  });
-  const columns = columnWindow.slice(visibleEnvironments);
-  const narrow = !single && columnWindow.width !== null && columnWindow.width < 640;
+  const [tableWidth, setTableWidth] = useState<number | null>(null);
+  const measureTable = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return undefined;
+    const observer = new ResizeObserver(([entry]) => setTableWidth(entry.contentRect.width));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const columns = visibleEnvironments;
+  const narrow = !single && tableWidth !== null && tableWidth < 640;
   const ctx: RowContext = {
     environments: visibleEnvironments,
     columns,
@@ -2280,6 +2269,7 @@ export const OverviewPage = () => {
                   className={styles.header}
                   title={nameLabel(projectName, "project")}
                   description={projectQuery.data?.description || undefined}
+                  badges={<PendingApprovalsBadge orgId={orgId} projectId={projectId} />}
                   moreActions={[
                     single
                       ? {
@@ -2383,7 +2373,6 @@ export const OverviewPage = () => {
                 <div className={styles.tableBlock}>
                   {!unavailableState && (
                     <div className={styles.notices}>
-                      <PendingApprovalsLine orgId={orgId} projectId={projectId} />
                       {single && (
                         <RequestAccessLine
                           orgId={orgId}
@@ -2456,11 +2445,6 @@ export const OverviewPage = () => {
                             )}
                             {!single && (
                               <>
-                                <ColumnPager
-                                  columnWindow={columnWindow}
-                                  label="Environments"
-                                  shortLabel="Env"
-                                />
                                 <Button
                                   variant="ghost"
                                   size="xs"
@@ -2514,7 +2498,7 @@ export const OverviewPage = () => {
                       <Table
                         className={styles.table}
                         data-mode={single ? "single" : "multi"}
-                        columnWindow={columnWindow}
+                        containerRef={measureTable}
                         style={
                           {
                             "--secrets-env-count": single ? 0 : columns.length
