@@ -21,7 +21,9 @@ export const SessionExpiry = ({ expiresAt, neverHint }: Props) => {
         <TooltipTrigger asChild>
           <span className="text-sm">Never</span>
         </TooltipTrigger>
-        <TooltipContent>{neverHint ?? "This session runs until someone revokes it."}</TooltipContent>
+        <TooltipContent>
+          {neverHint ?? "This session runs until someone revokes it."}
+        </TooltipContent>
       </Tooltip>
     );
   }

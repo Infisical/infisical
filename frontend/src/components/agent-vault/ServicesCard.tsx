@@ -497,8 +497,8 @@ export const ServicesCard = ({
                             </span>
                           </TooltipTrigger>
                           <TooltipContent className="max-w-xs">
-                            {mcpAppUnavailableReason(service)} Apps connected through the MCP endpoint
-                            can&apos;t use it yet.
+                            {mcpAppUnavailableReason(service)} Apps connected through the MCP
+                            endpoint can&apos;t use it yet.
                           </TooltipContent>
                         </Tooltip>
                       )}

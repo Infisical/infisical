@@ -447,9 +447,7 @@ export const AgentVaultMcpAuthorizePage = () => {
 
         {!refusal && (
           <div className="flex flex-col gap-2">
-            <p className="text-sm font-medium text-foreground">
-              {appName} will be able to use:
-            </p>
+            <p className="text-sm font-medium text-foreground">{appName} will be able to use:</p>
             {services.length ? (
               <ul className="divide-y divide-border rounded-lg border border-border bg-container">
                 {visibleServices.map((service) => (
@@ -474,8 +472,8 @@ export const AgentVaultMcpAuthorizePage = () => {
               </ul>
             ) : (
               <p className="text-sm text-label">
-                No MCP services yet. Once your access bundles include one, {appName} can
-                use it without connecting again.
+                No MCP services yet. Once your access bundles include one, {appName} can use it
+                without connecting again.
               </p>
             )}
             {services.length > 0 && (
@@ -489,8 +487,8 @@ export const AgentVaultMcpAuthorizePage = () => {
         {!refusal && isPkceMissing && (
           <Alert variant="danger">
             <AlertDescription>
-              {appName} didn&apos;t send an S256 PKCE code challenge, which this sign-in
-              needs. Start connecting again from the app.
+              {appName} didn&apos;t send an S256 PKCE code challenge, which this sign-in needs.
+              Start connecting again from the app.
             </AlertDescription>
           </Alert>
         )}

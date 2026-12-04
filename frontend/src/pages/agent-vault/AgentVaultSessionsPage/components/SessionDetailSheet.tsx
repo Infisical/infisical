@@ -38,12 +38,7 @@ import { AgentVaultMemberType, AgentVaultSessionStatus } from "@app/hooks/api/ag
 import { TAgentVaultSession, TAgentVaultSessionSkill } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultSheetState } from "@app/hooks/useAgentVaultSheetState";
 
-import {
-  APP_SESSION_ACCESS,
-  appOf,
-  appSessionAccessHint,
-  appSessionNeverHint
-} from "./appSession";
+import { APP_SESSION_ACCESS, appOf, appSessionAccessHint, appSessionNeverHint } from "./appSession";
 import {
   inlineServiceHookText,
   inlineServiceTarget,
@@ -302,7 +297,8 @@ export const SessionDetailSheet = ({ session, isPending = false, onRevoke, onEdi
                   )}
                 </div>
                 <SheetDescription>
-                  The session&apos;s details and every request {app ? mcpAppLabel(app) : "the agent"} made.
+                  The session&apos;s details and every request{" "}
+                  {app ? mcpAppLabel(app) : "the agent"} made.
                 </SheetDescription>
               </div>
               {session.status === AgentVaultSessionStatus.Active && canRevoke && (

@@ -184,7 +184,8 @@ const AppIcons = () => (
 );
 
 // Storage can be blocked, e.g. in a private window; the hint then just comes back on the next visit.
-const hintDismissedKey = (projectId: string) => `agent-vault-mcp-endpoint-hint-dismissed:${projectId}`;
+const hintDismissedKey = (projectId: string) =>
+  `agent-vault-mcp-endpoint-hint-dismissed:${projectId}`;
 
 const readHintDismissed = (projectId: string) => {
   try {

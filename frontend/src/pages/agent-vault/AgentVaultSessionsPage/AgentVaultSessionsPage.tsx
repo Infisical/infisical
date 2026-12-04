@@ -510,7 +510,8 @@ export const AgentVaultSessionsPage = () => {
                   <span className="text-xs font-medium text-accent">Source</span>
                   {SOURCE_OPTIONS.map((option) => {
                     const checkboxId = `session-source-filter-${option}`;
-                    const Icon = option === AgentVaultSessionSource.App ? AppWindowIcon : KeyRoundIcon;
+                    const Icon =
+                      option === AgentVaultSessionSource.App ? AppWindowIcon : KeyRoundIcon;
                     return (
                       <div key={option} className="flex items-center gap-2">
                         <Checkbox
