@@ -20,7 +20,7 @@ export const PendingApprovalsBadge = ({
   const toReview = changesToReview + accessToReview;
   const mine = changesMine + accessMine;
   if (!total) return null;
-  const changes = toReview ? changesToReview : changesMine;
+  const changes = changesToReview + changesMine;
   const reason = [
     toReview
       ? `${join([
