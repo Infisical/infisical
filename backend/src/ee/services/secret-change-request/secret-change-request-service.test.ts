@@ -33,6 +33,12 @@ const notifySecretApprovalBypass = vi.fn().mockResolvedValue(undefined);
 const BLIND_INDEXER = { generateBlindIndexes: vi.fn() };
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
+const sizeLimitConfig = vi.hoisted(() => ({
+  isCloud: false,
+  SECRET_SIZE_LIMIT_MODE: "off" as "off" | "observe" | "enforce",
+  SECRET_VALUE_MAX_BYTES: 100
+}));
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => sizeLimitConfig }));
 vi.mock("./secret-change-request-commit-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./secret-change-request-commit-fns")>()),
   secretApprovalRequestCommitFnsFactory: () => ({ buildSecretApprovalCommits, validateSecrets: vi.fn() })
@@ -874,7 +880,8 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
       actor: ActorType.USER,
       actorId: "approver-1",
       folder: MERGED_FOLDER,
-      secrets: APPLIED_SECRETS
+      secrets: APPLIED_SECRETS,
+      referenceSyncs: []
     });
     expect(queueChangeRequestWebhook).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -2440,6 +2447,42 @@ describe("secretChangeRequest createSecretApprovalRequestV2Bridge", () => {
     });
     await expect(create(service, CALLER_TX)).rejects.toThrow("has no approval step configured");
     expect(deps.approvalRequestDAL.create).not.toHaveBeenCalled();
+  });
+
+  test("refuses a value over the size limit when the request is opened, not only at merge, and never a delete", async () => {
+    Object.assign(sizeLimitConfig, { isCloud: true, SECRET_SIZE_LIMIT_MODE: "enforce" });
+    try {
+      const { service, deps } = buildService();
+      const oversized = Buffer.alloc(31 + 101);
+      await expect(
+        service.createSecretApprovalRequestV2Bridge(
+          {
+            ...CREATE_DTO,
+            commits: [{ op: SecretOperations.Create, key: "BIG", encryptedValue: oversized }]
+          } as unknown as Parameters<
+            ReturnType<typeof buildService>["service"]["createSecretApprovalRequestV2Bridge"]
+          >[0],
+          CALLER_TX
+        )
+      ).rejects.toThrow("The value of secret 'BIG'");
+      expect(deps.approvalRequestDAL.create).not.toHaveBeenCalled();
+
+      await expect(
+        service.createSecretApprovalRequestV2Bridge(
+          {
+            ...CREATE_DTO,
+            commits: [
+              { op: SecretOperations.Delete, key: "BIG", encryptedValue: oversized, secretId: "s", secretVersion: "v" }
+            ]
+          } as unknown as Parameters<
+            ReturnType<typeof buildService>["service"]["createSecretApprovalRequestV2Bridge"]
+          >[0],
+          CALLER_TX
+        )
+      ).resolves.toMatchObject({ id: "request-1" });
+    } finally {
+      Object.assign(sizeLimitConfig, { isCloud: false, SECRET_SIZE_LIMIT_MODE: "off" });
+    }
   });
 });
 
