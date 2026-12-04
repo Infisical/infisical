@@ -1,0 +1,124 @@
+---
+title: "Lease credentials"
+description: "Lease credentials from a dynamic secret with the Go SDK."
+---
+
+`client.DynamicSecrets().Leases().Create()` leases credentials from a [dynamic secret](/documentation/platform/dynamic-secrets/overview). Each lease gives your application its own credentials, which Infisical revokes when the lease expires or when you [delete the lease](/sdks/languages/go/dynamic-secrets/delete-lease).
+
+To find the project slug, open the project, go to **Administration** > **Settings**, and copy the **Project slug**.
+
+## Parameters
+
+<ResponseField name="options" type="infisical.CreateDynamicSecretLeaseOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="DynamicSecretName" type="string" required>
+      The name of the dynamic secret.
+    </ResponseField>
+    <ResponseField name="ProjectSlug" type="string" required>
+      The slug of the project.
+    </ResponseField>
+    <ResponseField name="EnvironmentSlug" type="string" required>
+      The slug of the environment, such as `dev`.
+    </ResponseField>
+    <ResponseField name="SecretPath" type="string" required>
+      The path of the folder that the dynamic secret is in, such as `/`.
+    </ResponseField>
+    <ResponseField name="TTL" type="string">
+      How long the credentials stay valid, such as `30m`, from one minute up to the dynamic secret's max TTL. Defaults to the dynamic secret's default TTL.
+    </ResponseField>
+    <ResponseField name="Config" type="map[string]any">
+      Settings for this lease that the dynamic secret's provider accepts, if it accepts any.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+`Create` returns four values:
+
+<ResponseField name="credentials" type="map[string]any">
+  The credentials. The keys depend on the dynamic secret's provider, such as `DB_USERNAME` and `DB_PASSWORD` for a SQL database.
+</ResponseField>
+
+<ResponseField name="dynamicSecret" type="models.DynamicSecret">
+  The dynamic secret that the credentials come from.
+</ResponseField>
+
+<ResponseField name="lease" type="models.DynamicSecretLease">
+  The lease, with its `Id` and its expiry time in `ExpireAt`.
+</ResponseField>
+
+<ResponseField name="err" type="error">
+  The error, if the call failed.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+credentials, _, lease, err := client.DynamicSecrets().Leases().Create(infisical.CreateDynamicSecretLeaseOptions{
+	DynamicSecretName: "postgres-readonly",
+	ProjectSlug:       "<project-slug>",
+	EnvironmentSlug:   "dev",
+	SecretPath:        "/",
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+username := credentials["DB_USERNAME"].(string)
+password := credentials["DB_PASSWORD"].(string)
+```
+
+```go With a TTL
+credentials, _, lease, err := client.DynamicSecrets().Leases().Create(infisical.CreateDynamicSecretLeaseOptions{
+	DynamicSecretName: "postgres-readonly",
+	ProjectSlug:       "<project-slug>",
+	EnvironmentSlug:   "dev",
+	SecretPath:        "/backend",
+	TTL:               "30m",
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json credentials
+{
+  "DB_USERNAME": "inf_a8f3k2",
+  "DB_PASSWORD": "<password>"
+}
+```
+
+```json lease
+{
+  "id": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
+  "type": "",
+  "number": 0,
+  "externalEntityId": "inf_a8f3k2",
+  "expireAt": "2026-12-02T11:30:00Z",
+  "status": "",
+  "dynamicSecretId": "4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a",
+  "statusDetails": "",
+  "createdAt": "2026-12-02T11:00:00Z",
+  "updatedAt": "2026-12-02T11:00:00Z"
+}
+```
+
+```json dynamicSecret
+{
+  "id": "4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a",
+  "name": "postgres-readonly",
+  "type": "sql-database",
+  "number": 0,
+  "defaultTTL": "1h",
+  "maxTTL": "24h",
+  "folderId": "3a1f6c2e-9b4d-4e7a-8c5f-2d1e0b9a8c7f",
+  "status": "",
+  "statusDetails": "",
+  "createdAt": "2026-11-20T08:15:42Z",
+  "updatedAt": "2026-11-20T08:15:42Z"
+}
+```
+
+</ResponseExample>

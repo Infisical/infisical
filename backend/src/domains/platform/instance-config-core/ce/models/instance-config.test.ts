@@ -24,6 +24,7 @@ const distinctRecord = (): TInstanceConfigRecord => ({
   allowedStorageHostnames: ["storage.example.com"],
   encryptedSlackClientId: Buffer.from("slack-client-id"),
   encryptedSlackClientSecret: Buffer.from("slack-client-secret"),
+  encryptedSlackSigningSecret: Buffer.from("slack-signing-secret"),
   encryptedMicrosoftTeamsAppId: Buffer.from("teams-app-id"),
   encryptedMicrosoftTeamsClientSecret: Buffer.from("teams-client-secret"),
   encryptedMicrosoftTeamsBotId: Buffer.from("teams-bot-id"),
@@ -281,7 +282,11 @@ describe("InstanceConfig.changeSlackCredentials", () => {
 
     // Assert
     expect(config.toJSON().encryptedSlackClientId?.toString()).toBe("encrypted:id");
-    expect(config.slackCredentials(decrypt).toJSON()).toEqual({ clientId: "id", clientSecret: "secret" });
+    expect(config.slackCredentials(decrypt).toJSON()).toEqual({
+      clientId: "id",
+      clientSecret: "secret",
+      signingSecret: ""
+    });
   });
 
   test.each([
@@ -297,7 +302,11 @@ describe("InstanceConfig.changeSlackCredentials", () => {
 
     // Assert
     expect(act).toThrow(message);
-    expect(config.slackCredentials(decrypt).toJSON()).toEqual({ clientId: "id", clientSecret: "secret" });
+    expect(config.slackCredentials(decrypt).toJSON()).toEqual({
+      clientId: "id",
+      clientSecret: "secret",
+      signingSecret: ""
+    });
   });
 });
 

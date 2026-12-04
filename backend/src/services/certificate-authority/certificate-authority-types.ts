@@ -52,7 +52,12 @@ export type TCertificateAuthorityInput =
   | TCreateAwsAcmPublicCaCertificateAuthorityDTO
   | TCreateVenafiTppCertificateAuthorityDTO;
 
-export type TCreateCertificateAuthorityDTO = Omit<TCertificateAuthority, "id" | "enableDirectIssuance">;
+export type TCreateCertificateAuthorityDTO = Omit<
+  TCertificateAuthority,
+  "id" | "enableDirectIssuance" | "hasDeleteProtection"
+> & {
+  hasDeleteProtection?: boolean;
+};
 
 export type TUpdateCertificateAuthorityDTO = Partial<Omit<TCreateCertificateAuthorityDTO, "projectId">> & {
   type: CaType;

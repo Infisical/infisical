@@ -170,7 +170,7 @@ export enum AppConnection {
   Daytona = "daytona",
   Stripe = "stripe",
   Keeper = "keeper",
-  HpeIloRedFish = "hpe-ilo",
+  Redfish = "redfish",
   S3Compatible = "s3-compatible"
 }
 export const BaseSecretRotationSchema = z.object({
@@ -1330,7 +1330,7 @@ export const SECRET_ROTATION_CONNECTION_MAP: Record<SecretRotation, AppConnectio
 };
 const SECRET_ROTATION_ADDITIONAL_CONNECTION_MAP: Partial<Record<SecretRotation, AppConnection[]>> =
   {
-    [SecretRotation.HpIloLocalAccount]: [AppConnection.HpeIloRedFish]
+    [SecretRotation.HpIloLocalAccount]: [AppConnection.Redfish]
   };
 export const getSecretRotationConnectionApps = (type: SecretRotation): AppConnection[] => [
   SECRET_ROTATION_CONNECTION_MAP[type],

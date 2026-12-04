@@ -45,7 +45,7 @@ export const CONNECTION_GATEWAYS: Partial<Record<AppConnection, ConnectionGatewa
     visible: (values) => values.credentials?.instanceType === "server"
   },
   [AppConnection.HCVault]: { planGated: true },
-  [AppConnection.HpeIloRedFish]: {},
+  [AppConnection.Redfish]: {},
   [AppConnection.Imperva]: {
     description:
       "Route Imperva API calls through a gateway when outbound traffic must leave from a fixed network."

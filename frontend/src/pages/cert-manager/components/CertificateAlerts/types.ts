@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  alertDescriptionFormSchema,
   AlertPrincipalType,
   CertificateAlertResourceType,
   CertificateApplicationAlertEventType,
@@ -26,6 +27,9 @@ export enum CertificateAlertScopeKind {
 export type TCertificateAlertScope =
   | { kind: CertificateAlertScopeKind.Application; applicationId: string; applicationName: string }
   | { kind: CertificateAlertScopeKind.CertificateManager };
+
+// Mirrors MAX_ALERTS_PER_RESOURCE in the backend alert module.
+export const MAX_ALERTS_PER_APPLICATION = 20;
 
 export const getAlertResourceId = (scope: TCertificateAlertScope) =>
   scope.kind === CertificateAlertScopeKind.Application ? scope.applicationId : null;
@@ -62,9 +66,6 @@ const CERTIFICATE_ALERT_EVENT_GROUPS: {
 
 export const getScopeEventGroups = (scope: TCertificateAlertScope) =>
   CERTIFICATE_ALERT_EVENT_GROUPS.filter((group) => group.scopes.includes(scope.kind));
-
-export const getScopeEventTypes = (scope: TCertificateAlertScope) =>
-  getScopeEventGroups(scope).flatMap((group) => group.events);
 
 export const isExpiryEventType = (eventType: TCertificateAlertEventType) =>
   eventType === CertificateApplicationAlertEventType.Expiry ||
@@ -326,7 +327,7 @@ export const certificateAlertFormSchema = z
       z.nativeEnum(SignerAlertEventType)
     ]),
     name: z.string().trim().min(1, "Name is required").max(255),
-    description: z.string().trim().max(1000),
+    description: alertDescriptionFormSchema,
     alertBefore: z.string().trim(),
     dailyReminder: z.boolean(),
     enabled: z.boolean(),
@@ -392,10 +393,8 @@ export const STEP_FIELDS: Partial<Record<CertificateAlertStep, (keyof TCertifica
   [CertificateAlertStep.Channels]: ["channels"]
 };
 
-export const emptyCertificateAlertForm = (
-  eventType: TCertificateAlertEventType = CertificateApplicationAlertEventType.Expiry
-): TCertificateAlertForm => ({
-  eventType,
+export const emptyCertificateAlertForm = (): TCertificateAlertForm => ({
+  eventType: CertificateApplicationAlertEventType.Expiry,
   name: "",
   description: "",
   alertBefore: "30d",

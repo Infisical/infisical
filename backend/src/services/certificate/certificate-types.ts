@@ -132,6 +132,24 @@ export enum CertificateRevocationStatus {
   PendingApproval = "pending_approval"
 }
 
+export enum CertificateDeletionStatus {
+  Deleted = "deleted",
+  PendingApproval = "pending_approval"
+}
+
+export enum CertificateSoftDeleteOutcomeKind {
+  Deleted = "deleted",
+  AlreadyDeleted = "already-deleted",
+  UsedBySigner = "used-by-signer",
+  CoverageChanged = "coverage-changed"
+}
+
+export enum ApprovedDeletionOutcomeKind {
+  Deleted = "deleted",
+  AlreadyDeleted = "already-deleted",
+  Failed = "failed"
+}
+
 export enum ApprovedRevocationOutcomeKind {
   Revoked = "revoked",
   AlreadyRevoked = "already-revoked",

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 import { oidcConfigKeys } from "@app/hooks/api/oidcConfig/queries";
+import { organizationKeys } from "@app/hooks/api/organization/queries";
 import { ssoConfigKeys } from "@app/hooks/api/ssoConfig/queries";
 
 import { ldapConfigKeys } from "./queries";
@@ -10,7 +11,6 @@ export const useCreateLDAPConfig = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
-      organizationId,
       isActive,
       url,
       bindDN,
@@ -38,8 +38,7 @@ export const useCreateLDAPConfig = () => {
       clientCertificate?: string;
       clientKeyCertificate?: string;
     }) => {
-      const { data } = await apiRequest.post("/api/v1/ldap/config", {
-        organizationId,
+      const { data } = await apiRequest.post("/api/v1/sso/ldap/config", {
         isActive,
         url,
         bindDN,
@@ -68,7 +67,6 @@ export const useUpdateLDAPConfig = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
-      organizationId,
       isActive,
       url,
       bindDN,
@@ -96,8 +94,7 @@ export const useUpdateLDAPConfig = () => {
       clientCertificate?: string;
       clientKeyCertificate?: string;
     }) => {
-      const { data } = await apiRequest.patch("/api/v1/ldap/config", {
-        organizationId,
+      const { data } = await apiRequest.patch("/api/v1/sso/ldap/config", {
         isActive,
         url,
         bindDN,
@@ -118,6 +115,22 @@ export const useUpdateLDAPConfig = () => {
       queryClient.invalidateQueries({ queryKey: ldapConfigKeys.getLDAPConfig(dto.organizationId) });
       queryClient.invalidateQueries({ queryKey: oidcConfigKeys.getOIDCConfig(dto.organizationId) });
       queryClient.invalidateQueries({ queryKey: ssoConfigKeys.getSSOConfig(dto.organizationId) });
+      queryClient.invalidateQueries({ queryKey: organizationKeys.getUserOrganizations });
+    }
+  });
+};
+
+export const useDeleteLDAPConfig = () => {
+  const queryClient = useQueryClient();
+  return useMutation<{ id: string }, object, { organizationId: string }>({
+    mutationFn: async () => {
+      const { data } = await apiRequest.delete<{ id: string }>("/api/v1/sso/ldap/config");
+      return data;
+    },
+    onSuccess({ id }, { organizationId }) {
+      queryClient.invalidateQueries({ queryKey: ldapConfigKeys.getLDAPConfig(organizationId) });
+      queryClient.removeQueries({ queryKey: ldapConfigKeys.getLDAPGroupMaps(id) });
+      queryClient.invalidateQueries({ queryKey: organizationKeys.getUserOrganizations });
     }
   });
 };
@@ -134,7 +147,7 @@ export const useCreateLDAPGroupMapping = () => {
       ldapGroupCN: string;
       groupSlug: string;
     }) => {
-      const { data } = await apiRequest.post(`/api/v1/ldap/config/${ldapConfigId}/group-maps`, {
+      const { data } = await apiRequest.post(`/api/v1/sso/ldap/config/${ldapConfigId}/group-maps`, {
         ldapGroupCN,
         groupSlug
       });
@@ -157,7 +170,7 @@ export const useDeleteLDAPGroupMapping = () => {
       ldapGroupMapId: string;
     }) => {
       const { data } = await apiRequest.delete(
-        `/api/v1/ldap/config/${ldapConfigId}/group-maps/${ldapGroupMapId}`
+        `/api/v1/sso/ldap/config/${ldapConfigId}/group-maps/${ldapGroupMapId}`
       );
       return data;
     },
@@ -184,7 +197,7 @@ export const useTestLDAPConnection = () => {
       clientCertificate?: string;
       clientKeyCertificate?: string;
     }) => {
-      const { data } = await apiRequest.post<boolean>("/api/v1/ldap/config/test-connection", {
+      const { data } = await apiRequest.post<boolean>("/api/v1/sso/ldap/config/test-connection", {
         url,
         bindDN,
         bindPass,

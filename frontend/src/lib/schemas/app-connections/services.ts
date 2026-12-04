@@ -10,6 +10,7 @@ import { DbtConnectionMethod } from "@app/hooks/api/appConnections/types/dbt-con
 import { DevinConnectionMethod } from "@app/hooks/api/appConnections/types/devin-connection";
 import { FireworksConnectionMethod } from "@app/hooks/api/appConnections/types/fireworks-connection";
 import { IncidentIoConnectionMethod } from "@app/hooks/api/appConnections/types/incident-io-connection";
+import { LinearConnectionMethod } from "@app/hooks/api/appConnections/types/linear-connection";
 import { LiteLLMConnectionMethod } from "@app/hooks/api/appConnections/types/litellm-connection";
 import { OnaConnectionMethod } from "@app/hooks/api/appConnections/types/ona-connection";
 import { OpenAIConnectionMethod } from "@app/hooks/api/appConnections/types/open-ai-connection";
@@ -131,6 +132,23 @@ export const incidentIoConnectionFormSchema = z.discriminatedUnion("method", [
     method: z.literal(IncidentIoConnectionMethod.ApiKey),
     credentials: z.object({
       apiKey: z.string().trim().min(1, "API key required").max(1024)
+    })
+  })
+]);
+
+const linearRootSchema = genericAppConnectionFieldsSchema.extend({
+  app: z.literal(AppConnection.Linear)
+});
+
+export const linearConnectionFormSchema = z.discriminatedUnion("method", [
+  linearRootSchema.extend({
+    method: z.literal(LinearConnectionMethod.ApiKey),
+    credentials: z.object({
+      apiKey: z
+        .string()
+        .trim()
+        .min(1, "API key required")
+        .max(1024, "API key cannot exceed 1024 characters")
     })
   })
 ]);

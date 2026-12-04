@@ -2,6 +2,11 @@ import { z } from "zod";
 
 import { slugSchema } from "@app/lib/schemas";
 
+// The config keys every data source type has; each type's config schema extends this.
+export const SecretScanningSharedConfigSchema = z.object({
+  isScanMergeCommitsEnabled: z.boolean()
+});
+
 type SchemaOptions = {
   isConnectionRequired: boolean;
 };

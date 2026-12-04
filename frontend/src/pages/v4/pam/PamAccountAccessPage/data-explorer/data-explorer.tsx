@@ -1,10 +1,19 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState
+} from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
 import type { CodeEditorDialect } from "@infisical/cipher/ui/code-editor";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@infisical/cipher/ui/sheet";
 import { Tabs, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
 import { TableIcon, TerminalSquareIcon } from "lucide-react";
 
@@ -42,7 +51,19 @@ const defaultSchemaFor = (account: TPamAccount, dialect: SqlDialect) => {
   if (dialect === "snowflake") return details?.schema ?? "PUBLIC";
   if (dialect === "clickhouse") return details?.database ?? "default";
   if (dialect === "mssql") return "dbo";
-  return "public";
+  return details?.schema ?? "public";
+};
+
+// Postgres resolves the schema exactly and falls back to public, like the session's search path,
+// so the sidebar and queries that don't name a schema land in the same place
+const resolveActiveSchema = (schemas: SchemaInfo[], wanted: string, dialect: SqlDialect) => {
+  const isPostgres = dialect === "postgres";
+  const matched = schemas.find(({ name }) =>
+    isPostgres ? name === wanted : name.toLowerCase() === wanted.toLowerCase()
+  );
+  if (matched) return { name: matched.name, matched: true };
+  const fallback = (isPostgres && schemas.find(({ name }) => name === "public")) || schemas[0];
+  return { name: fallback?.name, matched: false };
 };
 
 export const DataExplorer = ({
@@ -118,6 +139,7 @@ export const DataExplorer = ({
     }
   });
   const closeHintId = useId();
+  const [isTableDrawerOpen, setIsTableDrawerOpen] = useState(false);
   const requestCloseTab = (tab: (typeof tabs.tabs)[number]) => {
     const hasInput =
       tab.kind === "query"
@@ -164,11 +186,9 @@ export const DataExplorer = ({
       try {
         const result = await fetchSchemas();
         setSchemas(result);
-        const matched = result.find(
-          ({ name }) => name.toLowerCase() === selectedSchema.toLowerCase()
-        );
-        const activeSchema = matched?.name ?? result[0]?.name ?? defaultSchema;
-        if (!matched && result.length > 0)
+        const resolved = resolveActiveSchema(result, selectedSchema, dialect);
+        const activeSchema = resolved.name ?? defaultSchema;
+        if (!resolved.matched && result.length > 0)
           toast({
             title: `Schema "${selectedSchema}" was not found`,
             description: `Browsing "${activeSchema}" instead.`
@@ -182,7 +202,7 @@ export const DataExplorer = ({
         setIsLoadingSchemas(false);
       }
     },
-    [fetchSchemas, loadTables, selectedSchema, defaultSchema]
+    [fetchSchemas, loadTables, selectedSchema, defaultSchema, dialect]
   );
 
   const wasConnectedRef = useRef(false);
@@ -248,30 +268,62 @@ export const DataExplorer = ({
     active?.kind === "browse" ? { schema: active.schema, table: active.table } : null;
   const newTabReason = tabs.atTabLimit ? `Tab limit (${MAX_TABS}) reached` : undefined;
 
+  const sidebarProps: ComponentProps<typeof ExplorerSidebar> = {
+    schemas,
+    selectedSchema,
+    onSchemaChange: (schema) => {
+      setSelectedSchema(schema);
+      loadTables(schema);
+    },
+    tables,
+    activeTable,
+    onTableOpen: (table, options) => {
+      openBrowseTab(selectedSchema, table, options).catch(() => {});
+    },
+    isLoadingSchemas,
+    isLoadingTables,
+    disabled: tabs.isOpeningTab
+  };
+
   return (
     <div
       className={styles.explorer}
       style={{ border: "var(--cipher-size-control-border) solid var(--cipher-line-soft)" }}
     >
       <div className={styles.fill}>
-        <ExplorerSidebar
-          schemas={schemas}
-          selectedSchema={selectedSchema}
-          onSchemaChange={(schema) => {
-            setSelectedSchema(schema);
-            loadTables(schema);
-          }}
-          tables={tables}
-          activeTable={activeTable}
-          onTableOpen={(table, options) => {
-            openBrowseTab(selectedSchema, table, options).catch(() => {});
-          }}
-          isLoadingSchemas={isLoadingSchemas}
-          isLoadingTables={isLoadingTables}
-          disabled={tabs.isOpeningTab}
-        />
+        <div className={styles.sidebarPane}>
+          <ExplorerSidebar {...sidebarProps} />
+        </div>
+        <Sheet open={isTableDrawerOpen} onOpenChange={setIsTableDrawerOpen}>
+          <SheetContent side="left" size="sm">
+            <SheetHeader>
+              <SheetTitle>Tables</SheetTitle>
+            </SheetHeader>
+            <div className={styles.drawer}>
+              <ExplorerSidebar
+                {...sidebarProps}
+                onTableOpen={(table, options) => {
+                  setIsTableDrawerOpen(false);
+                  sidebarProps.onTableOpen(table, options);
+                }}
+              />
+            </div>
+          </SheetContent>
+        </Sheet>
         <div className={styles.fillColumn}>
           <div className={styles.tabStrip}>
+            <span className={styles.tablesButton}>
+              <Button
+                variant="outline"
+                size="sm"
+                icon={TableIcon}
+                aria-haspopup="dialog"
+                aria-expanded={isTableDrawerOpen}
+                onClick={() => setIsTableDrawerOpen(true)}
+              >
+                Tables
+              </Button>
+            </span>
             <div style={{ flex: "0 1 auto", minWidth: 0, overflowX: "auto" }}>
               {tabs.tabs.length > 0 && (
                 <Tabs value={tabs.activeTabId ?? undefined} onChange={tabs.setActiveTab}>

@@ -20,6 +20,8 @@ export const PgSqlLock = {
   SecretRotationV2Creation: (folderId: string) => pgAdvisoryLockHashText(`secret-rotation-v2-creation:${folderId}`),
   CreateProject: (orgId: string) => pgAdvisoryLockHashText(`create-project:${orgId}`),
   OrgInviteSeats: (orgId: string) => pgAdvisoryLockHashText(`org-invite-seats:${orgId}`),
+  AlertsPerResource: (resourceType: string, resourceId: string) =>
+    pgAdvisoryLockHashText(`alerts-per-resource:${resourceType}:${resourceId}`),
   CreateOrganization: (userId: string) => pgAdvisoryLockHashText(`create-organization:${userId}`),
   CreateFolder: (envId: string, projectId: string) => pgAdvisoryLockHashText(`create-folder:${envId}-${projectId}`),
   InstanceRelayConfigInit: () => pgAdvisoryLockHashText("instance-relay-config-init"),
@@ -37,12 +39,17 @@ export const PgSqlLock = {
   AgentVaultServiceNames: (projectId: string) => pgAdvisoryLockHashText(`agent-vault-service-names:${projectId}`),
   CreateAgentVaultPersonalVariable: (projectId: string, ownerId: string) =>
     pgAdvisoryLockHashText(`create-agent-vault-personal-variable:${projectId}:${ownerId}`),
+  // Taken while a session log chunk's counts and LLM usage are added, so a chunk counts once and the usage row caps hold.
+  AgentVaultSessionChunkCounts: (sessionId: string) =>
+    pgAdvisoryLockHashText(`agent-vault-session-chunk-counts:${sessionId}`),
   ClearAgentVaultPersonalValues: (projectId: string) =>
     pgAdvisoryLockHashText(`clear-agent-vault-personal-values:${projectId}`),
   AccessSharedSecret: (sharedSecretId: string) => pgAdvisoryLockHashText(`access-shared-secret:${sharedSecretId}`),
   ScimGroupUpdate: (groupId: string) => pgAdvisoryLockHashText(`scim-group-update:${groupId}`),
   SecretScanningFindingLocations: (resourceId: string) =>
     pgAdvisoryLockHashText(`secret-scanning-finding-locations:${resourceId}`),
+  SecretScanningFindingValues: (projectId: string) =>
+    pgAdvisoryLockHashText(`secret-scanning-finding-values:${projectId}`),
   OrgAccessReconcile: (actorId: string) => pgAdvisoryLockHashText(`org-access-reconcile:${actorId}`),
   OrgAccessReconcileScope: (rootOrgId: string) => pgAdvisoryLockHashText(`org-access-reconcile-scope:${rootOrgId}`),
   LastAdminGuard: (scope: "org" | "project", scopeId: string) =>
@@ -52,7 +59,9 @@ export const PgSqlLock = {
   OrgAgentProxyConfigInit: (orgId: string) => pgAdvisoryLockHashText(`org-agent-proxy-config-init:${orgId}`),
   ExternalGroupOrgRoleMappingUpdate: (orgId: string) =>
     pgAdvisoryLockHashText(`external-group-org-role-mapping-update:${orgId}`),
-  AuditLogSettingsUpdate: (scopeId: string) => pgAdvisoryLockHashText(`audit-log-settings-update:${scopeId}`)
+  AuditLogSettingsUpdate: (scopeId: string) => pgAdvisoryLockHashText(`audit-log-settings-update:${scopeId}`),
+  // Serializes application deletes in a project, so each one's alert reaping sees the deletes committed before it.
+  DeletePkiApplication: (projectId: string) => pgAdvisoryLockHashText(`delete-pki-application:${projectId}`)
 } as const;
 
 // Shared by the secret list cache keys and the pattern the admin cache wipe deletes, so they cannot drift apart.
@@ -63,6 +72,7 @@ export const KeyStorePrefixes = {
   SecretReplication: "secret-replication-import-lock",
   SecretImportReplicationRunning: (secretImportId: string) =>
     `secret-import-replication-running-${secretImportId}` as const,
+  SmtpOAuthRefreshLock: (seedFingerprint: string) => `smtp-oauth-refresh-lock-${seedFingerprint}` as const,
   FolderTreeCheckpoint: (envId: string) => `folder-tree-checkpoint-${envId}`,
 
   WaitUntilReadyProjectEnvironmentOperation: (projectId: string) =>
@@ -207,6 +217,7 @@ export const KeyStorePrefixes = {
   }) =>
     `${SECRET_MANAGER_CACHE_PREFIX}:${arg.projectId}:secrets_v2-dal:v${arg.version}:get-secrets-service-layer-zstd:${arg.actorId}-${arg.permissionFingerprint}-${arg.permissionHash}-${arg.requestParamsHash}` as const,
   SecretEtag: (projectId: string, dayStamp: string) => `secret-etag:${projectId}:${dayStamp}` as const,
+  SecretsOrgBudget: (rootOrgId: string) => `secrets-org-budget:${rootOrgId}` as const,
 
   PamAwsIamAccessKeyId: (sessionId: string) => `pam-aws-iam-access-key-id:${sessionId}` as const,
   PamDefaultProject: (orgId: string) => `pam-default-project:${orgId}` as const,
@@ -420,6 +431,7 @@ export type TKeyStoreFactory = {
     limit: number,
     expiryInSeconds: number
   ) => Promise<number>;
+  incrementByWithFixedExpiry: (key: string, value: number, expiryInSeconds: number) => Promise<number>;
   decrementByOrDelete: (key: string) => Promise<number>;
   decrementIfExists: (key: string) => Promise<number | null>;
   claimLeastLoaded: (keys: string[], baseOccupancies: number[], expiryInSeconds: number) => Promise<number>;
@@ -491,7 +503,7 @@ interface TKeyStoreFactoryDTO extends TRedisConfigKeys {
 export const keyStoreFactory = (
   redisConfigKeys: TKeyStoreFactoryDTO,
   keyValueStoreDAL: TKeyValueStoreDALFactory
-): TKeyStoreFactory => {
+): TKeyStoreFactory & { close: () => Promise<void> } => {
   const primaryRedis = buildRedisFromConfig(redisConfigKeys, "keystore");
 
   const redisReadReplicas = redisConfigKeys.REDIS_READ_REPLICAS?.map((el) => {
@@ -624,6 +636,14 @@ export const keyStoreFactory = (
     return total
   `;
 
+  const INCREMENT_BY_WITH_FIXED_EXPIRY_SCRIPT = `
+    local total = redis.call("INCRBY", KEYS[1], ARGV[1])
+    if redis.call("TTL", KEYS[1]) == -1 then
+      redis.call("EXPIRE", KEYS[1], ARGV[2])
+    end
+    return total
+  `;
+
   // Atomic release: DECR but never below 0, and never leave a no-TTL key behind. If
   // the counter is missing or already ≤ 1, DEL so the next admit creates a fresh
   // key with a fresh TTL. Does NOT touch EXPIRE — the slot is being released.
@@ -673,6 +693,11 @@ export const keyStoreFactory = (
       limit,
       expiryInSeconds
     );
+    return Number(result);
+  };
+
+  const incrementByWithFixedExpiry = async (key: string, value: number, expiryInSeconds: number): Promise<number> => {
+    const result = await primaryRedis.eval(INCREMENT_BY_WITH_FIXED_EXPIRY_SCRIPT, 1, key, value, expiryInSeconds);
     return Number(result);
   };
 
@@ -994,6 +1019,11 @@ export const keyStoreFactory = (
   };
 
   return {
+    // For a caller that builds its own key store and must release it, such as a test. The server's lives as long as
+    // the process.
+    async close() {
+      await Promise.all([primaryRedis, ...(redisReadReplicas ?? [])].map((client) => client.quit()));
+    },
     setItem,
     getItem,
     getItemBuffer,
@@ -1007,6 +1037,7 @@ export const keyStoreFactory = (
     incrementBy,
     incrementByAndRefreshExpiryIfUnderLimit,
     incrementByIfUnderLimitWithFixedExpiry,
+    incrementByWithFixedExpiry,
     decrementByOrDelete,
     decrementIfExists,
     deleteItemIfValue,

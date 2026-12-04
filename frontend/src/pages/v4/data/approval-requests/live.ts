@@ -3,15 +3,16 @@ import { useQuery } from "@tanstack/react-query";
 import { getMemberLabel } from "@app/helpers/members";
 import {
   approvalPolicyQuery,
+  useCertificateActionPolicyProfileNames,
   useDeleteApprovalPolicy,
-  useRevocationPolicyProfileNames,
   useUpdateApprovalPolicy
 } from "@app/hooks/api/approvalPolicies";
+import { ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
 import {
   approvalRequestQuery,
   useApproveApprovalRequest,
   useCancelApprovalRequest,
-  usePendingCertificateRevocations,
+  usePendingCertificateActions,
   useRejectApprovalRequest
 } from "@app/hooks/api/approvalRequests";
 import { useGetCertificateProfileById } from "@app/hooks/api/certificateProfiles/queries";
@@ -78,8 +79,10 @@ export const approvalRequestsLive: ApprovalRequestsAdapter = {
   useApplication: (applicationId) => useGetPkiApplicationById(applicationId),
   useProfile: (profileId) => useGetCertificateProfileById({ profileId }),
   useCertificateRequest: useGetCertificateRequest,
-  usePendingRevocations: usePendingCertificateRevocations,
-  useRevocationPolicyProfileNames,
+  usePendingRevocations: (applicationId) =>
+    usePendingCertificateActions(ApprovalPolicyType.CertRevocation, applicationId),
+  useRevocationPolicyProfileNames: (applicationId) =>
+    useCertificateActionPolicyProfileNames(ApprovalPolicyType.CertRevocation, applicationId),
   useApprove: useApproveApprovalRequest,
   useReject: useRejectApprovalRequest,
   useCancel: useCancelApprovalRequest,

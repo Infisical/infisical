@@ -114,7 +114,8 @@ const emptyConfig: TPamApprovalConfig = {
   notificationConfigs: [],
   breakGlassUsers: [],
   autoApproval: { inputs: [], rules: [] },
-  emailApproversOnRequest: true
+  emailApproversOnRequest: true,
+  slackApprovers: { workflowIntegrationId: null, allowDecisions: false, integrationSlug: null }
 };
 
 const configStore = createFixtureStore<Record<string, TPamApprovalConfig>>({
@@ -139,6 +140,7 @@ const configStore = createFixtureStore<Record<string, TPamApprovalConfig>>({
     ],
     breakGlassUsers: [{ type: PamApproverType.User, id: "u-marcus" }],
     emailApproversOnRequest: true,
+    slackApprovers: { workflowIntegrationId: null, allowDecisions: false, integrationSlug: null },
     autoApproval: {
       inputs: [{ id: "in-1", connectionId: JIRA_CONNECTION_ID, subject: "issue" }],
       rules: [
@@ -302,6 +304,7 @@ export const pamAccessApprovalsDemo: PamAccessApprovalsAdapter = {
             steps,
             breakGlassUsers: breakGlassUsers ?? current.breakGlassUsers,
             emailApproversOnRequest: emailApproversOnRequest ?? current.emailApproversOnRequest,
+            slackApprovers: current.slackApprovers,
             notificationConfigs: notificationConfigs
               ? current.notificationConfigs.filter((saved) =>
                   notificationConfigs.some(

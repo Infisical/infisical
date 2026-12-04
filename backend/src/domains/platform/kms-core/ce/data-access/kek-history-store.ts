@@ -9,6 +9,7 @@ const toModel = (row: TKmsKekHistory) =>
   KekHistoryEntry.restore({
     id: row.id,
     kekLabel: row.kekLabel,
+    kekName: row.kekName,
     activatedAt: row.activatedAt,
     supersededAt: row.supersededAt,
     retiredAt: row.retiredAt,
@@ -81,6 +82,7 @@ export class KekHistoryStore implements TKekHistoryStore {
         .insert({
           id: record.id,
           kekLabel: record.kekLabel,
+          ...(record.kekName != null ? { kekName: record.kekName } : {}),
           activatedAt: record.activatedAt
         } as never);
     } catch (error) {
@@ -97,6 +99,15 @@ export class KekHistoryStore implements TKekHistoryStore {
         .update({ supersededAt: record.supersededAt, retiredAt: record.retiredAt });
     } catch (error) {
       throw new DatabaseError({ error, name: "Save KEK history entry" });
+    }
+  }
+
+  async updateNameByLabel(kekLabel: string, kekName: string | null): Promise<number> {
+    try {
+      const updated = await this.connection.writer()(TableName.KmsKekHistory).where({ kekLabel }).update({ kekName });
+      return Number(updated);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Update KEK history name by label" });
     }
   }
 }

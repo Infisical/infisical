@@ -344,6 +344,7 @@ const location = (
     id: uuid("f2", findingIndex * 10 + index + 1),
     findingId: uuid("f1", findingIndex + 1),
     resourceId,
+    resourceName: repo,
     scanId: uuid("a5", 1),
     fingerprint,
     rule,
@@ -401,11 +402,16 @@ const finding = (seed: Seed, index: number, status: SecretScanningFindingStatus)
   locationsByFinding.set(id, locations);
   return {
     id,
-    resourceId: resource.id,
-    resourceName: repo,
-    dataSourceId: dataSource.id,
-    dataSourceName: dataSource.name,
-    dataSourceType: dataSource.type,
+    resources: [
+      {
+        id: resource.id,
+        name: repo,
+        dataSourceId: dataSource.id,
+        dataSourceName: dataSource.name,
+        dataSourceType: dataSource.type,
+        locationCount: locations.length
+      }
+    ],
     rule,
     severity: SecretScanningFindingSeverity.High,
     status,
@@ -426,7 +432,8 @@ const sortKey: Record<SecretScanningFindingOrderBy, (entry: TSecretScanningFindi
   [SecretScanningFindingOrderBy.LastDetectedAt]: (entry) => entry.lastDetectedAt,
   [SecretScanningFindingOrderBy.CreatedAt]: (entry) => entry.createdAt,
   [SecretScanningFindingOrderBy.Rule]: (entry) => entry.rule,
-  [SecretScanningFindingOrderBy.ResourceName]: (entry) => entry.resourceName,
+  [SecretScanningFindingOrderBy.LocationCount]: (entry) =>
+    String(entry.locationCount).padStart(6, "0"),
   [SecretScanningFindingOrderBy.Status]: (entry) => entry.status
 };
 
@@ -593,8 +600,8 @@ export const secretScanningDemo: SecretScanningAdapter = {
       .filter(
         (entry) =>
           (!status || entry.status === status) &&
-          (!dataSourceId || entry.dataSourceId === dataSourceId) &&
-          (!resourceId || entry.resourceId === resourceId)
+          (!dataSourceId || entry.resources.some((item) => item.dataSourceId === dataSourceId)) &&
+          (!resourceId || entry.resources.some((item) => item.id === resourceId))
       )
       .sort((a, b) => sortKey[orderBy](a).localeCompare(sortKey[orderBy](b)) * direction);
     return {
@@ -633,7 +640,7 @@ export const secretScanningDemo: SecretScanningAdapter = {
         unresolvedFindings: source.lastScannedAt
           ? findings.filter(
               (entry) =>
-                entry.dataSourceId === source.id &&
+                entry.resources.some((item) => item.dataSourceId === source.id) &&
                 entry.status === SecretScanningFindingStatus.Unresolved
             ).length
           : null
@@ -769,7 +776,9 @@ export const secretScanningDemo: SecretScanningAdapter = {
       .get()
       .find((entry) => entry.id === dataSourceId) as TSecretScanningDataSource;
     dataSourceStore.update((entries) => entries.filter((entry) => entry.id !== dataSourceId));
-    store.update((entries) => entries.filter((entry) => entry.dataSourceId !== dataSourceId));
+    store.update((entries) =>
+      entries.filter((entry) => !entry.resources.some((item) => item.dataSourceId === dataSourceId))
+    );
     return removed;
   }),
   useDataSource: ({ dataSourceId }) => ({
@@ -807,7 +816,8 @@ export const secretScanningDemo: SecretScanningAdapter = {
           lastScanStatusMessage: last?.statusMessage ?? null,
           unresolvedFindings: findings.filter(
             (item) =>
-              item.resourceId === entry.id && item.status === SecretScanningFindingStatus.Unresolved
+              item.resources.some((resource) => resource.id === entry.id) &&
+              item.status === SecretScanningFindingStatus.Unresolved
           ).length
         } as TSecretScanningResourceWithDetails;
       })
@@ -850,7 +860,9 @@ export const secretScanningDemo: SecretScanningAdapter = {
     const removed = resourceStore.get().find((entry) => entry.id === resourceId);
     resourceStore.update((entries) => entries.filter((entry) => entry.id !== resourceId));
     scanStore.update((entries) => entries.filter((entry) => entry.resourceId !== resourceId));
-    store.update((entries) => entries.filter((entry) => entry.resourceId !== resourceId));
+    store.update((entries) =>
+      entries.filter((entry) => !entry.resources.some((item) => item.id === resourceId))
+    );
     return { id: resourceId, name: removed?.name ?? "" };
   }),
   useScans: ({ dataSourceId }) => {

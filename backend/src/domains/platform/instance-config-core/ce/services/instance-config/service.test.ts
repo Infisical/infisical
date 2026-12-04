@@ -241,7 +241,11 @@ describe("InstanceConfigService.getSlackCredentials", () => {
   test("should fall back to the env defaults for what the instance has not stored", async () => {
     // Setup
     const { module } = await buildInstanceConfigCore({
-      processEnv: { WORKFLOW_SLACK_CLIENT_ID: "env-id", WORKFLOW_SLACK_CLIENT_SECRET: "env-secret" }
+      processEnv: {
+        WORKFLOW_SLACK_CLIENT_ID: "env-id",
+        WORKFLOW_SLACK_CLIENT_SECRET: "env-secret",
+        WORKFLOW_SLACK_SIGNING_SECRET: "env-signing"
+      }
     });
     const service = module.instanceConfigService;
     await service.updateConfig({ slackClientId: "stored-id" });
@@ -250,7 +254,11 @@ describe("InstanceConfigService.getSlackCredentials", () => {
     const credentials = await service.getSlackCredentials();
 
     // Assert
-    expect(credentials.toJSON()).toEqual({ clientId: "stored-id", clientSecret: "env-secret" });
+    expect(credentials.toJSON()).toEqual({
+      clientId: "stored-id",
+      clientSecret: "env-secret",
+      signingSecret: "env-signing"
+    });
   });
 });
 

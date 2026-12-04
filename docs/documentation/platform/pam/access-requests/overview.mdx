@@ -52,6 +52,35 @@ Only users and groups can be approvers. A machine identity can't approve a reque
   Members can't request access to an account that requires approval until its folder has at least one approver.
 </Warning>
 
+### Send requests to approvers in Slack
+
+Infisical can send each new access request to the approvers' Slack direct messages, from your organization's [Slack integration](/documentation/platform/workflow-integrations/slack-integration).
+
+<Steps>
+  <Step>
+    On the folder's **Approvals** tab, turn on **Slack Approvers** under **Approvers**.
+  </Step>
+  <Step>
+    Select the **Slack Integration** to send the direct messages from.
+  </Step>
+  <Step>
+    To let approvers approve or deny with buttons in the direct message, turn on **Approve From Slack**. With it off, the direct message links to the request in Infisical.
+  </Step>
+  <Step>
+    Select **Save Changes**.
+  </Step>
+</Steps>
+
+Infisical matches each approver to a Slack member with the same confirmed email address. Slack guests aren't matched. Only approvers with a verified email address and an active organization membership get a direct message. If some approvers have no Slack account with their email, a notice under **Slack Integration** names them. An approver without a match still gets the in-app notification and, unless **Email Approvers** is off, the email. Each member of a group approver gets their own direct message.
+
+When the request is approved, denied, cancelled, expires, or is bypassed with break-glass, Infisical updates every approver's direct message with the outcome and removes the buttons.
+
+<Warning>
+  A decision made with the buttons in a Slack direct message doesn't go through Infisical sign-in, SSO, or MFA. Infisical trusts the Slack member whose confirmed email matches the approver's. Anyone who can change member emails in your Slack workspace, such as a Slack admin, can decide as that approver. Leave **Approve From Slack** off if every decision has to meet your Infisical sign-in requirements.
+</Warning>
+
+If the integration was connected before Infisical could send direct messages, the **Approvals** tab asks you to reconnect it. Reconnecting asks Slack for permission to look up people by email and message them. It needs permission to manage organization settings. Existing alerts keep working either way.
+
 ## Request access
 
 On the **Accounts** page, an account that requires approval shows a key icon instead of the launch icon.
@@ -76,7 +105,7 @@ You can't change the reason or the duration after you submit the request. To cha
 
 ## Review a request
 
-When a member requests access, Infisical notifies the folder's approvers in Infisical and, unless the folder has **Email Approvers** turned off, by email.
+When a member requests access, Infisical notifies the folder's approvers in Infisical and, unless the folder has **Email Approvers** turned off, by email. If the folder has **Slack Approvers** on, approvers also get a Slack direct message.
 
 <Steps>
   <Step>
@@ -124,6 +153,14 @@ An alert notifies your team about access requests in a folder through email, Sla
 | **Break-Glass Used** | A member uses [break-glass access](/documentation/platform/pam/access-requests/break-glass) to skip the approvers |
 
 To add an alert, open the folder's **Approvals** tab, select **Alerts**, and select **Add Alert**. A folder can have one alert for each event.
+
+When an **Access Requested** alert posts through the **Slack app**, Infisical updates that Slack message once the request is closed, even if the folder has no alert for the outcome:
+
+- **Approved** or **Denied**: the approver who made the final decision and their comment
+- **Approved with break-glass**: the requester and their break-glass reason
+- **Cancelled** or **Expired**: the outcome and when it happened
+
+**Request Approved** and **Request Denied** alerts still post their own messages. Messages sent to a **Webhook URL**, and messages for requests made before your instance was upgraded to this version, aren't updated.
 
 <Note>
   Slack, webhook, and PagerDuty channels need the Enterprise plan. Email channels are available on every plan.

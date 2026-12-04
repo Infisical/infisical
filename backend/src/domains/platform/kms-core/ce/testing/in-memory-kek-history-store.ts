@@ -34,13 +34,26 @@ export class InMemoryKekHistoryStore implements TKekHistoryStore {
         name: "Insert KEK history entry"
       });
     }
-    this.rows.set(record.id, { ...record, supersededAt: null, retiredAt: null });
+    this.rows.set(record.id, { ...record, kekName: record.kekName ?? null, supersededAt: null, retiredAt: null });
   }
 
   async save(entry: KekHistoryEntry) {
     const record = entry.toJSON();
     const row = this.rows.get(record.id);
-    if (row) this.rows.set(record.id, { ...row, supersededAt: record.supersededAt, retiredAt: record.retiredAt });
+    if (row) {
+      this.rows.set(record.id, { ...row, supersededAt: record.supersededAt, retiredAt: record.retiredAt });
+    }
+  }
+
+  async updateNameByLabel(kekLabel: string, kekName: string | null) {
+    let updated = 0;
+    for (const [id, row] of this.rows.entries()) {
+      if (row.kekLabel === kekLabel) {
+        this.rows.set(id, { ...row, kekName });
+        updated += 1;
+      }
+    }
+    return updated;
   }
 
   snapshot(): unknown {

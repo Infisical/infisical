@@ -206,7 +206,8 @@ export const certManagerExportServiceFactory = ({
             projectId: destinationProjectId,
             name: newName,
             status: sourceCa.status,
-            enableDirectIssuance: sourceCa.enableDirectIssuance
+            enableDirectIssuance: sourceCa.enableDirectIssuance,
+            hasDeleteProtection: sourceCa.hasDeleteProtection
           },
           tx
         );

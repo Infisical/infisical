@@ -54,7 +54,7 @@ const SsoTabContent = () => {
   const createSamlConfig = sso.useCreateSamlConfig();
   const updateSamlConfig = sso.useUpdateSamlConfig();
   const updateOidcConfig = sso.useUpdateOidcConfig();
-  const updateLdapConfig = sso.useUpdateLdapConfig();
+  const deleteLdapConfig = sso.useDeleteLdapConfig();
 
   const [openDialog, setOpenDialog] = useState<SsoProvider | "addDomain" | null>(null);
   const [isChooserOpen, setIsChooserOpen] = useState(false);
@@ -235,19 +235,7 @@ const SsoTabContent = () => {
           mfaAmrValues: null
         });
       } else {
-        await updateLdapConfig.mutateAsync({
-          organizationId: orgId,
-          isActive: false,
-          url: "",
-          bindDN: "",
-          bindPass: "",
-          searchBase: "",
-          searchFilter: "",
-          uniqueUserAttribute: "",
-          groupSearchBase: "",
-          groupSearchFilter: "",
-          caCert: ""
-        });
+        await deleteLdapConfig.mutateAsync({ organizationId: orgId });
       }
     } catch (error) {
       failed(`Failed to switch from ${providerLabel(from)} to ${providerLabel(to)}`, error);
@@ -267,7 +255,8 @@ const SsoTabContent = () => {
   const showEnforcement = shouldDisplaySection([
     LoginMethod.SAML,
     LoginMethod.GOOGLE,
-    LoginMethod.OIDC
+    LoginMethod.OIDC,
+    LoginMethod.LDAP
   ]);
 
   const emptyStateActions = () => {
@@ -353,6 +342,7 @@ const SsoTabContent = () => {
             <EnforcementSection
               isSamlConfigured={isSamlConfigured}
               isOidcConfigured={isOidcConfigured}
+              isLdapConfigured={isLdapConfigured}
               isGoogleConfigured={isGoogleConfigured}
               isSamlActive={Boolean(samlConfig?.isActive)}
               isOidcActive={Boolean(oidcConfig?.isActive)}

@@ -49,6 +49,7 @@ import { providerMedia } from "@app/pages/v4/components/provider-label";
 
 import type { ScopeState } from "../../../data/secrets/contract";
 import { v4Path } from "../../../links";
+import { notPorted } from "../../../not-ported";
 import { nameLabel } from "../../../shell/resource-name";
 import { ResourceKindIcon } from "../../resource-kind-icon";
 import { withoutDefaults } from "../../search-defaults";
@@ -59,6 +60,7 @@ import {
   type Secret,
   selectionKey
 } from "../secrets-model";
+import { isRotationTypeSupported } from "./flows/secret-rotation/model";
 import { childPath } from "./flows/shared";
 import {
   ChildSelectCell,
@@ -310,14 +312,17 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
         ProjectPermissionSecretRotationActions.Read,
         "validate this rotation's credentials"
       );
-      const credentialsBlock = rotationGate(
-        ProjectPermissionSecretRotationActions.ReadGeneratedCredentials,
-        "view this rotation's generated credentials"
-      );
-      const editBlock = rotationGate(
-        ProjectPermissionSecretRotationActions.Edit,
-        "edit this rotation"
-      );
+      const unsupported = isRotationTypeSupported(item)
+        ? undefined
+        : notPorted(`${item.provider} rotations`);
+      const credentialsBlock =
+        rotationGate(
+          ProjectPermissionSecretRotationActions.ReadGeneratedCredentials,
+          "view this rotation's generated credentials"
+        ) ?? unsupported;
+      const editBlock =
+        rotationGate(ProjectPermissionSecretRotationActions.Edit, "edit this rotation") ??
+        unsupported;
       const block = rotationGate(
         ProjectPermissionSecretRotationActions.Delete,
         "delete this rotation"
