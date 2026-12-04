@@ -14,6 +14,8 @@ import {
   TBulkChangeRequestResult,
   TPerformSecretApprovalRequestMerge,
   TSecretApprovalRequest,
+  TSubmitSecretApprovalAutoApprovalDTO,
+  TSubmitSecretApprovalAutoApprovalResponse,
   TUpdateSecretApprovalRequestStatusDTO,
   TUpdateSecretApprovalReviewStatusDTO
 } from "./types";
@@ -27,6 +29,31 @@ export const useUpdateSecretApprovalReviewStatus = () => {
         status,
         comment
       });
+      return data;
+    },
+    onSuccess: (_, { id, projectId }) => {
+      queryClient.invalidateQueries({ queryKey: secretApprovalRequestKeys.detail({ id }) });
+      queryClient.invalidateQueries({
+        queryKey: secretApprovalRequestKeys.listAllForProject({ projectId })
+      });
+      queryClient.invalidateQueries({ queryKey: secretApprovalRequestKeys.count({ projectId }) });
+    }
+  });
+};
+
+export const useSubmitSecretApprovalAutoApproval = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    TSubmitSecretApprovalAutoApprovalResponse,
+    object,
+    TSubmitSecretApprovalAutoApprovalDTO
+  >({
+    mutationFn: async ({ id, autoApprovalInputs }) => {
+      const { data } = await apiRequest.post<TSubmitSecretApprovalAutoApprovalResponse>(
+        `/api/v1/secret-approval-requests/${id}/auto-approval`,
+        { autoApprovalInputs }
+      );
       return data;
     },
     onSuccess: (_, { id, projectId }) => {

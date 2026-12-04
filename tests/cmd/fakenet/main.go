@@ -21,6 +21,7 @@ import (
 
 	"github.com/Infisical/infisical/tests/fakes/acmeca"
 	"github.com/Infisical/infisical/tests/fakes/alicloud"
+	"github.com/Infisical/infisical/tests/fakes/anthropic"
 	"github.com/Infisical/infisical/tests/fakes/aws"
 	"github.com/Infisical/infisical/tests/fakes/azure"
 	"github.com/Infisical/infisical/tests/fakes/azureadcs"
@@ -34,6 +35,8 @@ import (
 	"github.com/Infisical/infisical/tests/fakes/github"
 	"github.com/Infisical/infisical/tests/fakes/godaddy"
 	"github.com/Infisical/infisical/tests/fakes/imperva"
+	"github.com/Infisical/infisical/tests/fakes/incidentio"
+	"github.com/Infisical/infisical/tests/fakes/jira"
 	"github.com/Infisical/infisical/tests/fakes/kemp"
 	"github.com/Infisical/infisical/tests/fakes/kubernetes"
 	"github.com/Infisical/infisical/tests/fakes/ldap"
@@ -74,6 +77,7 @@ func main() {
 		github.Service,
 		license.Service,
 		servicenow.Service,
+		jira.Service, incidentio.Service, anthropic.Service,
 		oidcidp.Service,
 		webhook.Service,
 		webhook.Slack,
