@@ -1431,7 +1431,8 @@
                 "pages": [
                   "internals/architecture/components",
                   "internals/architecture/cloud",
-                  "internals/security"
+                  "internals/security",
+                  "internals/post-quantum"
                 ]
               },
               {
