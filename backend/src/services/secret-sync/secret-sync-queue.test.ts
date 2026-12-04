@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { TableName } from "@app/db/schemas";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { BadRequestError } from "@app/lib/errors";
 import { recordSecretSyncOutcomeMetric, recordSecretSyncStatusChangeMetric } from "@app/lib/telemetry/metrics";
 import { QueueJobs, QueueName } from "@app/queue";
 
@@ -9,6 +10,7 @@ import { SecretSync, SecretSyncInitialSyncBehavior } from "./secret-sync-enums";
 import { SecretSyncError } from "./secret-sync-errors";
 import { SecretSyncFns } from "./secret-sync-fns";
 import { secretSyncQueueFactory } from "./secret-sync-queue";
+import { buildSyncPayload } from "./secret-sync-recursive-fns";
 import { SecretSyncAction } from "./secret-sync-types";
 
 vi.mock("@app/lib/config/env", async (importOriginal) => ({
@@ -41,9 +43,16 @@ vi.mock("@app/services/secret-sync/secret-sync-fns", async (importOriginal) => {
   return {
     ...actual,
     enterpriseSyncCheck: vi.fn(async () => undefined),
-    SecretSyncFns: { ...actual.SecretSyncFns, syncSecrets: vi.fn() }
+    SecretSyncFns: { ...actual.SecretSyncFns, syncSecrets: vi.fn(), getSecrets: vi.fn() }
   };
 });
+
+const rawWrites = vi.hoisted(() => ({ createMany: vi.fn(), updateMany: vi.fn() }));
+vi.mock("@app/services/secret/secret-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/services/secret/secret-fns")>()),
+  createManySecretsRawFnFactory: () => rawWrites.createMany,
+  updateManySecretsRawFnFactory: () => rawWrites.updateMany
+}));
 
 const ATTEMPTS = 5;
 const TX = { isTransaction: true };
@@ -115,12 +124,14 @@ const createHarness = (initial: TSyncState, { lockFails = false, staleLoad = fal
   };
 
   const projectDAL = { findById: vi.fn(async () => undefined) };
+  const secretV2BridgeDAL = { invalidateSecretCacheByProjectId: vi.fn(async () => undefined) };
   const inAppNotificationService = { createUserNotifications: vi.fn(async () => undefined) };
 
   const queue = secretSyncQueueFactory({
     queueService,
     secretSyncDAL,
     projectDAL,
+    secretV2BridgeDAL,
     inAppNotificationService,
     keyStore: {
       acquireLock: vi.fn(async () => {
@@ -160,6 +171,7 @@ const createHarness = (initial: TSyncState, { lockFails = false, staleLoad = fal
     state,
     runSync,
     runJob,
+    secretV2BridgeDAL,
     secretSyncDAL,
     eventEmitter,
     alertService,
@@ -489,5 +501,64 @@ describe("secret sync failed notifications", () => {
 
     expect(projectDAL.findById).toHaveBeenCalledWith("project-1");
     expect(inAppNotificationService.createUserNotifications).not.toHaveBeenCalled();
+  });
+});
+
+describe("secret sync whose first run imports", () => {
+  const getSecrets = vi.mocked(SecretSyncFns.getSecrets);
+  const sizeLimitError = () =>
+    new BadRequestError({
+      name: "ResourceLimitExceeded",
+      message: "This change would bring folder '/' of environment 'dev' over the 1 MB limit for one folder."
+    });
+  const importingSync = (initialSyncBehavior: SecretSyncInitialSyncBehavior) =>
+    ({ ...brandNew, syncOptions: { initialSyncBehavior } }) as TSyncState;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(buildSyncPayload).mockResolvedValue({
+      secrets: [{ key: "EXISTING", value: "old", id: "secret-1", comment: "", secretMetadata: [] }]
+    } as never);
+    getSecrets.mockResolvedValue({ NEW: { value: "new" }, EXISTING: { value: "changed" } } as never);
+    rawWrites.createMany.mockResolvedValue([]);
+    rawWrites.updateMany.mockResolvedValue([]);
+  });
+
+  test("fails a size limit refusal on the first attempt instead of retrying it", async () => {
+    const { state, runSync } = createHarness(importingSync(SecretSyncInitialSyncBehavior.ImportPrioritizeSource));
+    rawWrites.createMany.mockRejectedValue(sizeLimitError());
+
+    await expect(runSync(1)).resolves.toBeUndefined();
+
+    expect(state).toMatchObject({
+      syncStatus: "failed",
+      lastSyncResult: "failed",
+      lastSyncMessage: expect.stringContaining("Nothing was imported: This change would bring folder '/'")
+    });
+    expect(syncSecrets).not.toHaveBeenCalled();
+  });
+
+  test("says the new secrets went in when only the overwrite is refused, and drops the cache for them", async () => {
+    const { state, runSync, secretV2BridgeDAL } = createHarness(
+      importingSync(SecretSyncInitialSyncBehavior.ImportPrioritizeDestination)
+    );
+    rawWrites.updateMany.mockRejectedValue(sizeLimitError());
+
+    await expect(runSync(1)).resolves.toBeUndefined();
+
+    expect(state).toMatchObject({
+      syncStatus: "failed",
+      lastSyncMessage: expect.stringContaining("New secrets were imported, but existing ones were not overwritten: ")
+    });
+    expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledWith("project-1");
+  });
+
+  test("still retries an import error that might not happen again", async () => {
+    const { state, runSync } = createHarness(importingSync(SecretSyncInitialSyncBehavior.ImportPrioritizeSource));
+    rawWrites.createMany.mockRejectedValue(new Error("connection reset"));
+
+    await expect(runSync(1)).rejects.toThrow("connection reset");
+
+    expect(state).not.toHaveProperty("syncStatus", "failed");
   });
 });

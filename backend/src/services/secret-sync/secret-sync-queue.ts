@@ -551,26 +551,42 @@ export const secretSyncQueueFactory = ({
       throw error;
     }
 
-    if (secretsToCreate.length) {
-      await $createManySecretsRawFn({
-        projectId,
-        path: folder.path,
-        environment: environment.slug,
-        secrets: secretsToCreate
-      });
-    }
-
     const isPrioritizeDestination = importBehavior === SecretSyncImportBehavior.PrioritizeDestination;
     const secretsToOverwrite = isPrioritizeDestination ? secretsToUpdate : [];
     const secretsToSkip = isPrioritizeDestination ? [] : secretsToUpdate;
 
-    if (secretsToOverwrite.length) {
-      await $updateManySecretsRawFn({
-        projectId,
-        path: folder.path,
-        environment: environment.slug,
-        secrets: secretsToOverwrite
-      });
+    let hasCreatedSecrets = false;
+    try {
+      if (secretsToCreate.length) {
+        await $createManySecretsRawFn({
+          projectId,
+          path: folder.path,
+          environment: environment.slug,
+          secrets: secretsToCreate
+        });
+        hasCreatedSecrets = true;
+      }
+
+      if (secretsToOverwrite.length) {
+        await $updateManySecretsRawFn({
+          projectId,
+          path: folder.path,
+          environment: environment.slug,
+          secrets: secretsToOverwrite
+        });
+      }
+    } catch (error) {
+      if (hasCreatedSecrets) await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
+      // The destination holds the same secrets on every attempt, so a size limit refusal would only repeat.
+      if (error instanceof BadRequestError && error.name === "ResourceLimitExceeded") {
+        throw new SecretSyncError({
+          message: hasCreatedSecrets
+            ? `New secrets were imported, but existing ones were not overwritten: ${error.message}`
+            : `Nothing was imported: ${error.message}`,
+          shouldRetry: false
+        });
+      }
+      throw error;
     }
 
     if (secretsToOverwrite.length || secretsToCreate.length)
