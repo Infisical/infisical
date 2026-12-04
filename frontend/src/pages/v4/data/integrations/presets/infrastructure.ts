@@ -294,7 +294,7 @@ export const INFRASTRUCTURE_PRESETS: Partial<Record<AppConnection, AppConnection
             name: "credentials.hostname",
             label: "Hostname",
             mono: true,
-            placeholder: "ilo.example.com"
+            placeholder: "bmc.example.com"
           },
           { ...portField, placeholder: "443" },
           {
