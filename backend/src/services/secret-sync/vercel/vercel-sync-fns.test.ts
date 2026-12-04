@@ -421,9 +421,33 @@ describe("Vercel project sync batching", () => {
         customEnvironmentIds: []
       });
       expect(patch.mock.invocationCallOrder[0]).toBeLessThan(post.mock.invocationCallOrder[0]);
-      expect(post.mock.calls[0][1]).toEqual([
-        expect.objectContaining({ key: "SHARED", target: [VercelEnvironmentType.Production] }),
-        expect.objectContaining({ key: "OTHER_ENVS", target: [VercelEnvironmentType.Production] })
+      expect(post.mock.calls.map((call) => call[1] as unknown)).toEqual([
+        [expect.objectContaining({ key: "SHARED", target: [VercelEnvironmentType.Production] })],
+        [expect.objectContaining({ key: "OTHER_ENVS", target: [VercelEnvironmentType.Production] })]
+      ]);
+    });
+
+    it("detaches a few at a time, rewriting each batch before detaching the next or writing other keys", async () => {
+      const keys = Array.from({ length: 12 }, (_, i) => `KEY_${i}`);
+      serve(
+        keys.map((key) =>
+          fromIntegration(key, { target: [VercelEnvironmentType.Production, VercelEnvironmentType.Preview] })
+        ),
+        {}
+      );
+      patch.mockResolvedValue({ data: {} });
+      post.mockResolvedValueOnce({
+        data: { failed: [{ error: { code: "envs_size_too_large", message: "Too large", envVarKey: "KEY_3" } }] }
+      });
+
+      const error = await VercelSyncFns.syncSecrets(sync, payloadOf([...keys, "UNRELATED"])).catch((e: unknown) => e);
+
+      expect(error).toMatchObject({ secretKey: "KEY_3", shouldRetry: false });
+      expect(patch.mock.calls.map((call) => (call[0] as string).match(/\/env\/([^?]+)/)?.[1])).toEqual(
+        keys.slice(0, 10).map((key) => `id-${key}`)
+      );
+      expect(post.mock.calls.map((call) => (call[1] as { key: string }[]).map((item) => item.key))).toEqual([
+        keys.slice(0, 10)
       ]);
     });
 

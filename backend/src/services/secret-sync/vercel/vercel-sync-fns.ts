@@ -880,7 +880,6 @@ export const VercelSyncFns = {
       (owned) => (owned.type === "sensitive") !== (typeFor(owned) === "sensitive")
     );
     const updatedById = integrationOwned.filter((owned) => !replaced.includes(owned));
-    const writtenSeparately = new Set(integrationOwned.map((owned) => owned.key));
     const sharedIntegrationRecords = vercelSecrets.filter(
       (vercelSecret) =>
         vercelSecret.configurationId &&
@@ -888,6 +887,16 @@ export const VercelSyncFns = {
         isProjectRecordMerged(vercelSecret) &&
         projectRecordMatchesSyncScope(vercelSecret, projectDestinationConfig)
     );
+    // Both lose this environment's value before the upsert writes it again, so they're cleared a batch at a
+    // time and rewritten before the next batch: a failed write leaves at most one batch of keys missing.
+    const clearedBeforeUpsert = [
+      ...replaced.map((secret) => ({ secret, detach: false })),
+      ...sharedIntegrationRecords.map((secret) => ({ secret, detach: true }))
+    ];
+    const writtenSeparately = new Set([
+      ...integrationOwned.map((owned) => owned.key),
+      ...sharedIntegrationRecords.map((secret) => secret.key)
+    ]);
 
     const toUpsertItem = (key: string) => {
       const owned = ownedSecretsByKey.get(key);
@@ -900,24 +909,31 @@ export const VercelSyncFns = {
       };
     };
 
-    await updateProjectSecrets(
-      apiToken,
-      projectDestinationConfig,
-      sharedIntegrationRecords.map((secret) => ({
-        secret,
-        changes: {
-          target: secret.target.filter((env) => env !== projectDestinationConfig.env),
-          customEnvironmentIds: (secret.customEnvironmentIds ?? []).filter((id) => id !== projectDestinationConfig.env)
-        }
-      }))
-    );
-
-    for await (const batch of chunkArray(replaced, REPLACEMENT_BATCH_SIZE)) {
-      await deleteProjectSecrets(apiToken, projectDestinationConfig, batch);
+    for await (const batch of chunkArray(clearedBeforeUpsert, REPLACEMENT_BATCH_SIZE)) {
+      await deleteProjectSecrets(
+        apiToken,
+        projectDestinationConfig,
+        batch.filter(({ detach }) => !detach).map(({ secret }) => secret)
+      );
+      await updateProjectSecrets(
+        apiToken,
+        projectDestinationConfig,
+        batch
+          .filter(({ detach }) => detach)
+          .map(({ secret }) => ({
+            secret,
+            changes: {
+              target: secret.target.filter((env) => env !== projectDestinationConfig.env),
+              customEnvironmentIds: (secret.customEnvironmentIds ?? []).filter(
+                (id) => id !== projectDestinationConfig.env
+              )
+            }
+          }))
+      );
       await upsertProjectSecrets(
         apiToken,
         projectDestinationConfig,
-        batch.map((secret) => toUpsertItem(secret.key))
+        batch.map(({ secret }) => toUpsertItem(secret.key))
       );
     }
 
