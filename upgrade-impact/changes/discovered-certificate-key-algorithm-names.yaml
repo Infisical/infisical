@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Discovered certificate key algorithm names
+description: Discovered certificates now report keyAlgorithm with the same values as issued certificates, for example RSA_2048 and EC_prime256v1 instead of RSA-2048 and EC-P-256, and ML-DSA or SLH-DSA names instead of OIDs. A migration renames the stored values.
+action: Update API clients, scripts and saved inventory views that filter on the old keyAlgorithm values. Run each discovery job once after upgrading to fill in the signature algorithm of post-quantum certificates found before the upgrade.

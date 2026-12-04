@@ -8,10 +8,11 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { PQC_KEY_ALGORITHMS } from "@app/lib/crypto/pqc/pqc-utils";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
 import { TActorInput } from "@app/lib/types";
 
-import { NON_PQC_KEY_ALGORITHMS, PQC_KEY_ALGORITHMS } from "../certificate/certificate-dal";
+import { NON_PQC_KEY_ALGORITHMS } from "../certificate/certificate-dal";
 import { CertStatus } from "../certificate/certificate-types";
 import { TPkiApplicationDALFactory } from "../pki-application/pki-application-dal";
 import { TCertificateInventoryViewDALFactory } from "./certificate-inventory-view-dal";

@@ -606,6 +606,27 @@ const processEndpointResult = async (
   return { installationId, certificateIds, sniHostname: result.sniHostname };
 };
 
+const refreshDiscoveredAlgorithms = async (
+  existingCert: { id: string; keyAlgorithm?: string | null; signatureAlgorithm?: string | null },
+  certResult: TScanCertificateResult,
+  certificateDAL: TCertificateDALFactory
+) => {
+  const keyAlgorithm = truncateString(certResult.keyAlgorithm, DB_SHORT_VARCHAR_LIMIT);
+  const signatureAlgorithm = truncateString(certResult.signatureAlgorithm, DB_SHORT_VARCHAR_LIMIT);
+  const update: { keyAlgorithm?: string; signatureAlgorithm?: string } = {};
+  if (keyAlgorithm && keyAlgorithm !== existingCert.keyAlgorithm) update.keyAlgorithm = keyAlgorithm;
+  if (signatureAlgorithm && signatureAlgorithm !== existingCert.signatureAlgorithm) {
+    update.signatureAlgorithm = signatureAlgorithm;
+  }
+  if (!update.keyAlgorithm && !update.signatureAlgorithm) return;
+
+  try {
+    await certificateDAL.updateById(existingCert.id, update);
+  } catch (error) {
+    logger.error({ error, certificateId: existingCert.id }, "Failed to refresh discovered certificate algorithms");
+  }
+};
+
 type TProcessDiscoveredCertDeps = {
   certificateDAL: TCertificateDALFactory;
   certificateBodyDAL: TCertificateBodyDALFactory;
@@ -627,6 +648,9 @@ export const processDiscoveredCertificate = async (
     );
 
     if (existingCert) {
+      if (existingCert.source === CertificateSource.Discovered && !existingCert.deletedAt) {
+        await refreshDiscoveredAlgorithms(existingCert, certResult, certificateDAL);
+      }
       return existingCert.id;
     }
 

@@ -1,5 +1,8 @@
 import type { TInventoryViewFilters } from "@app/hooks/api/certificateInventoryViews/types";
-import { enrollmentTypeToNameMap } from "@app/hooks/api/certificates/constants";
+import {
+  enrollmentTypeToNameMap,
+  SLH_DSA_KEY_ALGORITHMS
+} from "@app/hooks/api/certificates/constants";
 import { CertStatus } from "@app/hooks/api/certificates/enums";
 
 export type FilterRule = {
@@ -72,7 +75,8 @@ export const FILTER_FIELDS: FilterFieldDefinition[] = [
       { value: "EC_secp521r1", label: "ECDSA-P521" },
       { value: "ML-DSA-44", label: "ML-DSA-44" },
       { value: "ML-DSA-65", label: "ML-DSA-65" },
-      { value: "ML-DSA-87", label: "ML-DSA-87" }
+      { value: "ML-DSA-87", label: "ML-DSA-87" },
+      ...SLH_DSA_KEY_ALGORITHMS.map((algorithm) => ({ value: algorithm, label: algorithm }))
     ]
   },
   {

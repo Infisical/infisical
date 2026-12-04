@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import { TableName, TCertificates, TCertificatesInsert } from "@app/db/schemas";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
+import { PQC_KEY_ALGORITHMS } from "@app/lib/crypto/pqc/pqc-utils";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
@@ -35,13 +36,6 @@ import { applyMetadataFilter } from "@app/services/resource-metadata/resource-me
 
 import { keySizeToAlgorithms, toMinimalSerialNumber } from "./certificate-fns";
 import { CertKeyAlgorithm, CertStatus } from "./certificate-types";
-
-// Scoped to UI-surfaced algorithms; intentionally narrower than pqc-utils.PQC_ALGORITHMS.
-export const PQC_KEY_ALGORITHMS: string[] = [
-  CertKeyAlgorithm.ML_DSA_44,
-  CertKeyAlgorithm.ML_DSA_65,
-  CertKeyAlgorithm.ML_DSA_87
-];
 
 export const NON_PQC_KEY_ALGORITHMS: string[] = [
   CertKeyAlgorithm.RSA_2048,

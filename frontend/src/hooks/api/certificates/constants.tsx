@@ -37,10 +37,27 @@ export const certSignatureAlgorithmToNameMap: Record<string, string> = {
   "ML-DSA-87": "ML-DSA-87"
 };
 
+// Kept out of CertKeyAlgorithm so issuance pickers never offer SLH-DSA; discovery can still find it.
+export const SLH_DSA_KEY_ALGORITHMS = [
+  "SLH-DSA-SHA2-128f",
+  "SLH-DSA-SHA2-128s",
+  "SLH-DSA-SHA2-192f",
+  "SLH-DSA-SHA2-192s",
+  "SLH-DSA-SHA2-256f",
+  "SLH-DSA-SHA2-256s",
+  "SLH-DSA-SHAKE-128f",
+  "SLH-DSA-SHAKE-128s",
+  "SLH-DSA-SHAKE-192f",
+  "SLH-DSA-SHAKE-192s",
+  "SLH-DSA-SHAKE-256f",
+  "SLH-DSA-SHAKE-256s"
+] as const;
+
 export const PQC_KEY_ALGORITHMS = [
   CertKeyAlgorithm.ML_DSA_44,
   CertKeyAlgorithm.ML_DSA_65,
-  CertKeyAlgorithm.ML_DSA_87
+  CertKeyAlgorithm.ML_DSA_87,
+  ...SLH_DSA_KEY_ALGORITHMS
 ] as const;
 
 export const NON_PQC_KEY_ALGORITHMS = [
