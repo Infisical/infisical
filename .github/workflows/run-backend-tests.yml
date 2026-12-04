@@ -9,6 +9,7 @@ on:
       - "!backend/.*"
       - "backend/.oxlintrc.json"
       - "build-versions.env"
+      - ".github/workflows/run-backend-tests.yml"
   workflow_call:
 
 concurrency:
@@ -16,8 +17,73 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check-be-pr:
-    name: Backend tests
+  # Each unit test file runs on its own, so the files split across runners. The suite spends
+  # its time importing modules on every core, so a shard needs a whole runner to go faster.
+  unit:
+    name: Backend unit tests (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: ☁️ Checkout source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: 🔧 Setup Node 26
+        id: setup-node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "26"
+      - name: 📦 Cache node_modules
+        id: cache-node-modules
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: backend/node_modules
+          key: backend-node-modules-${{ runner.os }}-node${{ steps.setup-node.outputs.node-version }}-${{ hashFiles('backend/package-lock.json', 'backend/package.json') }}
+      - name: Install dependencies
+        if: steps.cache-node-modules.outputs.cache-hit != 'true'
+        run: npm ci
+        working-directory: backend
+      - name: Run unit tests
+        run: npm run test:unit -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        working-directory: backend
+
+  integration:
+    name: Backend integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: ☁️ Checkout source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: 🔧 Setup Node 26
+        id: setup-node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "26"
+      - name: 📦 Cache node_modules
+        id: cache-node-modules
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: backend/node_modules
+          key: backend-node-modules-${{ runner.os }}-node${{ steps.setup-node.outputs.node-version }}-${{ hashFiles('backend/package-lock.json', 'backend/package.json') }}
+      - name: Install dependencies
+        if: steps.cache-node-modules.outputs.cache-hit != 'true'
+        run: npm ci
+        working-directory: backend
+      - name: Run integration tests
+        run: npm run test:integration
+        working-directory: backend
+
+  # One job, not shards: the specs share one database and seeded org in path order
+  # (vitest.e2e.config.mts), so splitting them would change the state each spec starts from.
+  # The suite runs inside the FIPS image, so the runner needs no Node or node_modules.
+  e2e:
+    name: Backend end-to-end tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -42,29 +108,6 @@ jobs:
         name: Install `docker compose` for local simulations
         with:
           version: "2.14.2"
-      - name: 🔧 Setup Node 26
-        id: setup-node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "26"
-      - name: 📦 Cache node_modules
-        id: cache-node-modules
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: backend/node_modules
-          key: backend-node-modules-${{ runner.os }}-node${{ steps.setup-node.outputs.node-version }}-${{ hashFiles('backend/package-lock.json', 'backend/package.json') }}
-      - name: Install dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: npm ci
-        working-directory: backend
-      - name: Start Secret Rotation testing databases
-        run: docker compose -f docker-compose.e2e-dbs.yml up -d
-      - name: Run unit tests
-        run: npm run test:unit
-        working-directory: backend
-      - name: Run integration tests
-        run: npm run test:integration
-        working-directory: backend
       - name: Log in to GHCR
         continue-on-error: true
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
@@ -95,6 +138,14 @@ jobs:
           # Carried to the next step, which builds the app image through compose so the build
           # arguments and image name live in docker-compose.test.yml rather than here.
           echo "TOOLCHAIN_IMAGE=$TOOLCHAIN" >> "$GITHUB_ENV"
+      # Pulling the rotation databases and building the suite image don't depend on each
+      # other, so they run at the same time. `make test-api-e2e` reuses the built image.
+      - name: Start Secret Rotation testing databases and build the test image
+        run: |
+          make build-test-suite-image &
+          build=$!
+          docker compose -f docker-compose.e2e-dbs.yml up -d
+          wait "$build"
       - name: Report disk space
         if: always()
         run: df -h /

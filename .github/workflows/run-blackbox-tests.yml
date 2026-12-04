@@ -98,11 +98,28 @@ jobs:
           path: tests/clients/api/api.gen.go
           retention-days: 3
 
+  # The suites don't wait for lint-and-unit: they need nothing it produces, and waiting
+  # added its whole run to every PR's wait.
+  #
+  # Each shard is a whole runner with its own stack, because the suites keep a runner's
+  # cores busy. `make` deals the packages out by `SHARD`, so each runs in exactly one shard.
+  # Shared and isolated packages run as separate shards, so neither waits for the other
+  # and one red run does not hide the other.
   suites:
-    name: Suites
+    name: Suites (${{ matrix.kind }} ${{ matrix.shard }})
     runs-on: ubuntu-latest
-    needs: lint-and-unit
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: shared, shard: 1/4 }
+          - { kind: shared, shard: 2/4 }
+          - { kind: shared, shard: 3/4 }
+          - { kind: shared, shard: 4/4 }
+          - { kind: isolated, shard: 1/3 }
+          - { kind: isolated, shard: 2/3 }
+          - { kind: isolated, shard: 3/3 }
     steps:
       - name: Free up disk space
         uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
@@ -143,28 +160,19 @@ jobs:
           cache-to: type=gha,mode=max,scope=infisical-blackbox-backend
 
       - name: Run suites
+        if: matrix.kind == 'shared'
         # KnownIssues tests assert behaviour a backend fix has not landed for yet, so
         # they fail by design until it does (tests/AGENTS.md). PAM runs in its own job.
-        run: make test-suites PKGS="$(go list ./suites/... | grep -v /suites/pam/ | tr '\n' ' ')" TEST_FLAGS="-skip KnownIssues"
+        run: make test-suites SHARD=${{ matrix.shard }} PKGS="$(go list ./suites/... | grep -v /suites/pam/ | tr '\n' ' ')" TEST_FLAGS="-skip KnownIssues"
         working-directory: tests
         env:
           INFISICAL_TEST_IMAGE: infisical-test:ci
 
-      # The shared stack is gone once the step above ends (its make target takes it
-      # down). Prune what it left so the isolated run starts with the disk it needs.
-      - name: Free disk before isolated suites
-        if: ${{ !cancelled() }}
-        run: |
-          docker volume prune -af
-          docker builder prune -af
-          df -h /
-
       # Each isolated package boots its own Postgres, Redis and Infisical, so they run
-      # one at a time. Runs even when the shared suites failed, so one red run does
-      # not hide the other.
+      # one at a time within a shard.
       - name: Run isolated suites
-        if: ${{ !cancelled() }}
-        run: make test-isolated ISOLATED_PKGS="$(go list ./suitesisolated/... ./harnesstest/isolated/... | grep -v /suitesisolated/pam/ | tr '\n' ' ')"
+        if: matrix.kind == 'isolated'
+        run: make test-isolated SHARD=${{ matrix.shard }} ISOLATED_PKGS="$(go list ./suitesisolated/... ./harnesstest/isolated/... | grep -v /suitesisolated/pam/ | tr '\n' ' ')"
         working-directory: tests
         env:
           INFISICAL_TEST_IMAGE: infisical-test:ci
@@ -173,17 +181,23 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: blackbox-logs-${{ github.run_id }}
+          name: blackbox-logs-${{ github.run_id }}-${{ matrix.kind }}-${{ strategy.job-index }}
           path: tests/**/.logs/
           include-hidden-files: true
           retention-days: 3
           if-no-files-found: warn
 
   pam-suites:
-    name: PAM suites
+    name: PAM suites (${{ matrix.kind }} ${{ matrix.shard }})
     runs-on: ubuntu-latest
-    needs: lint-and-unit
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: shared, shard: 1/1 }
+          - { kind: isolated, shard: 1/2 }
+          - { kind: isolated, shard: 2/2 }
     steps:
       - name: Free up disk space
         uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
@@ -224,28 +238,19 @@ jobs:
           cache-to: type=gha,mode=max,scope=infisical-blackbox-backend
 
       - name: Run PAM suites
+        if: matrix.kind == 'shared'
         # KnownIssues tests assert behaviour a backend fix has not landed for yet, so
         # they fail by design until it does (tests/AGENTS.md).
-        run: make test-suites PKGS=./suites/pam/... TEST_FLAGS="-skip KnownIssues"
+        run: make test-suites SHARD=${{ matrix.shard }} PKGS=./suites/pam/... TEST_FLAGS="-skip KnownIssues"
         working-directory: tests
         env:
           INFISICAL_TEST_IMAGE: infisical-test:ci
 
-      # The shared stack is gone once the step above ends (its make target takes it
-      # down). Prune what it left so the isolated run starts with the disk it needs.
-      - name: Free disk before isolated suites
-        if: ${{ !cancelled() }}
-        run: |
-          docker volume prune -af
-          docker builder prune -af
-          df -h /
-
       # Each isolated package boots its own Postgres, Redis and Infisical, so they run
-      # one at a time. Runs even when the shared suites failed, so one red run does
-      # not hide the other.
+      # one at a time within a shard.
       - name: Run isolated PAM suites
-        if: ${{ !cancelled() }}
-        run: make test-isolated ISOLATED_PKGS=./suitesisolated/pam/...
+        if: matrix.kind == 'isolated'
+        run: make test-isolated SHARD=${{ matrix.shard }} ISOLATED_PKGS=./suitesisolated/pam/...
         working-directory: tests
         env:
           INFISICAL_TEST_IMAGE: infisical-test:ci
@@ -254,7 +259,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: blackbox-pam-logs-${{ github.run_id }}
+          name: blackbox-pam-logs-${{ github.run_id }}-${{ matrix.kind }}-${{ strategy.job-index }}
           path: tests/**/.logs/
           include-hidden-files: true
           retention-days: 3
