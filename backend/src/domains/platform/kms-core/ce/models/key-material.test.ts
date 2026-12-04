@@ -118,9 +118,11 @@ describe("KeyMaterial.import", () => {
   });
 
   test.each([
-    [AsymmetricKeyAlgorithm.ED25519, "PKCS8 PEM-encoded"],
-    [AsymmetricKeyAlgorithm.RSA_4096, "PKCS8 PEM-encoded"],
-    [AsymmetricKeyAlgorithm.ML_DSA_65, "PKCS8 DER-encoded"]
+    [AsymmetricKeyAlgorithm.ED25519, "PKCS#8 PEM-encoded"],
+    [AsymmetricKeyAlgorithm.ECC_NIST_P256, "PKCS#8 PEM-encoded"],
+    [AsymmetricKeyAlgorithm.RSA_2048, "PKCS#8 or PKCS#1 PEM-encoded"],
+    [AsymmetricKeyAlgorithm.RSA_4096, "PKCS#8 or PKCS#1 PEM-encoded"],
+    [AsymmetricKeyAlgorithm.ML_DSA_65, "PKCS#8 DER-encoded"]
   ])("should refuse bytes that are not a private key for %s", async (algorithm, format) => {
     // Setup
     const result = KeyMaterial.import(Buffer.from("not a key"), KmsKeyUsage.SIGN_VERIFY, algorithm);

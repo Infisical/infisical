@@ -93,6 +93,12 @@ export class KeyMaterial {
     }
   }
 
+  private static privateKeyFormat(algorithm: AsymmetricKeyAlgorithm): string {
+    if (isPqcKeyAlgorithm(algorithm)) return "PKCS#8 DER-encoded";
+    if (CLASSICAL_KEY_SHAPES[algorithm]?.keyType === "rsa") return "PKCS#8 or PKCS#1 PEM-encoded";
+    return "PKCS#8 PEM-encoded";
+  }
+
   static generateSymmetric(algorithm: SymmetricKeyAlgorithm = SymmetricKeyAlgorithm.AES_GCM_256): KeyMaterial {
     return new KeyMaterial(
       crypto.randomBytes(KeyMaterial.symmetricKeyLength(algorithm)),
@@ -145,9 +151,8 @@ export class KeyMaterial {
       try {
         await getPublicKeyFromPrivateKey(bytes);
       } catch {
-        const expectedFormat = isPqcKeyAlgorithm(algorithm as string) ? "PKCS8 DER-encoded" : "PKCS8 PEM-encoded";
         throw new RuleViolationError({
-          message: `Invalid private key material. Expected a ${expectedFormat} private key.`
+          message: `Invalid private key material. Expected a ${KeyMaterial.privateKeyFormat(algorithm as AsymmetricKeyAlgorithm)} private key.`
         });
       }
 

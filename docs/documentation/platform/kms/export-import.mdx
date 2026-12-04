@@ -75,7 +75,7 @@ Every imported key starts at version 1, so ciphertexts encrypted with an earlier
 
 An import file is a JSON array of up to 100 keys, in the same format as an export file:
 
-```json
+```json expandable
 [
   {
     "name": "my-aes-key",
@@ -87,6 +87,12 @@ An import file is a JSON array of up to 100 keys, in the same format as an expor
     "name": "my-rsa-key",
     "keyType": "sign-verify",
     "algorithm": "RSA_4096",
+    "privateKey": "<base64-encoded-private-key>"
+  },
+  {
+    "name": "github-app-key",
+    "keyType": "sign-verify",
+    "algorithm": "RSA_2048",
     "privateKey": "<base64-encoded-private-key>"
   },
   {
