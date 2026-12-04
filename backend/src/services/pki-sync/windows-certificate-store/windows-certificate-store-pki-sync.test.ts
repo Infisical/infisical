@@ -226,6 +226,19 @@ describe("Windows Certificate Store scripts", () => {
     expect(script).toContain("ForEach-Object { [void]$acl.RemoveAccessRuleSpecific($_) }");
   });
 
+  test("taking key access back skips only an account that no longer exists, and fails the run on any other error", () => {
+    const script = buildStoreInstallScript(installInput);
+    const revokeLoop = script.slice(
+      script.indexOf("foreach ($a in $revoke) {"),
+      script.indexOf("foreach ($a in $accounts) {")
+    );
+    expect(revokeLoop).not.toMatch(/catch\s*\{\s*\}/);
+    expect(revokeLoop).toContain("if ($e -is [System.Security.Principal.IdentityNotMappedException]) { continue }");
+    expect(revokeLoop).toContain(
+      "throw ('Access to the private key could not be removed from account ''' + $a + ''': ' + $e.Message.TrimEnd('.') + '. Sync again.')"
+    );
+  });
+
   test("netsh output the script can't read stops the run instead of counting as no bindings", () => {
     const remove = buildStoreRemoveScript({ retire: [], release: [], managed: [] });
     expect(remove).toContain(

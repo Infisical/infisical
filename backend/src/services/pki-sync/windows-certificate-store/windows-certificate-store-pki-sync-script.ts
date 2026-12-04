@@ -265,7 +265,12 @@ if ($accounts.Count -gt 0 -or $revoke.Count -gt 0) {
       $sid = (New-Object System.Security.Principal.NTAccount($a)).Translate($SidType)
       $granted = (New-Object System.Security.AccessControl.FileSystemAccessRule($sid, 'Read', 'Allow')).FileSystemRights
       $acl.GetAccessRules($true, $false, $SidType) | Where-Object { $_.IdentityReference -eq $sid -and $_.AccessControlType -eq 'Allow' -and $_.FileSystemRights -eq $granted } | ForEach-Object { [void]$acl.RemoveAccessRuleSpecific($_) }
-    } catch { }
+    } catch {
+      $e = $_.Exception
+      if ($e -is [System.Management.Automation.MethodInvocationException] -and $e.InnerException) { $e = $e.InnerException }
+      if ($e -is [System.Security.Principal.IdentityNotMappedException]) { continue }
+      throw ('Access to the private key could not be removed from account ''' + $a + ''': ' + $e.Message.TrimEnd('.') + '. Sync again.')
+    }
   }
   foreach ($a in $accounts) {
     try { $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($a, 'Read', 'Allow'))) }
