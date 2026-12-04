@@ -447,6 +447,12 @@ export const autoApprovalServiceFactory = ({
 
         if (isDevicePostureCondition(condition)) {
           const check = `${AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT_LABEL} ${AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT_LABEL}`;
+          // An availability list has no device entry, so a product that passes one can never supply ctx.device
+          if (availability) {
+            throw new BadRequestError({
+              message: `Rule '${name}': '${check}' can't be used for auto-approval on this type of policy`
+            });
+          }
           if (condition.connectionId || condition.values.length) {
             throw new BadRequestError({
               message: `Rule '${name}': '${check}' takes no connection or values. It uses the account template's device posture checks.`

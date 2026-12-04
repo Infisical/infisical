@@ -11,9 +11,12 @@ import { autoApprovalServiceFactory } from "./auto-approval-service";
 import {
   AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_SUBJECT,
+  AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
+  AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
   AUTO_APPROVAL_REQUESTER_CONSTRAINT,
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AutoApprovalConstraintValue,
+  SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY,
   TAutoApprovalAvailability,
   TAutoApprovalConditionConfig,
   TStoredAutoApproval
@@ -537,6 +540,24 @@ describe("autoApprovalService.validateConfig availability", () => {
       "Rule 'Approved change ticket' has an AI check, which can't be used for auto-approval on this type of policy"
     );
     expect(aiService.getOrgAiModel).not.toHaveBeenCalled();
+  });
+
+  test("refuses a device posture check when an availability is given", async () => {
+    const { validate } = setupValidate();
+    const deviceCondition: TAutoApprovalConditionConfig = {
+      subject: AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
+      constraint: AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
+      values: []
+    };
+
+    await expect(
+      validate([deviceCondition], SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY, [], ApprovalPolicyType.SecretChange)
+    ).rejects.toThrow(
+      "Rule 'Approved change ticket': 'Device passes the posture checks' can't be used for auto-approval on this type of policy"
+    );
+    await expect(validate([deviceCondition], undefined, [])).resolves.toMatchObject({
+      rules: [{ conditions: [{ subject: AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT }] }]
+    });
   });
 
   test("allows every registered check when no availability is given", async () => {
