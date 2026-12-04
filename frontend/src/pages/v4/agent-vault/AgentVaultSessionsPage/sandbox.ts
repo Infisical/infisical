@@ -1,6 +1,15 @@
 // The scripts are copied verbatim from the provider guides in
 // docs/documentation/platform/agent-vault/guides/, which are tested end to end. Update them
 // together, or the sheet hands out code the guide no longer recommends.
+import awsNitroAgentPod from "./sandbox-scripts/aws-nitro-agent-pod.yaml.txt?raw";
+import awsNitroAgentsNamespace from "./sandbox-scripts/aws-nitro-agents-namespace.yaml.txt?raw";
+import awsNitroAgentsNodeClass from "./sandbox-scripts/aws-nitro-agents-nodeclass.sh.txt?raw";
+import awsNitroAgentsNodePool from "./sandbox-scripts/aws-nitro-agents-nodepool.yaml.txt?raw";
+import awsNitroEnableNetworkPolicy from "./sandbox-scripts/aws-nitro-enable-network-policy.yaml.txt?raw";
+import awsNitroProxy from "./sandbox-scripts/aws-nitro-proxy.yaml.txt?raw";
+import awsNitroRunAgentTs from "./sandbox-scripts/aws-nitro-run-agent.mts.txt?raw";
+import awsNitroRunAgentPy from "./sandbox-scripts/aws-nitro-run-agent.py.txt?raw";
+import awsNitroRunAgentSh from "./sandbox-scripts/aws-nitro-run-agent.sh.txt?raw";
 import cursorControllerDockerfile from "./sandbox-scripts/cursor-controller-dockerfile.txt?raw";
 import cursorControllerManifest from "./sandbox-scripts/cursor-controller.yaml.txt?raw";
 import cursorProxy from "./sandbox-scripts/cursor-proxy.yaml.txt?raw";
@@ -40,10 +49,12 @@ export enum ScriptProvider {
   E2B = "e2b",
   Docker = "docker",
   Kubernetes = "kubernetes",
+  AwsNitro = "aws-nitro",
   Cursor = "cursor"
 }
 
 export enum ScriptLanguage {
+  Bash = "bash",
   TypeScript = "typescript",
   Python = "python",
   Go = "go"
@@ -57,6 +68,18 @@ type TScriptSource = string | TSandboxScript;
 
 type TLanguageScripts = Record<ScriptLanguage.TypeScript, TScriptSource[]> &
   Partial<Record<ScriptLanguage, TScriptSource[]>>;
+
+const awsNitroScripts = (orchestrator: TSandboxScript): TScriptSource[] => [
+  orchestrator,
+  { fileName: "enable-network-policy.yaml", code: awsNitroEnableNetworkPolicy },
+  { fileName: "agents-nodeclass.sh", code: awsNitroAgentsNodeClass },
+  { fileName: "agents-nodepool.yaml", code: awsNitroAgentsNodePool },
+  { fileName: "agent-vault-proxy.yaml", code: awsNitroProxy },
+  { fileName: "agents-namespace.yaml", code: awsNitroAgentsNamespace },
+  { fileName: "agent-orchestrator-role.yaml", code: kubernetesOrchestratorRole },
+  kubernetesDockerfile,
+  { fileName: "agent-pod.yaml", code: awsNitroAgentPod }
+];
 
 const LANGUAGE_SCRIPTS: Partial<Record<ScriptProvider, TLanguageScripts>> = {
   [ScriptProvider.Modal]: {
@@ -72,6 +95,14 @@ const LANGUAGE_SCRIPTS: Partial<Record<ScriptProvider, TLanguageScripts>> = {
   [ScriptProvider.E2B]: {
     [ScriptLanguage.TypeScript]: [e2bRunTs],
     [ScriptLanguage.Python]: [e2bRunPy]
+  },
+  [ScriptProvider.AwsNitro]: {
+    [ScriptLanguage.Bash]: awsNitroScripts({ fileName: "run-agent.sh", code: awsNitroRunAgentSh }),
+    [ScriptLanguage.TypeScript]: awsNitroScripts({
+      fileName: "run-agent.mts",
+      code: awsNitroRunAgentTs
+    }),
+    [ScriptLanguage.Python]: awsNitroScripts({ fileName: "run_agent.py", code: awsNitroRunAgentPy })
   }
 };
 
@@ -177,6 +208,13 @@ export const PLATFORMS: Record<ScriptProvider, TPlatformDetails> = {
       "The proxy runs in your cluster, and an orchestrator starts each agent's pod with its own session.",
     guideUrl: AGENT_VAULT_DOCS.kubernetesSetupGuide
   },
+  [ScriptProvider.AwsNitro]: {
+    name: "Nitro Sandboxes",
+    logo: "Amazon Web Services.png",
+    description:
+      "Each agent's pod runs in its own Nitro Sandbox on Amazon EKS, and can only connect to the proxy.",
+    guideUrl: AGENT_VAULT_DOCS.awsNitroGuide
+  },
   [ScriptProvider.Cursor]: {
     name: "Cursor Cloud Agents",
     logo: "Cursor.svg",
@@ -187,6 +225,7 @@ export const PLATFORMS: Record<ScriptProvider, TPlatformDetails> = {
 };
 
 export const LANGUAGE_NAMES: Record<ScriptLanguage, string> = {
+  [ScriptLanguage.Bash]: "Bash",
   [ScriptLanguage.TypeScript]: "TypeScript",
   [ScriptLanguage.Python]: "Python",
   [ScriptLanguage.Go]: "Go"
@@ -215,7 +254,7 @@ export const setupPrompt = (platform: TPlatformDetails, values: TPromptValues) =
 
 export const codeLanguageForFile = (fileName: string) => {
   if (fileName.split("/").pop()?.startsWith("Dockerfile")) return "dockerfile";
-  if (fileName.endsWith(".ts")) return "typescript";
+  if (fileName.endsWith(".ts") || fileName.endsWith(".mts")) return "typescript";
   if (fileName.endsWith(".py")) return "python";
   if (fileName.endsWith(".go")) return "go";
   if (fileName.endsWith(".yaml") || fileName.endsWith(".yml")) return "yaml";

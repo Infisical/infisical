@@ -102,7 +102,8 @@ const SNIPPET_CODE_LANGUAGES: Record<SnippetLanguage, string> = {
 
 const SCRIPT_LANGUAGES: Partial<Record<TCreateTab, ScriptLanguage>> = {
   [SnippetLanguage.Python]: ScriptLanguage.Python,
-  [SnippetLanguage.Go]: ScriptLanguage.Go
+  [SnippetLanguage.Go]: ScriptLanguage.Go,
+  [SnippetLanguage.Cli]: ScriptLanguage.Bash
 };
 
 const TAB_STORAGE_KEY = "agentVaultCreateSessionTab";
@@ -1508,7 +1509,9 @@ export const CreateSessionSheet = ({
                       key={platform}
                       platform={platform}
                       language={scriptLanguage}
-                      onLanguageChange={onTabChange}
+                      onLanguageChange={(value) =>
+                        onTabChange(value === ScriptLanguage.Bash ? SnippetLanguage.Cli : value)
+                      }
                       values={{ siteUrl, projectId, accessBundle: accessBundleName }}
                     />
                   </Stack>

@@ -27,6 +27,7 @@ export const AGENT_VAULT_DOCS = {
   e2bGuide: `${DOCS}/guides/e2b`,
   dockerGuide: `${DOCS}/guides/docker`,
   kubernetesSetupGuide: `${DOCS}/guides/kubernetes-setup`,
+  awsNitroGuide: `${DOCS}/guides/aws-nitro-sandboxes`,
   cursorGuide: `${DOCS}/guides/cursor`
 } as const;
 
