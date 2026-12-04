@@ -27339,7 +27339,7 @@ type CreateBuildkiteAppConnectionJSONBody_Rotation struct {
 type CreateBuildkiteAppConnectionJSONBody0 struct {
 	// Credentials The credentials used to connect with Buildkite.
 	Credentials struct {
-		// ApiToken The Buildkite API access token used to authenticate. It needs the read_organizations, read_clusters, read_secrets_details and write_secrets scopes.
+		// ApiToken The Buildkite API access token used to authenticate. It needs the read_organizations, read_clusters, read_pipelines, read_secrets_details and write_secrets scopes.
 		ApiToken string `json:"apiToken"`
 	} `json:"credentials"`
 
@@ -49063,6 +49063,12 @@ type CreateBuildkiteSecretSyncJSONBody struct {
 
 		// OrganizationSlug The slug of the Buildkite organization that owns the cluster to sync secrets to.
 		OrganizationSlug string `json:"organizationSlug"`
+
+		// Pipelines The pipelines in the cluster that can read the synced secrets, each with its ID and name. When set, Infisical gives every secret it syncs an access policy that allows only these pipelines, and replaces any other policy the secret has. When empty or omitted, Infisical doesn't set or change access policies, so every pipeline in the cluster can read a new secret.
+		Pipelines *[]struct {
+			Id   openapi_types.UUID `json:"id"`
+			Name string             `json:"name"`
+		} `json:"pipelines,omitempty"`
 	} `json:"destinationConfig"`
 
 	// Environment The slug of the project environment to sync secrets from.
@@ -114692,6 +114698,12 @@ type CreateBuildkiteSecretSyncResponse struct {
 
 				// OrganizationSlug The slug of the Buildkite organization that owns the cluster to sync secrets to.
 				OrganizationSlug string `json:"organizationSlug"`
+
+				// Pipelines The pipelines in the cluster that can read the synced secrets, each with its ID and name. When set, Infisical gives every secret it syncs an access policy that allows only these pipelines, and replaces any other policy the secret has. When empty or omitted, Infisical doesn't set or change access policies, so every pipeline in the cluster can read a new secret.
+				Pipelines *[]struct {
+					Id   openapi_types.UUID `json:"id"`
+					Name string             `json:"name"`
+				} `json:"pipelines,omitempty"`
 			} `json:"destinationConfig"`
 			Environment *struct {
 				Id   openapi_types.UUID `json:"id"`
@@ -114776,6 +114788,12 @@ type GetBuildkiteSecretSyncResponse struct {
 
 				// OrganizationSlug The slug of the Buildkite organization that owns the cluster to sync secrets to.
 				OrganizationSlug string `json:"organizationSlug"`
+
+				// Pipelines The pipelines in the cluster that can read the synced secrets, each with its ID and name. When set, Infisical gives every secret it syncs an access policy that allows only these pipelines, and replaces any other policy the secret has. When empty or omitted, Infisical doesn't set or change access policies, so every pipeline in the cluster can read a new secret.
+				Pipelines *[]struct {
+					Id   openapi_types.UUID `json:"id"`
+					Name string             `json:"name"`
+				} `json:"pipelines,omitempty"`
 			} `json:"destinationConfig"`
 			Environment *struct {
 				Id   openapi_types.UUID `json:"id"`
@@ -114855,6 +114873,12 @@ type RemoveBuildkiteSecretSyncSecretsResponse struct {
 
 				// OrganizationSlug The slug of the Buildkite organization that owns the cluster to sync secrets to.
 				OrganizationSlug string `json:"organizationSlug"`
+
+				// Pipelines The pipelines in the cluster that can read the synced secrets, each with its ID and name. When set, Infisical gives every secret it syncs an access policy that allows only these pipelines, and replaces any other policy the secret has. When empty or omitted, Infisical doesn't set or change access policies, so every pipeline in the cluster can read a new secret.
+				Pipelines *[]struct {
+					Id   openapi_types.UUID `json:"id"`
+					Name string             `json:"name"`
+				} `json:"pipelines,omitempty"`
 			} `json:"destinationConfig"`
 			Environment *struct {
 				Id   openapi_types.UUID `json:"id"`
@@ -114934,6 +114958,12 @@ type SyncBuildkiteSecretSyncResponse struct {
 
 				// OrganizationSlug The slug of the Buildkite organization that owns the cluster to sync secrets to.
 				OrganizationSlug string `json:"organizationSlug"`
+
+				// Pipelines The pipelines in the cluster that can read the synced secrets, each with its ID and name. When set, Infisical gives every secret it syncs an access policy that allows only these pipelines, and replaces any other policy the secret has. When empty or omitted, Infisical doesn't set or change access policies, so every pipeline in the cluster can read a new secret.
+				Pipelines *[]struct {
+					Id   openapi_types.UUID `json:"id"`
+					Name string             `json:"name"`
+				} `json:"pipelines,omitempty"`
 			} `json:"destinationConfig"`
 			Environment *struct {
 				Id   openapi_types.UUID `json:"id"`
