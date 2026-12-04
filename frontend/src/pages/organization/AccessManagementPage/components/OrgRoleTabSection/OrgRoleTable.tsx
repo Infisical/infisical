@@ -317,9 +317,11 @@ export const OrgRoleTable = () => {
                       const isNonMutatable = ["owner", "admin", "member", "no-access"].includes(
                         slug
                       );
-                      const isDefaultOrgRole = isCustomOrgRole(slug)
-                        ? id === currentOrg?.defaultMembershipRole
-                        : slug === currentOrg?.defaultMembershipRole;
+                      const isDefaultOrgRole =
+                        !isSubOrganization &&
+                        (isCustomOrgRole(slug)
+                          ? id === currentOrg?.defaultMembershipRole
+                          : slug === currentOrg?.defaultMembershipRole);
                       return (
                         <TableRow key={`role-list-${id}`} linked>
                           <TableCell isTruncatable>
@@ -407,33 +409,22 @@ export const OrgRoleTable = () => {
                                     </DropdownMenuItem>
                                   )}
                                 </OrgPermissionCan>
-                                {!isDefaultOrgRole && (
+                                {!isDefaultOrgRole && !isSubOrganization && (
                                   <OrgPermissionCan
                                     I={OrgPermissionActions.Edit}
                                     a={OrgPermissionSubjects.Settings}
                                   >
                                     {(isAllowed) => (
-                                      <Tooltip>
-                                        <TooltipTrigger asChild>
-                                          <div>
-                                            <DropdownMenuItem
-                                              isDisabled={!isAllowed || isSubOrganization}
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                handleSetRoleAsDefault(slug);
-                                              }}
-                                            >
-                                              <IdCardIcon />
-                                              Set as Default Role
-                                            </DropdownMenuItem>
-                                          </div>
-                                        </TooltipTrigger>
-                                        {isSubOrganization && (
-                                          <TooltipContent side="left">
-                                            This action cannot be performed from sub-organizations.
-                                          </TooltipContent>
-                                        )}
-                                      </Tooltip>
+                                      <DropdownMenuItem
+                                        isDisabled={!isAllowed}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleSetRoleAsDefault(slug);
+                                        }}
+                                      >
+                                        <IdCardIcon />
+                                        Set as Default Role
+                                      </DropdownMenuItem>
                                     )}
                                   </OrgPermissionCan>
                                 )}
