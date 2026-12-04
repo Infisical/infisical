@@ -133,16 +133,16 @@ export type TGatewayConnectedAppConnection = {
   name: string;
   app: string;
   projectId?: string | null;
-  projectName?: string;
+  projectName: string | null;
 };
 
 export type TGatewayConnectedDynamicSecret = {
   id: string;
   name: string;
   folderId: string;
-  projectId?: string;
-  projectName?: string;
-  environmentSlug?: string;
+  projectId: string;
+  projectName: string;
+  environmentSlug: string;
 };
 
 export type TGatewayConnectedKubernetesAuth = {
@@ -155,7 +155,7 @@ export type TGatewayConnectedPkiDiscoveryConfig = {
   id: string;
   name: string;
   projectId: string;
-  projectName?: string;
+  projectName: string;
 };
 
 export type TGatewayConnectedPamAccount = {
@@ -182,8 +182,15 @@ export type TGatewayUsageItems = {
   [GatewayUsageKind.PamAccountTemplates]: TGatewayConnectedPamAccountTemplate;
 };
 
+// The pool view also lists each dynamic secret's type.
+export type TGatewayPoolUsageItems = {
+  [K in TPoolUsageKind]: K extends GatewayUsageKind.DynamicSecrets
+    ? TGatewayConnectedDynamicSecret & { type: string }
+    : TGatewayUsageItems[K];
+};
+
 export type TGatewayConnectedResources = { [K in GatewayUsageKind]: TGatewayUsageItems[K][] };
-export type TGatewayPoolConnectedResources = { [K in TPoolUsageKind]: TGatewayUsageItems[K][] };
+export type TGatewayPoolConnectedResources = { [K in TPoolUsageKind]: TGatewayPoolUsageItems[K][] };
 
 // Counts are batched: one query for many gateways or pools. Kinds in POOL_USAGE_KINDS must implement the pool methods
 // (the boot check refuses otherwise); the others must not.
@@ -192,7 +199,7 @@ export type TGatewayUsageProvider<K extends GatewayUsageKind = GatewayUsageKind>
     kind: P;
     findByGateway(gatewayId: string): Promise<TGatewayUsageItems[P][]>;
     countByGateways(gatewayIds: string[]): Promise<Map<string, number>>;
-    findByPool?(poolId: string): Promise<TGatewayUsageItems[P][]>;
+    findByPool?(poolId: string): Promise<P extends TPoolUsageKind ? TGatewayPoolUsageItems[P][] : never>;
     countByPools?(poolIds: string[]): Promise<Map<string, number>>;
   };
 }[K];

@@ -101,7 +101,7 @@ export type TGatewayService = {
     actor: TActorContext;
     name: string;
     authMethod: TCreateGatewayAuthMethod;
-  }): Promise<TGatewayRecord>;
+  }): Promise<{ gateway: TGatewayRecord; authMethod: TAuthMethodView; canRevoke: boolean }>;
   renameGateway(input: {
     actor: TActorContext;
     gatewayId: string;
@@ -187,7 +187,7 @@ export class GatewayService implements TGatewayService {
     actor: TActorContext;
     name: string;
     authMethod: TCreateGatewayAuthMethod;
-  }): Promise<TGatewayRecord> {
+  }): Promise<{ gateway: TGatewayRecord; authMethod: TAuthMethodView; canRevoke: boolean }> {
     const orgId = actor.org.id;
     await this.assertOrgPermission(actor, OrgPermissionGatewayActions.CreateGateways);
 
@@ -212,7 +212,22 @@ export class GatewayService implements TGatewayService {
       return created;
     });
 
-    return gateway.toJSON();
+    // The bind just committed, so a lagging replica could still miss it.
+    const resource = { type: ResourceType.Gateway, id: gateway.id };
+    const view = await this.resourceAuthMethodService.getView({
+      resource,
+      orgId,
+      legacyIdentityId: null,
+      readFrom: ReadFrom.Primary
+    });
+    // The legacy router answered this with a 401; kept.
+    if (!view) throw new AuthenticationRefusedError({ message: "Auth method missing after create" });
+    const canRevoke = await this.resourceAuthMethodService.canRevoke({
+      resource,
+      tokenVersion: gateway.tokenVersion,
+      legacyIdentityId: null
+    });
+    return { gateway: gateway.toJSON(), authMethod: view, canRevoke };
   }
 
   // Setting an auth method dials the customer's cluster, so the two halves of an update cannot share a transaction.

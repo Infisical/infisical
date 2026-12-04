@@ -20,6 +20,7 @@ export type {
   TGatewayPoolConnectedResources,
   TGatewayPoolMemberFilter,
   TGatewayPoolRecord,
+  TGatewayPoolUsageItems,
   TGatewayReadService,
   TGatewayRecord,
   TGatewayRoutingService,
