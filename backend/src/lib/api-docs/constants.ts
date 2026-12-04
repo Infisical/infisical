@@ -2594,9 +2594,9 @@ export const CERTIFICATES = {
     keyAlgorithm: "The key algorithm, one of the listed values, such as RSA_2048 or EC_prime256v1.",
     ttl: "How long the certificate is valid, as a number followed by h (hours), d (days) or y (years), such as 24h, 90d or 1y. Must end within 100 years and fit the policy's maximum validity.",
     notBefore:
-      "When the certificate becomes valid, as an ISO 8601 date and time such as 2026-01-01T00:00:00Z. Can't be combined with ttl.",
+      "When the certificate becomes valid, as an ISO 8601 date and time such as 2026-01-01T00:00:00Z. Can't be combined with ttl. Without notAfter, the certificate profile needs a default TTL, and the certificate ends that long after issuance. Only an internal certificate authority or a self-signed profile accepts it; an external certificate authority sets the validity dates itself.",
     notAfter:
-      "When the certificate expires, as an ISO 8601 date and time such as 2027-01-01T00:00:00Z. Must be after notBefore. Can't be combined with ttl.",
+      "When the certificate expires, as an ISO 8601 date and time such as 2027-01-01T00:00:00Z. Must be after notBefore. Can't be combined with ttl. Without ttl, the certificate is valid from notBefore, or from issuance, until this date. Only an internal certificate authority or a self-signed profile accepts it; an external certificate authority sets the validity dates itself.",
     basicConstraints:
       "Basic constraints. Set isCA to true to issue a CA certificate, which the policy must allow, and pathLength (0 to 255) to limit how many CAs may follow it.",
     isCA: "Whether the certificate is a CA certificate.",
@@ -3728,6 +3728,10 @@ export const AppConnections = {
         "The Coolify instance URL to connect to: 'https://app.coolify.io' for Coolify Cloud, or the URL of a self-hosted instance (e.g., 'https://coolify.example.com').",
       apiToken: "The Coolify API token used to authenticate."
     },
+    BUILDKITE: {
+      apiToken:
+        "The Buildkite API access token used to authenticate. It needs the read_organizations, read_clusters, read_pipelines, read_secrets_details and write_secrets scopes."
+    },
     QOVERY: {
       accessToken: "The project access token used to authenticate with Qovery."
     },
@@ -3759,6 +3763,11 @@ export const AppConnections = {
     },
     INCIDENT_IO: {
       apiKey: "The incident.io API key used to read on-call schedules. It needs the View on-call resources permission."
+    },
+    SENTINEL_ONE: {
+      instanceUrl: "The URL of your SentinelOne management console (e.g., 'https://usea1-acme.sentinelone.net').",
+      apiToken:
+        "The API token of a SentinelOne service user that can view endpoints, such as one with a custom role that has only the Endpoints > View permission at Account scope. The built-in Viewer role also works."
     },
     LINEAR: {
       apiKey:
@@ -4277,6 +4286,16 @@ export const SecretSyncs = {
       resourceName: "The name of the Coolify resource to sync secrets to.",
       scope:
         "The application variables to sync secrets to: 'production', or 'preview' for the variables Coolify gives preview deployments. Services and databases only have 'production'. Defaults to 'production'."
+    },
+    BUILDKITE: {
+      organizationSlug: "The slug of the Buildkite organization that owns the cluster to sync secrets to.",
+      clusterId: "The ID of the Buildkite cluster to sync secrets to.",
+      clusterName: "The name of the Buildkite cluster to sync secrets to.",
+      pipelines:
+        "The pipelines in the cluster that can read the synced secrets, up to 100. When set, Infisical gives every secret it syncs an access policy that allows only these pipelines, and replaces any other policy the secret has. When empty or omitted, Infisical doesn't set or change access policies, so every pipeline in the cluster can read a new secret.",
+      pipelineId:
+        "The ID of the Buildkite pipeline: the UUID in the pipeline's id field of the Buildkite REST API, not its slug. The access policy matches builds by this ID.",
+      pipelineName: "The name of the Buildkite pipeline. Infisical only shows it in the sync's details."
     }
   }
 };
@@ -4726,6 +4745,10 @@ export const SecretScanningDataSources = {
       "The ID of the resource to remove. Its scans, and the places its findings were found, are deleted with it. A finding found only there is deleted too."
   }),
   CONFIG: {
+    SHARED: {
+      isScanMergeCommitsEnabled:
+        "Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true."
+    },
     GITLAB: {
       scope:
         "Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).",
@@ -6228,7 +6251,7 @@ export const APPROVAL_POLICY_AUTO_APPROVAL = {
   conditionConnectionId:
     "The ID of the App Connection the condition reads, matching one of the inputs, or any available connection when the subject is 'requester'. Omit it for an 'ai' condition, or for a 'requester' condition that checks the requester's Infisical user or groups.",
   conditionSubject:
-    "What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.",
+    "What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request, or 'device-posture' to check the requester's device (PAM access policies only).",
   conditionPrompt:
     "For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.",
   conditionContextConnectionIds:

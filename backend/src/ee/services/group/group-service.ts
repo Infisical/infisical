@@ -12,6 +12,7 @@ import {
   clearPersonalValuesInProjects,
   TClearPersonalValuesInProjectsDeps
 } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
@@ -112,6 +113,7 @@ type TGroupServiceFactoryDep = {
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
 };
 
@@ -143,9 +145,17 @@ export const groupServiceFactory = ({
   pamAccountDAL,
   pamSessionDAL,
   gatewayV2Service,
+  eventBusService,
   agentVaultPersonalValueDAL
 }: TGroupServiceFactoryDep) => {
-  const pamSessionDeps = { pamPermissionService, pamAccountDAL, pamSessionDAL, userDAL, gatewayV2Service };
+  const pamSessionDeps = {
+    pamPermissionService,
+    pamAccountDAL,
+    pamSessionDAL,
+    userDAL,
+    gatewayV2Service,
+    eventBusService
+  };
 
   const createGroup = async ({ name, slug, role, actor }: TCreateGroupDTO) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });

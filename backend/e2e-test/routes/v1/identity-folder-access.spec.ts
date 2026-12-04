@@ -233,7 +233,8 @@ describe("Identity folder access CRUD", () => {
         pamAccountDAL: pamAccountDALFactory(testDb),
         pamSessionDAL: pamSessionDALFactory(testDb),
         userDAL: userDALFactory(testDb),
-        gatewayV2Service: { getPAMConnectionDetails: () => Promise.reject(new Error("unexpected gateway call")) }
+        gatewayV2Service: { getPAMConnectionDetails: () => Promise.reject(new Error("unexpected gateway call")) },
+        eventBusService: { publish: () => Promise.resolve() }
       };
 
       const [identity] = await testDb(TableName.Identity)

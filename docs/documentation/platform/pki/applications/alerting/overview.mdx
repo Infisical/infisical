@@ -50,7 +50,7 @@ Without filters, an organization-wide alert covers every certificate in Infisica
 
 For example, a **Source** filter set to **Imported** covers every imported certificate, including ones outside any application or profile. Add an **Applications** filter as well, and the alert covers only the imported certificates in those applications.
 
-If you delete an application or profile that a filter lists, the deleted application or profile stays in the filter and matches no certificates. When you edit the alert, the **Filters** step shows it as **Unknown application** or **Unknown profile**, so you can remove it.
+If you delete the last remaining application in an alert's **Applications** filter, Infisical deletes the alert, even if the filter still lists applications you deleted earlier. If the filter lists another application that still exists, or if you delete a profile that a filter lists, the deleted application or profile stays in the filter and matches no certificates. When you edit the alert, the **Filters** step shows it as **Unknown application** or **Unknown profile**, so you can remove it.
 
 ## How often expiration alerts repeat
 

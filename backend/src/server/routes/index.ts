@@ -136,6 +136,8 @@ import { pamAccountTemplateDALFactory } from "@app/ee/services/pam-account-templ
 import { pamAccountTemplateServiceFactory } from "@app/ee/services/pam-account-template/pam-account-template-service";
 import { pamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { pamAccountServiceFactory } from "@app/ee/services/pam-account/pam-account-service";
+import { pamDevicePostureServiceFactory } from "@app/ee/services/pam-device-posture/pam-device-posture-service";
+import { pamDeviceVerificationDALFactory } from "@app/ee/services/pam-device-posture/pam-device-verification-dal";
 import { pamAccountDependencyDALFactory } from "@app/ee/services/pam-discovery/pam-account-dependency-dal";
 import { pamDiscoveredAccountDALFactory } from "@app/ee/services/pam-discovery/pam-discovered-account-dal";
 import { pamDiscoverySourceDALFactory } from "@app/ee/services/pam-discovery/pam-discovery-source-dal";
@@ -618,6 +620,7 @@ import { injectPermissionDeniedAuditLog } from "../plugins/audit-log-permission-
 import { injectActorContext } from "../plugins/auth/inject-actor-context";
 import { injectAssumePrivilege } from "../plugins/auth/inject-assume-privilege";
 import { injectIdentity } from "../plugins/auth/inject-identity";
+import { identityLoginRateLimit } from "../plugins/identity-login-rate-limit";
 import { injectPamProjectId } from "../plugins/inject-pam-project-id";
 import { injectRateLimits } from "../plugins/inject-rate-limits";
 import { forwardWritesToPrimary } from "../plugins/primary-forwarding-mode";
@@ -942,6 +945,7 @@ export const registerRoutes = async (
   const alertChannelRecipientDAL = alertChannelRecipientDALFactory(db);
 
   const projectAccessRevokeService = projectAccessRevokeServiceFactory({
+    eventBusService,
     membershipDAL,
     projectDAL,
     projectKeyDAL,
@@ -961,6 +965,7 @@ export const registerRoutes = async (
   });
 
   const membershipGroupService = membershipGroupServiceFactory({
+    eventBusService,
     orgPermissionService,
     projectPermissionService,
     secretsPermissionService,
@@ -1395,6 +1400,7 @@ export const registerRoutes = async (
 
   // samlService is created after loginService (below) due to dependency on processProviderCallback
   const groupService = groupServiceFactory({
+    eventBusService,
     orgPermissionService,
     identityDAL,
     membershipDAL,
@@ -1486,6 +1492,7 @@ export const registerRoutes = async (
   });
 
   const scimService = scimServiceFactory({
+    eventBusService,
     orgPermissionService,
     licenseService,
     usageMeteringService,
@@ -1520,6 +1527,7 @@ export const registerRoutes = async (
   });
 
   const githubOrgSyncConfigService = githubOrgSyncServiceFactory({
+    eventBusService,
     orgPermissionService,
     licenseService,
     usageMeteringService,
@@ -1581,6 +1589,7 @@ export const registerRoutes = async (
   });
 
   const userService = userServiceFactory({
+    eventBusService,
     orgPermissionService,
     actorContextService,
     ssoSessionService,
@@ -1654,6 +1663,7 @@ export const registerRoutes = async (
   });
 
   const samlService = samlConfigServiceFactory({
+    eventBusService,
     orgPermissionService,
     instanceConfigService,
     oidcConfigDAL,
@@ -1692,6 +1702,7 @@ export const registerRoutes = async (
   });
 
   const ldapService = ldapConfigServiceFactory({
+    eventBusService,
     orgPermissionService,
     instanceConfigService,
     samlConfigDAL,
@@ -1747,6 +1758,7 @@ export const registerRoutes = async (
   const certificatePolicyDAL = certificatePolicyDALFactory(db);
 
   const orgService = orgServiceFactory({
+    eventBusService,
     instanceConfigService,
     orgPermissionService,
     actorContextService,
@@ -1822,6 +1834,7 @@ export const registerRoutes = async (
   });
 
   const superAdminService = superAdminServiceFactory({
+    eventBusService,
     userDAL,
     identityDAL,
     userAliasDAL,
@@ -2038,7 +2051,8 @@ export const registerRoutes = async (
     approvalPolicyDAL,
     approvalRequestDAL,
     pkiSyncDAL,
-    alertService
+    alertService,
+    certManagerCertificateAlertDAL
   });
 
   const pkiApplicationMembershipService = pkiApplicationMembershipServiceFactory({
@@ -2253,6 +2267,7 @@ export const registerRoutes = async (
   const pamAccountTemplateDAL = pamAccountTemplateDALFactory(db);
   const pamFolderDAL = pamFolderDALFactory(db);
   const pamFolderNotificationConfigDAL = pamFolderNotificationConfigDALFactory(db);
+  const pamDeviceVerificationDAL = pamDeviceVerificationDALFactory(db);
 
   const certManagerInstanceService = certManagerInstanceServiceFactory({
     orgPermissionService,
@@ -2428,6 +2443,7 @@ export const registerRoutes = async (
   // Wired after pamSessionDAL/gatewayV2Service: narrowing a member's access has to close the PAM
   // sessions that access was holding open.
   const pamMembershipService = pamMembershipServiceFactory({
+    eventBusService,
     projectPermissionService,
     pamPermissionService,
     membershipDAL,
@@ -3354,6 +3370,7 @@ export const registerRoutes = async (
   });
 
   const oidcService = oidcConfigServiceFactory({
+    eventBusService,
     orgPermissionService,
     instanceConfigService,
     samlConfigDAL,
@@ -4102,6 +4119,7 @@ export const registerRoutes = async (
   });
 
   const pamAccessApprovalResource = pamAccessApprovalResourceFactory({
+    eventBusService,
     projectPermissionService,
     pamPermissionService,
     pamFolderNotificationConfigDAL,
@@ -4118,7 +4136,8 @@ export const registerRoutes = async (
     userDAL,
     gatewayV2Service,
     kmsDataKeyService,
-    licenseService
+    licenseService,
+    pamDeviceVerificationDAL
   });
 
   const approvalResources: TApprovalResourceRegistry = {
@@ -4309,6 +4328,7 @@ export const registerRoutes = async (
     approvalRequestGrantsDAL,
     certificateRequestDAL,
     scepTransactionDAL,
+    pamDeviceVerificationDAL,
     honeyTokenCleanupQueue,
     agentVaultSessionInlineServiceDAL,
     agentVaultSessionInlineSkillDAL
@@ -4491,6 +4511,16 @@ export const registerRoutes = async (
     keyStore
   });
 
+  const pamDevicePostureService = pamDevicePostureServiceFactory({
+    pamDeviceVerificationDAL,
+    pamAccountDAL,
+    pamPermissionService,
+    projectPermissionService,
+    approvalPolicyService,
+    appConnectionDAL,
+    kmsDataKeyService
+  });
+
   const pamAccessRequestService = pamAccessRequestServiceFactory({
     projectPermissionService,
     pamPermissionService,
@@ -4529,6 +4559,8 @@ export const registerRoutes = async (
   const pamDiscoverySourceDAL = pamDiscoverySourceDALFactory(db);
 
   const pamAccountService = pamAccountServiceFactory({
+    eventBusService,
+    pamDevicePostureService,
     orgPermissionService,
     projectPermissionService,
     pamPermissionService,
@@ -4606,6 +4638,7 @@ export const registerRoutes = async (
   });
 
   const pamSessionService = pamSessionServiceFactory({
+    pamDevicePostureService,
     projectPermissionService,
     pamPermissionService,
     pamSessionDAL,
@@ -4626,7 +4659,8 @@ export const registerRoutes = async (
     telemetryService,
     licenseService,
     pamSessionEventChunkDAL,
-    keyStore
+    keyStore,
+    eventBusService
   });
 
   const pamSessionChunkService = pamSessionChunkServiceFactory({
@@ -4651,6 +4685,7 @@ export const registerRoutes = async (
   });
 
   const pamWebAccessService = pamWebAccessServiceFactory({
+    pamDevicePostureService,
     pamPermissionService,
     pamAccountDAL,
     pamAccessRequestService,
@@ -4669,7 +4704,8 @@ export const registerRoutes = async (
     telemetryService,
     licenseService,
     pamSessionEventChunkDAL,
-    keyStore
+    keyStore,
+    eventBusService
   });
 
   const certificateV3Service = certificateV3ServiceFactory({
@@ -5370,6 +5406,7 @@ export const registerRoutes = async (
     pamSessionChunk: pamSessionChunkService,
     pamSessionActivity: pamSessionActivityService,
     pamAccessRequest: pamAccessRequestService,
+    pamDevicePosture: pamDevicePostureService,
     pamWebAccess: pamWebAccessService,
     certManagerInstance: certManagerInstanceService,
     certManagerExport: certManagerExportService,
@@ -5509,6 +5546,7 @@ export const registerRoutes = async (
   await server.register(injectPamProjectId);
   await server.register(injectRateLimits);
   await server.register(secretsOrgBudget, { keyStore });
+  await server.register(identityLoginRateLimit, { keyStore, identityDAL, licenseService, organizationsService });
   await server.register(secretReadConcurrencyLimit);
   await server.register(injectAuditLogInfo);
   await server.register(injectPermissionDeniedAuditLog);

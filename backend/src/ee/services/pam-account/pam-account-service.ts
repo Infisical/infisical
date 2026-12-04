@@ -12,6 +12,7 @@ import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/c
 import { PlanLimit, PlanProduct, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectResourcePermission, TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayPoolMembershipDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-membership-dal";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
@@ -44,6 +45,7 @@ import {
   PamTemplateSettingsSchema,
   TPamAccountSettingsOverrides
 } from "../pam-account-template/pam-account-template-schemas";
+import { TPamDevicePostureServiceFactory } from "../pam-device-posture/pam-device-posture-service";
 import { TPamDiscoverySourceDALFactory } from "../pam-discovery/pam-discovery-source-dal";
 import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
 import { isExternalRecordingBackend } from "../pam-session-recording/pam-recording-backends";
@@ -113,6 +115,7 @@ import {
 } from "./pam-account-types";
 
 type TPamAccountServiceFactoryDep = {
+  pamDevicePostureService: Pick<TPamDevicePostureServiceFactory, "enforce">;
   pamAccountDAL: TPamAccountDALFactory;
   pamFolderDAL: Pick<TPamFolderDALFactory, "findById" | "countAccountsByFolderId">;
   pamAccountTemplateDAL: Pick<TPamAccountTemplateDALFactory, "findById">;
@@ -138,6 +141,7 @@ type TPamAccountServiceFactoryDep = {
     TGatewayV2ServiceFactory,
     "getPlatformConnectionDetailsByGatewayId" | "getPAMConnectionDetails"
   >;
+  eventBusService: Pick<TEventBusService, "publish">;
   gatewayPoolService: Pick<
     TGatewayPoolServiceFactory,
     "resolveAttachableGatewayFromPool" | "resolveEffectiveGatewayId" | "assertGatewayBindingInOrg"
@@ -224,6 +228,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     pamPermissionService,
     kmsDataKeyService,
     gatewayV2Service,
+    eventBusService,
     gatewayPoolService,
     gatewayPoolMembershipDAL,
     gatewayV2DAL,
@@ -451,6 +456,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         supportsCredentialReveal: revealableById.get(a.id) ?? false,
         requireReason,
         maxAccessDurationSeconds,
+        requireDevicePosture: Boolean(resolveAccessControls(a.templatePolicies).devicePosture),
         accessStatus: requiresApproval
           ? (statusEntry?.accessStatus ?? ApprovalAccessStatus.None)
           : ApprovalAccessStatus.None,
@@ -523,6 +529,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     reason,
     mfaSessionId,
     tokenVersionId,
+    deviceVerificationId,
     actor: ctx
   }: TGetPamAccountCredentialsDTO & TActorInput) => {
     await verifyMembership(projectId, ctx);
@@ -554,7 +561,6 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
           message: "Approval is required to view this account's credentials"
         });
       }
-
       if (grant.expiresAt) {
         if (new Date(grant.expiresAt).getTime() <= Date.now()) {
           throw new ForbiddenRequestError({
@@ -572,6 +578,14 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         message: "A reason is required to view this account's credentials"
       });
     }
+
+    const { grant: deviceGrant } = await deps.pamDevicePostureService.enforce({
+      account,
+      accessType: PamAccessType.Credential,
+      deviceVerificationId,
+      actor: ctx
+    });
+    if (deviceGrant) grantExpiresAt = deviceGrant.expiresAt ? new Date(deviceGrant.expiresAt) : null;
 
     if (policy.requireMfa) {
       if (ctx.principal.type !== ActorType.USER) {
@@ -1250,6 +1264,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
             actorEmail: actor?.email ?? "",
             pamSessionDAL,
             gatewayV2Service,
+            eventBusService,
             tx
           });
         }
@@ -1413,6 +1428,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
           requiresApproval,
           requireReason,
           maxAccessDurationSeconds,
+          requireDevicePosture: Boolean(resolveAccessControls(a.templatePolicies).devicePosture),
           // Machine identities cannot satisfy MFA, so launch rejects them outright (see
           // pam-session-service). Callers acting as an identity should treat this as unusable.
           requireMfa,

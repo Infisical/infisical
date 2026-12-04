@@ -57,6 +57,7 @@ export type TGitHubOversizedFile = {
 export type TGitHubRealtimeScanDetails = {
   scannedCommitCount: number;
   totalCommitCount: number;
+  skippedMergeCommitCount?: number;
   oversizedFiles: TGitHubOversizedFile[];
   // Commits that change more files than GitHub lists, so only the listed files were scanned.
   truncatedCommitShas: string[];

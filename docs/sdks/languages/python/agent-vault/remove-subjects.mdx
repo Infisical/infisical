@@ -1,0 +1,54 @@
+---
+title: "Remove users and groups"
+description: "Remove users and groups from an Agent Vault delegation with the Python SDK."
+---
+
+`client.agent_vault.delegations.remove_subjects()` removes users and groups from a machine identity's delegation. Pass at least one ID. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+- If the delegation no longer covers a user, the proxy refuses the sessions that the machine identity created on behalf of the user until the delegation covers the user again (to end those sessions for good, [revoke them](/sdks/languages/python/agent-vault/revoke-session))
+- If you remove the last user or group, Infisical deletes the delegation
+
+## Parameters
+
+<ResponseField name="project_id" type="str" required>
+  The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) that the delegation is in.
+</ResponseField>
+
+<ResponseField name="machine_identity_id" type="str" required>
+  The ID of the machine identity.
+</ResponseField>
+
+<ResponseField name="user_ids" type="List[str]">
+  The IDs of the users to remove (up to 100).
+</ResponseField>
+
+<ResponseField name="group_ids" type="List[str]">
+  The IDs of the groups to remove (up to 100).
+</ResponseField>
+
+## Returns
+
+<ResponseField name="delegation" type="Optional[AgentVaultDelegation]">
+  The delegation after the change, with `missingAccessBundles`, or `None` if Infisical deleted the delegation.
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+delegation = client.agent_vault.delegations.remove_subjects(
+    project_id="<project-id>",
+    machine_identity_id="<machine-identity-id>",
+    user_ids=["<user-id>"],  # Optional
+    group_ids=["<group-id>"],  # Optional
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+null
+```
+
+</ResponseExample>

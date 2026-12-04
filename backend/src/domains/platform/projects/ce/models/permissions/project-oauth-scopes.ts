@@ -3,6 +3,7 @@ import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 import {
   ProjectPermissionActions,
+  ProjectPermissionAuditLogsActions,
   ProjectPermissionInsightsActions,
   ProjectPermissionSecretActions,
   ProjectPermissionSub
@@ -19,8 +20,9 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
     { subject: ProjectPermissionSub.SecretImports, actions: [ProjectPermissionActions.Read] },
     // The MCP environment tools look an environment up by slug, which needs read.
     { subject: ProjectPermissionSub.Environments, actions: [ProjectPermissionActions.Read] },
-    // Insights show metadata about secrets, never their values.
-    { subject: ProjectPermissionSub.Insights, actions: [ProjectPermissionInsightsActions.Read] }
+    // Insights and audit logs show metadata about secrets, never their values.
+    { subject: ProjectPermissionSub.Insights, actions: [ProjectPermissionInsightsActions.Read] },
+    { subject: ProjectPermissionSub.AuditLogs, actions: [ProjectPermissionAuditLogsActions.Read] }
   ],
   [OauthScope.SecretsRead]: [
     {
@@ -33,7 +35,8 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
     },
     { subject: ProjectPermissionSub.SecretFolders, actions: [ProjectPermissionActions.Read] },
     { subject: ProjectPermissionSub.SecretImports, actions: [ProjectPermissionActions.Read] },
-    { subject: ProjectPermissionSub.Insights, actions: [ProjectPermissionInsightsActions.Read] }
+    { subject: ProjectPermissionSub.Insights, actions: [ProjectPermissionInsightsActions.Read] },
+    { subject: ProjectPermissionSub.AuditLogs, actions: [ProjectPermissionAuditLogsActions.Read] }
   ],
   [OauthScope.SecretsWrite]: [
     {

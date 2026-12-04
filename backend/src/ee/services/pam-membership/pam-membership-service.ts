@@ -14,6 +14,7 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
@@ -87,6 +88,7 @@ type TPamMembershipServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   pamPermissionService: TPamPermissionService;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   usageMeteringService: TUsageMeteringService;
   licenseService: Pick<TLicenseService, "getPlan">;
 };
@@ -108,6 +110,8 @@ const kindLabel = (kind: PamMemberKind) => {
   if (kind === PamMemberKind.Group) return "Group";
   return "Identity";
 };
+
+const resourceLabel = (resourceType: ResourceType) => (resourceType === ResourceType.PamFolder ? "folder" : "account");
 
 const resourceScope = (projectId: string, resourceType: ResourceType, resourceId: string) => ({
   scope: RESOURCE_SCOPE as typeof RESOURCE_SCOPE,
@@ -135,7 +139,8 @@ export const pamMembershipServiceFactory = ({
   pamPermissionService,
   gatewayV2Service,
   usageMeteringService,
-  licenseService
+  licenseService,
+  eventBusService
 }: TPamMembershipServiceFactoryDep) => {
   // Shared helpers
 
@@ -332,6 +337,7 @@ export const pamMembershipServiceFactory = ({
       pamSessionDAL,
       userDAL,
       gatewayV2Service,
+      eventBusService,
       tx
     });
   };
@@ -777,7 +783,7 @@ export const pamMembershipServiceFactory = ({
         );
         if (isStillActive) {
           throw new BadRequestError({
-            message: `${kindLabel(kind)} is already a member of this ${resourceKey}`
+            message: `${kindLabel(kind)} is already a member of this ${resourceLabel(resourceType)}`
           });
         }
         await membershipRoleDAL.delete({ membershipId: existing[0].id }, tx);
@@ -867,7 +873,7 @@ export const pamMembershipServiceFactory = ({
       );
       if (!membership) {
         throw new NotFoundError({
-          message: `${kindLabel(kind)} is not a member of this ${resourceKey}`
+          message: `${kindLabel(kind)} is not a member of this ${resourceLabel(resourceType)}`
         });
       }
 
@@ -914,7 +920,7 @@ export const pamMembershipServiceFactory = ({
     });
     if (!membership) {
       throw new NotFoundError({
-        message: `${kindLabel(kind)} is not a member of this ${resourceKey}`
+        message: `${kindLabel(kind)} is not a member of this ${resourceLabel(resourceType)}`
       });
     }
 
@@ -998,7 +1004,7 @@ export const pamMembershipServiceFactory = ({
     });
     if (!membership) {
       throw new NotFoundError({
-        message: `${kindLabel(kind)} is not a member of this folderId`
+        message: `${kindLabel(kind)} is not a member of this folder`
       });
     }
 

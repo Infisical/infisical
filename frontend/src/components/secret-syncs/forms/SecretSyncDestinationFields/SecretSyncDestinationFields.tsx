@@ -11,6 +11,7 @@ import { AzureDevOpsSyncFields } from "./AzureDevOpsSyncFields";
 import { AzureEntraIdScimSyncFields } from "./AzureEntraIdScimSyncFields";
 import { AzureKeyVaultSyncFields } from "./AzureKeyVaultSyncFields";
 import { BitbucketSyncFields } from "./BitbucketSyncFields";
+import { BuildkiteSyncFields } from "./BuildkiteSyncFields";
 import { CamundaSyncFields } from "./CamundaSyncFields";
 import { ChecklySyncFields } from "./ChecklySyncFields";
 import { ChefSyncFields } from "./ChefSyncFields";
@@ -175,6 +176,8 @@ export const SecretSyncDestinationFields = () => {
       return <JenkinsSyncFields />;
     case SecretSync.Coolify:
       return <CoolifySyncFields />;
+    case SecretSync.Buildkite:
+      return <BuildkiteSyncFields />;
     default:
       throw new Error(`Unhandled Destination Config Field: ${destination}`);
   }

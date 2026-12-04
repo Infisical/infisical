@@ -13,6 +13,7 @@ import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/c
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -42,7 +43,11 @@ import {
   TApprovalRequestDALFactory,
   TApprovalRequestGrantsDALFactory
 } from "@app/services/approval-policy/approval-request-dal";
-import { getAutoApprovalSummary } from "@app/services/approval-policy/auto-approval/auto-approval-fns";
+import {
+  getAutoApprovalSummary,
+  isDevicePostureCondition
+} from "@app/services/approval-policy/auto-approval/auto-approval-fns";
+import { TAutoApprovalEvidence } from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import {
   effectivePamAccessDurationMs,
   exceedsPamMaxAccessDuration,
@@ -68,6 +73,9 @@ import {
   noRevealableCredentialMessage,
   normalizeCredentialAuthMethod
 } from "../pam-account/pam-account-schemas";
+import { TDevicePostureFacts } from "../pam-device-posture/pam-device-posture-fns";
+import { enforceDevicePosture, getDeviceVerificationMismatch } from "../pam-device-posture/pam-device-posture-service";
+import { TPamDeviceVerificationDALFactory } from "../pam-device-posture/pam-device-verification-dal";
 import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
 import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
 import { terminatePamSessions } from "../pam-session/pam-session-fns";
@@ -106,9 +114,11 @@ type TPamAccessApprovalResourceDep = {
   pamPermissionService: TPamPermissionService;
   userDAL: Pick<TUserDALFactory, "findById">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   kmsDataKeyService: TKmsDataKeyService;
   pamFolderNotificationConfigDAL: Pick<TPamFolderNotificationConfigDALFactory, "findByFolderIdWithIntegration">;
   licenseService: Pick<TLicenseService, "getPlan">;
+  pamDeviceVerificationDAL: Pick<TPamDeviceVerificationDALFactory, "findById">;
 };
 
 type TPamRequestDecoration = {
@@ -153,6 +163,16 @@ type TBreakGlassSubject = {
 const requestDataOf = (request: { requestData?: unknown }) =>
   (request.requestData as { version: number; requestData: TPamAccessRequestData } | null)?.requestData ?? null;
 
+export const getAutoApprovedDeviceSerialNumber = (evidence: unknown) => {
+  const typed = evidence as TAutoApprovalEvidence | null;
+  const rule = typed?.rules?.find((candidate) => candidate.id === typed.approvedByRuleId);
+  if (!rule?.conditions.some((condition) => isDevicePostureCondition(condition) && condition.passed)) return null;
+  const facts = typed?.subjects?.find((subject) => isDevicePostureCondition(subject))?.facts as {
+    serialNumber?: unknown;
+  } | null;
+  return typeof facts?.serialNumber === "string" ? facts.serialNumber : null;
+};
+
 // Everything PAM-specific about its approvals; the lifecycle itself lives in approval-policy-service
 export const pamAccessApprovalResourceFactory = ({
   approvalPolicyDAL,
@@ -169,9 +189,11 @@ export const pamAccessApprovalResourceFactory = ({
   pamPermissionService,
   userDAL,
   gatewayV2Service,
+  eventBusService,
   kmsDataKeyService,
   pamFolderNotificationConfigDAL,
-  licenseService
+  licenseService,
+  pamDeviceVerificationDAL
 }: TPamAccessApprovalResourceDep): TPamAccessApprovalResource => {
   const $assertFolderInProject = async (folderId: string, projectId: string) => {
     const folder = await pamFolderDAL.findById(folderId);
@@ -295,6 +317,9 @@ export const pamAccessApprovalResourceFactory = ({
     const { maxAccessDurationSeconds } = resolveAccessControls(account?.templatePolicies);
     const durationMs = effectivePamAccessDurationMs(inputs.duration, maxAccessDurationSeconds);
 
+    const deviceSerialNumber = getAutoApprovedDeviceSerialNumber(
+      (request as { autoApprovalEvidence?: unknown }).autoApprovalEvidence
+    );
     const grant = await approvalRequestGrantsDAL.create(
       {
         projectId: request.projectId,
@@ -307,7 +332,8 @@ export const pamAccessApprovalResourceFactory = ({
         attributes: {
           accountId: inputs.accountId,
           folderId: inputs.folderId,
-          accessType: inputs.accessType ?? PAM_DEFAULT_ACCESS_TYPE
+          accessType: inputs.accessType ?? PAM_DEFAULT_ACCESS_TYPE,
+          ...(deviceSerialNumber && { deviceSerialNumber })
         },
         expiresAt: durationMs === null ? null : new Date(Date.now() + durationMs),
         isBreakGlass: Boolean(breakGlass),
@@ -449,6 +475,17 @@ export const pamAccessApprovalResourceFactory = ({
       });
     }
 
+    await enforceDevicePosture(
+      { pamDeviceVerificationDAL },
+      {
+        account,
+        accessType: inputs.accessType ?? PamAccessType.Session,
+        deviceVerificationId: inputs.deviceVerificationId,
+        actorType: actor.type,
+        actorId: actor.id
+      }
+    );
+
     if (isCredentialRequest) {
       const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
         type: KmsDataKey.SecretManager,
@@ -562,6 +599,30 @@ export const pamAccessApprovalResourceFactory = ({
     if (tx && (account.folderId ?? null) !== (folderId ?? null)) return false;
 
     return resolveAccessControls(account.templatePolicies).allowAutoApproval;
+  };
+
+  const getAutoApprovalDevice: NonNullable<TPamAccessApprovalResource["getAutoApprovalDevice"]> = async ({
+    requestData,
+    actor
+  }) => {
+    const { accountId, deviceVerificationId, accessType } = requestData as TPamAccessRequestData;
+    if (!deviceVerificationId) return null;
+    const account = await pamAccountDAL.findByIdWithDetails(accountId);
+    const policy = resolveAccessControls(account?.templatePolicies).devicePosture;
+    if (!policy) return null;
+    const row = await pamDeviceVerificationDAL.findById(deviceVerificationId);
+    const mismatch = getDeviceVerificationMismatch(row, {
+      userId: actor.id,
+      accountId,
+      accessType: accessType ?? PamAccessType.Session
+    });
+    if (mismatch || !row?.deviceSerialNumber) return null;
+    return {
+      verificationId: row.id,
+      serialNumber: row.deviceSerialNumber,
+      facts: (row.facts as TDevicePostureFacts | null) ?? {},
+      policy
+    };
   };
 
   const assertCanReview: NonNullable<TPamAccessApprovalResource["assertCanReview"]> = async ({
@@ -774,6 +835,7 @@ export const pamAccessApprovalResourceFactory = ({
       actorEmail: actor?.email ?? "",
       pamSessionDAL,
       gatewayV2Service,
+      eventBusService,
       tx
     });
   };
@@ -1269,6 +1331,8 @@ export const pamAccessApprovalResourceFactory = ({
     assertCanCreatePendingRequest,
     assertCanReview,
     supportsAutoApproval: true,
+    supportsDevicePosture: true,
+    getAutoApprovalDevice,
     allowsAutoApproval,
     isBreakGlassEligible,
     assertBreakGlassEligible,

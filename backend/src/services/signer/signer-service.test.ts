@@ -1,3 +1,5 @@
+import { generateKeyPairSync, KeyObject } from "node:crypto";
+
 import { Knex } from "knex";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,6 +19,7 @@ import {
   CodeSigningOrderStatus,
   DigiCertRevocationRequestStatus
 } from "../certificate-authority/digicert/digicert-certificate-authority-enums";
+import { getCertificateCredentials } from "../certificate/certificate-fns";
 import { CertKeyAlgorithm, CertStatus, CrlReason } from "../certificate/certificate-types";
 import { TSignerWithCertificate } from "./signer-dal";
 import {
@@ -36,6 +39,11 @@ import { SigningActivityOrderBy, SigningActivityRange } from "./signer-types";
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }));
+
+vi.mock("../certificate/certificate-fns", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../certificate/certificate-fns")>();
+  return { ...actual, getCertificateCredentials: vi.fn(actual.getCertificateCredentials) };
+});
 
 vi.mock("./signer-issuance-fns", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./signer-issuance-fns")>();
@@ -171,8 +179,9 @@ const buildService = ({
     currentSigner.status === SignerStatus.Revoked || currentSigner.status === SignerStatus.RevocationPending;
   const signerDAL = {
     findById: vi.fn(async () => replicaSigner),
+    findByIdWithOwnerOrgId: vi.fn(async () => ({ ...replicaSigner, ownerOrgId: ORG_ID })),
     findByIdForUpdate: vi.fn(async () => currentSigner),
-    findByIdWithCertificate: vi.fn(async () => currentSigner),
+    findByIdWithCertificate: vi.fn(async () => ({ ...currentSigner, ownerOrgId: ORG_ID })),
     find: vi.fn().mockResolvedValue([]),
     findNamesByProjectId: vi.fn().mockResolvedValue([]),
     updateById: vi.fn(async (_id: string, data: Partial<TSignerWithCertificate>) => writeSigner(data)),
@@ -1274,6 +1283,48 @@ describe("signerService revokeWithCertificate", () => {
     expect(result).toEqual({ isCertificateRevoked: true, revokedSigners: [] });
     expect(signer().status).toBe(SignerStatus.Active);
     expect(deps.signerIssuanceService.cancelOpenRequests).not.toHaveBeenCalled();
+  });
+});
+
+describe("signerService.getPublicKey", () => {
+  const spkiPem = ({ publicKey }: { publicKey: KeyObject }) =>
+    publicKey.export({ format: "pem", type: "spki" }).toString();
+
+  it.each([
+    ["RSA_2048", () => spkiPem(generateKeyPairSync("rsa", { modulusLength: 2048 }))],
+    ["RSA_4096", () => spkiPem(generateKeyPairSync("rsa", { modulusLength: 4096 }))],
+    ["ECC_NIST_P256", () => spkiPem(generateKeyPairSync("ec", { namedCurve: "P-256" }))]
+  ])("reports %s for the signer's key", async (algorithm, certPublicKey) => {
+    const { service } = buildService();
+    vi.mocked(getCertificateCredentials).mockResolvedValueOnce({
+      certPublicKey: certPublicKey()
+    } as Awaited<ReturnType<typeof getCertificateCredentials>>);
+
+    const result = await service.getPublicKey({ ...actorFields, signerId: SIGNER_ID });
+
+    expect(result.algorithm).toBe(algorithm);
+  });
+});
+
+describe("signer lookups by ID", () => {
+  it.each([
+    [
+      "getPublicKey",
+      (service: ReturnType<typeof buildService>["service"]) =>
+        service.getPublicKey({ ...actorFields, signerId: SIGNER_ID })
+    ],
+    [
+      "getById",
+      (service: ReturnType<typeof buildService>["service"]) => service.getById({ ...actorFields, signerId: SIGNER_ID })
+    ],
+    ["revokeCertificate", revoke]
+  ])("%s answers another org's signer with the same 404 as a missing one", async (_name, call) => {
+    const { service, deps } = buildService();
+    deps.signerDAL.findByIdWithOwnerOrgId.mockResolvedValueOnce({ ...buildSigner(), ownerOrgId: "org-2" });
+    deps.signerDAL.findByIdWithCertificate.mockResolvedValueOnce({ ...buildSigner(), ownerOrgId: "org-2" });
+
+    await expect(call(service)).rejects.toThrow(`Signer with ID '${SIGNER_ID}' not found`);
+    expect(deps.signerPermissionService.getSignerPermission).not.toHaveBeenCalled();
   });
 });
 

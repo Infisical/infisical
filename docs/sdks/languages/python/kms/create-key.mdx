@@ -1,0 +1,63 @@
+---
+title: "Create a key"
+description: "Create a KMS key with the Python SDK."
+---
+
+`client.kms.create_key()` creates an encryption key in a [KMS](/documentation/platform/kms/overview) project. The key stays in Infisical, so your application never holds it.
+
+## Parameters
+
+<ResponseField name="name" type="str" required>
+  The name of the key, in lowercase letters, numbers, and hyphens.
+</ResponseField>
+
+<ResponseField name="project_id" type="str" required>
+  The ID of the KMS project.
+</ResponseField>
+
+<ResponseField name="encryption_algorithm" type="SymmetricEncryption" required>
+  `SymmetricEncryption.AES_GCM_256` or `SymmetricEncryption.AES_GCM_128`.
+</ResponseField>
+
+<ResponseField name="description" type="str">
+  A description of the key.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="key" type="KmsKey">
+  The new key, with its `id`, which the other KMS methods take as `key_id`.
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+from infisical_sdk import SymmetricEncryption
+
+key = client.kms.create_key(
+    name="payments-data",
+    project_id="<project-id>",
+    encryption_algorithm=SymmetricEncryption.AES_GCM_256,
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e1f",
+  "name": "payments-data",
+  "description": "",
+  "projectId": "5e8d7c6b-4a3f-4e2d-9c1b-0a9f8e7d6c5b",
+  "orgId": "2c1b0a9f-8e7d-4c6b-5a4f-3e2d1c0b9a8f",
+  "encryptionAlgorithm": "aes-256-gcm",
+  "version": 1,
+  "isDisabled": false,
+  "createdAt": "2026-12-02T11:20:08.774Z",
+  "updatedAt": "2026-12-02T11:20:08.774Z"
+}
+```
+
+</ResponseExample>
