@@ -109,6 +109,15 @@ const sslEntryKey = (binding: { ipAddress: string; port: number; hostname?: stri
     ? `hostnameport=${(binding.hostname ?? "").toLowerCase()}:${binding.port}`
     : `ipport=${binding.ipAddress === "*" ? "0.0.0.0" : binding.ipAddress}:${binding.port}`;
 
+// Windows account names are case-insensitive. The first spelling of an account wins.
+const uniqueAccounts = (accounts: string[]) => {
+  const byName = new Map<string, string>();
+  accounts.forEach((account) => {
+    if (!byName.has(account.toLowerCase())) byName.set(account.toLowerCase(), account);
+  });
+  return [...byName.values()];
+};
+
 // The first entry for a copy wins, so this run's entries take precedence over the ones it read.
 const uniqueInstalled = (entries: TStoreInstalledCertificate[]) => {
   const byKey = new Map<string, TStoreInstalledCertificate>();
@@ -233,6 +242,16 @@ export const recordConfiguredBindings = ({
     ];
   });
 
+// A script that exited with an error, with the result it wrote before it stopped, if any.
+class StoreScriptError extends PkiSyncError {
+  public report?: TStoreSyncResult;
+
+  constructor(message: string, report?: TStoreSyncResult) {
+    super({ message });
+    this.report = report;
+  }
+}
+
 const firstLine = (text: string) =>
   text
     .split("\n")
@@ -278,9 +297,10 @@ const runStoreScript = async (
 
   const redact = (text: string) => (secret ? text.split(secret).join("[REDACTED]") : text);
   if (result.exitCode !== 0) {
-    throw new PkiSyncError({
-      message: redact(firstLine(result.stderr) ?? `The script exited with code ${result.exitCode} and gave no reason.`)
-    });
+    throw new StoreScriptError(
+      redact(firstLine(result.stderr) ?? `The script exited with code ${result.exitCode} and gave no reason.`),
+      parseStoreSyncResult(result.stdout)
+    );
   }
 
   const parsed = parseStoreSyncResult(result.stdout);
@@ -439,6 +459,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
     const managed = managedThumbprints(state.installed);
     const listedAccounts = new Set(accounts.map((account) => account.toLowerCase()));
     const revoke = state.keyAccess.filter((account) => !listedAccounts.has(account.toLowerCase()));
+    const grantedAccounts = new Set<string>();
     const current: TStoreInstalledCertificate[] = [];
     // Copies a failed install may have imported before it failed. Recorded so a later cleanup can find them.
     const attempted: TStoreInstalledCertificate[] = [];
@@ -473,6 +494,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
       const secretFile = `infisical-pki-sync-${pkiSync.id}-${crypto.randomBytes(16).toString("hex")}`;
       const certificateId = typeof data.certificateId === "string" ? data.certificateId : undefined;
       let thumbprint: string | undefined;
+      let installSent = false;
       try {
         thumbprint = getThumbprint(data.cert);
         const pfx = await generatePkcs12FromCertificate({
@@ -509,7 +531,9 @@ export const windowsCertificateStorePkiSyncFactory = ({
           gatewayDeps,
           pfxPassword
         );
+        installSent = true;
         const result = await runStoreScript(installScript, target, gatewayDeps, pfxPassword);
+        result.grantedKeyAccess.forEach((account) => grantedAccounts.add(account.toLowerCase()));
         result.createdBindings.forEach((index) => createdBindingIndexes.add(index));
         result.unboundBindings.forEach((index) => unboundBindingIndexes.add(index));
         current.push({ thumbprint, store, certificateId });
@@ -534,6 +558,13 @@ export const windowsCertificateStorePkiSyncFactory = ({
         uploaded += 1;
       } catch (err) {
         if (thumbprint) attempted.push({ thumbprint, store, certificateId });
+        if (installSent) {
+          // An install that stopped without a result may have given key access to any listed account.
+          const report = err instanceof StoreScriptError ? err.report : undefined;
+          (report ? report.grantedKeyAccess : accounts).forEach((account) =>
+            grantedAccounts.add(account.toLowerCase())
+          );
+        }
         failedUploads.push({ name, error: describeFailure(err) });
       }
     }
@@ -637,16 +668,25 @@ export const windowsCertificateStorePkiSyncFactory = ({
       );
     }
 
-    // Only the install script revokes, and only on the copy it installs. So an account stays recorded while any
-    // recorded copy was not installed by this run (skipped, failed, kept or left behind), and a grant on such a copy
-    // can't be lost track of.
+    // The record holds only accounts the sync gave Read, never one whose own rules on the key already allowed it, so
+    // taking an account out of the settings takes away only what the sync gave. Only the install script revokes, and
+    // only on the copy it installs. So an account stays recorded while any recorded copy was not installed by this run
+    // (skipped, failed, kept or left behind), and a grant on such a copy can't be lost track of.
     const currentKeys = new Set(current.map(refKey));
     const reachedEveryCopy =
       uploaded > 0 &&
       failedUploads.length === 0 &&
       skippedCertificates.length === 0 &&
       nextInstalled.every((entry) => currentKeys.has(refKey(entry)));
-    const keyAccess = reachedEveryCopy ? accounts : [...new Set([...state.keyAccess, ...accounts])];
+    const recordedAccounts = new Set(state.keyAccess.map((account) => account.toLowerCase()));
+    const grantedListed = accounts.filter((account) => grantedAccounts.has(account.toLowerCase()));
+    const keyAccess = uniqueAccounts(
+      reachedEveryCopy
+        ? accounts.filter(
+            (account) => recordedAccounts.has(account.toLowerCase()) || grantedAccounts.has(account.toLowerCase())
+          )
+        : [...state.keyAccess, ...grantedListed]
+    );
     await saveDestinationState(pkiSync, { installed: nextInstalled, bindings: nextBindings, keyAccess });
 
     // A removal that left copies for this sync to delete reported a failure. Once they are gone, that failure no

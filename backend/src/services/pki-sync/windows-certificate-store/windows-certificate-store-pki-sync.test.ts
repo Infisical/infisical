@@ -247,8 +247,27 @@ describe("Windows Server IIS scripts", () => {
     const script = buildStoreInstallScript({ ...installInput, accounts: [] });
     expect(script).toContain('"revoke":["CORP\\\\svc-old"]');
     expect(script).toContain("if ($accounts.Count -gt 0 -or $revoke.Count -gt 0) {");
-    expect(script).toContain("$_.IdentityReference -eq $sid -and $_.AccessControlType -eq 'Allow'");
-    expect(script).toContain("ForEach-Object { [void]$acl.RemoveAccessRuleSpecific($_) }");
+  });
+
+  test("taking key access back removes the Read the sync added and leaves the account's other rights", () => {
+    const script = buildStoreInstallScript(installInput);
+    // Windows merges the Read the sync adds into an account's own Allow rule, so a rule is never matched whole.
+    expect(script).toContain("[void]$acl.RemoveAccessRule((New-Object $FileRule($sid, 'Read', 'Allow')))");
+    expect(script).not.toContain("RemoveAccessRuleSpecific");
+  });
+
+  test("key access is given only to an account whose own rules on the key don't already allow Read, and reported", () => {
+    const script = buildStoreInstallScript(installInput);
+    expect(script).toContain("$acl.GetAccessRules($true, $false, $SidType)");
+    expect(script).toContain("if (($held -band $granted) -eq $granted) { continue }");
+    expect(script).toContain("$Result.grantedKeyAccess += $a");
+  });
+
+  test("the install script reports what it changed even when a later step fails", () => {
+    const script = buildStoreInstallScript(installInput);
+    expect(script).toMatch(
+      /try \{[\s\S]*# Step 1: preflight[\s\S]*\} finally \{\s*Write-Output \('INFISICAL_STORE_SYNC_RESULT='/
+    );
   });
 
   test("taking key access back skips only an account that no longer exists, and fails the run on any other error", () => {
@@ -344,9 +363,13 @@ describe("Windows Server IIS scripts", () => {
       deleted: [1, 2],
       stillBound: [],
       undeletable: [],
-      released: [3]
+      released: [3],
+      grantedKeyAccess: []
     });
     expect(parseStoreSyncResult("no marker")).toBeUndefined();
+    expect(
+      parseStoreSyncResult(`${STORE_SYNC_RESULT_MARKER}{"grantedKeyAccess":"CORP\\\\svc-web"}`)?.grantedKeyAccess
+    ).toEqual(["CORP\\svc-web"]);
   });
 
   test("parses certificates Windows could not delete, as one object or a list", () => {

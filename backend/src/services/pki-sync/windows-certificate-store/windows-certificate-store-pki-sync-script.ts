@@ -46,12 +46,14 @@ export type TStoreSyncResult = {
   stillBound: number[];
   undeletable: { index: number; reason: string }[];
   released: number[];
+  // Accounts, as listed in the input, that this run gave Read on the private key. Reported also when the run fails.
+  grantedKeyAccess: string[];
 };
 
 const PRELUDE = String.raw`
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$Result = @{ thumbprint = $In.thumbprint; imported = $false; createdBindings = @(); unboundBindings = @(); deleted = @(); stillBound = @(); undeletable = @(); released = @() }
+$Result = @{ thumbprint = $In.thumbprint; imported = $false; createdBindings = @(); unboundBindings = @(); deleted = @(); stillBound = @(); undeletable = @(); released = @(); grantedKeyAccess = @() }
 $IisAppId = '${IIS_APP_ID}'
 
 function Invoke-Netsh([string[]]$NetshArgs) {
@@ -309,13 +311,13 @@ if ($accounts.Count -gt 0 -or $revoke.Count -gt 0) {
   if (-not $keyFile) { throw ('The private key file for ' + $Thumb + ' was not found, so key access could not be granted.') }
   $acl = Get-Acl -LiteralPath $keyFile.FullName
   $SidType = [System.Security.Principal.SecurityIdentifier]
+  $FileRule = 'System.Security.AccessControl.FileSystemAccessRule'
   foreach ($a in $revoke) {
-    # Only a rule that is exactly the one the sync adds is removed, and it is matched by SID among the file's own rules:
-    # a rule built from the name removes nothing. An account that no longer exists can't be named, and can't use the key.
+    # Windows merged the Read the sync added into any Allow rule the account had, so only the Read rights are taken
+    # out, and the account keeps the rest of that rule. An account that no longer exists can't be named, and can't use the key.
     try {
       $sid = (New-Object System.Security.Principal.NTAccount($a)).Translate($SidType)
-      $granted = (New-Object System.Security.AccessControl.FileSystemAccessRule($sid, 'Read', 'Allow')).FileSystemRights
-      $acl.GetAccessRules($true, $false, $SidType) | Where-Object { $_.IdentityReference -eq $sid -and $_.AccessControlType -eq 'Allow' -and $_.FileSystemRights -eq $granted } | ForEach-Object { [void]$acl.RemoveAccessRuleSpecific($_) }
+      [void]$acl.RemoveAccessRule((New-Object $FileRule($sid, 'Read', 'Allow')))
     } catch {
       $e = $_.Exception
       if ($e -is [System.Management.Automation.MethodInvocationException] -and $e.InnerException) { $e = $e.InnerException }
@@ -323,11 +325,22 @@ if ($accounts.Count -gt 0 -or $revoke.Count -gt 0) {
       throw ('Access to the private key could not be removed from account ''' + $a + ''': ' + $e.Message.TrimEnd('.') + '. Sync again.')
     }
   }
+  # An account whose own rules on the key already allow Read gets nothing and is not reported, so the sync never
+  # records it and never takes that Read away. Inherited rules don't count: they can change without the key file.
+  $grant = @()
   foreach ($a in $accounts) {
-    try { $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($a, 'Read', 'Allow'))) }
+    try { $sid = (New-Object System.Security.Principal.NTAccount($a)).Translate($SidType) }
     catch { throw ('Account ''' + $a + ''' was not found, so it could not be given access to the private key.') }
+    $rule = New-Object $FileRule($sid, 'Read', 'Allow')
+    $granted = [int]$rule.FileSystemRights
+    $held = 0
+    $acl.GetAccessRules($true, $false, $SidType) | Where-Object { $_.IdentityReference -eq $sid -and $_.AccessControlType -eq 'Allow' } | ForEach-Object { $held = $held -bor [int]$_.FileSystemRights }
+    if (($held -band $granted) -eq $granted) { continue }
+    $acl.AddAccessRule($rule)
+    $grant += $a
   }
   Set-Acl -LiteralPath $keyFile.FullName -AclObject $acl
+  foreach ($a in $grant) { $Result.grantedKeyAccess += $a }
 }
 
 # Steps 4 and 5: point each binding at the new certificate in HTTP.sys, then confirm it serves it.
@@ -455,8 +468,12 @@ export const buildStoreInstallScript = (input: TStoreInstallInput): string =>
     }),
     SECRET_PATH,
     PRELUDE,
+    // The result is written even when a step fails, so a key access grant made before the failure is still recorded.
+    "try {",
     INSTALL_STEPS,
-    REPORT
+    "} finally {",
+    REPORT,
+    "}"
   ].join("\n");
 
 // Windows writes a script to the PowerShell event log, with no logging policy set, when it names the .NET classes the
@@ -509,7 +526,11 @@ export const parseStoreSyncResult = (stdout: string): TStoreSyncResult | undefin
       undeletable: (Array.isArray(parsed.undeletable) ? parsed.undeletable : [parsed.undeletable])
         .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
         .map((item) => ({ index: Number(item.index), reason: String(item.reason ?? "") })),
-      released: asIndexes(parsed.released)
+      released: asIndexes(parsed.released),
+      grantedKeyAccess: (Array.isArray(parsed.grantedKeyAccess)
+        ? parsed.grantedKeyAccess
+        : [parsed.grantedKeyAccess]
+      ).filter((account): account is string => typeof account === "string")
     };
   } catch {
     return undefined;

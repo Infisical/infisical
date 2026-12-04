@@ -45,7 +45,7 @@ To write certificate files to a folder instead, for example for the IIS Centrali
 
                 - **Remove certificates from destination**: Delete a certificate from the store when it's revoked, expires, or is [removed from the sync](#removing-certificates)
                 - **Allow private key export**: Import the private key as exportable (leave it off so the key can't be copied off the server). A change applies to certificates installed after it, such as the next renewal.
-                - **Private key access**: Select **Add Account** for each Windows user or group that needs to read the private key, such as the account an application pool runs as. An account you remove loses that access on the next sync, for the certificates the sync still installs.
+                - **Private key access**: Select **Add Account** for each Windows user or group that needs to read the private key, such as the account an application pool runs as. An account you remove loses the Read access the sync gave it on the next sync, for the certificates the sync still installs. An account that already had Read access to the private key keeps it.
                 - **Certificate name schema**: The friendly name each certificate gets in the store, using placeholders such as `{{commonName}}`
                 - **Auto-sync on change**: Sync automatically when the certificates in the sync change
             </Step>

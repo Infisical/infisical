@@ -57,6 +57,8 @@ const issue = async (commonName: string): Promise<TIssued> => {
 type TRow = { id: string; certificateId: string; externalIdentifier?: string | null };
 type TScriptInput = {
   pfx?: string;
+  thumbprint?: string;
+  accounts?: string[];
   secret?: string;
   secretFile?: string;
   revoke?: string[];
@@ -77,15 +79,18 @@ const harness = ({
   renewed = [],
   removeResult = {},
   installResult = {},
+  installExit,
   accounts = []
 }: {
   bindings: (typeof shop)[];
   rows: TRow[];
-  record: { installed: unknown[]; bindings: unknown[] };
+  record: { installed: unknown[]; bindings: unknown[]; keyAccess?: string[] };
   removeStatus?: string;
   renewed?: string[];
   removeResult?: Record<string, unknown>;
-  installResult?: Record<string, unknown>;
+  installResult?: Record<string, unknown> | ((input: TScriptInput) => Record<string, unknown>);
+  // An install script that exits with an error, and what it printed before it did.
+  installExit?: { stderr: string; report?: Record<string, unknown> };
   accounts?: string[];
 }) => {
   const syncRow: Record<string, unknown> = {
@@ -100,6 +105,10 @@ const harness = ({
     const literal = /ConvertFrom-Json '((?:[^']|'')*)'/.exec(command);
     const input = JSON.parse((literal?.[1] ?? "{}").split("''").join("'")) as TScriptInput;
     scripts.push(input);
+    if (input.pfx && installExit) {
+      const report = installExit.report ? `${STORE_SYNC_RESULT_MARKER}${JSON.stringify(installExit.report)}` : "";
+      return { exitCode: 1, stderr: installExit.stderr, stdout: report } as never;
+    }
     const result = input.pfx
       ? {
           createdBindings: [],
@@ -108,7 +117,7 @@ const harness = ({
           stillBound: [],
           undeletable: [],
           released: [],
-          ...installResult
+          ...(typeof installResult === "function" ? installResult(input) : installResult)
         }
       : {
           deleted: [],
@@ -369,14 +378,14 @@ describe("Windows Server IIS sync run", () => {
 
     const empty = harness({ bindings: [], rows: [], record, accounts: ["corp\\svc-web"] });
     await empty.factory.syncCertificates(empty.pkiSync, {} as TCertificateMap);
-    expect(empty.savedRecord().keyAccess).toEqual(["CORP\\svc-old", "CORP\\svc-web", "corp\\svc-web"]);
+    expect(empty.savedRecord().keyAccess).toEqual(["CORP\\svc-old", "CORP\\svc-web"]);
 
     const allSkipped = harness({ bindings: [], rows: [], record, accounts: ["corp\\svc-web"] });
     await allSkipped.factory.syncCertificates(allSkipped.pkiSync, {
       missing: missingData
     } as unknown as TCertificateMap);
     expect(allSkipped.scripts.some((script) => script.pfx)).toBe(false);
-    expect(allSkipped.savedRecord().keyAccess).toEqual(["CORP\\svc-old", "CORP\\svc-web", "corp\\svc-web"]);
+    expect(allSkipped.savedRecord().keyAccess).toEqual(["CORP\\svc-old", "CORP\\svc-web"]);
 
     const partlySkipped = harness({ bindings: [], rows: [], record, accounts: ["corp\\svc-web"] });
     await partlySkipped.factory.syncCertificates(partlySkipped.pkiSync, {
@@ -384,7 +393,7 @@ describe("Windows Server IIS sync run", () => {
       missing: missingData
     } as unknown as TCertificateMap);
     expect(partlySkipped.scripts.find((script) => script.pfx)?.revoke).toEqual(["CORP\\svc-old"]);
-    expect(partlySkipped.savedRecord().keyAccess).toEqual(["CORP\\svc-old", "CORP\\svc-web", "corp\\svc-web"]);
+    expect(partlySkipped.savedRecord().keyAccess).toEqual(["CORP\\svc-old", "CORP\\svc-web"]);
   });
 
   test("an account taken out of the settings stays recorded while the sync keeps a copy this run did not install", async () => {
@@ -413,6 +422,112 @@ describe("Windows Server IIS sync run", () => {
     await gone.factory.syncCertificates(gone.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c1" } }));
     expect(gone.savedRecord().installed.map((entry) => entry.thumbprint)).toEqual([newCert.thumbprint]);
     expect(gone.savedRecord().keyAccess).toEqual([]);
+  });
+
+  test("an account the sync gave Read is recorded, and loses it once taken out of the settings", async () => {
+    const granting = harness({
+      bindings: [],
+      rows: [],
+      record: { installed: [], bindings: [] },
+      accounts: ["CORP\\svc-web"],
+      installResult: { grantedKeyAccess: ["CORP\\svc-web"] }
+    });
+    await granting.factory.syncCertificates(
+      granting.pkiSync,
+      asMap({ shop: { issued: newCert, certificateId: "c1" } })
+    );
+    expect(granting.scripts.find((script) => script.pfx)?.accounts).toEqual(["CORP\\svc-web"]);
+    expect(granting.savedRecord().keyAccess).toEqual(["CORP\\svc-web"]);
+
+    const unlisted = harness({ bindings: [], rows: [], record: granting.savedRecord(), accounts: [] });
+    await unlisted.factory.syncCertificates(
+      unlisted.pkiSync,
+      asMap({ shop: { issued: newCert, certificateId: "c1" } })
+    );
+    expect(unlisted.scripts.find((script) => script.pfx)?.revoke).toEqual(["CORP\\svc-web"]);
+    expect(unlisted.savedRecord().keyAccess).toEqual([]);
+  });
+
+  test("an account that already had Read on the key is never recorded, so taking it out of the settings leaves its access alone", async () => {
+    // The script gives nothing to an account whose own rules on the key already allow Read (exactly Read, or Full
+    // control), and reports no grant for it.
+    const listed = harness({
+      bindings: [],
+      rows: [],
+      record: { installed: [], bindings: [] },
+      accounts: ["CORP\\svc-web"],
+      installResult: { grantedKeyAccess: [] }
+    });
+    await listed.factory.syncCertificates(listed.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c1" } }));
+    expect(listed.savedRecord().keyAccess).toEqual([]);
+
+    const unlisted = harness({ bindings: [], rows: [], record: listed.savedRecord(), accounts: [] });
+    await unlisted.factory.syncCertificates(
+      unlisted.pkiSync,
+      asMap({ shop: { issued: newCert, certificateId: "c1" } })
+    );
+    expect(unlisted.scripts.find((script) => script.pfx)?.revoke).toEqual([]);
+    expect(unlisted.savedRecord().keyAccess).toEqual([]);
+  });
+
+  test("an account stays recorded on a later run that finds its Read already there from the sync's own grant", async () => {
+    const run = harness({
+      bindings: [],
+      rows: [],
+      record: { installed: [], bindings: [], keyAccess: ["CORP\\svc-web"] },
+      accounts: ["corp\\svc-web", "CORP\\svc-new"],
+      installResult: { grantedKeyAccess: ["CORP\\svc-new"] }
+    });
+    await run.factory.syncCertificates(run.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c1" } }));
+    expect(run.scripts.find((script) => script.pfx)?.revoke).toEqual([]);
+    expect(run.savedRecord().keyAccess).toEqual(["corp\\svc-web", "CORP\\svc-new"]);
+  });
+
+  test("an account is recorded when the sync gave it Read on any one of the certificates it installs", async () => {
+    const run = harness({
+      bindings: [],
+      rows: [],
+      record: { installed: [], bindings: [] },
+      accounts: ["CORP\\svc-web"],
+      installResult: (input) => ({ grantedKeyAccess: input.thumbprint === newCert.thumbprint ? ["CORP\\svc-web"] : [] })
+    });
+    await run.factory.syncCertificates(
+      run.pkiSync,
+      asMap({ shop: { issued: oldCert, certificateId: "c1" }, admin: { issued: newCert, certificateId: "c2" } })
+    );
+    expect(run.scripts.filter((script) => script.pfx)).toHaveLength(2);
+    expect(run.savedRecord().keyAccess).toEqual(["CORP\\svc-web"]);
+  });
+
+  test("an install that fails after giving key access records only the accounts it reported giving it to", async () => {
+    const run = harness({
+      bindings: [shop],
+      rows: [],
+      record: { installed: [], bindings: [], keyAccess: ["CORP\\svc-old"] },
+      accounts: ["CORP\\svc-web", "CORP\\svc-own"],
+      installExit: {
+        stderr: "Binding https *:443 on site 'shop' served nothing after the swap.",
+        report: { grantedKeyAccess: "CORP\\svc-web" }
+      }
+    });
+    const result = await run.factory.syncCertificates(
+      run.pkiSync,
+      asMap({ shop: { issued: newCert, certificateId: "c1" } })
+    );
+    expect(result.details?.failedUploads?.[0].error).toContain("served nothing after the swap");
+    expect(run.savedRecord().keyAccess).toEqual(["CORP\\svc-old", "CORP\\svc-web"]);
+  });
+
+  test("an install that fails without saying what it changed records every listed account", async () => {
+    const run = harness({
+      bindings: [],
+      rows: [],
+      record: { installed: [], bindings: [], keyAccess: ["CORP\\svc-old"] },
+      accounts: ["CORP\\svc-web"],
+      installExit: { stderr: "The Gateway stopped the command after 90 seconds." }
+    });
+    await run.factory.syncCertificates(run.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c1" } }));
+    expect(run.savedRecord().keyAccess).toEqual(["CORP\\svc-old", "CORP\\svc-web"]);
   });
 
   test("a removal retried with nothing selected still deletes the copies the first attempt marked", async () => {
