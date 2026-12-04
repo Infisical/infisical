@@ -70,7 +70,7 @@ const CODE_LANGUAGES = new Map<string, CodeEditorLanguage>([
 const codeLanguageOf = (path: string): CodeEditorLanguage => {
   const name = getSkillBaseName(path);
   const extension = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
-  return CODE_LANGUAGES.get(extension) ?? "markdown";
+  return CODE_LANGUAGES.get(extension) ?? "text";
 };
 
 type TEntryType = "file" | "folder";
