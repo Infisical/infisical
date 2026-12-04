@@ -12,6 +12,7 @@ import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -108,6 +109,7 @@ type TPamAccessApprovalResourceDep = {
   pamPermissionService: TPamPermissionService;
   userDAL: Pick<TUserDALFactory, "findById">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   kmsDataKeyService: TKmsDataKeyService;
   pamFolderNotificationConfigDAL: Pick<TPamFolderNotificationConfigDALFactory, "findByFolderIdWithIntegration">;
   pamDeviceVerificationDAL: Pick<TPamDeviceVerificationDALFactory, "findById">;
@@ -181,6 +183,7 @@ export const pamAccessApprovalResourceFactory = ({
   pamPermissionService,
   userDAL,
   gatewayV2Service,
+  eventBusService,
   kmsDataKeyService,
   pamFolderNotificationConfigDAL,
   pamDeviceVerificationDAL
@@ -805,6 +808,7 @@ export const pamAccessApprovalResourceFactory = ({
       actorEmail: actor?.email ?? "",
       pamSessionDAL,
       gatewayV2Service,
+      eventBusService,
       tx
     });
   };

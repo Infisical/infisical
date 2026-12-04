@@ -31,6 +31,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { TAuditLogSettingsServiceFactory } from "@app/ee/services/audit-log/audit-log-settings-service";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
@@ -147,6 +148,7 @@ type TOrgServiceFactoryDep = {
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   certificatePolicyDAL: Pick<TCertificatePolicyDALFactory, "create">;
   auditLogSettingsService: Pick<TAuditLogSettingsServiceFactory, "invalidateCache">;
   eventEmitter: TEventEmitter;
@@ -189,6 +191,7 @@ export const orgServiceFactory = ({
   certificatePolicyDAL,
   pamSessionDAL,
   gatewayV2Service,
+  eventBusService,
   auditLogSettingsService,
   eventEmitter,
   orgInviteQuota,
@@ -1092,6 +1095,7 @@ export const orgServiceFactory = ({
           userIds: [updatedOrgMembership.actorUserId],
           pamSessionDAL,
           gatewayV2Service,
+          eventBusService,
           tx
         });
       }

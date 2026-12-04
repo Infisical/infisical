@@ -32,6 +32,7 @@ import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-serv
 import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TUserServiceFactory } from "@app/services/user/user-service";
 
+import { TEventBusService } from "../event-bus/event-bus-service";
 import { TPamAccessRequestServiceFactory } from "../pam-access-request/pam-access-request-service";
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import {
@@ -53,6 +54,7 @@ import {
 } from "../pam/pam-enums";
 import { checkAccountAccess } from "../pam/pam-permission";
 import { SESSION_HANDLERS } from "./pam-session-handlers";
+import { createSessionTerminationRegistry } from "./pam-web-access-fns";
 import {
   DEFAULT_WEB_SESSION_DURATION_MS,
   MAX_WEB_SESSIONS_PER_USER,
@@ -105,6 +107,7 @@ type TPamWebAccessServiceFactoryDep = {
     "findById" | "findRootOrgDetails" | "lockActorsForOrgAccess" | "findActorsWithActiveOrgAccess"
   >;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  eventBusService: Pick<TEventBusService, "subscribe">;
 };
 
 export type TPamWebAccessServiceFactory = ReturnType<typeof pamWebAccessServiceFactory>;
@@ -146,8 +149,11 @@ export const pamWebAccessServiceFactory = ({
   userService,
   orgDAL,
   membershipDAL,
-  telemetryService
+  telemetryService,
+  eventBusService
 }: TPamWebAccessServiceFactoryDep) => {
+  const terminations = createSessionTerminationRegistry(eventBusService);
+
   const decrypt = async (projectId: string, blob: Buffer): Promise<Record<string, unknown>> => {
     const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.SecretManager,
@@ -386,6 +392,7 @@ export const pamWebAccessServiceFactory = ({
 
     let session: { id: string; accountId?: string | null } | null = null;
     let cleanedUp = false;
+    let unregisterTermination: (() => void) | null = null;
     let handlerResult: TSessionHandlerResult | null = null;
     let proxyServer: { port: number; cleanup: () => Promise<void> } | null = null;
     let sessionGatewayDetails: TGatewayV2ConnectionDetails | null = null;
@@ -394,6 +401,8 @@ export const pamWebAccessServiceFactory = ({
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
     const cleanup = async () => {
+      unregisterTermination?.();
+      unregisterTermination = null;
       if (expiryTimer) {
         clearTimeout(expiryTimer);
         expiryTimer = null;
@@ -765,6 +774,24 @@ export const pamWebAccessServiceFactory = ({
 
       resetIdleTimer();
 
+      let endingAsTerminated = false;
+      const endAsTerminated = async () => {
+        if (cleanedUp || endingAsTerminated) return;
+        endingAsTerminated = true;
+        await cleanup();
+        sendSessionEndAndClose(socket, SessionEndReason.Terminated);
+      };
+
+      const endIfTerminated = async ({ fromPrimary = false }: { fromPrimary?: boolean } = {}) => {
+        const sessionId = session?.id;
+        if (!sessionId || cleanedUp) return;
+        try {
+          if (await pamSessionDAL.isSessionTerminated(sessionId, { fromPrimary })) await endAsTerminated();
+        } catch (err) {
+          logger.error(err, `Failed to check session termination [sessionId=${sessionId}]`);
+        }
+      };
+
       let isAlive = true;
 
       socket.on("pong", () => {
@@ -781,18 +808,14 @@ export const pamWebAccessServiceFactory = ({
           socket.ping();
         }
 
-        void (async () => {
-          const sessionId = session?.id;
-          if (!sessionId || cleanedUp) return;
-          try {
-            if (!(await pamSessionDAL.isSessionTerminated(sessionId)) || cleanedUp) return;
-            await cleanup();
-            sendSessionEndAndClose(socket, SessionEndReason.Terminated);
-          } catch (err) {
-            logger.error(err, `Failed to check session termination [sessionId=${sessionId}]`);
-          }
-        })();
+        void endIfTerminated();
       }, WS_PING_INTERVAL_MS);
+
+      if (session) {
+        unregisterTermination = terminations.register(session.id, () => void endAsTerminated());
+        // A termination that landed during setup was published before this handler existed, and the replica may lag it.
+        void endIfTerminated({ fromPrimary: true });
+      }
 
       socket.on("message", () => {
         resetIdleTimer();

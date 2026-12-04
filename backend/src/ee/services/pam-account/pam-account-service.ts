@@ -12,6 +12,7 @@ import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/c
 import { PlanLimit, PlanProduct, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectResourcePermission, TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayPoolMembershipDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-membership-dal";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
@@ -139,6 +140,7 @@ type TPamAccountServiceFactoryDep = {
     TGatewayV2ServiceFactory,
     "getPlatformConnectionDetailsByGatewayId" | "getPAMConnectionDetails"
   >;
+  eventBusService: Pick<TEventBusService, "publish">;
   gatewayPoolService: Pick<
     TGatewayPoolServiceFactory,
     "resolveAttachableGatewayFromPool" | "resolveEffectiveGatewayId" | "assertGatewayBindingInOrg"
@@ -225,6 +227,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     pamPermissionService,
     kmsDataKeyService,
     gatewayV2Service,
+    eventBusService,
     gatewayPoolService,
     gatewayPoolMembershipDAL,
     gatewayV2DAL,
@@ -1240,6 +1243,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
             actorEmail: actor?.email ?? "",
             pamSessionDAL,
             gatewayV2Service,
+            eventBusService,
             tx
           });
         }

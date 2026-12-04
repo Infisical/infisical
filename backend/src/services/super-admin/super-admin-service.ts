@@ -18,6 +18,7 @@ import {
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
@@ -85,6 +86,7 @@ type TSuperAdminServiceFactoryDep = {
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients" | "deleteByPrincipals">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "delete">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "deleteByUserIdsInGroupsOwnedByOrgs">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
@@ -130,6 +132,7 @@ export const superAdminServiceFactory = ({
   alertChannelRecipientDAL,
   pamSessionDAL,
   gatewayV2Service,
+  eventBusService,
   userGroupMembershipDAL,
   projectAccessRevokeService,
   auditLogService,
@@ -455,6 +458,7 @@ export const superAdminServiceFactory = ({
         userIds: [userId],
         pamSessionDAL,
         gatewayV2Service,
+        eventBusService,
         tx
       });
 
@@ -497,6 +501,7 @@ export const superAdminServiceFactory = ({
         userIds,
         pamSessionDAL,
         gatewayV2Service,
+        eventBusService,
         tx
       });
 
