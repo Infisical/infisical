@@ -56,8 +56,6 @@ Infisical needs a Buildkite API access token that can read organizations and clu
             - The value is at most 32,767 bytes
 
             If a secret breaks one of these rules, the sync fails before it writes anything, with an error that names the secret. Secrets with an empty value aren't synced, because Buildkite doesn't accept an empty value.
-
-            If you rename a secret by changing only its case, the sync replaces the old Buildkite secret. The sync fails instead if the old secret has an access policy, or if the sync doesn't manage it. To rename a secret with a policy, delete the old secret in Buildkite and add the policy to the new one after the next sync.
         </Note>
 
         <Tip>
@@ -156,6 +154,14 @@ Infisical needs a Buildkite API access token that can read organizations and clu
 <AccordionGroup>
     <Accordion title="Which builds can read the synced secrets?">
         Every build in the cluster, until you add an [access policy](https://buildkite.com/docs/pipelines/security/secrets/buildkite-secrets/access-policies) to the secret in Buildkite. The sync creates secrets without a policy, and when it updates a secret, it changes only the value, so a policy you add in Buildkite stays in place. The sync never deletes a secret with a policy to replace it.
+    </Accordion>
+    <Accordion title="What happens if I change only the case of a secret's key?">
+        Buildkite treats keys that differ only in case as the same key, so the sync deletes the old Buildkite secret and creates one with the new key. The sync fails without changing anything if the old secret can't be replaced:
+
+        - The old secret has an access policy, which the new secret would lose
+        - The sync can't delete the old secret, because its key doesn't match your customized key names or **Prevent secret deletion** is on
+
+        To rename a secret with a policy, delete the old secret in Buildkite, let the sync create the new one, and add the policy to it.
     </Accordion>
     <Accordion title="Why does a sync of many secrets take several minutes?">
         Buildkite limits how many API requests each user can make per minute, 50 by default, and the sync makes at least one request for every secret. When the sync reaches the limit, it waits for Buildkite to reset the limit and then continues. The sync can't tell which values changed, because Buildkite doesn't return them, so it writes every value on every sync.

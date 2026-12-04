@@ -175,7 +175,7 @@ describe("BuildkiteSyncFns.syncSecrets", () => {
     await expect(
       BuildkiteSyncFns.syncSecrets(syncWith({ disableSecretDeletion: true }), payloadOf({ API_KEY: "ours", B: "b" }))
     ).rejects.toThrow(
-      "the cluster already has a secret this sync doesn't manage for 'API_KEY' (Buildkite has 'api_key')"
+      "this sync can't delete, because the key doesn't match the sync's key schema or secret deletion is turned off: 'API_KEY' (Buildkite has 'api_key')"
     );
     expect(destination()).toEqual({ api_key: "theirs" });
   });

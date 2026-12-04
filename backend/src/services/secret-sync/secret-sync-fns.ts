@@ -28,6 +28,7 @@ import {
 import { SecretSync, SecretSyncPlanType } from "@app/services/secret-sync/secret-sync-enums";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import {
+  TExtendSyncLockForWait,
   TPreSaveTransformDeps,
   TPreSaveTransformDestinationConfigFn,
   TPreSaveTransformDestinationConfigParams,
@@ -254,8 +255,7 @@ type TSyncSecretDeps = {
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
-  // Keeps the job's lock for a wait of this many milliseconds and the work after it; see the queue's processor
-  extendLockForWait?: (waitMs: number) => Promise<void>;
+  extendLockForWait?: TExtendSyncLockForWait;
 };
 
 // Strip schema from secret keys

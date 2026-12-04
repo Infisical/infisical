@@ -14,7 +14,6 @@ export type TBuildkiteSyncWithCredentials = TBuildkiteSync & {
   connection: TBuildkiteConnection;
 };
 
-// Buildkite never returns a secret's value
 export type TBuildkiteSecret = {
   id: string;
   key: string;

@@ -710,3 +710,6 @@ export type TPreSaveTransformDestinationConfigFn = (
   params: TPreSaveTransformDestinationConfigParams,
   deps: TPreSaveTransformDeps
 ) => Promise<Record<string, unknown> | undefined>;
+
+// Extends the running sync job's lock to cover a wait of this many milliseconds and the work after it
+export type TExtendSyncLockForWait = (waitMs: number) => Promise<void>;

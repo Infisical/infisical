@@ -116,8 +116,8 @@ export const BuildkiteConnectionForm = ({ appConnection, onSubmit }: Props) => {
                 onChange={(e) => onChange(e.target.value)}
               />
               <FieldDescription id="api-token-description">
-                Needs the read_organizations, read_clusters, read_secrets_details and write_secrets
-                scopes.
+                Create one in Buildkite under Personal settings &gt; API Access Tokens, with READ
+                access to Organizations and Clusters, and READ and WRITE access to Secrets.
               </FieldDescription>
               <FieldError id="api-token-error" errors={[error]} />
             </Field>

@@ -2,13 +2,18 @@
 import { isAxiosError } from "axios";
 
 import { logger } from "@app/lib/logger";
-import { buildkiteRequest, getBuildkiteErrorMessage, listBuildkiteItems } from "@app/services/app-connection/buildkite";
+import {
+  buildkiteRequest,
+  getBuildkiteErrorMessage,
+  listBuildkiteItems,
+  TBuildkiteRequestOptions
+} from "@app/services/app-connection/buildkite";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
 import { SecretSyncError } from "../secret-sync-errors";
 import { SECRET_SYNC_NAME_MAP } from "../secret-sync-maps";
 import { TSecretSyncPayload } from "../secret-sync-payload";
-import { TSecretMap } from "../secret-sync-types";
+import { TExtendSyncLockForWait, TSecretMap } from "../secret-sync-types";
 import {
   BUILDKITE_MAX_SECRET_VALUE_BYTES,
   BUILDKITE_SECRET_KEY_RULE,
@@ -16,20 +21,11 @@ import {
 } from "./buildkite-sync-constants";
 import { TBuildkiteSecret, TBuildkiteSyncWithCredentials } from "./buildkite-sync-types";
 
-type TExtendLockForWait = (waitMs: number) => Promise<void>;
-
-type TBuildkiteRequestOptions = {
-  waitOnRateLimit: true;
-  beforeRateLimitWait?: (delayMs: number) => Promise<void>;
-};
-
-// A sync makes one request per secret, which a per-user limit of requests per minute stops long before the sync is done,
-// so every request waits out the limit. The waits can add up to more than the sync's lock lasts, which would let another
-// run of the same sync start beside this one, so the lock is extended before each wait. A sync that can't extend it may
-// already be sharing the destination with another run, so it stops instead of waiting.
+// A sync makes one request per secret, so it always waits out the per-user rate limit, extending its lock before each
+// wait. A sync that can't extend the lock may already share the destination with another run, so it stops instead.
 const getRequestOptions = (
   secretSync: TBuildkiteSyncWithCredentials,
-  extendLockForWait?: TExtendLockForWait
+  extendLockForWait?: TExtendSyncLockForWait
 ): TBuildkiteRequestOptions => ({
   waitOnRateLimit: true,
   ...(extendLockForWait && {
@@ -165,7 +161,7 @@ export const BuildkiteSyncFns = {
   async syncSecrets(
     secretSync: TBuildkiteSyncWithCredentials,
     payload: TSecretSyncPayload,
-    extendLockForWait?: TExtendLockForWait
+    extendLockForWait?: TExtendSyncLockForWait
   ) {
     const secretMap = payload.flatten();
     const options = getRequestOptions(secretSync, extendLockForWait);
@@ -185,17 +181,15 @@ export const BuildkiteSyncFns = {
     const secretsByKey = new Map(secrets.map((secret) => [secret.key, secret]));
     const secretsByLowerCaseKey = new Map(secrets.map((secret) => [secret.key.toLowerCase(), secret]));
 
-    // A key that differs only in case from an existing secret can't be created until that secret is gone. If this sync
-    // would delete it anyway, as after a secret is renamed in Infisical, it is deleted first; otherwise nothing is written.
-    // A secret with an access policy is never replaced: a run that deleted it and then failed to create its replacement
-    // would leave a retry with no record of the policy, and a secret without one can be read by every build in the cluster.
+    // Buildkite keys are case-insensitive, so a key renamed only in case can't be created until the old secret is gone.
+    // A secret with an access policy is never replaced: if the create failed after the delete, the retry would have no
+    // record of the policy and would create a secret every build in the cluster can read.
     const renamedSecrets: TBuildkiteSecret[] = [];
     const unmanagedConflicts: { key: string; existingKey: string }[] = [];
     const policyConflicts: { key: string; existingKey: string }[] = [];
     Object.keys(secretMap).forEach((key) => {
       const sameKeySecret = secretsByLowerCaseKey.get(key.toLowerCase());
-      // Checked even for an empty value, which is never written: the stale secret deletion below would otherwise delete
-      // a secret with a policy that the next sync with a value would recreate without one
+      // Also for an empty value, or the stale secret deletion below would delete a secret with a policy
       if (!sameKeySecret || sameKeySecret.key === key) return;
 
       const conflict = { key, existingKey: sameKeySecret.key };
@@ -211,7 +205,7 @@ export const BuildkiteSyncFns = {
       throw new SecretSyncError({
         secretKey: unmanagedConflicts[0].key,
         shouldRetry: false,
-        message: `Buildkite secret keys are case-insensitive, and the cluster already has a secret this sync doesn't manage for ${listConflicts(
+        message: `Buildkite secret keys are case-insensitive, and the cluster already has a secret with the same key in a different case that this sync can't delete, because the key doesn't match the sync's key schema or secret deletion is turned off: ${listConflicts(
           unmanagedConflicts
         )}. Rename the secret in Infisical or delete it in Buildkite.`
       });
@@ -251,7 +245,7 @@ export const BuildkiteSyncFns = {
   async removeSecrets(
     secretSync: TBuildkiteSyncWithCredentials,
     payload: TSecretSyncPayload,
-    extendLockForWait?: TExtendLockForWait
+    extendLockForWait?: TExtendSyncLockForWait
   ) {
     const secretMap = payload.flatten();
     const options = getRequestOptions(secretSync, extendLockForWait);

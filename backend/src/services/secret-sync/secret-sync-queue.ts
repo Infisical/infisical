@@ -68,6 +68,7 @@ import {
   TSecretSyncRemoveSecretsDTO,
   TSecretSyncSyncSecretsDTO,
   TSecretSyncWithCredentials,
+  TExtendSyncLockForWait,
   TSendSecretSyncFailedNotificationsJobDTO,
   TSyncSecretsResult
 } from "@app/services/secret-sync/secret-sync-types";
@@ -586,7 +587,7 @@ export const secretSyncQueueFactory = ({
   const $handleSyncSecretsJob = async (
     job: TSecretSyncSyncSecretsDTO,
     secretSync: TSecretSyncRaw,
-    extendLockForWait: (waitMs: number) => Promise<void>
+    extendLockForWait: TExtendSyncLockForWait
   ) => {
     const {
       data: { syncId, auditLogInfo }
@@ -944,7 +945,7 @@ export const secretSyncQueueFactory = ({
   const $handleRemoveSecretsJob = async (
     job: TSecretSyncRemoveSecretsDTO,
     secretSync: TSecretSyncRaw,
-    extendLockForWait: (waitMs: number) => Promise<void>
+    extendLockForWait: TExtendSyncLockForWait
   ) => {
     const {
       data: { syncId, auditLogInfo, deleteSyncOnComplete }
@@ -1465,13 +1466,10 @@ export const secretSyncQueueFactory = ({
       return;
     }
 
-    // A sync that waits out a destination's rate limit can run longer than the lock lasts. Once the lock expires,
-    // another run of the same sync can take it and write to or remove from the destination at the same time. A
-    // destination that waits calls this before each wait, so the lock is extended only while the job is known to be
-    // waiting, by the wait plus a full lock duration for the work after it. A rejection means the lock may already be
-    // gone, and the destination stops instead of waiting. redlock hands back a new lock on extend, which the release
-    // below has to use.
-    const extendLockForWait = async (waitMs: number) => {
+    // Waiting out a destination's rate limit can outlast the lock, letting another run of this sync write to the
+    // destination at the same time, so a destination extends the lock before each wait. redlock returns a new lock on
+    // extend, which the release below has to use.
+    const extendLockForWait: TExtendSyncLockForWait = async (waitMs) => {
       if (!lock.extend) return;
 
       // redlock only takes whole milliseconds
