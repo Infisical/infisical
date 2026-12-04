@@ -139,30 +139,23 @@ jobs:
   # The suites don't wait for lint-and-unit: they need nothing it produces, and waiting
   # added its whole run to every PR's wait.
   #
-  # Each shard is a whole runner with its own stack, because the suites keep a runner's
-  # cores busy. `make` deals the packages out by `SHARD`, so each runs in exactly one shard.
-  # Shared and isolated packages run as separate shards, so neither waits for the other
-  # and one red run does not hide the other.
+  # Each shard runs a slice of the shared packages on its own stack, then the same slice of
+  # the isolated ones. `make` deals the packages out by `SHARD`, so each runs in exactly one
+  # shard. Three shards bring the wait under the end-to-end job's in run-backend-tests.yml;
+  # more would add a runner's setup each without shortening a PR's wait.
   suites:
-    name: Suites (${{ matrix.kind }} ${{ matrix.shard }})
+    name: Suites (${{ matrix.shard }})
     runs-on: ubuntu-latest
     needs: backend-image
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { kind: shared, shard: 1/4 }
-          - { kind: shared, shard: 2/4 }
-          - { kind: shared, shard: 3/4 }
-          - { kind: shared, shard: 4/4 }
-          - { kind: isolated, shard: 1/3 }
-          - { kind: isolated, shard: 2/3 }
-          - { kind: isolated, shard: 3/3 }
+        shard: [1/3, 2/3, 3/3]
     steps:
-      # A shard runs a slice of the packages, so it fits on the runner's disk without the
-      # cleanup step one job running every package needed. The suites read only tests/ and
-      # the files at the root; infra.RepoRoot finds the root by backend/Dockerfile.
+      # The runner's disk holds a full run with room to spare, so there is no cleanup step.
+      # The suites read only tests/ and the files at the root; infra.RepoRoot finds the
+      # root by backend/Dockerfile.
       - name: ☁️ Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -186,7 +179,6 @@ jobs:
         run: docker load --input "${{ runner.temp }}/infisical-test.tar"
 
       - name: Run suites
-        if: matrix.kind == 'shared'
         # KnownIssues tests assert behaviour a backend fix has not landed for yet, so
         # they fail by design until it does (tests/AGENTS.md). PAM runs in its own job.
         run: make test-suites SHARD=${{ matrix.shard }} PKGS="$(go list ./suites/... | grep -v /suites/pam/ | tr '\n' ' ')" TEST_FLAGS="-skip KnownIssues"
@@ -194,45 +186,44 @@ jobs:
         env:
           INFISICAL_TEST_IMAGE: infisical-test:ci
 
+      # The shared stack is gone once the step above ends (its make target takes it
+      # down). Prune what it left so the isolated run starts with the disk it needs.
+      - name: Free disk before isolated suites
+        if: ${{ !cancelled() }}
+        run: |
+          docker volume prune -af
+          docker builder prune -af
+          df -h /
+
       # Each isolated package boots its own Postgres, Redis and Infisical, so they run
-      # one at a time within a shard.
+      # one at a time. Runs even when the shared suites failed, so one red run does
+      # not hide the other.
       - name: Run isolated suites
-        if: matrix.kind == 'isolated'
+        if: ${{ !cancelled() }}
         run: make test-isolated SHARD=${{ matrix.shard }} ISOLATED_PKGS="$(go list ./suitesisolated/... ./harnesstest/isolated/... | grep -v /suitesisolated/pam/ | tr '\n' ' ')"
         working-directory: tests
         env:
           INFISICAL_TEST_IMAGE: infisical-test:ci
 
-      - name: Report disk space
-        if: always()
-        run: df -h /
-
       - name: Upload container logs
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: blackbox-logs-${{ github.run_id }}-${{ matrix.kind }}-${{ strategy.job-index }}
+          name: blackbox-logs-${{ github.run_id }}-${{ strategy.job-index }}
           path: tests/**/.logs/
           include-hidden-files: true
           retention-days: 3
           if-no-files-found: warn
 
   pam-suites:
-    name: PAM suites (${{ matrix.kind }} ${{ matrix.shard }})
+    name: PAM suites
     runs-on: ubuntu-latest
     needs: backend-image
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { kind: shared, shard: 1/1 }
-          - { kind: isolated, shard: 1/2 }
-          - { kind: isolated, shard: 2/2 }
     steps:
-      # A shard runs a slice of the packages, so it fits on the runner's disk without the
-      # cleanup step one job running every package needed. The suites read only tests/ and
-      # the files at the root; infra.RepoRoot finds the root by backend/Dockerfile.
+      # The runner's disk holds a full run with room to spare, so there is no cleanup step.
+      # The suites read only tests/ and the files at the root; infra.RepoRoot finds the
+      # root by backend/Dockerfile.
       - name: ☁️ Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -256,32 +247,37 @@ jobs:
         run: docker load --input "${{ runner.temp }}/infisical-test.tar"
 
       - name: Run PAM suites
-        if: matrix.kind == 'shared'
         # KnownIssues tests assert behaviour a backend fix has not landed for yet, so
         # they fail by design until it does (tests/AGENTS.md).
-        run: make test-suites SHARD=${{ matrix.shard }} PKGS=./suites/pam/... TEST_FLAGS="-skip KnownIssues"
+        run: make test-suites PKGS=./suites/pam/... TEST_FLAGS="-skip KnownIssues"
         working-directory: tests
         env:
           INFISICAL_TEST_IMAGE: infisical-test:ci
+
+      # The shared stack is gone once the step above ends (its make target takes it
+      # down). Prune what it left so the isolated run starts with the disk it needs.
+      - name: Free disk before isolated suites
+        if: ${{ !cancelled() }}
+        run: |
+          docker volume prune -af
+          docker builder prune -af
+          df -h /
 
       # Each isolated package boots its own Postgres, Redis and Infisical, so they run
-      # one at a time within a shard.
+      # one at a time. Runs even when the shared suites failed, so one red run does
+      # not hide the other.
       - name: Run isolated PAM suites
-        if: matrix.kind == 'isolated'
-        run: make test-isolated SHARD=${{ matrix.shard }} ISOLATED_PKGS=./suitesisolated/pam/...
+        if: ${{ !cancelled() }}
+        run: make test-isolated ISOLATED_PKGS=./suitesisolated/pam/...
         working-directory: tests
         env:
           INFISICAL_TEST_IMAGE: infisical-test:ci
-
-      - name: Report disk space
-        if: always()
-        run: df -h /
 
       - name: Upload container logs
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: blackbox-pam-logs-${{ github.run_id }}-${{ matrix.kind }}-${{ strategy.job-index }}
+          name: blackbox-pam-logs-${{ github.run_id }}
           path: tests/**/.logs/
           include-hidden-files: true
           retention-days: 3
