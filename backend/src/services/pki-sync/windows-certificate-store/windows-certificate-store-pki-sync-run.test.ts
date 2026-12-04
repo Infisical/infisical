@@ -55,6 +55,8 @@ const issue = async (commonName: string): Promise<TIssued> => {
 type TRow = { id: string; certificateId: string; externalIdentifier?: string | null };
 type TScriptInput = {
   pfx?: string;
+  secret?: string;
+  revoke?: string[];
   retire?: { thumbprint: string }[];
   release?: { siteName: string }[];
   managed: string[];
@@ -71,7 +73,8 @@ const harness = ({
   removeStatus,
   renewed = [],
   removeResult = {},
-  installResult = {}
+  installResult = {},
+  accounts = []
 }: {
   bindings: (typeof shop)[];
   rows: TRow[];
@@ -80,6 +83,7 @@ const harness = ({
   renewed?: string[];
   removeResult?: Record<string, unknown>;
   installResult?: Record<string, unknown>;
+  accounts?: string[];
 }) => {
   const syncRow: Record<string, unknown> = {
     id: "sync",
@@ -148,11 +152,19 @@ const harness = ({
   const pkiSync = {
     id: "sync",
     destinationConfig: { store: "My" },
-    syncOptions: { iisBindings: bindings, canRemoveCertificates: false }
+    syncOptions: {
+      iisBindings: bindings,
+      canRemoveCertificates: false,
+      privateKeyAccess: accounts.map((identity) => ({ identity }))
+    }
   } as unknown as TPkiSyncWithCredentials;
 
   const savedRecord = () =>
-    syncRow.destinationState as { installed: { thumbprint: string }[]; bindings: { created?: boolean }[] };
+    syncRow.destinationState as {
+      installed: { thumbprint: string }[];
+      bindings: { created?: boolean }[];
+      keyAccess: string[];
+    };
   return { factory, pkiSync, scripts, certificateSyncDAL, certificateDAL, pkiSyncDAL, savedRecord };
 };
 
@@ -294,6 +306,51 @@ describe("Windows Certificate Store sync run", () => {
       "sync",
       expect.objectContaining({ removeStatus: PkiSyncStatus.Succeeded, lastRemoveMessage: null })
     );
+  });
+
+  test("the .pfx password reaches the server in a command of its own, before the install", async () => {
+    const run = harness({ bindings: [shop], rows: [], record: { installed: [], bindings: [] } });
+    await run.factory.syncCertificates(run.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c1" } }));
+
+    const stage = run.scripts.findIndex((script) => script.secret);
+    const install = run.scripts.findIndex((script) => script.pfx);
+    expect(stage).toBeGreaterThan(-1);
+    expect(install).toBeGreaterThan(stage);
+    expect(run.scripts[stage].pfx).toBeUndefined();
+    expect(JSON.stringify(run.scripts[install])).not.toContain(run.scripts[stage].secret);
+  });
+
+  test("an account taken out of the settings loses key access on the next sync, and the record follows", async () => {
+    const record = { installed: [], bindings: [], keyAccess: ["CORP\\svc-old", "CORP\\svc-web"] };
+    const run = harness({ bindings: [], rows: [], record, accounts: ["corp\\svc-web"] });
+    await run.factory.syncCertificates(run.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c1" } }));
+
+    expect(run.scripts.find((script) => script.pfx)?.revoke).toEqual(["CORP\\svc-old"]);
+    expect(run.savedRecord().keyAccess).toEqual(["corp\\svc-web"]);
+
+    const emptied = harness({ bindings: [], rows: [], record: run.savedRecord(), accounts: [] });
+    await emptied.factory.syncCertificates(emptied.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c1" } }));
+    expect(emptied.scripts.find((script) => script.pfx)?.revoke).toEqual(["corp\\svc-web"]);
+    expect(emptied.savedRecord().keyAccess).toEqual([]);
+  });
+
+  test("a removal retried with nothing selected still deletes the copies the first attempt marked", async () => {
+    const rows = [{ id: "row-1", certificateId: "c1", externalIdentifier: oldCert.thumbprint }];
+    const record = { installed: [{ thumbprint: oldCert.thumbprint, store: "My", certificateId: "c1" }], bindings: [] };
+    const first = harness({ bindings: [], rows, record });
+    vi.mocked(executeWinRMGatewayOperation).mockRejectedValueOnce(new Error("WinRM connection refused"));
+    await expect(
+      first.factory.removeCertificates(first.pkiSync, ["shop"], {
+        certificateMap: asMap({ shop: { issued: oldCert, certificateId: "c1" } })
+      })
+    ).rejects.toThrow();
+
+    const retry = harness({ bindings: [], rows: [], record: first.savedRecord(), removeResult: { deleted: [0] } });
+    await retry.factory.removeCertificates(retry.pkiSync, [], { certificateMap: {} });
+    expect(retry.scripts.find((script) => script.retire)?.retire?.map((entry) => entry.thumbprint)).toEqual([
+      oldCert.thumbprint
+    ]);
+    expect(retry.savedRecord().installed).toEqual([]);
   });
 
   test("a recorded thumbprint that a renewal replaces is followed wherever the sync now delivers", async () => {

@@ -10,12 +10,15 @@ export type TStoreCertificateRef = { thumbprint: string; store: string };
 
 export type TStoreInstallInput = {
   pfxBase64: string;
-  pfxPassword: string;
+  // Names the file the .pfx password was staged in, see buildStoreSecretScript.
+  syncId: string;
   thumbprint: string;
   store: string;
   friendlyName: string;
   allowExport: boolean;
   accounts: string[];
+  // Accounts an earlier sync gave key access that are no longer listed.
+  revoke: string[];
   bindings: TWindowsIisBinding[];
   // Thumbprints this sync has installed. A binding holding one of these is the sync's to swap.
   managed: string[];
@@ -80,14 +83,23 @@ function ConvertTo-SslEntry([string]$Text) {
   $app = [regex]::Match($Text, 'Application ID\s*:\s*(\{[0-9a-fA-F-]+\})').Groups[1].Value
   return @{ Thumb = $hash.Groups[1].Value.ToUpper(); Store = $store; Key = $key; AppId = $app }
 }
+# The labels netsh prints are read in English. Output that holds a certificate hash this could not read as an entry,
+# as on a server with another display language, stops the run: treating it as no bindings would let a certificate a
+# site still serves be deleted.
+$UnreadableBindings = 'The HTTPS bindings on ' + $env:COMPUTERNAME + ' could not be read from netsh, so the sync stopped. It reads netsh output in English.'
+$HashLine = '(?m):\s*[0-9a-fA-F]{40}\s*$'
 function Get-AllSslEntries {
-  $text = (Invoke-Netsh @('http', 'show', 'sslcert')).Out
-  return @(($text -split '(?=IP:port|Hostname:port|Central Certificate Store)') | ForEach-Object { ConvertTo-SslEntry $_ } | Where-Object { $_ })
+  $r = Invoke-Netsh @('http', 'show', 'sslcert')
+  $entries = @(($r.Out -split '(?=IP:port|Hostname:port|Central Certificate Store)') | ForEach-Object { ConvertTo-SslEntry $_ } | Where-Object { $_ })
+  if ($r.Code -ne 0 -or $entries.Count -ne [regex]::Matches($r.Out, $HashLine).Count) { throw $UnreadableBindings }
+  return $entries
 }
 function Get-SslEntry([string]$Key) {
   $r = Invoke-Netsh @('http', 'show', 'sslcert', $Key)
   if ($r.Code -ne 0) { return $null }
-  return ConvertTo-SslEntry $r.Out
+  $entry = ConvertTo-SslEntry $r.Out
+  if (-not $entry -and $r.Out -match $HashLine) { throw $UnreadableBindings }
+  return $entry
 }
 function Get-WebBindingFor($b) {
   return Get-WebBinding -Name $b.siteName -Protocol https | Where-Object { $_.bindingInformation -eq (Get-BindingInfo $b) } | Select-Object -First 1
@@ -160,6 +172,9 @@ $Thumb = $In.thumbprint
 $StoreName = $In.store
 $Bindings = @($In.bindings | Where-Object { $_ })
 $Managed = @($In.managed | Where-Object { $_ })
+$PfxPassword = Get-Content -LiteralPath $SecretPath -Raw -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath $SecretPath -Force -ErrorAction SilentlyContinue
+if (-not $PfxPassword) { throw 'The password for the certificate file did not reach the server. Sync again.' }
 
 function Get-ServedThumbprint($b) {
   $ip = Get-IpForBinding $b
@@ -185,6 +200,8 @@ if ($Bindings.Count -gt 0) {
     $site = Get-Website | Where-Object { $_.Name -eq $b.siteName } | Select-Object -First 1
     if (-not $site) { throw ('Site ''' + $b.siteName + ''' was not found on ' + $env:COMPUTERNAME + '.') }
     if ($site.State -ne 'Started') { throw ('Site ''' + $b.siteName + ''' is ' + $site.State + '. Start it in IIS Manager, then sync again.') }
+    # A listener on any address counts: HTTP.sys listens on every address by default, so IIS can't serve a binding on
+    # this port while another program holds it on one of them, and stops the site when it tries.
     $owner = Get-NetTCPConnection -LocalPort ([int]$b.port) -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -ne 4 } | Select-Object -First 1
     if ($owner) {
       $process = (Get-Process -Id $owner.OwningProcess -ErrorAction SilentlyContinue).ProcessName
@@ -193,6 +210,11 @@ if ($Bindings.Count -gt 0) {
     $wb = Get-WebBindingFor $b
     if ($wb -and (([int]$wb.sslFlags) -band 2)) {
       throw ('Binding ' + $label + ' uses the IIS Centralized Certificate Store. Sync it with a Windows Server sync that writes to the store''s folder instead.')
+    }
+    if ($wb -and ([bool](([int]$wb.sslFlags) -band 1)) -ne [bool]$b.sni) {
+      $inIis = 'off'
+      if (([int]$wb.sslFlags) -band 1) { $inIis = 'on' }
+      throw ('Binding ' + $label + ' has SNI ' + $inIis + ' in IIS, which differs from this sync''s settings. Change one so they match, then sync again.')
     }
     $bound = Get-SslEntry (Get-SslKey $b)
     if ($bound -and $bound.Thumb -ne $Thumb -and -not ($Managed -contains $bound.Thumb)) {
@@ -216,23 +238,35 @@ try {
     if ($found.Count -gt 0) { $store.Remove($found[0]) }
     $flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]'MachineKeySet, PersistKeySet'
     if ($In.allowExport) { $flags = $flags -bor [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::Exportable }
-    $cert = New-Object "$X509.X509Certificate2" ([Convert]::FromBase64String($In.pfx), $In.pfxPassword, $flags)
+    $cert = New-Object "$X509.X509Certificate2" ([Convert]::FromBase64String($In.pfx), $PfxPassword, $flags)
     if ($cert.Thumbprint.ToUpper() -ne $Thumb) { throw ('The imported certificate is ' + $cert.Thumbprint + ', not ' + $Thumb + '.') }
     $cert.FriendlyName = $In.friendlyName
     $store.Add($cert)
     $Result.imported = $true
-  }
+  } elseif ($found[0].FriendlyName -ne $In.friendlyName) { $found[0].FriendlyName = $In.friendlyName }
 } finally { $store.Close() }
 
-# Step 3: give each listed account Read on the key file. A renewal has a new key file, so this runs every sync.
+# Step 3: give each listed account Read on the key file, and take it back from accounts an earlier sync listed. A
+# renewal has a new key file, so this runs every sync.
 $accounts = @($In.accounts | Where-Object { $_ })
-if ($accounts.Count -gt 0) {
+$revoke = @($In.revoke | Where-Object { $_ })
+if ($accounts.Count -gt 0 -or $revoke.Count -gt 0) {
   $installed = Get-Item -LiteralPath ('Cert:\LocalMachine\' + $StoreName + '\' + $Thumb)
   $key = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($installed)
   if ($key -is [System.Security.Cryptography.RSACng]) { $keyName = $key.Key.UniqueName } else { $keyName = $key.CspKeyContainerInfo.UniqueKeyContainerName }
   $keyFile = Get-ChildItem ($env:ProgramData + '\Microsoft\Crypto\Keys'), ($env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys') -Filter $keyName -Force -ErrorAction SilentlyContinue | Select-Object -First 1
   if (-not $keyFile) { throw ('The private key file for ' + $Thumb + ' was not found, so key access could not be granted.') }
   $acl = Get-Acl -LiteralPath $keyFile.FullName
+  $SidType = [System.Security.Principal.SecurityIdentifier]
+  foreach ($a in $revoke) {
+    # Only a rule that is exactly the one the sync adds is removed, and it is matched by SID among the file's own rules:
+    # a rule built from the name removes nothing. An account that no longer exists can't be named, and can't use the key.
+    try {
+      $sid = (New-Object System.Security.Principal.NTAccount($a)).Translate($SidType)
+      $granted = (New-Object System.Security.AccessControl.FileSystemAccessRule($sid, 'Read', 'Allow')).FileSystemRights
+      $acl.GetAccessRules($true, $false, $SidType) | Where-Object { $_.IdentityReference -eq $sid -and $_.AccessControlType -eq 'Allow' -and $_.FileSystemRights -eq $granted } | ForEach-Object { [void]$acl.RemoveAccessRuleSpecific($_) }
+    } catch { }
+  }
   foreach ($a in $accounts) {
     try { $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($a, 'Read', 'Allow'))) }
     catch { throw ('Account ''' + $a + ''' was not found, so it could not be given access to the private key.') }
@@ -324,18 +358,35 @@ try {
 }
 `;
 
+// Where the .pfx password waits between the two commands of an install.
+const SECRET_PATH = String.raw`
+$SecretPath = Join-Path (Join-Path $env:ProgramData 'Infisical') ('pki-sync-' + $In.syncId + '.secret')
+`;
+
+const STAGE_SECRET_STEPS = String.raw`
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $SecretPath) | Out-Null
+Set-Content -LiteralPath $SecretPath -Value '' -NoNewline
+icacls $SecretPath /inheritance:r /grant:r '*S-1-5-18:(F)' '*S-1-5-32-544:(F)' *>$null
+if ($LASTEXITCODE -ne 0) { throw 'The server could not restrict the file that holds the certificate file''s password.' }
+Set-Content -LiteralPath $SecretPath -Value $In.secret -NoNewline
+$Result = @{}
+`;
+
 const asInput = (value: unknown) => `$In = ConvertFrom-Json ${toPowerShellLiteral(JSON.stringify(value))}`;
 
 export const buildStoreInstallScript = (input: TStoreInstallInput): string =>
   [
     asInput({
       pfx: input.pfxBase64,
-      pfxPassword: input.pfxPassword,
+      syncId: input.syncId,
       thumbprint: input.thumbprint,
       store: input.store,
       friendlyName: input.friendlyName,
       allowExport: input.allowExport,
       accounts: input.accounts,
+      revoke: input.revoke,
       bindings: input.bindings.map((binding) => ({
         siteName: binding.siteName,
         ipAddress: binding.ipAddress,
@@ -346,10 +397,18 @@ export const buildStoreInstallScript = (input: TStoreInstallInput): string =>
       managed: input.managed,
       replaces: input.replaces
     }),
+    SECRET_PATH,
     PRELUDE,
     INSTALL_STEPS,
     REPORT
   ].join("\n");
+
+// Windows writes a script to the PowerShell event log, with no logging policy set, when it names the .NET classes the
+// install needs, and that log is readable beyond administrators. So the .pfx password never travels in the install
+// script: this command, which names none of them, leaves it in a file only SYSTEM and administrators can read, and
+// the install script reads and deletes it. Keep certificate code out of this script.
+export const buildStoreSecretScript = (input: { syncId: string; secret: string }): string =>
+  [asInput(input), SECRET_PATH, STAGE_SECRET_STEPS, REPORT].join("\n");
 
 export const buildStoreRemoveScript = (input: TStoreRemoveInput): string =>
   [

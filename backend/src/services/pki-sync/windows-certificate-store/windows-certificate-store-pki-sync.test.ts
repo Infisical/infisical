@@ -17,10 +17,15 @@ import {
   replacedThumbprints,
   recordConfiguredBindings
 } from "./windows-certificate-store-pki-sync-fns";
-import { WindowsCertificateStorePkiSyncOptionsSchema } from "./windows-certificate-store-pki-sync-schemas";
+import {
+  CreateWindowsCertificateStorePkiSyncSchema,
+  UpdateWindowsCertificateStorePkiSyncSchema,
+  WindowsCertificateStorePkiSyncOptionsSchema
+} from "./windows-certificate-store-pki-sync-schemas";
 import {
   buildStoreInstallScript,
   buildStoreRemoveScript,
+  buildStoreSecretScript,
   parseStoreSyncResult,
   STORE_SYNC_RESULT_MARKER
 } from "./windows-certificate-store-pki-sync-script";
@@ -32,12 +37,13 @@ const binding = { siteName: "Default Web Site", ipAddress: "*", port: 443, sni: 
 
 const installInput = {
   pfxBase64: "A".repeat(3600),
-  pfxPassword: "p@ss'word",
+  syncId: "sync",
   thumbprint: "7DC4FCD18CA76BAECC8C65B21DC597BEFE426941",
   store: "My",
-  friendlyName: "shop.example.com",
+  friendlyName: "o'neil.example.com",
   allowExport: false,
   accounts: ["CORP\\svc-web"],
+  revoke: ["CORP\\svc-old"],
   bindings: [{ ...binding, hostname: "" }],
   managed: [],
   replaces: []
@@ -133,8 +139,8 @@ describe("Windows Certificate Store scripts", () => {
     const script = buildStoreInstallScript(installInput);
     const firstLine = script.split("\n")[0];
     expect(firstLine.startsWith("$In = ConvertFrom-Json '")).toBe(true);
-    expect(firstLine).toContain("p@ss''word");
-    expect(script.split("p@ss").length).toBe(2);
+    expect(firstLine).toContain("o''neil.example.com");
+    expect(script.split("o''neil").length).toBe(2);
   });
 
   test("leaves no template placeholders and reports with the result marker", () => {
@@ -178,6 +184,78 @@ describe("Windows Certificate Store scripts", () => {
     expect(read).toBeGreaterThan(-1);
     expect(firstRelease).toBeGreaterThan(read);
     expect(script).toContain("if ($heldManaged[$key]) {");
+  });
+
+  test("the .pfx password travels in its own command, which names no certificate class", () => {
+    const secret = buildStoreSecretScript({ syncId: "sync", secret: "p@ss'word" });
+    expect(secret).toContain("p@ss''word");
+    expect(secret).not.toContain("Cryptography");
+    expect(secret).toContain("'*S-1-5-18:(F)' '*S-1-5-32-544:(F)'");
+    const install = buildStoreInstallScript(installInput);
+    expect(install).not.toContain("pfxPassword");
+    expect(install).toContain("Get-Content -LiteralPath $SecretPath -Raw");
+    expect(install).toContain("Remove-Item -LiteralPath $SecretPath -Force");
+    const path = "('pki-sync-' + $In.syncId + '.secret')";
+    expect(secret).toContain(path);
+    expect(install).toContain(path);
+  });
+
+  test("the preflight refuses a binding whose SNI mode in IIS differs from the sync's", () => {
+    expect(buildStoreInstallScript(installInput)).toContain(
+      "if ($wb -and ([bool](([int]$wb.sslFlags) -band 1)) -ne [bool]$b.sni) {"
+    );
+  });
+
+  test("another program listening on the port blocks the binding, whichever address it listens on", () => {
+    expect(buildStoreInstallScript(installInput)).toContain(
+      "-State Listen -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -ne 4 } | Select-Object -First 1"
+    );
+  });
+
+  test("a copy already in the store takes the sync's current name", () => {
+    expect(buildStoreInstallScript(installInput)).toContain(
+      "} elseif ($found[0].FriendlyName -ne $In.friendlyName) { $found[0].FriendlyName = $In.friendlyName }"
+    );
+  });
+
+  test("key access is taken back from accounts no longer listed, also when none are listed", () => {
+    const script = buildStoreInstallScript({ ...installInput, accounts: [] });
+    expect(script).toContain('"revoke":["CORP\\\\svc-old"]');
+    expect(script).toContain("if ($accounts.Count -gt 0 -or $revoke.Count -gt 0) {");
+    expect(script).toContain("$_.IdentityReference -eq $sid -and $_.AccessControlType -eq 'Allow'");
+    expect(script).toContain("ForEach-Object { [void]$acl.RemoveAccessRuleSpecific($_) }");
+  });
+
+  test("netsh output the script can't read stops the run instead of counting as no bindings", () => {
+    const remove = buildStoreRemoveScript({ retire: [], release: [], managed: [] });
+    expect(remove).toContain(
+      "if ($r.Code -ne 0 -or $entries.Count -ne [regex]::Matches($r.Out, $HashLine).Count) { throw $UnreadableBindings }"
+    );
+    expect(remove).toContain("if (-not $entry -and $r.Out -match $HashLine) { throw $UnreadableBindings }");
+  });
+
+  test("create and update refuse an id that isn't a UUID and more than 100 certificates", () => {
+    const id = "3f0c1b5e-6d1a-4a53-9a55-0d4f6f1f2a10";
+    const base = {
+      name: "sync",
+      destinationConfig: { store: "My" },
+      syncOptions: { certificateNameSchema: "{{commonName}}" }
+    };
+    expect(CreateWindowsCertificateStorePkiSyncSchema.safeParse({ ...base, connectionId: id }).success).toBe(true);
+    expect(CreateWindowsCertificateStorePkiSyncSchema.safeParse({ ...base, connectionId: "not-a-uuid" }).success).toBe(
+      false
+    );
+    expect(
+      CreateWindowsCertificateStorePkiSyncSchema.safeParse({ ...base, connectionId: id, subscriberId: "x" }).success
+    ).toBe(false);
+    expect(
+      CreateWindowsCertificateStorePkiSyncSchema.safeParse({
+        ...base,
+        connectionId: id,
+        certificateIds: Array(101).fill(id)
+      }).success
+    ).toBe(false);
+    expect(UpdateWindowsCertificateStorePkiSyncSchema.safeParse({ connectionId: "not-a-uuid" }).success).toBe(false);
   });
 
   test("the removal script carries the certificates to retire and the bindings to release", () => {
@@ -255,9 +333,9 @@ describe("Windows Certificate Store destination record", () => {
     });
 
   test("reads only the record, so a certificate row never brings back what the record dropped", () => {
-    expect(readDestinationState(null)).toEqual({ installed: [], bindings: [] });
+    expect(readDestinationState(null)).toEqual({ installed: [], bindings: [], keyAccess: [] });
     const record = { installed: [{ thumbprint: oldThumb, store: "My", certificateId: "c1" }], bindings: [] };
-    expect(readDestinationState(record)).toEqual(record);
+    expect(readDestinationState(record)).toEqual({ ...record, keyAccess: [] });
   });
 
   test("deletes the copy left in the old store after a store change", () => {

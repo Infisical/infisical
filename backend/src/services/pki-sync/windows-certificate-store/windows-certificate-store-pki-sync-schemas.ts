@@ -197,10 +197,10 @@ export const CreateWindowsCertificateStorePkiSyncSchema = z.object({
   isAutoSyncEnabled: z.boolean().default(true),
   destinationConfig: WindowsCertificateStorePkiSyncConfigSchema,
   syncOptions: WindowsCertificateStorePkiSyncOptionsSchema,
-  subscriberId: z.string().nullish(),
-  connectionId: z.string(),
+  subscriberId: z.string().uuid().nullish(),
+  connectionId: z.string().uuid(),
   applicationId: z.string().uuid().optional(),
-  certificateIds: z.array(z.string().uuid()).optional(),
+  certificateIds: z.array(z.string().uuid()).max(100).optional(),
   filters: PkiSyncFiltersField
 });
 
@@ -210,8 +210,8 @@ export const UpdateWindowsCertificateStorePkiSyncSchema = z.object({
   isAutoSyncEnabled: z.boolean().optional(),
   destinationConfig: WindowsCertificateStorePkiSyncConfigSchema.optional(),
   syncOptions: WindowsCertificateStorePkiSyncOptionsSchema.optional(),
-  subscriberId: z.string().nullish(),
-  connectionId: z.string().optional(),
+  subscriberId: z.string().uuid().nullish(),
+  connectionId: z.string().uuid().optional(),
   filters: UpdatePkiSyncFiltersField
 });
 
@@ -252,5 +252,7 @@ export const WindowsCertificateStoreDestinationStateSchema = z.object({
       created: z.boolean().default(false)
     })
     .array()
-    .default([])
+    .default([]),
+  // Accounts the last sync gave Read on the private key, so one taken out of the settings can lose it.
+  keyAccess: z.string().array().default([])
 });

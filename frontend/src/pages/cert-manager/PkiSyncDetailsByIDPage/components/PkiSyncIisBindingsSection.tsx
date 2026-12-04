@@ -49,8 +49,8 @@ export const PkiSyncIisBindingsSection = ({ pkiSync }: Props) => {
                     {binding.siteName}
                   </div>
                 </TableCell>
-                <TableCell className="font-mono text-xs">{binding.ipAddress}</TableCell>
-                <TableCell className="font-mono text-xs">{binding.port}</TableCell>
+                <TableCell className="font-mono">{binding.ipAddress}</TableCell>
+                <TableCell className="font-mono">{binding.port}</TableCell>
                 <TableCell>
                   <div className="w-max max-w-md wrap-anywhere whitespace-normal">
                     {binding.hostname || "Any"}

@@ -46,6 +46,7 @@ import {
 import { WindowsCertificateStoreDestinationStateSchema } from "./windows-certificate-store-pki-sync-schemas";
 import {
   buildStoreInstallScript,
+  buildStoreSecretScript,
   buildStoreRemoveScript,
   parseStoreSyncResult,
   TStoreCertificateRef,
@@ -132,7 +133,7 @@ const uniqueInstalled = (entries: TStoreInstalledCertificate[]) => {
 // certificate rows.
 export const readDestinationState = (raw: unknown): TWindowsCertificateStoreDestinationState => {
   const parsed = WindowsCertificateStoreDestinationStateSchema.safeParse(raw ?? {});
-  return parsed.success ? parsed.data : { installed: [], bindings: [] };
+  return parsed.success ? parsed.data : { installed: [], bindings: [], keyAccess: [] };
 };
 
 // The thumbprints a certificate takes over from: earlier copies of it the sync installed, and the certificate it
@@ -422,7 +423,11 @@ export const windowsCertificateStorePkiSyncFactory = ({
 
   const saveDestinationState = (pkiSync: TPkiSyncWithCredentials, state: TWindowsCertificateStoreDestinationState) =>
     pkiSyncDAL.updateById(pkiSync.id, {
-      destinationState: JSON.stringify({ installed: uniqueInstalled(state.installed), bindings: state.bindings })
+      destinationState: JSON.stringify({
+        installed: uniqueInstalled(state.installed),
+        bindings: state.bindings,
+        keyAccess: state.keyAccess
+      })
     });
 
   const managedThumbprints = (installed: TStoreInstalledCertificate[]) => [
@@ -476,6 +481,8 @@ export const windowsCertificateStorePkiSyncFactory = ({
     );
     const { state, records, syncRow } = await loadDestinationState(pkiSync);
     const managed = managedThumbprints(state.installed);
+    const listedAccounts = new Set(accounts.map((account) => account.toLowerCase()));
+    const revoke = state.keyAccess.filter((account) => !listedAccounts.has(account.toLowerCase()));
     const current: TStoreInstalledCertificate[] = [];
     // Copies a failed install may have imported before it failed. Recorded so a later cleanup can find them.
     const attempted: TStoreInstalledCertificate[] = [];
@@ -520,15 +527,22 @@ export const windowsCertificateStorePkiSyncFactory = ({
           alias: name
         });
 
+        await runStoreScript(
+          buildStoreSecretScript({ syncId: pkiSync.id, secret: pfxPassword }),
+          target,
+          gatewayDeps,
+          pfxPassword
+        );
         const result = await runStoreScript(
           buildStoreInstallScript({
             pfxBase64: pfx.toString("base64"),
-            pfxPassword,
+            syncId: pkiSync.id,
             thumbprint,
             store,
             friendlyName: name,
             allowExport: options.allowPrivateKeyExport ?? false,
             accounts,
+            revoke,
             bindings,
             managed,
             replaces: replacedThumbprints({
@@ -669,7 +683,9 @@ export const windowsCertificateStorePkiSyncFactory = ({
       );
     }
 
-    await saveDestinationState(pkiSync, { installed: nextInstalled, bindings: nextBindings });
+    // An account stays recorded until a run reaches every certificate, so a failed run can't lose track of a grant.
+    const keyAccess = failedUploads.length === 0 ? accounts : [...new Set([...state.keyAccess, ...accounts])];
+    await saveDestinationState(pkiSync, { installed: nextInstalled, bindings: nextBindings, keyAccess });
 
     // A removal that left copies for this sync to delete reported a failure. Once they are gone, that failure no
     // longer holds.
@@ -724,16 +740,18 @@ export const windowsCertificateStorePkiSyncFactory = ({
     certificateNames: string[],
     deps?: { certificateMap?: TCertificateMap }
   ): Promise<void> => {
-    if (certificateNames.length === 0) return;
-
     const { state, records } = await loadDestinationState(pkiSync);
     const targetIds = new Set(
       certificateNames
         .map((name) => deps?.certificateMap?.[name]?.certificateId)
         .filter((id): id is string => typeof id === "string")
     );
+    // Copies an earlier removal marked and could not delete are retried too. A retried job selects from the linked
+    // rows, which that earlier attempt already removed, so it would otherwise find nothing to do and report success.
     const retire = uniqueInstalled(
-      state.installed.filter((entry) => entry.certificateId && targetIds.has(entry.certificateId))
+      state.installed.filter(
+        (entry) => entry.removalRequested || (entry.certificateId && targetIds.has(entry.certificateId))
+      )
     );
     const targetRecords = records.filter((record) => targetIds.has(record.certificateId));
     if (retire.length === 0 && targetRecords.length === 0) return;
@@ -744,8 +762,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
     const markedInstalled = state.installed.map((entry) =>
       retireKeys.has(refKey(entry)) ? { ...entry, removalRequested: true } : entry
     );
-    if (retire.length > 0)
-      await saveDestinationState(pkiSync, { installed: markedInstalled, bindings: state.bindings });
+    if (retire.length > 0) await saveDestinationState(pkiSync, { ...state, installed: markedInstalled });
     if (targetRecords.length > 0) {
       await certificateSyncDAL.removeCertificates(
         pkiSync.id,
@@ -773,8 +790,8 @@ export const windowsCertificateStorePkiSyncFactory = ({
           .map(refKey)
       );
       await saveDestinationState(pkiSync, {
-        installed: markedInstalled.filter((entry) => !deletedKeys.has(refKey(entry))),
-        bindings: state.bindings
+        ...state,
+        installed: markedInstalled.filter((entry) => !deletedKeys.has(refKey(entry)))
       });
     }
 
