@@ -191,14 +191,17 @@ export const WindowsCertificateStorePkiSyncSchema = PkiSyncSchema.extend({
   syncOptions: WindowsCertificateStorePkiSyncOptionsSchema
 });
 
+const SubscriberIdSchema = z.string().uuid().nullish();
+const ConnectionIdSchema = z.string().uuid();
+
 export const CreateWindowsCertificateStorePkiSyncSchema = z.object({
   name: z.string().trim().min(1).max(256),
   description: pkiDescriptionSchema.optional(),
   isAutoSyncEnabled: z.boolean().default(true),
   destinationConfig: WindowsCertificateStorePkiSyncConfigSchema,
   syncOptions: WindowsCertificateStorePkiSyncOptionsSchema,
-  subscriberId: z.string().uuid().nullish(),
-  connectionId: z.string().uuid(),
+  subscriberId: SubscriberIdSchema,
+  connectionId: ConnectionIdSchema,
   applicationId: z.string().uuid().optional(),
   certificateIds: z.array(z.string().uuid()).max(100).optional(),
   filters: PkiSyncFiltersField
@@ -210,8 +213,8 @@ export const UpdateWindowsCertificateStorePkiSyncSchema = z.object({
   isAutoSyncEnabled: z.boolean().optional(),
   destinationConfig: WindowsCertificateStorePkiSyncConfigSchema.optional(),
   syncOptions: WindowsCertificateStorePkiSyncOptionsSchema.optional(),
-  subscriberId: z.string().uuid().nullish(),
-  connectionId: z.string().uuid().optional(),
+  subscriberId: SubscriberIdSchema,
+  connectionId: ConnectionIdSchema.optional(),
   filters: UpdatePkiSyncFiltersField
 });
 
