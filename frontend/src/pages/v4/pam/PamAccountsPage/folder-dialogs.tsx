@@ -1,4 +1,4 @@
-import { type HTMLAttributes, useId, useState } from "react";
+import { type HTMLAttributes, useId, useRef, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import {
   AlertDialog,
@@ -310,11 +310,16 @@ const FolderSettings = ({
   onDirtyChange: (dirty: boolean) => void;
 }) => {
   const update = useV4Adapter("pam").useUpdateFolder();
-  const stored = { name: folder.name, description: folder.description ?? "" };
+  const [savedValues, setSavedValues] = useState<{ name: string; description: string } | null>(
+    null
+  );
+  const stored = savedValues ?? { name: folder.name, description: folder.description ?? "" };
   const [draft, setDraftState] = useState(stored);
+  const draftRef = useRef(draft);
   const [showErrors, setShowErrors] = useState(false);
   const dirty = draft.name !== stored.name || draft.description !== stored.description;
   const setDraft = (next: typeof stored) => {
+    draftRef.current = next;
     setDraftState(next);
     onDirtyChange(next.name !== stored.name || next.description !== stored.description);
   };
@@ -329,14 +334,24 @@ const FolderSettings = ({
   const save = async () => {
     setShowErrors(true);
     if (errors.name || errors.description) return;
+    const submitted = draft;
+    const sent = { name: draft.name.trim(), description: draft.description.trim() };
     try {
       await update.mutateAsync({
         folderId: folder.id,
-        name: draft.name.trim(),
-        description: draft.description.trim() || null
+        name: sent.name,
+        description: sent.description || null
       });
       saved("Folder updated");
-      onDirtyChange(false);
+      setSavedValues(sent);
+      if (draftRef.current === submitted) {
+        draftRef.current = sent;
+        setDraftState(sent);
+        onDirtyChange(false);
+      } else
+        onDirtyChange(
+          draftRef.current.name !== sent.name || draftRef.current.description !== sent.description
+        );
     } catch (error) {
       failed("Failed to update folder", error);
     }

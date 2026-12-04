@@ -1,4 +1,4 @@
-import { type HTMLAttributes, useId, useState } from "react";
+import { type HTMLAttributes, useId, useRef, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
@@ -33,6 +33,7 @@ import {
   maxGeneratedPasswordLength,
   pamAccountTypeSupportsSessionLogMasking,
   PamPolicyType,
+  type TPamAccountTemplate,
   type TPamAccountTemplateDetail,
   type TPamAccountTypeMetadata,
   type TUpdatePamAccountTemplateDTO
@@ -114,9 +115,15 @@ const cleanPolicies = (policies: Policies) => {
 
 const useTemplateSave = (template: TPamAccountTemplateDetail) => {
   const update = useV4Adapter("pam").useUpdateTemplate();
+  const [savedCopy, setSavedCopy] = useState<TPamAccountTemplate | null>(null);
+  const latest: TPamAccountTemplateDetail =
+    savedCopy && savedCopy.updatedAt > template.updatedAt
+      ? { ...template, ...savedCopy }
+      : template;
   const save = async (patch: Omit<TUpdatePamAccountTemplateDTO, "templateId">) => {
     try {
       const result = await update.mutateAsync({ templateId: template.id, ...patch });
+      setSavedCopy(result);
       saved("Template updated");
       return result;
     } catch (error) {
@@ -124,7 +131,7 @@ const useTemplateSave = (template: TPamAccountTemplateDetail) => {
       return undefined;
     }
   };
-  return { save, pending: update.isPending };
+  return { save, latest, pending: update.isPending };
 };
 
 const intervalOptions = (current?: number | null) =>
@@ -665,13 +672,15 @@ const GeneralTab = ({
   const { orgId } = useParams({ from: v4Path("/organizations/$orgId") });
   const { data: projectId = "" } = useV4Adapter("access").usePamProjectId(orgId);
   const { data: connections = [] } = useV4Adapter("pam").useRecordingConnections(projectId);
-  const { save, pending } = useTemplateSave(template);
-  const stored = generalOf(template);
+  const { save, latest, pending } = useTemplateSave(template);
+  const stored = generalOf(latest);
   const [draft, setDraftState] = useState<GeneralDraft | null>(null);
+  const draftRef = useRef(draft);
   const values = draft ?? stored;
   const changed = changedParts(values, stored);
   const dirty = Object.values(changed).some(Boolean);
   const setDraft = (next: GeneralDraft | null) => {
+    draftRef.current = next;
     setDraftState(next);
     onDirtyChange(Boolean(next) && Object.values(changedParts(next!, stored)).some(Boolean));
   };
@@ -689,6 +698,7 @@ const GeneralTab = ({
 
   const submit = async () => {
     if (hasErrors) return;
+    const submitted = draft;
     const connectionApp = connections.find(
       (connection) => connection.id === values.recording.connectionId
     )?.app;
@@ -701,7 +711,7 @@ const GeneralTab = ({
     const result = await save({
       ...(changed.policies ? { policies: cleanPolicies(values.policies) } : {}),
       ...(settingsChanged
-        ? { settings: generalSettings(template, values, changed, connectionApp) }
+        ? { settings: generalSettings(latest, values, changed, connectionApp) }
         : {}),
       ...(changed.gateway ? values.gateway : {}),
       ...(changed.recording
@@ -712,7 +722,8 @@ const GeneralTab = ({
         : {})
     });
     if (!result) return;
-    setDraft(null);
+    if (draftRef.current === submitted) setDraft(null);
+    else onDirtyChange(true);
     if (changed.recording && result.corsProbeUrl) await probeCors(result.corsProbeUrl);
   };
 
@@ -721,7 +732,7 @@ const GeneralTab = ({
       <SheetBody {...panel}>
         <Stack gap={16}>
           <PoliciesCard
-            template={template}
+            template={latest}
             meta={meta}
             policies={values.policies}
             onChange={(policies) => edit({ policies })}
@@ -743,7 +754,7 @@ const GeneralTab = ({
                 intervalLabel="Rotate every"
                 onChange={(rotation) => edit({ rotation })}
               >
-                <RotationImpact template={template} />
+                <RotationImpact template={latest} />
               </ScheduleCard>
             </>
           )}
@@ -760,7 +771,7 @@ const GeneralTab = ({
             <>
               <GatewayCard value={values.gateway} onChange={(gateway) => edit({ gateway })} />
               <RecordingCard
-                template={template}
+                template={latest}
                 typeName={typeName}
                 values={values.recording}
                 showErrors={changed.recording}
@@ -787,12 +798,14 @@ const GeneralTab = ({
 type Details = { name: string; description: string };
 
 const DetailsTab = ({ template, panel, onDirtyChange }: TabProps) => {
-  const { save, pending } = useTemplateSave(template);
-  const stored: Details = { name: template.name, description: template.description ?? "" };
+  const { save, latest, pending } = useTemplateSave(template);
+  const stored: Details = { name: latest.name, description: latest.description ?? "" };
   const [draft, setDraftState] = useState<Details | null>(null);
+  const draftRef = useRef(draft);
   const values = draft ?? stored;
   const dirty = !same(values, stored);
   const setDraft = (next: Details | null) => {
+    draftRef.current = next;
     setDraftState(next);
     onDirtyChange(Boolean(next) && !same(next, stored));
   };
@@ -813,11 +826,12 @@ const DetailsTab = ({ template, panel, onDirtyChange }: TabProps) => {
           onSubmit={async (event) => {
             event.preventDefault();
             if (!dirty || hasErrors) return;
+            const submitted = draft;
             const result = await save({
               name: values.name.trim(),
               description: values.description || null
             });
-            if (result) setDraft(null);
+            if (result && draftRef.current === submitted) setDraft(null);
           }}
         >
           <SettingsCard title="Details">
