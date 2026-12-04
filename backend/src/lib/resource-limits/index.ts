@@ -15,7 +15,8 @@ export enum ResourceLimit {
   IntegrationAuthsPerProject = "integrationAuthsPerProject",
   ApprovalPoliciesPerEnvironment = "approvalPoliciesPerEnvironment",
   ProjectTemplatesPerOrg = "projectTemplatesPerOrg",
-  SecretValidationRulesPerEnvironment = "secretValidationRulesPerEnvironment"
+  SecretValidationRulesPerEnvironment = "secretValidationRulesPerEnvironment",
+  FoldersPerEnvironment = "foldersPerEnvironment"
 }
 
 const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
@@ -29,7 +30,8 @@ const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
   [ResourceLimit.IntegrationAuthsPerProject]: PlanLimit.SecretsIntegrationAuthsPerProject,
   [ResourceLimit.ApprovalPoliciesPerEnvironment]: PlanLimit.SecretsApprovalPoliciesPerEnvironment,
   [ResourceLimit.ProjectTemplatesPerOrg]: PlanLimit.SecretsProjectTemplatesPerOrg,
-  [ResourceLimit.SecretValidationRulesPerEnvironment]: PlanLimit.SecretsValidationRulesPerEnvironment
+  [ResourceLimit.SecretValidationRulesPerEnvironment]: PlanLimit.SecretsValidationRulesPerEnvironment,
+  [ResourceLimit.FoldersPerEnvironment]: PlanLimit.SecretsFoldersPerEnvironment
 };
 
 export type TResourceLimits = {

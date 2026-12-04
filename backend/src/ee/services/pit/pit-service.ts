@@ -2,6 +2,7 @@
 
 import { TSecretFolders } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionCommitsActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { Event, EventType } from "@app/ee/services/audit-log/audit-log-types";
@@ -10,6 +11,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { getResourceLimits } from "@app/lib/resource-limits";
 import {
   isFolderCommitChange,
   isSecretCommitChange
@@ -60,6 +62,7 @@ type TPitServiceFactoryDep = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "sumSecretBytesInFolder">;
   folderCommitDAL: Pick<TFolderCommitDALFactory, "transaction">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TPitServiceFactory = ReturnType<typeof pitServiceFactory>;
@@ -77,7 +80,8 @@ export const pitServiceFactory = ({
   secretV2BridgeService,
   secretV2BridgeDAL,
   folderCommitDAL,
-  secretQueueService
+  secretQueueService,
+  licenseService
 }: TPitServiceFactoryDep) => {
   const getCommitsCount = async ({
     actor,
@@ -621,6 +625,7 @@ export const pitServiceFactory = ({
     let approvalSideEffects: TCreateSecretApprovalSideEffectsDTO | undefined;
     let environmentName = environment;
     const deferredReferenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
+    const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
     const response = await folderCommitDAL.transaction(async (trx) => {
       const targetFolder = await folderDAL.findBySecretPath(projectId, environment, secretPath, trx);
       if (!targetFolder)
@@ -648,7 +653,9 @@ export const pitServiceFactory = ({
               description: folder.description
             })) ?? [],
           tx: trx,
-          commitChanges
+          commitChanges,
+          resourceLimits,
+          freeing: changes.folders?.delete?.length ?? 0
         });
         const newFolderEvents = createdFolders.folders.map(
           (folder) =>

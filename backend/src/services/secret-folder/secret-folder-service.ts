@@ -9,6 +9,7 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionActions,
   ProjectPermissionSecretApprovalRequestActions,
@@ -25,6 +26,7 @@ import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/key
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
+import { getResourceLimits, TResourceLimits } from "@app/lib/resource-limits";
 import { OrderByDirection } from "@app/lib/types";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import {
@@ -46,6 +48,7 @@ import {
   resolveBatchFolderEntries,
   TFolderMoveAccessScope
 } from "@app/services/secret-folder/secret-folder-fns";
+import { assertEnvironmentFolderCapacity } from "@app/services/secret-folder/secret-folder-limit";
 import { TSecretSyncQueueFactory } from "@app/services/secret-sync/secret-sync-queue";
 import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
 import { SecretsOrderBy } from "@app/services/secret/secret-types";
@@ -148,6 +151,7 @@ type TSecretFolderServiceFactoryDep = {
   secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "validateSecrets">;
   reminderService: Pick<TReminderServiceFactory, "moveReminders" | "copyReminders">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TSecretFolderServiceFactory = ReturnType<typeof secretFolderServiceFactory>;
@@ -178,7 +182,8 @@ export const secretFolderServiceFactory = ({
   secretV2BridgeService,
   secretValidationRuleService,
   reminderService,
-  keyStore
+  keyStore,
+  licenseService
 }: TSecretFolderServiceFactoryDep) => {
   const createFolder = async ({
     projectId,
@@ -208,6 +213,8 @@ export const secretFolderServiceFactory = ({
       countPathSegments(secretPath) + 1,
       (max) => `Folder '${name}' in path '${secretPath}' would be nested deeper than the maximum of ${max} levels.`
     );
+
+    const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
 
     const lock = await keyStore.acquireLock([KeyStorePrefixes.CreateFolderLock(env.id)], 5000, {
       retryCount: 25,
@@ -273,6 +280,15 @@ export const secretFolderServiceFactory = ({
             }
           }
 
+          await assertEnvironmentFolderCapacity({
+            resourceLimits,
+            folderDAL,
+            envId: env.id,
+            environment,
+            adding: newFolders.length + 1,
+            tx
+          });
+
           if (newFolders.length) {
             const docs = await folderDAL.insertMany(newFolders, tx);
             const folderVersions = await folderVersionDAL.insertMany(
@@ -303,6 +319,14 @@ export const secretFolderServiceFactory = ({
               tx
             );
           }
+        } else {
+          await assertEnvironmentFolderCapacity({
+            resourceLimits,
+            folderDAL,
+            envId: env.id,
+            environment,
+            tx
+          });
         }
 
         const doc = await folderDAL.create(
@@ -1350,8 +1374,16 @@ export const secretFolderServiceFactory = ({
     actor,
     folders,
     tx: providedTx,
-    commitChanges
-  }: TCreateManyFoldersDTO & { tx?: Knex; commitChanges?: TCommitResourceChangeDTO[] }) => {
+    commitChanges,
+    resourceLimits: providedLimits,
+    freeing = 0
+  }: TCreateManyFoldersDTO & {
+    tx?: Knex;
+    commitChanges?: TCommitResourceChangeDTO[];
+    resourceLimits?: TResourceLimits;
+    // Folders this same transaction will delete after these creates.
+    freeing?: number;
+  }) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
     folders.forEach(({ environment, path: secretPath, name }) => {
@@ -1365,6 +1397,8 @@ export const secretFolderServiceFactory = ({
         (max) => `Folder '${name}' in path '${secretPath}' would be nested deeper than the maximum of ${max} levels.`
       );
     });
+
+    const resourceLimits = providedLimits ?? (await getResourceLimits(licenseService, actor.org.id));
 
     const foldersByEnv = folders.reduce(
       (acc, folder) => {
@@ -1464,6 +1498,16 @@ export const secretFolderServiceFactory = ({
               }
             }
 
+            await assertEnvironmentFolderCapacity({
+              resourceLimits,
+              folderDAL,
+              envId: env.id,
+              environment,
+              adding: newFolders.length + 1,
+              freeing,
+              tx
+            });
+
             if (newFolders.length) {
               const docs = await folderDAL.insertMany(newFolders, tx);
               const folderVersions = await folderVersionDAL.insertMany(
@@ -1494,6 +1538,15 @@ export const secretFolderServiceFactory = ({
                 tx
               );
             }
+          } else {
+            await assertEnvironmentFolderCapacity({
+              resourceLimits,
+              folderDAL,
+              envId: env.id,
+              environment,
+              freeing,
+              tx
+            });
           }
 
           // Create the target folder
@@ -1959,6 +2012,8 @@ export const secretFolderServiceFactory = ({
       }
     }
 
+    const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
+
     // 4. perform the whole move inside ONE transaction so it is atomic and the source-folder row lock is held for
     // the entire operation: enumerate + lock the source subtree, recreate the tree at the destination, move every
     // folder's secrets (sharing this tx), then delete the emptied source root. a failure anywhere rolls all of
@@ -2135,6 +2190,20 @@ export const secretFolderServiceFactory = ({
         version: 1,
         description: entry.description
       }));
+      // The source tree is deleted in this same transaction, so a move inside one environment does not
+      // change how many folders it holds. A move into another environment does.
+      if (destinationEnvironment !== sourceEnvironment && newFolderRows.length > 0) {
+        await assertEnvironmentFolderCapacity({
+          resourceLimits,
+          folderDAL,
+          envId: destinationEnvId,
+          environment: destinationEnvironment,
+          adding: newFolderRows.length,
+          tx,
+          describe: (max) =>
+            `Moving folder '${folderName}' would take environment '${destinationEnvironment}' past the maximum of ${max} folders. Delete folders you no longer use before moving it.`
+        });
+      }
       const createdFolders = await folderDAL.insertMany(newFolderRows, tx);
       await emitFoldersModified(
         eventEmitter,
