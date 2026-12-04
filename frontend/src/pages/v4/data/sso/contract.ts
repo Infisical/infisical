@@ -45,7 +45,11 @@ import type {
   ScimEventData,
   ScimTokenData
 } from "@app/hooks/api/scim/types";
-import type { useCreateSSOConfig, useUpdateSSOConfig } from "@app/hooks/api/ssoConfig/queries";
+import type {
+  useCreateSSOConfig,
+  useDeleteSSOConfig,
+  useUpdateSSOConfig
+} from "@app/hooks/api/ssoConfig/queries";
 import type { SubscriptionPlan } from "@app/hooks/api/subscriptions/types";
 
 import type { V4Mutation, V4QueryResult } from "../contract";
@@ -64,6 +68,8 @@ export type SamlConfig = {
   entryPoint: string;
   issuer: string;
   cert: string;
+  acsUrl: string;
+  spEntityId: string;
   enableGroupSync?: boolean;
   mfaSignalAttribute?: string | null;
   mfaAuthnContexts?: string[] | null;
@@ -115,6 +121,7 @@ export type SsoAdapter = {
   useSamlConfig: (orgId: string) => V4QueryResult<SamlConfig | null>;
   useCreateSamlConfig: V4Mutation<VariablesOf<typeof useCreateSSOConfig>, unknown>;
   useUpdateSamlConfig: V4Mutation<VariablesOf<typeof useUpdateSSOConfig>, unknown>;
+  useDeleteSamlConfig: V4Mutation<VariablesOf<typeof useDeleteSSOConfig>, unknown>;
 
   useOidcConfig: (orgId: string) => V4QueryResult<OIDCConfigData | null>;
   useCreateOidcConfig: V4Mutation<VariablesOf<typeof useCreateOIDCConfig>, unknown>;

@@ -44,6 +44,7 @@ import { useCreateScimToken, useDeleteScimToken } from "@app/hooks/api/scim/muta
 import { useGetScimEvents, useGetScimTokens } from "@app/hooks/api/scim/queries";
 import {
   useCreateSSOConfig,
+  useDeleteSSOConfig,
   useGetSSOConfig,
   useUpdateSSOConfig
 } from "@app/hooks/api/ssoConfig/queries";
@@ -57,6 +58,7 @@ export const ssoLive: SsoAdapter = {
   useSamlConfig: useGetSSOConfig,
   useCreateSamlConfig: useCreateSSOConfig,
   useUpdateSamlConfig: useUpdateSSOConfig,
+  useDeleteSamlConfig: useDeleteSSOConfig,
   useOidcConfig: useGetOIDCConfig,
   useCreateOidcConfig: useCreateOIDCConfig,
   useUpdateOidcConfig: useUpdateOIDCConfig,
