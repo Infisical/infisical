@@ -19,7 +19,10 @@ export type TPamSqlConnectionDetails = {
 };
 
 export type TPamRotationGatewayDeps = {
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 

@@ -2,13 +2,15 @@ import { AxiosError, AxiosRequestConfig, isAxiosError } from "axios";
 import RE2 from "re2";
 
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger, sanitizeUrlForLog } from "@app/lib/logger";
 import { DiscriminativePick } from "@app/lib/types";
 import { getSharedHttpsAgent, safeRequest } from "@app/lib/validator/safe-request";
@@ -26,7 +28,7 @@ const JIRA_MAX_PAGES = 10;
 const JIRA_MAX_ERROR_DETAIL_LENGTH = 300;
 
 export type TJiraGatewayDeps = {
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "runWithPoolFailover">;
   signal?: AbortSignal;
 };
@@ -123,7 +125,7 @@ export const jiraRequest = async <T>(
       throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
     }
 
-    const outcome = await withGatewayV2Proxy<{ data: T } | { error: AxiosError }>(
+    const outcome = await gatewayConnectionService.withProxy<{ data: T } | { error: AxiosError }>(
       async (proxyPort) => {
         const proxiedUrl = new URL(url.toString());
         proxiedUrl.host = `localhost:${proxyPort}`;
@@ -226,7 +228,7 @@ const logJiraError = (error: unknown, action: string) => {
 
 export const validateJiraConnectionCredentials = async (
   config: TJiraConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   let myself: TJiraUser | undefined;
 

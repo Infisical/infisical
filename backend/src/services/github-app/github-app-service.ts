@@ -3,6 +3,7 @@ import { AxiosError, AxiosRequestConfig } from "axios";
 import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import {
+  getMissingGatewayMessage,
   TGatewayAttachService,
   TGatewayConnectionService,
   TGatewayReadService,
@@ -30,7 +31,6 @@ import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator/safe-request";
 import {
@@ -64,7 +64,7 @@ type TGitHubAppServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX" | "deleteItem">;
   licenseService: TLicenseService;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   gatewayAttachService: Pick<TGatewayAttachService, "resolveAttachableGatewayFromPool">;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;

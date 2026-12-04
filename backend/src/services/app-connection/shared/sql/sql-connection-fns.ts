@@ -4,16 +4,18 @@ import net from "net";
 import oracledb from "oracledb";
 import { connectInSequence } from "tedious/lib/connector.js";
 
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import {
   TSqlCredentialsRotationGeneratedCredentials,
   TSqlCredentialsRotationWithConnection
 } from "@app/ee/services/secret-rotation-v2/shared/sql-credentials/sql-credentials-rotation-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { lookupFromCheckedAddresses } from "@app/lib/validator";
@@ -209,7 +211,7 @@ export const getSqlConnectionClient = async (appConnection: Pick<TSqlConnection,
 
 export const executeWithPotentialGateway = async <T>(
   config: TSqlConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   operation: (client: Knex) => Promise<T>,
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ): Promise<T> => {
@@ -264,7 +266,7 @@ export const executeWithPotentialGateway = async <T>(
       });
     };
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         const client = createClient(proxyPort);
         try {
@@ -291,7 +293,7 @@ export const executeWithPotentialGateway = async <T>(
 
 export const validateSqlConnectionCredentials = async (
   config: TSqlConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   try {
     await executeWithPotentialGateway(config, gatewayConnectionService, async (client) => {
@@ -335,7 +337,7 @@ export const SQL_CONNECTION_ALTER_LOGIN_STATEMENT: Record<
 export const transferSqlConnectionCredentialsToPlatform = async (
   config: TSqlConnectionConfig,
   callback: (credentials: TSqlConnectionConfig["credentials"]) => Promise<TAppConnectionRaw>,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const { credentials, app } = config;
 

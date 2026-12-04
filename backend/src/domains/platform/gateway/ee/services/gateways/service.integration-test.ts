@@ -4,6 +4,7 @@ import { Knex } from "knex";
 import { TableName } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
+import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { randomId } from "@app/domains/lib/testing/integration/run";
 import { TransactionRunner } from "@app/domains/lib/transactions";
@@ -23,6 +24,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 
 import { FakeGatewayAttachService } from "../../../ce/testing/fake-gateway-attach-service";
 import { FakeGatewayConnectionService } from "../../../ce/testing/fake-gateway-connection-service";
+import { GatewayLoadCache } from "../../data-access/gateway-load-cache";
 import { GATEWAY_LOCK_IDS, PostgresGatewayLocks } from "../../data-access/gateway-locks";
 import { GatewayPoolStore } from "../../data-access/gateway-pool-store";
 import { GatewayStore } from "../../data-access/gateway-store";
@@ -100,7 +102,7 @@ describe("GatewayService on Postgres", () => {
       new FakeGatewayAttachService(),
       new FakeKubernetesGatewayReview(),
       kms.kmsDataKeyService,
-      () => undefined,
+      new GatewayLoadCache(new InMemoryKeyStore()),
       { probe: unused },
       new FakeHostValidationClient(),
       false

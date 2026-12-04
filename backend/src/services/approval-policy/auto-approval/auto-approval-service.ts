@@ -150,7 +150,7 @@ type TAutoApprovalServiceFactoryDep = {
   >;
   aiService: Pick<TAiServiceFactory, "getOrgAiModel" | "runJudge">;
   kmsDataKeyService: TKmsDataKeyService;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "runWithPoolFailover">;
   membershipDAL: Pick<TMembershipDALFactory, "find">;
   userDAL: Pick<TUserDALFactory, "find">;

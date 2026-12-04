@@ -196,7 +196,10 @@ type TCertificateAuthorityServiceFactoryDep = {
     | "setPendingMessage"
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   gatewayReadService: Pick<TGatewayReadService, "getGatewayById">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;

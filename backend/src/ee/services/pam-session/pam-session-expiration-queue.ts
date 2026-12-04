@@ -17,7 +17,7 @@ type TPamSessionExpirationServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
 };
 
 export type TPamSessionExpirationServiceFactory = ReturnType<typeof pamSessionExpirationServiceFactory>;

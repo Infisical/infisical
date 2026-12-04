@@ -4,12 +4,13 @@ import { gzipSync } from "node:zlib";
 import { ClickHouseClient } from "@clickhouse/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { GatewayProxyProtocol } from "@app/domains/platform/gateway/ce/module";
+import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
 import { NotFoundError } from "@app/lib/errors";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 
 import { executeClickHouseStatement, executeWithClickHouseClient } from "./clickhouse-connection-fns";
 
-const state = vi.hoisted(() => ({ agentRequests: [] as unknown[][], proxyOptions: [] as unknown[] }));
+const state = vi.hoisted(() => ({ agentRequests: [] as unknown[][] }));
 
 vi.mock("@app/lib/validator", () => ({
   buildUncachedSsrfSafeAgent: async (...args: unknown[]) => {
@@ -20,13 +21,6 @@ vi.mock("@app/lib/validator", () => ({
 vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: async ({ host }: { host: string }) => [host]
 }));
-vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({
-  withGatewayV2Proxy: async (callback: (port: number) => Promise<unknown>, options: unknown) => {
-    state.proxyOptions.push(options);
-    return callback(54321);
-  }
-}));
-
 const CREDENTIALS = {
   host: "clickhouse.example.com",
   port: 8443,
@@ -39,12 +33,13 @@ const CREDENTIALS = {
 const GATEWAY_ID = "3c90c3cc-0d44-4b50-8888-8dd25736052a";
 const GATEWAY_POOL_ID = "8f0c3a8e-5b1d-4d6e-9c2a-1e7f4b6d2a90";
 
-const gatewayReturning = (details: unknown) => {
-  const getPlatformConnectionDetailsByGatewayId = vi.fn(async () => details);
+const gatewayDepsFor = (options: { missing?: boolean } = {}) => {
+  const gatewayConnectionService = new FakeGatewayConnectionService();
+  if (options.missing) gatewayConnectionService.missing.add(GATEWAY_ID);
   return {
-    getPlatformConnectionDetailsByGatewayId,
+    gatewayConnectionService,
     gatewayDeps: {
-      gatewayConnectionService: { getPlatformConnectionDetailsByGatewayId },
+      gatewayConnectionService,
       gatewayRoutingService: { resolveEffectiveGatewayId: async () => GATEWAY_ID }
     } as unknown as Parameters<typeof executeWithClickHouseClient>[1]
   };
@@ -86,11 +81,10 @@ describe("executeClickHouseStatement", () => {
 describe("executeWithClickHouseClient", () => {
   beforeEach(() => {
     state.agentRequests = [];
-    state.proxyOptions = [];
   });
 
   it("connects directly through an agent pinned to the host when there is no gateway", async () => {
-    const { gatewayDeps } = gatewayReturning(undefined);
+    const { gatewayDeps } = gatewayDepsFor();
 
     await executeWithClickHouseClient({ credentials: CREDENTIALS }, gatewayDeps, async () => undefined);
 
@@ -100,7 +94,7 @@ describe("executeWithClickHouseClient", () => {
   });
 
   it("brackets IPv6 hosts in the URL", async () => {
-    const { gatewayDeps } = gatewayReturning(undefined);
+    const { gatewayDeps } = gatewayDepsFor();
 
     await executeWithClickHouseClient(
       { credentials: { ...CREDENTIALS, host: "2001:db8::10" } },
@@ -112,7 +106,7 @@ describe("executeWithClickHouseClient", () => {
   });
 
   it("connects through the gateway proxy and still verifies TLS against the real host", async () => {
-    const { gatewayDeps, getPlatformConnectionDetailsByGatewayId } = gatewayReturning({ relayHost: "relay" });
+    const { gatewayDeps, gatewayConnectionService } = gatewayDepsFor();
 
     await executeWithClickHouseClient(
       { credentials: CREDENTIALS, gatewayId: GATEWAY_ID },
@@ -120,22 +114,26 @@ describe("executeWithClickHouseClient", () => {
       async () => undefined
     );
 
-    expect(getPlatformConnectionDetailsByGatewayId).toHaveBeenCalledWith({
-      gatewayId: GATEWAY_ID,
-      targetHost: "clickhouse.example.com",
-      targetPort: 8443
-    });
-    expect(state.proxyOptions).toEqual([{ protocol: GatewayProxyProtocol.Tcp, relayHost: "relay" }]);
+    expect(gatewayConnectionService.platformRequests).toEqual([
+      {
+        gatewayId: GATEWAY_ID,
+        targetHost: "clickhouse.example.com",
+        targetPort: 8443
+      }
+    ]);
+    expect(gatewayConnectionService.proxyRequests).toMatchObject([
+      { protocol: GatewayProxyProtocol.Tcp, gatewayId: GATEWAY_ID }
+    ]);
     expect(state.agentRequests).toEqual([
       [
-        "https://localhost:54321",
+        `https://localhost:${FakeGatewayConnectionService.proxyPort}`,
         { ca: undefined, rejectUnauthorized: true, allowPrivateIps: true, servername: "clickhouse.example.com" }
       ]
     ]);
   });
 
   it("resolves a gateway pool to one of its gateways before connecting", async () => {
-    const { gatewayDeps, getPlatformConnectionDetailsByGatewayId } = gatewayReturning({ relayHost: "relay" });
+    const { gatewayDeps, gatewayConnectionService } = gatewayDepsFor();
 
     await executeWithClickHouseClient(
       { credentials: CREDENTIALS, gatewayPoolId: GATEWAY_POOL_ID },
@@ -143,15 +141,17 @@ describe("executeWithClickHouseClient", () => {
       async () => undefined
     );
 
-    expect(getPlatformConnectionDetailsByGatewayId).toHaveBeenCalledWith({
-      gatewayId: GATEWAY_ID,
-      targetHost: "clickhouse.example.com",
-      targetPort: 8443
-    });
+    expect(gatewayConnectionService.platformRequests).toEqual([
+      {
+        gatewayId: GATEWAY_ID,
+        targetHost: "clickhouse.example.com",
+        targetPort: 8443
+      }
+    ]);
   });
 
   it("refuses to connect directly when the gateway is missing", async () => {
-    const { gatewayDeps } = gatewayReturning(undefined);
+    const { gatewayDeps } = gatewayDepsFor({ missing: true });
     const operation = vi.fn();
 
     await expect(

@@ -24,11 +24,10 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { getReportedCliVersion } from "@app/lib/cli-version/cli-version-fns";
 import { crypto } from "@app/lib/crypto";
-import { issueGatewayServerCertificate } from "@app/lib/gateway-v2/gateway-certificate-fns";
-import { DEFAULT_HEARTBEAT_TTL, GatewayTransport } from "@app/lib/gateway-v2/gateway-v2-constants";
 import { logger } from "@app/lib/logger";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
+import { DEFAULT_HEARTBEAT_TTL, GatewayTransport } from "../../../ce/models/gateway-tunnel";
 import { GatewayUsageKind } from "../../../ce/models/gateway-usage";
 import {
   TGatewayAttachService,
@@ -45,12 +44,13 @@ import {
   TGatewayStore,
   TGatewayStores,
   TGatewayUsageReader,
-  TGetLoadTracker,
+  TGatewayLoadCache,
   THostValidationClient,
   TKubernetesGatewayReview,
   TRelayCredentialIssuer,
   TRelayStore
 } from "../dependencies";
+import { issueGatewayServerCertificate } from "../helpers/gateway-certificate";
 import { constructPemChain } from "../helpers/pem-chain";
 import { TOrgGatewayCas, TOrgGatewayCaService } from "../org-gateway-ca/service";
 
@@ -175,7 +175,7 @@ export class GatewayService implements TGatewayService {
     private readonly gatewayAttachService: TGatewayAttachService,
     private readonly kubernetesGatewayReview: TKubernetesGatewayReview,
     private readonly kmsDataKeyService: TKmsDataKeyService,
-    private readonly getLoadTracker: TGetLoadTracker,
+    private readonly loadCache: TGatewayLoadCache,
     private readonly gatewayProbeClient: TGatewayProbeClient,
     private readonly hostValidationClient: THostValidationClient,
     private readonly isCloud: boolean
@@ -498,7 +498,7 @@ export class GatewayService implements TGatewayService {
 
     // Not a liveness signal: a load report only proves the gateway can reach us, while the heartbeat proves we can
     // reach it back over one of its transports.
-    await this.getLoadTracker()?.recordReportedLoad(gateway.id, activeChannels);
+    await this.loadCache.recordReportedLoad(gateway.id, activeChannels);
 
     return { gatewayId: gateway.id, activeChannels };
   }

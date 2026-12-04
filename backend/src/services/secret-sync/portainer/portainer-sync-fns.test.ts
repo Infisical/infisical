@@ -17,8 +17,6 @@ vi.mock("@app/lib/logger", () => ({
   sanitizeUrlForLog: (url: string) => url
 }));
 vi.mock("@app/lib/crypto", () => ({ crypto: {} }));
-vi.mock("@app/lib/gateway-v2/types", () => ({ GatewayProxyProtocol: { Tcp: "tcp", Http: "http" } }));
-vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({ withGatewayV2Proxy: vi.fn() }));
 vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: vi.fn(async () => ["host"])
 }));
@@ -29,6 +27,7 @@ vi.mock("@app/services/secret-sync/secret-sync-fns", () => ({
 
 /* eslint-disable import/first */
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
 import { PortainerStackType } from "@app/services/app-connection/portainer";
 
 import { SecretSyncError } from "../secret-sync-errors";
@@ -41,7 +40,7 @@ import {
 } from "./portainer-sync-fns";
 /* eslint-enable import/first */
 
-const gatewayConnectionService = { getPlatformConnectionDetailsByGatewayId: vi.fn() };
+const gatewayConnectionService = new FakeGatewayConnectionService();
 const gatewayRoutingService = { resolveEffectiveGatewayId: vi.fn() };
 
 const secretSync = {

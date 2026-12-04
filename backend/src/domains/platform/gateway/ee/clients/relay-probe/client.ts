@@ -1,6 +1,5 @@
-import { createRelayConnection } from "@app/lib/gateway-v2/gateway-v2";
-
 import { TRelayProbeClient, TRelayProbeInput } from "../../services/dependencies";
+import { createRelayConnection } from "../gateway-tunnel/client";
 
 export class RelayProbeClient implements TRelayProbeClient {
   // The socket is left open, as the legacy heartbeat did.

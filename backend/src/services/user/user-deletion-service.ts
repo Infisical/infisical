@@ -28,7 +28,7 @@ type TUserDeletionServiceFactoryDep = {
   usageMeteringService: TUsageMeteringService;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "deleteByPrincipals">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
 };
 

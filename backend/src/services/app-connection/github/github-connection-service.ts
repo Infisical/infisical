@@ -23,7 +23,7 @@ type TListGitHubEnvironmentsDTO = {
 
 export const githubConnectionService = (
   getAppConnection: TGetAppConnectionFunc,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">,
   gitHubAppDeps: TGitHubAppCredentialResolverDeps
 ) => {

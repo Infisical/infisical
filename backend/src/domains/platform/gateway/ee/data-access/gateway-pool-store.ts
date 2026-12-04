@@ -3,10 +3,10 @@ import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-a
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
-import { buildGatewayReachableSql } from "@app/lib/gateway-v2/gateway-transport-fns";
 import { selectAllTableCols } from "@app/lib/knex";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
+import { buildGatewayReachableSql } from "../../ce/models/gateway-transport";
 import { TGatewayRecord } from "../../ce/services/dependencies";
 import { Gateway } from "../models/gateway";
 import { GatewayPool } from "../models/gateway-pool";

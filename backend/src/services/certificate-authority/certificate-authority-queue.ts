@@ -53,7 +53,10 @@ type TCertificateAuthorityQueueFactoryDep = {
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "buildSigner">;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;

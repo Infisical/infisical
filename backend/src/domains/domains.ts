@@ -6,7 +6,6 @@ import { KeyStoreTtls } from "@app/keystore/keystore";
 import { getOriginalConfig, TEnvConfig } from "@app/lib/config/env";
 import { startLocalRefresh } from "@app/lib/cron/local-refresh";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { getGatewayLoadTracker } from "@app/lib/gateway-v2/gateway-load-tracker";
 
 import { AgentVaultEeModule, AgentVaultProjectRoles } from "./agent-vault/agent-vault/ee/module";
 import { CertManagerModule } from "./certificates/cert-manager/ce/module";
@@ -402,7 +401,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     mailer: deps.mailer,
     isCloud: deps.envConfig.isCloud,
     isSecondaryInstance: deps.envConfig.isSecondaryInstance,
-    getLoadTracker: getGatewayLoadTracker,
+    keyStore: deps.keyStore,
     kmsDataKeyService: kmsCore.kmsDataKeyService,
     kmsRootKeyService: kmsCore.kmsRootKeyService,
     orgPermissionService: organizations.orgPermissionService,

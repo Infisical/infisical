@@ -1,18 +1,19 @@
 import ldapjs from "@infisical/ldapjs";
 
-import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayFailureKind,
+  GatewayProxyProtocol,
+  SshExecCredentials,
+  TGatewayConnectionService,
+  WinRmRpcEndpoint
+} from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { callPortSweep, callSshExec, SshExecCredentials } from "@app/lib/gateway-v2/ssh-rpc";
-import { GatewayFailureKind } from "@app/lib/gateway-v2/test-connection-rpc";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
-import { callWinRmEndpoint, WinRmRpcEndpoint } from "@app/lib/gateway-v2/winrm-rpc";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { resolveDnsTcp } from "./active-directory/dns-over-dc";
 
-type TGatewayDep = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+type TGatewayDep = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent">;
 
 export const DEFAULT_WINRM_PORT = 5985;
 
@@ -45,9 +46,15 @@ export const sshExecWithGateway = async (
   });
   if (!platform) throw new BadRequestError({ message: "Unable to connect to gateway" });
 
-  return withGatewayV2Proxy(
+  return gatewayConnectionService.withProxy(
     async (proxyPort) => {
-      const response = await callSshExec({ port: proxyPort, command, credentials, timeoutMs, signal });
+      const response = await gatewayConnectionService.agent.sshExec({
+        port: proxyPort,
+        command,
+        credentials,
+        timeoutMs,
+        signal
+      });
       if (!response.ok) throw new Error(response.errorMessage);
       return response.result.stdout;
     },
@@ -74,7 +81,7 @@ export const executeWithGateway = async <T>(
   });
   if (!platform) throw new BadRequestError({ message: "Unable to connect to gateway" });
 
-  return withGatewayV2Proxy((proxyPort) => operation(proxyPort), {
+  return gatewayConnectionService.withProxy((proxyPort) => operation(proxyPort), {
     protocol: GatewayProxyProtocol.Tcp,
     ...platform
   });
@@ -215,9 +222,9 @@ export const winrmRpcWithGateway = async <T>({
   });
   if (!platform) throw new BadRequestError({ message: "Unable to connect to gateway" });
 
-  const response = await withGatewayV2Proxy(
+  const response = await gatewayConnectionService.withProxy(
     (proxyPort) =>
-      callWinRmEndpoint<T>({
+      gatewayConnectionService.agent.winRm<T>({
         port: proxyPort,
         endpoint,
         body: {
@@ -268,9 +275,9 @@ export const sweepReachableTargets = async (
 
   const hostPorts = targets.map((t) => `${t.host}:${t.port}`);
 
-  return withGatewayV2Proxy(
+  return gatewayConnectionService.withProxy(
     (proxyPort) =>
-      callPortSweep({
+      gatewayConnectionService.agent.portSweep({
         port: proxyPort,
         targets: hostPorts,
         dialTimeoutMs,

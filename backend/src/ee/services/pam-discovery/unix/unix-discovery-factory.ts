@@ -2,8 +2,8 @@ import slugify from "@sindresorhus/slugify";
 import pLimit from "p-limit";
 import RE2 from "re2";
 
+import { SshExecCredentials } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { SshExecCredentials } from "@app/lib/gateway-v2/ssh-rpc";
 import { logger } from "@app/lib/logger";
 
 import { PamAccountType, PamSshAuthMethod } from "../../pam/pam-enums";

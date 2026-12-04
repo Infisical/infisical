@@ -27,8 +27,8 @@ import {
 } from "@app/domains/platform/resource-auth/ce/module";
 import { FakeResourceAuthMethodService } from "@app/domains/platform/resource-auth/ce/testing/fake-resource-auth-method-service";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 
+import { TGatewayV2ConnectionDetails } from "../../../ce/models/gateway-tunnel";
 import { GatewayUsageKind } from "../../../ce/models/gateway-usage";
 import { TGatewayConnectedResources, TGatewayPoolConnectedResources } from "../../../ce/services/dependencies";
 import { FakeGatewayAttachService } from "../../../ce/testing/fake-gateway-attach-service";
@@ -39,7 +39,7 @@ import { FakeHostValidationClient } from "../../testing/fake-host-validation-cli
 import { FakeKubernetesGatewayReview } from "../../testing/fake-kubernetes-gateway-review";
 import { FakeRelayCredentialIssuer } from "../../testing/fake-relay-credential-issuer";
 import { buildInMemoryGatewayStores } from "../../testing/in-memory-gateway-stores";
-import { TGatewayLoadTracker, TGatewayProbeClient, TGatewayUsageReader } from "../dependencies";
+import { TGatewayLoadCache, TGatewayProbeClient, TGatewayUsageReader } from "../dependencies";
 import { OrgGatewayCaService } from "../org-gateway-ca/service";
 import { GatewayService } from "./service";
 
@@ -97,14 +97,18 @@ const stubHostValidation = () => {
 
 const recordingLoadTracker = () => {
   const reported: [string, number][] = [];
-  const tracker: TGatewayLoadTracker = {
+  const tracker: TGatewayLoadCache = {
     recordReportedLoad: async (gatewayId, activeChannels) => {
       reported.push([gatewayId, activeChannels]);
     },
     reserve: async () => {},
     claimLeastLoaded: async () => undefined,
+    channelOpened: () => {},
+    channelClosed: () => {},
+    markSuspect: async () => {},
     getScores: async () => new Map(),
-    getSuspect: async () => new Set<string>()
+    getSuspect: async () => new Set<string>(),
+    stop: () => {}
   };
   return { tracker, reported };
 };
@@ -165,7 +169,7 @@ const setup = ({
     gatewayAttachService,
     kubernetesReview.review,
     kms.kmsDataKeyService,
-    () => loadTracker.tracker,
+    loadTracker.tracker,
     probeClient.client,
     hostValidation.client,
     isCloud

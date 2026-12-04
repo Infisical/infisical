@@ -3,9 +3,9 @@ import net from "node:net";
 import RE2 from "re2";
 
 import { TableName } from "@app/db/schemas";
-import { BadRequestError } from "@app/lib/errors";
+import { RuleViolationError } from "@app/domains/lib/errors";
 
-import { GatewayTransport, HEARTBEAT_BUFFER_SECONDS } from "./gateway-v2-constants";
+import { GatewayTransport, HEARTBEAT_BUFFER_SECONDS } from "./gateway-tunnel";
 
 // Never probed counts as usable, so a freshly registered gateway is not locked out.
 export const isTransportHealthy = ({
@@ -137,7 +137,7 @@ export const isValidDirectHost = (host: string) => {
 export const parseDirectAddress = (address: string) => {
   // Never echo the address: it can arrive shaped like a connection string.
   const invalidFormat = () =>
-    new BadRequestError({
+    new RuleViolationError({
       message: "Gateway direct address must use the host:port format, such as gateway.internal:8443"
     });
 
@@ -162,12 +162,12 @@ export const parseDirectAddress = (address: string) => {
 
   const port = Number(parsed.port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new BadRequestError({ message: "Gateway direct address must include a port from 1 to 65535" });
+    throw new RuleViolationError({ message: "Gateway direct address must include a port from 1 to 65535" });
   }
 
   const host = parsed.hostname.startsWith("[") ? parsed.hostname.slice(1, -1) : parsed.hostname;
   if (!isValidDirectHost(host)) {
-    throw new BadRequestError({
+    throw new RuleViolationError({
       message: "Gateway direct address host must be an IP address or a DNS hostname"
     });
   }

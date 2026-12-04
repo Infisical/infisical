@@ -1,6 +1,7 @@
 import { TDbClient } from "@app/db";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import { TDomainCron } from "@app/domains/lib/jobs";
+import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TDomainMailer } from "@app/domains/lib/mail";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
@@ -24,10 +25,14 @@ import {
   TGatewayTokenCheck,
   TGatewayUsageProvider
 } from "../ce/services/dependencies";
+import { GatewayAgentClient } from "./clients/gateway-agent/client";
 import { GatewayProbeClient } from "./clients/gateway-probe/client";
+import { GatewayAttemptContext } from "./clients/gateway-tunnel/attempt-context";
+import { GatewayTunnelClient } from "./clients/gateway-tunnel/client";
 import { HostValidationClient } from "./clients/host-validation/client";
 import { KubernetesTunnelClient } from "./clients/kubernetes-tunnel/client";
 import { RelayProbeClient } from "./clients/relay-probe/client";
+import { GatewayLoadCache } from "./data-access/gateway-load-cache";
 import { PostgresGatewayLocks } from "./data-access/gateway-locks";
 import { GatewayPoolStore } from "./data-access/gateway-pool-store";
 import { GatewayStore } from "./data-access/gateway-store";
@@ -35,7 +40,7 @@ import { InstanceRelayCaStore } from "./data-access/instance-relay-ca-store";
 import { OrgGatewayCaStore } from "./data-access/org-gateway-ca-store";
 import { OrgRelayCaStore } from "./data-access/org-relay-ca-store";
 import { RelayStore } from "./data-access/relay-store";
-import { TGatewayStores, TGetLoadTracker } from "./services/dependencies";
+import { TGatewayLoadCache, TGatewayStores } from "./services/dependencies";
 import { GatewayAttachService } from "./services/gateway-attach/service";
 import { GatewayConnectionService } from "./services/gateway-connection/service";
 import { registerHealthAlertCron } from "./services/gateway-health/health-alert-cron";
@@ -58,8 +63,7 @@ export type TGatewayEeDeps = {
   mailer: TDomainMailer;
   isCloud: boolean;
   isSecondaryInstance: boolean;
-  // The per-pod tracker lives in lib/gateway-v2 because the tunnel code reports to it without DI.
-  getLoadTracker: TGetLoadTracker;
+  keyStore: TDomainKeyStore;
   kmsDataKeyService: TKmsDataKeyService;
   kmsRootKeyService: TKmsRootKeyService;
   orgPermissionService: TOrgPermissionService;
@@ -98,6 +102,8 @@ export class GatewayEeModule {
 
   private readonly usageRegistry = new GatewayUsageRegistry();
 
+  private readonly loadCache: TGatewayLoadCache;
+
   private started = false;
 
   constructor(private readonly deps: TGatewayEeDeps) {
@@ -121,6 +127,10 @@ export class GatewayEeModule {
       };
     });
 
+    this.loadCache = new GatewayLoadCache(deps.keyStore);
+    const attemptContext = new GatewayAttemptContext();
+    const tunnelClient = new GatewayTunnelClient(this.loadCache, attemptContext);
+
     const hostValidationClient = new HostValidationClient();
     const relayCaService = new RelayCaService(
       transactionRunner,
@@ -132,11 +142,18 @@ export class GatewayEeModule {
       hostValidationClient
     );
     const orgGatewayCaService = new OrgGatewayCaService(transactionRunner, orgGatewayCaStore, deps.kmsDataKeyService);
-    this.gatewayConnectionService = new GatewayConnectionService(gatewayStore, orgGatewayCaService, relayCaService);
+    this.gatewayConnectionService = new GatewayConnectionService(
+      gatewayStore,
+      orgGatewayCaService,
+      relayCaService,
+      tunnelClient,
+      new GatewayAgentClient()
+    );
     this.gatewayRoutingService = new GatewayRoutingService(
       gatewayPoolStore,
       this.gatewayConnectionService,
-      deps.getLoadTracker
+      this.loadCache,
+      attemptContext
     );
     const kubernetesGatewayReview = new KubernetesGatewayReviewService(
       gatewayStore,
@@ -144,7 +161,7 @@ export class GatewayEeModule {
       deps.resourceAuthMethodService,
       this.gatewayConnectionService,
       this.gatewayRoutingService,
-      new KubernetesTunnelClient()
+      new KubernetesTunnelClient(tunnelClient)
     );
     this.gatewayAttachService = new GatewayAttachService(
       gatewayStore,
@@ -168,8 +185,8 @@ export class GatewayEeModule {
       this.gatewayAttachService,
       kubernetesGatewayReview,
       deps.kmsDataKeyService,
-      deps.getLoadTracker,
-      new GatewayProbeClient(),
+      this.loadCache,
+      new GatewayProbeClient(tunnelClient),
       hostValidationClient,
       deps.isCloud
     );
@@ -227,6 +244,10 @@ export class GatewayEeModule {
     this.usageRegistry.seal();
     registerHealthAlertCron(this.deps.cronJob, this.deps.isSecondaryInstance, this.gatewayHealthService);
     this.started = true;
+  }
+  // Call once at shutdown. Clears the load cache's reservation timers.
+  stop(): void {
+    this.loadCache.stop();
   }
 }
 

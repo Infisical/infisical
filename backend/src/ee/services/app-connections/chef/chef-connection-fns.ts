@@ -3,13 +3,11 @@ import crypto from "crypto";
 import https from "https";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -63,7 +61,7 @@ const formatPrivateKey = (key: string): string => {
   formattedKey = formattedKey.replace(/(-----BEGIN[^-]+-----)\s*/g, "$1\n").replace(/\s*(-----END[^-]+-----)/g, "\n$1");
 
   // Remove any duplicate newlines
-  formattedKey = formattedKey.replace(/\n{3,}/g, "\n\n");
+  formattedKey = formattedKey.replace(/\n{3}/g, "\n\n");
 
   return formattedKey;
 };
@@ -139,7 +137,9 @@ const getChefAuthHeaders = (
 
 export const requestWithChefGateway = async <T>(
   gatewayId: string | null | undefined,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined,
   requestConfig: AxiosRequestConfig
 ): Promise<AxiosResponse<T>> => {
   const url = new URL(requestConfig.url as string);
@@ -162,7 +162,7 @@ export const requestWithChefGateway = async <T>(
       throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         const isHttps = url.protocol === "https:";
         url.host = `localhost:${proxyPort}`;
@@ -215,7 +215,9 @@ export const getChefConnectionListItem = () => {
 
 export const validateChefConnectionCredentials = async (
   config: TChefConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ) => {
   const { credentials: inputCredentials, gatewayId } = config;
 
@@ -233,7 +235,7 @@ export const validateChefConnectionCredentials = async (
       headers
     });
   } catch (error: unknown) {
-    // withGatewayV2Proxy re-throws callback failures as BadRequestError, so wrap
+    // gatewayConnectionService.withProxy re-throws callback failures as BadRequestError, so wrap
     // both error types to preserve the Chef operation context in the message
     if (error instanceof AxiosError || error instanceof BadRequestError || error instanceof RuleViolationError) {
       throw new BadRequestError({
@@ -250,7 +252,9 @@ export const validateChefConnectionCredentials = async (
 
 export const listChefDataBags = async (
   appConnection: Pick<TChefConnection, "credentials" | "gatewayId">,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ): Promise<TChefDataBag[]> => {
   const {
     credentials: { serverUrl, userName, privateKey, orgName },
@@ -290,7 +294,9 @@ export const listChefDataBags = async (
 export const listChefDataBagItems = async (
   appConnection: Pick<TChefConnection, "credentials" | "gatewayId">,
   dataBagName: string,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ): Promise<TChefDataBagItem[]> => {
   const {
     credentials: { serverUrl, userName, privateKey, orgName },
@@ -329,7 +335,9 @@ export const listChefDataBagItems = async (
 
 export const getChefDataBagItem = async (
   { serverUrl, userName, privateKey, orgName, dataBagName, dataBagItemName, gatewayId }: TGetChefDataBagItem,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ): Promise<TChefDataBagItemContent> => {
   try {
     const path = `/organizations/${orgName}/data/${dataBagName}/${dataBagItemName}`;
@@ -369,7 +377,9 @@ export const createChefDataBagItem = async (
     data,
     gatewayId
   }: Omit<TUpdateChefDataBagItem, "dataBagItemName">,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ): Promise<void> => {
   try {
     const path = `/organizations/${orgName}/data/${dataBagName}`;
@@ -400,7 +410,9 @@ export const createChefDataBagItem = async (
 
 export const updateChefDataBagItem = async (
   { serverUrl, userName, privateKey, orgName, dataBagName, dataBagItemName, data, gatewayId }: TUpdateChefDataBagItem,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ): Promise<void> => {
   try {
     const path = `/organizations/${orgName}/data/${dataBagName}/${dataBagItemName}`;
@@ -439,7 +451,9 @@ export const removeChefDataBagItem = async (
     dataBagItemName,
     gatewayId
   }: Omit<TUpdateChefDataBagItem, "data">,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ): Promise<void> => {
   try {
     const path = `/organizations/${orgName}/data/${dataBagName}/${dataBagItemName}`;

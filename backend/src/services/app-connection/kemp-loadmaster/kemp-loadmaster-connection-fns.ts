@@ -3,12 +3,10 @@ import { XMLParser } from "fast-xml-parser";
 import https from "https";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -68,7 +66,9 @@ export const executeKempLoadMasterOperationWithGateway = async <T>(
     gatewayId?: string | null;
     credentials: TKempCredentials;
   },
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined,
   operation: (makeRequest: TKempRequestFn) => Promise<T>
 ): Promise<T> => {
   const { gatewayId, credentials } = config;
@@ -86,7 +86,7 @@ export const executeKempLoadMasterOperationWithGateway = async <T>(
       throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         const httpsAgent = new https.Agent({
           ...getTlsServerNameOptions(hostname),
@@ -153,7 +153,9 @@ export const listKempVirtualServices = async (
     gatewayId?: string | null;
     credentials: TKempCredentials;
   },
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ): Promise<TKempVirtualService[]> => {
   const baseUrl = getKempBaseUrl(config.credentials);
 
@@ -194,7 +196,7 @@ export const listKempVirtualServices = async (
 
 export const validateKempLoadMasterConnectionCredentials = async (
   config: TKempLoadMasterConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const { credentials } = config;
   const baseUrl = getKempBaseUrl(credentials);

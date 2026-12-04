@@ -1,4 +1,8 @@
-import { TGatewayAttachService, TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
+import {
+  getMissingGatewayMessage,
+  TGatewayAttachService,
+  TGatewayReadService
+} from "@app/domains/platform/gateway/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -11,7 +15,6 @@ import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { extractObjectFieldPaths, takeDistinctKeyScanWindow } from "@app/lib/fn";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { OrderByDirection } from "@app/lib/types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";

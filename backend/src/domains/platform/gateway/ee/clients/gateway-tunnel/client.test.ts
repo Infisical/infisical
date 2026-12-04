@@ -5,12 +5,13 @@ import * as x509 from "@peculiar/x509";
 import forge from "node-forge";
 
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
-import { issueGatewayServerCertificate } from "@app/lib/gateway-v2/gateway-certificate-fns";
-import { GATEWAY_IDENTITY_URI_PREFIX } from "@app/lib/gateway-v2/gateway-v2-constants";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
-import { setupGatewayProxy } from "./gateway-v2";
+import { GATEWAY_IDENTITY_URI_PREFIX, GatewayProxyProtocol } from "../../../ce/models/gateway-tunnel";
+import { TGatewayLoadCache } from "../../services/dependencies";
+import { issueGatewayServerCertificate } from "../../services/helpers/gateway-certificate";
+import { GatewayAttemptContext } from "./attempt-context";
+import { GatewayTunnelClient } from "./client";
 
 const tracker = vi.hoisted(() => ({
   channelOpened: vi.fn(),
@@ -38,10 +39,6 @@ vi.mock("@app/lib/config/env", () => ({
   getConfig: () => config
 }));
 
-vi.mock("./gateway-load-tracker", () => ({
-  getGatewayLoadTracker: () => tracker
-}));
-
 // Real relays are addressed by hostname and always reach the gateway on 8443, so the production
 // implementation resolves the host and never sees a port. The fake relay needs an ephemeral one.
 vi.mock("@app/lib/validator/validate-host", () => ({
@@ -49,6 +46,9 @@ vi.mock("@app/lib/validator/validate-host", () => ({
 }));
 
 const GATEWAY_ID = "11111111-1111-1111-1111-111111111111";
+
+const tunnelClient = new GatewayTunnelClient(tracker as unknown as TGatewayLoadCache, new GatewayAttemptContext());
+const setupGatewayProxy = (options: Parameters<GatewayTunnelClient["openProxy"]>[0]) => tunnelClient.openProxy(options);
 
 const freePort = async () =>
   new Promise<number>((resolve, reject) => {
@@ -209,7 +209,7 @@ const waitFor = async (predicate: () => boolean) => {
 // can leak a release into the next test's counters.
 const drainChannels = (count: number) => waitFor(() => tracker.channelClosed.mock.calls.length === count);
 
-describe("setupGatewayProxy", () => {
+describe("GatewayTunnelClient.openProxy", () => {
   beforeEach(() => {
     tracker.channelOpened.mockClear();
     tracker.channelClosed.mockClear();

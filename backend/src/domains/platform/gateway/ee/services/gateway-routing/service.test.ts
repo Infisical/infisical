@@ -1,15 +1,15 @@
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { GatewayTransportError } from "@app/lib/errors";
-import { markAttemptTransportFailure, markAttemptTunnelEstablished } from "@app/lib/gateway-v2/gateway-attempt-context";
-import { TGatewayScore } from "@app/lib/gateway-v2/gateway-load-tracker";
-import { TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 
-import { TGatewayConnectionService, TGetPlatformConnectionDetailsInput } from "../../../ce/services/dependencies";
+import { TGatewayV2ConnectionDetails } from "../../../ce/models/gateway-tunnel";
+import { TGetPlatformConnectionDetailsInput } from "../../../ce/services/dependencies";
+import { FakeGatewayConnectionService } from "../../../ce/testing/fake-gateway-connection-service";
+import { GatewayAttemptContext } from "../../clients/gateway-tunnel/attempt-context";
 import { Gateway } from "../../models/gateway";
 import { GatewayPool } from "../../models/gateway-pool";
 import { InMemoryGatewayPoolStore } from "../../testing/in-memory-gateway-pool-store";
 import { InMemoryGatewayStore } from "../../testing/in-memory-gateway-store";
-import { TGatewayLoadTracker } from "../dependencies";
+import { TGatewayLoadCache, TGatewayScore } from "../dependencies";
 import { GatewayRoutingService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
@@ -32,25 +32,22 @@ const fakeTracker = () => {
 const reportedScores = (ids: string[]) =>
   new Map<string, TGatewayScore>(ids.map((id) => [id, { base: 0, reported: true }]));
 
-const setup = ({
-  members = ["gw-a", "gw-b", "gw-c"],
-  withTracker = true
-}: { members?: string[]; withTracker?: boolean } = {}) => {
+const setup = ({ members = ["gw-a", "gw-b", "gw-c"] }: { members?: string[] } = {}) => {
   const gatewayStore = new InMemoryGatewayStore();
   const gatewayPoolStore = new InMemoryGatewayPoolStore(gatewayStore);
   const tracker = fakeTracker();
   const connectionCalls: TGetPlatformConnectionDetailsInput[] = [];
-  const connectionService: TGatewayConnectionService = {
-    getPlatformConnectionDetailsByGatewayId: async (input: TGetPlatformConnectionDetailsInput) => {
-      connectionCalls.push(input);
-      return { gatewayId: input.gatewayId } as unknown as TGatewayV2ConnectionDetails;
-    },
-    getPAMConnectionDetails: async () => {
-      throw new Error("not used by GatewayRoutingService");
-    }
+  const connectionService = new FakeGatewayConnectionService();
+  connectionService.getPlatformConnectionDetailsByGatewayId = async (input: TGetPlatformConnectionDetailsInput) => {
+    connectionCalls.push(input);
+    return { gatewayId: input.gatewayId } as unknown as TGatewayV2ConnectionDetails;
   };
-  const routingService = new GatewayRoutingService(gatewayPoolStore, connectionService, () =>
-    withTracker ? (tracker as unknown as TGatewayLoadTracker) : undefined
+  const attemptContext = new GatewayAttemptContext();
+  const routingService = new GatewayRoutingService(
+    gatewayPoolStore,
+    connectionService,
+    tracker as unknown as TGatewayLoadCache,
+    attemptContext
   );
 
   const pool = GatewayPool.create({ orgId: ORG_ID, name: "pool" });
@@ -83,7 +80,18 @@ const setup = ({
   const nameOf = (id: string) => [...idsByName.entries()].find(([, value]) => value === id)?.[0];
   const idOf = (name: string) => idsByName.get(name) as string;
 
-  return { ready, routingService, tracker, pool, addMember, nameOf, idOf, connectionCalls, gatewayPoolStore };
+  return {
+    ready,
+    routingService,
+    tracker,
+    pool,
+    addMember,
+    nameOf,
+    idOf,
+    connectionCalls,
+    gatewayPoolStore,
+    attemptContext
+  };
 };
 
 const selectMany = async (select: () => Promise<{ id: string }>, times: number) => {
@@ -170,18 +178,6 @@ describe("GatewayRoutingService.selectGatewayFromPool", () => {
 
     // Assert
     await expect(selected).resolves.toBeDefined();
-  });
-
-  test("should select at random when there is no load tracker", async () => {
-    // Setup
-    const h = setup({ withTracker: false });
-    await h.ready;
-
-    // Action
-    const picked = await selectMany(() => h.routingService.selectGatewayFromPool({ poolId: h.pool.id }), 300);
-
-    // Assert
-    expect(new Set(picked.map(h.nameOf))).toEqual(new Set(["gw-a", "gw-b", "gw-c"]));
   });
 
   test("should skip a suspect member but still route when every member is suspect", async () => {
@@ -339,7 +335,7 @@ describe("GatewayRoutingService.runWithPoolFailover", () => {
     const out = await h.routingService.runWithPoolFailover({ poolId: h.pool.id }, async (gatewayId) => {
       seen.push(gatewayId);
       if (seen.length === 1) {
-        markAttemptTransportFailure();
+        h.attemptContext.markTransportFailure();
         throw new RuleViolationError({ message: "Failed to connect: provider rewrapped" });
       }
       return "recovered";
@@ -376,7 +372,7 @@ describe("GatewayRoutingService.runWithPoolFailover", () => {
     // Action
     const run = h.routingService.runWithPoolFailover({ poolId: h.pool.id }, async (gatewayId) => {
       seen.push(gatewayId);
-      markAttemptTunnelEstablished();
+      h.attemptContext.markTunnelEstablished();
       throw new GatewayTransportError({ message: "relay unreachable", gatewayId });
     });
 

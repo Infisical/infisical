@@ -1,12 +1,14 @@
 import { AxiosRequestConfig, isAxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger, sanitizeUrlForLog } from "@app/lib/logger";
 import { getSharedHttpsAgent, safeRequest } from "@app/lib/validator/safe-request";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
@@ -20,7 +22,7 @@ export const POWERDNS_REQUEST_TIMEOUT_MS = 30_000;
 const POWERDNS_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 
 export type TPowerDnsGatewayDeps = {
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
@@ -142,7 +144,7 @@ export const powerDnsRequest = async <T>(
     throw new BadRequestError({ message: "Unable to connect to the Gateway assigned to this PowerDNS connection" });
   }
 
-  return withGatewayV2Proxy(
+  return gatewayConnectionService.withProxy(
     async (proxyPort) => {
       const proxiedUrl = new URL(url.toString());
       proxiedUrl.host = `localhost:${proxyPort}`;
@@ -242,7 +244,7 @@ export const patchPowerDnsZoneRrsets = async (
 
 export const validatePowerDnsConnectionCredentials = async (
   config: TPowerDnsConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   try {
     await powerDnsRequest(config, { method: "GET", path: "/zones" }, { gatewayConnectionService });

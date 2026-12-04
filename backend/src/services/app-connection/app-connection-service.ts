@@ -4,6 +4,7 @@ import { ProjectType, TAppConnections } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
+  getMissingGatewayMessage,
   TGatewayAttachService,
   TGatewayConnectionService,
   TGatewayReadService,
@@ -33,7 +34,6 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { DiscriminativePick } from "@app/lib/types";
 import {
   addAppConnectionFederatedCredential,
@@ -255,7 +255,10 @@ export type TAppConnectionServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   licenseService: TLicenseService;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "getGatewayById">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "runWithPoolFailover">;
   gatewayAttachService: Pick<

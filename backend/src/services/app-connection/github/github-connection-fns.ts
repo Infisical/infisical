@@ -3,16 +3,18 @@ import https from "https";
 import RE2 from "re2";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { request as httpRequest } from "@app/lib/config/request";
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError, ForbiddenRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
@@ -177,7 +179,7 @@ export const assertPlatformGitHubHostAllowed = (host?: string | null) => {
 export const getGitHubGatewayConnectionDetails = async (
   gatewayId: string,
   targetHost: string,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ): Promise<Awaited<ReturnType<TGatewayConnectionService["getPlatformConnectionDetailsByGatewayId"]>> | undefined> => {
   const urlString = targetHost.includes("://") ? targetHost : `https://${targetHost}`;
   let hostname: string;
@@ -200,7 +202,7 @@ export const getGitHubGatewayConnectionDetails = async (
 
 export const requestWithGitHubGateway = async <T>(
   appConnection: { gatewayId?: string | null },
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   requestConfig: AxiosRequestConfig,
   gatewayConnectionDetails?: Awaited<ReturnType<TGatewayConnectionService["getPlatformConnectionDetailsByGatewayId"]>>
 ): Promise<AxiosResponse<T>> => {
@@ -234,7 +236,7 @@ export const requestWithGitHubGateway = async <T>(
     throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
   }
 
-  return withGatewayV2Proxy(
+  return gatewayConnectionService.withProxy(
     async (proxyPort) => {
       const httpsAgent = new https.Agent({
         ...getTlsServerNameOptions(targetHost)
@@ -291,7 +293,7 @@ export const buildGitHubAppJwtHeaders = (appJwt: string) => ({
 
 export const getGitHubAppAuthToken = async (
   appConnection: TGitHubConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">,
   deps: TGitHubAppCredentialResolverDeps
 ) => {
@@ -379,7 +381,7 @@ function extractNextPageUrl(linkHeader: string | undefined): string | null {
 
 export const makePaginatedGitHubRequest = async <T, R = T[]>(
   appConnection: TGitHubConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">,
   path: string,
   deps: TGitHubAppCredentialResolverDeps,
@@ -531,7 +533,7 @@ type GitHubEnvironment = {
 
 export const getGitHubRepositories = async (
   appConnection: TGitHubConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">,
   deps: TGitHubAppCredentialResolverDeps
 ) => {
@@ -559,7 +561,7 @@ export const getGitHubRepositories = async (
 
 export const getGitHubOrganizations = async (
   appConnection: TGitHubConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">,
   deps: TGitHubAppCredentialResolverDeps
 ) => {
@@ -597,7 +599,7 @@ export const getGitHubOrganizations = async (
 
 export const getGitHubEnvironments = async (
   appConnection: TGitHubConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">,
   owner: string,
   repo: string,
@@ -726,7 +728,7 @@ export const exchangeGitHubOAuthCode = async ({
 
 export const validateGitHubConnectionCredentials = async (
   config: TGitHubConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   deps: TGitHubAppCredentialResolverDeps
 ) => {
   const { credentials, method } = config;

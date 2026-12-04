@@ -1,4 +1,127 @@
-import { postGatewayRpc } from "./gateway-rpc";
+// Older gateways send no kind, which the caller must treat as unclassified rather than as either outcome.
+export type GatewayFailureKind = "auth" | "transport" | "unknown";
+
+export type TestConnectionResponse =
+  | { ok: true; status: number }
+  | {
+      ok: false;
+      status: number;
+      errorMessage: string;
+      kind: GatewayFailureKind | null;
+    };
+
+export const TEST_CONNECTION_RPC_TIMEOUT_MS = 60_000;
+
+export enum SshExecAuthMethod {
+  Password = "password",
+  PublicKey = "public-key",
+  Certificate = "certificate"
+}
+
+export type SshExecCredentials = {
+  authMethod: string;
+  username: string;
+  password?: string;
+  privateKey?: string;
+  passphrase?: string;
+  certificate?: string;
+};
+
+export type SshExecResult = {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+};
+
+export type SshExecSuccess = {
+  ok: true;
+  status: number;
+  result: SshExecResult;
+};
+export type SshExecFailure = {
+  ok: false;
+  status: number;
+  errorMessage: string;
+};
+export type SshExecResponse = SshExecSuccess | SshExecFailure;
+
+export const SSH_EXEC_RPC_TIMEOUT_MS = 120_000;
+
+export type TSqlRpcResponse = { ok: true } | { ok: false; errorMessage: string; kind: GatewayFailureKind | null };
+
+export enum CertificateScanRpcStatus {
+  Busy = 503,
+  Timeout = 504
+}
+
+export type TCertificateScanRequest = {
+  searchFolderPaths: string[];
+  skipFolderPaths: string[];
+  maxFolderDepth: number;
+  maxFileSizeBytes: number;
+  filePaths: string[];
+  keystorePasswords: { path: string; password: string }[];
+};
+
+export type TCertificateScanRpcFailure = {
+  ok: false;
+  status: number;
+  kind: GatewayFailureKind | null;
+  detail: string;
+};
+
+export enum WinRmRpcEndpoint {
+  Test = "/v1/test-connection",
+  DeliverFiles = "/v1/deliver-files",
+  RemoveFiles = "/v1/remove-files",
+  RunCommand = "/v1/run-command",
+  EnumerateAccounts = "/v1/enumerate-accounts",
+  EnumerateDependencies = "/v1/enumerate-dependencies",
+  RotateCredential = "/v1/rotate-credential",
+  SyncDependency = "/v1/sync-dependency",
+  ValidateCredential = "/v1/validate-credential",
+  ScanCertificates = "/v1/scan-certificates"
+}
+
+export type WinRmTransportParams = {
+  useHttps?: boolean;
+  insecure?: boolean;
+  caCertificate?: string;
+};
+
+export type WinRmDeliverFile = {
+  path: string;
+  contentBase64: string;
+};
+
+export type WinRmRpcRequestBody = {
+  username: string;
+  password: string;
+  params?: Record<string, unknown>;
+};
+
+export type WinRmTestResult = { ok: boolean };
+export type WinRmDeliverResult = { delivered: number };
+export type WinRmRemoveResult = { removed: number };
+export type WinRmRunCommandResult = {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+};
+
+export type WinRmRpcSuccess<T> = { ok: true; status: number; result: T };
+export type WinRmRpcFailure = {
+  ok: false;
+  status: number;
+  errorMessage: string;
+  // Older gateways send nothing.
+  kind?: GatewayFailureKind | null;
+};
+export type WinRmRpcResponse<T> = WinRmRpcSuccess<T> | WinRmRpcFailure;
+
+// Must exceed the gateway's own connection deadline (op 120s + 15s flush margin) so a gateway-side timeout
+// surfaces as its structured error rather than an opaque client timeout.
+export const WINRM_RPC_TIMEOUT_MS = 150_000;
 
 export type AdcsRpcEndpoint = "/v1/test" | "/v1/discover-ca" | "/v1/templates" | "/v1/enroll" | "/v1/revoke";
 
@@ -117,45 +240,58 @@ export type AdcsRpcResponse<T> = AdcsRpcSuccess<T> | AdcsRpcFailure;
 // pending approval checks), so allow a generous ceiling.
 export const ADCS_RPC_TIMEOUT_MS = 90_000;
 
-export const callAdcsEndpoint = async <T>(args: {
-  port: number;
-  endpoint: AdcsRpcEndpoint;
-  body: AdcsRpcRequestBody;
-}): Promise<AdcsRpcResponse<T>> => {
-  const { status, text } = await postGatewayRpc({
-    port: args.port,
-    path: args.endpoint,
-    payload: JSON.stringify(args.body),
-    timeoutMs: ADCS_RPC_TIMEOUT_MS,
-    label: "ADCS"
-  });
+export type Pkcs11RpcEndpoint =
+  | "/v1/test"
+  | "/v1/generate-key-pair"
+  | "/v1/sign"
+  | "/v1/get-public-key"
+  | "/v1/find-keys";
 
-  if (!text) {
-    return { ok: false, status, errorMessage: `Empty response body from Gateway (status ${status})` };
+export enum Pkcs11ErrorCode {
+  KeyNotFound = "key_not_found",
+  KeyAmbiguous = "key_ambiguous",
+  KeyTypeMismatch = "key_type_mismatch",
+  SignatureMismatch = "signature_mismatch",
+  MechanismInvalid = "mechanism_invalid",
+  BadRequest = "bad_request",
+  Internal = "internal",
+  DriverUnavailable = "driver_unavailable",
+  GatewayTimeout = "gateway_timeout",
+  NotSupported = "pkcs11_not_supported",
+  UnsupportedGatewayVersion = "unsupported_gateway_version",
+  GatewayUnreachable = "gateway_unreachable",
+  GatewayNotFound = "gateway_not_found"
+}
+
+export const isPkcs11Error = (err: unknown, code: Pkcs11ErrorCode) =>
+  err instanceof Error && err.message.includes(`(${code})`);
+
+export type Pkcs11RpcRequestBody = {
+  slotLabel: string;
+  pin: string;
+  params: Record<string, unknown>;
+};
+
+export type Pkcs11RpcSuccess<T> = { ok: true; status: number; result: T };
+export type Pkcs11RpcFailure = {
+  ok: false;
+  status: number;
+  errorCode: string;
+  errorMessage: string;
+};
+export type Pkcs11RpcResponse<T> = Pkcs11RpcSuccess<T> | Pkcs11RpcFailure;
+
+export const PKCS11_RPC_TIMEOUT_MS = 30_000;
+
+export const isRetryablePkcs11RpcError = (failure: Pkcs11RpcFailure): boolean => {
+  if (failure.status === 502 || failure.status === 503 || failure.status === 504) return true;
+  switch (failure.errorCode) {
+    case Pkcs11ErrorCode.DriverUnavailable:
+    case Pkcs11ErrorCode.GatewayTimeout:
+    case Pkcs11ErrorCode.NotSupported:
+    case Pkcs11ErrorCode.UnsupportedGatewayVersion:
+      return true;
+    default:
+      return false;
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return { ok: false, status, errorMessage: `Malformed response body from Gateway: ${text.slice(0, 256)}` };
-  }
-  if (status >= 200 && status < 300) {
-    const { result } = parsed as { result?: T };
-    if (result === undefined) {
-      return { ok: false, status, errorMessage: "Gateway response missing `result` field" };
-    }
-    return { ok: true, status, result };
-  }
-  const errEnv = (parsed as { error?: { message?: unknown; code?: unknown; details?: unknown } }).error;
-  const errorDetails = errEnv?.details;
-  return {
-    ok: false,
-    status,
-    errorMessage: typeof errEnv?.message === "string" ? errEnv.message : `Gateway returned HTTP ${status}`,
-    errorCode: typeof errEnv?.code === "string" ? errEnv.code : undefined,
-    errorDetails:
-      errorDetails && typeof errorDetails === "object" && !Array.isArray(errorDetails)
-        ? (errorDetails as Record<string, unknown>)
-        : undefined
-  };
 };

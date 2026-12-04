@@ -3,11 +3,9 @@ import crypto from "crypto";
 import https from "https";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, buildSsrfSafeAgent } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -62,7 +60,9 @@ export const executeNutanixOperationWithGateway = async <T>(
     credentials: TNutanixPrismCentralConnectionConfig["credentials"];
     method: NutanixPrismCentralConnectionMethod;
   },
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined,
   operation: (makeRequest: TNutanixMakeRequest) => Promise<T>
 ): Promise<T> => {
   const { gatewayId, credentials, method } = config;
@@ -82,7 +82,7 @@ export const executeNutanixOperationWithGateway = async <T>(
       throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         const httpsAgent = new https.Agent({
           ...getTlsServerNameOptions(hostname),
@@ -141,7 +141,7 @@ export const executeNutanixOperationWithGateway = async <T>(
 
 export const validateNutanixPrismCentralConnectionCredentials = async (
   config: TNutanixPrismCentralConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const { credentials } = config;
   const { hostname, port: credPort } = credentials;
@@ -179,7 +179,7 @@ type TNutanixClusterResponse = {
 
 export const listNutanixClusters = async (
   config: TNutanixPrismCentralConnectionConfig,
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ): Promise<{ id: string; name: string }[]> => {
   const { credentials } = config;
   const { hostname, port: credPort } = credentials;

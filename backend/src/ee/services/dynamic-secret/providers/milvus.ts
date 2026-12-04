@@ -4,13 +4,15 @@ import { customAlphabet } from "nanoid";
 import { z } from "zod";
 
 import { TDynamicSecrets } from "@app/db/schemas";
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator/validate-url";
@@ -23,7 +25,7 @@ import { generateUsername } from "./templateUtils";
 type TMilvusProviderInputs = z.infer<typeof DynamicSecretMilvusSchema>;
 
 type TMilvusProviderDTO = {
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
@@ -143,7 +145,7 @@ export const MilvusProvider = ({
       throw new NotFoundError({ message: getMissingGatewayMessage(inputs.gatewayId) });
     }
 
-    return withGatewayV2Proxy(async (port) => gatewayCallback("localhost", port), {
+    return gatewayConnectionService.withProxy(async (port) => gatewayCallback("localhost", port), {
       ...gatewayV2ConnectionDetails,
       protocol: GatewayProxyProtocol.Tcp,
       httpsAgent: inputs.httpsAgent

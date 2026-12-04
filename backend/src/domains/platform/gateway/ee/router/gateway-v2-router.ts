@@ -4,12 +4,12 @@ import { GatewaysV2Schema } from "@app/db/schemas";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { GATEWAYS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
-import { gatewayTransports } from "@app/lib/gateway-v2/gateway-transport-fns";
 import { zodBuffer } from "@app/lib/zod";
 import { gatewayMetricsReportLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { gatewayTransports } from "../../ce/models/gateway-transport";
 import { TGatewayV2RouterDeps } from "./types";
 
 const SanitizedGatewayV2Schema = GatewaysV2Schema.pick({

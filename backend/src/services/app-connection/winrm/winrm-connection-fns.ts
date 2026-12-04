@@ -1,8 +1,10 @@
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  TGatewayConnectionService,
+  TGatewayRoutingService,
+  WinRmRpcEndpoint
+} from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
-import { callWinRmEndpoint, WinRmRpcEndpoint } from "@app/lib/gateway-v2/winrm-rpc";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
@@ -10,7 +12,10 @@ import { WinRMConnectionMethod } from "./winrm-connection-enums";
 import { TWinRMConnectionConfig } from "./winrm-connection-types";
 
 export type TWinRMGatewayDeps = {
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
@@ -80,9 +85,9 @@ export const executeWinRMGatewayOperation = async <T>(
     throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
   }
 
-  const response = await withGatewayV2Proxy(
+  const response = await gatewayConnectionService.withProxy(
     async (port) =>
-      callWinRmEndpoint<T>({
+      gatewayConnectionService.agent.winRm<T>({
         port,
         endpoint: args.endpoint,
         body: {
@@ -112,7 +117,10 @@ export const executeWinRMGatewayOperation = async <T>(
 
 export const validateWinRMConnectionCredentials = async (
   config: TWinRMConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >
 ) => {
   try {
     await executeWinRMGatewayOperation<{ ok: boolean }>(

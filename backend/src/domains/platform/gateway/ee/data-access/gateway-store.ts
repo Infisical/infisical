@@ -5,14 +5,14 @@ import { inList, TReadOptions, TStoreConnection, toCount } from "@app/domains/li
 import { DependencyTimeoutError, RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
+import { selectAllTableCols } from "@app/lib/knex";
+import { isUuidV4 } from "@app/lib/validator/validate-uuid";
+
 import {
   buildGatewayLastSeenSql,
   buildGatewayProbedSql,
   buildGatewayReachableSql
-} from "@app/lib/gateway-v2/gateway-transport-fns";
-import { selectAllTableCols } from "@app/lib/knex";
-import { isUuidV4 } from "@app/lib/validator/validate-uuid";
-
+} from "../../ce/models/gateway-transport";
 import { TGatewayWithOrgName } from "../../ce/services/dependencies";
 import { Gateway } from "../models/gateway";
 import {

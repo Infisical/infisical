@@ -24,7 +24,7 @@ import { TCoolifyEnvVar, TCoolifyEnvVarUpsert, TCoolifySyncWithCredentials } fro
 
 type TCoolifyEnvVarsApi = { connection: TCoolifyConnection; envsPath: string; deps: TCoolifyGatewayDeps };
 
-type TGatewayV2Service = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+type TGatewayV2Service = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
 type TGatewayPoolService = Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 
 const COOLIFY_RESOURCE_PATH: Record<CoolifyResourceType, string> = {

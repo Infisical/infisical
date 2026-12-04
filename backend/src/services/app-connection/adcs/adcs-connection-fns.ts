@@ -2,23 +2,19 @@ import RE2 from "re2";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 import {
-  TGatewayConnectionService,
-  TGatewayPoolMemberFilter,
-  TGatewayReadService,
-  TGatewayRoutingService
-} from "@app/domains/platform/gateway/ce/module";
-import { BadRequestError } from "@app/lib/errors";
-import {
   AdcsErrorCode,
   AdcsRpcAuthMethod,
   AdcsRpcEndpoint,
   AdcsRpcFailure,
   AdcsRpcRequestBody,
   AdcsTemplatesResult,
-  callAdcsEndpoint
-} from "@app/lib/gateway-v2/adcs-rpc";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
+  GatewayProxyProtocol,
+  TGatewayConnectionService,
+  TGatewayPoolMemberFilter,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
+import { BadRequestError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { ADCSConnectionMethod } from "./adcs-connection-enums";
@@ -31,7 +27,10 @@ import {
 } from "./adcs-connection-types";
 
 export type TADCSGatewayDeps = {
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
   gatewayReadService: Pick<TGatewayReadService, "getGatewayById">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
@@ -201,9 +200,9 @@ export const executeAdcsGatewayOperation = async <T>(
     throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
   }
 
-  const response = await withGatewayV2Proxy(
+  const response = await gatewayConnectionService.withProxy(
     async (port) =>
-      callAdcsEndpoint<T>({
+      gatewayConnectionService.agent.adcs<T>({
         port,
         endpoint: args.endpoint,
         body: {
@@ -331,7 +330,10 @@ const assertKerberosUsernameMatchesRealm = (username: string, realm: string) => 
 
 export const validateADCSConnectionCredentials = async (
   config: TADCSConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >,
   gatewayReadService: Pick<TGatewayReadService, "getGatewayById">
 ) => {
   // An update body is parsed without knowing the connection's method, so keep only this method's fields.

@@ -1,6 +1,6 @@
+import { WinRmRpcEndpoint } from "@app/domains/platform/gateway/ce/module";
 import { rotateSqlCredentialWithGateway, testConnectionWithGateway } from "@app/ee/services/pam/pam-gateway-fns";
 import { BadRequestError } from "@app/lib/errors";
-import { WinRmRpcEndpoint } from "@app/lib/gateway-v2/winrm-rpc";
 import {
   getRoleUsernameForHost,
   getSqlConnectionVerifyQuery,

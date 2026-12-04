@@ -136,7 +136,7 @@ const createIloConnection = (
 
 const rotateIloPasswordAsTarget = async (
   config: TSshConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   username: string,
   password: string,
   newPassword: string
@@ -171,7 +171,7 @@ const rotateIloPasswordAsTarget = async (
 
 const rotateIloPasswordAsAdmin = async (
   config: TSshConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   targetUsername: string,
   newPassword: string
 ): Promise<void> => {
@@ -188,7 +188,7 @@ const rotateIloPasswordAsAdmin = async (
 
 const verifyIloPassword = async (
   config: TSshConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   username: string,
   password: string
 ): Promise<void> => {

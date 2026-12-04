@@ -75,7 +75,7 @@ type TChefPkiSyncFactoryDeps = {
     | "findExternalIdentifiersInUse"
     | "claimExternalIdentifier"
   >;
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 

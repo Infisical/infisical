@@ -2,17 +2,13 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   TGatewayConnectionService,
   TGatewayReadService,
-  TGatewayRoutingService
-} from "@app/domains/platform/gateway/ce/module";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import {
-  callPkcs11Endpoint,
+  TGatewayRoutingService,
+  GatewayProxyProtocol,
   isRetryablePkcs11RpcError,
   Pkcs11ErrorCode,
   Pkcs11RpcEndpoint
-} from "@app/lib/gateway-v2/pkcs11-rpc";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
+} from "@app/domains/platform/gateway/ce/module";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
 import { HsmGatewayCapability } from "./hsm-connector-fns";
@@ -51,7 +47,10 @@ type TGatewayRouting = {
 };
 
 type THsmConnectorRoutingDeps = {
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "listHealthyGateways" | "selectGatewayFromPool">;
 };
@@ -174,9 +173,9 @@ export const hsmConnectorRoutingFactory = ({
       }
 
       try {
-        const response = await withGatewayV2Proxy(
+        const response = await gatewayConnectionService.withProxy(
           async (port) =>
-            callPkcs11Endpoint<T>({
+            gatewayConnectionService.agent.pkcs11<T>({
               port,
               endpoint: args.endpoint,
               body: {
@@ -239,9 +238,11 @@ export const hsmConnectorRoutingFactory = ({
       };
     }
     try {
-      const response = await withGatewayV2Proxy(
+      const response = await gatewayConnectionService.withProxy(
         async (port) =>
-          callPkcs11Endpoint<{ slotInfo: { manufacturer: string; model: string; firmware: string } }>({
+          gatewayConnectionService.agent.pkcs11<{
+            slotInfo: { manufacturer: string; model: string; firmware: string };
+          }>({
             port,
             endpoint: "/v1/test",
             body: {

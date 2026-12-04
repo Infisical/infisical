@@ -1,6 +1,6 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { GatewayTransport } from "@app/lib/gateway-v2/gateway-v2-constants";
 
+import { GatewayTransport } from "../../ce/models/gateway-tunnel";
 import { Gateway, TGatewayRecord } from "./gateway";
 
 const now = new Date("2026-06-01T12:00:00Z");

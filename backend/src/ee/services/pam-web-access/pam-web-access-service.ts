@@ -4,11 +4,13 @@ import type WebSocket from "ws";
 
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
-import type {
+import {
+  GatewayProxyProtocol,
   TGatewayAttachService,
   TGatewayConnectionService,
   TGatewayReadService,
-  TGatewayRoutingService
+  TGatewayRoutingService,
+  TGatewayV2ConnectionDetails
 } from "@app/domains/platform/gateway/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -28,8 +30,6 @@ import { enforceMfa } from "@app/ee/services/pam/pam-mfa";
 import { outputMaskingGatewayOptions, resolveAccessControls } from "@app/ee/services/pam/pam-policies";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { setupGatewayProxy, withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { TGatewayV2ConnectionDetails, GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
@@ -93,7 +93,7 @@ type TPamWebAccessServiceFactoryDep = {
     | "transaction"
   >;
   membershipDAL: Pick<TMembershipDALFactory, "lockOrgMembershipForUser">;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy" | "openProxy">;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "runWithPoolFailover">;
   gatewayAttachService: Pick<TGatewayAttachService, "assertGatewayBindingInOrg">;
@@ -474,7 +474,7 @@ export const pamWebAccessServiceFactory = ({
         sessionGatewayDetails = null;
         void (async () => {
           try {
-            await withGatewayV2Proxy(
+            await gatewayConnectionService.withProxy(
               (port) =>
                 new Promise<void>((resolve, reject) => {
                   // The ALPN signal is the connection itself, so the tunnel must outlive the forward.
@@ -681,7 +681,7 @@ export const pamWebAccessServiceFactory = ({
 
           return {
             gatewayDetails: attemptGatewayDetails,
-            server: await setupGatewayProxy({
+            server: await gatewayConnectionService.openProxy({
               protocol: isRdp ? GatewayProxyProtocol.PamRdpBrowser : GatewayProxyProtocol.Pam,
               ...attemptGatewayDetails,
               longLived: true,

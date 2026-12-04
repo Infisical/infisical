@@ -2,11 +2,12 @@ import { AxiosRequestConfig, HttpStatusCode, isAxiosError } from "axios";
 import net from "net";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService
+} from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
@@ -49,7 +50,9 @@ const getRedfishTlsErrorMessage = (error: unknown, hostname: string) => {
 // requestCfg.url is a path relative to the Redfish service root (e.g. "/redfish/v1/Systems/1")
 export const executeRedfishRequest = async <T>(
   config: Pick<TRedfishConnectionConfig, "gatewayId" | "credentials">,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined,
   requestCfg: AxiosRequestConfig
 ): Promise<T> => {
   const { gatewayId, credentials } = config;
@@ -79,7 +82,7 @@ export const executeRedfishRequest = async <T>(
       throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         const resp = await safeRequest.request<T>({
           timeout: REDFISH_REQUEST_TIMEOUT_MS,
@@ -117,7 +120,7 @@ type TRedfishAccountCollection = {
 
 export const validateRedfishConnectionCredentials = async (
   config: TRedfishConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const { hostname } = config.credentials;
 

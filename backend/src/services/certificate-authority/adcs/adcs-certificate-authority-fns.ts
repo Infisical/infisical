@@ -6,18 +6,16 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
   TGatewayConnectionService,
   TGatewayReadService,
-  TGatewayRoutingService
-} from "@app/domains/platform/gateway/ce/module";
-import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import {
+  TGatewayRoutingService,
   ADCS_DISPOSITION_ISSUED,
   AdcsEnrollResult,
   AdcsRevokeResult,
   AdcsTemplatesResult,
   describeAdcsDisposition
-} from "@app/lib/gateway-v2/adcs-rpc";
+} from "@app/domains/platform/gateway/ce/module";
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
 import { executeAdcsGatewayOperation, resolveAdcsCaName } from "@app/services/app-connection/adcs";
@@ -161,7 +159,10 @@ type TADCSCertificateAuthorityFnsDeps = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   certificateProfileDAL?: Pick<TCertificateProfileDALFactory, "findById">;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   gatewayReadService: Pick<TGatewayReadService, "getGatewayById">;
 };

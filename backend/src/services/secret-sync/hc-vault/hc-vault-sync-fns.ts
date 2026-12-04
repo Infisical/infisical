@@ -33,7 +33,7 @@ const getKvMountVersion = async ({
   mount: string;
   accessToken: string;
   connection: THCVaultConnection;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
 }) => {
   const { data } = await requestWithHCVaultGateway<{
     data: {
@@ -71,7 +71,7 @@ const getKvMountVersion = async ({
 const listHCVaultVariables = async (
   { instanceUrl, namespace, mount, mountVersion, accessToken, path }: THCVaultListVariables,
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ): Promise<{ [key: string]: string }> => {
   try {
     // KV v2 uses /data/ in the path, KV v1 does not
@@ -128,7 +128,7 @@ const listHCVaultVariables = async (
 const updateHCVaultVariables = async (
   { path, instanceUrl, namespace, accessToken, mount, mountVersion, data }: TPostHCVaultVariable,
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   // KV v2 uses /data/ in the path, KV v1 does not
   const urlPath =
@@ -155,7 +155,7 @@ export const HCVaultSyncFns = {
   syncSecrets: async (
     secretSync: THCVaultSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
     gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) => {
     const secretMap = payload.flatten();
@@ -255,7 +255,7 @@ export const HCVaultSyncFns = {
   removeSecrets: async (
     secretSync: THCVaultSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
     gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) => {
     const secretMap = payload.flatten();
@@ -327,7 +327,7 @@ export const HCVaultSyncFns = {
   },
   getSecrets: async (
     secretSync: THCVaultSyncWithCredentials,
-    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
     gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) => {
     const {
