@@ -274,6 +274,12 @@ describe("Windows Certificate Store scripts", () => {
     expect(script).toContain("foreach ($e in $sslEntries) {");
   });
 
+  test("the removal script reads every HTTP.sys entry only when there is a certificate to retire", () => {
+    const script = buildStoreRemoveScript({ retire: [], release: [], managed: [] });
+    expect(script.match(/Get-AllSslEntries/g)).toHaveLength(2);
+    expect(script).toContain("if (@($retire | Where-Object { $_ }).Count -gt 0) { $inUse = Get-AllSslEntries }");
+  });
+
   test("create and update refuse an id that isn't a UUID and more than 100 certificates", () => {
     const id = "3f0c1b5e-6d1a-4a53-9a55-0d4f6f1f2a10";
     const base = {

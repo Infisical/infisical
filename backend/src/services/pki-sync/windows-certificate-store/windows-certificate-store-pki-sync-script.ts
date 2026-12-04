@@ -143,8 +143,9 @@ for ($i = 0; $i -lt $release.Count; $i++) {
   $Result.released += $i
 }
 
-$inUse = Get-AllSslEntries
 $retire = @($In.retire)
+$inUse = @()
+if (@($retire | Where-Object { $_ }).Count -gt 0) { $inUse = Get-AllSslEntries }
 for ($i = 0; $i -lt $retire.Count; $i++) {
   $r = $retire[$i]
   if (-not $r) { continue }
