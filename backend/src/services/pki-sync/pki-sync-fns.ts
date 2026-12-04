@@ -78,7 +78,7 @@ import {
   HostCommandVariable,
   THostCommandResult
 } from "./pki-sync-host-command-fns";
-import { getPkiSyncConnectionApps, PKI_SYNC_NAME_MAP } from "./pki-sync-maps";
+import { getPkiSyncConnectionApps, isHostCommandVariableAvailable, PKI_SYNC_NAME_MAP } from "./pki-sync-maps";
 import { getPostSyncCommand } from "./pki-sync-post-sync-command-fns";
 import {
   TCertificateMap,
@@ -88,11 +88,7 @@ import {
   TPkiSyncSyncResult,
   TPkiSyncWithCredentials
 } from "./pki-sync-types";
-import {
-  WINDOWS_CERTIFICATE_STORE_PKI_SYNC_LIST_OPTION,
-  WINDOWS_CERTIFICATE_STORE_UNAVAILABLE_HOST_COMMAND_VARIABLES,
-  WindowsIisBindingSchema
-} from "./windows-certificate-store";
+import { WINDOWS_CERTIFICATE_STORE_PKI_SYNC_LIST_OPTION, WindowsIisBindingSchema } from "./windows-certificate-store";
 import {
   ONE_CERTIFICATE_WITH_BINDINGS_MESSAGE,
   runWindowsCertificateStoreHealthCheck,
@@ -908,11 +904,6 @@ export const PkiSyncFns = {
 
 type TPkiSyncCertificateCap = { cap: number; reason: (resultingCertificateCount: number) => string };
 
-// Host command variables a destination's command schema rejects, so no message offers them.
-const UNAVAILABLE_HOST_COMMAND_VARIABLES: Partial<Record<PkiSync, HostCommandVariable[]>> = {
-  [PkiSync.WindowsCertificateStore]: WINDOWS_CERTIFICATE_STORE_UNAVAILABLE_HOST_COMMAND_VARIABLES
-};
-
 const getPkiSyncCertificateCaps = (
   destination: PkiSync,
   syncOptions: Record<string, unknown> | undefined,
@@ -946,11 +937,10 @@ const getPkiSyncCertificateCaps = (
     const singleCertificateVariables = findSingleCertificateHostCommandVariables(command);
 
     if (singleCertificateVariables.length > 0) {
-      const unavailable = UNAVAILABLE_HOST_COMMAND_VARIABLES[destination] ?? [];
       const everyCertificateVariables = [
         HostCommandVariable.CertificateFiles,
         HostCommandVariable.CertificateDirectory
-      ].filter((variable) => !unavailable.includes(variable));
+      ].filter((variable) => isHostCommandVariableAvailable(destination, variable));
       const advice = everyCertificateVariables.length
         ? `Use ${everyCertificateVariables.map((variable) => `{{${variable}}}`).join(" or ")} to write a command that covers every certificate in the run.`
         : "Remove it, or link a single certificate.";

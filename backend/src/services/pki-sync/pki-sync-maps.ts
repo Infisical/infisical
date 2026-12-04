@@ -1,6 +1,8 @@
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { PkiSync } from "./pki-sync-enums";
+import { HostCommandVariable } from "./pki-sync-host-command-fns";
+import { WINDOWS_CERTIFICATE_STORE_UNAVAILABLE_HOST_COMMAND_VARIABLES } from "./windows-certificate-store/windows-certificate-store-pki-sync-constants";
 
 export const PKI_SYNC_NAME_MAP: Record<PkiSync, string> = {
   [PkiSync.AzureKeyVault]: "Azure Key Vault",
@@ -52,3 +54,11 @@ export const getPkiSyncConnectionApps = (destination: PkiSync): AppConnection[] 
   PKI_SYNC_CONNECTION_MAP[destination],
   ...(PKI_SYNC_ADDITIONAL_CONNECTION_MAP[destination] ?? [])
 ];
+
+// Host command variables a destination's command schema rejects, so no message offers them.
+const UNAVAILABLE_HOST_COMMAND_VARIABLES: Partial<Record<PkiSync, HostCommandVariable[]>> = {
+  [PkiSync.WindowsCertificateStore]: WINDOWS_CERTIFICATE_STORE_UNAVAILABLE_HOST_COMMAND_VARIABLES
+};
+
+export const isHostCommandVariableAvailable = (destination: PkiSync, variable: HostCommandVariable): boolean =>
+  !UNAVAILABLE_HOST_COMMAND_VARIABLES[destination]?.includes(variable);
