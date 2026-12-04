@@ -117,11 +117,18 @@ describe("validateDatabricksConnectionCredentials", () => {
   });
 
   test("names the workspace as unreachable when no response comes back", async () => {
-    sendRequest.mockRejectedValue(new AxiosError("connect ECONNREFUSED"));
+    safeSendRequest.mockRejectedValue(new AxiosError("connect ECONNREFUSED"));
 
-    await expect(validate(undefined, "gateway-id")).rejects.toThrow(
+    await expect(validate()).rejects.toThrow(
       "Unable to validate connection: unable to reach the Databricks workspace, verify the workspace URL and Gateway"
     );
+  });
+
+  // The tunnel rethrows a failed request as a BadRequestError carrying its message, which this passes on as is.
+  test("passes on the tunnel's error when the workspace does not answer through a gateway", async () => {
+    sendRequest.mockRejectedValue(new AxiosError("connect ECONNREFUSED"));
+
+    await expect(validate(undefined, "gateway-id")).rejects.toThrow("connect ECONNREFUSED");
   });
 });
 
