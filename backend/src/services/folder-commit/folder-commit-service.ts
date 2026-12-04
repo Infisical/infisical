@@ -2327,17 +2327,19 @@ export const folderCommitServiceFactory = ({
         folderDiffs.delete(folderId);
       }
 
-      // Every folder this rollback will delete, including ones applied after a create in an earlier
-      // folder, so a replacement is held to the count that remains.
-      const folderDeleteCredit: TFolderDeleteCredit = { pending: new Map(), seen: new Set() };
-      for (const diff of folderDiffs.values()) {
-        noteFolderDeletes(folderDeleteCredit, diff, () => envId);
-      }
-
-      // Apply changes in hierarchical order
+      // Apply changes in hierarchical order. folderDiffs holds the whole environment, and only the
+      // subtree under the rollback root is applied. Credit deletes from that subtree alone, so a
+      // create here cannot borrow a folder that another subtree keeps. Within the subtree, a create
+      // in an earlier folder is checked against a delete a later folder still owes.
       const folderIds = Array.from(folderDiffs.keys());
       const folders = await folderDAL.findFoldersByRootAndIds({ rootId: targetCommit.folderId, folderIds }, tx);
       const sortedFolders = sortFoldersByHierarchy(folders);
+
+      const folderDeleteCredit: TFolderDeleteCredit = { pending: new Map(), seen: new Set() };
+      for (const folder of sortedFolders) {
+        const diff = folderDiffs.get(folder.id);
+        if (diff) noteFolderDeletes(folderDeleteCredit, diff, () => envId);
+      }
 
       for (const folder of sortedFolders) {
         const diff = folderDiffs.get(folder.id);
