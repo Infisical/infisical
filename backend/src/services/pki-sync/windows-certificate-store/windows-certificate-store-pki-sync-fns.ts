@@ -685,10 +685,16 @@ export const windowsCertificateStorePkiSyncFactory = ({
       );
     }
 
-    // An account stays recorded until a run installs every certificate, since only the install script revokes, so a
-    // run that skipped, failed or installed nothing can't lose track of a grant.
-    const reachedEveryCertificate = uploaded > 0 && failedUploads.length === 0 && skippedCertificates.length === 0;
-    const keyAccess = reachedEveryCertificate ? accounts : [...new Set([...state.keyAccess, ...accounts])];
+    // Only the install script revokes, and only on the copy it installs. So an account stays recorded while any
+    // recorded copy was not installed by this run (skipped, failed, kept or left behind), and a grant on such a copy
+    // can't be lost track of.
+    const currentKeys = new Set(current.map(refKey));
+    const reachedEveryCopy =
+      uploaded > 0 &&
+      failedUploads.length === 0 &&
+      skippedCertificates.length === 0 &&
+      nextInstalled.every((entry) => currentKeys.has(refKey(entry)));
+    const keyAccess = reachedEveryCopy ? accounts : [...new Set([...state.keyAccess, ...accounts])];
     await saveDestinationState(pkiSync, { installed: nextInstalled, bindings: nextBindings, keyAccess });
 
     // A removal that left copies for this sync to delete reported a failure. Once they are gone, that failure no
