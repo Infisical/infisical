@@ -55,6 +55,20 @@ describe("extractAuth — OAuth access token classification", () => {
     expect((result.token as { oauthClientId?: string }).oauthClientId).toBe("oauth_client_abc");
   });
 
+  test("a token issued for a product's resource (an Agent Vault MCP endpoint) is refused outright", async () => {
+    const token = sign({
+      ...baseAccessClaims,
+      oauthClientId: "https://claude.ai/oauth/mcp-oauth-client-metadata",
+      scopes: [],
+      aud: "https://mcp.acme.com/mcp",
+      oauthResourceKind: "agent-vault-mcp"
+    });
+
+    await expect(extractAuth(makeReq(`Bearer ${token}`), AUTH_SECRET)).rejects.toThrow(
+      "This token was issued for another server and can't be used with the Infisical API."
+    );
+  });
+
   test("a plain access token (no marker) remains a first-party AuthMode.JWT", async () => {
     const token = sign(baseAccessClaims);
     const result = await extractAuth(makeReq(`Bearer ${token}`), AUTH_SECRET);

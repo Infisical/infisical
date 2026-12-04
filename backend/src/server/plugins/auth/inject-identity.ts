@@ -180,6 +180,12 @@ export const extractAuth = async (req: FastifyRequest, jwtSecret: string) => {
         });
       }
 
+      if (decodedToken?.oauthResourceKind) {
+        throw new UnauthorizedError({
+          message: "This token was issued for another server and can't be used with the Infisical API."
+        });
+      }
+
       if (decodedToken?.oauthClientId) {
         return {
           authMode: AuthMode.OAUTH,

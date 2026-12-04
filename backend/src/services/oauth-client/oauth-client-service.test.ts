@@ -1,7 +1,7 @@
 import { OrgPermissionActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 
 import { computePkceChallenge } from "./oauth-client-fns";
 import { oauthClientServiceFactory } from "./oauth-client-service";
@@ -37,7 +37,13 @@ const registeredClient = {
   accessTokenTTL: null
 };
 
-const createService = ({ mcpEnabled }: { mcpEnabled: boolean }) => {
+const createService = ({
+  mcpEnabled,
+  oauthResourceProviders = {}
+}: {
+  mcpEnabled: boolean;
+  oauthResourceProviders?: Record<string, unknown>;
+}) => {
   const org = { id: "org-id", name: "Acme Corp", rootOrgId: null, mcpEnabled, enforceMfa: false };
   const keyStore = { setItemWithExpiry: vi.fn(), getItem: vi.fn(), deleteItem: vi.fn() };
   const tokenService = {
@@ -47,7 +53,9 @@ const createService = ({ mcpEnabled }: { mcpEnabled: boolean }) => {
     validateRefreshToken: vi.fn(),
     validateRefreshTokenAccess: vi.fn(),
     rotateRefreshToken: vi.fn(),
-    revokeMySessionById: vi.fn()
+    revokeMySessionById: vi.fn().mockResolvedValue([{ id: "session-id" }]),
+    fnValidateJwtIdentity: vi.fn(),
+    markSessionUsed: vi.fn().mockResolvedValue(undefined)
   };
   const permission = { assert: vi.fn() };
   const oauthClientDAL = { findOne: vi.fn().mockResolvedValue(registeredClient) };
@@ -56,12 +64,14 @@ const createService = ({ mcpEnabled }: { mcpEnabled: boolean }) => {
     create: vi.fn(),
     insertIfMissing: vi.fn().mockResolvedValue(true),
     findByOrg: vi.fn(),
-    findOneInOrg: vi.fn()
+    findOneInOrg: vi.fn(),
+    findOne: vi.fn().mockResolvedValue(undefined)
   };
 
   const service = oauthClientServiceFactory({
     oauthClientDAL,
     oauthAuthorizationDAL,
+    oauthResourceProviders,
     actorContextService: { forPrincipal: vi.fn().mockResolvedValue({}) },
     ssoSessionService: { findSsoSessionRefusal: vi.fn().mockResolvedValue(null) },
     orgPermissionService: { getOrgPermission: vi.fn().mockResolvedValue(permission) },
@@ -430,5 +440,418 @@ describe("Organization MCP connections", () => {
     await expect(service.revokeMcpConnection({ actor, connectionId: connectionRow.id })).rejects.toThrow(
       new NotFoundError({ message: `MCP connection with ID '${connectionRow.id}' not found` })
     );
+  });
+});
+
+const AV_RESOURCE = "https://mcp.acme.com/mcp";
+const AV_CONSENT_PATH = "/agent-vault/mcp/authorize";
+
+describe("Resources a product serves (Agent Vault MCP endpoint)", () => {
+  beforeAll(async () => {
+    process.env.FIPS_ENABLED = "false";
+    await crypto.initialize(async () => null);
+  });
+
+  afterAll(() => {
+    delete process.env.FIPS_ENABLED;
+  });
+
+  const createAvService = (checkRefresh = vi.fn().mockResolvedValue({ refused: false })) => {
+    const provider = { consentPath: AV_CONSENT_PATH, checkRefresh };
+    const setup = createService({
+      mcpEnabled: false,
+      oauthResourceProviders: { [OauthAuthorizationResource.AgentVaultMcp]: provider }
+    });
+    return { ...setup, provider };
+  };
+
+  const resourceConsent = (overrides: Record<string, unknown> = {}) => ({
+    clientId: registeredClient.clientId,
+    redirectUri: REDIRECT_URI,
+    state: "state-1",
+    codeChallenge: computePkceChallenge("a".repeat(43)),
+    codeChallengeMethod: "S256" as const,
+    orgId: "org-id",
+    userId: "user-id",
+    authMethod: AuthMethod.EMAIL,
+    ip: "203.0.113.1",
+    kind: OauthAuthorizationResource.AgentVaultMcp as const,
+    resourceUrl: AV_RESOURCE,
+    recordConsent: vi.fn().mockResolvedValue(undefined),
+    ...overrides
+  });
+
+  test("/authorize sends any resource that isn't the MCP server to the product's page without looking it up", async () => {
+    const { service } = createAvService();
+
+    await expect(
+      service.getAuthorizeRedirect({
+        clientId: registeredClient.clientId,
+        redirectUri: REDIRECT_URI,
+        resource: "https://unknown.example.com/mcp",
+        codeChallenge: "challenge"
+      })
+    ).resolves.toMatchObject({ path: AV_CONSENT_PATH });
+  });
+
+  test("/authorize still refuses an unregistered redirect URI before redirecting anywhere", async () => {
+    const { service } = createAvService();
+
+    await expect(
+      service.getAuthorizeRedirect({
+        clientId: registeredClient.clientId,
+        redirectUri: "https://attacker.example.com/callback",
+        resource: AV_RESOURCE,
+        codeChallenge: "challenge"
+      })
+    ).rejects.toThrow("Redirect URI is not registered for this OAuth client");
+  });
+
+  test("/authorize for a product resource requires PKCE", async () => {
+    const { service } = createAvService();
+
+    await expect(
+      service.getAuthorizeRedirect({
+        clientId: registeredClient.clientId,
+        redirectUri: REDIRECT_URI,
+        resource: AV_RESOURCE
+      })
+    ).rejects.toThrow("This resource requires PKCE (code_challenge is missing)");
+  });
+
+  test("without a registered product, an unknown resource is refused as before", async () => {
+    const { service } = createService({ mcpEnabled: true });
+
+    await expect(
+      service.getAuthorizeRedirect({
+        clientId: registeredClient.clientId,
+        redirectUri: REDIRECT_URI,
+        resource: AV_RESOURCE,
+        codeChallenge: "challenge"
+      })
+    ).rejects.toThrow(`Unsupported resource '${AV_RESOURCE}'`);
+  });
+
+  test("core's consent page refuses a product resource", async () => {
+    const { service } = createAvService();
+
+    await expect(service.authorizeConsent({ ...consent(AV_RESOURCE), scope: "secrets:describe" })).rejects.toThrow(
+      `Unsupported resource '${AV_RESOURCE}'`
+    );
+  });
+
+  test("consent records the sign-in and the product's row in one transaction, and the code carries the resource kind", async () => {
+    const { service, tokenService, oauthAuthorizationDAL, keyStore } = createAvService();
+    const dto = resourceConsent();
+
+    const { callbackUrl } = await service.authorizeResourceConsent(dto);
+
+    expect(tokenService.createUserTokenSession).toHaveBeenCalledWith(expect.anything(), "tx");
+    expect(oauthAuthorizationDAL.create).toHaveBeenCalledWith(
+      {
+        sessionId: "session-id",
+        orgId: "org-id",
+        clientName: "Acme Agent",
+        scopes: [],
+        resource: OauthAuthorizationResource.AgentVaultMcp
+      },
+      "tx"
+    );
+    expect(dto.recordConsent).toHaveBeenCalledWith({
+      tx: "tx",
+      tokenSessionId: "session-id",
+      clientId: registeredClient.clientId,
+      clientName: "Acme Agent"
+    });
+    const payload = JSON.parse(keyStore.setItemWithExpiry.mock.calls[0][2] as string) as Record<string, unknown>;
+    expect(payload).toMatchObject({ resource: AV_RESOURCE, resourceKind: "agent-vault-mcp", scopes: [] });
+    const url = new URL(callbackUrl);
+    expect(url.searchParams.get("state")).toBe("state-1");
+    expect(url.searchParams.get("iss")).toBe("https://app.example.com/api/v1/oauth");
+  });
+
+  test("a registered application can only be authorized in its own organization", async () => {
+    const { service, keyStore } = createAvService();
+
+    await expect(service.authorizeResourceConsent(resourceConsent({ orgId: "other-org-id" }))).rejects.toThrow(
+      "This application belongs to another organization and can only be authorized there."
+    );
+    expect(keyStore.setItemWithExpiry).not.toHaveBeenCalled();
+  });
+
+  test("consent refuses a resource URL that isn't canonical", async () => {
+    const { service } = createAvService();
+
+    await expect(
+      service.authorizeResourceConsent(resourceConsent({ resourceUrl: "https://MCP.acme.com/mcp/" }))
+    ).rejects.toThrow("The resource URL is not in canonical form.");
+  });
+
+  const exchangeAvCode = (setup: ReturnType<typeof createAvService>) => {
+    const codeVerifier = "a".repeat(43);
+    setup.keyStore.getItem.mockResolvedValue(
+      JSON.stringify({
+        clientId: PUBLIC_CLIENT_ID,
+        orgId: "org-id",
+        userId: "user-id",
+        authMethod: AuthMethod.EMAIL,
+        tokenVersionId: "session-id",
+        redirectUri: REDIRECT_URI,
+        codeChallenge: computePkceChallenge(codeVerifier),
+        codeChallengeMethod: "S256",
+        scopes: [],
+        resource: AV_RESOURCE,
+        resourceKind: OauthAuthorizationResource.AgentVaultMcp
+      })
+    );
+    setup.tokenService.getUserTokenSessionById.mockResolvedValue({
+      id: "session-id",
+      accessVersion: 1,
+      refreshVersion: 1
+    });
+    return setup.service.exchangeToken({
+      grantType: OauthGrantType.AuthorizationCode,
+      clientId: PUBLIC_CLIENT_ID,
+      code: "code",
+      redirectUri: REDIRECT_URI,
+      codeVerifier
+    });
+  };
+
+  test("the code exchange signs the resource kind and audience, and ignores the organization's Infisical MCP switch", async () => {
+    const setup = createAvService();
+
+    const tokens = (await exchangeAvCode(setup)) as { access_token: string; refresh_token?: string };
+
+    const claims = crypto.jwt().decode(tokens.access_token) as Record<string, unknown>;
+    expect(claims).toMatchObject({ aud: AV_RESOURCE, oauthResourceKind: "agent-vault-mcp", scopes: [] });
+    expect(crypto.jwt().decode(tokens.refresh_token as string)).toMatchObject({ oauthResourceKind: "agent-vault-mcp" });
+  });
+
+  const mockAvRefreshToken = (
+    setup: ReturnType<typeof createAvService>,
+    { oauthResourceKind }: { oauthResourceKind?: string } = { oauthResourceKind: "agent-vault-mcp" }
+  ) => {
+    setup.tokenService.validateRefreshToken.mockResolvedValue({
+      decodedToken: {
+        authMethod: AuthMethod.EMAIL,
+        userId: "user-id",
+        organizationId: "org-id",
+        oauthClientId: PUBLIC_CLIENT_ID,
+        scopes: [],
+        aud: AV_RESOURCE,
+        oauthResourceKind
+      },
+      tokenVersion: { id: "session-id", accessVersion: 1 },
+      isGraceHit: false
+    });
+    setup.tokenService.rotateRefreshToken.mockResolvedValue({
+      isGraceHit: false,
+      updatedSession: { refreshVersion: 2 }
+    });
+  };
+
+  const refreshAv = (setup: ReturnType<typeof createAvService>) =>
+    setup.service.exchangeToken({
+      grantType: OauthGrantType.RefreshToken,
+      clientId: PUBLIC_CLIENT_ID,
+      refreshToken: "refresh-token"
+    } as never);
+
+  test("a refresh asks the product, keeps the resource kind and never records an Infisical MCP connection", async () => {
+    const setup = createAvService();
+    mockAvRefreshToken(setup);
+    setup.oauthAuthorizationDAL.findOne.mockResolvedValue({
+      sessionId: "session-id",
+      orgId: "org-id",
+      resource: OauthAuthorizationResource.AgentVaultMcp
+    });
+
+    const tokens = (await refreshAv(setup)) as { access_token: string };
+
+    expect(setup.provider.checkRefresh).toHaveBeenCalledWith({
+      resourceUrl: AV_RESOURCE,
+      orgId: "org-id",
+      userId: "user-id",
+      tokenSessionId: "session-id"
+    });
+    expect(setup.oauthAuthorizationDAL.insertIfMissing).not.toHaveBeenCalled();
+    expect(crypto.jwt().decode(tokens.access_token)).toMatchObject({ oauthResourceKind: "agent-vault-mcp" });
+  });
+
+  test("a token that lost its claim on an older pod is re-stamped from the authorization row", async () => {
+    const setup = createAvService();
+    mockAvRefreshToken(setup, {});
+    setup.oauthAuthorizationDAL.findOne.mockResolvedValue({
+      sessionId: "session-id",
+      orgId: "org-id",
+      resource: OauthAuthorizationResource.AgentVaultMcp
+    });
+
+    const tokens = (await refreshAv(setup)) as { access_token: string };
+
+    expect(setup.oauthAuthorizationDAL.insertIfMissing).not.toHaveBeenCalled();
+    expect(crypto.jwt().decode(tokens.access_token)).toMatchObject({ oauthResourceKind: "agent-vault-mcp" });
+  });
+
+  test("a refresh the product refuses ends the sign-in", async () => {
+    const setup = createAvService(vi.fn().mockResolvedValue({ refused: true, reason: "The proxy's URL changed." }));
+    mockAvRefreshToken(setup);
+    setup.oauthAuthorizationDAL.findOne.mockResolvedValue({
+      sessionId: "session-id",
+      orgId: "org-id",
+      resource: OauthAuthorizationResource.AgentVaultMcp
+    });
+
+    await expect(refreshAv(setup)).rejects.toThrow("The proxy's URL changed.");
+    expect(setup.tokenService.revokeMySessionById).toHaveBeenCalledWith("user-id", "session-id");
+    expect(setup.tokenService.rotateRefreshToken).not.toHaveBeenCalled();
+  });
+
+  test("a product error during refresh fails only that refresh and signs nobody out", async () => {
+    const setup = createAvService(vi.fn().mockRejectedValue(new Error("connection terminated")));
+    mockAvRefreshToken(setup);
+    setup.oauthAuthorizationDAL.findOne.mockResolvedValue({
+      sessionId: "session-id",
+      orgId: "org-id",
+      resource: OauthAuthorizationResource.AgentVaultMcp
+    });
+
+    await expect(refreshAv(setup)).rejects.toThrow("connection terminated");
+    expect(setup.tokenService.revokeMySessionById).not.toHaveBeenCalled();
+  });
+
+  test("a token claiming a product resource whose authorization row is gone can't refresh", async () => {
+    const setup = createAvService();
+    mockAvRefreshToken(setup);
+
+    await expect(refreshAv(setup)).rejects.toThrow("This session is no longer valid. Sign in again.");
+    expect(setup.oauthAuthorizationDAL.insertIfMissing).not.toHaveBeenCalled();
+  });
+
+  describe("verifyResourceAccessToken", () => {
+    const sign = (claims: Record<string, unknown>) =>
+      crypto.jwt().sign(
+        {
+          authTokenType: "accessToken",
+          authMethod: AuthMethod.EMAIL,
+          userId: "user-id",
+          tokenVersionId: "session-id",
+          accessVersion: 1,
+          organizationId: "org-id",
+          oauthClientId: PUBLIC_CLIENT_ID,
+          scopes: [],
+          aud: AV_RESOURCE,
+          oauthResourceKind: "agent-vault-mcp",
+          ...claims
+        },
+        "test-auth-secret",
+        { expiresIn: 3600 }
+      );
+
+    const verify = (setup: ReturnType<typeof createAvService>, accessToken: string, orgId = "org-id") =>
+      setup.service.verifyResourceAccessToken({
+        accessToken,
+        kind: OauthAuthorizationResource.AgentVaultMcp,
+        orgId,
+        resourceUrl: AV_RESOURCE
+      });
+
+    const withValidSession = (setup: ReturnType<typeof createAvService>) => {
+      setup.tokenService.fnValidateJwtIdentity.mockResolvedValue({
+        user: { id: "user-id" },
+        tokenVersionId: "session-id",
+        sessionLastUsed: new Date(0)
+      });
+      setup.oauthAuthorizationDAL.findOne.mockResolvedValue({
+        sessionId: "session-id",
+        orgId: "org-id",
+        resource: OauthAuthorizationResource.AgentVaultMcp
+      });
+    };
+
+    test("accepts a live token for this resource and organization", async () => {
+      const setup = createAvService();
+      withValidSession(setup);
+
+      await expect(verify(setup, sign({}))).resolves.toMatchObject({
+        userId: "user-id",
+        tokenSessionId: "session-id",
+        oauthClientId: PUBLIC_CLIENT_ID
+      });
+      expect(setup.tokenService.markSessionUsed).toHaveBeenCalled();
+    });
+
+    test.each([
+      ["another proxy's URL", { aud: "https://other.acme.com/mcp" }, "org-id"],
+      ["another organization", {}, "other-org-id"],
+      ["Infisical's own MCP server", { aud: MCP_RESOURCE, oauthResourceKind: undefined }, "org-id"],
+      ["a refresh token", { authTokenType: "refreshToken" }, "org-id"]
+    ])("refuses a token for %s with a plain 401", async (_label, claims, orgId) => {
+      const setup = createAvService();
+      withValidSession(setup);
+
+      const result = verify(setup, sign(claims), orgId);
+      await expect(result).rejects.toBeInstanceOf(UnauthorizedError);
+      await expect(result).rejects.toMatchObject({ name: "UnauthorizedError" });
+    });
+
+    test("refuses a forged token", async () => {
+      const setup = createAvService();
+      const forged = crypto.jwt().sign({ aud: AV_RESOURCE }, "not-the-secret");
+
+      await expect(verify(setup, forged)).rejects.toMatchObject({ name: "UnauthorizedError" });
+    });
+
+    test("retries on the primary when the replica hasn't seen a new sign-in yet", async () => {
+      const setup = createAvService();
+      withValidSession(setup);
+      setup.tokenService.fnValidateJwtIdentity.mockRejectedValueOnce(
+        new UnauthorizedError({ name: "InvalidToken", message: "Your session is no longer valid" })
+      );
+
+      await expect(verify(setup, sign({}))).resolves.toMatchObject({ userId: "user-id" });
+      expect(setup.tokenService.fnValidateJwtIdentity).toHaveBeenLastCalledWith(expect.anything(), {
+        readFromPrimary: true
+      });
+    });
+
+    test("reads the authorization row on the primary when the replica has the session but not yet the row", async () => {
+      const setup = createAvService();
+      withValidSession(setup);
+      setup.oauthAuthorizationDAL.findOne.mockImplementation(async (_filter: unknown, tx?: unknown) =>
+        tx
+          ? { sessionId: "session-id", orgId: "org-id", resource: OauthAuthorizationResource.AgentVaultMcp }
+          : undefined
+      );
+
+      await expect(verify(setup, sign({}))).resolves.toMatchObject({ userId: "user-id" });
+      expect(setup.oauthAuthorizationDAL.findOne).toHaveBeenLastCalledWith({ sessionId: "session-id" }, "tx");
+    });
+
+    test("turns a membership refusal into a plain 401", async () => {
+      const setup = createAvService();
+      withValidSession(setup);
+      setup.tokenService.fnValidateJwtIdentity.mockRejectedValue(
+        new ForbiddenRequestError({ message: "User organization membership is inactive" })
+      );
+
+      await expect(verify(setup, sign({}))).rejects.toMatchObject({
+        name: "UnauthorizedError",
+        message: "This sign-in is no longer valid: User organization membership is inactive"
+      });
+    });
+
+    test("refuses a token whose authorization row was recorded for another organization", async () => {
+      const setup = createAvService();
+      withValidSession(setup);
+      setup.oauthAuthorizationDAL.findOne.mockResolvedValue({
+        sessionId: "session-id",
+        orgId: "other-org-id",
+        resource: OauthAuthorizationResource.AgentVaultMcp
+      });
+
+      await expect(verify(setup, sign({}))).rejects.toMatchObject({ name: "UnauthorizedError" });
+    });
   });
 });

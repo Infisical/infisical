@@ -140,6 +140,27 @@ const toComparableRedirectUri = (uri: string) => {
   return url.toString();
 };
 
+// One spelling per resource (RFC 8707) URL, so two spellings of one host can never count as two resources: the URL
+// parser lowercases the host, turns an internationalized name into punycode and drops a default port; this also drops a
+// trailing dot on the host and trailing slashes on the path. Null for anything that isn't an https URL (http only on a
+// loopback address) without credentials, query or fragment.
+export const canonicalizeOauthResourceUrl = (raw: string): string | null => {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+
+  if (url.protocol !== "https:" && !isLoopbackHttpUrl(url)) return null;
+  if (url.username || url.password || url.search || url.hash || raw.includes("?") || raw.includes("#")) return null;
+
+  if (url.hostname.endsWith(".")) url.hostname = url.hostname.replace(/\.+$/, "");
+  if (!url.hostname) return null;
+
+  return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, "")}`;
+};
+
 export const isRegisteredRedirectUri = (registeredUris: string[], redirectUri: string) =>
   registeredUris.some((uri) => {
     if (uri === redirectUri) return true;

@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: OAuth authorize redirects other resources to Agent Vault
+description: GET /api/v1/oauth/authorize with a resource other than the Infisical MCP server's URL now redirects to the Agent Vault MCP endpoint approval page instead of returning 400, and successful authorization redirects also carry an iss parameter.
+action: No action required. Clients that sent an unsupported resource now see a readable refusal on the approval page instead of an error response.
