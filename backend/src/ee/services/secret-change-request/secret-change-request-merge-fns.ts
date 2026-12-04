@@ -583,7 +583,7 @@ export const secretApprovalRequestMergeFnsFactory = ({
 
     await assertRewrittenSecretsWithinSizeLimits({
       rewrites: referenceRewrites.values(),
-      deferredFolderId: folderId,
+      deferredFolderIds: [folderId],
       sumSecretBytesInFolder: (rewrittenFolderId) => secretV2BridgeDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
     });
 

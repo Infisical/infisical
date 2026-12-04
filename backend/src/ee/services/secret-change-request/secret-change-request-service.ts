@@ -27,6 +27,8 @@ import {
   resolveStepApproverUserIds,
   upsertApprovalRequestStepDecision
 } from "@app/services/approval-policy/approval-request-fns";
+import { assertSecretValuesWithinSizeLimit } from "@app/services/secret-v2-bridge/secret-size-limit-fns";
+import { SecretOperations } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
 import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
 import { ChangeRequestWebhookAction } from "@app/services/webhook/webhook-types";
@@ -295,6 +297,10 @@ export const secretChangeRequestServiceFactory = ({
     },
     tx: Knex
   ) => {
+    assertSecretValuesWithinSizeLimit(
+      commits.filter(({ op }) => op !== SecretOperations.Delete),
+      { scope: { projectId } }
+    );
     const lockedPolicy = await approvalPolicyDAL.findByIdForShare(policyId, tx);
     const policy = lockedPolicy ? await secretChangePolicyService.findSecretChangePolicyById(policyId, tx) : null;
     if (!policy) {

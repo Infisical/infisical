@@ -1,9 +1,10 @@
-import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { SecretType } from "@app/db/schemas";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { BadRequestError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 
 import {
   assertFolderSizeWithinLimit,
@@ -22,7 +23,12 @@ import {
 } from "./secret-size-limit-fns";
 import { fnSecretBulkInsert, fnSecretBulkUpdate } from "./secret-v2-bridge-fns";
 
-const config = vi.hoisted(() => ({ SECRET_VALUE_MAX_BYTES: 100, SECRET_FOLDER_MAX_BYTES: 1000 }));
+const config = vi.hoisted(() => ({
+  SECRET_VALUE_MAX_BYTES: 100,
+  SECRET_FOLDER_MAX_BYTES: 1000,
+  isCloud: true,
+  SECRET_SIZE_LIMIT_MODE: "enforce" as "off" | "observe" | "enforce"
+}));
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => config }));
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
@@ -66,10 +72,12 @@ describe("formatByteSize", () => {
   test.each([
     [512, "512 bytes"],
     [65_536, "64 KB"],
-    [70_000, "68.4 KB"],
+    [65_537, "65537 bytes"],
+    [70_000, "70000 bytes"],
     [1_048_576, "1 MB"],
+    [1_572_864, "1536 KB"],
     [362_807_296, "346 MB"]
-  ])("formats %i as %s", (bytes, expected) => {
+  ])("formats %i as %s, never rounded", (bytes, expected) => {
     expect(formatByteSize(bytes)).toBe(expected);
   });
 });
@@ -454,7 +462,7 @@ describe("assertRewrittenSecretsWithinSizeLimits (references rewritten after a r
       assertRewrittenSecretsWithinSizeLimits({
         rewrites: [rewrite({}), rewrite({ folderId: "f2" })],
         sumSecretBytesInFolder: sum,
-        deferredFolderId: "f1"
+        deferredFolderIds: ["f1"]
       })
     ).rejects.toThrow("bring a folder over the 1000 bytes limit for one folder");
     expect(sum).toHaveBeenCalledTimes(1);
@@ -490,5 +498,44 @@ describe("assertRestoredValueWithinSizeLimit (rollback and revert)", () => {
 
   test("allows any value within the limit", () => {
     expect(() => assertRestoredValueWithinSizeLimit({ key: "OK", restored: encryptedOfSize(100) })).not.toThrow();
+  });
+});
+
+describe("SECRET_SIZE_LIMIT_MODE", () => {
+  const restore = { isCloud: config.isCloud, mode: config.SECRET_SIZE_LIMIT_MODE };
+  afterEach(() => {
+    config.isCloud = restore.isCloud;
+    config.SECRET_SIZE_LIMIT_MODE = restore.mode;
+    vi.mocked(logger.warn).mockClear();
+  });
+
+  test("observe lets an over-limit write through and logs it", async () => {
+    config.SECRET_SIZE_LIMIT_MODE = "observe";
+    const deps = writeDeps([folderBytes(990)]);
+    await fnSecretBulkInsert({ ...deps, inputSecrets: [insertInput("BIG", 101)] } as never);
+    expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(1);
+    const lines = vi.mocked(logger.warn).mock.calls.map(([line]) => String(line));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("[secretKey=BIG]");
+    expect(lines[1]).toContain("[bucket=shared]");
+  });
+
+  test("off checks nothing and never queries the folder", async () => {
+    config.SECRET_SIZE_LIMIT_MODE = "off";
+    const deps = writeDeps([]);
+    await fnSecretBulkInsert({ ...deps, inputSecrets: [insertInput("BIG", 101)] } as never);
+    expect(deps.secretDAL.sumSecretBytesInFolder).not.toHaveBeenCalled();
+    expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(1);
+  });
+
+  test("a self-hosted instance never applies the limits, even with enforce set", async () => {
+    config.isCloud = false;
+    const deps = writeDeps([]);
+    await fnSecretBulkInsert({ ...deps, inputSecrets: [insertInput("BIG", 101)] } as never);
+    const finish = await startDeferredFolderSizeCheck(deps.secretDAL.sumSecretBytesInFolder, scope);
+    await finish();
+    expect(deps.secretDAL.sumSecretBytesInFolder).not.toHaveBeenCalled();
+    expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(1);
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,12 @@
 import { SecretType } from "@app/db/schemas";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
+import {
+  recordSecretSizeLimitExceededMetric,
+  SecretRateLimitOutcome,
+  SecretSizeLimit
+} from "@app/lib/telemetry/metrics";
 
 import { TSecretEventScope } from "./secret-events";
 
@@ -65,15 +71,47 @@ export const folderBytesGrew = (before: TFolderBytes, after: TFolderBytes) =>
   Object.entries(after.personalByUserId).some(([userId, bytes]) => bytes > (before.personalByUserId[userId] ?? 0));
 
 export const formatByteSize = (bytes: number) => {
-  const units = ["bytes", "KB", "MB", "GB"];
+  const units = ["KB", "MB", "GB"];
   let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
+  let unit = -1;
+  while (value >= 1024 && value % 1024 === 0 && unit < units.length - 1) {
     value /= 1024;
     unit += 1;
   }
-  if (unit === 0) return `${bytes} bytes`;
-  return `${Number.isInteger(value) ? value : value.toFixed(1)} ${units[unit]}`;
+  return unit < 0 ? `${bytes} bytes` : `${value} ${units[unit]}`;
+};
+
+type TSizeLimitScope = Pick<TSecretEventScope, "environment" | "secretPath"> & { projectId?: string };
+
+export const getSecretSizeLimitMode = () => {
+  const { isCloud, SECRET_SIZE_LIMIT_MODE } = getConfig();
+  return isCloud ? SECRET_SIZE_LIMIT_MODE : "off";
+};
+
+// For callers that would otherwise query a folder's size only to throw the result away.
+export const isSecretSizeLimitActive = () => getSecretSizeLimitMode() !== "off";
+
+const refuseOverSizeLimit = ({
+  limit,
+  message,
+  scope,
+  detail
+}: {
+  limit: SecretSizeLimit;
+  message: string;
+  scope?: Partial<TSizeLimitScope>;
+  detail: string;
+}) => {
+  const mode = getSecretSizeLimitMode();
+  if (mode === "off") return;
+  if (mode === "enforce") {
+    recordSecretSizeLimitExceededMetric({ limit, outcome: SecretRateLimitOutcome.Refused });
+    throw new BadRequestError({ name: "ResourceLimitExceeded", message });
+  }
+  recordSecretSizeLimitExceededMetric({ limit, outcome: SecretRateLimitOutcome.WouldRefuse });
+  logger.warn(
+    `secretSizeLimit: observe mode let through a write over the ${limit} limit [projectId=${scope?.projectId ?? ""}] [environment=${scope?.environment ?? ""}] [secretPath=${scope?.secretPath ?? ""}] ${detail}`
+  );
 };
 
 // Values a provider generated (secret rotation) are never held below this, so lowering SECRET_VALUE_MAX_BYTES under
@@ -83,16 +121,19 @@ export const PROVIDER_GENERATED_VALUE_MIN_LIMIT_BYTES = 65_536;
 
 export const assertSecretValuesWithinSizeLimit = (
   secrets: { key?: string | null; encryptedValue?: Buffer | null }[],
-  { providerGenerated = false }: { providerGenerated?: boolean } = {}
+  { providerGenerated = false, scope }: { providerGenerated?: boolean; scope?: Partial<TSizeLimitScope> } = {}
 ) => {
+  if (!isSecretSizeLimitActive()) return;
   const configured = getConfig().SECRET_VALUE_MAX_BYTES;
   const max = providerGenerated ? Math.max(configured, PROVIDER_GENERATED_VALUE_MIN_LIMIT_BYTES) : configured;
   for (const { key, encryptedValue } of secrets) {
     const bytes = encryptedSecretFieldBytes(encryptedValue);
     if (bytes > max) {
-      throw new BadRequestError({
-        name: "ResourceLimitExceeded",
-        message: `The value of secret '${key ?? ""}' is ${formatByteSize(bytes)}, over the ${formatByteSize(max)} limit for one secret value. Store large files or data outside Infisical and keep only a reference to them in the secret.`
+      refuseOverSizeLimit({
+        limit: SecretSizeLimit.Value,
+        message: `The value of secret '${key ?? ""}' is ${formatByteSize(bytes)}, over the ${formatByteSize(max)} limit for one secret value. Store large files or data outside Infisical and keep only a reference to them in the secret.`,
+        scope,
+        detail: `[secretKey=${key ?? ""}] [bytes=${bytes}] [limitBytes=${max}]`
       });
     }
   }
@@ -103,18 +144,23 @@ export const assertSecretValuesWithinSizeLimit = (
 export const assertRestoredValueWithinSizeLimit = ({
   key,
   restored,
-  current
+  current,
+  scope
 }: {
   key: string;
   restored?: Buffer | null;
   current?: Buffer | null;
+  scope?: Partial<TSizeLimitScope>;
 }) => {
+  if (!isSecretSizeLimitActive()) return;
   const max = getConfig().SECRET_VALUE_MAX_BYTES;
   const bytes = encryptedSecretFieldBytes(restored);
   if (bytes <= max || bytes <= encryptedSecretFieldBytes(current)) return;
-  throw new BadRequestError({
-    name: "ResourceLimitExceeded",
-    message: `Restoring secret '${key}' would bring back a value of ${formatByteSize(bytes)}, over the ${formatByteSize(max)} limit for one secret value. Restore a version whose value fits, or leave this secret out of the restore.`
+  refuseOverSizeLimit({
+    limit: SecretSizeLimit.Value,
+    message: `Restoring secret '${key}' would bring back a value of ${formatByteSize(bytes)}, over the ${formatByteSize(max)} limit for one secret value. Restore a version whose value fits, or leave this secret out of the restore.`,
+    scope,
+    detail: `[secretKey=${key}] [bytes=${bytes}] [limitBytes=${max}]`
   });
 };
 
@@ -127,14 +173,16 @@ export const assertFolderSizeWithinLimit = ({
 }: {
   used: number;
   adding: number;
-  scope: Pick<TSecretEventScope, "environment" | "secretPath">;
+  scope: TSizeLimitScope;
   withPersonalOverrides?: boolean;
 }) => {
   if (adding <= 0) return;
   const max = getConfig().SECRET_FOLDER_MAX_BYTES;
   if (used + adding <= max) return;
-  throw new BadRequestError({
-    name: "ResourceLimitExceeded",
+  refuseOverSizeLimit({
+    limit: SecretSizeLimit.Folder,
+    scope,
+    detail: `[bucket=${withPersonalOverrides ? "personal" : "shared"}] [bytes=${used + adding}] [limitBytes=${max}]`,
     message: withPersonalOverrides
       ? `This change would bring your personal overrides in folder '${scope.secretPath}' of environment '${scope.environment}' over the ${formatByteSize(max)} limit for one folder. Delete personal overrides you no longer need.`
       : `This change would bring the secrets in folder '${scope.secretPath}' of environment '${scope.environment}' over the ${formatByteSize(max)} limit for one folder. Move some secrets to another folder or delete ones you no longer need.`
@@ -149,7 +197,7 @@ export const assertFolderBytesWithinLimit = ({
 }: {
   before: TFolderBytes;
   after: TFolderBytes;
-  scope: Pick<TSecretEventScope, "environment" | "secretPath">;
+  scope: TSizeLimitScope;
 }) => {
   assertFolderSizeWithinLimit({ used: before.shared, adding: after.shared - before.shared, scope });
   for (const [userId, personalAfter] of Object.entries(after.personalByUserId)) {
@@ -188,23 +236,25 @@ export const recordRewrittenSecret = (
 export const assertRewrittenSecretsWithinSizeLimits = async ({
   rewrites,
   sumSecretBytesInFolder,
-  deferredFolderId
+  deferredFolderIds = []
 }: {
   rewrites: Iterable<TRewrittenSecret>;
-  // The folder whose size the caller checks itself once its other writes ran (startDeferredFolderSizeCheck).
-  deferredFolderId?: string;
+  // The folders whose size the caller checks itself once its other writes ran (startDeferredFolderSizeCheck).
+  deferredFolderIds?: string[];
   sumSecretBytesInFolder: (folderId: string) => Promise<TFolderBytes>;
 }) => {
+  if (!isSecretSizeLimitActive()) return;
   const { SECRET_VALUE_MAX_BYTES: valueMax, SECRET_FOLDER_MAX_BYTES: folderMax } = getConfig();
   const growthByFolder = new Map<string, { shared: number; personalByUserId: Map<string, number> }>();
   for (const rewrite of rewrites) {
     if (rewrite.bytesAfter > valueMax && rewrite.bytesAfter > rewrite.bytesBefore) {
-      throw new BadRequestError({
-        name: "ResourceLimitExceeded",
-        message: `This change rewrites the references to this secret in other secrets, which would bring one of their values over the ${formatByteSize(valueMax)} limit for one secret value. Use a shorter name or path, or reference this secret from fewer places.`
+      refuseOverSizeLimit({
+        limit: SecretSizeLimit.Value,
+        message: `This change rewrites the references to this secret in other secrets, which would bring one of their values over the ${formatByteSize(valueMax)} limit for one secret value. Use a shorter name or path, or reference this secret from fewer places.`,
+        detail: `[rewrittenSecretKey=${rewrite.key}] [folderId=${rewrite.folderId}] [bytes=${rewrite.bytesAfter}] [limitBytes=${valueMax}]`
       });
     }
-    if (rewrite.folderId !== deferredFolderId) {
+    if (!deferredFolderIds.includes(rewrite.folderId)) {
       const growth = growthByFolder.get(rewrite.folderId) ?? { shared: 0, personalByUserId: new Map<string, number>() };
       const delta = rewrite.bytesAfter - rewrite.bytesBefore;
       if (rewrite.personalUserId) {
@@ -228,9 +278,10 @@ export const assertRewrittenSecretsWithinSizeLimits = async ({
       (growth.shared > 0 && after.shared > folderMax) ||
       grownUserIds.some((userId) => (after.personalByUserId[userId] ?? 0) > folderMax);
     if (overLimit) {
-      throw new BadRequestError({
-        name: "ResourceLimitExceeded",
-        message: `This change rewrites the references to this secret in other secrets, which would bring a folder over the ${formatByteSize(folderMax)} limit for one folder. Use a shorter name or path, or reference this secret from fewer places.`
+      refuseOverSizeLimit({
+        limit: SecretSizeLimit.Folder,
+        message: `This change rewrites the references to this secret in other secrets, which would bring a folder over the ${formatByteSize(folderMax)} limit for one folder. Use a shorter name or path, or reference this secret from fewer places.`,
+        detail: `[rewrittenFolderId=${folderId}] [limitBytes=${folderMax}]`
       });
     }
   }
@@ -241,8 +292,9 @@ export const assertRewrittenSecretsWithinSizeLimits = async ({
 // each step, so a replacement that ends smaller is not refused halfway through.
 export const startDeferredFolderSizeCheck = async (
   sumFolderBytes: () => Promise<TFolderBytes>,
-  scope: Pick<TSecretEventScope, "environment" | "secretPath">
+  scope: TSizeLimitScope
 ) => {
+  if (!isSecretSizeLimitActive()) return async () => {};
   const before = await sumFolderBytes();
   return async () => {
     assertFolderBytesWithinLimit({ before, after: await sumFolderBytes(), scope });

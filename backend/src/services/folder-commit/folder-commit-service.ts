@@ -34,7 +34,8 @@ import { secretModifiedEvents } from "../secret-v2-bridge/secret-events";
 import {
   assertFolderBytesWithinLimit,
   assertRestoredValueWithinSizeLimit,
-  folderBytesGrew
+  folderBytesGrew,
+  isSecretSizeLimitActive
 } from "../secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
@@ -1065,9 +1066,10 @@ export const folderCommitServiceFactory = ({
     // Fetch all latest versions in one call
     const latestVersionsMap = await secretVersionV2BridgeDAL.findLatestVersionMany(folderId, secretIds, tx);
 
-    const folderBytesBefore = secretChanges.length
-      ? await secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx)
-      : undefined;
+    const folderBytesBefore =
+      secretChanges.length && isSecretSizeLimitActive()
+        ? await secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx)
+        : undefined;
 
     for (const change of secretChanges) {
       const storedVersion = secretVersions[change.id];

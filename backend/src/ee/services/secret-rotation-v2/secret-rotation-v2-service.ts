@@ -98,6 +98,7 @@ import { emitSecretsModified } from "@app/services/secret-v2-bridge/secret-event
 import {
   assertFolderSizeWithinLimit,
   assertRewrittenSecretsWithinSizeLimits,
+  isSecretSizeLimitActive,
   startDeferredFolderSizeCheck,
   TRewrittenSecret
 } from "@app/services/secret-v2-bridge/secret-size-limit-fns";
@@ -674,11 +675,13 @@ export const secretRotationV2ServiceFactory = ({
 
     // The provider generates the values only once it has issued the credentials, and a refusal after that would
     // orphan them, so only the names are held to the folder size limit here and the insert below skips it.
-    assertFolderSizeWithinLimit({
-      used: (await secretV2BridgeDAL.sumSecretBytesInFolder(folder.id)).shared,
-      adding: Object.values(secretsMapping).reduce((total, key) => total + Buffer.byteLength(key, "utf8"), 0),
-      scope: { environment, secretPath }
-    });
+    if (isSecretSizeLimitActive()) {
+      assertFolderSizeWithinLimit({
+        used: (await secretV2BridgeDAL.sumSecretBytesInFolder(folder.id)).shared,
+        adding: Object.values(secretsMapping).reduce((total, key) => total + Buffer.byteLength(key, "utf8"), 0),
+        scope: { projectId, environment, secretPath }
+      });
+    }
 
     try {
       const currentTime = new Date();
@@ -1342,7 +1345,7 @@ export const secretRotationV2ServiceFactory = ({
 
       await assertRewrittenSecretsWithinSizeLimits({
         rewrites: referenceRewrites.values(),
-        deferredFolderId: destinationFolder.id,
+        deferredFolderIds: [destinationFolder.id],
         sumSecretBytesInFolder: (rewrittenFolderId) => secretV2BridgeDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
       });
       await finishDestinationSizeCheck();

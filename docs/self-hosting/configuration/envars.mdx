@@ -229,26 +229,6 @@ Example values:
   </Warning>
 </ParamField>
 
-## Secret size limits
-
-Infisical limits the size of each secret value and the total size of the secrets in one folder. If a change would go past either limit, Infisical refuses the change with an error that says which limit it would exceed.
-
-When a [secret rotation](/documentation/platform/secret-rotation/overview) changes a credential, Infisical stores the new credential even if it takes the folder past its limit, so the stored secret keeps matching the credential at the provider. A rotated credential is still refused if it's larger than 64 KB or `SECRET_VALUE_MAX_BYTES`, whichever is higher, and creating a rotation is refused if the names of its secrets don't fit in the folder.
-
-If secrets already exceed a limit you lower, they keep working:
-
-- Users can still read and delete them
-- A value over the value limit can only be replaced with a value that fits the limit
-- A folder over the folder limit accepts any change that doesn't make it bigger
-- A rollback or revert is refused if it would bring back a value over the limit or grow a folder past it
-
-<ParamField query="SECRET_VALUE_MAX_BYTES" type="int" default="65536" optional>
-  The largest secret value, in bytes, that users can save. Each API request is limited to 1 MB, so a value above `1048576` doesn't raise the limit further.
-</ParamField>
-
-<ParamField query="SECRET_FOLDER_MAX_BYTES" type="int" default="1048576" optional>
-  The largest total size, in bytes, of the secrets in one folder, counting each secret's name, value, comment, and metadata. The shared secrets and each user's personal overrides are separate totals, each held to this limit, so a folder can return up to twice this size to a user who has overrides there. Secrets in subfolders don't count.
-</ParamField>
 
 <ParamField query="MAX_SECRETS_PER_BATCH_REQUEST" type="int" optional>
   Maximum number of secrets in one batch create or batch update request. Infisical rejects a batch create or update that includes more secrets than this. Split the secrets into multiple requests. When unset, batch creates and updates have no limit. Batch deletes aren't limited.

@@ -574,7 +574,7 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
   // Reads the primary without a transaction, since it guards a write and a lagging replica would undercount.
   const sumSecretBytesInFolder = async (folderId: string, tx?: Knex): Promise<TFolderBytes> => {
     try {
-      const conn = tx || db;
+      const conn = tx || db.primaryNode();
       const fieldBytes = (column: string) =>
         `GREATEST(COALESCE(octet_length(${column}), 0) - ${SECRET_CIPHERTEXT_OVERHEAD_BYTES}, 0)`;
       const owner = (table: string) =>
