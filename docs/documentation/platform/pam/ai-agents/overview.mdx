@@ -1,17 +1,30 @@
 ---
 title: "PAM for AI agents"
 sidebarTitle: "AI agents"
-description: "Let an AI agent reach your databases, servers, and clusters through the Infisical CLI without giving it the accounts' credentials."
+description: "Let an AI agent that you start reach your databases, servers, and clusters through the Infisical CLI without giving it the accounts' credentials."
 ---
 
-AI agents often need privileged access: a coding agent that reads production data to trace a bug, or an agent you built that runs a nightly task against a database. If you put a connection string in the agent's environment, the agent holds a long-lived credential while it reads untrusted input.
+PAM for AI agents covers an agent that you start yourself, such as a coding agent in your terminal that reads production data to trace a bug. If you put a connection string in the agent's environment, the agent holds a long-lived credential while it reads untrusted input.
 
-With PAM, an agent runs the same [Infisical CLI](/cli/reference#pam) commands a person does. The [gateway](/documentation/platform/gateways/overview) adds each account's credential to the connection, so the credential never reaches the agent's machine. The one exception is an AWS IAM account without a gateway. Infisical records every session.
+With PAM, the agent runs the same [Infisical CLI](/cli/reference#pam) commands you do, logged in as you. It can reach the accounts you can reach, and Infisical records its sessions under your name. The [gateway](/documentation/platform/gateways/overview) adds each account's credential to the connection, so the credential never reaches the agent's machine. The one exception is an AWS IAM account without a gateway.
 
 ```bash
 infisical pam accounts get
 infisical pam access prod/orders-db -- psql -c "select count(*) from orders where status = 'stuck'"
 ```
+
+## PAM or Agent Vault
+
+PAM and [Agent Vault](/documentation/platform/agent-vault/overview) both keep credentials away from an agent. Which one fits depends on who runs the agent.
+
+| | PAM | Agent Vault |
+| --- | --- | --- |
+| Who runs the agent | You, on your own machine | Your infrastructure, such as a server, a container, or a scheduled job |
+| How long it runs | For a task you're working on with it | Long-running or unattended |
+| Whose access it uses | Yours | Its own, from the [access bundles](/documentation/platform/agent-vault/access-bundles) it connects with |
+| What it reaches | Databases, servers, clusters, and cloud accounts in PAM | APIs, MCP servers, databases, and SSH servers |
+
+Use PAM when a person starts the agent or connects to an account directly. For an agent that runs on its own on a server, use Agent Vault. To set one up, follow the [Agent Vault quickstart](/documentation/platform/agent-vault/quickstart).
 
 ## Agent workflow
 
@@ -57,8 +70,6 @@ If a request is already waiting, the CLI doesn't file another one. To stop the C
 
 If an account's [template](/documentation/platform/pam/templates/overview) requires MFA, the CLI exits with an error that has a link. The agent passes the link to you. After you complete MFA in your browser, the agent runs the command again with `--mfa-session`, using the value from the error.
 
-Machine identities can't complete MFA. If an agent runs as a machine identity, it can't use these accounts.
-
 ## Tell the agent about PAM
 
 If an agent reads [`infisical pam --help`](/cli/reference#pam), it learns the commands from the help text. To make sure an agent uses PAM instead of looking for credentials, add a note like this to its instructions, such as `AGENTS.md` or `CLAUDE.md`:
@@ -80,20 +91,9 @@ look for credentials.
 
 ## Review and stop an agent
 
-Every connection an agent makes is a normal PAM session. To review the agent's work, open its [sessions](/documentation/platform/pam/sessions/overview) and check the queries and commands in each [recording](/documentation/platform/pam/sessions/session-recording). Sessions show the user or machine identity that the agent authenticated as. For a machine identity, sessions and [audit log](/documentation/platform/pam/auditing) events show **Machine Identity** where a person's email would appear.
+Every connection an agent makes is a normal PAM session. To review the agent's work, open its [sessions](/documentation/platform/pam/sessions/overview) and check the queries and commands in each [recording](/documentation/platform/pam/sessions/session-recording). Sessions and [audit log](/documentation/platform/pam/auditing) events show the user who started the agent.
 
-To remove an agent's access right away:
-
-<Steps>
-  <Step>
-    Remove the role that the agent's user or machine identity has on the folder or account. The agent can then no longer open new sessions.
-  </Step>
-  <Step>
-    [Terminate](/documentation/platform/pam/sessions/overview) the agent's active sessions on the **Sessions** page.
-  </Step>
-</Steps>
-
-If the account requires approval, [revoking the request](/documentation/platform/pam/access-requests/overview#revoke-access) also ends its sessions.
+To stop an agent right away, stop the agent process, then [terminate](/documentation/platform/pam/sessions/overview) its active sessions on the **Sessions** page. If the account requires approval, [revoking the request](/documentation/platform/pam/access-requests/overview#revoke-access) also ends its sessions.
 
 ## Frequently asked questions
 
@@ -107,6 +107,6 @@ If the account requires approval, [revoking the request](/documentation/platform
   <Accordion title="What happened to infisical pam agentic access?">
     It was removed. Running it now prints an error that points to `infisical pam accounts get` and `infisical pam access`.
 
-    Its sandbox and its `--account` limit were removed with it. An agent that runs `infisical pam access` as you can reach every account you can, and it can read your login.
+    Its sandbox and its `--account` limit were removed with it. An agent that runs `infisical pam access` can reach every account you can, and it can read your login. For an agent that needs narrower access of its own, use [Agent Vault](/documentation/platform/agent-vault/overview).
   </Accordion>
 </AccordionGroup>
