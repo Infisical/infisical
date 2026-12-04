@@ -1580,6 +1580,11 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           .union([z.string().trim(), z.array(z.string().trim())])
           .optional()
           .describe(PROJECTS.SEARCH_CERTIFICATES.keyAlgorithm),
+        excludeKeyAlgorithm: z
+          .array(z.string().trim().min(1).max(255))
+          .max(100)
+          .optional()
+          .describe(PROJECTS.SEARCH_CERTIFICATES.excludeKeyAlgorithm),
         signatureAlgorithm: z.string().trim().optional().describe(PROJECTS.SEARCH_CERTIFICATES.signatureAlgorithm),
         keySizes: z.array(z.number()).optional().describe(PROJECTS.SEARCH_CERTIFICATES.keySizes),
         caIds: z.array(z.string().uuid()).optional().describe(PROJECTS.SEARCH_CERTIFICATES.caIds),

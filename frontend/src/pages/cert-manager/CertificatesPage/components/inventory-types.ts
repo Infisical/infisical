@@ -64,7 +64,10 @@ export const FILTER_FIELDS: FilterFieldDefinition[] = [
   {
     key: "keyAlgorithm",
     label: "Algorithm",
-    operators: [{ value: "in", label: "in" }],
+    operators: [
+      { value: "in", label: "in" },
+      { value: "notIn", label: "not in" }
+    ],
     valueType: "multi-select",
     options: [
       { value: "RSA_2048", label: "RSA-2048" },
@@ -163,7 +166,11 @@ export const filtersToSearchParams = (rules: FilterRule[]): TInventoryViewFilter
         }
         break;
       case "keyAlgorithm":
-        if (Array.isArray(rule.value) && rule.value.length > 0) {
+        if (rule.operator === "notIn") {
+          if (Array.isArray(rule.value) && rule.value.length > 0) {
+            params.excludeKeyAlgorithm = rule.value;
+          }
+        } else if (Array.isArray(rule.value) && rule.value.length > 0) {
           params.keyAlgorithm = rule.value;
         } else if (rule.value) {
           params.keyAlgorithm = rule.value as string;
@@ -232,11 +239,12 @@ export const getFilterChipLabel = (
 
   if (Array.isArray(rule.value)) {
     const values = rule.value;
+    const prefix = rule.operator === "notIn" ? `${fieldLabel} not in` : fieldLabel;
     if (values.length === 1) {
       const opt = options.find((o) => o.value === values[0]);
-      return `${fieldLabel}: ${opt?.label || values[0]}`;
+      return `${prefix}: ${opt?.label || values[0]}`;
     }
-    return `${fieldLabel}: ${values.length} selected`;
+    return `${prefix}: ${values.length} selected`;
   }
 
   if (rule.value instanceof Date) {

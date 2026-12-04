@@ -17,6 +17,7 @@ const InventoryViewFiltersSchema = z
     notBeforeFrom: z.coerce.date().optional(),
     enrollmentTypes: z.array(z.string().max(64)).max(10).optional(),
     keyAlgorithm: z.union([z.string().max(64), z.array(z.string().max(64)).max(50)]).optional(),
+    excludeKeyAlgorithm: z.array(z.string().max(64)).max(50).optional(),
     keySizes: z.array(z.number().int().positive()).max(10).optional(),
     caIds: z.array(z.string().uuid()).max(50).optional(),
     profileIds: z.array(z.string().uuid()).max(50).optional(),

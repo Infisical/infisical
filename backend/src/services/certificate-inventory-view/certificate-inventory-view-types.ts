@@ -8,6 +8,7 @@ export type TInventoryViewFilters = {
   notBeforeFrom?: Date;
   enrollmentTypes?: string[];
   keyAlgorithm?: string | string[];
+  excludeKeyAlgorithm?: string[];
   keySizes?: number[];
   caIds?: string[];
   profileIds?: string[];

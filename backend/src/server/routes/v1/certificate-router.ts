@@ -921,6 +921,12 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           .max(100)
           .optional()
           .describe(CERTIFICATES.SEARCH.keyAlgorithm),
+        excludeKeyAlgorithm: z
+          .array(z.string().trim().min(1).max(255))
+          .min(1)
+          .max(100)
+          .optional()
+          .describe(CERTIFICATES.SEARCH.excludeKeyAlgorithm),
         keySizes: z
           .array(z.number().int().positive())
           .min(1)
