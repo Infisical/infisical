@@ -6,7 +6,7 @@ import { DatabaseError } from "@app/lib/errors";
 import { selectAllTableCols } from "@app/lib/knex";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
-import { buildGatewayReachableSql } from "../../ce/models/gateway-transport";
+import { buildGatewayReachableSql } from "../../ce/data-access/gateway-reachability-sql";
 import { TGatewayRecord } from "../../ce/services/dependencies";
 import { Gateway } from "../models/gateway";
 import { GatewayPool } from "../models/gateway-pool";
