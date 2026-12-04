@@ -143,6 +143,7 @@ export const getAlertResourceType = (
 };
 
 export const MAX_CHANNELS = 10;
+export const MAX_ALERTS_PER_APPLICATION = 20;
 
 const ALERT_BEFORE_PATTERN = /^(\d{1,4})([dwmy])$/;
 const DAYS_PER_UNIT: Record<string, number> = { d: 1, w: 7, m: 30, y: 365 };

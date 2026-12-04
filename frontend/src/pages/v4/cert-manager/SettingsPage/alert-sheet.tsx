@@ -26,7 +26,6 @@ import { type TAlert, type TCertificateAlertEventType } from "@app/hooks/api/ale
 import { toChannelInput } from "@app/hooks/api/alerts/utils";
 
 import { readableFailure, saved } from "../../access/toast";
-import { availableFirst } from "../../components/available-first";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { ChannelsStep, ChannelTypeLabel } from "./alert-channels";
@@ -230,14 +229,12 @@ export const AlertReview = ({
 const DetailsStep = ({
   scope,
   isEditing,
-  usedEventTypes,
   draft,
   errors,
   onChange
 }: {
   scope: TCertificateAlertScope;
   isEditing: boolean;
-  usedEventTypes: ReadonlySet<TCertificateAlertEventType>;
   draft: TAlertDraft;
   errors: TFieldErrors;
   onChange: (patch: Partial<TAlertDraft>) => void;
@@ -250,15 +247,12 @@ const DetailsStep = ({
           label="Alert type"
           value={eventType}
           disabled={isEditing}
-          options={availableFirst(
-            getScopeEventGroups(scope).flatMap((group) =>
-              group.events.map((event) => ({
-                value: event,
-                label: ALERT_EVENT_LABELS[event],
-                group: group.label,
-                disabled: !isEditing && usedEventTypes.has(event)
-              }))
-            )
+          options={getScopeEventGroups(scope).flatMap((group) =>
+            group.events.map((event) => ({
+              value: event,
+              label: ALERT_EVENT_LABELS[event],
+              group: group.label
+            }))
           )}
           onChange={(value) => {
             const next = value as TCertificateAlertEventType;
@@ -321,8 +315,6 @@ const DetailsStep = ({
   );
 };
 
-const NO_USED_EVENT_TYPES: ReadonlySet<TCertificateAlertEventType> = new Set();
-
 type WizardProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -331,7 +323,6 @@ type WizardProps = {
   members: TMemberEmails;
   hasEnterprise: boolean;
   scope?: TCertificateAlertScope;
-  usedEventTypes?: ReadonlySet<TCertificateAlertEventType>;
 };
 
 export const AlertWizard = ({
@@ -341,18 +332,13 @@ export const AlertWizard = ({
   projectId,
   members,
   hasEnterprise,
-  scope = CERTIFICATE_MANAGER_SCOPE,
-  usedEventTypes = NO_USED_EVENT_TYPES
+  scope = CERTIFICATE_MANAGER_SCOPE
 }: WizardProps) => {
   const settings = useV4Adapter("certManagerSettings");
   const createAlert = settings.useCreateAlert();
   const updateAlert = settings.useUpdateAlert();
   const [initial] = useState(() =>
-    toAlertDraft(
-      alert
-        ? toAlertForm(alert, members)
-        : emptyAlertForm(getScopeEventTypes(scope).find((event) => !usedEventTypes.has(event)))
-    )
+    toAlertDraft(alert ? toAlertForm(alert, members) : emptyAlertForm(getScopeEventTypes(scope)[0]))
   );
   const [draft, setDraft] = useState(initial);
   const [errors, setErrors] = useState<TFieldErrors>({});
@@ -448,7 +434,6 @@ export const AlertWizard = ({
               <DetailsStep
                 scope={scope}
                 isEditing={Boolean(alert)}
-                usedEventTypes={usedEventTypes}
                 draft={draft}
                 errors={errors}
                 onChange={update}
