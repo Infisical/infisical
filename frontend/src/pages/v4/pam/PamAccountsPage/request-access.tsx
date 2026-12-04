@@ -22,12 +22,10 @@ import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
+  SheetAside,
   SheetBody,
   SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle
+  SheetFooter
 } from "@infisical/cipher/ui/sheet";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Switch } from "@infisical/cipher/ui/switch";
@@ -377,6 +375,7 @@ type RequestContext = {
   approvers: AccountApprovers;
   loaded: boolean;
   pendingRequestId?: string | null;
+  meta?: TPamAccountTypeMetadata;
   title: ReactNode;
   overview: ReactNode;
 };
@@ -453,7 +452,7 @@ const PendingRequestSheet = ({
   const cancelRequest = pamAccess.useCancelAccessRequest();
   const [bypassReason, setBypassReason] = useState("");
   const [pending, setPending] = useState(false);
-  const { target, account, isCredential, pendingRequestId } = context;
+  const { target, account, meta, accessType, isCredential, pendingRequestId } = context;
 
   const close = () => {
     setBypassReason("");
@@ -494,14 +493,23 @@ const PendingRequestSheet = ({
 
   return (
     <Sheet open={open} onOpenChange={(next) => !next && close()}>
-      <SheetContent size="md" pending={pending}>
-        <SheetHeader>
-          <SheetTitle>{context.title}</SheetTitle>
-          {account?.folderName && <SheetDescription>{account.folderName}</SheetDescription>}
-        </SheetHeader>
+      <SheetContent size="xl" pending={pending}>
+        <SheetAside
+          mainLabel="Request"
+          media={meta && <ProviderIcon icon={meta.icon} alt={meta.name} size="md" />}
+          title={account?.name ?? "Account"}
+          description={account?.folderName || undefined}
+          badges={
+            <>
+              {meta && <Badge tone="outline">{meta.name}</Badge>}
+              <AccessTypeBadge accessType={accessType} />
+            </>
+          }
+        >
+          {context.overview}
+        </SheetAside>
         <SheetBody>
           <Stack gap={24}>
-            {context.overview}
             {context.loaded ? (
               <PendingRequest
                 isCredential={isCredential}
@@ -754,6 +762,7 @@ export const RequestAccessSheet = ({
     pendingRequestId: isCredential
       ? account?.credentialPendingRequestId
       : account?.pendingRequestId,
+    meta,
     title: <AccessSheetTitle account={account} meta={meta} accessType={accessType} />,
     overview: <AccountOverview account={account} meta={meta} />
   };

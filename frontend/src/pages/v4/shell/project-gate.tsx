@@ -18,6 +18,18 @@ export const PageLoader = ({ label }: { label: string }) => {
   return report ? null : <Loader size="page" label={label} />;
 };
 
+const projectErrorStatus = (error: unknown) =>
+  error instanceof AxiosError ? (error.status ?? error.response?.status) : undefined;
+
+export const useProjectAccess = (projectId: string | undefined) => {
+  const { data, error } = useV4Adapter("access").useProject(projectId ?? "");
+  const status = projectErrorStatus(error);
+  return {
+    loaded: Boolean(projectId && data),
+    denied: Boolean(projectId) && (status === 403 || status === 404)
+  };
+};
+
 export const ProjectGate = ({
   projectId,
   children
@@ -31,7 +43,7 @@ export const ProjectGate = ({
   useLayoutEffect(() => {
     if (!isPending) setHandedOff(true);
   }, [isPending]);
-  const status = error instanceof AxiosError ? (error.status ?? error.response?.status) : undefined;
+  const status = projectErrorStatus(error);
   if (status === 404) return <V4NotFoundPage />;
   if (status === 403 && error instanceof AxiosError)
     return <V4ErrorPage error={error} reset={() => undefined} />;

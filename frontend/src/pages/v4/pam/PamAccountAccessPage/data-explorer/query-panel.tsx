@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type CSSProperties, type ReactNode, useId, useRef, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
@@ -9,12 +9,21 @@ import { Kbd } from "@infisical/cipher/ui/kbd";
 import { Spinner } from "@infisical/cipher/ui/spinner";
 import { PlayIcon } from "lucide-react";
 
+import { useFillHeight } from "../../../components/use-fill-height";
 import { ExportMenu } from "./export-menu";
 import type { QueryResult } from "./protocol";
-import { useFillHeight } from "./use-fill-height";
 import type { QueryTab } from "./use-tabs";
 
+import styles from "./data-explorer.module.css";
+
 const MAX_SQL_LENGTH = 50 * 1024;
+const DEFAULT_EDITOR_PERCENT = 35;
+const MIN_EDITOR_PERCENT = 15;
+const MAX_EDITOR_PERCENT = 80;
+const KEYBOARD_STEP_PERCENT = 5;
+
+const clampSplit = (percent: number) =>
+  Math.min(MAX_EDITOR_PERCENT, Math.max(MIN_EDITOR_PERCENT, percent));
 
 type ResultRow = { index: number; values: Record<string, unknown> };
 
@@ -58,13 +67,13 @@ const ResultsTable = ({ result }: { result: QueryResult }) => {
     text: (row) => cellText(row.values[name]),
     render: (row) =>
       row.values[name] === null || row.values[name] === undefined ? (
-        <span style={{ color: "var(--cipher-muted)" }}>NULL</span>
+        <span className={styles.muted}>NULL</span>
       ) : (
         cellText(row.values[name])
       )
   }));
   return (
-    <div ref={containerRef} style={{ position: "relative", flex: 1, minHeight: 0, minWidth: 0 }}>
+    <div ref={containerRef} className={styles.resultsFill}>
       {height !== undefined && (
         <div style={{ position: "absolute", inset: 0 }}>
           <DataTable
@@ -88,6 +97,82 @@ const ResultsTable = ({ result }: { result: QueryResult }) => {
   );
 };
 
+const ServerMessages = ({ messages }: { messages: string[] }) =>
+  messages.length === 0 ? null : (
+    <div role="log" aria-label="Server messages" className={styles.serverMessages}>
+      {messages.join("\n")}
+    </div>
+  );
+
+const ResizableSplit = ({ top, bottom }: { top: ReactNode; bottom: ReactNode }) => {
+  const [split, setSplit] = useState(DEFAULT_EDITOR_PERCENT);
+  const [isResizing, setIsResizing] = useState(false);
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+  const topPaneId = useId();
+
+  const splitFromPointer = (clientY: number) => {
+    const container = splitContainerRef.current;
+    if (!container) return;
+    const bounds = container.getBoundingClientRect();
+    if (bounds.height > 0) setSplit(clampSplit(((clientY - bounds.top) / bounds.height) * 100));
+  };
+
+  return (
+    <div
+      ref={splitContainerRef}
+      className={`${styles.fillColumn} ${styles.split}`}
+      data-resizing={isResizing || undefined}
+      style={{ "--explorer-editor-split": `${split}%` } as CSSProperties}
+    >
+      <div id={topPaneId} className={styles.topPane}>
+        {top}
+      </div>
+      <div
+        role="separator"
+        tabIndex={0}
+        aria-label="Resize the query editor"
+        aria-controls={topPaneId}
+        aria-orientation="horizontal"
+        aria-valuemin={MIN_EDITOR_PERCENT}
+        aria-valuemax={MAX_EDITOR_PERCENT}
+        aria-valuenow={Math.round(split)}
+        aria-valuetext={`Editor takes ${Math.round(split)}% of the height`}
+        className={styles.separator}
+        data-resizing={isResizing || undefined}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setIsResizing(true);
+        }}
+        onPointerMove={(event) => {
+          if (isResizing) splitFromPointer(event.clientY);
+        }}
+        onPointerUp={(event) => {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+          setIsResizing(false);
+        }}
+        onPointerCancel={() => setIsResizing(false)}
+        onDoubleClick={() => setSplit(DEFAULT_EDITOR_PERCENT)}
+        onKeyDown={(event) => {
+          const next = {
+            ArrowUp: split - KEYBOARD_STEP_PERCENT,
+            ArrowDown: split + KEYBOARD_STEP_PERCENT,
+            Home: MIN_EDITOR_PERCENT,
+            End: MAX_EDITOR_PERCENT
+          }[event.key];
+          if (next === undefined) return;
+          event.preventDefault();
+          setSplit(clampSplit(next));
+        }}
+      >
+        <div className={styles.separatorLine} />
+      </div>
+      <div className={styles.bottomPane}>{bottom}</div>
+    </div>
+  );
+};
+
 export const QueryPanel = ({
   tab,
   dialect,
@@ -106,20 +191,23 @@ export const QueryPanel = ({
   const [isRunning, setIsRunning] = useState(false);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [messages, setMessages] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
-
   const run = async (sql: string) => {
     if (!sql.trim() || isRunning) return;
     setIsRunning(true);
     setError(null);
+    setMessages([]);
     try {
       const next = await executeQuery(tab.connectionId, sql);
       onTransactionStateChange(next.transactionOpen);
       setResult(next);
+      setMessages(next.messages ?? []);
     } catch (cause) {
       // A rejection without a server reply (a dropped socket or a timeout) means the transaction is gone
       onTransactionStateChange(false);
       setError(cause instanceof Error ? cause.message : String(cause));
+      setMessages((cause as { messages?: string[] } | null)?.messages ?? []);
       setResult(null);
     } finally {
       setIsRunning(false);
@@ -135,17 +223,9 @@ export const QueryPanel = ({
       );
     if (error)
       return (
-        <div style={{ padding: "var(--cipher-space-12)" }}>
+        <div className={styles.padded}>
           <Alert tone="bad" title="Query failed">
-            <span
-              style={{
-                fontFamily: "var(--cipher-type-mono-font-family)",
-                whiteSpace: "pre-wrap",
-                overflowWrap: "anywhere"
-              }}
-            >
-              {error}
-            </span>
+            <span className={styles.mono}>{error}</span>
           </Alert>
         </div>
       );
@@ -169,18 +249,8 @@ export const QueryPanel = ({
   const fieldNames = result?.fields.map(({ name }) => name) ?? [];
 
   return (
-    <div style={{ display: "flex", flex: 1, flexDirection: "column", minHeight: 0, minWidth: 0 }}>
-      <div
-        role="toolbar"
-        aria-label={`${tab.title} actions`}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "var(--cipher-space-8)",
-          padding: "var(--cipher-space-8) var(--cipher-space-12)"
-        }}
-      >
+    <div className={styles.fillColumn}>
+      <div role="toolbar" aria-label={`${tab.title} actions`} className={styles.toolbar}>
         <div style={{ display: "flex", alignItems: "center", gap: "var(--cipher-space-8)" }}>
           {isRunning ? (
             <Button
@@ -227,43 +297,26 @@ export const QueryPanel = ({
         </div>
         {tab.isInTransaction && <Badge tone="warn">Transaction open</Badge>}
       </div>
-      <div style={{ padding: "0 var(--cipher-space-12)" }}>
-        <CodeEditor
-          aria-label={`${tab.title} SQL`}
-          value={tab.sql}
-          onChange={onSqlChange}
-          dialect={dialect}
-          onRun={run}
-          onSelectionChange={setSelected}
-          placeholder="Start writing SQL"
-          maxLength={MAX_SQL_LENGTH}
-          rows={10}
-          style={{ height: "26vh" }}
-        />
-      </div>
-      <div
-        style={{
-          display: "flex",
-          flex: 1,
-          flexDirection: "column",
-          minHeight: 0,
-          padding: "var(--cipher-space-12)"
-        }}
-      >
-        {renderResults()}
-      </div>
+      <ResizableSplit
+        top={
+          <CodeEditor
+            aria-label={`${tab.title} SQL`}
+            value={tab.sql}
+            onChange={onSqlChange}
+            dialect={dialect}
+            onRun={run}
+            onSelectionChange={setSelected}
+            placeholder="Start writing SQL"
+            maxLength={MAX_SQL_LENGTH}
+            className="flex-1"
+          />
+        }
+        bottom={renderResults()}
+      />
+      <ServerMessages messages={messages} />
       {!isRunning && result && !error && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "var(--cipher-space-8)",
-            padding: "0 var(--cipher-space-12) var(--cipher-space-8)",
-            color: "var(--cipher-muted)"
-          }}
-        >
-          <span style={{ fontVariantNumeric: "tabular-nums" }}>
+        <div className={styles.resultFooter}>
+          <span className={styles.tabularNums}>
             {`${rowLabel(result)} in ${result.executionTimeMs} ms`}
           </span>
           {result.rows.length > 0 && <ExportMenu rows={result.rows} columns={fieldNames} />}

@@ -33,6 +33,7 @@ import { Heading } from "@infisical/cipher/ui/text";
 import { Trash2Icon, UsersRoundIcon } from "lucide-react";
 
 import { AgentVaultDelegationScope, AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
+import type { TAgentVaultProductMember } from "@app/hooks/api/agentVault/types";
 
 import { useV4Adapter } from "../../../data/adapters";
 import { useDebounced } from "../../org/use-debounced";
@@ -43,7 +44,6 @@ import { Muted } from "../../ui";
 import {
   DELEGATION_DOCS_URL,
   MissingAccessBundlesHint,
-  SubjectName,
   delegationSubjects,
   subjectOnBehalfOf,
   type DelegationSubject
@@ -54,6 +54,10 @@ const CANDIDATE_LIMIT = 20;
 const TYPE_FIELD = "type";
 
 type Identity = { id: string; name: string };
+const pendingInvitation = (member: TAgentVaultProductMember) =>
+  member.type === AgentVaultMemberType.User && member.isOrgMembershipPending ? (
+    <PendingInvitationBadge />
+  ) : null;
 type Change =
   | { kind: "remove"; subject: DelegationSubject }
   | { kind: "all-members-on" }
@@ -105,6 +109,9 @@ const Content = ({ identity }: { identity: Identity }) => {
       (!typeFilter || member.type === typeFilter)
   );
   const candidateCount = available.data?.totalCount ?? 0;
+  const isAvailableLoading =
+    available.isPending || (available.isPlaceholderData && !candidates.length);
+  const isAddLocked = changing || available.isFetching;
   const searching = Boolean(debouncedSearch || typeFilter);
 
   const add = async (member: (typeof candidates)[number]) => {
@@ -179,23 +186,26 @@ const Content = ({ identity }: { identity: Identity }) => {
       id: "subject",
       header: "User or group",
       grow: true,
-      render: (subject) => <SubjectName name={subject.name} subtitle={subject.subtitle} />
+      text: (subject) => subject.name,
+      secondary: (subject) => subject.subtitle
     },
     {
       id: "added",
       header: "Added",
+      stack: "meta",
       render: (subject) => <span>{formatDate(subject.addedAt)}</span>
     },
     {
       id: "excluded",
       header: "Excluded bundles",
-      render: (subject) => (
-        <MissingAccessBundlesHint
-          bundles={subject.missingAccessBundles}
-          machineIdentityName={identity.name}
-          onBehalfOf={subjectOnBehalfOf(subject)}
-        />
-      )
+      render: (subject) =>
+        subject.missingAccessBundles.length > 0 && (
+          <MissingAccessBundlesHint
+            bundles={subject.missingAccessBundles}
+            machineIdentityName={identity.name}
+            onBehalfOf={subjectOnBehalfOf(subject)}
+          />
+        )
     }
   ];
 
@@ -204,19 +214,10 @@ const Content = ({ identity }: { identity: Identity }) => {
       id: "subject",
       header: "User or group",
       grow: true,
-      render: (member) => (
-        <Stack gap={4} align="start">
-          <SubjectName
-            name={memberDisplayName(member)}
-            subtitle={
-              member.type === AgentVaultMemberType.User ? member.email || member.username : "Group"
-            }
-          />
-          {member.type === AgentVaultMemberType.User && member.isOrgMembershipPending && (
-            <PendingInvitationBadge />
-          )}
-        </Stack>
-      )
+      text: memberDisplayName,
+      secondary: (member) =>
+        member.type === AgentVaultMemberType.User ? member.email || member.username : "Group",
+      badges: pendingInvitation
     },
     {
       id: "add",
@@ -225,7 +226,7 @@ const Content = ({ identity }: { identity: Identity }) => {
         <Button
           variant="outline"
           size="sm"
-          disabled={changing}
+          disabled={isAddLocked}
           aria-label={`Add ${memberDisplayName(member)} to the delegation`}
           onClick={() => add(member)}
         >
@@ -320,6 +321,7 @@ const Content = ({ identity }: { identity: Identity }) => {
                   label="In delegation"
                   rows={shown}
                   columns={inDelegationColumns}
+                  stackBelow={560}
                   rowActions={{
                     renderMenu: (subject) => (
                       <DropdownMenuItem
@@ -366,7 +368,7 @@ const Content = ({ identity }: { identity: Identity }) => {
                   columns={candidateColumns}
                   getRowId={(member) => `${member.type}:${member.id}`}
                   rowLabel={memberDisplayName}
-                  loading={available.isPending}
+                  loading={isAvailableLoading}
                   loadingRows={3}
                   empty={
                     available.error ? (
@@ -436,7 +438,7 @@ export const ManageDelegationSheet = ({
 
   return (
     <Sheet open={Boolean(machineIdentity)} onOpenChange={onOpenChange}>
-      <SheetContent size="md">{shown && <Content key={shown.id} identity={shown} />}</SheetContent>
+      <SheetContent size="lg">{shown && <Content key={shown.id} identity={shown} />}</SheetContent>
     </Sheet>
   );
 };

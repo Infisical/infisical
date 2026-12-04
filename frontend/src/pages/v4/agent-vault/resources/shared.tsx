@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { Avatar, AvatarFallback, AvatarGroup } from "@infisical/cipher/ui/avatar";
 import { Icon, type IconSource } from "@infisical/cipher/ui/icon";
 import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
@@ -131,22 +132,25 @@ export const ServiceIconStack = ({
   }, [hostPatterns, nativeServices]);
 
   if (icons.length === 0) return null;
-  const visible = icons.slice(0, maxVisible);
-  const hidden = icons.slice(maxVisible);
 
   return (
-    <Tooltip content={icons.map((icon) => icon.label).join(", ")}>
-      <Meta
-        mono={false}
-        className={css.stack}
-        tabIndex={0}
-        aria-label={icons.map((icon) => icon.label).join(", ")}
-      >
-        {visible.map((icon) => (
-          <Chip key={icon.key} icon={icon} />
-        ))}
-        {hidden.length > 0 && <span className={css.chipCount}>+{hidden.length}</span>}
-      </Meta>
-    </Tooltip>
+    <AvatarGroup
+      size={24}
+      max={maxVisible}
+      label={icons.map((icon) => icon.label).join(", ")}
+      data-row-interactive
+    >
+      {icons.map((icon) => (
+        <Avatar key={icon.key} label={icon.label}>
+          <AvatarFallback>
+            {icon.image ? (
+              <ProviderIcon icon={icon.image} alt="" size="sm" />
+            ) : (
+              <Icon icon={icon.icon ?? "globe"} size="var(--cipher-size-icon-small)" />
+            )}
+          </AvatarFallback>
+        </Avatar>
+      ))}
+    </AvatarGroup>
   );
 };

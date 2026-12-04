@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import {
   AlertDialog,
@@ -11,11 +11,11 @@ import {
   AlertDialogTitle,
   DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
-import { Badge } from "@infisical/cipher/ui/badge";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Link } from "@infisical/cipher/ui/link";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
@@ -29,8 +29,6 @@ import {
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
 import { Meta } from "@infisical/cipher/ui/text";
-import { Tooltip } from "@infisical/cipher/ui/tooltip";
-import { Link } from "@tanstack/react-router";
 
 import {
   buildCreateHookRequest,
@@ -42,53 +40,32 @@ import {
 } from "@app/components/agent-vault/hooks/hookSchema";
 import { UNCHANGED_SECRET } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import { agentVaultDescriptionSchema } from "@app/helpers/agentVaultDescription";
+import { isNativeServiceType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultHook } from "@app/hooks/api/agentVault/types";
 import { slugSchema } from "@app/lib/schemas";
 
 import { errorMessage, failed, readableFailure, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { ServiceIcon } from "./shared";
+import { ServiceGlyph, ServiceIconStack } from "./shared";
 
 const servicesRoute = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
-const SERVICES_SHOWN = 2;
 const nameSchema = slugSchema({ max: 64, field: "Name" });
 
-export const HookUsedBy = ({
-  orgId,
-  projectId,
-  usedBy,
-  shown = SERVICES_SHOWN
-}: {
-  orgId: string;
-  projectId: string;
-  usedBy: TAgentVaultHook["usedBy"];
-  shown?: number;
-}) => {
-  if (!usedBy.length) return <Meta>Unused</Meta>;
-  const hidden = usedBy.slice(shown);
-  return (
-    <Inline gap={4} align="center" wrap={shown > SERVICES_SHOWN}>
-      {usedBy.slice(0, shown).map((service) => (
-        <Badge key={service.id} tone="outline" asChild>
-          <Link
-            to={servicesRoute}
-            params={{ orgId, projectId }}
-            title={service.name}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />
-            {service.name}
-          </Link>
-        </Badge>
-      ))}
-      {hidden.length > 0 && (
-        <Tooltip content={hidden.map((service) => service.name).join(", ")}>
-          <Meta tabIndex={0}>+{hidden.length}</Meta>
-        </Tooltip>
-      )}
-    </Inline>
+export const HookUsedBy = ({ usedBy }: { usedBy: TAgentVaultHook["usedBy"] }) => {
+  const { hostPatterns, nativeServices } = useMemo(
+    () => ({
+      hostPatterns: usedBy
+        .filter((service) => !isNativeServiceType(service.type))
+        .map((service) => service.hostPattern ?? service.name),
+      nativeServices: usedBy
+        .filter((service) => isNativeServiceType(service.type))
+        .map((service) => ({ name: service.name, type: service.type }))
+    }),
+    [usedBy]
   );
+  if (!usedBy.length) return <Meta>Unused</Meta>;
+  return <ServiceIconStack hostPatterns={hostPatterns} nativeServices={nativeServices} />;
 };
 
 type THookDraft = { name: string; description: string; url: string; secret: string };
@@ -309,12 +286,23 @@ export const HookViewSheet = ({
               ["URL", <span title={hook.url}>{hook.url}</span>],
               [
                 "Used by",
-                <HookUsedBy
-                  orgId={orgId}
-                  projectId={projectId}
-                  usedBy={hook.usedBy}
-                  shown={hook.usedBy.length}
-                />
+                hook.usedBy.length ? (
+                  <Stack gap={4}>
+                    {hook.usedBy.map((service) => (
+                      <Inline key={service.id} gap={8} align="center">
+                        <ServiceGlyph
+                          hostPattern={service.hostPattern}
+                          serviceType={service.type}
+                        />
+                        <Link link={{ to: servicesRoute, params: { orgId, projectId } }}>
+                          {service.name}
+                        </Link>
+                      </Inline>
+                    ))}
+                  </Stack>
+                ) : (
+                  <Meta>Unused</Meta>
+                )
               ]
             ]}
           />

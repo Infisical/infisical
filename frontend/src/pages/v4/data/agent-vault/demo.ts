@@ -1245,7 +1245,13 @@ export const agentVaultDemo: AgentVaultAdapter = {
           (!term || memberName(member).toLowerCase().includes(term))
       );
     const { rows, totalCount } = slice(matched, limit);
-    return { data: { members: rows, totalCount }, isPending: false, error: null };
+    return {
+      data: { members: rows, totalCount },
+      isPending: false,
+      isPlaceholderData: false,
+      isFetching: false,
+      error: null
+    };
   },
   useSetDelegation: (projectId) =>
     fixtureMutation((dto: TSetAgentVaultDelegationDTO) => {

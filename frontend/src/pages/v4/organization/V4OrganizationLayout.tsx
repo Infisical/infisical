@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect } from "react";
+import { Toaster } from "@infisical/cipher/ui/sonner";
 import { Outlet, useMatches, useRouteContext } from "@tanstack/react-router";
 
 import { analytics } from "@app/lib/analytics";
@@ -36,7 +37,10 @@ export const V4OrganizationLayout = () => {
   return (
     <SessionProvider>
       {fullScreen ? (
-        <Outlet />
+        <>
+          <Outlet />
+          <Toaster />
+        </>
       ) : (
         <V4Shell>
           <Outlet />

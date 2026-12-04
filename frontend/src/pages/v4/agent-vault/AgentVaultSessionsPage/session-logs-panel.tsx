@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { FilterBar, type FilterBarFilter } from "@infisical/cipher/patterns/filter-bar";
+import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
@@ -7,6 +7,7 @@ import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table
 import { DateRangePicker, type DateRangePreset } from "@infisical/cipher/ui/date-range-picker";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Select } from "@infisical/cipher/ui/select";
 import { Meta, StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { Link } from "@tanstack/react-router";
@@ -43,6 +44,7 @@ import {
 } from "@app/hooks/api/agentVault/useAgentVaultSessionLogTimeline";
 
 import { useProjectPermission } from "../../access/permissions";
+import { useFillHeight } from "../../components/use-fill-height";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { UpgradeDialog } from "../AgentVaultSettingsPage/session-logs/upgrade-dialog";
@@ -74,7 +76,7 @@ const FILTER_SEARCH_STEP = 5000;
 const EMPTY_PAGE_STEP = 5;
 const UPLOAD_RECHECK_MS = 15_000;
 const ROW_HEIGHT = 48;
-const TABLE_HEIGHT = 640;
+const MIN_TABLE_HEIGHT = 320;
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 const WALK_AHEAD_ROWS = 30;
 
@@ -254,44 +256,46 @@ const logColumns = (startedThisYear: boolean): DataTableColumn<TAgentVaultSessio
     }
   },
   {
+    id: "method",
+    header: "Method",
+    width: 96,
+    mono: true,
+    dropFirst: true,
+    text: (record) => sessionLogMethodLabel(record)
+  },
+  {
+    id: "host",
+    header: "Host",
+    primary: true,
+    width: 200,
+    text: (record) => hostLabelOf(record),
+    render: (record) => (
+      <Inline gap={8} align="center" wrap={false} style={{ minWidth: 0 }}>
+        <ServiceIcon
+          hostPattern={
+            isSessionEndpoint(record.decision) || isInfisicalLogHost(record)
+              ? "infisical.com"
+              : record.host
+          }
+          serviceType={record.serviceType}
+        />
+        <span style={truncate}>{hostLabelOf(record)}</span>
+      </Inline>
+    )
+  },
+  {
     id: "request",
     header: "Request",
     grow: true,
-    primary: true,
-    text: (record) => hostLabelOf(record),
-    render: (record) => {
-      const summary = sessionLogRequestSummary(record);
-      return (
-        <Inline
-          gap={8}
-          align="center"
-          wrap={false}
-          style={{ minWidth: 0, overflow: "hidden" }}
-          title={[sessionLogMethodLabel(record), hostLabelOf(record), summary]
-            .filter(Boolean)
-            .join(" ")}
-        >
-          <ServiceIcon
-            hostPattern={
-              isSessionEndpoint(record.decision) || isInfisicalLogHost(record)
-                ? "infisical.com"
-                : record.host
-            }
-            serviceType={record.serviceType}
-          />
-          <span style={{ ...truncate, flexShrink: 0, maxWidth: "60%" }}>{hostLabelOf(record)}</span>
-          <Meta style={{ ...truncate, flex: "1 1 0" }}>
-            {[sessionLogMethodLabel(record), summary].filter(Boolean).join(" ")}
-          </Meta>
-        </Inline>
-      );
-    }
+    mono: true,
+    text: (record) => sessionLogRequestSummary(record) ?? ""
   },
   {
     id: "upstream",
     header: "Upstream",
     width: 96,
     mono: true,
+    dropFirst: true,
     render: (record) => {
       const status = upstreamOf(record);
       if (!status || status < 400) return status;
@@ -306,7 +310,11 @@ const logColumns = (startedThisYear: boolean): DataTableColumn<TAgentVaultSessio
   }
 ];
 
-const OUTCOME_FIELD = "outcome";
+const ALL_OUTCOMES = "all";
+const OUTCOME_OPTIONS = [
+  { value: ALL_OUTCOMES, label: "All outcomes" },
+  ...SESSION_LOG_OUTCOMES.map(({ decision, label }) => ({ value: decision, label }))
+];
 
 const livePresets = (): DateRangePreset[] => {
   const now = new Date();
@@ -405,12 +413,12 @@ export const SessionLogsPanel = ({
     return [...logColumnsForSession, addColumn];
   }, [canAddService, bundle, bundleDetail, startedThisYear]);
   const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<FilterBarFilter[]>([]);
+  const [tableRef, tableHeight] = useFillHeight<HTMLDivElement>();
+  const [decisionFilter, setDecisionFilter] = useState<string>();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const attachScroller = useCallback((node: HTMLDivElement | null) => {
     if (node) setScroller(node);
   }, []);
-  const decisionFilter = filters.find((filter) => filter.field === OUTCOME_FIELD)?.values[0];
 
   const { range, applyRange, isActive, canTail, isLive, isPausedForBudget, pauseForBudget } =
     useLiveTail(session);
@@ -775,54 +783,50 @@ export const SessionLogsPanel = ({
         </Button>
       </Inline>
     );
-  else if (!hasNextPage && visible.length * ROW_HEIGHT > TABLE_HEIGHT) end = "No more requests";
+  else if (!hasNextPage && visible.length * ROW_HEIGHT > (tableHeight ?? MIN_TABLE_HEIGHT))
+    end = "No more requests";
 
   const settingsLink = canEditSessionLogSettings && !isDefaultStorage && (
     <SettingsLink orgId={orgId} projectId={projectId} />
   );
 
   return (
-    <Stack gap={12}>
+    <Stack gap={12} style={{ flex: 1 }}>
       {canSearch && (
         <FilterBar
           label="Session log filters"
-          editor="batched"
           width="fill"
           searchLabel="Search requests"
           searchPlaceholder="Search host, path, method, tool, service, statement or output"
           searchValue={search}
           onSearchChange={setSearch}
-          fields={[
-            {
-              key: OUTCOME_FIELD,
-              label: "Outcome",
-              type: "select",
-              options: SESSION_LOG_OUTCOMES.map(({ decision, label }) => ({
-                value: decision,
-                label
-              }))
-            }
-          ]}
-          value={filters}
-          onChange={setFilters}
           actions={
-            <DateRangePicker
-              aria-label="Time range"
-              placeholder="Entire session"
-              align="end"
-              withTime
-              value={range ?? undefined}
-              presets={isActive ? livePresets() : undefined}
-              disabled={[
-                { before: startOfDay(new Date(session.createdAt)) },
-                { after: new Date() }
-              ]}
-              onValueChange={(next) =>
-                applyRange(
-                  next?.from && next.to ? { from: next.from, to: endOfMinute(next.to) } : null
-                )
-              }
-            />
+            <>
+              <Select
+                label="Outcome"
+                width="sm"
+                value={decisionFilter ?? ALL_OUTCOMES}
+                options={OUTCOME_OPTIONS}
+                onChange={(next) => setDecisionFilter(next === ALL_OUTCOMES ? undefined : next)}
+              />
+              <DateRangePicker
+                aria-label="Time range"
+                placeholder="Entire session"
+                align="end"
+                withTime
+                value={range ?? undefined}
+                presets={isActive ? livePresets() : undefined}
+                disabled={[
+                  { before: startOfDay(new Date(session.createdAt)) },
+                  { after: new Date() }
+                ]}
+                onValueChange={(next) =>
+                  applyRange(
+                    next?.from && next.to ? { from: next.from, to: endOfMinute(next.to) } : null
+                  )
+                }
+              />
+            </>
           }
         />
       )}
@@ -905,37 +909,43 @@ export const SessionLogsPanel = ({
         </Inline>
       )}
 
-      <DataTable<TAgentVaultSessionLogRecord>
-        ghost={false}
-        label="Session requests"
-        rows={visible}
-        columns={columns}
-        getRowId={sessionLogRecordKey}
-        rowLabel={(record) => `${sessionLogMethodLabel(record)} ${hostLabelOf(record)}`}
-        onRowActivate={setOpened}
-        loading={isOpening}
-        refreshing={isStillSearching || isStillLoading}
-        virtual
-        rowHeight={ROW_HEIGHT}
-        height={TABLE_HEIGHT}
-        containerRef={attachScroller}
-        end={visible.length ? end : undefined}
-        persistentStatus={
-          isTruncated && liveState !== "paused"
-            ? `Showing the most recent ${records.length.toLocaleString()} requests. Pick a time range to see further back.`
-            : undefined
-        }
-        empty={
-          <EmptyState
-            size="sm"
-            media="bare"
-            icon="history"
-            title={emptyTitle}
-            description={emptyDescription}
-            actions={emptyAction}
-          />
-        }
-      />
+      <div ref={tableRef} style={{ position: "relative", flex: 1 }}>
+        {tableHeight !== undefined && (
+          <div style={{ position: "absolute", inset: 0 }}>
+            <DataTable<TAgentVaultSessionLogRecord>
+              ghost={false}
+              label="Session requests"
+              rows={visible}
+              columns={columns}
+              getRowId={sessionLogRecordKey}
+              rowLabel={(record) => `${sessionLogMethodLabel(record)} ${hostLabelOf(record)}`}
+              onRowActivate={setOpened}
+              loading={isOpening}
+              refreshing={isStillSearching || isStillLoading}
+              virtual
+              rowHeight={ROW_HEIGHT}
+              height={Math.max(tableHeight, MIN_TABLE_HEIGHT)}
+              containerRef={attachScroller}
+              end={visible.length ? end : undefined}
+              persistentStatus={
+                isTruncated && liveState !== "paused"
+                  ? `Showing the most recent ${records.length.toLocaleString()} requests. Pick a time range to see further back.`
+                  : undefined
+              }
+              empty={
+                <EmptyState
+                  size="sm"
+                  media="bare"
+                  icon="history"
+                  title={emptyTitle}
+                  description={emptyDescription}
+                  actions={emptyAction}
+                />
+              }
+            />
+          </div>
+        )}
+      </div>
 
       <SessionLogDetailsDialog record={opened} onClose={() => setOpened(null)} />
       {serviceRequest && bundle?.id && (

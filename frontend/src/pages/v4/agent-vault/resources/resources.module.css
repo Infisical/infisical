@@ -9,17 +9,6 @@
   background: var(--cipher-inset);
 }
 
-.stack {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cipher-space-2);
-}
-
-.chipCount {
-  composes: chip;
-  font-size: var(--cipher-type-caption-font-size);
-}
-
 .detailPage {
   container-type: inline-size;
 }

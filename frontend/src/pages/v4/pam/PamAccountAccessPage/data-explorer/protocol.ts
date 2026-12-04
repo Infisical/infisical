@@ -43,6 +43,7 @@ export type QueryResult = {
   transactionOpen: boolean;
   command: string;
   executionTimeMs: number;
+  messages?: string[];
 };
 
 export type DataExplorerServerMessage =
@@ -64,6 +65,7 @@ export type DataExplorerServerMessage =
       error: string;
       detail?: string;
       hint?: string;
+      messages?: string[];
     }
   | {
       type: "connection-opened";

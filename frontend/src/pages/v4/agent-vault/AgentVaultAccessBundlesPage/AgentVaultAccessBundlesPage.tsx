@@ -138,7 +138,7 @@ const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string 
       id: "serviceCount",
       header: "Services",
       sortable: true,
-      width: 176,
+      width: 128,
       render: (bundle) =>
         bundle.hostPatterns.length || bundle.nativeServices.length ? (
           <ServiceIconStack
