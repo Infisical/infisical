@@ -19,6 +19,7 @@ import {
   VerificationCodeResend
 } from "@app/components/v3";
 import { ROUTE_PATHS } from "@app/const/routes";
+import { getFirstTouch, getSignupPageUri } from "@app/helpers/firstTouch";
 import { isInfisicalCloud } from "@app/helpers/platform";
 import { getHubSpotUtk } from "@app/helpers/utmTracking";
 import { useSendEmailVerificationCode } from "@app/hooks/api";
@@ -60,7 +61,9 @@ export const SignupSsoPage = () => {
     const { token: accessToken } = await completeAccountSignup.mutateAsync({
       type: "alias",
       code,
-      hubspotUtk: getHubSpotUtk()
+      hubspotUtk: getHubSpotUtk(),
+      firstTouch: getFirstTouch(),
+      signupPageUri: getSignupPageUri()
     });
 
     SecurityClient.setSignupToken("");

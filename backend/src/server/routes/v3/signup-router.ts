@@ -13,6 +13,7 @@ import { GenericResourceNameSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { CompleteAccountType } from "@app/services/auth/auth-signup-type";
+import { AttributionUrlSchema, SignupFirstTouchSchema } from "@app/services/telemetry/signup-attribution";
 import { PostHogEventTypes, SignupAttributionType, SignupSource } from "@app/services/telemetry/telemetry-types";
 
 import { SanitizedUserSchema } from "../sanitizedSchemas";
@@ -121,12 +122,16 @@ export const registerSignupRouter = async (server: FastifyZodProvider) => {
           attributionSource: z.string().trim().optional(),
           password: PasswordPolicySchema,
           organizationName: GenericResourceNameSchema.optional(),
-          hubspotUtk: z.string().trim().max(512).optional()
+          hubspotUtk: z.string().trim().max(512).optional(),
+          firstTouch: SignupFirstTouchSchema.optional(),
+          signupPageUri: AttributionUrlSchema.optional()
         }),
         z.object({
           type: z.literal(CompleteAccountType.Alias),
           code: z.string().trim(),
-          hubspotUtk: z.string().trim().max(512).optional()
+          hubspotUtk: z.string().trim().max(512).optional(),
+          firstTouch: SignupFirstTouchSchema.optional(),
+          signupPageUri: AttributionUrlSchema.optional()
         })
       ]),
       response: {
@@ -152,13 +157,16 @@ export const registerSignupRouter = async (server: FastifyZodProvider) => {
 
       if (user.email) {
         void server.services.telemetry.sendLoopsEvent(user.email, user.firstName || "", user.lastName || "");
-        void server.services.telemetry.sendHubSpotSignupEvent(
-          user.email,
-          isInvitedUser ? "invite" : authMethod,
-          user.firstName || "",
-          user.lastName || "",
-          req.body.hubspotUtk
-        );
+        void server.services.telemetry.sendHubSpotSignupEvent({
+          email: user.email,
+          signupMethod: isInvitedUser ? "invite" : authMethod,
+          firstName: user.firstName || "",
+          lastName: user.lastName || "",
+          hubspotUtk: req.body.hubspotUtk,
+          firstTouch: req.body.firstTouch,
+          signupPageUri: req.body.signupPageUri,
+          ipAddress: req.realIp
+        });
       }
 
       const bodyAttributionSource = "attributionSource" in req.body ? req.body.attributionSource : undefined;
