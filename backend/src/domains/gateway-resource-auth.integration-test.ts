@@ -4,9 +4,9 @@ import { TableName } from "@app/db/schemas";
 import { crypto } from "@app/lib/crypto";
 
 import { RuleViolationError } from "./lib/errors";
+import { InMemoryKeyStore } from "./lib/key-store/testing/in-memory-key-store";
 import { FakeMailer } from "./lib/mail/testing/fake-mailer";
-import { setupIntegration } from "./lib/testing/integration";
-import { randomId } from "./lib/testing/integration/run";
+import { randomId, setupIntegration } from "./lib/testing/integration";
 import { sealKnexTransaction } from "./lib/transactions";
 import { ActorPermission } from "./platform/access-control/ce/module";
 import { EventsModule } from "./platform/events/ce/module";
@@ -75,7 +75,7 @@ describe("Gateway with Resource Auth on Postgres", () => {
       mailer: new FakeMailer(),
       isCloud: false,
       isSecondaryInstance: false,
-      getLoadTracker: () => undefined,
+      keyStore: new InMemoryKeyStore(),
       kmsDataKeyService: kms.kmsDataKeyService,
       kmsRootKeyService: kms.kmsRootKeyService,
       orgPermissionService,
