@@ -106,13 +106,16 @@ type THealthCheckOutcome =
   | { result: THealthCheckCommandResult; skipped?: never }
   | { result?: never; skipped: HealthCheckSkipReason; destination?: PkiSync };
 
+// A sync's linked certificates that are revoked, expired or renewed are not delivered, so they don't count.
+const NO_CERTIFICATE_DATA_MESSAGE =
+  "The health check did not run because it uses a variable that names a certificate and this sync has no active certificate linked. Link an active certificate";
+
 const SKIP_MESSAGES: Record<HealthCheckSkipReason, string> = {
   [HealthCheckSkipReason.SyncGone]: "This sync no longer exists.",
   [HealthCheckSkipReason.CommandCleared]: "This sync no longer has a health check configured.",
   [HealthCheckSkipReason.SyncInProgress]:
     "The health check did not run because a sync is already delivering to this host. Try again in a moment.",
-  [HealthCheckSkipReason.NoCertificateData]:
-    "The health check did not run because it uses a variable that names a certificate and this sync has none linked. Link a certificate, or use {{certificateDirectory}}.",
+  [HealthCheckSkipReason.NoCertificateData]: `${NO_CERTIFICATE_DATA_MESSAGE}, or use {{certificateDirectory}}.`,
   [HealthCheckSkipReason.NotSupported]: "Health checks are not supported for this destination."
 };
 
@@ -120,7 +123,7 @@ export const getHealthCheckSkipMessage = (reason: HealthCheckSkipReason, destina
   reason === HealthCheckSkipReason.NoCertificateData &&
   destination &&
   !isHostCommandVariableAvailable(destination, HostCommandVariable.CertificateDirectory)
-    ? "The health check did not run because it uses a variable that names a certificate and this sync has none linked. Link a certificate."
+    ? `${NO_CERTIFICATE_DATA_MESSAGE}.`
     : SKIP_MESSAGES[reason];
 
 export type TPkiSyncHealthCheckQueueFactory = ReturnType<typeof pkiSyncHealthCheckQueueFactory>;

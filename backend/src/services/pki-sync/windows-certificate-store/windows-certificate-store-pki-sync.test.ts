@@ -455,6 +455,14 @@ describe("Windows Certificate Store destination record", () => {
     expect(held).toEqual([recorded[1]]);
   });
 
+  test("holds a binding with SNI that shares its host name and port with one still in the settings", () => {
+    const recorded = [
+      { siteName: "shop", ipAddress: "10.0.0.5", port: 443, hostname: "shop.example.com", sni: true, created: true }
+    ];
+    const configured = [{ siteName: "shop", ipAddress: "*", port: 443, hostname: "shop.example.com", sni: true }];
+    expect(planBindingRelease(recorded, configured)).toEqual({ release: [], held: recorded });
+  });
+
   test("matches a recorded binding to the settings without regard to case", () => {
     const recorded = [
       {
