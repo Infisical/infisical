@@ -14,7 +14,6 @@ import (
 	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
-	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -397,71 +396,6 @@ func TestAutoApprovalCatalog_SecretChangeOnlyChecks(t *testing.T) {
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "%s", apierr.Body(res.Body))
 		require.Subset(t, ticketChecksIn(t, res.Body), timingChecks)
 	})
-
-	t.Run("should not offer the ticket timing checks to PAM access policies", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		tn := h.NewTenant(t)
-		fixture.NewAppConnection(t, tn, fixture.JiraAPITokenAppConnection)
-		folderID := newPamFolder(t, tn)
-
-		// Action
-
-		res, err := tn.Admin.API.GetSecretChangeApprovalPolicyAutoApprovalCatalogWithResponse(t.Context(),
-			&api.GetSecretChangeApprovalPolicyAutoApprovalCatalogParams{Scope: "pam-folder", Id: folderID.String()})
-
-		// Assert
-		require.NoError(t, err)
-		require.Equalf(t, http.StatusOK, res.StatusCode(), "%s", apierr.Body(res.Body))
-		checks := ticketChecksIn(t, res.Body)
-		require.Contains(t, checks, "status")
-		for _, check := range timingChecks {
-			require.NotContains(t, checks, check)
-		}
-	})
-
-	t.Run("should refuse a PAM access policy that uses a ticket timing check or names a machine identity", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		tn := h.NewTenant(t)
-		jiraConn := fixture.NewAppConnection(t, tn, fixture.JiraAPITokenAppConnection)
-		folderID := newPamFolder(t, tn)
-		identity := tn.NewMachineIdentity(t)
-		cases := []struct {
-			config  autoApprovalConfig
-			message string
-		}{
-			{
-				autoApprovalConfig{Inputs: []autoApprovalInput{ticketInput(jiraConn)}, Rules: []autoApprovalRule{ticketRule(ticketCheck(jiraConn, "created-after-change"))}},
-				"Rule 'jira ticket': 'Jira ticket was created after the secret change' from Jira can't be used for auto-approval on this type of policy",
-			},
-			{
-				autoApprovalConfig{Inputs: []autoApprovalInput{}, Rules: []autoApprovalRule{trustedRequesterRule("identity:" + identity.ID.String())}},
-				fmt.Sprintf("Rule 'trusted requester': 'Requester is' takes users as 'user:<id>' and groups as 'group:<id>', and 'identity:%s' is neither", identity.ID),
-			},
-		}
-
-		for _, c := range cases {
-			// Action
-			res, err := tn.Admin.API.CreatePamAccessApprovalPolicyWithBodyWithResponse(t.Context(), "application/json",
-				jsonBody(t, map[string]any{
-					"scope":        "pam-folder",
-					"scopeId":      folderID,
-					"name":         "pam-" + id.Short(),
-					"steps":        []map[string]any{{"requiredApprovals": 1, "approvers": []map[string]any{{"type": "user", "id": tn.Admin.ID}}}},
-					"conditions":   []any{},
-					"constraints":  map[string]any{"accessDuration": map[string]any{"min": "1m", "max": "1h"}},
-					"autoApproval": c.config,
-				}))
-
-			// Assert
-			require.NoError(t, err)
-			require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "%s", apierr.Body(res.Body))
-			require.Equal(t, c.message, res.JSON400.Message)
-		}
-	})
 }
 
 // jiraProtectedProject is a project whose dev:/ is under a policy with one Jira ticket
@@ -630,14 +564,6 @@ func policyBody(t *testing.T, proj *fixture.Project, approver *harness.Principal
 	}
 	withAutoApproval(t, config)(&body)
 	return body
-}
-
-func newPamFolder(t *testing.T, tn *harness.Tenant) uuid.UUID {
-	t.Helper()
-	res, err := tn.Admin.API.CreatePamFolderWithResponse(t.Context(), api.CreatePamFolderJSONRequestBody{Name: "folder-" + id.Short()})
-	require.NoError(t, err)
-	require.NotNilf(t, res.JSON200, "creating a PAM folder returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-	return res.JSON200.Folder.Id
 }
 
 // ticketChecksIn lists the checks a catalog offers on a Jira connection's submitted ticket.

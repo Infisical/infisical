@@ -1,6 +1,7 @@
 package accessrequests_test
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -232,6 +233,84 @@ func TestPamAccessAutoApproval_Catalog(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusNotFound, res.StatusCode(), "body: %s", apierr.Body(res.Body))
+	})
+}
+
+func TestPamAccessAutoApproval_SecretChangeOnlyChecks(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+	timingChecks := []string{"created-after-change", "created-before-change"}
+
+	t.Run("should not offer the ticket timing checks that only secret change policies can use", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		fixture.NewAppConnection(t, tn, fixture.JiraAPITokenAppConnection)
+		folder := pam.NewFolder(t, tn)
+
+		// Action
+		res, err := tn.Admin.API.GetPamAccessAutoApprovalCatalogWithResponse(t.Context(), &api.GetPamAccessAutoApprovalCatalogParams{
+			Scope: api.GetPamAccessAutoApprovalCatalogParamsScopePamFolder, Id: folder.ID.String(),
+		})
+
+		// Assert
+		require.NoError(t, err)
+		require.NotNilf(t, res.JSON200, "reading the catalog returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		checks := []string{}
+		for _, conn := range res.JSON200.Connections {
+			for _, subject := range conn.Subjects {
+				if conn.App != "jira" || subject.Id != "submitted-ticket" {
+					continue
+				}
+				for _, constraint := range subject.Constraints {
+					checks = append(checks, constraint.Id)
+				}
+			}
+		}
+		require.Contains(t, checks, "status")
+		for _, check := range timingChecks {
+			require.NotContains(t, checks, check)
+		}
+	})
+
+	t.Run("should refuse a policy that uses a ticket timing check or names a machine identity", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		jira := fixture.NewAppConnection(t, tn, fixture.JiraAPITokenAppConnection)
+		folder := pam.NewFolder(t, tn)
+		identity := tn.NewMachineIdentity(t)
+		ticket := map[string]any{"connectionId": jira.ID, "subject": "submitted-ticket"}
+		cases := []struct {
+			rule    map[string]any
+			message string
+		}{
+			{
+				map[string]any{"inputs": []any{ticket}, "rules": []map[string]any{{
+					"name":       "rule-" + id.Short(),
+					"conditions": []map[string]any{{"connectionId": jira.ID, "subject": "submitted-ticket", "constraint": "created-after-change", "values": []string{}}},
+				}}},
+				"'Jira ticket was created after the secret change' from Jira can't be used for auto-approval on this type of policy",
+			},
+			{
+				requesterRule("identity:" + identity.ID.String()),
+				fmt.Sprintf("'Requester is' takes users as 'user:<id>' and groups as 'group:<id>', and 'identity:%s' is neither", identity.ID),
+			},
+		}
+
+		for _, c := range cases {
+			body := policyBody(folder, "policy-"+id.Short(), "1h", []uuid.UUID{tn.Admin.ID})
+			body["autoApproval"] = c.rule
+
+			// Action
+			res := createPolicy(t, tn.Admin, body)
+
+			// Assert
+			require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "body: %s", apierr.Body(res.Body))
+			require.Contains(t, apierr.Message(res.Body), c.message)
+		}
 	})
 }
 
