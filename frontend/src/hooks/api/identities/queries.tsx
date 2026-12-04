@@ -1,4 +1,4 @@
-import { useQuery, UseQueryOptions } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, UseQueryOptions } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 import { useOrganization } from "@app/context";
@@ -59,6 +59,11 @@ export const identitiesKeys = {
   getIdentityLdapAuth: (identityId: string) => [{ identityId }, "identity-ldap-auth"] as const,
   getIdentityTokensTokenAuth: (identityId: string) =>
     [{ identityId }, "identity-tokens-token-auth"] as const,
+  // Extends the key above, so invalidating that one refetches every page.
+  getIdentityTokensTokenAuthPage: (
+    identityId: string,
+    pagination: { offset: number; limit: number }
+  ) => [...identitiesKeys.getIdentityTokensTokenAuth(identityId), pagination] as const,
   getIdentityProjectMemberships: (identityId: string) =>
     [{ identityId }, "identity-project-memberships"] as const,
   // The membership list is filtered to the viewing org (Membership.scopeOrgId),
@@ -368,21 +373,29 @@ export const useGetIdentityLdapAuth = (
 };
 
 export const useGetIdentityTokensTokenAuth = (
-  identityId: string,
+  {
+    identityId,
+    offset = 0,
+    limit = 20
+  }: {
+    identityId: string;
+    offset?: number;
+    limit?: number;
+  },
   options?: TReactQueryOptions["options"]
 ) => {
   return useQuery({
-    queryKey: identitiesKeys.getIdentityTokensTokenAuth(identityId),
+    queryKey: identitiesKeys.getIdentityTokensTokenAuthPage(identityId, { offset, limit }),
     queryFn: async () => {
-      const {
-        data: { tokens }
-      } = await apiRequest.get<{ tokens: IdentityAccessToken[] }>(
-        `/api/v1/auth/token-auth/identities/${identityId}/tokens`
+      const { data } = await apiRequest.get<{ tokens: IdentityAccessToken[]; totalCount: number }>(
+        `/api/v1/auth/token-auth/identities/${identityId}/tokens`,
+        { params: { offset, limit } }
       );
-      return tokens;
+      return data;
     },
     staleTime: 0,
     gcTime: 0,
+    placeholderData: keepPreviousData,
     ...options,
     enabled: Boolean(identityId) && (options?.enabled ?? true)
   });
