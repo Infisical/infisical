@@ -7,6 +7,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionActions,
+  ProjectPermissionAuditLogsActions,
   ProjectPermissionInsightsActions,
   ProjectPermissionSecretActions,
   ProjectPermissionSub
@@ -217,6 +218,18 @@ describe("applyOauthScopeToProjectRules", () => {
 
       expect(ability.can(ProjectPermissionInsightsActions.Read, ProjectPermissionSub.Insights)).toBe(true);
       expect(ability.can(ProjectPermissionInsightsActions.GenerateReport, ProjectPermissionSub.Insights)).toBe(false);
+    }
+  );
+
+  test.each([OauthScope.SecretsDescribe, OauthScope.SecretsRead])(
+    "%s lets the user read audit logs without changing their settings",
+    (scope) => {
+      const ability = createMongoAbility(
+        applyOauthScopeToProjectRules([{ action: "manage", subject: "all" }], [scope])
+      );
+
+      expect(ability.can(ProjectPermissionAuditLogsActions.Read, ProjectPermissionSub.AuditLogs)).toBe(true);
+      expect(ability.can(ProjectPermissionAuditLogsActions.Edit, ProjectPermissionSub.AuditLogs)).toBe(false);
     }
   );
 

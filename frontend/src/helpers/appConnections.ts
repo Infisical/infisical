@@ -59,6 +59,7 @@ import { AzureBlobStorageConnectionMethod } from "@app/hooks/api/appConnections/
 import { AzureDNSConnectionMethod } from "@app/hooks/api/appConnections/types/azure-dns-connection";
 import { AzureEntraIdConnectionMethod } from "@app/hooks/api/appConnections/types/azure-entra-id-connection";
 import { BitbucketConnectionMethod } from "@app/hooks/api/appConnections/types/bitbucket-connection";
+import { BuildkiteConnectionMethod } from "@app/hooks/api/appConnections/types/buildkite-connection";
 import { ChecklyConnectionMethod } from "@app/hooks/api/appConnections/types/checkly-connection";
 import { ChefConnectionMethod } from "@app/hooks/api/appConnections/types/chef-connection";
 import { CircleCIConnectionMethod } from "@app/hooks/api/appConnections/types/circleci-connection";
@@ -768,6 +769,12 @@ export const APP_CONNECTION_MAP: Record<
     image: "Coolify.png",
     category: "HOSTING",
     description: "Application, service and database access for Coolify."
+  },
+  [AppConnection.Buildkite]: {
+    name: "Buildkite",
+    image: "Buildkite.png",
+    category: "CI/CD",
+    description: "Cluster secret access for Buildkite."
   }
 };
 
@@ -913,6 +920,7 @@ export const getAppConnectionMethodDetails = (
     case JiraConnectionMethod.ApiToken:
     case JenkinsConnectionMethod.ApiToken:
     case CoolifyConnectionMethod.ApiToken:
+    case BuildkiteConnectionMethod.ApiToken:
       return { name: "API Token", icon: KeyRoundIcon };
     case VenafiConnectionMethod.ApiKey:
       return { name: "API Key", icon: KeyRoundIcon };

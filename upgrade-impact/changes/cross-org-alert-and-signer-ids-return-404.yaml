@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: low
-title: Another organization's alert or signer ID returns 404
-description: Reading, updating or deleting an alert of any type under /api/v1/alerts/:alertId, and every /api/v1/cert-manager/signers/:signerId route, return 404 instead of 403 for an ID that belongs to another organization.
-action: Update clients that treat 403 as "exists in another organization" to handle 404 for those routes.
