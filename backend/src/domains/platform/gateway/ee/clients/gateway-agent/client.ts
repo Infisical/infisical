@@ -1,4 +1,3 @@
-/* eslint-disable max-classes-per-file */
 import http from "node:http";
 
 import { HttpStatusCode } from "axios";
@@ -31,10 +30,9 @@ import {
   WinRmRpcResponse
 } from "../../../ce/models/gateway-agent";
 import { TGatewayAgent } from "../../../ce/services/dependencies";
+import { GatewayRpcResponseTooLargeError } from "./errors";
 
 type GatewayRpcRawResponse = { status: number; text: string };
-
-export class GatewayRpcResponseTooLargeError extends Error {}
 
 const MAX_LARGE_RPC_RESPONSE_BYTES = 16 * 1024 * 1024;
 const MAX_SMALL_RPC_RESPONSE_BYTES = 1024 * 1024;

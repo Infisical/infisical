@@ -12,7 +12,7 @@ import {
   buildGatewayLastSeenSql,
   buildGatewayProbedSql,
   buildGatewayReachableSql
-} from "../../ce/models/gateway-transport";
+} from "../../ce/data-access/gateway-reachability-sql";
 import { TGatewayWithOrgName } from "../../ce/services/dependencies";
 import { Gateway } from "../models/gateway";
 import {

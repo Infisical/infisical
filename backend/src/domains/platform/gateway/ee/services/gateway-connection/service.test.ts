@@ -13,7 +13,8 @@ import {
   GatewayTransport,
   PAM_INFO_OID
 } from "../../../ce/models/gateway-tunnel";
-import { FakeGatewayAgent, FakeGatewayConnectionService } from "../../../ce/testing/fake-gateway-connection-service";
+import { FakeGatewayAgent } from "../../../ce/testing/fake-gateway-agent";
+import { FakeGatewayConnectionService } from "../../../ce/testing/fake-gateway-connection-service";
 import { Gateway } from "../../models/gateway";
 import { FakeRelayCredentialIssuer } from "../../testing/fake-relay-credential-issuer";
 import { buildInMemoryGatewayStores } from "../../testing/in-memory-gateway-stores";

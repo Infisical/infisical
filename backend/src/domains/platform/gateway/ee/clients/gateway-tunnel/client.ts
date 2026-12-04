@@ -16,7 +16,7 @@ import { assertHostNotInfisicalInfrastructure, verifyHostInputValidity } from "@
 import { GATEWAY_IDENTITY_URI_PREFIX, GatewayProxyProtocol } from "../../../ce/models/gateway-tunnel";
 import { TGatewayProxyOptions, TGatewayProxyServer } from "../../../ce/services/dependencies";
 import { isGatewayTransportFailure } from "../../models/gateway-attempt";
-import { TGatewayAttemptContext, TGatewayLoadCache } from "../../services/dependencies";
+import { TGatewayAttemptContext, TGatewayLoadCache, TGatewayTunnelClient } from "../../services/dependencies";
 
 const DEFAULT_RELAY_CONNECTION_TIMEOUT_MS = 100000;
 
@@ -217,7 +217,7 @@ const createGatewayConnection = async (
   });
 };
 
-export class GatewayTunnelClient {
+export class GatewayTunnelClient implements TGatewayTunnelClient {
   constructor(
     private readonly loadCache: TGatewayLoadCache,
     private readonly attemptContext: TGatewayAttemptContext

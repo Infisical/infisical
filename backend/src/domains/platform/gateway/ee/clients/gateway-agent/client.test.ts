@@ -3,6 +3,7 @@ import { AddressInfo } from "node:net";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { Pkcs11ErrorCode, WinRmRpcEndpoint } from "../../../ce/models/gateway-agent";
 import { GatewayAgentClient } from "./client";
 
 vi.mock("@app/lib/logger", () => ({
@@ -148,6 +149,93 @@ describe("GatewayAgentClient", () => {
       };
 
       expect(await scan()).toEqual({ ok: true, result: { files: [] } });
+    });
+  });
+  const respondWith = (status: number, body: string) => {
+    handler = (_req, res) => {
+      res.writeHead(status, { "Content-Type": "application/json" });
+      res.end(body);
+    };
+  };
+
+  describe("winRm", () => {
+    const body = {} as Parameters<GatewayAgentClient["winRm"]>[0]["body"];
+
+    it("returns the gateway's error and failure kind on a non-2xx response", async () => {
+      respondWith(502, JSON.stringify({ error: { message: "access denied", kind: "auth" } }));
+
+      const response = await agent.winRm({ port, endpoint: WinRmRpcEndpoint.Test, body });
+
+      expect(response).toEqual({ ok: false, status: 502, errorMessage: "access denied", kind: "auth" });
+    });
+
+    it("answers 413 instead of throwing when the response exceeds the size limit", async () => {
+      respondWith(200, JSON.stringify({ result: "x".repeat(2048) }));
+
+      const response = await agent.winRm({ port, endpoint: WinRmRpcEndpoint.Test, body, maxResponseBytes: 1024 });
+
+      expect(response).toEqual({
+        ok: false,
+        status: 413,
+        errorMessage: "WinRM RPC response exceeded 1024 bytes",
+        kind: null
+      });
+    });
+  });
+
+  describe("pkcs11", () => {
+    const body = {} as Parameters<GatewayAgentClient["pkcs11"]>[0]["body"];
+
+    it("reports an outdated gateway when the endpoint is missing", async () => {
+      respondWith(404, "");
+
+      const response = await agent.pkcs11({ port, endpoint: "/v1/sign", body });
+
+      expect(response).toEqual({
+        ok: false,
+        status: 404,
+        errorCode: Pkcs11ErrorCode.UnsupportedGatewayVersion,
+        errorMessage: "This gateway version does not support this operation. Update the gateway to the latest version."
+      });
+    });
+
+    it("returns the gateway's error code and message", async () => {
+      respondWith(400, JSON.stringify({ error: { code: "key_not_found", message: "no such key" } }));
+
+      const response = await agent.pkcs11({ port, endpoint: "/v1/sign", body });
+
+      expect(response).toEqual({
+        ok: false,
+        status: 400,
+        errorCode: Pkcs11ErrorCode.KeyNotFound,
+        errorMessage: "no such key"
+      });
+    });
+  });
+
+  describe("adcs", () => {
+    const body = {} as Parameters<GatewayAgentClient["adcs"]>[0]["body"];
+
+    it("keeps only well-formed error code and details", async () => {
+      respondWith(502, JSON.stringify({ error: { message: "denied", code: "CERTSRV_E_DENIED", details: ["x"] } }));
+
+      const response = await agent.adcs({ port, endpoint: "/v1/enroll", body });
+
+      expect(response).toEqual({
+        ok: false,
+        status: 502,
+        errorMessage: "denied",
+        errorCode: "CERTSRV_E_DENIED",
+        errorDetails: undefined
+      });
+    });
+
+    it("returns the result on success", async () => {
+      respondWith(200, JSON.stringify({ result: { requestId: 7 } }));
+
+      const response = await agent.adcs<{ requestId: number }>({ port, endpoint: "/v1/enroll", body });
+
+      expect(response).toEqual({ ok: true, status: 200, result: { requestId: 7 } });
     });
   });
 });
