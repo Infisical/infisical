@@ -31,16 +31,19 @@ const LEGACY_EC_TO_NAME: Record<string, string> = {
 const BATCH_SIZE = 1000;
 const BATCH_STATEMENT_TIMEOUT = "60s";
 
-const renameCase = (mapping: Record<string, string>) => {
+type TAlgorithmColumn = "keyAlgorithm" | "signatureAlgorithm";
+
+const renameCase = (mapping: Record<string, string>, column: TAlgorithmColumn = "keyAlgorithm") => {
   const entries = Object.entries(mapping);
   return {
-    sql: entries.map(() => `WHEN "keyAlgorithm" = ? THEN ?`).join(" "),
+    sql: entries.map(() => `WHEN "${column}" = ? THEN ?`).join(" "),
     bindings: entries.flat()
   };
 };
 
 const updateInBatches = async (
   knex: Knex,
+  column: TAlgorithmColumn,
   setSql: string,
   setBindings: string[],
   whereSql: string,
@@ -51,7 +54,7 @@ const updateInBatches = async (
     const updated = await knex.transaction(async (tx) => {
       await tx.raw(`SET LOCAL statement_timeout = '${BATCH_STATEMENT_TIMEOUT}'`);
       const result = await tx.raw(
-        `UPDATE ?? SET "keyAlgorithm" = ${setSql} WHERE id IN (SELECT id FROM ?? WHERE ${whereSql} LIMIT ${BATCH_SIZE})`,
+        `UPDATE ?? SET "${column}" = ${setSql} WHERE id IN (SELECT id FROM ?? WHERE ${whereSql} LIMIT ${BATCH_SIZE})`,
         [TableName.Certificate, ...setBindings, TableName.Certificate, ...whereBindings]
       );
       return (result as { rowCount: number }).rowCount;
@@ -66,18 +69,22 @@ export async function up(knex: Knex): Promise<void> {
   const hasColumn = await knex.schema.hasColumn(TableName.Certificate, "keyAlgorithm");
   if (!hasColumn) return;
 
-  const pqc = renameCase(PQC_OID_TO_NAME);
-  await updateInBatches(
-    knex,
-    `CASE ${pqc.sql} END`,
-    pqc.bindings,
-    `"keyAlgorithm" IN (${PQC_OIDS.map(() => "?").join(",")})`,
-    PQC_OIDS
-  );
+  for await (const column of ["keyAlgorithm", "signatureAlgorithm"] as const) {
+    const pqc = renameCase(PQC_OID_TO_NAME, column);
+    await updateInBatches(
+      knex,
+      column,
+      `CASE ${pqc.sql} END`,
+      pqc.bindings,
+      `"${column}" IN (${PQC_OIDS.map(() => "?").join(",")})`,
+      PQC_OIDS
+    );
+  }
 
   const ec = renameCase(LEGACY_EC_TO_NAME);
   await updateInBatches(
     knex,
+    "keyAlgorithm",
     `CASE ${ec.sql} WHEN starts_with("keyAlgorithm", 'RSA-') THEN 'RSA_' || substr("keyAlgorithm", 5) ELSE 'EC_' || substr("keyAlgorithm", 4) END`,
     ec.bindings,
     `"source" = ? AND (starts_with("keyAlgorithm", 'RSA-') OR starts_with("keyAlgorithm", 'EC-'))`,
@@ -92,6 +99,7 @@ export async function down(knex: Knex): Promise<void> {
   const ec = renameCase(Object.fromEntries(Object.entries(LEGACY_EC_TO_NAME).map(([legacy, name]) => [name, legacy])));
   await updateInBatches(
     knex,
+    "keyAlgorithm",
     `CASE ${ec.sql} WHEN starts_with("keyAlgorithm", 'RSA_') THEN 'RSA-' || substr("keyAlgorithm", 5) ELSE 'EC-' || substr("keyAlgorithm", 4) END`,
     ec.bindings,
     `"source" = ? AND (starts_with("keyAlgorithm", 'RSA_') OR starts_with("keyAlgorithm", 'EC_'))`,
