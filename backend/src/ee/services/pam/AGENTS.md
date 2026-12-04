@@ -204,7 +204,8 @@ clamps every grant, break glass included, to the template's current max.
 
 **Output masking fails closed**: an older gateway would silently ignore the rule, so
 `assertGatewayEnforcesOutputMasking` refuses the session unless the gateway advertises `outputMasking`. A new
-gateway capability must also be added to the heartbeat body schema in `ee/routes/v2/gateway-router.ts`, which
+gateway capability must also be added to the heartbeat body schema in
+`domains/platform/gateway/ee/router/gateway-v2-router.ts`, which
 strips unknown keys, so a capability missing there is never stored and every check on it fails.
 
 **External recording storage** is the `aws-s3` backend for both AWS and S3-Compatible Storage connections

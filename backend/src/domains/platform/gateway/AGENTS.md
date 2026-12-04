@@ -24,6 +24,15 @@ consumer uses to tunnel through a gateway. It is EE: `ce/` holds only the types,
 - **Frozen.** Advisory lock ids (`ee/data-access/gateway-locks.ts`, equal to the legacy `PgSqlLock` values), the Redis
   load keys (`lib/gateway-v2/gateway-load-tracker.ts`), the `HealthAlert` cron name and schedule, the
   `networking.gateway.offline` event type and payload, error messages and status codes.
+- **Routes** live in `ee/router` (gateway v2/v3, pool v1, relay v1/v2, gateway and relay login), mounted from
+  `server/routes/v{1,2,3}/gateway-routers.ts` with deps from `server/routes/gateway-router-deps.ts`. Login routes have
+  no request actor: their audits go on `actorContextService.system({ orgId })` with an explicit gateway or relay
+  actor, and never fail the login. The auth-method view schema, validators and audit metadata come from Resource
+  Auth's `ce/module`, which the KMIP router shares.
+- **Declared readers** outside the domain, until their owners migrate: `services/telemetry/telemetry-dal.ts` counts
+  reachable gateways with `buildGatewayReachableSql`, and `ee/services/pam-session/pam-session-dal.ts` joins
+  `gateways_v2` for the gateway name on session lists. Add no others; new code reads through `TGatewayReadService`.
+- **Token checks** in `inject-identity.ts` go through `gatewayTokenCheck` (`TGatewayTokenCheck`), on the replica.
 - **The load tracker stays in `lib/gateway-v2`**: the tunnel code reports opened and closed channels to it without DI.
   The module takes it through `getLoadTracker`.
 
