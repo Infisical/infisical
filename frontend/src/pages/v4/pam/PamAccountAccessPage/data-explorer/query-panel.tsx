@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useId, useRef, useState } from "react";
+import { useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
@@ -6,10 +6,10 @@ import { CodeEditor, type CodeEditorDialect } from "@infisical/cipher/ui/code-ed
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Kbd } from "@infisical/cipher/ui/kbd";
+import { ResizablePanels } from "@infisical/cipher/ui/resizable-panels";
 import { Spinner } from "@infisical/cipher/ui/spinner";
 import { PlayIcon } from "lucide-react";
 
-import { useFillHeight } from "../../../components/use-fill-height";
 import { ExportMenu } from "./export-menu";
 import type { QueryResult } from "./protocol";
 import type { QueryTab } from "./use-tabs";
@@ -17,13 +17,6 @@ import type { QueryTab } from "./use-tabs";
 import styles from "./data-explorer.module.css";
 
 const MAX_SQL_LENGTH = 50 * 1024;
-const DEFAULT_EDITOR_PERCENT = 35;
-const MIN_EDITOR_PERCENT = 15;
-const MAX_EDITOR_PERCENT = 80;
-const KEYBOARD_STEP_PERCENT = 5;
-
-const clampSplit = (percent: number) =>
-  Math.min(MAX_EDITOR_PERCENT, Math.max(MIN_EDITOR_PERCENT, percent));
 
 type ResultRow = { index: number; values: Record<string, unknown> };
 
@@ -57,7 +50,6 @@ const emptyResultMessage = ({ command, rowCount, fields }: QueryResult) => {
 };
 
 const ResultsTable = ({ result }: { result: QueryResult }) => {
-  const [containerRef, height] = useFillHeight<HTMLDivElement>();
   const rows: ResultRow[] = result.rows.map((values, index) => ({ index, values }));
   const columns: DataTableColumn<ResultRow>[] = result.fields.map(({ name }) => ({
     id: name,
@@ -73,27 +65,21 @@ const ResultsTable = ({ result }: { result: QueryResult }) => {
       )
   }));
   return (
-    <div ref={containerRef} className={styles.resultsFill}>
-      {height !== undefined && (
-        <div style={{ position: "absolute", inset: 0 }}>
-          <DataTable
-            label="Query results"
-            rows={rows}
-            columns={columns}
-            getRowId={(row) => String(row.index)}
-            rowLabel={(row) => `Row ${row.index + 1}`}
-            variant="bordered"
-            virtual
-            height={height}
-            persistentStatus={
-              result.isTruncated
-                ? `Showing the first ${result.rows.length.toLocaleString()} rows. The result was truncated.`
-                : undefined
-            }
-          />
-        </div>
-      )}
-    </div>
+    <DataTable
+      label="Query results"
+      rows={rows}
+      columns={columns}
+      getRowId={(row) => String(row.index)}
+      rowLabel={(row) => `Row ${row.index + 1}`}
+      variant="bordered"
+      virtual
+      height="fill"
+      persistentStatus={
+        result.isTruncated
+          ? `Showing the first ${result.rows.length.toLocaleString()} rows. The result was truncated.`
+          : undefined
+      }
+    />
   );
 };
 
@@ -103,75 +89,6 @@ const ServerMessages = ({ messages }: { messages: string[] }) =>
       {messages.join("\n")}
     </div>
   );
-
-const ResizableSplit = ({ top, bottom }: { top: ReactNode; bottom: ReactNode }) => {
-  const [split, setSplit] = useState(DEFAULT_EDITOR_PERCENT);
-  const [isResizing, setIsResizing] = useState(false);
-  const splitContainerRef = useRef<HTMLDivElement>(null);
-  const topPaneId = useId();
-
-  const splitFromPointer = (clientY: number) => {
-    const container = splitContainerRef.current;
-    if (!container) return;
-    const bounds = container.getBoundingClientRect();
-    if (bounds.height > 0) setSplit(clampSplit(((clientY - bounds.top) / bounds.height) * 100));
-  };
-
-  return (
-    <div
-      ref={splitContainerRef}
-      className={`${styles.fillColumn} ${styles.split}`}
-      data-resizing={isResizing || undefined}
-      style={{ "--explorer-editor-split": `${split}%` } as CSSProperties}
-    >
-      <div id={topPaneId} className={styles.topPane}>
-        {top}
-      </div>
-      <div
-        role="separator"
-        tabIndex={0}
-        aria-label="Resize the query editor"
-        aria-controls={topPaneId}
-        aria-orientation="horizontal"
-        aria-valuemin={MIN_EDITOR_PERCENT}
-        aria-valuemax={MAX_EDITOR_PERCENT}
-        aria-valuenow={Math.round(split)}
-        aria-valuetext={`Editor takes ${Math.round(split)}% of the height`}
-        className={styles.separator}
-        data-resizing={isResizing || undefined}
-        onPointerDown={(event) => {
-          if (event.button !== 0) return;
-          event.preventDefault();
-          event.currentTarget.setPointerCapture(event.pointerId);
-          setIsResizing(true);
-        }}
-        onPointerMove={(event) => {
-          if (isResizing) splitFromPointer(event.clientY);
-        }}
-        onPointerUp={(event) => {
-          event.currentTarget.releasePointerCapture(event.pointerId);
-          setIsResizing(false);
-        }}
-        onPointerCancel={() => setIsResizing(false)}
-        onDoubleClick={() => setSplit(DEFAULT_EDITOR_PERCENT)}
-        onKeyDown={(event) => {
-          const next = {
-            ArrowUp: split - KEYBOARD_STEP_PERCENT,
-            ArrowDown: split + KEYBOARD_STEP_PERCENT,
-            Home: MIN_EDITOR_PERCENT,
-            End: MAX_EDITOR_PERCENT
-          }[event.key];
-          if (next === undefined) return;
-          event.preventDefault();
-          setSplit(clampSplit(next));
-        }}
-      >
-        <div className={styles.separatorLine} />
-      </div>
-      <div className={styles.bottomPane}>{bottom}</div>
-    </div>
-  );
-};
 
 export const QueryPanel = ({
   tab,
@@ -297,21 +214,28 @@ export const QueryPanel = ({
         </div>
         {tab.isInTransaction && <Badge tone="warn">Transaction open</Badge>}
       </div>
-      <ResizableSplit
-        top={
-          <CodeEditor
-            aria-label={`${tab.title} SQL`}
-            value={tab.sql}
-            onChange={onSqlChange}
-            dialect={dialect}
-            onRun={run}
-            onSelectionChange={setSelected}
-            placeholder="Start writing SQL"
-            maxLength={MAX_SQL_LENGTH}
-            className="flex-1"
-          />
+      <ResizablePanels
+        direction="vertical"
+        className={styles.split}
+        defaultSize={35}
+        minSizes={[15, 20]}
+        separatorLabel="Resize the query editor"
+        start={
+          <div className={styles.topPane}>
+            <CodeEditor
+              aria-label={`${tab.title} SQL`}
+              value={tab.sql}
+              onChange={onSqlChange}
+              dialect={dialect}
+              onRun={run}
+              onSelectionChange={setSelected}
+              placeholder="Start writing SQL"
+              maxLength={MAX_SQL_LENGTH}
+              className="flex-1"
+            />
+          </div>
         }
-        bottom={renderResults()}
+        end={<div className={styles.bottomPane}>{renderResults()}</div>}
       />
       <ServerMessages messages={messages} />
       {!isRunning && result && !error && (

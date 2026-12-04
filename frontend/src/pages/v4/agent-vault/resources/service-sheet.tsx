@@ -859,23 +859,7 @@ export const ServiceSheet = ({
           )
         }
         error={err(key)}
-        help={
-          <>
-            {toggle}
-            {form.credentialType === AgentVaultCredentialType.Basic &&
-              hasStored &&
-              form[key] !== "" && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  aria-label={`Clear ${label.toLowerCase()}`}
-                  onClick={() => set(key, "")}
-                >
-                  Clear
-                </Button>
-              )}
-          </>
-        }
+        help={toggle}
         wide
       >
         <VariableSecretInput
@@ -885,6 +869,15 @@ export const ServiceSheet = ({
           hasStored={hasStored && form[key] !== ""}
           allowsVariables={allowsVariables}
           invalid={Boolean(err(key))}
+          trailing={
+            form.credentialType === AgentVaultCredentialType.Basic &&
+            hasStored &&
+            form[key] !== "" && (
+              <Button variant="ghost" iconOnly icon="x" onClick={() => set(key, "")}>
+                {`Clear ${label.toLowerCase()}`}
+              </Button>
+            )
+          }
           onChange={(value) => set(key, value)}
         />
       </Field>
