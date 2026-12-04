@@ -21,6 +21,6 @@ export const Route = createFileRoute("/_authenticate/_inject-org-details/admin/w
         params: { orgId: context.organizationId }
       });
     }
-    await handoffToV4(location);
+    handoffToV4(location);
   }
 });

@@ -31,7 +31,7 @@ export const Route = createFileRoute("/v4/agent-vault/oauth/callback")({
       const { demoAdapters } = await import("../../data/demo");
       return { v4Mode: "demo" as const, adapters: demoAdapters };
     }
-    if (!(await isV4AppEnabled())) {
+    if (!isV4AppEnabled()) {
       throw redirect({ href: location.href.replace(/^\/v4/, ""), replace: true });
     }
     const { toV3Location, withV4Redirects } = await import("../../auth/paths");

@@ -7,7 +7,7 @@ import { LegacyGitHubManifestCallbackRedirect } from "./LegacyGitHubManifestCall
 export const Route = createFileRoute("/v4/organization/app-connections/github/manifest/callback")({
   beforeLoad: async ({ context, location }) => {
     const { isV4AppEnabled } = await import("../../mode");
-    if (!(await isV4AppEnabled())) {
+    if (!isV4AppEnabled()) {
       throw redirect({ href: location.href.replace(/^\/v4/, ""), replace: true });
     }
     const { toV3Location, withV4Redirects } = await import("../../auth/paths");
