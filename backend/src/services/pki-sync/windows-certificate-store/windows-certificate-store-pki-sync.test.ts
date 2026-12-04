@@ -37,7 +37,7 @@ const binding = { siteName: "Default Web Site", ipAddress: "*", port: 443, sni: 
 
 const installInput = {
   pfxBase64: "A".repeat(3600),
-  secretFolder: "Infisical-pki-sync-sync-0123",
+  secretFile: "infisical-pki-sync-sync-0123",
   thumbprint: "7DC4FCD18CA76BAECC8C65B21DC597BEFE426941",
   store: "My",
   friendlyName: "o'neil.example.com",
@@ -187,47 +187,34 @@ describe("Windows Certificate Store scripts", () => {
   });
 
   test("the .pfx password travels in its own command, which names no certificate class", () => {
-    const secret = buildStoreSecretScript({ secretFolder: "Infisical-pki-sync-sync-0123", secret: "p@ss'word" });
+    const secret = buildStoreSecretScript({ secretFile: "infisical-pki-sync-sync-0123", secret: "p@ss'word" });
     expect(secret).toContain("p@ss''word");
     expect(secret).not.toContain("Cryptography");
     const install = buildStoreInstallScript(installInput);
     expect(install).not.toContain("pfxPassword");
     expect(install).toContain("Get-Content -LiteralPath $SecretPath -Raw");
-    const path = "$SecretDir = Join-Path $env:ProgramData $In.secretFolder";
+    const path = "$SecretPath = $env:LOCALAPPDATA + '\\Temp\\' + $In.secretFile";
     expect(secret).toContain(path);
     expect(install).toContain(path);
   });
 
-  test("the .pfx password is written only into a folder the staging command made and locked to SYSTEM and administrators", () => {
-    const secret = buildStoreSecretScript({ secretFolder: "Infisical-pki-sync-sync-0123", secret: "pw" });
-    expect(secret).not.toContain("Delete");
+  test("the .pfx password is staged only in the account's own profile, in a file that did not exist", () => {
+    const secret = buildStoreSecretScript({ secretFile: "infisical-pki-sync-sync-0123", secret: "pw" });
     const order = [
-      "try { New-Item -ItemType Directory -Path $SecretDir | Out-Null }",
-      "icacls $SecretDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)(F)' '*S-1-5-32-544:(OI)(CI)(F)' *>$null",
-      "if ($LASTEXITCODE -ne 0) {",
-      "if (Get-ChildItem -LiteralPath $SecretDir -Force) {",
+      "if (-not $env:LOCALAPPDATA -or $env:USERPROFILE -eq $DefaultProfile) { throw",
       "try { New-Item -ItemType File -Path $SecretPath -Value $In.secret | Out-Null }"
     ].map((step) => secret.indexOf(step));
     order.forEach((index) => expect(index).toBeGreaterThan(-1));
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(secret).not.toContain("Set-Content");
-    expect(secret).not.toContain("-Force -Path");
+    expect(secret).not.toMatch(/Set-Content|Add-Content|Out-File|WriteAllText|Delete/);
+    expect(secret.match(/New-Item/g)).toHaveLength(1);
+    expect(secret).not.toMatch(/New-Item[^\n]*-Force/);
   });
 
-  test("the .pfx password is never written into a file that already exists in the staged folder", () => {
-    const secret = buildStoreSecretScript({ secretFolder: "Infisical-pki-sync-sync-0123", secret: "pw" });
-    expect(secret).not.toMatch(/Set-Content|Add-Content|Out-File|WriteAllText/);
-    expect(secret.match(/New-Item -ItemType File/g)).toHaveLength(1);
-    expect(secret).not.toMatch(/New-Item -ItemType File[^\n]*-Force/);
-    expect(secret).toContain(
-      "catch { throw ('Another account added a password file to ' + $SecretDir + ' while the sync was preparing it. Sync again.') }"
-    );
-  });
-
-  test("the install deletes only the password file and the folder it staged, never recursing into it", () => {
+  test("the install deletes the password file it read and nothing else", () => {
     const install = buildStoreInstallScript(installInput);
-    expect(install).toContain("try { [IO.File]::Delete($SecretPath); [IO.Directory]::Delete($SecretDir) } catch { }");
-    expect(install).not.toContain("[IO.Directory]::Delete($SecretDir, $true)");
+    expect(install).toContain("try { [IO.File]::Delete($SecretPath) } catch { }");
+    expect(install).not.toContain("[IO.Directory]::Delete");
   });
 
   test("the preflight refuses a binding whose SNI mode in IIS differs from the sync's", () => {

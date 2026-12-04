@@ -519,7 +519,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
       }
 
       const pfxPassword = crypto.randomBytes(24).toString("base64url");
-      const secretFolder = `Infisical-pki-sync-${pkiSync.id}-${crypto.randomBytes(16).toString("hex")}`;
+      const secretFile = `infisical-pki-sync-${pkiSync.id}-${crypto.randomBytes(16).toString("hex")}`;
       const certificateId = typeof data.certificateId === "string" ? data.certificateId : undefined;
       let thumbprint: string | undefined;
       try {
@@ -534,7 +534,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
 
         const installScript = buildStoreInstallScript({
           pfxBase64: pfx.toString("base64"),
-          secretFolder,
+          secretFile,
           thumbprint,
           store,
           friendlyName: name,
@@ -553,7 +553,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
         // Checked before the password is staged, so a refused install leaves no password file on the server.
         assertScriptFitsRunCommand(installScript);
         await runStoreScript(
-          buildStoreSecretScript({ secretFolder, secret: pfxPassword }),
+          buildStoreSecretScript({ secretFile, secret: pfxPassword }),
           target,
           gatewayDeps,
           pfxPassword
