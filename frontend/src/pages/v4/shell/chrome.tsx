@@ -5,15 +5,25 @@ import type { SidebarHelp } from "@infisical/cipher/ui/sidebar";
 import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import type { ShellMenuEntry, TopBarAccount } from "@infisical/cipher/ui/top-bar";
-import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { BookOpen, Github, Info, LogOut, Mail, MessagesSquare, Users } from "lucide-react";
+import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import {
+  ArrowLeftRight,
+  BookOpen,
+  Github,
+  Info,
+  LogOut,
+  Mail,
+  MessagesSquare,
+  Users
+} from "lucide-react";
 
 import {
   OrgPermissionMemberActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import { isInfisicalCloud } from "@app/helpers/platform";
-import { toV3Href } from "@app/helpers/v4Bridge";
+import { setV4Preference } from "@app/helpers/v4AppFlag";
+import { classicHrefOf, toV3Href } from "@app/helpers/v4Bridge";
 import type { TAnnouncement } from "@app/hooks/api/announcement/types";
 
 import { accessLinks } from "../access/links";
@@ -106,6 +116,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
     select: (state) => toV3Href(state.location.pathname).startsWith("/admin")
   });
   const navigate = useNavigate();
+  const router = useRouter();
   const org = useV4Adapter("org");
   const live = useV4Mode() === "live";
   const logout = org.useLogout();
@@ -129,10 +140,17 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
   const logOut = async () => {
     try {
       await logout.mutateAsync();
-      await navigate({ to: v4Path("/login"), replace: true });
+      await navigate({ to: live ? "/login" : v4Path("/login"), replace: true });
     } catch (error) {
       failed("Failed to log out", error);
     }
+  };
+  const switchToClassic = () => {
+    setV4Preference(false);
+    const { location: current, matches } = router.state;
+    const toClassic = matches.at(-1)?.staticData.classicHref;
+    const href = classicHrefOf(current.href);
+    navigate({ href: toClassic && href !== "/" ? toClassic(href) : href, replace: true });
   };
   const items: ShellMenuEntry[] = [
     {
@@ -186,6 +204,9 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
     items,
     theme: { value: theme, onChange: setTheme },
     endItems: [
+      ...(live
+        ? [{ label: "Switch to classic UI", icon: ArrowLeftRight, onSelect: switchToClassic }]
+        : []),
       { label: "Copy token", icon: "copy", onSelect: copyToken },
       { type: "separator" },
       { label: "Log out", icon: LogOut, onSelect: logOut }

@@ -1,6 +1,6 @@
 import { type AnyRouter, redirect } from "@tanstack/react-router";
 
-import { isV4AppEnabled } from "./v4AppFlag";
+import { canPreviewV4States, isV4AppEnabled } from "./v4AppFlag";
 
 export type V4Readiness = "full" | "partial" | "none";
 
@@ -81,7 +81,51 @@ export const keepInClassic = (v3Href: string) => {
   }
 };
 
+// Signed-out and sign-in flows stay on v3 for everyone until v4 launches.
+const V3_ONLY_ROUTES = [
+  "/v4/_v4-auth",
+  "/v4/_v4-public",
+  "/v4/password-setup",
+  "/v4/mfa-session",
+  "/v4/cli-redirect",
+  "/v4/organization/oauth-consent",
+  "/v4/organizations/none",
+  "/v4/organizations/onboarding"
+];
+
+const isV3OnlyRoute = (matches: readonly BridgeMatch[]) =>
+  matches.some(({ routeId }) =>
+    V3_ONLY_ROUTES.some((id) => routeId === id || routeId.startsWith(`${id}/`))
+  );
+
+const DEMO_PATH = /^\/v4\/organizations\/demo(?:\/|$)/;
+
+const isDemoPreview = (pathname: string, search: Record<string, unknown>) =>
+  Boolean(search.preview) ||
+  search.demo === true ||
+  search.demo === "true" ||
+  search.org === "demo" ||
+  DEMO_PATH.test(pathname);
+
+export const classicHrefOf = (v4Href: string) => {
+  if (DEMO_PATH.test(v4Href)) return "/";
+  const v3Href = toV3Href(v4Href);
+  return hasV3Page(v3Href) ? v3Href : "/";
+};
+
+export const leaveV4WhenOff = async (location: {
+  pathname: string;
+  href: string;
+  search: Record<string, unknown>;
+}) => {
+  if (canPreviewV4States() && isDemoPreview(location.pathname, location.search)) return;
+  if (!isV3OnlyRoute(matchesOf(pathOf(location.pathname))) && (await isV4AppEnabled())) return;
+  throw redirect({ href: classicHrefOf(location.href), replace: true });
+};
+
 export const handoffToV4 = async (location: { pathname: string; href: string }) => {
+  const matches = matchesOf(pathOf(`${V4_PREFIX}${location.pathname}`));
+  if (isV3OnlyRoute(matches)) return;
   if (matchesOf(pathOf(location.pathname)).at(-1)?.staticData?.v3Alias) return;
   if (classicPaths().includes(pathOf(location.pathname))) return;
   if (!hasV4Page(`${V4_PREFIX}${location.pathname}`)) return;

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
+  ArrowLeftRight,
   Book,
   Check,
   ChevronLeft,
@@ -77,6 +78,8 @@ import {
 } from "@app/context";
 import { OrgPermissionSubOrgActions } from "@app/context/OrgPermissionContext/types";
 import { isInfisicalCloud } from "@app/helpers/platform";
+import { isV4SwitchAvailable, setV4Preference } from "@app/helpers/v4AppFlag";
+import { toV4Href } from "@app/helpers/v4Bridge";
 import { useActiveProduct, useToggle } from "@app/hooks";
 import { subOrganizationsQuery, useGetOrganizations, useLogoutUser } from "@app/hooks/api";
 import { authKeys, fetchAuthToken, selectOrganization } from "@app/hooks/api/auth/queries";
@@ -241,6 +244,20 @@ export const Navbar = () => {
     } else {
       navigateToAdminConsole();
     }
+  };
+
+  const { data: canSwitchToV4 } = useQuery({
+    queryKey: ["v4-switch-available", user.id],
+    queryFn: isV4SwitchAvailable,
+    staleTime: Infinity
+  });
+  const switchToV4 = () => {
+    setV4Preference(true);
+    const href = toV4Href(location.href);
+    navigate({
+      href: href === location.href ? `/v4/organizations/${currentOrg.id}/projects` : href,
+      replace: true
+    });
   };
 
   const logout = useLogoutUser();
@@ -698,6 +715,12 @@ export const Navbar = () => {
                 ) : null
               }
             </OrgPermissionCan>
+            {canSwitchToV4 && (
+              <DropdownMenuItem onSelect={switchToV4}>
+                <ArrowLeftRight />
+                Switch to new UI
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuLabel>Theme</DropdownMenuLabel>
             <DropdownMenuRadioGroup
