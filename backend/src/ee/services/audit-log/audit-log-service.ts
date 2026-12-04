@@ -25,9 +25,15 @@ import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
+import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
+import {
+  buildCertificateFilter,
+  parseCertificateFilterValue,
+  TAuditLogCertificateFilter
+} from "./audit-log-certificate-filter";
 import { TClickHouseAuditLogDALFactory } from "./audit-log-clickhouse-dal";
 import { TAuditLogDALFactory, TPamAuditLogScope } from "./audit-log-dal";
 import { getAuditLogEventClass, resolveEventClassFilter } from "./audit-log-event-classes";
@@ -69,6 +75,7 @@ type TAuditLogServiceFactoryDep = {
   smtpService: Pick<TSmtpService, "sendMail">;
   userDAL: Pick<TUserDALFactory, "getUsersByFilter">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
+  certificateDAL: Pick<TCertificateDALFactory, "findByAnyIdentifierInOrg">;
   resolvePamAuditScope?: (args: { projectId: string; actor: TActorContext }) => Promise<TPamAuditLogScope | null>;
 };
 
@@ -86,8 +93,40 @@ export const auditLogServiceFactory = ({
   smtpService,
   userDAL,
   inAppNotificationService,
+  certificateDAL,
   resolvePamAuditScope
 }: TAuditLogServiceFactoryDep): TAuditLogServiceFactory => {
+  // The certificate row supplies the ID and serial that events record, so a thumbprint (which no event records) or
+  // an ID still finds events that only carry the serial, and the reverse. The input's own serial spellings are kept
+  // so a certificate whose row was removed still matches its events.
+  const $resolveCertificateFilter = async ({
+    value,
+    orgId,
+    projectId
+  }: {
+    value: string;
+    orgId: string;
+    projectId?: string;
+  }): Promise<TAuditLogCertificateFilter> => {
+    const parsed = parseCertificateFilterValue(value);
+    if (!parsed) {
+      throw new BadRequestError({
+        message: `Certificate filter '${value}' is not a certificate ID, serial number, or SHA-1 or SHA-256 thumbprint.`
+      });
+    }
+
+    const matches = await certificateDAL.findByAnyIdentifierInOrg({
+      orgId,
+      projectId,
+      certificateId: parsed.certificateId,
+      serialNumbers: parsed.serialNumbers,
+      fingerprintSha1: parsed.fingerprintSha1,
+      fingerprintSha256: parsed.fingerprintSha256
+    });
+
+    return buildCertificateFilter(parsed, matches);
+  };
+
   const listAuditLogs: TAuditLogServiceFactory["listAuditLogs"] = async ({ actor, filter }) => {
     // Products with their own permission model (e.g. PAM) scope logs by resource
     let pamScope: TPamAuditLogScope | null = null;
@@ -130,6 +169,10 @@ export const auditLogServiceFactory = ({
       eventTypeFilter = resolved;
     }
 
+    const certificateFilter = filter.certificate
+      ? await $resolveCertificateFilter({ value: filter.certificate, orgId: actor.org.id, projectId: filter.projectId })
+      : undefined;
+
     const findArgs = {
       startDate: filter.startDate,
       endDate: filter.endDate,
@@ -145,7 +188,8 @@ export const auditLogServiceFactory = ({
       environment: filter.environment,
       orgId: actor.org.id,
       ...(filter.projectId ? { projectId: filter.projectId } : {}),
-      ...(pamScope ? { pamScope } : {})
+      ...(pamScope ? { pamScope } : {}),
+      ...(certificateFilter ? { certificateFilter } : {})
     };
 
     // If ClickHouse querying is enabled and available, use it instead of Postgres

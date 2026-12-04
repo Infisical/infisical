@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { BadRequestError } from "@app/lib/errors";
 import { QueueJobs, QueueName } from "@app/queue";
 
 import { AuditLogEventClass } from "./audit-log-event-classes";
@@ -89,7 +90,8 @@ const createHarness = ({
     keyStore: keyStore as never,
     smtpService: {} as never,
     userDAL: {} as never,
-    inAppNotificationService: {} as never
+    inAppNotificationService: {} as never,
+    certificateDAL: {} as never
   });
 
   const flush = startHandlers.get(QueueName.AuditLogCollapsedFlush);
@@ -338,5 +340,104 @@ describe("collapsed audit log flush job", () => {
     const opts = queueService.queue.mock.calls[0][3] as { attempts?: number; backoff?: { type: string } };
     expect(opts.attempts).toBeGreaterThan(1);
     expect(opts.backoff?.type).toBe("exponential");
+  });
+});
+
+describe("listAuditLogs certificate filter", () => {
+  const SERIAL = "8a1b2c".padStart(40, "0");
+  const CERT_ID = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+
+  const createListHarness = (matches: { id: string; serialNumber: string }[] = []) => {
+    const auditLogDAL = { find: vi.fn<(arg: Record<string, unknown>) => Promise<never[]>>(async () => []) };
+    const certificateDAL = {
+      findByAnyIdentifierInOrg: vi.fn<(arg: Record<string, unknown>) => Promise<typeof matches>>(async () => matches)
+    };
+    const licenseService = new FakeLicenseService();
+    licenseService.defaultPlan = { ...licenseService.defaultPlan, auditLogs: true };
+
+    const service = auditLogServiceFactory({
+      auditLogDAL: auditLogDAL as never,
+      orgPermissionService: { getOrgPermission: async () => ({ assert: () => undefined }) } as never,
+      projectPermissionService: { getProjectPermission: async () => ({ assert: () => undefined }) } as never,
+      auditLogQueue: {} as never,
+      auditLogSettingsService: {} as never,
+      licenseService,
+      instanceConfigService: new FakeInstanceConfigService(),
+      queueService: { start: vi.fn(), queue: vi.fn() } as never,
+      keyStore: {} as never,
+      smtpService: {} as never,
+      userDAL: {} as never,
+      inAppNotificationService: {} as never,
+      certificateDAL
+    });
+
+    const list = (certificate: string, projectId?: string) =>
+      service.listAuditLogs({
+        actor: { org: { id: "org-1" } } as never,
+        filter: {
+          certificate,
+          projectId,
+          limit: 20,
+          startDate: "2026-12-01T00:00:00.000Z",
+          endDate: "2026-12-02T00:00:00.000Z"
+        }
+      });
+
+    return { list, auditLogDAL, certificateDAL };
+  };
+
+  test("a thumbprint resolves to the certificate's ID and serial, which the query matches on", async () => {
+    const { list, auditLogDAL, certificateDAL } = createListHarness([{ id: CERT_ID, serialNumber: SERIAL }]);
+    const thumbprint = "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3a94a8fe5ccb19ba61c4c0873";
+
+    await list(thumbprint, "project-1");
+
+    expect(certificateDAL.findByAnyIdentifierInOrg.mock.calls[0][0]).toMatchObject({
+      orgId: "org-1",
+      projectId: "project-1",
+      fingerprintSha256: thumbprint.toUpperCase().match(/.{2}/g)?.join(":")
+    });
+    const { certificateFilter } = auditLogDAL.find.mock.calls[0][0] as {
+      certificateFilter: { certificateIds: string[]; serialNumbers: string[] };
+    };
+    expect(certificateFilter.certificateIds).toEqual([CERT_ID]);
+    expect(certificateFilter.serialNumbers).toEqual(expect.arrayContaining([SERIAL, "8a1b2c"]));
+  });
+
+  test("a serial with no certificate row still filters on its spellings", async () => {
+    const { list, auditLogDAL } = createListHarness([]);
+
+    await list("8A:1B:2C");
+
+    const { certificateFilter } = auditLogDAL.find.mock.calls[0][0] as {
+      certificateFilter: { certificateIds: string[]; serialNumbers: string[] };
+    };
+    expect(certificateFilter.certificateIds).toEqual([]);
+    expect(certificateFilter.serialNumbers).toEqual(expect.arrayContaining(["8a1b2c", SERIAL]));
+  });
+
+  test("a value that is not an ID, serial or thumbprint is refused without querying", async () => {
+    const { list, auditLogDAL, certificateDAL } = createListHarness();
+
+    await expect(list("not-a-cert")).rejects.toThrow(BadRequestError);
+    expect(certificateDAL.findByAnyIdentifierInOrg).not.toHaveBeenCalled();
+    expect(auditLogDAL.find).not.toHaveBeenCalled();
+  });
+
+  test("a certificate imported again after deletion matches the events of every copy", async () => {
+    const REIMPORTED_ID = "9b2e1c44-7d1a-4f0e-8c3b-2a6f5d4e3c21";
+    const { list, auditLogDAL, certificateDAL } = createListHarness([
+      { id: CERT_ID, serialNumber: SERIAL },
+      { id: REIMPORTED_ID, serialNumber: SERIAL }
+    ]);
+
+    await list(SERIAL);
+
+    expect(certificateDAL.findByAnyIdentifierInOrg.mock.calls[0][0]).not.toHaveProperty("limit");
+    const { certificateFilter } = auditLogDAL.find.mock.calls[0][0] as {
+      certificateFilter: { certificateIds: string[]; serialNumbers: string[] };
+    };
+    expect(certificateFilter.certificateIds).toEqual([CERT_ID, REIMPORTED_ID]);
+    expect(certificateFilter.serialNumbers).toContain(SERIAL);
   });
 });

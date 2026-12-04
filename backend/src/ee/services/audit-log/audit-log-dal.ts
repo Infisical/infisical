@@ -9,6 +9,13 @@ import { DatabaseError, GatewayTimeoutError } from "@app/lib/errors";
 import { ormify, selectAllTableCols, TOrmify } from "@app/lib/knex";
 import { logger } from "@app/lib/logger";
 
+import {
+  CERTIFICATE_ID_LIST_METADATA_KEYS,
+  CERTIFICATE_ID_METADATA_KEYS,
+  CERTIFICATE_SERIAL_LIST_METADATA_KEYS,
+  CERTIFICATE_SERIAL_METADATA_KEYS,
+  TAuditLogCertificateFilter
+} from "./audit-log-certificate-filter";
 import { ACTOR_TYPE_TO_METADATA_ID_KEY, EventType, filterableSecretEvents } from "./audit-log-types";
 
 type TAggregateQuery = {
@@ -33,6 +40,7 @@ export interface TAuditLogDALFactory extends Omit<TOrmify<TableName.AuditLog>, "
       excludeEventType?: EventType[] | undefined;
       eventMetadata?: Record<string, string> | undefined;
       pamScope?: TPamAuditLogScope | undefined;
+      certificateFilter?: TAuditLogCertificateFilter | undefined;
     },
     tx?: knex.Knex
   ) => Promise<TAuditLogs[]>;
@@ -90,7 +98,8 @@ export const auditLogDALFactory = (db: TDbClient) => {
       eventType,
       excludeEventType,
       eventMetadata,
-      pamScope
+      pamScope,
+      certificateFilter
     },
     tx
   ) => {
@@ -169,6 +178,38 @@ export const auditLogDALFactory = (db: TDbClient) => {
       if (eventMetadata && Object.keys(eventMetadata).length) {
         Object.entries(eventMetadata).forEach(([key, value]) => {
           void sqlQuery.whereRaw(`"eventMetadata" @> jsonb_build_object(?::text, ?::text)`, [key, value]);
+        });
+      }
+
+      // Keys are compile-time constants from the catalog, so they are inlined; only the values are bound
+      if (certificateFilter) {
+        const metaColumn = `"${TableName.AuditLog}"."eventMetadata"`;
+        const placeholders = (values: string[]) => values.map(() => "?").join(", ");
+        const { serialNumbers, certificateIds } = certificateFilter;
+        const withValues = (keys: readonly string[], values: string[]) =>
+          values.length ? keys.map((key) => ({ key, values })) : [];
+        const scalarMatches = [
+          ...withValues(CERTIFICATE_SERIAL_METADATA_KEYS, serialNumbers),
+          ...withValues(CERTIFICATE_ID_METADATA_KEYS, certificateIds)
+        ];
+        const listMatches = [
+          ...withValues(CERTIFICATE_SERIAL_LIST_METADATA_KEYS, serialNumbers),
+          ...withValues(CERTIFICATE_ID_LIST_METADATA_KEYS, certificateIds)
+        ];
+
+        void sqlQuery.where((certificateScope) => {
+          scalarMatches.forEach(({ key, values }) => {
+            void certificateScope.orWhereRaw(`${metaColumn}->>'${key}' IN (${placeholders(values)})`, values);
+          });
+          listMatches.forEach(({ key, values }) => {
+            void certificateScope.orWhereRaw(
+              `jsonb_exists_any(${metaColumn}->'${key}', ARRAY[${placeholders(values)}]::text[])`,
+              values
+            );
+          });
+          if (!scalarMatches.length && !listMatches.length) {
+            void certificateScope.whereRaw("1 = 0");
+          }
         });
       }
 

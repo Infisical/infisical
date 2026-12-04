@@ -356,6 +356,7 @@ Every filter is an exact match, so wildcards like `*` aren't supported.
     | `environment` | An environment slug in that project (for example, `prod`)                                      | `project`; applies to secret events only                     |
     | `secret_path` | The folder path a secret event touched (for example, `/db`)                                    | `project`; applies to secret events only                     |
     | `secret_key`  | The exact key name a secret event touched (for example, `DATABASE_URL`)                        | `project`; applies to secret events only                     |
+    | `certificate` | A certificate's ID, serial number, or SHA-1 or SHA-256 thumbprint (a serial number or thumbprint can include colons). Shows every event about the certificate, including its renewal |                                                              |
   </Tab>
   <Tab title="API">
     Pass filters as query parameters to `GET /api/v1/organization/audit-logs`:
@@ -371,6 +372,7 @@ Every filter is an exact match, so wildcards like `*` aren't supported.
     | `environment`   | An environment slug in that project (for example, `prod`)                                      | `projectId`; applies to secret events only                        |
     | `secretPath`    | The folder path a secret event touched (for example, `/db`)                                    | `projectId`; applies to secret events only                        |
     | `secretKey`     | The exact key name a secret event touched (for example, `DATABASE_URL`)                        | `projectId`; applies to secret events only                        |
+    | `certificate`   | A certificate's ID, serial number, or SHA-1 or SHA-256 thumbprint (a serial number or thumbprint can include colons). Returns every event about the certificate, including its renewal |                                                                   |
     | `eventMetadata` | A key/value pair inside `event.metadata`. See [Filtering by event metadata](#filtering-by-event-metadata). |                                                       |
   </Tab>
 </Tabs>
@@ -383,7 +385,7 @@ Actor ID filtering is only supported for actor types that carry an ID: `user`, `
 
 ### Special characters
 
-Every filter compares the raw string value as-is, so filter values that contain `$`, `.`, `/`, `@`, or any other special character work without escaping.
+Apart from `certificate`, every filter compares the raw string value as-is, so filter values that contain `$`, `.`, `/`, `@`, or any other special character work without escaping.
 
 For example, to filter for a secret key named `$DB/PROD.URL`:
 

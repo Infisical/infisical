@@ -7,6 +7,13 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
+import {
+  CERTIFICATE_ID_LIST_METADATA_KEYS,
+  CERTIFICATE_ID_METADATA_KEYS,
+  CERTIFICATE_SERIAL_LIST_METADATA_KEYS,
+  CERTIFICATE_SERIAL_METADATA_KEYS,
+  TAuditLogCertificateFilter
+} from "./audit-log-certificate-filter";
 import { TPamAuditLogScope } from "./audit-log-dal";
 import { ACTOR_TYPE_TO_METADATA_ID_KEY, EventType, filterableSecretEvents } from "./audit-log-types";
 
@@ -29,6 +36,7 @@ type TClickHouseFindArg = {
   excludeEventType?: EventType[];
   eventMetadata?: Record<string, string>;
   pamScope?: TPamAuditLogScope;
+  certificateFilter?: TAuditLogCertificateFilter;
 };
 
 type TClickHouseCountByDateArg = {
@@ -197,6 +205,35 @@ export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient,
         scopeClauses.push("(NOT JSONHas(eventMetadata, 'accountId') AND NOT JSONHas(eventMetadata, 'folderId'))");
       }
       conditions.push(scopeClauses.length ? `(${scopeClauses.join(" OR ")})` : "1 = 0");
+    }
+
+    // Keys are compile-time constants from the catalog, so they are inlined; only the values are bound
+    if (arg.certificateFilter) {
+      const { serialNumbers, certificateIds } = arg.certificateFilter;
+      const certificateClauses: string[] = [];
+      if (serialNumbers.length) {
+        params.certSerialNumbers = serialNumbers;
+        CERTIFICATE_SERIAL_METADATA_KEYS.forEach((key) => {
+          certificateClauses.push(`JSONExtractString(eventMetadata, '${key}') IN ({certSerialNumbers:Array(String)})`);
+        });
+        CERTIFICATE_SERIAL_LIST_METADATA_KEYS.forEach((key) => {
+          certificateClauses.push(
+            `hasAny(JSONExtract(eventMetadata, '${key}', 'Array(String)'), {certSerialNumbers:Array(String)})`
+          );
+        });
+      }
+      if (certificateIds.length) {
+        params.certIds = certificateIds;
+        CERTIFICATE_ID_METADATA_KEYS.forEach((key) => {
+          certificateClauses.push(`JSONExtractString(eventMetadata, '${key}') IN ({certIds:Array(String)})`);
+        });
+        CERTIFICATE_ID_LIST_METADATA_KEYS.forEach((key) => {
+          certificateClauses.push(
+            `hasAny(JSONExtract(eventMetadata, '${key}', 'Array(String)'), {certIds:Array(String)})`
+          );
+        });
+      }
+      conditions.push(certificateClauses.length ? `(${certificateClauses.join(" OR ")})` : "1 = 0");
     }
 
     // Secret-specific filters (environment, secretPath, secretKey)

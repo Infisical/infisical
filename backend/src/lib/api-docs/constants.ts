@@ -1818,7 +1818,9 @@ export const AUDIT_LOGS = {
     actor:
       "The ID of a specific actor to filter audit logs by. For user actors this is the userId; for identity actors this is the identityId. When filtering non-user actor types, the actorType parameter must also be provided.",
     actorType:
-      "The type of actor to filter audit logs by. Must be provided when the actor parameter targets a non-user actor type (e.g. identity, kmipClient)."
+      "The type of actor to filter audit logs by. Must be provided when the actor parameter targets a non-user actor type (e.g. identity, kmipClient).",
+    certificate:
+      "Return only events about one certificate. Accepts the certificate's ID, its serial number, or its SHA-1 or SHA-256 thumbprint, in any case and with or without colons. Matches every event that records the certificate's ID or serial number, including renewals and revocations that name it."
   }
 } as const;
 
