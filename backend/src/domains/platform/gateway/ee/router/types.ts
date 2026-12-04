@@ -10,8 +10,11 @@ import { TGatewayService } from "../services/gateways/service";
 import { TRelayService } from "../services/relays/service";
 
 // What the routes need, handed in where the routers are mounted. Routes never read from server.services.
-export type TGatewayRouterAuditDeps = {
+export type TGatewayRouterRecorderDeps = {
   auditLogRecorderService: TAuditLogRecorderService;
+};
+
+export type TGatewayRouterAuditDeps = TGatewayRouterRecorderDeps & {
   // Login routes have no request actor: their audits are recorded on a system context for the resource's org. The
   // builder exists only once the server's services do, so it is read per call.
   actorContextService: Pick<TActorContextService<TActorContext>, "system">;
@@ -27,7 +30,7 @@ export type TResourceLoginTelemetry = {
   }): void;
 };
 
-export type TGatewayV2RouterDeps = TGatewayRouterAuditDeps & {
+export type TGatewayV2RouterDeps = TGatewayRouterRecorderDeps & {
   gatewayService: TGatewayService;
 };
 
@@ -38,11 +41,11 @@ export type TGatewayV3RouterDeps = TGatewayRouterAuditDeps & {
   loginTelemetry: TResourceLoginTelemetry;
 };
 
-export type TGatewayPoolRouterDeps = TGatewayRouterAuditDeps & {
+export type TGatewayPoolRouterDeps = TGatewayRouterRecorderDeps & {
   gatewayPoolService: TGatewayPoolService;
 };
 
-export type TRelayV1RouterDeps = TGatewayRouterAuditDeps & {
+export type TRelayV1RouterDeps = TGatewayRouterRecorderDeps & {
   relayService: TRelayService;
 };
 

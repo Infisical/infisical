@@ -3,6 +3,7 @@ import z from "zod";
 import { GatewaysV2Schema } from "@app/db/schemas";
 import { AuthenticationRefusedError, EntityNotFoundError } from "@app/domains/lib/errors";
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { EventType, UserAgentType } from "@app/domains/platform/audit-log/ce/module";
 import {
   AuthMethodViewSchema,
   GcpAuthType,
@@ -20,7 +21,6 @@ import {
   validateKubernetesHost,
   validatePrincipalArns
 } from "@app/domains/platform/resource-auth/ce/module";
-import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, GATEWAYS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { gatewayTransports } from "@app/lib/gateway-v2/gateway-transport-fns";

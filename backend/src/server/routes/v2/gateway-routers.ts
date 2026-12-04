@@ -9,7 +9,6 @@ export const registerGatewayV2Routers = async (server: FastifyZodProvider, domai
   await server.register(registerGatewayV2Router, {
     prefix: "/gateways",
     auditLogRecorderService,
-    actorContextService,
     gatewayService
   });
   await server.register(registerRelayV2Router, {
