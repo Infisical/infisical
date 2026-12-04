@@ -85,7 +85,6 @@ export const registerRelayV2Router = async (
     }
   };
 
-  // ─── POST / (Create Relay) ────────────────────────────────────────────────
   server.route({
     method: "POST",
     url: "/",
@@ -149,7 +148,6 @@ export const registerRelayV2Router = async (
     }
   });
 
-  // ─── GET /:relayId ────────────────────────────────────────────────────────
   server.route({
     method: "GET",
     url: "/:relayId",
@@ -172,7 +170,6 @@ export const registerRelayV2Router = async (
     }
   });
 
-  // ─── GET /:relayId/gateways ─────────────────────────────────────────────
   server.route({
     method: "GET",
     url: "/:relayId/gateways",
@@ -200,7 +197,6 @@ export const registerRelayV2Router = async (
     }
   });
 
-  // ─── PATCH /:relayId ──────────────────────────────────────────────────────
   server.route({
     method: "PATCH",
     url: "/:relayId",
@@ -290,7 +286,6 @@ export const registerRelayV2Router = async (
     }
   });
 
-  // ─── POST /:relayId/token-auth/generate-enrollment-token ──────────────────
   server.route({
     method: "POST",
     url: "/:relayId/token-auth/generate-enrollment-token",
@@ -320,7 +315,6 @@ export const registerRelayV2Router = async (
     }
   });
 
-  // ─── POST /:relayId/revoke ────────────────────────────────────────────────
   server.route({
     method: "POST",
     url: "/:relayId/revoke",
@@ -355,7 +349,6 @@ export const registerRelayV2Router = async (
     }
   });
 
-  // ─── POST /login ──────────────────────────────────────────────────────────
   server.route({
     method: "POST",
     url: "/login",
@@ -475,7 +468,6 @@ export const registerRelayV2Router = async (
     }
   });
 
-  // ─── POST /connect ────────────────────────────────────────────────────────
   server.route({
     method: "POST",
     url: "/connect",
@@ -509,7 +501,6 @@ export const registerRelayV2Router = async (
     }
   });
 
-  // ─── POST /heartbeat ──────────────────────────────────────────────────────
   server.route({
     method: "POST",
     url: "/heartbeat",
