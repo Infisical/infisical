@@ -570,11 +570,8 @@ describe("secret sync whose first run imports", () => {
 
     await expect(runSync(1)).resolves.toBeUndefined();
 
-    expect(state).toMatchObject({
-      syncStatus: "failed",
-      lastSyncResult: "failed",
-      lastSyncMessage: expect.stringContaining("Nothing was imported: This change would bring folder '/'")
-    });
+    expect(state).toMatchObject({ syncStatus: "failed", lastSyncResult: "failed" });
+    expect(state.lastSyncMessage).toContain("Nothing was imported: This change would bring folder '/'");
     expect(syncSecrets).not.toHaveBeenCalled();
   });
 
@@ -586,10 +583,8 @@ describe("secret sync whose first run imports", () => {
 
     await expect(runSync(1)).resolves.toBeUndefined();
 
-    expect(state).toMatchObject({
-      syncStatus: "failed",
-      lastSyncMessage: expect.stringContaining("New secrets were imported, but existing ones were not overwritten: ")
-    });
+    expect(state).toMatchObject({ syncStatus: "failed" });
+    expect(state.lastSyncMessage).toContain("New secrets were imported, but existing ones were not overwritten: ");
     expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledWith("project-1");
   });
 
