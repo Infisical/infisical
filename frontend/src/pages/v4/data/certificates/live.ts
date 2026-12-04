@@ -49,6 +49,7 @@ import { useGetUserProjectPermissions } from "@app/hooks/api/roles/queries";
 import { useListSigners, useListSigningOperations } from "@app/hooks/api/signers/queries";
 
 import type { CertificatesAdapter, TExportCertificateDTO } from "./contract";
+import { mockStatusHistory } from "./status-history.mock";
 
 const useExportCertificate = () => {
   const pkcs12 = useDownloadCertPkcs12();
@@ -121,6 +122,14 @@ export const certificatesLive: CertificatesAdapter = {
   useCertificates: useListWorkspaceCertificates,
   useDashboardStats: useGetCertDashboardStats,
   useActivityTrend: useGetCertActivityTrend,
+  useStatusHistory: (projectId) => {
+    const stats = useGetCertDashboardStats(projectId);
+    return {
+      data: stats.data && mockStatusHistory(stats.data.totals),
+      isPending: stats.isPending,
+      error: stats.error
+    };
+  },
   usePqcTrend: useGetCertPqcTrend,
   useSigners: useListSigners,
   useSigningOperations: useListSigningOperations,
