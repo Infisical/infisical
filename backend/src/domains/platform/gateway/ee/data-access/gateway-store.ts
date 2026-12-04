@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TableName, TGatewaysV2 } from "@app/db/schemas";
-import { inList, ReadFrom, TReadOptions, TStoreConnection, toCount } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection, toCount } from "@app/domains/lib/data-access";
 import { DependencyTimeoutError, RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
@@ -162,20 +162,6 @@ export class GatewayStore implements TGatewayStore {
       return toCount(result?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "CountGatewaysByOrg" });
-    }
-  }
-
-  // Instance-wide telemetry. The legacy read ran on the primary, so that stays the default.
-  async countReachable(options?: TReadOptions): Promise<number> {
-    try {
-      const result = (await this.connection
-        .reader({ readFrom: options?.readFrom ?? ReadFrom.Primary })(TableName.GatewayV2)
-        .whereRaw(buildGatewayReachableSql())
-        .count()
-        .first()) as { count?: string | number } | undefined;
-      return toCount(result?.count);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "CountReachableGateways" });
     }
   }
 

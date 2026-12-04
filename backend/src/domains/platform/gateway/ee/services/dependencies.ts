@@ -51,7 +51,6 @@ export type TGatewayStore = {
   listByIds(input: { orgId: string; ids: string[] }, options?: TReadOptions): Promise<Gateway[]>;
   listByRelay(relayId: string, options?: TReadOptions): Promise<Gateway[]>;
   countByOrg(orgId: string, options?: TReadOptions): Promise<number>;
-  countReachable(options?: TReadOptions): Promise<number>;
   // Refuses a duplicate name with RuleViolationError `A gateway named "${name}" already exists`.
   insert(gateway: Gateway): Promise<void>;
   // Legacy v2 identity registration: upsert on identityId. Refuses a duplicate name with

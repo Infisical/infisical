@@ -20,6 +20,7 @@ import {
   TGatewayConnectionService,
   TGatewayReadService,
   TGatewayRoutingService,
+  TGatewayTokenCheck,
   TGatewayUsageProvider
 } from "../ce/services/dependencies";
 import { GatewayProbeClient } from "./clients/gateway-probe/client";
@@ -42,7 +43,7 @@ import { GatewayLoginService, TGatewayLoginService } from "./services/gateway-lo
 import { GatewayPoolService, TGatewayPoolService } from "./services/gateway-pools/service";
 import { GatewayReadService } from "./services/gateway-read/service";
 import { GatewayRoutingService } from "./services/gateway-routing/service";
-import { GatewayTokenCheckService, TGatewayTokenCheckService } from "./services/gateway-token-check/service";
+import { GatewayTokenCheckService } from "./services/gateway-token-check/service";
 import { GatewayService, TGatewayService } from "./services/gateways/service";
 import { KubernetesGatewayReviewService } from "./services/kubernetes-gateway-review/service";
 import { OrgGatewayCaService } from "./services/org-gateway-ca/service";
@@ -88,7 +89,7 @@ export class GatewayEeModule {
 
   readonly gatewayReadService: TGatewayReadService;
 
-  readonly gatewayTokenCheckService: TGatewayTokenCheckService;
+  readonly gatewayTokenCheckService: TGatewayTokenCheck;
 
   readonly gatewayHealthService: TGatewayHealthService;
 

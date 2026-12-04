@@ -29,8 +29,6 @@ export type TGatewayReadService = {
   findPoolById(input: { poolId: string; orgId?: string }): Promise<TGatewayPoolRecord | null>;
   // Reads on the primary: an empty result is terminal for an alert event.
   listGatewayNamesForAlert(input: { orgId: string; gatewayIds: string[] }): Promise<{ id: string; name: string }[]>;
-  // Gateways reachable right now, instance-wide, for telemetry.
-  countReachableGateways(): Promise<number>;
 };
 
 export type TGetPlatformConnectionDetailsInput = {

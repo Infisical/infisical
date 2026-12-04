@@ -98,7 +98,11 @@ describe("GatewayHealthService on Postgres", () => {
           .db(TableName.EventOutbox)
           .where({ consumer, eventType: GATEWAY_OFFLINE_EVENT })
           .select<TEventOutbox[]>("*")
-      ).map((row) => row.payload as TGatewayOfflinePayload);
+      ).map((row) => {
+        // The alert provider reads the payload through this schema, so every emitted payload must pass it.
+        GatewayOfflinePayloadSchema.parse(row.payload);
+        return row.payload as TGatewayOfflinePayload;
+      });
 
     return { service, gatewayStore, relayStore, organizationsService, inAppNotificationService, mailer, payloads };
   };

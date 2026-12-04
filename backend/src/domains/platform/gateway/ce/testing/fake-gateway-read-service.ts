@@ -5,7 +5,7 @@ import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { TGatewayPoolRecord, TGatewayReadService, TGatewayRecord, TGatewayWithOrgName } from "../services/dependencies";
 
 // For tests of code that reads gateways and pools. Seed rows with addGateway, addPool and setOrgName; fields left out
-// get defaults. countReachableGateways returns `reachableCount`, since reachability needs the real heartbeat rules.
+// get defaults.
 export class FakeGatewayReadService implements TGatewayReadService {
   readonly gateways = new Map<string, TGatewayRecord>();
 
@@ -13,8 +13,6 @@ export class FakeGatewayReadService implements TGatewayReadService {
 
   // orgId -> name, for the reads that return the org's name.
   readonly orgNames = new Map<string, string>();
-
-  reachableCount = 0;
 
   addGateway(gateway: Partial<TGatewayRecord> & { orgId: string }): TGatewayRecord {
     const now = new Date();
@@ -86,9 +84,5 @@ export class FakeGatewayReadService implements TGatewayReadService {
   async listGatewayNamesForAlert(input: { orgId: string; gatewayIds: string[] }) {
     const gateways = await this.listGatewaysByIds(input);
     return gateways.map(({ id, name }) => ({ id, name }));
-  }
-
-  async countReachableGateways() {
-    return this.reachableCount;
   }
 }

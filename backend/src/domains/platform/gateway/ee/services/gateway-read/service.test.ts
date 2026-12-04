@@ -125,24 +125,3 @@ describe("GatewayReadService.findPoolById", () => {
     expect(scoped).toBeNull();
   });
 });
-
-describe("GatewayReadService.countReachableGateways", () => {
-  test("should count only gateways with a fresh probe", async () => {
-    // Setup
-    const { gatewayReadService, addGateway, gatewayStore } = setup();
-    const reachable = await addGateway(randomUUID());
-    await addGateway(randomUUID());
-    await gatewayStore.writeTransports({
-      id: reachable.id,
-      tokenVersion: 0,
-      transports: { relayId: null, directAddress: "gw.internal:8443", heartbeat: null, directHeartbeat: null }
-    });
-    await gatewayStore.recordProbe(reachable.id, { transport: "direct", at: new Date(), heartbeatTTL: 180 });
-
-    // Action
-    const count = await gatewayReadService.countReachableGateways();
-
-    // Assert
-    expect(count).toBe(1);
-  });
-});
