@@ -4,6 +4,7 @@ import { FakeInstanceConfigService } from "@app/domains/platform/instance-config
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { BadRequestError } from "@app/lib/errors";
 import { QueueJobs, QueueName } from "@app/queue";
+import { formatFingerprint } from "@app/services/certificate/certificate-fns";
 
 import { AuditLogEventClass } from "./audit-log-event-classes";
 import { auditLogServiceFactory } from "./audit-log-service";
@@ -395,7 +396,7 @@ describe("listAuditLogs certificate filter", () => {
     expect(certificateDAL.findByAnyIdentifierInOrg.mock.calls[0][0]).toMatchObject({
       orgId: "org-1",
       projectId: "project-1",
-      fingerprintSha256: thumbprint.toUpperCase().match(/.{2}/g)?.join(":")
+      fingerprintSha256: formatFingerprint(thumbprint)
     });
     const { certificateFilter } = auditLogDAL.find.mock.calls[0][0] as {
       certificateFilter: { certificateIds: string[]; serialNumbers: string[] };

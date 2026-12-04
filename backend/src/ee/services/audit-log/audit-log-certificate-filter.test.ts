@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 
+import { formatFingerprint } from "@app/services/certificate/certificate-fns";
+
 import { buildCertificateFilter, parseCertificateFilterValue } from "./audit-log-certificate-filter";
 
 const SHA1_HEX = "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3";
@@ -30,9 +32,9 @@ describe("parseCertificateFilterValue", () => {
   });
 
   test("a colon-separated SHA-256 thumbprint is normalized to the stored format", () => {
-    const withColons = SHA256_HEX.match(/.{2}/g)?.join(":") ?? "";
+    const withColons = formatFingerprint(SHA256_HEX);
 
-    expect(parseCertificateFilterValue(withColons)?.fingerprintSha256).toBe(withColons.toUpperCase());
+    expect(parseCertificateFilterValue(withColons.toLowerCase())?.fingerprintSha256).toBe(withColons);
   });
 
   test("space- and dash-separated values are accepted", () => {
