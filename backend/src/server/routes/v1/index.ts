@@ -66,6 +66,7 @@ import { registerDeprecatedSecretFolderRouter } from "./deprecated-secret-folder
 import { registerDeprecatedSecretImportRouter } from "./deprecated-secret-import-router";
 import { registerDeprecatedSecretTagRouter } from "./deprecated-secret-tag-router";
 import { registerEventRouter } from "./event-router";
+import { registerGatewayV1Routers } from "./gateway-routers";
 import { registerGitHubAppRouter } from "./github-app-router";
 import { registerGroupOrgMembershipRouter } from "./group-org-membership-router";
 import { registerGroupProjectRouter } from "./group-project-router";
@@ -209,6 +210,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await registerOrganizationsEeRouters(server, domains);
   await registerUserAccountsEeRouters(server, domains);
   await registerUserFederationRouters(server, domains);
+  await registerGatewayV1Routers(server, domains);
   await registerProjectsEeRouters(server, domains);
   await server.register(registerAdminRouter, { prefix: "/admin" });
   await server.register(registerServerAdminUserRouter, {

@@ -224,3 +224,18 @@ export class GatewayEeModule {
     this.started = true;
   }
 }
+
+export { registerGatewayPoolRouter } from "./router/gateway-pool-router";
+export { registerGatewayV2Router } from "./router/gateway-v2-router";
+export { registerGatewayV3Router } from "./router/gateway-v3-router";
+export { registerRelayV1Router } from "./router/relay-v1-router";
+export { registerRelayV2Router } from "./router/relay-v2-router";
+export type {
+  TGatewayPoolRouterDeps,
+  TGatewayRouterAuditDeps,
+  TGatewayV2RouterDeps,
+  TGatewayV3RouterDeps,
+  TRelayV1RouterDeps,
+  TRelayV2RouterDeps,
+  TResourceLoginTelemetry
+} from "./router/types";

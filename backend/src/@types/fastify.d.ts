@@ -6,6 +6,7 @@ import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TBlocklistService, TLdapClient, TLdapLoginConfig, TSamlConfigView } from "@app/domains/domains";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import { TGatewayTokenCheck } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -480,6 +481,7 @@ declare module "fastify" {
     gatewayV2: TGatewayV2ServiceFactory;
     gatewayPool: TGatewayPoolServiceFactory;
     resourceAuthMethod: TResourceAuthMethodServiceFactory;
+    gatewayTokenCheck: TGatewayTokenCheck;
     gitHubApp: TGitHubAppServiceFactory;
     honeyTokenConfig: THoneyTokenConfigServiceFactory;
     honeyToken: THoneyTokenServiceFactory;

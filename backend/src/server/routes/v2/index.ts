@@ -20,6 +20,7 @@ import { registerDeprecatedGroupProjectRouter } from "./deprecated-group-project
 import { registerDeprecatedIdentityProjectRouter } from "./deprecated-identity-project-router";
 import { registerDeprecatedProjectMembershipRouter } from "./deprecated-project-membership-router";
 import { registerDeprecatedProjectRouter } from "./deprecated-project-router";
+import { registerGatewayV2Routers } from "./gateway-routers";
 import { registerIdentityOrgRouter } from "./identity-org-router";
 import { registerIdentityRouter } from "./identity-router";
 import { registerOrgRouter } from "./organization-router";
@@ -37,6 +38,7 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
     projectPrivilegeService: domains.projectManagementEe.projectPrivilegeService
   });
   await registerProjectsEeV2Routers(server, domains);
+  await registerGatewayV2Routers(server, domains);
   await server.register(registerSignInMfaRouter, {
     prefix: "/auth",
     signInService: domains.userAccounts.signInService,

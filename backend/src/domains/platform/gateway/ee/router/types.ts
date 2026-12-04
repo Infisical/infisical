@@ -1,0 +1,52 @@
+import { TActorContext } from "@app/domains/lib/actor-context";
+import { TTelemetryRecorder } from "@app/domains/lib/telemetry";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
+import type { TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
+
+import { TGatewayLoginService } from "../services/gateway-login/service";
+import { TGatewayPoolService } from "../services/gateway-pools/service";
+import { TGatewayService } from "../services/gateways/service";
+import { TRelayService } from "../services/relays/service";
+
+// What the routes need, handed in where the routers are mounted. Routes never read from server.services.
+export type TGatewayRouterAuditDeps = {
+  auditLogRecorderService: TAuditLogRecorderService;
+  // Login routes have no request actor: their audits are recorded on a system context for the resource's org. The
+  // builder exists only once the server's services do, so it is read per call.
+  actorContextService: Pick<TActorContextService<TActorContext>, "system">;
+};
+
+// Login telemetry is keyed by the resource (`gateway-<id>`), not the request's actor. Fire and forget.
+export type TResourceLoginTelemetry = {
+  recordLogin(input: {
+    resourceType: "gateway";
+    resourceId: string;
+    orgId: string;
+    method: `${TSettableAuthMethod}`;
+  }): void;
+};
+
+export type TGatewayV2RouterDeps = TGatewayRouterAuditDeps & {
+  gatewayService: TGatewayService;
+};
+
+export type TGatewayV3RouterDeps = TGatewayRouterAuditDeps & {
+  gatewayService: TGatewayService;
+  gatewayLoginService: TGatewayLoginService;
+  telemetry: TTelemetryRecorder;
+  loginTelemetry: TResourceLoginTelemetry;
+};
+
+export type TGatewayPoolRouterDeps = TGatewayRouterAuditDeps & {
+  gatewayPoolService: TGatewayPoolService;
+};
+
+export type TRelayV1RouterDeps = TGatewayRouterAuditDeps & {
+  relayService: TRelayService;
+};
+
+export type TRelayV2RouterDeps = TGatewayRouterAuditDeps & {
+  relayService: TRelayService;
+  gatewayLoginService: TGatewayLoginService;
+};
