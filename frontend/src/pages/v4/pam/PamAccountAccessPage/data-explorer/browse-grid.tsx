@@ -31,6 +31,7 @@ import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 
 import { failed, saved, toast } from "../../../access/toast";
+import { useFillHeight } from "../../../components/use-fill-height";
 import { usePageSize } from "../../../components/use-page-size";
 import { ExportMenu } from "./export-menu";
 import { FilterPopover } from "./filter-popover";
@@ -47,7 +48,6 @@ import {
   supportsRowEditing,
   wrapInTransaction
 } from "./sql";
-import { useFillHeight } from "./use-fill-height";
 
 type Values = Record<string, unknown>;
 type GridRow = { key: string; isNew: boolean; values: Values };

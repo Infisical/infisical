@@ -662,7 +662,7 @@ const CreateNowForm = ({
 
   return (
     <Stack gap={16}>
-      <form id={FORM_ID} onSubmit={handleSubmit(submit)}>
+      <form id={FORM_ID} noValidate onSubmit={handleSubmit(submit)}>
         <Stack gap={16}>
           <Controller
             control={control}
@@ -699,7 +699,12 @@ const CreateNowForm = ({
             control={control}
             name="label"
             render={({ field, fieldState }) => (
-              <Field label="Label" optional error={fieldState.error?.message}>
+              <Field
+                label="Label"
+                optional
+                description="Describes what this session is for."
+                error={fieldState.error?.message}
+              >
                 <Input
                   {...field}
                   placeholder="Nightly deploy"

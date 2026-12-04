@@ -9,9 +9,9 @@ import { Kbd } from "@infisical/cipher/ui/kbd";
 import { Spinner } from "@infisical/cipher/ui/spinner";
 import { PlayIcon } from "lucide-react";
 
+import { useFillHeight } from "../../../components/use-fill-height";
 import { ExportMenu } from "./export-menu";
 import type { QueryResult } from "./protocol";
-import { useFillHeight } from "./use-fill-height";
 import type { QueryTab } from "./use-tabs";
 
 const MAX_SQL_LENGTH = 50 * 1024;
