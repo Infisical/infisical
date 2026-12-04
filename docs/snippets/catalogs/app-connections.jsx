@@ -746,6 +746,14 @@ export const appConnections = [
     category: "Monitoring",
   },
   {
+    name: "SentinelOne",
+    slug: "sentinelone",
+    path: "/integrations/app-connections/sentinelone",
+    description:
+      "Learn how to connect SentinelOne so Infisical can check device posture before PAM access.",
+    category: "Security",
+  },
+  {
     name: "Linear",
     slug: "linear",
     path: "/integrations/app-connections/linear",

@@ -1788,6 +1788,126 @@ describe("CertificateV3Service", () => {
     });
   });
 
+  describe("signCertificateFromProfile with validity dates and no TTL", () => {
+    const notBefore = new Date("2027-01-01T00:00:00Z");
+    const notAfter = new Date("2027-01-31T00:00:00Z");
+
+    const signDated = (dates: { notBefore?: Date; notAfter?: Date }) =>
+      service.signCertificateFromProfile({
+        profileId: "profile-123",
+        csr: "-----BEGIN CERTIFICATE REQUEST-----\nMIIC...",
+        validity: { ttl: "" },
+        ...dates,
+        enrollmentType: EnrollmentType.API,
+        ...mockActorContext
+      });
+
+    const useProfile = (defaults: Record<string, unknown> | null) =>
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+        id: "profile-123",
+        projectId: "project-123",
+        caId: "ca-123",
+        certificatePolicyId: "policy-123",
+        slug: "web-servers",
+        enrollmentType: EnrollmentType.API,
+        apiConfigId: "api-config-123",
+        defaults
+      } as any);
+
+    const holdForApproval = () => {
+      mockApprovalPolicyService.matchPolicy.mockResolvedValue({
+        id: "approval-policy-1",
+        isActive: true,
+        bypassForMachineIdentities: false,
+        maxRequestTtl: null
+      });
+      mockCertificateRequestDAL.transaction.mockImplementation(async (callback: (tx: any) => Promise<unknown>) =>
+        callback({})
+      );
+    };
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: new Date("2026-12-01T00:00:00Z"), toFake: ["Date"] });
+      useProfile({ ttlDays: 7 });
+      vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue({
+        id: "ca-123",
+        projectId: "project-123",
+        externalCa: undefined,
+        internalCa: { id: "internal-ca-123", type: "ROOT", keyAlgorithm: "RSA_2048", activeCaCertId: "cert-123" }
+      } as any);
+      vi.mocked(mockCertificatePolicyService.getPolicyById).mockResolvedValue({
+        id: "policy-123",
+        projectId: "project-123"
+      } as any);
+      vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+        isValid: true,
+        errors: [],
+        warnings: []
+      });
+    });
+
+    it("signs and records a TTL from the dates rather than the profile default", async () => {
+      const signingStopped = new Error("signing stopped by test");
+      vi.mocked(mockInternalCaService.signCertFromCa).mockRejectedValue(signingStopped);
+
+      await expect(signDated({ notBefore, notAfter })).rejects.toThrow(signingStopped);
+
+      expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ ttl: "30d" })
+      );
+      const [signInput] = vi.mocked(mockInternalCaService.signCertFromCa).mock.calls[0] as any[];
+      expect(signInput.ttl).toBe("30d");
+    });
+
+    it("holds a dated request with no TTL, which is worked out from the dates at approval", async () => {
+      holdForApproval();
+
+      const result = await signDated({ notBefore, notAfter });
+
+      expect(result.status).toBe(CertificateRequestStatus.PENDING_APPROVAL);
+      const [storedRequest] = mockCertificateRequestDAL.create.mock.calls[0];
+      expect(storedRequest.ttl).toBeNull();
+      expect(storedRequest.notAfter).toEqual(notAfter);
+    });
+
+    it("holds an undated request with the profile's default TTL", async () => {
+      useProfile({ ttlDays: 30 });
+      holdForApproval();
+
+      await signDated({});
+
+      const [storedRequest] = mockCertificateRequestDAL.create.mock.calls[0];
+      expect(storedRequest.ttl).toBe("30d");
+    });
+
+    it("shows approvers the profile's default TTL for a held request with only notBefore", async () => {
+      useProfile({ ttlDays: 30 });
+      holdForApproval();
+
+      await signDated({ notBefore });
+
+      expect(mockApprovalPolicyService.createRequestFromPolicy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          requestData: expect.objectContaining({
+            certificateRequest: expect.objectContaining({ validity: { ttl: "30d" } })
+          })
+        })
+      );
+    });
+
+    it("refuses a request with no TTL source before holding it", async () => {
+      useProfile(null);
+      holdForApproval();
+
+      await expect(signDated({ notBefore })).rejects.toThrow("Add notAfter, replace notBefore with ttl");
+      expect(mockCertificateRequestDAL.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe("signCertificateFromProfile with a subject override and additional extensions", () => {
     const templateExtension = {
       oid: "1.3.6.1.4.1.311.21.7",
@@ -2334,6 +2454,75 @@ describe("CertificateV3Service", () => {
       });
     });
 
+    describe("validity dates on an external CA order", () => {
+      const orderOnExternalCa = async (
+        defaults: Record<string, unknown>,
+        dates: { notBefore?: Date; notAfter?: Date }
+      ) => {
+        vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+          id: "profile-pca-order",
+          projectId: "project-123",
+          enrollmentType: EnrollmentType.API,
+          issuerType: IssuerType.CA,
+          caId: "ca-123",
+          certificatePolicyId: "policy-123",
+          slug: "pca-order-profile",
+          apiConfigId: "api-config-1",
+          defaults
+        } as any);
+        vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue({
+          id: "ca-123",
+          projectId: "project-123",
+          status: CaStatus.ACTIVE,
+          externalCa: { id: "ext-ca-1", type: CaType.AWS_PCA }
+        } as any);
+        vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+          isValid: true,
+          errors: []
+        } as any);
+        mockApprovalPolicyService.matchPolicy.mockResolvedValue({
+          id: "approval-policy-1",
+          isActive: true,
+          bypassForMachineIdentities: false,
+          maxRequestTtl: null
+        });
+
+        return service.orderCertificate({
+          profileId: "profile-pca-order",
+          certificateOrder: {
+            ...mockCertificateOrder,
+            validity: { ttl: "" },
+            ...dates,
+            csr: "-----BEGIN CERTIFICATE REQUEST-----\nMIIC..."
+          } as any,
+          ...mockActorContext
+        });
+      };
+      const inAYear = () => new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+
+      it("refuses notAfter alone before anything is queued or held", async () => {
+        await expect(orderOnExternalCa({}, { notAfter: inAYear() })).rejects.toThrow(
+          "This profile's certificate authority sets the validity dates itself, so it doesn't accept notBefore or notAfter. Remove them and pass ttl."
+        );
+        expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
+        expect(mockCertificateRequestDAL.create).not.toHaveBeenCalled();
+      });
+
+      it("refuses dates even when the profile has a default TTL the CA would use instead", async () => {
+        await expect(orderOnExternalCa({ ttlDays: 30 }, { notBefore: new Date() })).rejects.toThrow(
+          "sets the validity dates itself, so it doesn't accept notBefore or notAfter. Remove them and pass ttl, or leave ttl out to use the profile's default TTL."
+        );
+        expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
+        expect(mockCertificateRequestDAL.create).not.toHaveBeenCalled();
+      });
+
+      it("asks for a TTL, not notAfter, when the order has no validity at all", async () => {
+        await expect(orderOnExternalCa({}, {})).rejects.toThrow(
+          "Certificate issuance requires a validity period. Pass ttl, or set a default TTL on the certificate profile."
+        );
+      });
+    });
+
     it("refuses a GoDaddy order whose default SAN GoDaddy cannot issue before holding it for approval", async () => {
       vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
         id: "profile-godaddy",
@@ -2523,6 +2712,96 @@ describe("CertificateV3Service", () => {
             ...mockActorContext
           })
         ).rejects.toThrow("path length between 0 and 3 is required");
+      });
+    });
+
+    describe("external CA order TTL", () => {
+      const profileId = "profile-no-ttl";
+
+      const orderFromExternalCa = (
+        externalCaType: CaType,
+        { requestTtl = "", profileDefaultTtlDays }: { requestTtl?: string; profileDefaultTtlDays?: number } = {}
+      ) => {
+        vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+          id: profileId,
+          projectId: "project-123",
+          enrollmentType: EnrollmentType.API,
+          issuerType: IssuerType.CA,
+          caId: "ca-123",
+          certificatePolicyId: "policy-123",
+          slug: "no-ttl-profile",
+          apiConfigId: "api-config-1",
+          defaults: profileDefaultTtlDays ? { ttlDays: profileDefaultTtlDays } : null
+        } as any);
+        vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue({
+          id: "ca-123",
+          projectId: "project-123",
+          status: CaStatus.ACTIVE,
+          externalCa: { id: "ext-ca-1", type: externalCaType }
+        } as any);
+        vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+          isValid: true,
+          errors: []
+        } as any);
+        vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation(
+          async (callback: (tx: any) => Promise<unknown>) => callback({})
+        );
+
+        return service.orderCertificate({
+          profileId,
+          certificateOrder: { ...mockCertificateOrder, validity: { ttl: requestTtl } },
+          ...mockActorContext
+        });
+      };
+
+      it.each([CaType.ADCS, CaType.AZURE_AD_CS])(
+        "accepts a %s order and leaves validity to the certificate template",
+        async (caType) => {
+          await orderFromExternalCa(caType);
+
+          expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(
+            expect.objectContaining({ ttl: undefined })
+          );
+          expect(mockCertificateIssuanceQueue.queueCertificateIssuance).toHaveBeenCalledWith(
+            expect.objectContaining({ ttl: "1y" })
+          );
+        }
+      );
+
+      it("stores no TTL on the held request row of an ADCS order under an approval policy", async () => {
+        vi.mocked(mockApprovalPolicyService.matchPolicy).mockResolvedValue({
+          id: "approval-policy-1",
+          isActive: true
+        } as any);
+
+        await orderFromExternalCa(CaType.ADCS);
+
+        expect(mockCertificateRequestDAL.create).toHaveBeenCalledWith(
+          expect.objectContaining({ ttl: null }),
+          expect.anything()
+        );
+        expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        { name: "the request TTL", input: { requestTtl: "30d", profileDefaultTtlDays: 10 }, ttl: "30d" },
+        { name: "the profile default TTL", input: { profileDefaultTtlDays: 10 }, ttl: "10d" }
+      ])("uses $name for an ADCS order when one is set", async ({ input, ttl }) => {
+        await orderFromExternalCa(CaType.ADCS, input);
+
+        expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(
+          expect.objectContaining({ ttl })
+        );
+        expect(mockCertificateIssuanceQueue.queueCertificateIssuance).toHaveBeenCalledWith(
+          expect.objectContaining({ ttl })
+        );
+      });
+
+      it.each([CaType.DIGICERT, CaType.AWS_PCA])("still refuses a %s order", async (caType) => {
+        await expect(orderFromExternalCa(caType)).rejects.toThrow(
+          "Certificate issuance requires a validity period. Pass ttl, or set a default TTL on the certificate profile."
+        );
+        expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
       });
     });
   });

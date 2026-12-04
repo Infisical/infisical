@@ -8,12 +8,14 @@ import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { ms } from "@app/lib/ms";
 import { validateAcmIssuanceInputs } from "@app/services/certificate-authority/aws-acm-public-ca/aws-acm-public-ca-certificate-authority-fns";
 import { validateAwsPcaCaIssuanceInputs } from "@app/services/certificate-authority/aws-pca/aws-pca-certificate-authority-validators";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { assertCaInProfileProject } from "@app/services/certificate-authority/certificate-authority-fns";
 import {
+  caAllowsOrderWithoutTtl,
   caSignsCsrAsSent,
   caUsesExternalIssuanceQueue
 } from "@app/services/certificate-authority/certificate-authority-maps";
@@ -104,7 +106,8 @@ import {
   applyIssuerNameOverride,
   applyProfileDefaults,
   buildIssuanceSubject,
-  formatIssuerAltNames
+  formatIssuerAltNames,
+  ttlFromValidityDates
 } from "./certificate-v3-fns";
 import { TAltNameEntry, TCertificateIssuanceResponse, TIssuerNameOverride } from "./certificate-v3-types";
 
@@ -468,6 +471,11 @@ export const certificateApprovalServiceFactory = (
     if (certRequest.notAfter) {
       mappedReconstructedRequest.notBefore = certRequest.notBefore || undefined;
       mappedReconstructedRequest.notAfter = certRequest.notAfter;
+    } else if (certRequest.notBefore) {
+      // A backdated notBefore makes the certificate longer than the TTL, so fix the end now and sign the same span the
+      // policy checks; letting the signer compute it later would sign past what the policy allowed.
+      mappedReconstructedRequest.notBefore = certRequest.notBefore;
+      mappedReconstructedRequest.notAfter = new Date(Date.now() + ms(ttl));
     } else {
       mappedReconstructedRequest.validity = { ttl };
     }
@@ -537,7 +545,7 @@ export const certificateApprovalServiceFactory = (
         ? convertExtendedKeyUsageArrayToLegacy(reconstructedRequest.extendedKeyUsages)
         : undefined,
       notBefore: normalizeDateForApi(certRequest.notBefore || undefined),
-      notAfter: normalizeDateForApi(certRequest.notAfter || undefined),
+      notAfter: normalizeDateForApi(mappedReconstructedRequest.notAfter),
       signatureAlgorithm: certRequest.signatureAlgorithm || undefined,
       keyAlgorithm: certRequest.keyAlgorithm || undefined,
       customExtensions: revalidationResult.resolvedCustomExtensions,
@@ -701,7 +709,7 @@ export const certificateApprovalServiceFactory = (
       });
     }
 
-    const effectiveTtl = ttl || "1y";
+    const queueTtl = ttl || "1y";
 
     const mappedReconstructedRequest = buildRevalidationRequest({
       csr: certRequest.csr,
@@ -721,7 +729,7 @@ export const certificateApprovalServiceFactory = (
       basicConstraints: certRequest.basicConstraints as { isCA: boolean; pathLength?: number | null } | null,
       customExtensions: toRequestCustomExtensions(certRequest.customExtensions),
       profileDefaults: profile.defaults,
-      ttl: effectiveTtl,
+      ttl: caAllowsOrderWithoutTtl(caType) ? ttl : queueTtl,
       isCsrSignedAsSent: caSignsCsrAsSent(caType)
     });
 
@@ -752,7 +760,7 @@ export const certificateApprovalServiceFactory = (
       profileId: profile.id,
       caId: profile.caId || "",
       caType,
-      ttl: effectiveTtl,
+      ttl: queueTtl,
       signatureAlgorithm: certRequest.signatureAlgorithm || "",
       keyAlgorithm: certRequest.keyAlgorithm || "",
       commonName: mappedReconstructedRequest.commonName || "",
@@ -1102,7 +1110,7 @@ export const certificateApprovalServiceFactory = (
     if (!profileId) {
       throw new BadRequestError({ message: "Certificate request is missing profile ID" });
     }
-    const { ttl } = certRequest;
+    const { ttl: storedTtl } = certRequest;
     const altNames = certRequest.altNames as TAltNameEntry[] | null;
     // A Microsoft Autoenrollment renewal held before its approval request named the renewed certificate names it only
     // on the certificate request.
@@ -1132,11 +1140,24 @@ export const certificateApprovalServiceFactory = (
         certificateRequestId,
         targetProfile,
         altNames,
-        ttl || undefined,
+        storedTtl || undefined,
         renewalOfCertificateId
       );
       if (externalCaResult) {
         return externalCaResult;
+      }
+
+      // A dated request is signed now, so its TTL is measured now and any TTL stored at submission is ignored; that
+      // keeps the renewal threshold in line with the certificate actually issued.
+      let ttl = storedTtl;
+      if (certRequest.notAfter) {
+        const requestedNotAfter = new Date(certRequest.notAfter);
+        if (requestedNotAfter.getTime() <= Date.now()) {
+          throw new BadRequestError({
+            message: `The requested end date (notAfter, ${requestedNotAfter.toISOString()}) passed while the request was waiting for approval, so no certificate was issued. Submit a new request with a later notAfter.`
+          });
+        }
+        ttl = ttlFromValidityDates({ notBefore: certRequest.notBefore, notAfter: requestedNotAfter });
       }
 
       if (!ttl) {
@@ -1162,7 +1183,8 @@ export const certificateApprovalServiceFactory = (
         altNames: altNames || undefined,
         validity: { ttl },
         notBefore: certRequest.notBefore || undefined,
-        notAfter: certRequest.notAfter || undefined,
+        // As in the CSR branch: with only notBefore, fix the end now so the policy checks the span that gets signed.
+        notAfter: certRequest.notAfter || (certRequest.notBefore ? new Date(Date.now() + ms(ttl)) : undefined),
         signatureAlgorithm: certRequest.signatureAlgorithm || undefined,
         keyAlgorithm: certRequest.keyAlgorithm || undefined,
         organization: certRequest.organization || undefined,
@@ -1175,8 +1197,11 @@ export const certificateApprovalServiceFactory = (
       };
 
       // Validate against certificate policy
+      // The policy refuses a TTL alongside dates, and the signer uses notAfter over the TTL, so a dated request is
+      // checked against its dates alone, as the CSR branch does.
       const mappedCertificateRequest = mapEnumsForValidation({
         ...certificateRequestInput,
+        validity: certificateRequestInput.notAfter ? undefined : certificateRequestInput.validity,
         subjectAlternativeNames: certificateRequestInput.altNames
       });
 

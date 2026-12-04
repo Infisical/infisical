@@ -166,6 +166,7 @@ export type TAuditLogAppConnection =
   | "jira"
   | "clickhouse"
   | "incident-io"
+  | "sentinelone"
   | "linear"
   | "jenkins"
   | "coolify"

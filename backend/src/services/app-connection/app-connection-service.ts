@@ -213,6 +213,7 @@ import { rundeckConnectionService } from "./rundeck/rundeck-connection-service";
 import { ValidateS3CompatibleConnectionCredentialsSchema } from "./s3-compatible";
 import { ValidateSalesforceConnectionCredentialsSchema } from "./salesforce";
 import { salesforceConnectionService } from "./salesforce/salesforce-connection-service";
+import { ValidateSentinelOneConnectionCredentialsSchema } from "./sentinelone";
 import { ValidateServiceNowConnectionCredentialsSchema } from "./servicenow";
 import { ValidateSmbConnectionCredentialsSchema } from "./smb";
 import { ValidateSnowflakeConnectionCredentialsSchema } from "./snowflake";
@@ -376,6 +377,7 @@ const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnection, TValidateAp
   [AppConnection.Jira]: ValidateJiraConnectionCredentialsSchema,
   [AppConnection.ClickHouse]: ValidateClickHouseConnectionCredentialsSchema,
   [AppConnection.IncidentIo]: ValidateIncidentIoConnectionCredentialsSchema,
+  [AppConnection.SentinelOne]: ValidateSentinelOneConnectionCredentialsSchema,
   [AppConnection.Linear]: ValidateLinearConnectionCredentialsSchema,
   [AppConnection.Rfc2136]: ValidateRfc2136ConnectionCredentialsSchema
 };
@@ -1270,6 +1272,15 @@ export const appConnectionServiceFactory = ({
     try {
       const deletedAppConnection = await appConnectionDAL.transaction(async (tx) => {
         await appConnectionDAL.lockByIdForUpdate(connectionId, tx);
+
+        if (app === AppConnection.SentinelOne) {
+          const templateNames = await appConnectionDAL.findDevicePostureUsage(connectionId, tx);
+          if (templateNames.length) {
+            throw new BadRequestError({
+              message: `Cannot delete this App Connection because the PAM account template${templateNames.length === 1 ? "" : "s"} ${templateNames.join(", ")} check devices with it. Remove it from their Require Device Posture settings first.`
+            });
+          }
+        }
 
         if (await externalCertificateAuthorityDAL.hasDigiCertCaLinkingDnsZoneConnection(appConnection.id, tx)) {
           throw new BadRequestError({

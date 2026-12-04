@@ -5,12 +5,85 @@ icon: "/images/agent-vault-agents/claude-code.svg"
 description: "Launch Claude Code with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials."
 ---
 
-import { AgentVaultQuickstartPicker } from "/snippets/AgentVaultQuickstartConfigurator.jsx";
-import { AgentGuideInit } from "/snippets/agent-vault/AgentGuideInit.jsx";
-import QuickstartBody from "/snippets/agent-vault/QuickstartBody.mdx";
+import QuickstartPrereqs from "/snippets/agent-vault/QuickstartPrereqs.mdx";
+import QuickstartSetup from "/snippets/agent-vault/QuickstartSetup.mdx";
+import QuickstartShellNotes from "/snippets/agent-vault/QuickstartShellNotes.mdx";
+import QuickstartVerify from "/snippets/agent-vault/QuickstartVerify.mdx";
 
-<AgentGuideInit agent="claude-code" />
+This guide walks you through using Agent Vault to launch Claude Code so it can call HTTP APIs and MCP servers without having access to their credentials.
 
-<AgentVaultQuickstartPicker />
+## Prerequisites
 
-<QuickstartBody />
+<ul>
+  <QuickstartPrereqs />
+  <li>[Claude Code](https://docs.claude.com/en/docs/claude-code/setup), with a Claude account or an Anthropic API key</li>
+</ul>
+
+<QuickstartSetup />
+
+## Step 2: Launch your agent
+
+Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-run), which sends the agent's HTTP traffic through the proxy. Calls to services in your access bundle leave the proxy with the real credential attached.
+
+<Tabs>
+  <Tab title="Shell">
+    Set `ANTHROPIC_API_KEY` to a placeholder, which the proxy replaces with the key from your access bundle's Anthropic service:
+
+    ```bash
+    export ANTHROPIC_API_KEY=agent-vault
+    ```
+
+    Then paste the command you copied in the previous step. Replace `<proxy-host>` with the address of the proxy's host, and `<agent-command>` with `claude`:
+
+    ```bash
+    infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- claude
+    ```
+
+    When Claude Code asks whether to use the API key from your environment, select **Yes**.
+
+    <QuickstartShellNotes />
+  </Tab>
+  <Tab title="Docker">
+    Install [Docker](https://docs.docker.com/get-started/get-docker/) on the machine that will run the agent. The image includes the Infisical CLI and Claude Code, so you don't need to install them on that machine.
+    <Steps>
+      <Step>
+        In a new directory, create a `Dockerfile` with the Infisical CLI and Claude Code. Replace `<cli-version>` with the latest version from the [CLI releases](https://github.com/Infisical/cli/releases).
+
+        ```dockerfile Dockerfile
+        FROM node:24-bookworm-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
+        RUN npm install -g @infisical/cli@<cli-version> @anthropic-ai/claude-code
+        USER node
+        WORKDIR /home/node
+        ENTRYPOINT ["infisical", "agent-vault", "run", "--"]
+        CMD ["claude"]
+        ```
+      </Step>
+      <Step>
+        Build the image:
+
+        ```bash
+        docker build -t agent-vault-agent .
+        ```
+      </Step>
+      <Step>
+        Start Claude Code in a container. Replace `<session-token>` with the session token from the command you copied, and `<proxy-host>` with the address of the proxy's host:
+
+        ```bash
+        docker run -it --rm \
+          -v claude-code-home:/home/node \
+          -e INFISICAL_AGENT_VAULT_SESSION_TOKEN=<session-token> \
+          -e INFISICAL_AGENT_VAULT_PROXY_ADDRESS=<proxy-host>:17323 \
+          -e ANTHROPIC_API_KEY=agent-vault \
+          agent-vault-agent
+        ```
+
+        The proxy replaces the `agent-vault` placeholder with the key from your access bundle's Anthropic service. When Claude Code asks whether to use the API key from your environment, select **Yes**. Claude Code saves its settings in the `claude-code-home` volume, so you only answer once.
+      </Step>
+    </Steps>
+
+    The [Docker guide](/documentation/platform/agent-vault/guides/docker) starts a new container for each task instead, with no internet access except through the proxy.
+  </Tab>
+</Tabs>
+
+<QuickstartVerify />

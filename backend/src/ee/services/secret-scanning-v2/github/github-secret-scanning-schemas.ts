@@ -6,13 +6,14 @@ import {
   BaseSecretScanningDataSourceSchema,
   BaseSecretScanningFindingSchema,
   BaseUpdateSecretScanningDataSourceSchema,
-  GitRepositoryScanFindingDetailsSchema
+  GitRepositoryScanFindingDetailsSchema,
+  SecretScanningSharedConfigSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import { SecretScanningFindings } from "@app/lib/api-docs";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
-// Which repositories are scanned is the data source's resources, so a GitHub data source has nothing to configure.
-export const GitHubDataSourceConfigSchema = z.object({});
+// Which repositories are scanned is the data source's resources, so a GitHub data source has only the shared config.
+export const GitHubDataSourceConfigSchema = SecretScanningSharedConfigSchema;
 
 export const GitHubDataSourceSchema = BaseSecretScanningDataSourceSchema({
   type: SecretScanningDataSource.GitHub,

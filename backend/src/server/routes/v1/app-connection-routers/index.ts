@@ -84,6 +84,7 @@ import { registerRfc2136ConnectionRouter } from "./rfc2136-connection-router";
 import { registerRundeckConnectionRouter } from "./rundeck-connection-router";
 import { registerS3CompatibleConnectionRouter } from "./s3-compatible-connection-router";
 import { registerSalesforceConnectionRouter } from "./salesforce-connection-router";
+import { registerSentinelOneConnectionRouter } from "./sentinelone-connection-router";
 import { registerServiceNowConnectionRouter } from "./servicenow-connection-router";
 import { registerSmbConnectionRouter } from "./smb-connection-router";
 import { registerSnowflakeConnectionRouter } from "./snowflake-connection-router";
@@ -207,6 +208,7 @@ export const APP_CONNECTION_REGISTER_ROUTER_MAP: Record<AppConnection, (server: 
     [AppConnection.Jira]: registerJiraConnectionRouter,
     [AppConnection.ClickHouse]: registerClickHouseConnectionRouter,
     [AppConnection.IncidentIo]: registerIncidentIoConnectionRouter,
+    [AppConnection.SentinelOne]: registerSentinelOneConnectionRouter,
     [AppConnection.Linear]: registerLinearConnectionRouter,
     [AppConnection.Rfc2136]: registerRfc2136ConnectionRouter
   };

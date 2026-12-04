@@ -212,14 +212,15 @@ html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hove
    it renders as the first <ul class="sidebar-group"> with a single <li> and no
    collapse <button>. It reads as a section label; when the reader is actually on
    that page it takes the #header treatment from doc pages, so the yellow rule
-   keeps meaning "you are here". Depends on Mintlify's sidebar markup; recheck
-   after an upgrade. */
+   keeps meaning "you are here". SDK sidebars are left out, because their
+   dropdown already names the section. Depends on Mintlify's sidebar markup;
+   recheck after an upgrade. */
 
-#sidebar-content ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) {
+#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) {
   margin-bottom: 1rem;
 }
 
-#sidebar-content ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a {
+#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a {
   /* transparent rule reserves the 2px so nothing shifts when it becomes active */
   border-left: 2px solid transparent;
   padding: 10px 16px !important;
@@ -230,27 +231,43 @@ html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hove
   color: #101114;
 }
 
-#sidebar-content ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a.text-primary {
+#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a.text-primary {
   border-left-color: var(--ifx-accent);
   background-color: var(--ifx-surface-soft);
 }
 
-#sidebar-content ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a svg {
+#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a svg {
   width: 1.0625rem;
   height: 1.0625rem;
   color: #101114;
 }
 
-.dark #sidebar-content ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a {
+.dark #sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a {
   color: #f3f3f4;
 }
 
-.dark #sidebar-content ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a.text-primary {
+.dark #sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a.text-primary {
   color: #f3f3f4;
 }
 
-.dark #sidebar-content ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a svg {
+.dark #sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a svg {
   color: #f3f3f4;
+}
+
+/* The Rust logo is a single black shape, and Mintlify shows icon images as
+   <img>, so the page's text color can't recolor it. */
+
+.dark img[src*="/images/sdks/languages/rust.svg"] {
+  filter: invert(1);
+}
+
+/* The Choose an SDK picker option holds only the SDKs overview, so its one
+   sidebar entry would repeat the picker. Hiding it here rather than with
+   `hidden: true` keeps the page in search, and keeps Mintlify from dropping the
+   option. */
+
+#sidebar-content li:has(> a[href$="/sdks/overview"]) {
+  display: none;
 }
 
 div:has(> .nav-dropdown-item) {
@@ -1362,6 +1379,15 @@ a.ifx-card__title:hover .ifx-card__chevron {
   border-color: var(--ifx-selected-bg);
   background-color: var(--ifx-selected-bg);
   color: var(--ifx-selected-fg);
+}
+
+/* Filters with a logo, in the Agent Vault guide index (snippets/AgentVaultGuides.jsx), mark selection with an
+   outline instead of a fill, like the quickstart configurator's tiles, so each logo keeps its colors. */
+.ifx-catalog__filter--logo[aria-pressed="true"],
+.ifx-catalog__filter--logo[aria-pressed="true"]:hover {
+  border-color: var(--ifx-accent-ink);
+  background-color: transparent;
+  color: var(--ifx-accent-ink);
 }
 
 /* No color on the focus rings: Mintlify's global :focus-visible supplies --primary, or
@@ -2959,6 +2985,86 @@ html.dark img[src*="/images/agent-vault-agents/hermes.png"],
 html.dark img[src*="/images/agent-vault-agents/opencode.svg"],
 html.dark img[src*="/images/agent-vault-agents/daytona.svg"] {
   filter: invert(1);
+}
+
+/* Agent Vault's "By compute", "By agent", and "By use case" sidebar icons are a row of logos, so they keep their width. */
+img[src*="/stack-agents."],
+img[src*="/stack-compute."],
+img[src*="/stack-use-cases."] {
+  width: auto !important;
+  height: 1.125rem !important;
+}
+
+/* The row of logos goes after the page title, so the titles line up with the rest of the sidebar. */
+div:has(> img[src*="/stack-agents."]),
+div:has(> img[src*="/stack-compute."]),
+div:has(> img[src*="/stack-use-cases."]) {
+  order: 1;
+}
+
+button:has(> div > img[src*="/stack-agents."]) > div:last-child,
+button:has(> div > img[src*="/stack-compute."]) > div:last-child,
+button:has(> div > img[src*="/stack-use-cases."]) > div:last-child {
+  order: 2;
+}
+
+/* An expanded group already lists its pages with their own logos. */
+button[aria-expanded="true"] > div:has(> img[src*="/stack-agents."]),
+button[aria-expanded="true"] > div:has(> img[src*="/stack-compute."]),
+button[aria-expanded="true"] > div:has(> img[src*="/stack-use-cases."]) {
+  display: none;
+}
+
+/* An Agent Vault guide card (snippets/AgentVaultGuides.jsx) shows every agent and platform it combines in place of
+   Card's single icon. The logos use the quickstart configurator's chip icons, sized to a Card icon. */
+.ifx-avg__card-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.25rem;
+}
+
+.ifx-avg__card-icons .ifx-avqs__chip-icon {
+  margin-right: 0;
+}
+
+/* The services a guide has you add to Agent Vault, as a quiet row of logos under its card's description. A
+   service without a logo shows its name. */
+.ifx-avg__card-services {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--ifx-muted);
+}
+
+.ifx-avg__card-services .ifx-avqs__chip-icon {
+  margin-right: 0;
+}
+
+/* The Agent Vault guide index's filter menus (snippets/AgentVaultGuides.jsx) reuse the use case picker's list rows,
+   as buttons with a checkmark on the selected row. */
+.ifx-avg__menu {
+  width: 14rem;
+}
+
+.ifx-avg__option {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+}
+
+.ifx-avg__option[aria-selected="true"] {
+  color: var(--ifx-control-text-hover);
+}
+
+.ifx-avg__check {
+  margin-left: auto;
+  color: var(--ifx-accent-ink);
 }
 
 /* Turns the AWS logo's navy text white and keeps its orange (#FF9900) exact. */

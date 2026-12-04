@@ -1,0 +1,78 @@
+---
+title: "List available grantees"
+description: "List who an Agent Vault access bundle can be granted to with the Python SDK."
+---
+
+`client.agent_vault.access_bundles.list_available_grantees()` lists the members of the Agent Vault project that an access bundle isn't granted to yet. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+## Parameters
+
+<ResponseField name="access_bundle_id" type="str" required>
+  The ID of the access bundle.
+</ResponseField>
+
+<ResponseField name="actor_type" type="Union[AgentVaultMemberType, str]">
+  `AgentVaultMemberType.USER` (`"user"`), `AgentVaultMemberType.MACHINE_IDENTITY` (`"machineIdentity"`), or `AgentVaultMemberType.GROUP` (`"group"`), to list only that kind of member (defaults to listing all three).
+</ResponseField>
+
+<ResponseField name="search" type="str">
+  Text to find in names, usernames, and email addresses.
+</ResponseField>
+
+<ResponseField name="limit" type="int">
+  The maximum number of members to return, from 1 to 100 (defaults to `20`).
+</ResponseField>
+
+<ResponseField name="offset" type="int">
+  The number of members to skip (defaults to `0`).
+</ResponseField>
+
+## Returns
+
+<ResponseField name="response" type="ListAgentVaultMembersResponse">
+  The members in `members`, and the total number of matching members in `totalCount`.
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+response = client.agent_vault.access_bundles.list_available_grantees(
+    access_bundle_id="<access-bundle-id>",
+)
+```
+
+```python Users only
+from infisical_sdk import AgentVaultMemberType
+
+response = client.agent_vault.access_bundles.list_available_grantees(
+    access_bundle_id="<access-bundle-id>",
+    actor_type=AgentVaultMemberType.USER,
+    search="jsmith",
+    limit=20,
+    offset=0,
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "members": [
+    {
+      "type": "machineIdentity",
+      "id": "c3d4e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",
+      "name": "deploy-bot",
+      "isManagedByAgentVault": false,
+      "orgId": "2c1b0a9f-8e7d-4c6b-5a4f-3e2d1c0b9a8f",
+      "role": "member",
+      "isActive": true,
+      "addedAt": "2026-11-10T16:05:00.000Z"
+    }
+  ],
+  "totalCount": 1
+}
+```
+
+</ResponseExample>
