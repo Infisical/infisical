@@ -16,7 +16,8 @@ import {
   TResourceAuthMethodService,
   TResourceLoginService,
   TResourceTokenService,
-  TSetAuthMethodInput
+  TSetAuthMethodInput,
+  TSettableAuthMethod
 } from "@app/domains/platform/resource-auth/ce/module";
 
 import { TGatewayAttachService } from "../../../ce/services/dependencies";
@@ -102,7 +103,7 @@ export type TGatewayLoginService = {
   revokeAccess(input: {
     resource: TLoginResourceRef;
     actor: TActorContext;
-  }): Promise<{ resourceId: string; resourceName: string; orgId: string; method: ResourceAuthMethodType }>;
+  }): Promise<{ resourceId: string; resourceName: string; orgId: string; method: `${TSettableAuthMethod}` }>;
   setAuthMethod(input: {
     resource: TLoginResourceRef;
     authMethod: TSetAuthMethodInput;
@@ -257,7 +258,12 @@ export class GatewayLoginService implements TGatewayLoginService {
       }
     });
 
-    return { resourceId: resource.id, resourceName: owner.name, orgId: actor.org.id, method: view.method };
+    return {
+      resourceId: resource.id,
+      resourceName: owner.name,
+      orgId: actor.org.id,
+      method: view.method as `${TSettableAuthMethod}`
+    };
   }
 
   // Does not bump tokenVersion: running resources keep their access token until they next log in.

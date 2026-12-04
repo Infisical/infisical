@@ -222,10 +222,15 @@ describe("GatewayService.createGateway", () => {
     const { gatewayService, user, resourceAuthMethodService, gatewayStore } = setup();
 
     // Action
-    const created = await gatewayService.createGateway({ actor: user, name: "edge", authMethod: tokenAuth });
+    const { gateway: created, authMethod } = await gatewayService.createGateway({
+      actor: user,
+      name: "edge",
+      authMethod: tokenAuth
+    });
 
     // Assert
     expect(await gatewayStore.findById(created.id)).not.toBeNull();
+    expect(authMethod.method).toBe(ResourceAuthMethodType.Token);
     const view = await resourceAuthMethodService.getView({
       resource: { type: ResourceType.Gateway, id: created.id },
       orgId: user.org.id,
@@ -303,7 +308,7 @@ describe("GatewayService.createGateway", () => {
     gatewayAttachService.gateways.set(reviewer.id, user.org.id);
 
     // Action
-    const created = await gatewayService.createGateway({
+    const { gateway: created } = await gatewayService.createGateway({
       actor: user,
       name: "edge",
       authMethod: {
@@ -417,7 +422,7 @@ describe("GatewayService.deleteGatewayById", () => {
     const gateway = await addGateway({ name: "edge" });
     usageReader.resources.set(gateway.id, {
       ...emptyResources(),
-      appConnections: [{ id: randomUUID(), name: "db", app: "postgres" }]
+      appConnections: [{ id: randomUUID(), name: "db", app: "postgres", projectName: null }]
     });
 
     // Action

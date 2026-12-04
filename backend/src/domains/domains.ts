@@ -223,6 +223,16 @@ export type {
   TSsoSignUpTelemetry
 } from "./platform/user-federation/ee/module";
 
+// Gateway's EE routers, for the same reason as Organizations'.
+export {
+  registerGatewayPoolRouter,
+  registerGatewayV2Router,
+  registerGatewayV3Router,
+  registerRelayV1Router,
+  registerRelayV2Router
+} from "./platform/gateway/ee/module";
+export type { TResourceLoginTelemetry } from "./platform/gateway/ee/module";
+
 // Only file outside a domain that imports ee/.
 export const createDomains = async (deps: TDomainDeps) => {
   // Foundations first. One never takes a domain built after it: those hand it what it needs in a register call.

@@ -259,7 +259,6 @@ import { certManagerApplicationAlertProviderFactory } from "@app/services/alert/
 import { certManagerCertificateAlertDALFactory } from "@app/services/alert/providers/cert-manager-certificate-alert-dal";
 import { certManagerSignerAlertDALFactory } from "@app/services/alert/providers/cert-manager-signer-alert-dal";
 import { certManagerSignerAlertProviderFactory } from "@app/services/alert/providers/cert-manager-signer-alert-provider";
-import { gatewayAlertDALFactory } from "@app/services/alert/providers/gateway-alert-dal";
 import { gatewayAlertProviderFactory } from "@app/services/alert/providers/gateway-alert-provider";
 import { honeyTokenAlertDALFactory } from "@app/services/alert/providers/honey-token-alert-dal";
 import { honeyTokenAlertProviderFactory } from "@app/services/alert/providers/honey-token-alert-provider";
@@ -390,7 +389,6 @@ import { gitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 import { gitHubAppServiceFactory } from "@app/services/github-app/github-app-service";
 import { groupProjectDALFactory } from "@app/services/group-project/group-project-dal";
 import { groupProjectServiceFactory } from "@app/services/group-project/group-project-service";
-import { healthAlertServiceFactory } from "@app/services/health-alert/health-alert-queue";
 import { hsmConnectorDALFactory } from "@app/services/hsm-connector/hsm-connector-dal";
 import { hsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
 import { identityAccessTokenDALFactory } from "@app/services/identity-access-token/identity-access-token-dal";
@@ -980,7 +978,7 @@ export const registerRoutes = async (
   );
   alertProviderRegistry.register(
     gatewayAlertProviderFactory({
-      gatewayAlertDAL: gatewayAlertDALFactory(db),
+      gatewayReadService: domains.gatewayEe.gatewayReadService,
       orgPermissionService
     })
   );
@@ -3010,12 +3008,6 @@ export const registerRoutes = async (
     secretValidationRuleService
   });
 
-  const healthAlert = healthAlertServiceFactory({
-    gatewayV2Service,
-    cronJob,
-    relayService
-  });
-
   const dailyReminderQueueService = dailyReminderQueueServiceFactory({
     reminderService,
     cronJob
@@ -4880,7 +4872,7 @@ export const registerRoutes = async (
   projectEnvQueue.init();
   projectCleanupQueue.init();
   honeyTokenCleanupQueue.init();
-  healthAlert.init();
+  domains.gatewayEe.start();
   secretReadActivityQueue.init();
   alertQueue.init();
   domains.events.start();
@@ -5075,6 +5067,7 @@ export const registerRoutes = async (
     gatewayV2: gatewayV2Service,
     gatewayPool: gatewayPoolService,
     resourceAuthMethod: resourceAuthMethodService,
+    gatewayTokenCheck: domains.gatewayEe.gatewayTokenCheckService,
     secretRotationV2: secretRotationV2Service,
     microsoftTeams: microsoftTeamsService,
     assumePrivileges: assumePrivilegeService,

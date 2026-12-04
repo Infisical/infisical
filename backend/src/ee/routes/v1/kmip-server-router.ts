@@ -2,13 +2,16 @@ import z from "zod";
 
 import { KmipServersSchema } from "@app/db/schemas";
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
-import { ResourceAuthMethodType } from "@app/domains/platform/resource-auth/ce/module";
+import {
+  AuthMethodViewSchema,
+  resourceAuthMethodAuditMetadata,
+  ResourceAuthMethodType,
+  validateAccountIds,
+  validatePrincipalArns
+} from "@app/domains/platform/resource-auth/ce/module";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { kmipServerHostnamesOrIpsField } from "@app/ee/services/kmip/kmip-fns";
 import { MIN_SERVER_CERT_TTL } from "@app/ee/services/kmip/kmip-service";
-import { validateAccountIds, validatePrincipalArns } from "@app/ee/services/resource-auth-method/aws-auth-validators";
-import { resourceAuthMethodAuditMetadata } from "@app/ee/services/resource-auth-method/resource-auth-method-audit-fns";
-import { AuthMethodViewSchema } from "@app/ee/services/resource-auth-method/resource-auth-method-schemas";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";

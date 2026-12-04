@@ -98,7 +98,7 @@ describe("Gateway with Resource Auth on Postgres", () => {
     const actor = actorContext({ principal: userPrincipal(), org: actorOrg({ id: org.id, name: org.name }) });
 
     // Action: create binds the token method in the gateway's transaction.
-    const created = await gateway.gatewayService.createGateway({
+    const { gateway: created } = await gateway.gatewayService.createGateway({
       actor,
       name: `gw-${org.id.slice(0, 8)}`,
       authMethod: { method: ResourceAuthMethodType.Token }

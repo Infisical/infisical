@@ -26,3 +26,15 @@ export type {
   TResourceTokenService,
   TSetAuthMethodInput
 } from "./services/dependencies";
+export { resourceAuthMethodAuditMetadata } from "./router/auth-method-audit";
+export {
+  AuthMethodViewSchema,
+  validateAccountIds,
+  validateAllowedNames,
+  validateAllowedNamespaces,
+  validateAllowedProjects,
+  validateAllowedServiceAccounts,
+  validateAllowedZones,
+  validateKubernetesHost,
+  validatePrincipalArns
+} from "./router/auth-method-schemas";
