@@ -18,6 +18,7 @@ export type TAgentVaultMcpProxyMatch = {
   orgId: string;
   mcpEndpointEnabled: boolean;
   mcpPublicUrl: string;
+  projectPendingDeletion: boolean;
 };
 
 export const agentVaultProxyDALFactory = (db: TDbClient) => {
@@ -70,7 +71,11 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
           db.ref("mcpEndpointEnabled").withSchema(TableName.AgentVaultProxy),
           db.ref("mcpPublicUrl").withSchema(TableName.AgentVaultProxy),
           db.ref("name").withSchema(TableName.Project).as("projectName"),
-          db.ref("orgId").withSchema(TableName.Project)
+          db.ref("orgId").withSchema(TableName.Project),
+          db.raw(`(??."softDeletedAt" IS NOT NULL OR ??."deleteAfter" IS NOT NULL) AS "projectPendingDeletion"`, [
+            TableName.Project,
+            TableName.Project
+          ])
         )
         .orderBy(`${TableName.AgentVaultProxy}.id`, "asc")
         // A URL is unique per org, so this only bounds a table the service's lock failed to keep unique.
@@ -79,7 +84,7 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
       if (!includeDeletedProjects) {
         void query.whereNull(`${TableName.Project}.softDeletedAt`).whereNull(`${TableName.Project}.deleteAfter`);
       }
-      return (await query) as TAgentVaultMcpProxyMatch[];
+      return (await query) as unknown as TAgentVaultMcpProxyMatch[];
     } catch (error) {
       throw new DatabaseError({ error, name: "Find agent vault proxies by MCP public URL" });
     }

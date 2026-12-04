@@ -5938,9 +5938,9 @@ export const AGENT_VAULT = {
 
   SESSION: {
     source:
-      "How the session was created: `token` for a session minted with a session token, `oauth` for one an app signed in to through a proxy's MCP endpoint.",
+      "How the session was created: `token` for a session minted with a session token, `app` for one an app signed in to through a proxy's MCP endpoint.",
     sourceFilter:
-      "Return only sessions created this way: `token`, `oauth`, or both separated by commas. Leave it out to return both.",
+      "Return only sessions created this way: `token`, `app`, or both separated by commas. Leave it out to return both.",
     client:
       "The app a session from a proxy's MCP endpoint was signed in from: its client ID, the name it gives itself, the client ID's host (null for an OAuth application registered in your organization), whether Infisical recognises it, and its icon. Null for a session minted with a token.",
     proxyCaFingerprints:
@@ -6074,7 +6074,7 @@ export const AGENT_VAULT = {
     status:
       "Filter by session status: `active`, `revoked` or `expired`. Separate several with commas to match any of them.",
     search:
-      "Match sessions by label, actor name, actor email, the name or email of the user a session was started on behalf of, access bundle name, or the name of the app a session was signed in from.",
+      "Match sessions by label, actor name, actor email, the name or email of the user a session was started on behalf of, access bundle name, or the name or client ID of the app a session was signed in from.",
     metadataFilter:
       "Filter by metadata, as `key=value`, such as `metadata=runId=8812`. Repeat the parameter to filter by several entries; a session must match all of them. Keys and values match exactly, after trimming, and a value can't be empty. Up to 20 entries.",
     limit: "The maximum number of sessions to return.",

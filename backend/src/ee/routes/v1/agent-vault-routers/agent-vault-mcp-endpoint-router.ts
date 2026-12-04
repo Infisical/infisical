@@ -36,8 +36,6 @@ const AuthorizationRequestSchema = z.object({
     verified: z.boolean(),
     iconKey: z.string().nullable()
   }),
-  issuer: z.string().nullable(),
-  requirePkce: z.boolean(),
   organization: OrgRefSchema.nullable(),
   organizations: OrgRefSchema.array().optional(),
   refusal: z.object({ code: z.nativeEnum(AgentVaultMcpAuthorizationRefusal), message: z.string() }).nullable(),
@@ -164,7 +162,7 @@ export const registerAgentVaultMcpEndpointRouter = async (server: FastifyZodProv
             accessBundleId: null,
             accessBundleName: null,
             expiresAt: null,
-            source: AgentVaultSessionSource.OAuth,
+            source: AgentVaultSessionSource.App,
             client,
             proxyName: result.proxy.name,
             publicUrl: result.proxy.publicUrl
@@ -184,7 +182,7 @@ export const registerAgentVaultMcpEndpointRouter = async (server: FastifyZodProv
           metadataCount: 0,
           ttlSeconds: null,
           isOnBehalfOfUser: false,
-          source: AgentVaultSessionSource.OAuth,
+          source: AgentVaultSessionSource.App,
           // A known app's key, or "other": never the client ID, which is a URL anyone can choose.
           clientKey: findKnownMcpApp(client.id)?.iconKey ?? "other"
         }
@@ -194,7 +192,7 @@ export const registerAgentVaultMcpEndpointRouter = async (server: FastifyZodProv
     }
   });
 
-  // RPC-shaped too: nothing is stored. Builds the access_denied redirect (with state and iss) only for a client and
+  // RPC-shaped too: nothing is stored. Builds the access_denied redirect (with state) only for a client and
   // redirect URI that check out, so the page never redirects anywhere the app didn't register.
   server.route({
     method: "POST",

@@ -182,7 +182,7 @@ export const agentVaultSessionServiceFactory = ({
     ...session,
     // The app an MCP session was signed in from. Null for a session minted with a token.
     client:
-      session.source === AgentVaultSessionSource.OAuth && oauthClientId
+      session.source === AgentVaultSessionSource.App && oauthClientId
         ? toMcpAppView({ clientId: oauthClientId, clientName: oauthClientName ?? oauthClientId })
         : null,
     status: deriveSessionStatus({
@@ -1109,7 +1109,7 @@ export const agentVaultSessionServiceFactory = ({
     // a call that ended the sign-in itself goes on to mark the session revoked; one ended another way already reads as
     // revoked, and its updatedAt says when.
     let endedOauthSignIn = false;
-    if (session.source === AgentVaultSessionSource.OAuth) {
+    if (session.source === AgentVaultSessionSource.App) {
       const current = await agentVaultSessionDAL.findByIdOnPrimary(session.id, projectId);
       if (current?.oauthTokenSessionId && current.userId && !current.revokedAt) {
         endedOauthSignIn = await oauthClientService.revokeTokenSession({

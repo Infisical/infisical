@@ -63,7 +63,7 @@ const orphaned = (qb: Knex.QueryBuilder) =>
     })
     .orWhere((sub) => {
       void sub
-        .where(`${TableName.AgentVaultSession}.source`, AgentVaultSessionSource.OAuth)
+        .where(`${TableName.AgentVaultSession}.source`, AgentVaultSessionSource.App)
         .whereNull(`${TableName.AgentVaultSession}.oauthTokenSessionId`);
     });
 const live = (qb: Knex.QueryBuilder) =>
@@ -80,7 +80,7 @@ const live = (qb: Knex.QueryBuilder) =>
     })
     .where((sub) => {
       void sub
-        .whereNot(`${TableName.AgentVaultSession}.source`, AgentVaultSessionSource.OAuth)
+        .whereNot(`${TableName.AgentVaultSession}.source`, AgentVaultSessionSource.App)
         .orWhereNotNull(`${TableName.AgentVaultSession}.oauthTokenSessionId`);
     });
 
@@ -205,7 +205,7 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
   ): Promise<TAgentVaultSessions | undefined> => {
     try {
       return (await (tx || (onPrimary ? db : db.replicaNode()))(TableName.AgentVaultSession)
-        .where({ oauthTokenSessionId, source: AgentVaultSessionSource.OAuth })
+        .where({ oauthTokenSessionId, source: AgentVaultSessionSource.App })
         .first()) as TAgentVaultSessions | undefined;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find agent vault session by OAuth sign-in" });
@@ -290,6 +290,8 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
               .orWhereILike(`${TableName.AgentVaultSession}.onBehalfOfUserName`, term)
               .orWhereILike(`${TableName.AgentVaultSession}.onBehalfOfUserEmail`, term)
               .orWhereILike(`${TableName.AgentVaultSession}.oauthClientName`, term)
+              // The app's host, shown beside its self-reported name, comes from the client ID.
+              .orWhereILike(`${TableName.AgentVaultSession}.oauthClientId`, term)
               .orWhereExists((sub) => {
                 void sub
                   .select(db.raw("1"))
@@ -501,7 +503,7 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
         });
       if (!endedOauthSignIn) {
         void query.where((qb) => {
-          void qb.whereNot("source", AgentVaultSessionSource.OAuth).orWhereNotNull("oauthTokenSessionId");
+          void qb.whereNot("source", AgentVaultSessionSource.App).orWhereNotNull("oauthTokenSessionId");
         });
       }
       const [row] = (await query.update({ revokedAt }, "*")) as TAgentVaultSessions[];

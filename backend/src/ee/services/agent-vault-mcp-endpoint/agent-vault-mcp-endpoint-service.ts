@@ -23,7 +23,6 @@ import { toSetPersonalFields } from "../agent-vault-proxy/agent-vault-session-se
 import { generateSessionLogKey, wrapSessionLogKey } from "../agent-vault-session-log/agent-vault-session-log-secrets";
 import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
 import {
-  AgentVaultCredentialType,
   AgentVaultMcpTransport,
   AgentVaultMemberType,
   AgentVaultServiceType,
@@ -47,9 +46,7 @@ export enum AgentVaultMcpAuthorizationRefusal {
 export enum AgentVaultMcpAvailability {
   Available = "available",
   // A legacy HTTP+SSE server, which the MCP endpoint doesn't speak to.
-  UnsupportedTransport = "unsupportedTransport",
-  // A pass-through credential sends the app's own credential, which the MCP endpoint never forwards.
-  Passthrough = "passthrough"
+  UnsupportedTransport = "unsupportedTransport"
 }
 
 const NOT_IN_ORG_MESSAGE =
@@ -170,12 +167,10 @@ export const agentVaultMcpEndpointServiceFactory = ({
     const setFields = toSetPersonalFields(rows, personalValueRows);
     return rows.map((row) => {
       const memberFields = row.memberProvidedFields ?? [];
-      let mcpAvailability = AgentVaultMcpAvailability.Available;
-      if (getServiceTransport(row.config) === AgentVaultMcpTransport.Sse) {
-        mcpAvailability = AgentVaultMcpAvailability.UnsupportedTransport;
-      } else if (row.credentialType === AgentVaultCredentialType.Passthrough) {
-        mcpAvailability = AgentVaultMcpAvailability.Passthrough;
-      }
+      const mcpAvailability =
+        getServiceTransport(row.config) === AgentVaultMcpTransport.Sse
+          ? AgentVaultMcpAvailability.UnsupportedTransport
+          : AgentVaultMcpAvailability.Available;
       return {
         id: row.id,
         name: row.name,
@@ -245,9 +240,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
     // the page can always send the user back to the app.
     const client = await oauthClientService.getResourceClient({ clientId, redirectUri });
     const base = {
-      app: { ...toMcpAppView({ clientId: client.clientId, clientName: client.name }), host: client.host },
-      issuer: client.issuer,
-      requirePkce: true
+      app: { ...toMcpAppView({ clientId: client.clientId, clientName: client.name }), host: client.host }
     };
     const refuse = (
       code: AgentVaultMcpAuthorizationRefusal,
@@ -382,7 +375,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
           actorName: dto.actorName,
           actorEmail: dto.actorEmail,
           label: null,
-          source: AgentVaultSessionSource.OAuth,
+          source: AgentVaultSessionSource.App,
           tokenHash: null,
           expiresAt: null,
           encryptedSessionLogKey,

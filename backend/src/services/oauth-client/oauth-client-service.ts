@@ -739,13 +739,11 @@ export const oauthClientServiceFactory = ({
     return { user, org };
   };
 
-  // RFC 9207: the authorization server names itself on the redirect, so a client talking to several servers can tell
-  // which one answered. Only when the issuer is known; without SITE_URL there's no address to name.
-  const $toCallbackUrl = (redirectUri: string, params: { code: string; state?: string }) => {
+  const $toCallbackUrl = (redirectUri: string, params: { code: string } | { error: string }, state?: string) => {
     const callbackUrl = new URL(redirectUri);
-    callbackUrl.searchParams.set("code", params.code);
-    if (params.state) callbackUrl.searchParams.set("state", params.state);
-    if (getConfig().SITE_URL) callbackUrl.searchParams.set("iss", getMcpOauthUrls().issuer);
+    if ("code" in params) callbackUrl.searchParams.set("code", params.code);
+    else callbackUrl.searchParams.set("error", params.error);
+    if (state) callbackUrl.searchParams.set("state", state);
     return callbackUrl.toString();
   };
 
@@ -822,7 +820,7 @@ export const oauthClientServiceFactory = ({
     );
 
     return {
-      callbackUrl: $toCallbackUrl(dto.redirectUri, { code, state: dto.state }),
+      callbackUrl: $toCallbackUrl(dto.redirectUri, { code }, dto.state),
       clientName: client.name,
       orgId,
       scopes: grantedScopes,
@@ -835,7 +833,11 @@ export const oauthClientServiceFactory = ({
   // belong to a customer; the page decides after sign-in, inside the user's own orgs.
   const $providerFor = (resource: string | undefined) => {
     if (resource === undefined) return null;
-    if (removeTrailingSlash(resource) === getMcpOauthUrls().mcpResource) return null;
+    const { mcpResource } = getMcpOauthUrls();
+    if (removeTrailingSlash(resource) === mcpResource) return null;
+    // A spelling of the MCP server's URL (another case, a trailing dot) stays with core, which names the right URL.
+    const canonical = canonicalizeOauthResourceUrl(resource);
+    if (canonical && canonical === canonicalizeOauthResourceUrl(mcpResource)) return null;
     return oauthResourceProviders[OauthAuthorizationResource.AgentVaultMcp] ?? null;
   };
 
@@ -854,26 +856,26 @@ export const oauthClientServiceFactory = ({
     clientId,
     redirectUri,
     resource,
-    codeChallenge
+    codeChallengeMethod
   }: {
     clientId: string;
     redirectUri: string;
     resource?: string;
-    codeChallenge?: string;
+    codeChallengeMethod?: string;
   }) => {
+    // The product's page checks the client, redirect URI and PKCE itself after sign-in and explains a refusal there,
+    // instead of the browser showing a raw error. The redirect is same-origin, so nothing is ever sent to an
+    // unregistered redirect URI (RFC 6749 3.1.2.4).
     const provider = $providerFor(resource);
-    if (!provider) {
-      const info = await getAuthorizeInfo({ clientId, redirectUri, resource });
-      return { requirePkce: info.requirePkce, path: "/organization/oauth-consent" };
-    }
+    if (provider) return { requirePkce: false, path: provider.consentPath };
 
-    const client = await $assertResourceClient(clientId, redirectUri);
-    // Every product resource is reached by apps that hold no secret, so PKCE is what proves the app finishing the flow
-    // started it.
-    if (!codeChallenge) {
-      throw new BadRequestError({ message: "This resource requires PKCE (code_challenge is missing)" });
+    if (codeChallengeMethod !== undefined && codeChallengeMethod !== "S256") {
+      throw new BadRequestError({
+        message: `Unsupported code_challenge_method '${codeChallengeMethod}'. Only S256 is supported.`
+      });
     }
-    return { requirePkce: client.requirePkce, path: provider.consentPath };
+    const info = await getAuthorizeInfo({ clientId, redirectUri, resource });
+    return { requirePkce: info.requirePkce, path: "/organization/oauth-consent" };
   };
 
   // The app a product's consent page names. Validates the client and redirect URI first, so the page only ever redirects
@@ -886,8 +888,7 @@ export const oauthClientServiceFactory = ({
       // Shown beside the name for every app, so a self-reported name can't pass as another app.
       host: client.orgId ? null : new URL(client.clientId).hostname,
       // A registered application belongs to one org and can be granted only that org, the same as core consent.
-      orgId: client.orgId,
-      issuer: getConfig().SITE_URL ? getMcpOauthUrls().issuer : null
+      orgId: client.orgId
     };
   };
 
@@ -902,11 +903,7 @@ export const oauthClientServiceFactory = ({
     state?: string;
   }) => {
     await $assertResourceClient(clientId, redirectUri);
-    const callbackUrl = new URL(redirectUri);
-    callbackUrl.searchParams.set("error", "access_denied");
-    if (state) callbackUrl.searchParams.set("state", state);
-    if (getConfig().SITE_URL) callbackUrl.searchParams.set("iss", getMcpOauthUrls().issuer);
-    return callbackUrl.toString();
+    return $toCallbackUrl(redirectUri, { error: "access_denied" }, state);
   };
 
   const authorizeResourceConsent = async (dto: TOauthResourceConsentDTO) => {
@@ -964,7 +961,7 @@ export const oauthClientServiceFactory = ({
     );
 
     return {
-      callbackUrl: $toCallbackUrl(dto.redirectUri, { code, state: dto.state }),
+      callbackUrl: $toCallbackUrl(dto.redirectUri, { code }, dto.state),
       clientId: client.clientId,
       clientName: client.name,
       tokenSessionId: tokenSession.id
@@ -1038,6 +1035,21 @@ export const oauthClientServiceFactory = ({
     const { identity, authorization } = result;
     if (authorization?.resource !== kind || authorization.orgId !== orgId) {
       throw refuse("This sign-in has ended. Sign in again.");
+    }
+
+    // The proxy's own request is what passes the auth plugin, so the org's sign-in policy is applied to the token's
+    // user here: the same refusal core's own MCP tokens get on every call.
+    const actor = await $userContextInOrg({
+      userId: identity.user.id,
+      user: identity.user,
+      authMethod: token.authMethod,
+      sessionRootOrgId: token.issuingRootOrgId,
+      orgId
+    });
+    if (await ssoSessionService.findSsoSessionRefusal(actor)) {
+      throw refuse(
+        "This organization requires you to sign in with its SSO. Connect the app again and sign in through your organization's SSO."
+      );
     }
 
     void tokenService.markSessionUsed(identity.tokenVersionId, identity.sessionLastUsed).catch((error) => {
@@ -1433,7 +1445,14 @@ export const oauthClientServiceFactory = ({
 
     // A product's resource is chosen by the session's authorization row, not by the token's claims: a token re-signed by a
     // pod from before the claim existed would otherwise lose it and be recorded below as an Infisical MCP connection.
-    const authorization = await oauthAuthorizationDAL.findOne({ sessionId: tokenVersion.id });
+    // A consent a moment ago may not have reached the replica yet, and a missing row would end the sign-in.
+    const authorization =
+      (await oauthAuthorizationDAL.findOne({ sessionId: tokenVersion.id })) ??
+      (oauthDecodedToken.aud
+        ? await oauthAuthorizationDAL.transaction((tx) =>
+            oauthAuthorizationDAL.findOne({ sessionId: tokenVersion.id }, tx)
+          )
+        : undefined);
     const resourceKind: TOauthProviderResource | undefined =
       authorization?.resource === OauthAuthorizationResource.AgentVaultMcp
         ? OauthAuthorizationResource.AgentVaultMcp

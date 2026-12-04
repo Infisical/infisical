@@ -98,11 +98,11 @@ describe("known MCP apps", () => {
 describe("status of an MCP session", () => {
   const owner = { userId: "user-1", identityId: null, expiresAt: null, revokedAt: null };
   test("ends when its sign-in is deleted", () => {
-    expect(isOrphanedSession({ ...owner, source: "oauth", oauthTokenSessionId: null })).toBe(true);
-    expect(deriveSessionStatus({ ...owner, source: "oauth", oauthTokenSessionId: null })).toBe(
+    expect(isOrphanedSession({ ...owner, source: "app", oauthTokenSessionId: null })).toBe(true);
+    expect(deriveSessionStatus({ ...owner, source: "app", oauthTokenSessionId: null })).toBe(
       AgentVaultSessionStatus.Revoked
     );
-    expect(deriveSessionStatus({ ...owner, source: "oauth", oauthTokenSessionId: "ts-1" })).toBe(
+    expect(deriveSessionStatus({ ...owner, source: "app", oauthTokenSessionId: "ts-1" })).toBe(
       AgentVaultSessionStatus.Active
     );
     expect(isOrphanedSession({ ...owner, source: "token", oauthTokenSessionId: null })).toBe(false);
@@ -115,7 +115,7 @@ describe("refresh check", () => {
     id: "s-1",
     projectId: PROJECT_ID,
     userId: "user-1",
-    source: "oauth",
+    source: "app",
     oauthTokenSessionId: "ts-1",
     revokedAt: null
   };
@@ -143,9 +143,11 @@ describe("refresh check", () => {
     const { provider: p, findByMcpPublicUrlInOrgs, findByOauthTokenSessionId } = provider(session, [match]);
     await expect(p.checkRefresh(args)).resolves.toEqual({ refused: false });
     expect(findByOauthTokenSessionId).toHaveBeenCalledWith("ts-1", { onPrimary: true });
+    // A project waiting to be deleted still counts, so restoring it keeps its apps connected.
     expect(findByMcpPublicUrlInOrgs).toHaveBeenCalledWith({
       orgIds: ["org-1"],
       mcpPublicUrl: "https://mcp.example.com",
+      includeDeletedProjects: true,
       onPrimary: true
     });
   });
@@ -153,6 +155,7 @@ describe("refresh check", () => {
   test.each([
     ["no session", undefined, [match]],
     ["a revoked session", { ...session, revokedAt: new Date() }, [match]],
+    ["a session whose sign-in was deleted", { ...session, oauthTokenSessionId: null }, [match]],
     ["another user's session", { ...session, userId: "user-2" }, [match]],
     ["the URL gone", session, []],
     ["the URL now in another project", session, [{ ...match, projectId: "project-2" }]],

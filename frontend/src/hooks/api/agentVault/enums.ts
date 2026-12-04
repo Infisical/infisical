@@ -104,7 +104,7 @@ export enum AgentVaultSessionScope {
 /** How a session was created: minted with a session token, or by an app signing in to a proxy's MCP endpoint. */
 export enum AgentVaultSessionSource {
   Token = "token",
-  OAuth = "oauth"
+  App = "app"
 }
 
 /** Why the MCP endpoint's approval page can't offer Allow yet. */
@@ -120,8 +120,7 @@ export enum AgentVaultMcpAuthorizationRefusal {
 /** Whether an app can use a service through the MCP endpoint. */
 export enum AgentVaultMcpAvailability {
   Available = "available",
-  UnsupportedTransport = "unsupportedTransport",
-  Passthrough = "passthrough"
+  UnsupportedTransport = "unsupportedTransport"
 }
 
 /** Which users a machine identity can start sessions on behalf of. */

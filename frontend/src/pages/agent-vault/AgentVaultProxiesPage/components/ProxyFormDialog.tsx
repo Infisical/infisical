@@ -105,8 +105,6 @@ const schema = z
     mcpEndpointEnabled: z.boolean(),
     mcpPublicUrl: z.string().trim().max(MCP_PUBLIC_URL_MAX_LENGTH)
   })
-  // Only under the service-hosts policy, where the field is on screen: an any-host proxy ignores the
-  // list, and a stale value in a hidden field would block Save with an error nothing shows.
   .superRefine((data, ctx) => {
     if (data.mcpPublicUrl && !toMcpOrigin(data.mcpPublicUrl)) {
       ctx.addIssue({
@@ -121,6 +119,8 @@ const schema = z
         message: "Enter the address apps reach this proxy at."
       });
     }
+    // Only under the service-hosts policy, where the field is on screen: an any-host proxy ignores the
+    // list, and a stale value in a hidden field would block Save with an error nothing shows.
     if (data.trafficPolicy !== AgentVaultTrafficPolicy.ServiceHosts) return;
     addHostListIssues(data.allowedHosts, ctx, ["allowedHosts"]);
   });
@@ -184,6 +184,7 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
     control,
     handleSubmit,
     reset,
+    setValue,
     watch,
     formState: { isSubmitting }
   } = useForm<FormData>({ resolver: zodResolver(schema) });
@@ -194,7 +195,7 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
   // A saved URL stays on screen with the endpoint off, so it can be cleared.
   const showsMcpPublicUrl = isMcpEndpointEnabled || Boolean(savedMcpPublicUrl);
   const [formError, setFormError] = useState<string | null>(null);
-  const [urlChangeToConfirm, setUrlChangeToConfirm] = useState<FormData | null>(null);
+  const [dataToConfirm, setDataToConfirm] = useState<FormData | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const saveDelayNote = (() => {
@@ -220,7 +221,7 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
       mcpPublicUrl: proxy?.mcpPublicUrl ?? ""
     });
     setFormError(null);
-    setUrlChangeToConfirm(null);
+    setDataToConfirm(null);
 
     return () => clearErrors();
   }, [isOpen, proxy, reset, clearErrors]);
@@ -274,11 +275,13 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
     }
   };
 
-  // Apps signed in through the saved URL stop working once it changes, so that takes a confirmation.
+  // Apps signed in through the saved URL stop working once it changes or the endpoint turns off, so both take a
+  // confirmation.
   const onSubmit = async (data: FormData) => {
     const mcpPublicUrl = data.mcpPublicUrl ? toMcpOrigin(data.mcpPublicUrl) : null;
-    if (proxy?.mcpPublicUrl && mcpPublicUrl !== proxy.mcpPublicUrl) {
-      setUrlChangeToConfirm(data);
+    const isTurningOff = Boolean(proxy?.mcpEndpointEnabled) && !data.mcpEndpointEnabled;
+    if (isTurningOff || (proxy?.mcpPublicUrl && mcpPublicUrl !== proxy.mcpPublicUrl)) {
+      setDataToConfirm(data);
       return;
     }
     await save(data);
@@ -378,7 +381,14 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
               id="proxy-mcp-endpoint"
               variant="av"
               checked={field.value ?? false}
-              onCheckedChange={field.onChange}
+              onCheckedChange={(checked) => {
+                field.onChange(checked);
+                // Otherwise a URL typed before turning it off would be saved, or its error would block saving.
+                if (!checked && !savedMcpPublicUrl) {
+                  setValue("mcpPublicUrl", "");
+                  clearErrors("mcpPublicUrl");
+                }
+              }}
             />
           </Field>
         )}
@@ -412,11 +422,20 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
     </>
   );
 
-  const urlChange = (() => {
-    if (!urlChangeToConfirm) return null;
-    return urlChangeToConfirm.mcpPublicUrl
-      ? { title: "Change MCP URL?", action: "Change URL" }
-      : { title: "Clear MCP URL?", action: "Clear URL" };
+  const confirmation = (() => {
+    if (!dataToConfirm) return null;
+    if (proxy?.mcpEndpointEnabled && !dataToConfirm.mcpEndpointEnabled) {
+      const url = proxy.mcpEndpoint?.url ?? proxy.mcpPublicUrl ?? "this proxy";
+      return {
+        title: "Turn Off MCP Endpoint?",
+        description: `Apps connected through ${url} stop working until you turn it back on.`,
+        action: "Turn Off"
+      };
+    }
+    const description = "Apps connected through the old URL stop working.";
+    return dataToConfirm.mcpPublicUrl
+      ? { title: "Change MCP URL?", description, action: "Change URL" }
+      : { title: "Clear MCP URL?", description, action: "Clear URL" };
   })();
 
   return (
@@ -498,17 +517,16 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
         </form>
 
         <AlertDialog
-          open={Boolean(urlChangeToConfirm)}
+          open={Boolean(dataToConfirm)}
+          isPending={isSaving}
           onOpenChange={(open) => {
-            if (!open) setUrlChangeToConfirm(null);
+            if (!open) setDataToConfirm(null);
           }}
         >
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>{urlChange?.title}</AlertDialogTitle>
-              <AlertDialogDescription>
-                Apps connected through the old URL stop working.
-              </AlertDialogDescription>
+              <AlertDialogTitle>{confirmation?.title}</AlertDialogTitle>
+              <AlertDialogDescription>{confirmation?.description}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel variant="outline">Cancel</AlertDialogCancel>
@@ -518,14 +536,14 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
                 size="sm"
                 isPending={isSaving}
                 onClick={async () => {
-                  if (!urlChangeToConfirm) return;
+                  if (!dataToConfirm) return;
                   setIsSaving(true);
-                  await save(urlChangeToConfirm);
+                  await save(dataToConfirm);
                   setIsSaving(false);
-                  setUrlChangeToConfirm(null);
+                  setDataToConfirm(null);
                 }}
               >
-                {urlChange?.action}
+                {confirmation?.action}
               </Button>
             </AlertDialogFooter>
           </AlertDialogContent>

@@ -342,19 +342,20 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
         redirect_uri: z.string().url(),
         state: z.string().optional(),
         code_challenge: z.string().optional(),
-        code_challenge_method: z.enum(["S256"]).optional(),
+        // Any value, so a product resource's page can explain a wrong one; core's own consent refuses all but S256.
+        code_challenge_method: z.string().max(32).optional(),
         scope: z.string().optional(),
         resource: resourceSchema
       })
     },
     handler: async (req, res) => {
-      // Validates client + redirect URI before redirecting (never redirect to an
-      // unregistered URI per RFC 6749 §3.1.2.4)
+      // Validates client + redirect URI before redirecting to core's consent page (never redirect to an unregistered
+      // URI per RFC 6749 §3.1.2.4). A product resource goes to its own same-origin page, which validates them there.
       const { requirePkce, path } = await server.services.oauthClient.getAuthorizeRedirect({
         clientId: req.query.client_id,
         redirectUri: req.query.redirect_uri,
         resource: req.query.resource,
-        codeChallenge: req.query.code_challenge
+        codeChallengeMethod: req.query.code_challenge_method
       });
 
       // Surface the PKCE requirement up front rather than after the user has consented

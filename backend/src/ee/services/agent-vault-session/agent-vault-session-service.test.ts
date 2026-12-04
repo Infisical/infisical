@@ -1016,7 +1016,7 @@ describe("revokeSession, a session an app signed in to", () => {
     identityId: null,
     onBehalfOfUserId: null,
     onBehalfOfUserName: null,
-    source: "oauth",
+    source: "app",
     oauthTokenSessionId: "ts-1",
     oauthClientId: CLAUDE,
     oauthClientName: "Claude",
@@ -1063,7 +1063,7 @@ describe("revokeSession, a session an app signed in to", () => {
     expect(calls).toEqual(["revokeTokenSession", "revokeIfActive"]);
     expect(revokeTokenSession).toHaveBeenCalledWith({ userId: "user-1", sessionId: "ts-1" });
     expect(result.revokedNow).toBe(true);
-    expect(result.session.source).toBe("oauth");
+    expect(result.session.source).toBe("app");
     expect(result.session.client).toMatchObject({ name: "Claude", host: "claude.ai", verified: true });
   });
 

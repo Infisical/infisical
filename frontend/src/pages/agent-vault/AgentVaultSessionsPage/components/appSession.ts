@@ -4,13 +4,13 @@ import { AgentVaultSessionSource } from "@app/hooks/api/agentVault/enums";
 import { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
 
 export const SESSION_SOURCE_LABELS: Record<AgentVaultSessionSource, string> = {
-  [AgentVaultSessionSource.OAuth]: "App sign-in",
+  [AgentVaultSessionSource.App]: "App sign-in",
   [AgentVaultSessionSource.Token]: "Session token"
 };
 
 // Signed in from an app through a proxy's MCP endpoint rather than created with a session token.
 export const appOf = (session: Pick<TAgentVaultSession, "source" | "client">) =>
-  session.source === AgentVaultSessionSource.OAuth ? session.client : null;
+  session.source === AgentVaultSessionSource.App ? session.client : null;
 
 // The sign-in slides with use, so there is no date to show; it lasts the org's session length, or the instance default.
 export const appSessionNeverHint = (session: Pick<TAgentVaultSession, "source" | "client">) => {

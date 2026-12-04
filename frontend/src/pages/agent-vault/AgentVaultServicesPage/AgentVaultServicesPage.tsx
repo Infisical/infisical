@@ -136,7 +136,7 @@ export const AgentVaultServicesPage = () => {
       <ServicesCard
         services={data?.services ?? []}
         canManage={canManageServices}
-        marksAiAppAvailability={mcpEndpoints.endpoints.length > 0}
+        marksAppAvailability={mcpEndpoints.endpoints.length > 0}
         isPending={isPending}
         onRetryLoad={isError && !data ? () => refetch() : undefined}
         emptyDescription={

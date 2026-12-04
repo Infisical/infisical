@@ -36,7 +36,8 @@ const setup = ({
   clientOrgId = null as string | null,
   canUseSessions = true,
   isMember = true,
-  lockedProxy = undefined as Record<string, unknown> | undefined
+  lockedProxy = undefined as Record<string, unknown> | undefined,
+  services = [] as Record<string, unknown>[]
 } = {}) => {
   const findByMcpPublicUrlInOrgs = vi.fn(async ({ orgIds }: { orgIds: string[] }) =>
     proxies.filter((proxy) => orgIds.includes(proxy.orgId))
@@ -62,15 +63,14 @@ const setup = ({
         clientId: CLAUDE,
         name: "Claude",
         host: clientOrgId ? null : "claude.ai",
-        orgId: clientOrgId,
-        issuer: "https://app.infisical.com/api/v1/oauth"
+        orgId: clientOrgId
       }),
       getResourceDenyUrl: async () => "https://claude.ai/cb?error=access_denied",
       authorizeResourceConsent: authorizeResourceConsent as never
     },
     agentVaultProxyDAL: { findByMcpPublicUrlInOrgs, findMcpSettingsForShare } as never,
     agentVaultSessionDAL: { createWithId } as never,
-    agentVaultResolveDAL: { findOwnerMcpServices: async () => [] } as never,
+    agentVaultResolveDAL: { findOwnerMcpServices: async () => services } as never,
     agentVaultPersonalValueDAL: { findForResolve: async () => [] } as never,
     orgDAL: {
       findAllOrgsByUserId: async () => userOrgs.map((org) => ({ ...org, userStatus: "accepted" })) as never
@@ -100,6 +100,32 @@ describe("authorization request", () => {
       project: { name: "Payments" },
       proxy: { name: "prod-proxy", publicUrl: PUBLIC_URL },
       app: { name: "Claude", host: "claude.ai", verified: true }
+    });
+  });
+
+  test("lists pass-through services as available and legacy SSE servers as not", async () => {
+    const service = (id: string, overrides: Record<string, unknown>) => ({
+      id,
+      name: id,
+      type: "mcp",
+      hostPattern: null,
+      memberProvidedFields: null,
+      credentialType: "bearer",
+      config: { serverUrl: "https://mcp.vendor.com/mcp", transport: "streamable-http" },
+      ...overrides
+    });
+    const { service: endpoint } = setup({
+      services: [
+        service("passthrough", { credentialType: "passthrough" }),
+        service("legacy", { config: { serverUrl: "https://mcp.vendor.com/sse", transport: "sse" } })
+      ]
+    });
+    const result = await endpoint.getAuthorizationRequest(request());
+    expect(result).toMatchObject({
+      services: [
+        { id: "passthrough", mcpAvailability: "available" },
+        { id: "legacy", mcpAvailability: "unsupportedTransport" }
+      ]
     });
   });
 
@@ -206,7 +232,7 @@ describe("authorization", () => {
     expect(findMcpSettingsForShare).toHaveBeenCalledWith(`proxy-${ORG_A}`, "tx");
     expect(createWithId).toHaveBeenCalledWith(
       expect.objectContaining({
-        source: "oauth",
+        source: "app",
         tokenHash: null,
         serviceScope: "all",
         oauthTokenSessionId: "ts-1",

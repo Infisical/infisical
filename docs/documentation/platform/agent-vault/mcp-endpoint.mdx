@@ -13,9 +13,9 @@ A [proxy](/documentation/platform/agent-vault/proxies) can serve an MCP endpoint
 To change these settings, select **Edit Settings** on the proxy's menu on the **Proxies** page. You need the [Admin role](/documentation/platform/agent-vault/access-control#product-membership) in the project.
 
 - **MCP Endpoint:** turns the endpoint on or off (off by default)
-- **Public URL:** the address that apps reach the proxy at, such as `https://mcp.acme.com` (`https://` and a host only, with no path), which has to be different for each proxy in the organization
+- **Public URL:** the address that apps reach the proxy at, such as `https://mcp.acme.com` (`https://` and a host, with a port if it isn't `443`, and no path), which has to be different for each proxy in the organization
 
-The MCP URL that members add to their apps is the public URL followed by `/mcp`, such as `https://mcp.acme.com/mcp`. Members can copy it from the **Use from Claude, ChatGPT and More** card on the **Services** page.
+The MCP URL that members add to their apps is the public URL followed by `/mcp`, such as `https://mcp.acme.com/mcp`. Once the proxy has connected to Infisical, members can copy the MCP URL from the **Use from Claude, ChatGPT and More** card on the **Services** page. On the **Proxies** page, a proxy with the endpoint on has an **MCP** badge, and you can select **Copy MCP URL** on its menu.
 
 Before you turn the endpoint on, check these requirements:
 
@@ -24,7 +24,7 @@ Before you turn the endpoint on, check these requirements:
 
 ### Changes to the settings
 
-- **Turning the endpoint off:** the proxy answers every request on the MCP port with a `404`, so connected apps lose access until you turn the endpoint on again (their sessions stay active, so the apps don't need to connect again)
+- **Turning the endpoint off:** connected apps stop working until you turn it back on. Members don't have to allow them again.
 - **Changing or clearing the public URL:** apps connected through the old URL stop working, and each member has to add the new MCP URL and connect again
 - **Deleting the proxy:** apps connected through it stop working
 
@@ -44,29 +44,24 @@ The certificate and key can each be PEM text, PEM encoded as base64, or the path
 Without `--mcp-tls-cert`, the port serves plain HTTP, for a reverse proxy, load balancer, or [Cloudflare Tunnel](/documentation/platform/agent-vault/guides/apps#step-3-make-the-public-url-reach-the-proxy) that serves TLS in front of it. If the port listens on an address other than loopback without TLS, the proxy logs this warning, because apps send members' sign-in tokens to it:
 
 ```text
-agent-vault: the MCP endpoint serves plain HTTP on a non-loopback address. Put TLS in front of it, such as a reverse proxy or a tunnel, or pass --mcp-tls-cert and --mcp-tls-key: AI apps send sign-in tokens to it
+agent-vault: the MCP endpoint serves plain HTTP on a non-loopback address. Put TLS in front of it, such as a reverse proxy or a tunnel, or pass --mcp-tls-cert and --mcp-tls-key: apps send sign-in tokens to it
 ```
 
 When the port is open, the proxy logs `agent-vault: MCP endpoint listening`. Log lines about the endpoint have the field `door` set to `mcp`.
 
 ## Services apps can use
 
-An app connected through the MCP endpoint gets one list with the tools of all the member's MCP services. The list includes the MCP services in every [access bundle](/documentation/platform/agent-vault/access-bundles) granted to the member, directly or through a group, and services the member gets access to later. Each tool's name is the service's name and the tool's name, joined by two underscores, such as `linear__list_issues`.
+An app connected through the MCP endpoint gets one list with the tools of all the member's MCP services. The list includes the MCP services in every [access bundle](/documentation/platform/agent-vault/access-bundles) granted to the member, directly or through a group, and services the member gets access to later. For a member with the **Admin** role, the list has every MCP service in the project. Each tool's name is the service's name and the tool's name, joined by two underscores, such as `linear__list_issues`.
 
 Each service's settings still apply:
 
-- [Allowed tools](/documentation/platform/agent-vault/mcp-servers#allowed-tools): the list leaves out tools you didn't allow, and the proxy refuses calls to them
+- [Allowed tools](/documentation/platform/agent-vault/mcp-servers#allowed-tools): the list leaves out tools you didn't allow, and the proxy refuses calls to them (a change reaches the proxy within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval))
 - [Hooks](/documentation/platform/agent-vault/hooks): the proxy asks the service's hook about each tool call
 - [Member-provided credentials](/documentation/platform/agent-vault/mcp-servers#member-provided-credentials): the app uses the member's own credential, and until the member sets it up, the list shows one tool for the service, such as `linear__connect`, that tells the member how to set it up
 
 ### Services you can't use
 
-These MCP services aren't available through the MCP endpoint, and the **Services** page marks them **Not for Apps**:
-
-- Services that use the older HTTP+SSE transport (**SSE** in the service's **Transport**)
-- Services with a [pass-through](/documentation/platform/agent-vault/http-apis#pass-through) credential
-
-HTTP API, database, and SSH services aren't available through the MCP endpoint either. Agents that you run can still use all of these services through the proxy with a session.
+MCP services that use the older HTTP+SSE transport (**SSE** in the service's **Transport**) aren't available through the MCP endpoint, and the **Services** page marks them **Not for Apps**. HTTP API, database, and SSH services aren't available through the MCP endpoint either. Agents that you run can still use all of these services through the proxy with a session.
 
 ## App sessions
 
@@ -98,4 +93,4 @@ To disconnect an app, [revoke its session](/documentation/platform/agent-vault/r
   </Accordion>
 </AccordionGroup>
 
-The [Claude, ChatGPT and other apps guide](/documentation/platform/agent-vault/guides/apps#if-it-doesnt-work) lists the messages that members see when they connect an app, and what to do about each one.
+The [Claude, ChatGPT and other apps guide](/documentation/platform/agent-vault/guides/apps#troubleshooting) lists the messages that members see when they connect an app, and what to do about each one.

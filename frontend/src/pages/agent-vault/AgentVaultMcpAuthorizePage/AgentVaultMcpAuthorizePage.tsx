@@ -1,5 +1,5 @@
-import { ReactNode, useEffect, useState } from "react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { ReactNode, useEffect, useRef, useState } from "react";
+import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import axios from "axios";
 import { addSeconds, formatISO } from "date-fns";
 import {
@@ -11,7 +11,10 @@ import {
 } from "lucide-react";
 
 import { mcpAppLabel, McpAppIcon, McpAppName } from "@app/components/agent-vault/McpApp";
-import { MCP_APP_UNAVAILABLE_REASONS } from "@app/components/agent-vault/mcpAppAvailability";
+import {
+  MCP_APP_UNAVAILABLE_LABEL,
+  MCP_APP_UNAVAILABLE_REASONS
+} from "@app/components/agent-vault/mcpAppAvailability";
 import { PersonalValuesDialog } from "@app/components/agent-vault/PersonalValuesDialog";
 import { ServiceIcon } from "@app/components/agent-vault/ServiceIconStack";
 import { createNotification } from "@app/components/notifications";
@@ -19,6 +22,7 @@ import { PageTitle } from "@app/components/PageTitle";
 import {
   Alert,
   AlertDescription,
+  Badge,
   Button,
   Card,
   CardDescription,
@@ -99,7 +103,7 @@ const ServiceRow = ({
     action = (
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="shrink-0 text-xs text-muted">Not available to apps yet</span>
+          <Badge variant="neutral">{MCP_APP_UNAVAILABLE_LABEL}</Badge>
         </TooltipTrigger>
         <TooltipContent className="max-w-xs">
           {
@@ -136,6 +140,7 @@ export const AgentVaultMcpAuthorizePage = () => {
     from: "/_authenticate/_inject-org-details/agent-vault/mcp/authorize"
   });
   const navigate = useNavigate();
+  const router = useRouter();
   const { user } = useUser();
   const implicitProjectId = useImplicitProjectId();
 
@@ -158,6 +163,14 @@ export const AgentVaultMcpAuthorizePage = () => {
   const projectId = request?.project?.id ?? "";
   // The dialog reads its project from route context, which beforeLoad sets once the server names the project.
   const canConnect = Boolean(projectId) && implicitProjectId === projectId;
+  // A request that loaded only after beforeLoad failed (a retry, or the refetch on mount) never published its project,
+  // so the route runs beforeLoad again once for it.
+  const invalidatedForProjectId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!projectId || canConnect || invalidatedForProjectId.current === projectId) return;
+    invalidatedForProjectId.current = projectId;
+    router.invalidate();
+  }, [projectId, canConnect, router]);
   const { data: serviceToConnect, isError: isServiceLoadFailed } = useGetAgentVaultService(
     canConnect ? projectId : "",
     canConnect ? (serviceIdToConnect ?? "") : ""
@@ -181,6 +194,7 @@ export const AgentVaultMcpAuthorizePage = () => {
   const isPkceMissing =
     !search.code_challenge ||
     search.code_challenge.length < 43 ||
+    search.code_challenge.length > 128 ||
     search.code_challenge_method !== "S256";
   const refusal = request?.refusal ?? null;
   const appName = request ? mcpAppLabel(request.app) : "This app";
@@ -303,6 +317,12 @@ export const AgentVaultMcpAuthorizePage = () => {
           <p className="max-w-84 text-sm text-label">
             wants to use your Agent Vault services on your behalf.
           </p>
+          {!loadedRequest.app.verified && (
+            <p className="max-w-84 text-xs text-accent">
+              Infisical doesn&apos;t recognize this app. Allow it only if you added this MCP URL to
+              it yourself.
+            </p>
+          )}
         </div>
       ) : (
         <div className="flex w-full flex-col items-center gap-2">
@@ -342,7 +362,14 @@ export const AgentVaultMcpAuthorizePage = () => {
         <Alert variant="danger">
           <AlertDescription className="flex flex-col items-start gap-2">
             Couldn&apos;t load this request.
-            <Button variant="outline" size="xs" onClick={() => refetchRequest()}>
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() => {
+                refetchRequest();
+                router.invalidate();
+              }}
+            >
               Try again
             </Button>
           </AlertDescription>
@@ -462,8 +489,8 @@ export const AgentVaultMcpAuthorizePage = () => {
         {!refusal && isPkceMissing && (
           <Alert variant="danger">
             <AlertDescription>
-              {appName} didn&apos;t send a PKCE code challenge, which this sign-in needs.
-              Start connecting again from the app.
+              {appName} didn&apos;t send an S256 PKCE code challenge, which this sign-in
+              needs. Start connecting again from the app.
             </AlertDescription>
           </Alert>
         )}
@@ -517,7 +544,17 @@ export const AgentVaultMcpAuthorizePage = () => {
                 !request || Boolean(refusal) || isPkceMissing || denyAuthorization.isPending
               }
             >
-              <span className="truncate">{request ? `Allow ${appName}` : "Allow"}</span>
+              {request ? (
+                <span className="flex min-w-0 items-center gap-1">
+                  <span className="truncate">Allow {request.app.name}</span>
+                  {/* The host is what tells a lookalike apart, so only the self-chosen name truncates. */}
+                  {!request.app.verified && request.app.host && (
+                    <span className="flex-none">({request.app.host})</span>
+                  )}
+                </span>
+              ) : (
+                "Allow"
+              )}
             </Button>
           )}
         </div>

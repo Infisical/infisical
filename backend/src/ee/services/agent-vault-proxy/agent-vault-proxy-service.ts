@@ -89,6 +89,7 @@ import {
   AgentVaultMemberType,
   AgentVaultOauthStatus,
   AgentVaultServiceType,
+  AgentVaultSessionServiceScope,
   AgentVaultSessionSource,
   AgentVaultTrafficPolicy,
   AgentVaultVariableReferenceField,
@@ -321,7 +322,12 @@ export const agentVaultProxyServiceFactory = ({
       });
     }
     if (mcpEndpointEnabled && !mcpPublicUrl) {
-      throw new BadRequestError({ message: "Set the proxy's MCP public URL before turning on its MCP endpoint." });
+      throw new BadRequestError({
+        message:
+          current.mcpEndpointEnabled && requested.mcpEndpointEnabled === undefined
+            ? "Turn off the proxy's MCP endpoint before clearing its public URL."
+            : "Set the proxy's MCP public URL before turning on its MCP endpoint."
+      });
     }
     if (mcpEndpointEnabled && !getConfig().SITE_URL) {
       throw new BadRequestError({
@@ -354,9 +360,15 @@ export const agentVaultProxyServiceFactory = ({
       { orgIds: [orgId], mcpPublicUrl, excludeProxyId: proxyId, includeDeletedProjects: true },
       tx
     );
+    // Names the project, which org members can already see, but not its proxy, which the caller may have no access to.
+    if (taken?.projectPendingDeletion) {
+      throw new ConflictError({
+        message: `'${mcpPublicUrl}' is still used by a proxy in project '${taken.projectName}', which is waiting to be deleted. Restore or permanently delete project '${taken.projectName}' to free it.`
+      });
+    }
     if (taken) {
       throw new ConflictError({
-        message: `'${mcpPublicUrl}' is already used by proxy '${taken.name}' in project '${taken.projectName}'. Each proxy needs its own MCP public URL.`
+        message: `'${mcpPublicUrl}' is already used by a proxy in project '${taken.projectName}'. Each proxy needs its own MCP public URL.`
       });
     }
   };
@@ -1194,7 +1206,7 @@ export const agentVaultProxyServiceFactory = ({
     }
     if (
       !session ||
-      session.source !== AgentVaultSessionSource.OAuth ||
+      session.source !== AgentVaultSessionSource.App ||
       session.projectId !== proxy.projectId ||
       !session.userId ||
       session.userId !== signIn.userId
@@ -1232,28 +1244,33 @@ export const agentVaultProxyServiceFactory = ({
 
   // What a session reaches before inline services: an MCP session every MCP service its owner reaches, read live; any
   // other session its bundle and the services it lists.
-  const $findSessionServices = (
+  const $findSessionServices = async (
     session: TAgentVaultSessions,
     {
       accessBundleIds,
       onPrimary,
       serviceId
     }: { accessBundleIds: string[] | null; onPrimary: boolean; serviceId?: string }
-  ) =>
-    session.source === AgentVaultSessionSource.OAuth
-      ? agentVaultResolveDAL.findOwnerMcpServices({
-          projectId: session.projectId,
-          accessBundleIds,
-          serviceId,
-          onPrimary
-        })
-      : agentVaultResolveDAL.findResolvableServices({
-          sessionId: session.id,
-          projectId: session.projectId,
-          accessBundleIds,
-          serviceId,
-          onPrimary
-        });
+  ) => {
+    if (session.source !== AgentVaultSessionSource.App) {
+      return agentVaultResolveDAL.findResolvableServices({
+        sessionId: session.id,
+        projectId: session.projectId,
+        accessBundleIds,
+        serviceId,
+        onPrimary
+      });
+    }
+    // Only `all` has a meaning yet. Any other reach gets nothing, so a future `selected` row can't reach everything
+    // before resolve learns to read its list.
+    if (session.serviceScope !== AgentVaultSessionServiceScope.All) return [];
+    return agentVaultResolveDAL.findOwnerMcpServices({
+      projectId: session.projectId,
+      accessBundleIds,
+      serviceId,
+      onPrimary
+    });
+  };
 
   /** Resolve services and decrypt their credentials. The proxy's JWT authorizes; the session token is a selector. */
   const resolveSession = async ({
@@ -1715,7 +1732,7 @@ export const agentVaultProxyServiceFactory = ({
       `agentVaultResolve: resolved [sessionId=${session.id}] [proxyId=${proxyId}] [services=${services.length}] [inlineServices=${inlineServices.length}] [personalValuesMissing=${services.filter((service) => service.personalValuesMissing).length}]`
     );
 
-    const isMcpSession = session.source === AgentVaultSessionSource.OAuth;
+    const isMcpSession = session.source === AgentVaultSessionSource.App;
     return {
       sessionId: session.id,
       // An MCP session itself never expires; the access token the app sent does, and the proxy caches it until then.
@@ -1723,7 +1740,7 @@ export const agentVaultProxyServiceFactory = ({
       services,
       sessionLogs,
       session: {
-        source: isMcpSession ? AgentVaultSessionSource.OAuth : AgentVaultSessionSource.Token,
+        source: isMcpSession ? AgentVaultSessionSource.App : AgentVaultSessionSource.Token,
         client:
           isMcpSession && session.oauthClientId
             ? toMcpAppAudit(

@@ -483,7 +483,8 @@ the product's services are built. `/authorize` sends any resource that isn't Inf
 `consentPath` without looking it up; the product resolves and checks the resource itself, then calls
 `authorizeResourceConsent`, writing its own row in core's transaction (`recordConsent`). Tokens carry the
 `oauthResourceKind` claim and `aud` = the canonical resource URL, and `inject-identity.ts` refuses them everywhere.
-`verifyResourceAccessToken` is the only way to accept one. Refresh asks the provider's `checkRefresh`: a refusal deletes
+`verifyResourceAccessToken` is the only way to accept one, and it applies the org's sign-in policy to the token's user,
+because the product's request authenticates as something else (a proxy). Refresh asks the provider's `checkRefresh`: a refusal deletes
 the sign-in, a thrown error fails only that refresh. Read `src/ee/services/agent-vault/AGENTS.md` ("MCP endpoint")
 before touching Agent Vault's side.
 

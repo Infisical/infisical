@@ -12,7 +12,7 @@ never in anything the agent holds.
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | **Access bundle** | A named set of the project's services and skills. The unit you grant                                                               |
 | **Service**       | One host pattern set (or database or SSH server) plus its credential, defined once per project and linked to any number of bundles |
-| **Session**       | One actor, one of their bundles, services of its own, or both, and an expiry. A minted `agv_` token _is_ the session; an MCP session (`source = oauth`) is found by the app's sign-in instead |
+| **Session**       | One actor, one of their bundles, services of its own, or both, and an expiry. A minted `agv_` token _is_ the session; an MCP session (`source = app`) is found by the app's sign-in instead |
 | **Proxy**         | One egress identity and its CA. Any number of processes can run it from its proxy token                                            |
 
 ```
@@ -563,7 +563,7 @@ The proxy then runs PAM's protocol handler, which logs in as the service's accou
 A proxy can serve an MCP endpoint (`mcpEndpointEnabled`, `mcpPublicUrl`) that apps we don't run (Claude, ChatGPT, VS Code,
 Codex) sign in to through Infisical's OAuth server. Never call it a gateway: Infisical Gateway is another product.
 
-- **One sign-in is one MCP session**: an `agent_vault_sessions` row with `source = 'oauth'`, no `tokenHash`, the user as
+- **One sign-in is one MCP session**: an `agent_vault_sessions` row with `source = 'app'`, no `tokenHash`, the user as
   owner (never an identity or on-behalf-of; DB checks enforce it), `oauthClientId` and `oauthClientName` snapshotted, and
   `oauthTokenSessionId` pointing at core's `auth_token_sessions` row (`ON DELETE SET NULL`). `recordConsent`
   (`agent-vault-mcp-endpoint-service.ts`) inserts it in core's consent transaction after re-reading the proxy `FOR SHARE`,
@@ -573,13 +573,16 @@ Codex) sign in to through Infisical's OAuth server. Never call it a gateway: Inf
   it; a new write to sessions needs the same guard. Core deleting the sign-in (password change, sign out everywhere, a
   refused refresh) ends the session with no Agent Vault audit event.
 - **Reach is `serviceScope`, never the absence of rows**: `all` is every MCP service the owner reaches, read live by
-  `findOwnerMcpServices` (one row per service; empty reach is `[]`). `selected` is reserved for a service picker.
+  `findOwnerMcpServices` (one row per service; empty reach is `[]`), pass-through services included. `selected` is
+  reserved for a service picker; until resolve reads its list, `$findSessionServices` gives any reach but `all` no
+  services, so it never fails open.
 - **Resolve, credential-refresh and missing-scopes** take exactly one selector: `x-infisical-agent-session` or
   `x-infisical-agent-vault-access-token`. For the access token: endpoint off is a 403 named
   `AgentVaultMcpEndpointDisabled`; then `oauthClientService.verifyResourceAccessToken` with the calling proxy's org and
-  `${mcpPublicUrl}/mcp`; then the session found by `oauthTokenSessionId` must be `oauth`, in the proxy's project
+  `${mcpPublicUrl}/mcp`; then the session found by `oauthTokenSessionId` must be `app`, in the proxy's project
   (load-bearing: no proxy id is stored, and a URL can move to another project's proxy) and owned by the token's user.
-  Every refusal of the token is a plain 401 `UnauthorizedError`, never a 404, which the CLI reads as "service gone" on a
+  The proxy's own request is what passes the auth plugin, so `verifyResourceAccessToken` applies the org's sign-in
+  policy (`findSsoSessionRefusal`) to the token's user itself. Every refusal of the token is a plain 401 `UnauthorizedError`, never a 404, which the CLI reads as "service gone" on a
   refresh. Never decode an OAuth JWT in Agent Vault.
 - **The public URL is unique per org** with no DB constraint (the proxy has no org column; one named `orgId` would
   shadow `projects.orgId` in `findByIdWithOrg`). Every write of it goes through `createProxy` / `updateProxy`, under
@@ -588,10 +591,13 @@ Codex) sign in to through Infisical's OAuth server. Never call it a gateway: Inf
   org. Never search URLs across orgs, and never name another org's proxy or project.
 - **Changing or clearing the URL, or deleting the proxy or its project, reaps nothing**: old tokens fail `aud` at once,
   and the provider's `checkRefresh` refuses the next refresh, which deletes the sign-in. Endpoint off keeps sessions and
-  still allows refresh.
+  still allows refresh, and so does a project waiting to be deleted (`includeDeletedProjects`), so restoring it keeps
+  its apps connected.
 - **Revoke** reads the link on the primary, deletes core's sign-in first (`revokeTokenSession`, outside the
   transaction, since its `SET NULL` would wait on the row lock), then `revokeIfActive(..., { endedOauthSignIn })`. A
   sign-in that had already ended is not written over.
+- Core's `/authorize` sends every resource that isn't Infisical's MCP server to the approval page unchecked
+  (same-origin), and the page reports a bad client, redirect URI or PKCE itself, so the browser never shows raw JSON.
 - Root orgs only, and turning it on needs `SITE_URL`. The approval routes (`/mcp/authorization-requests`,
   `/mcp/authorizations`, `/mcp/authorizations/deny`) are JWT only and hidden from the API reference; the GET answers 200
   with a `refusal` once the client and redirect URI check out, so the page can always send the user back.
@@ -1040,7 +1046,7 @@ see [OAuth variables](#oauth-variables).
   browser; only an OAuth variable's sign-in may be started by a machine identity. It is single use: a save validates it, then claims it by deleting the Redis
   record, and only the save whose delete removed it proceeds. A save that fails after the claim puts the exact
   stored value back with its remaining TTL, so it can be retried; nothing runs after commit.
-- **Resolve sends an OAuth token in the bearer shape** with `source: "oauth"`, so a proxy that predates OAuth
+- **Resolve sends an OAuth token in the bearer shape** with `source: "app"`, so a proxy that predates OAuth
   injects it unchanged. The header is always `Authorization: Bearer` (the MCP authorization spec), so an OAuth
   credential stores no header name or prefix and its input is `authorizationId`, `variable` (an OAuth variable's key), or, when members sign in, `memberProvidedFields` with an optional admin-entered `clientId`, `clientSecret` or `registration: "dynamic"`. Resolve refreshes a token that expires before the next poll; the proxy calls
   `credential-refresh` after an upstream 401. A failing provider never fails resolve for other services: it costs

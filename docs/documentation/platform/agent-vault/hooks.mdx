@@ -314,7 +314,7 @@ The body describes the hook, the session, the service, and the request or connec
     "actor": { "type": "user", "id": "e7d3b9a1-2c4f-4e8b-b6a0-9f1c3d5e7a82", "name": "Ana Silva", "email": "ana@example.com" },
     "onBehalfOf": null,
     "metadata": {},
-    "source": "oauth",
+    "source": "app",
     "client": { "id": "https://claude.ai/oauth/mcp-oauth-client-metadata", "name": "Claude", "host": "claude.ai", "verified": true }
   },
   "service": {
@@ -428,10 +428,10 @@ Here's a reference for each of the body's fields:
         The session's [metadata](/documentation/platform/agent-vault/sessions#label-a-session-and-add-metadata) as keys and values, or an empty object if the session has none. Use it to look up the run, ticket, or user the session belongs to, but don't allow a request because of it (see [Limitations](#limitations)).
       </ResponseField>
       <ResponseField name="source" type="string">
-        `token` for a session created with a session token, or `oauth` for an [app session](/documentation/platform/agent-vault/sessions#app-sessions), which an app such as Claude started through the proxy's [MCP endpoint](/documentation/platform/agent-vault/mcp-endpoint).
+        `token` for a session created with a session token, or `app` for an [app session](/documentation/platform/agent-vault/sessions#app-sessions), which an app such as Claude started through the proxy's [MCP endpoint](/documentation/platform/agent-vault/mcp-endpoint).
       </ResponseField>
       <ResponseField name="client" type="object | null">
-        The app of an `oauth` session, or `null` for a `token` session.
+        The app that started an app session, or `null` for a `token` session.
 
         <Expandable title="properties">
           <ResponseField name="id" type="string">

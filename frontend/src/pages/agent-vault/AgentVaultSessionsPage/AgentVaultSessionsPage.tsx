@@ -149,7 +149,7 @@ const STATUS_OPTIONS = [
   AgentVaultSessionStatus.Expired
 ];
 
-const SOURCE_OPTIONS = [AgentVaultSessionSource.OAuth, AgentVaultSessionSource.Token];
+const SOURCE_OPTIONS = [AgentVaultSessionSource.App, AgentVaultSessionSource.Token];
 
 const accessItemIcon = (item: TSessionAccessItem) => {
   if (item.kind === "bundle") return <PackageIcon />;
@@ -510,7 +510,7 @@ export const AgentVaultSessionsPage = () => {
                   <span className="text-xs font-medium text-accent">Source</span>
                   {SOURCE_OPTIONS.map((option) => {
                     const checkboxId = `session-source-filter-${option}`;
-                    const Icon = option === AgentVaultSessionSource.OAuth ? AppWindowIcon : KeyRoundIcon;
+                    const Icon = option === AgentVaultSessionSource.App ? AppWindowIcon : KeyRoundIcon;
                     return (
                       <div key={option} className="flex items-center gap-2">
                         <Checkbox

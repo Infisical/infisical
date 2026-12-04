@@ -143,6 +143,14 @@ export const ProxyTokenDialog = ({ proxyToken, onOpenChange }: Props) => {
               <CodeBlock value={kubernetesManifest(token, siteUrl, mcp)} label="Manifest" />
             </TabsContent>
           </Tabs>
+
+          {mcp && (
+            <p className="text-xs text-accent">
+              The MCP port serves plain HTTP. Put TLS in front of it, or add{" "}
+              <code className="font-mono">--mcp-tls-cert</code> and{" "}
+              <code className="font-mono">--mcp-tls-key</code>.
+            </p>
+          )}
         </div>
 
         <DialogFooter>

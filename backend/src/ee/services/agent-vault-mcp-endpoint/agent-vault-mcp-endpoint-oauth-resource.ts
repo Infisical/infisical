@@ -30,9 +30,16 @@ export const agentVaultMcpEndpointOauthResourceFactory = ({
 
     // The URL is looked up in the token's org only. It must still name a proxy in the session's own project: a token
     // is bound to a URL, not to a proxy, so a URL moved to a proxy in another project mustn't carry the session there.
+    // A project waiting to be deleted still counts: refusing would end its app sign-ins for good, while restoring the
+    // project brings its other sessions back.
     const publicUrl = fromMcpResource(resourceUrl);
     const matches = publicUrl
-      ? await agentVaultProxyDAL.findByMcpPublicUrlInOrgs({ orgIds: [orgId], mcpPublicUrl: publicUrl, onPrimary: true })
+      ? await agentVaultProxyDAL.findByMcpPublicUrlInOrgs({
+          orgIds: [orgId],
+          mcpPublicUrl: publicUrl,
+          includeDeletedProjects: true,
+          onPrimary: true
+        })
       : [];
     if (matches.length !== 1 || matches[0].projectId !== session.projectId) {
       return {

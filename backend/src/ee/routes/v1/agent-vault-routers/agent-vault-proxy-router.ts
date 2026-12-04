@@ -184,7 +184,13 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
           projectId,
           event: {
             type: EventType.AGENT_VAULT_PROXY_REGISTER,
-            metadata: { proxyId: proxy.id, name: proxy.name, description: proxy.description ?? null }
+            metadata: {
+              proxyId: proxy.id,
+              name: proxy.name,
+              description: proxy.description ?? null,
+              mcpEndpointEnabled: proxy.mcpEndpointEnabled,
+              mcpPublicUrl: proxy.mcpPublicUrl
+            }
           }
         });
       } catch (error) {
@@ -198,7 +204,8 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
           trafficPolicy: proxy.trafficPolicy,
           allowedHostCount: proxy.allowedHosts
             ? parseHostPatterns(proxy.allowedHosts, "host exception").patterns.length
-            : 0
+            : 0,
+          mcpEndpointEnabled: proxy.mcpEndpointEnabled
         }
       });
 
@@ -278,7 +285,8 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
           trafficPolicy: proxy.trafficPolicy,
           allowedHostCount: proxy.allowedHosts
             ? parseHostPatterns(proxy.allowedHosts, "host exception").patterns.length
-            : 0
+            : 0,
+          mcpEndpointEnabled: proxy.mcpEndpointEnabled
         }
       });
 

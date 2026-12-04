@@ -206,7 +206,7 @@ type TSessionOwnerColumns = {
 // An MCP session ends when the sign-in behind it is deleted (revoked, signed out everywhere, refused on refresh), which
 // sets its link to NULL through the foreign key.
 export const isEndedOauthSession = (session: Pick<TSessionOwnerColumns, "source" | "oauthTokenSessionId">) =>
-  session.source === AgentVaultSessionSource.OAuth && !session.oauthTokenSessionId;
+  session.source === AgentVaultSessionSource.App && !session.oauthTokenSessionId;
 
 // The actor columns are SET NULL when the owner is deleted, so the row outlives them, and an on-behalf-of session
 // keeps its user's name once that user is deleted. Resolve refuses either; the status says the same, or the list would

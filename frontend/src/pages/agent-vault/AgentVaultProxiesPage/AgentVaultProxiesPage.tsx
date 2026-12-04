@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import {
   BanIcon,
   ChevronDownIcon,
+  CopyIcon,
   DownloadIcon,
   MoreHorizontalIcon,
   PencilIcon,
@@ -27,6 +28,7 @@ import {
   AlertDialogHeader,
   AlertDialogMedia,
   AlertDialogTitle,
+  Badge,
   Button,
   Card,
   CardAction,
@@ -188,8 +190,6 @@ export const AgentVaultProxiesPage = () => {
   });
 
   const displayed = data?.proxies ?? [];
-  // Only once a proxy serves one, so projects that don't use apps keep the table as it was.
-  const showsMcpUrls = displayed.some((proxy) => proxy.mcpEndpoint);
   const totalCount = data?.totalCount ?? 0;
   useResetPageHelper({ totalCount, offset: (page - 1) * perPage, setPage });
   const deleteProxy = useDeleteAgentVaultProxy(projectId);
@@ -221,6 +221,16 @@ export const AgentVaultProxiesPage = () => {
       sortColumn === column && sortDirection === "descending" && "rotate-180",
       sortColumn !== column && "opacity-30"
     );
+
+  const copyMcpUrl = async (proxy: TAgentVaultProxy) => {
+    if (!proxy.mcpEndpoint) return;
+    try {
+      await navigator.clipboard.writeText(proxy.mcpEndpoint.url);
+      createNotification({ text: "MCP URL copied to clipboard", type: "success" });
+    } catch {
+      createNotification({ text: "Couldn't copy the MCP URL", type: "error" });
+    }
+  };
 
   const handleDelete = async () => {
     try {
@@ -321,13 +331,6 @@ export const AgentVaultProxiesPage = () => {
                     Certificate Authority
                   </HeadWithHint>
                 </TableHead>
-                {showsMcpUrls && (
-                  <TableHead>
-                    <HeadWithHint hint="Add it to an app such as Claude or ChatGPT to use this project's MCP services.">
-                      MCP URL
-                    </HeadWithHint>
-                  </TableHead>
-                )}
                 {showsSettings && (
                   <TableHead
                     sortDirection={sortColumn === SortColumn.Created ? sortDirection : "none"}
@@ -361,6 +364,16 @@ export const AgentVaultProxiesPage = () => {
                         <span className="truncate" title={proxy.name}>
                           {proxy.name}
                         </span>
+                        {proxy.mcpEndpoint && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Badge variant="av">MCP</Badge>
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-sm break-all">
+                              {proxy.mcpEndpoint.url}
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
                         {proxy.description && (
                           <span
                             className="min-w-0 flex-1 truncate text-sm text-muted"
@@ -414,28 +427,6 @@ export const AgentVaultProxiesPage = () => {
                         <span className="text-muted">&mdash;</span>
                       )}
                     </TableCell>
-                    {showsMcpUrls && (
-                      <TableCell>
-                        {proxy.mcpEndpoint ? (
-                          <div className="flex min-w-0 items-center gap-1">
-                            <span
-                              className="max-w-64 truncate"
-                              title={proxy.mcpEndpoint.url}
-                            >
-                              {proxy.mcpEndpoint.url}
-                            </span>
-                            <CopyButton
-                              value={proxy.mcpEndpoint.url}
-                              ariaLabel="Copy MCP URL"
-                              variant="ghost"
-                              size="xs"
-                            />
-                          </div>
-                        ) : (
-                          <span className="text-muted">&mdash;</span>
-                        )}
-                      </TableCell>
-                    )}
                     {showsSettings && (
                       <TableCell>
                         {proxy.createdAt ? (
@@ -455,7 +446,7 @@ export const AgentVaultProxiesPage = () => {
                       </TableCell>
                     )}
                     <TableCell variant="action">
-                      {hasProxyActions && (
+                      {(hasProxyActions || proxy.mcpEndpoint) && (
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <IconButton variant="ghost" size="xs" aria-label="Open proxy actions">
@@ -463,6 +454,12 @@ export const AgentVaultProxiesPage = () => {
                             </IconButton>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent sideOffset={2} align="end">
+                            {proxy.mcpEndpoint && (
+                              <DropdownMenuItem onClick={() => copyMcpUrl(proxy)}>
+                                <CopyIcon />
+                                Copy MCP URL
+                              </DropdownMenuItem>
+                            )}
                             {showsSettings && (
                               <DropdownMenuItem onClick={() => setProxyToEdit(proxy)}>
                                 <PencilIcon />

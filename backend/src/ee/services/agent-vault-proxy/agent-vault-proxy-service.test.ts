@@ -1595,7 +1595,7 @@ describe("resolve at the MCP endpoint", () => {
     ...overrides
   });
   const mcpSession = {
-    source: "oauth",
+    source: "app",
     oauthTokenSessionId: "token-session-1",
     oauthClientId: CLAUDE,
     oauthClientName: "Claude",
@@ -1629,9 +1629,21 @@ describe("resolve at the MCP endpoint", () => {
     expect(findOwnerMcpServices).toHaveBeenCalled();
     expect(findResolvableServices).not.toHaveBeenCalled();
     expect(result.expiresAt).toEqual(TOKEN_EXPIRES_AT);
-    expect(result.session.source).toBe("oauth");
+    expect(result.session.source).toBe("app");
     expect(result.session.client).toEqual({ id: CLAUDE, name: "Claude", host: "claude.ai", verified: true });
     expect(result.services[0].mcp).toEqual({ serverUrl: SERVER_URL, transport: "streamable-http" });
+  });
+
+  test("a session whose reach isn't 'all' reaches no services", async () => {
+    const { service, findOwnerMcpServices } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: { ...mcpSession, serviceScope: "selected" },
+      verifyResourceAccessToken: signedIn()
+    });
+    const result = await resolveWithToken(service);
+
+    expect(findOwnerMcpServices).not.toHaveBeenCalled();
+    expect(result.services).toEqual([]);
   });
 
   test("an endpoint that is off is a 403 named AgentVaultMcpEndpointDisabled, before the token is checked", async () => {

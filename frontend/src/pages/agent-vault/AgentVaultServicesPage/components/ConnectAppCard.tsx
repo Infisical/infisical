@@ -58,8 +58,9 @@ const SETUPS: TSetup[] = [
           +, then <span className="text-foreground">Add custom connector</span>.
         </li>
         <li>
-          Name it <Mono>{SERVER_NAME}</Mono>, paste <span className="text-foreground">{mcpUrl}</span> and keep the OAuth client
-          set to <span className="text-foreground">Use Claude&apos;s published identity</span>.
+          Name it <Mono>{SERVER_NAME}</Mono>, paste{" "}
+          <span className="text-foreground">{mcpUrl}</span> and keep the OAuth client set to{" "}
+          <span className="text-foreground">Use Claude&apos;s published identity</span>.
         </li>
         <li>Select Add, then Connect, then Allow on the Infisical page that opens.</li>
       </ol>
@@ -72,7 +73,7 @@ const SETUPS: TSetup[] = [
       <div className="flex flex-col gap-2 text-sm text-label">
         <CodeBlock value={`claude mcp add --transport http ${SERVER_NAME} ${mcpUrl}`} />
         <p>
-          Then run <Mono>/mcp</Mono> in Claude Code, choose <Mono>{SERVER_NAME}</Mono> and sign in.
+          Then run <Mono>/mcp</Mono> in Claude Code, select <Mono>{SERVER_NAME}</Mono> and sign in.
           Select Allow on the Infisical page that opens.
         </p>
       </div>
@@ -88,8 +89,8 @@ const SETUPS: TSetup[] = [
           <span className="text-foreground">Add custom MCP server</span>.
         </li>
         <li>
-          Name it <Mono>{SERVER_NAME}</Mono>, paste <span className="text-foreground">{mcpUrl}</span> as the Server URL and
-          choose OAuth.
+          Name it <Mono>{SERVER_NAME}</Mono>, paste{" "}
+          <span className="text-foreground">{mcpUrl}</span> as the Server URL and select OAuth.
         </li>
         <li>Select Create as a plugin, install it, then Allow on the Infisical page that opens.</li>
       </ol>
@@ -129,7 +130,8 @@ const SETUPS: TSetup[] = [
   }
 ];
 
-// The project's proxies with the MCP endpoint on, for whoever can see proxies.
+// The project's proxies with the MCP endpoint on, for whoever can see proxies. One that has never connected can't answer
+// yet, so its URL isn't offered.
 export const useAgentVaultMcpEndpoints = () => {
   const { projectId } = useProject();
   const { permission } = useProjectPermission();
@@ -142,15 +144,28 @@ export const useAgentVaultMcpEndpoints = () => {
     ProjectPermissionSub.AgentVaultProxies
   );
 
-  const { data, isPending } = useListAgentVaultProxies(
+  const { data, isPending, isError, refetch } = useListAgentVaultProxies(
     projectId,
     { mcpEndpointEnabled: true, orderBy: "name", orderDirection: "asc", limit: MAX_PROXIES },
     { enabled: canReadProxies, refetchInterval: false }
   );
-  const endpoints = (data?.proxies ?? []).flatMap((proxy) =>
-    proxy.mcpEndpoint ? [{ id: proxy.id, name: proxy.name, url: proxy.mcpEndpoint.url }] : []
+  const proxies = data?.proxies ?? [];
+  const endpoints = proxies.flatMap((proxy) =>
+    proxy.mcpEndpoint && proxy.heartbeat
+      ? [{ id: proxy.id, name: proxy.name, url: proxy.mcpEndpoint.url }]
+      : []
   );
-  return { endpoints, isLoaded: canReadProxies && !isPending, canEditProxies };
+  const neverConnectedNames = proxies
+    .filter((proxy) => proxy.mcpEndpoint && !proxy.heartbeat)
+    .map((proxy) => proxy.name);
+  return {
+    endpoints,
+    neverConnectedNames,
+    isLoaded: canReadProxies && !isPending,
+    isLoadFailed: isError && !data,
+    onRetryLoad: () => refetch(),
+    canEditProxies
+  };
 };
 
 type TMcpEndpoints = ReturnType<typeof useAgentVaultMcpEndpoints>;
@@ -187,13 +202,31 @@ const storeHintDismissed = (projectId: string) => {
   }
 };
 
-export const ConnectAppCard = ({ endpoints, isLoaded, canEditProxies }: TMcpEndpoints) => {
+export const ConnectAppCard = ({
+  endpoints,
+  neverConnectedNames,
+  isLoaded,
+  isLoadFailed,
+  onRetryLoad,
+  canEditProxies
+}: TMcpEndpoints) => {
   const { projectId } = useProject();
   const { currentOrg } = useOrganization();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isHintDismissed, setIsHintDismissed] = useState(() => readHintDismissed(projectId));
 
   if (!isLoaded) return null;
+
+  if (isLoadFailed) {
+    return (
+      <div className="mb-6 flex items-center gap-2 text-sm text-label">
+        Couldn&apos;t load the MCP URL.
+        <Button variant="outline" size="xs" onClick={onRetryLoad}>
+          Try Again
+        </Button>
+      </div>
+    );
+  }
 
   const proxiesLink = (
     <Link
@@ -213,7 +246,17 @@ export const ConnectAppCard = ({ endpoints, isLoaded, canEditProxies }: TMcpEndp
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="text-sm font-medium">Use from Claude, ChatGPT and More</span>
             <span className="text-sm text-label">
-              Turn on a proxy&apos;s MCP endpoint so members can sign in from their apps.
+              {neverConnectedNames.length ? (
+                <>
+                  {neverConnectedNames.length === 1
+                    ? `${neverConnectedNames[0]} hasn't connected yet.`
+                    : `${neverConnectedNames.join(", ")} haven't connected yet.`}{" "}
+                  Start {neverConnectedNames.length === 1 ? "it" : "them"} with{" "}
+                  <Mono>--mcp-port</Mono> so members can sign in from their apps.
+                </>
+              ) : (
+                "Turn on a proxy's MCP endpoint so members can sign in from their apps."
+              )}
             </span>
           </div>
           <Button variant="outline" size="sm" asChild>

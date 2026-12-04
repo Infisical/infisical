@@ -36,6 +36,8 @@ Over either connection, the proxy attaches credentials to HTTP/1.1 requests, ove
 
 If an API offers both WebSocket connections and plain HTTPS requests, configure the agent to use the HTTPS requests. Many SDKs fall back to HTTPS when a WebSocket connection fails.
 
+Apps that you don't run, such as Claude and ChatGPT, connect to the proxy's [MCP endpoint](/documentation/platform/agent-vault/mcp-endpoint) as an MCP server instead of as a proxy.
+
 ## Create a proxy and start it
 
 <Steps>
@@ -247,6 +249,10 @@ If the proxy can't reach Infisical:
 - The proxy keeps using the session data it last fetched for five poll intervals
 - After that, the proxy refuses the affected requests with a 502 until it reaches Infisical again, instead of forwarding them without their credentials
 - The **Proxies** page marks the proxy **Unreachable** after three missed check-ins
+
+### MCP endpoint
+
+The **MCP Endpoint** and **Public URL** settings let apps such as Claude and ChatGPT use your members' MCP services through the proxy's [MCP endpoint](/documentation/platform/agent-vault/mcp-endpoint#settings).
 
 ## Responses from the proxy
 

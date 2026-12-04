@@ -15,7 +15,10 @@ import {
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
-import { mcpAppUnavailableReason } from "@app/components/agent-vault/mcpAppAvailability";
+import {
+  MCP_APP_UNAVAILABLE_LABEL,
+  mcpAppUnavailableReason
+} from "@app/components/agent-vault/mcpAppAvailability";
 import { nativeTargetText } from "@app/components/agent-vault/nativeServiceMeta";
 import { OAuthStatusBadge } from "@app/components/agent-vault/service-sheet/OAuthAuthorizeCard";
 import {
@@ -136,7 +139,7 @@ type Props = {
   // Set when the list couldn't be read, so a failure never looks like an empty project.
   onRetryLoad?: () => void;
   // Set once a proxy serves an MCP endpoint, so the MCP services apps can't use through it say so.
-  marksAiAppAvailability?: boolean;
+  marksAppAvailability?: boolean;
 };
 
 // Two hosts is what the column fits comfortably; the rest go behind the count so the table keeps its
@@ -232,7 +235,7 @@ export const ServicesCard = ({
   emptyDescription: emptyDescriptionOverride,
   isPending = false,
   onRetryLoad,
-  marksAiAppAvailability = false
+  marksAppAvailability = false
 }: Props) => {
   const { projectId } = useProject();
   const { currentOrg } = useOrganization();
@@ -486,11 +489,11 @@ export const ServicesCard = ({
                         ) : (
                           <OAuthStatusBadge status={service.credential.status} />
                         ))}
-                      {marksAiAppAvailability && mcpAppUnavailableReason(service) && (
+                      {marksAppAvailability && mcpAppUnavailableReason(service) && (
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <span>
-                              <Badge variant="neutral">Not for Apps</Badge>
+                              <Badge variant="neutral">{MCP_APP_UNAVAILABLE_LABEL}</Badge>
                             </span>
                           </TooltipTrigger>
                           <TooltipContent className="max-w-xs">

@@ -7,14 +7,15 @@ const PROXY_MCP_PUBLIC_URL_INDEX = "agent_vault_proxies_mcp_public_url_idx";
 
 const SESSION_SOURCE_CHECK = "agent_vault_sessions_source_check";
 const SESSION_TOKEN_HASH_CHECK = "agent_vault_sessions_source_token_hash_check";
-const SESSION_OAUTH_OWNER_CHECK = "agent_vault_sessions_oauth_owner_check";
+const SESSION_APP_OWNER_CHECK = "agent_vault_sessions_app_owner_check";
 const SESSION_SERVICE_SCOPE_CHECK = "agent_vault_sessions_service_scope_check";
 const SESSION_OAUTH_TOKEN_SESSION_INDEX = "agent_vault_sessions_oauth_token_session_unique";
 const SESSION_OAUTH_TOKEN_SESSION_FK = "agent_vault_sessions_oauth_token_session_id_fkey";
 
 export async function up(knex: Knex): Promise<void> {
-  // The foreign key locks auth_token_sessions against writes until this migration commits, and every login writes
-  // to it. Fail and retry the deploy rather than queue logins behind a long-running transaction on that table.
+  // The foreign key locks auth_token_sessions against writes until the migration batch commits (knex runs a batch in
+  // one transaction), and every login writes to it. Fail and retry the deploy rather than queue logins behind a
+  // long-running transaction on that table. SET LOCAL also applies to later migrations in the same batch.
   await knex.raw("SET LOCAL lock_timeout = '10s'");
 
   if (!(await knex.schema.hasColumn(TableName.AgentVaultProxy, "mcpEndpointEnabled"))) {
@@ -51,22 +52,22 @@ export async function up(knex: Knex): Promise<void> {
       t.string("serviceScope", 16);
     });
     await knex.raw(`ALTER TABLE ?? ALTER COLUMN "tokenHash" DROP NOT NULL`, [TableName.AgentVaultSession]);
-    await knex.raw(`ALTER TABLE ?? ADD CONSTRAINT ?? CHECK ("source" IN ('token', 'oauth'))`, [
+    await knex.raw(`ALTER TABLE ?? ADD CONSTRAINT ?? CHECK ("source" IN ('token', 'app'))`, [
       TableName.AgentVaultSession,
       SESSION_SOURCE_CHECK
     ]);
-    await knex.raw(`ALTER TABLE ?? ADD CONSTRAINT ?? CHECK (("source" = 'oauth') = ("tokenHash" IS NULL))`, [
+    await knex.raw(`ALTER TABLE ?? ADD CONSTRAINT ?? CHECK (("source" = 'app') = ("tokenHash" IS NULL))`, [
       TableName.AgentVaultSession,
       SESSION_TOKEN_HASH_CHECK
     ]);
     // An MCP session is a user's own: never a machine identity's, never on someone's behalf, and always names its app.
     await knex.raw(
-      `ALTER TABLE ?? ADD CONSTRAINT ?? CHECK ("source" <> 'oauth' OR ("identityId" IS NULL AND "onBehalfOfUserName" IS NULL AND "oauthClientId" IS NOT NULL))`,
-      [TableName.AgentVaultSession, SESSION_OAUTH_OWNER_CHECK]
+      `ALTER TABLE ?? ADD CONSTRAINT ?? CHECK ("source" <> 'app' OR ("identityId" IS NULL AND "onBehalfOfUserName" IS NULL AND "oauthClientId" IS NOT NULL))`,
+      [TableName.AgentVaultSession, SESSION_APP_OWNER_CHECK]
     );
     // IS NOT NULL is spelled out: NULL IN (...) is unknown, which a CHECK lets through.
     await knex.raw(
-      `ALTER TABLE ?? ADD CONSTRAINT ?? CHECK (("source" = 'token' AND "serviceScope" IS NULL) OR ("source" = 'oauth' AND "serviceScope" IS NOT NULL AND "serviceScope" IN ('all', 'selected')))`,
+      `ALTER TABLE ?? ADD CONSTRAINT ?? CHECK (("source" = 'token' AND "serviceScope" IS NULL) OR ("source" = 'app' AND "serviceScope" IS NOT NULL AND "serviceScope" IN ('all', 'selected')))`,
       [TableName.AgentVaultSession, SESSION_SERVICE_SCOPE_CHECK]
     );
     // One MCP session per sign-in. Also serves resolve's lookup and the foreign key's SET NULL.
@@ -81,24 +82,25 @@ export async function down(knex: Knex): Promise<void> {
   await knex.raw("SET LOCAL lock_timeout = '10s'");
 
   if (await knex.schema.hasColumn(TableName.AgentVaultSession, "source")) {
-    // tokenHash goes back to NOT NULL. An MCP session gets a value no sha256 of a token can equal, so no token ever
-    // finds it, and is revoked, so its history stays without anything able to use it.
-    await knex.raw(
-      `UPDATE ?? SET "tokenHash" = 'oauth:' || "id"::text, "revokedAt" = COALESCE("revokedAt", NOW()) WHERE "source" = 'oauth'`,
-      [TableName.AgentVaultSession]
-    );
-
-    // The analytics view selects these columns, and Postgres won't drop a column a view uses.
+    // Postgres won't drop a column a view uses. The analytics view is rebuilt on boot.
     await knex.raw(`DROP VIEW IF EXISTS analytics.??`, [TableName.AgentVaultSession]);
+    // Dropped before the UPDATE below, which the tokenHash check would refuse.
     for (const constraint of [
       SESSION_SOURCE_CHECK,
       SESSION_TOKEN_HASH_CHECK,
-      SESSION_OAUTH_OWNER_CHECK,
+      SESSION_APP_OWNER_CHECK,
       SESSION_SERVICE_SCOPE_CHECK
     ]) {
       // eslint-disable-next-line no-await-in-loop
       await knex.raw(`ALTER TABLE ?? DROP CONSTRAINT IF EXISTS ??`, [TableName.AgentVaultSession, constraint]);
     }
+
+    // tokenHash goes back to NOT NULL. An MCP session gets a value no sha256 of a token can equal, so no token ever
+    // finds it, and is revoked, so its history stays without anything able to use it.
+    await knex.raw(
+      `UPDATE ?? SET "tokenHash" = 'app:' || "id"::text, "revokedAt" = COALESCE("revokedAt", NOW()) WHERE "source" = 'app'`,
+      [TableName.AgentVaultSession]
+    );
     await knex.raw(`DROP INDEX IF EXISTS ??`, [SESSION_OAUTH_TOKEN_SESSION_INDEX]);
     await knex.schema.alterTable(TableName.AgentVaultSession, (t) => {
       t.dropForeign(["oauthTokenSessionId"], SESSION_OAUTH_TOKEN_SESSION_FK);

@@ -82,6 +82,7 @@ tables:
       - heartbeatTTL
       - pollInterval
       - trafficPolicy
+      - mcpEndpointEnabled
       - createdAt
       - updatedAt
 
@@ -158,6 +159,8 @@ tables:
       - onBehalfOfUserId
       - expiresAt
       - revokedAt
+      - source
+      - serviceScope
       - createdAt
       - updatedAt
 
