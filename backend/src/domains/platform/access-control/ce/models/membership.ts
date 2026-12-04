@@ -70,7 +70,8 @@ const RBAC_REFUSAL: Record<Actor["label"], string> = {
 export class Membership {
   private constructor(
     private record: Omit<TMembershipRecord, "roles">,
-    private roleAssignments: RoleAssignment[]
+    private roleAssignments: RoleAssignment[],
+    private rolesChanged = false
   ) {}
 
   // Runs before custom roles resolve. Keep it there: callers rely on which refusal comes first.
@@ -218,6 +219,12 @@ export class Membership {
   changeRoles(roles: TRoleInput[], customRoleIds: TCustomRoleIds, now: Date = new Date()): void {
     Membership.assertValidRoles(this.actor, roles);
     this.roleAssignments = roles.map((role) => RoleAssignment.create(role, customRoleIds.get(role.role) ?? null, now));
+    this.rolesChanged = true;
+  }
+
+  // Lets a store keep the existing role rows, and their createdAt, when only the membership row changed.
+  get hasRoleChanges(): boolean {
+    return this.rolesChanged;
   }
 
   activate(): void {

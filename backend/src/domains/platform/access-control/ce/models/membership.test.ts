@@ -247,3 +247,18 @@ describe("Membership.boundedSlugsOf", () => {
     ).toEqual([]);
   });
 });
+
+describe("Membership.hasRoleChanges", () => {
+  test("should be set by changeRoles and not by status changes", () => {
+    // Setup
+    const membership = create();
+    membership.deactivate();
+    const afterDeactivate = membership.hasRoleChanges;
+
+    // Action
+    membership.changeRoles([{ role: ProjectMembershipRole.Viewer, isTemporary: false }], new Map());
+
+    // Assert
+    expect([afterDeactivate, membership.hasRoleChanges]).toEqual([false, true]);
+  });
+});

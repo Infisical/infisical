@@ -124,10 +124,12 @@ export class InMemoryMembershipStore implements TMembershipStore {
       status: row.status ?? null,
       updatedAt: new Date()
     });
-    [...this.grantStore.rows.membershipRoles.values()]
-      .filter((role) => role.membershipId === row.id)
-      .forEach((role) => this.grantStore.rows.membershipRoles.delete(role.id));
-    this.writeRoles(row.id, roles);
+    if (membership.hasRoleChanges) {
+      [...this.grantStore.rows.membershipRoles.values()]
+        .filter((role) => role.membershipId === row.id)
+        .forEach((role) => this.grantStore.rows.membershipRoles.delete(role.id));
+      this.writeRoles(row.id, roles);
+    }
     return (await this.findById(row.id)) as Membership;
   }
 

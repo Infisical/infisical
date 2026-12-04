@@ -77,7 +77,8 @@ export class Actor<K extends TActorKind = TActorKind> {
   }
 
   equals(other: TActorRecord): boolean {
-    return this.type === other.type && this.id === other.id;
+    // Every actor id is a uuid, and Postgres returns uuids lowercased whatever case the caller sent.
+    return this.type === other.type && this.id.toLowerCase() === other.id.toLowerCase();
   }
 
   toJSON(): TActorRecord<K> {

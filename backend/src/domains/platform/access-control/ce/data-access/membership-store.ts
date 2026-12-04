@@ -274,8 +274,10 @@ export class MembershipStore implements TMembershipStore {
         .where("id", row.id)
         .update({ isActive: row.isActive, status: row.status ?? null })
         .returning("*")) as TMemberships[];
-      await knex(TableName.MembershipRole).where("membershipId", row.id).delete();
-      if (roles.length) await knex(TableName.MembershipRole).insert(roles.map((role) => toRoleRow(row.id, role)));
+      if (membership.hasRoleChanges) {
+        await knex(TableName.MembershipRole).where("membershipId", row.id).delete();
+        if (roles.length) await knex(TableName.MembershipRole).insert(roles.map((role) => toRoleRow(row.id, role)));
+      }
       const [withRoles] = await MembershipStore.withRoles(knex, [saved]);
       return withRoles;
     } catch (error) {

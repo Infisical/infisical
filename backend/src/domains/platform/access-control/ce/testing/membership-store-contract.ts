@@ -161,6 +161,30 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
         expect(found?.roles.map((assignment) => assignment.role)).toEqual([OrgMembershipRole.Admin]);
         expect([found?.isActive, found?.status]).toEqual([false, OrgMembershipStatus.Accepted]);
       });
+
+      test("should keep the role rows when only the active flag and status change", async () => {
+        // Setup
+        const { membershipStore, orgScope, newUser } = await arrange();
+        const membership = Membership.create({
+          scope: orgScope,
+          actor: Actor.user(await newUser()),
+          roles: [{ role: OrgMembershipRole.Member, isTemporary: false }],
+          customRoleIds: new Map(),
+          status: OrgMembershipStatus.Invited
+        });
+        await membershipStore.insert(membership);
+        const before = await membershipStore.findById(membership.id);
+        const rolesBefore = before?.roles.map((role) => role.toJSON());
+        before?.deactivate();
+        before?.accept();
+
+        // Action
+        await membershipStore.save(before as Membership);
+
+        // Assert
+        const found = await membershipStore.findById(membership.id);
+        expect(found?.roles.map((role) => role.toJSON())).toEqual(rolesBefore);
+      });
     });
 
     describe("deleteByIds", () => {
