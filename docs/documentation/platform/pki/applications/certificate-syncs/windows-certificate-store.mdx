@@ -118,7 +118,7 @@ If you point the sync at a different server, Infisical doesn't delete what it in
 
 If Windows refuses to delete a certificate, the sync fails with Windows' reason and tries again on the next sync.
 
-When you remove a binding from the sync, the next sync clears its SSL certificate in IIS, and removes the binding from the site if the sync added it. A binding is left as it is when it now has a certificate this sync doesn't manage, or when it shares its IP address and port, without SNI, with a binding still in the sync.
+When you remove a binding from the sync, the next sync clears its SSL certificate in IIS, and removes the binding from the site if the sync added it. The sync does this only while the binding still has a certificate it installed: a binding that now has another certificate, or none, is left as it is. A binding is also left as it is while a binding still in the sync uses the same SSL certificate entry: the same IP address and port without SNI, or the same host name and port with SNI.
 
 On renewal, Infisical switches only IIS bindings. If another program serves the old certificate through HTTP.sys, Infisical keeps the old certificate and the sync reports it until you point that program at the new one.
 
