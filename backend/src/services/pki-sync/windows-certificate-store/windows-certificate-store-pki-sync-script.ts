@@ -414,8 +414,8 @@ export const buildStoreInstallScript = (input: TStoreInstallInput): string =>
 
 // Windows writes a script to the PowerShell event log, with no logging policy set, when it names the .NET classes the
 // install needs, and that log is readable beyond administrators. So the .pfx password never travels in the install
-// script: this command, which names none of them, leaves it in a file only SYSTEM and administrators can read, and
-// the install script reads and deletes it. Keep certificate code out of this script.
+// script: this command, which names none of them, leaves it in a file in the connection account's profile (see
+// SECRET_PATH), and the install script reads and deletes it. Keep certificate code out of this script.
 export const buildStoreSecretScript = (input: { secretFile: string; secret: string }): string =>
   [asInput(input), SECRET_PATH, STAGE_SECRET_STEPS, REPORT].join("\n");
 
