@@ -10,7 +10,7 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import { Actor, type TActorContext, type TPrincipalActor } from "@app/domains/lib/actor-context";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
@@ -1829,7 +1829,13 @@ export const certificateServiceFactory = ({
       };
     }
 
-    const message = error instanceof BadRequestError || error instanceof NotFoundError ? error.message : undefined;
+    const message =
+      error instanceof BadRequestError ||
+      error instanceof NotFoundError ||
+      error instanceof RuleViolationError ||
+      error instanceof EntityNotFoundError
+        ? error.message
+        : undefined;
     if (stage.at === ApprovedRevocationFailureStage.Ca) {
       const caLabel = formatCaLabel(stage.ca);
       if (!message) {
