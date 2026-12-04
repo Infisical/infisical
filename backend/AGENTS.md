@@ -244,7 +244,7 @@ site that receives a plain `Buffer`.
 
 ### Domain Modules (new structure)
 
-New backend code goes in domain modules under `src/domains/` (one folder per capability, `ce/` and `ee/` editions, class-based `module.ts`). Read [`src/domains/AGENTS.md`](src/domains/AGENTS.md) before touching one, and follow its "Migrating a legacy module" checklist when moving a service there. The sections below cover the older `src/services/` layout, which sticks around until each service moves.
+New backend code goes in domain modules under `src/domains/` (one folder per capability, `ce/` and `ee/` editions, class-based `module.ts`). Read [`src/domains/AGENTS.md`](src/domains/AGENTS.md) before touching one, and follow its "Migrating a legacy module" checklist when moving a service there. Read `src/domains/platform/billing/AGENTS.md` before changing billing routes or services, and `src/domains/platform/in-app-notifications/AGENTS.md` before changing the in-app inbox. The sections below cover the older `src/services/` layout, which sticks around until each service moves.
 
 ### Service Factory + Manual DI
 
@@ -520,7 +520,12 @@ builds its own permission; read `src/domains/platform/access-control/AGENTS.md` 
   `domains/platform/organizations/ce/models/permissions/org-permission-set.ts`.
 - Projects: `projectPermissionService.getProjectPermission({ actor, projectId, type? })` and
   `projectResourcePermissionService`; project actions and subjects in
-  `domains/platform/projects/ce/models/permissions/project-permission-set.ts`.
+  `domains/platform/projects/ce/models/permissions/project-permission-set.ts`. Read
+  `src/domains/platform/projects/AGENTS.md` before changing what a project permission or a project role is.
+- Project Management (`domains/platform/project-management`): creating, deleting and restoring projects, project
+  memberships, roles, additional privileges and templates. Read `src/domains/platform/project-management/AGENTS.md`
+  before changing any of them; legacy services (`membership-user`, `membership-group`, `membership-identity`,
+  `project-service.ts`) call it for those writes rather than writing the rows themselves.
 - Products: `secretsPermissionService.getSecretsPermission` (every Secret Manager check),
   `pamPermissionService`, `accessBundlePermissionService`, `applicationPermissionService`,
   `signerPermissionService`, `kmsPermissionService`. A product whose roles mean something else passes Projects a
@@ -530,11 +535,11 @@ builds its own permission; read `src/domains/platform/access-control/AGENTS.md` 
 
 **Project permission actions** include standard CRUD plus specialized ones like `DescribeSecret` (see metadata without value), `ReadValue`, `GrantPrivileges`, `AssumePrivileges`, `Lease` (for dynamic secrets). See `ProjectPermissionActions`, `ProjectPermissionSecretActions`, `ProjectPermissionDynamicSecretActions`, and `ProjectPermissionIdentityActions` enums in `project-permission-set.ts`.
 
-Built-in roles: `Admin`, `Member`, `Viewer`, `NoAccess`. For PAM and Agent Vault `getPredefinedRoles` (`project-role-fns.ts`) returns only `Admin` and `Member`, because their project roles (`PamProjectRoles`, `AgentVaultProjectRoles`) resolve every other slug to the member set; the role factory delegates to that one function, so every role picker follows. Custom roles use unpacked CASL rules stored in the database. Rules can include conditions with operators `$IN`, `$EQ`, `$NEQ`, `$GLOB` (for pattern matching like `prod-*`). See `PermissionConditionSchema` in `src/lib/casl/permission-schemas.ts`.
+Built-in roles: `Admin`, `Member`, `Viewer`, `NoAccess`. For PAM and Agent Vault `getPredefinedProjectRoles` (Project Management's `ce/module`) returns only `Admin` and `Member`, because their project roles (`PamProjectRoles`, `AgentVaultProjectRoles`) resolve every other slug to the member set; Project Management's `ProjectRoleService` lists built-in roles through that one function, so every role picker follows. Custom roles use unpacked CASL rules stored in the database. Rules can include conditions with operators `$IN`, `$EQ`, `$NEQ`, `$GLOB` (for pattern matching like `prod-*`). See `PermissionConditionSchema` in `src/lib/casl/permission-schemas.ts`.
 
 **Build every ability with `conditionsMatcher` from `@app/lib/casl`, and compare secret paths with `canonicalizeSecretPath` (`lib/fn/string.ts`).** Folder lookups skip empty segments, so `prod`, `//prod` and `/prod/` all resolve to the `/prod` folder; the matcher canonicalizes a subject's `secretPath` so rules see that folder, and `resolvePolicyForPath` does the same for change policies. An ability built with another matcher, or a path check outside CASL that compares raw strings, evaluates rules against a different path than the folder the request acts on.
 
-**Privilege boundaries mean different things on the two privilege systems.** `organizations.shouldUseNewPrivilegeSystem` (default `true`, backfilled `false` for orgs predating March 2025) picks which. `permission.assertBounds({ actions, subject, fields, targets, message })` (Access Control's `ActorPermission`, which the org or project permission service builds with the actor's org flag; `boundsViolations` returns the same answer without throwing) is the shim. It throws `PermissionDeniedError` named `PermissionBoundaryError`, which the HTTP layer answers as `PermissionBoundaryError`, so match it by name (`PERMISSION_BOUNDARY_ERROR_NAME`), not by class. On the new system it collapses to `permission.can({ action, subject, fields })` for any of the actions, on the legacy one it runs `validatePermissionBoundary`, requiring the actor to out-rank every role the target holds. So a boundary at a call site that already gated on the same action is a no-op for new-system orgs and the only protection for legacy ones. Two consequences: "the route checks the action" is not a substitute for a boundary, and adding one is not a behavior change for most tenants. Prefer `getOrgPermissionByRoles` / `getProjectPermissionByRoles` + `permission.assertBounds` with one target per role over fetching the target's merged permission. It bounds each role separately, and it avoids `getProjectPermission`, which (through `recordProjectAccess` in `server/lib/project-audit-context.ts`) stamps whichever actor it was called for onto the request context the audit log reads.
+**Privilege boundaries mean different things on the two privilege systems.** `organizations.shouldUseNewPrivilegeSystem` (default `true`, backfilled `false` for orgs predating March 2025) picks which. `permission.assertBounds({ actions, subject, fields, targets, message })` (Access Control's `ActorPermission`, which the org or project permission service builds with the actor's org flag; `boundsViolations` returns the same answer without throwing) is the shim. It throws `PermissionDeniedError` named `PermissionBoundaryError`, which the HTTP layer answers as `PermissionBoundaryError`, so match it by name (`PERMISSION_BOUNDARY_ERROR_NAME`), not by class. On the new system it collapses to `permission.can({ action, subject, fields })` for any of the actions, on the legacy one it runs `validatePermissionBoundary`, requiring the actor to out-rank every role the target holds. So a boundary at a call site that already gated on the same action is a no-op for new-system orgs and the only protection for legacy ones. Two consequences: "the route checks the action" is not a substitute for a boundary, and adding one is not a behavior change for most tenants. Prefer `getOrgPermissionByRoles` / `getProjectPermissionByRoles` with one target per role over fetching the target's merged permission, and check them with `permission.assertOutranks({ held })` (the roles the member holds now, from `membership.boundedRoleSlugs()` or `Membership.boundedSlugsOf(rows)`; holding none still needs the change permission) and `permission.assertCanGrant({ roles })` (each role being given; giving none checks nothing). Both pass each role's slug as `assignableRole`, so don't map role permissions to `targets` by hand. It bounds each role separately, and it avoids `getProjectPermission`, which (through `recordProjectAccess` in `server/lib/project-audit-context.ts`) stamps whichever actor it was called for onto the request context the audit log reads.
 
 **Identity auth-method access goes through `assertIdentityAuthAccessAllowed`** (`src/services/identity/identity-auth-permission-fns.ts`), because repointing an identity's auth trust lets the caller authenticate as that identity. It's both the gate and the boundary: it checks the identity action itself on both privilege systems, and on legacy also makes the actor out-rank every grant the target holds. The boundary alone isn't enough, since it passes for any target you cover, and for an org identity it only sees org-scope grants, so a no-access org identity that's admin in projects would be open to anyone. Callers don't repeat the action check. The 13 auth services and the template update call it once per attach/update/revoke, outside the `identity.projectId` branch so both scopes are covered, and a new auth method should too. Only the fine-grained action gates these paths, at both scopes; the old coarse org checks (`edit`, `create`, `read`, `delete`) are gone. Credential issuance (`createTokenAuthToken`, `createUniversalAuthClientSecret`) goes through it under `create-token`, since minting a credential is the same escalation as repointing the trust, and so do the per-credential paths: `updateTokenAuthToken` under `create-token`, `getUniversalAuthClientSecrets` / `getUniversalAuthClientSecretById` under `get-token`, and `revokeUniversalAuthClientSecret` under `delete-token`. **`PROJECT_ACTION_BY_ORG_ACTION` must map each org action to its project equivalent**, since project identities get checked against the mapped one. `revokeTokenAuthToken` and `clearUniversalAuthLockouts` are still unbounded in both scopes (and the former gates on `edit` where its UA counterpart gates on `delete-token`); that predates the helper and is a deliberate gap, not an oversight to copy. The target's grants come from the domains' `getGrantPermissions` (`orgPermissionService`, or `projectPermissionService` plus `secretsPermissionService.getFolderGrantPermissions` for a project identity), not from a membership lookup, and they return one permission per distinct role and per privilege rather than per membership. Two things a role-slug resolver misses: a group-derived membership carries a NULL `actorIdentityId`, so `membershipIdentityDAL.getIdentityById` never sees it, and an additional privilege carries a raw permission blob with no slug at all, so no `*PermissionByRoles` path can express it. Either omission clears an actor that out-ranks the target's direct roles but not its effective access. They read the same `actorGrantsService.getActorGrants` the permission itself is built from, so the bounded set cannot drift from the effective one.
 
@@ -844,7 +849,8 @@ become a short transaction for this; the cache invalidation that follows it stay
 
 ### Org Access Reconcile (second outbox consumer)
 
-Lives in `src/services/org/`: `org-membership-events.ts` (event contract), `org-access-reconcile-consumer.ts`
+Lives in `src/services/org/`: `org-membership-events.ts` (emit helpers for legacy code; the event contracts are
+Access Control's, re-exported there), `org-access-reconcile-consumer.ts`
 and `org-access-sweep-queue.ts`, with queries on `org-dal.ts`. The rule: **an actor keeps project
 memberships in an org only while they have a direct org row there or are in a group that has one.** A user
 can reach a sub-org only through a linked root group, so code removing a group membership can't tell by
@@ -854,7 +860,9 @@ Rules for code outside the consumer:
 
 - **Every removal of an org path emits its fact event in the same tx**
   (`com.infisical.organization.<group-membership|group-link|group|membership>.removed.v1`, contracts in
-  `org-membership-events.ts`). Group events snapshot orgs (always via `groupDAL.findGroupOrgIds`) and members
+  `domains/platform/access-control/ce/services/helpers/membership-events.ts`). Access Control's
+  `membershipService.within(tx)` removals emit theirs; legacy paths call the `emit*` helpers in
+  `org-membership-events.ts`. Group events snapshot orgs (always via `groupDAL.findGroupOrgIds`) and members
   at removal time, paged at 100 because payloads over 16 KiB roll back the removal.
 - **What leaving an org's projects takes away is defined once**, in
   `projectAccessRevokeService.revokeActorsInOrgs`. Don't add another copy of that list.
@@ -863,7 +871,9 @@ Rules for code outside the consumer:
   identities. Both tear down only groups the removed org owns; a root group linked into a sub-org belongs to
   the root and survives.
 - **Every path that writes a project or resource membership calls `lockAndAssertActiveOrgAccess`**
-  (`services/org/org-access-fns.ts`) inside its own transaction, before the write. A new path that grants an
+  (`services/org/org-access-fns.ts`) inside its own transaction, before the write, unless it adds the membership
+  through Access Control's `membershipService.within(tx).addMembers` with `parentAccess`, which takes the same lock and
+  recheck itself. A new path that grants an
   org path outside the `group-fns.ts` helpers takes `orgDAL.lockActorsForOrgAccess` (root org first, then
   sorted actors, so callers can't deadlock). Org-membership pre-checks outside the transaction stay only for
   their error messages; they don't close the race.
@@ -880,9 +890,10 @@ Rules for code outside the consumer:
 ### Organization Deletion
 
 Every organization delete (the org's own admin, a server admin, a sub-org's parent) goes through
-`orgDeletionService.deleteOrganization` (`services/org/org-deletion-service.ts`), never `orgDAL.deleteById`
-directly. It runs the cross-table cleanups and emits `OrganizationModifiedEventV1` (`org-events.ts`) inside
-the delete transaction; `license-org-deleted-consumer.ts` then tells the license server to cancel the
+`orgDeletionService.deleteOrganization` (`services/org/org-deletion-service.ts`), never `orgDAL.deleteById` or
+Organizations' `organizationsService.within(tx).deleteOrganization` directly. It runs the cross-table cleanups, then
+has Organizations delete the org, which emits `OrganizationModifiedEventV1` inside the delete transaction;
+`license-org-deleted-consumer.ts` then tells the license server to cancel the
 subscription, retrying through the outbox. A delete that skips the service leaves the customer billing.
 
 ### Soft-Delete + Async Cleanup
@@ -1283,7 +1294,7 @@ Rules for the route check:
 - **Only validate a value the caller is setting.** A schema check on an editable field blocks every edit
   of a row that already holds a legacy value, because clients resend the whole body. For updates, check
   in the service with `containsLogUnsafeCharacters` and `LOG_UNSAFE_TEXT_MESSAGE`, and only when the
-  value differs from the stored one, as `identity-service.ts` and `project-template-service.ts` do.
+  value differs from the stored one, as `identity-service.ts` and the `ProjectTemplate` model (`domains/platform/project-management/ee/models/project-template.ts`) do.
   Write-once fields (approval comments, justifications, break-glass reasons) can use the schema directly.
 - **Never put it on a response schema.** Stored rows predate the check and would fail serialization.
 

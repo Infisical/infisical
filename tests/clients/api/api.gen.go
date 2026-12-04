@@ -158,6 +158,90 @@ const (
 	VerifyAccountRecoveryEmail200JSONResponseBodyUserEncryptionVersionN2 VerifyAccountRecoveryEmail200JSONResponseBodyUserEncryptionVersion = 2
 )
 
+// Defines values for CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction.
+const (
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsActionCreate CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction = "create"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsActionDelete CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction = "delete"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsActionEdit   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction = "edit"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsActionRead   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction = "read"
+)
+
+// Defines values for CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject.
+const (
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAgentVaultAccessBundles     CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "agent-vault-access-bundles"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAgentVaultHooks             CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "agent-vault-hooks"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAgentVaultProxies           CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "agent-vault-proxies"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAgentVaultSessions          CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "agent-vault-sessions"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAgentVaultSkills            CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "agent-vault-skills"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAgentVaultVariables         CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "agent-vault-variables"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAppConnections              CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "app-connections"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectApprovalRequestGrants       CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "approval-request-grants"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectApprovalRequests            CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "approval-requests"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAuditLogs                   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "audit-logs"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCertificateApplication      CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "certificate-application"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCertificateAuthorities      CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "certificate-authorities"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCertificateInventoryViews   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "certificate-inventory-views"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCertificatePolicies         CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "certificate-policies"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCertificateProfiles         CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "certificate-profiles"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCertificateTemplates        CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "certificate-templates"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCertificates                CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "certificates"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCmek                        CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "cmek"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCodeSigners                 CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "code-signers"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCommits                     CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "commits"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectDynamicSecrets              CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "dynamic-secrets"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectEnvironments                CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "environments"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectGroups                      CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "groups"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectHoneyTokens                 CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "honey-tokens"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectHsmConnectors               CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "hsm-connectors"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectIdentity                    CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "identity"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectInsights                    CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "insights"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectIntegrations                CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "integrations"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectIpAllowlist                 CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "ip-allowlist"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectKmip                        CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "kmip"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectKms                         CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "kms"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectMember                      CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "member"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectPkiAlerts                   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "pki-alerts"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectPkiCertificateInstallations CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "pki-certificate-installations"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectPkiCollections              CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "pki-collections"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectPkiDiscovery                CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "pki-discovery"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectPkiSubscribers              CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "pki-subscribers"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectPkiSyncs                    CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "pki-syncs"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectProjectFolderGrant          CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "project-folder-grant"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectProxiedServices             CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "proxied-services"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectRole                        CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "role"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretApproval              CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-approval"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretApprovalRequest       CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-approval-request"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretEventSubscriptions    CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-event-subscriptions"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretFolders               CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-folders"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretImports               CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-imports"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretRollback              CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-rollback"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretRotation              CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-rotation"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretScanningConfigs       CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-scanning-configs"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretScanningDataSources   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-scanning-data-sources"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretScanningFindings      CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-scanning-findings"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretSyncs                 CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-syncs"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretValidationRules       CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-validation-rules"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecrets                     CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secrets"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectServiceTokens               CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "service-tokens"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSettings                    CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "settings"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectTags                        CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "tags"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectWebhooks                    CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "webhooks"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectWorkspace                   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "workspace"
+)
+
+// Defines values for CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions.
+const (
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActionsCreate CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions = "create"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActionsDelete CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions = "delete"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActionsEdit   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions = "edit"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActionsRead   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions = "read"
+)
+
+// Defines values for CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionSubject.
+const (
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionSubjectSecrets CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionSubject = "secrets"
+)
+
 // Defines values for UpdateAdminConfigJSONBodyEnabledLoginMethods.
 const (
 	UpdateAdminConfigJSONBodyEnabledLoginMethodsEmail  UpdateAdminConfigJSONBodyEnabledLoginMethods = "email"
@@ -2486,37 +2570,6 @@ const (
 	ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus = "success"
 )
 
-// Defines values for CreateAnthropicAppConnectionJSONBodyIsAutoRotationEnabled.
-const (
-	CreateAnthropicAppConnectionJSONBodyIsAutoRotationEnabledFalse CreateAnthropicAppConnectionJSONBodyIsAutoRotationEnabled = false
-)
-
-// Defines values for CreateAnthropicAppConnectionJSONBodyIsPlatformManagedCredentials.
-const (
-	CreateAnthropicAppConnectionJSONBodyIsPlatformManagedCredentialsFalse CreateAnthropicAppConnectionJSONBodyIsPlatformManagedCredentials = false
-)
-
-// Defines values for CreateAnthropicAppConnectionJSONBody0Method.
-const (
-	CreateAnthropicAppConnectionJSONBody0MethodApiKey CreateAnthropicAppConnectionJSONBody0Method = "api-key"
-)
-
-// Defines values for CreateAnthropicAppConnection200JSONResponseBodyAppConnection0App.
-const (
-	CreateAnthropicAppConnection200JSONResponseBodyAppConnection0AppAnthropic CreateAnthropicAppConnection200JSONResponseBodyAppConnection0App = "anthropic"
-)
-
-// Defines values for CreateAnthropicAppConnection200JSONResponseBodyAppConnection0Method.
-const (
-	CreateAnthropicAppConnection200JSONResponseBodyAppConnection0MethodApiKey CreateAnthropicAppConnection200JSONResponseBodyAppConnection0Method = "api-key"
-)
-
-// Defines values for CreateAnthropicAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus.
-const (
-	CreateAnthropicAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusFailed  CreateAnthropicAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus = "failed"
-	CreateAnthropicAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusSuccess CreateAnthropicAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus = "success"
-)
-
 // Defines values for ListAwsAppConnections200JSONResponseBodyAppConnections0App.
 const (
 	ListAwsAppConnections200JSONResponseBodyAppConnections0AppAws ListAwsAppConnections200JSONResponseBodyAppConnections0App = "aws"
@@ -3702,89 +3755,6 @@ const (
 const (
 	CreateImpervaAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusFailed  CreateImpervaAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus = "failed"
 	CreateImpervaAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusSuccess CreateImpervaAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus = "success"
-)
-
-// Defines values for CreateIncidentIoAppConnectionJSONBodyIsAutoRotationEnabled.
-const (
-	CreateIncidentIoAppConnectionJSONBodyIsAutoRotationEnabledFalse CreateIncidentIoAppConnectionJSONBodyIsAutoRotationEnabled = false
-)
-
-// Defines values for CreateIncidentIoAppConnectionJSONBodyIsPlatformManagedCredentials.
-const (
-	CreateIncidentIoAppConnectionJSONBodyIsPlatformManagedCredentialsFalse CreateIncidentIoAppConnectionJSONBodyIsPlatformManagedCredentials = false
-)
-
-// Defines values for CreateIncidentIoAppConnectionJSONBody0Method.
-const (
-	CreateIncidentIoAppConnectionJSONBody0MethodApiKey CreateIncidentIoAppConnectionJSONBody0Method = "api-key"
-)
-
-// Defines values for CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0App.
-const (
-	CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0AppIncidentIo CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0App = "incident-io"
-)
-
-// Defines values for CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0Method.
-const (
-	CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0MethodApiKey CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0Method = "api-key"
-)
-
-// Defines values for CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus.
-const (
-	CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusFailed  CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus = "failed"
-	CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusSuccess CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus = "success"
-)
-
-// Defines values for CreateJiraAppConnectionJSONBodyIsAutoRotationEnabled.
-const (
-	CreateJiraAppConnectionJSONBodyIsAutoRotationEnabledFalse CreateJiraAppConnectionJSONBodyIsAutoRotationEnabled = false
-)
-
-// Defines values for CreateJiraAppConnectionJSONBodyIsPlatformManagedCredentials.
-const (
-	CreateJiraAppConnectionJSONBodyIsPlatformManagedCredentialsFalse CreateJiraAppConnectionJSONBodyIsPlatformManagedCredentials = false
-)
-
-// Defines values for CreateJiraAppConnectionJSONBody0Method.
-const (
-	CreateJiraAppConnectionJSONBody0MethodApiToken CreateJiraAppConnectionJSONBody0Method = "api-token"
-)
-
-// Defines values for CreateJiraAppConnectionJSONBody1Method.
-const (
-	CreateJiraAppConnectionJSONBody1MethodPersonalAccessToken CreateJiraAppConnectionJSONBody1Method = "personal-access-token"
-)
-
-// Defines values for CreateJiraAppConnection200JSONResponseBodyAppConnection0App.
-const (
-	CreateJiraAppConnection200JSONResponseBodyAppConnection0AppJira CreateJiraAppConnection200JSONResponseBodyAppConnection0App = "jira"
-)
-
-// Defines values for CreateJiraAppConnection200JSONResponseBodyAppConnection0Method.
-const (
-	CreateJiraAppConnection200JSONResponseBodyAppConnection0MethodApiToken CreateJiraAppConnection200JSONResponseBodyAppConnection0Method = "api-token"
-)
-
-// Defines values for CreateJiraAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus.
-const (
-	CreateJiraAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusFailed  CreateJiraAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus = "failed"
-	CreateJiraAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusSuccess CreateJiraAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus = "success"
-)
-
-// Defines values for CreateJiraAppConnection200JSONResponseBodyAppConnection1App.
-const (
-	CreateJiraAppConnection200JSONResponseBodyAppConnection1AppJira CreateJiraAppConnection200JSONResponseBodyAppConnection1App = "jira"
-)
-
-// Defines values for CreateJiraAppConnection200JSONResponseBodyAppConnection1Method.
-const (
-	CreateJiraAppConnection200JSONResponseBodyAppConnection1MethodPersonalAccessToken CreateJiraAppConnection200JSONResponseBodyAppConnection1Method = "personal-access-token"
-)
-
-// Defines values for CreateJiraAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus.
-const (
-	CreateJiraAppConnection200JSONResponseBodyAppConnection1RotationRotationStatusFailed  CreateJiraAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus = "failed"
-	CreateJiraAppConnection200JSONResponseBodyAppConnection1RotationRotationStatusSuccess CreateJiraAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus = "success"
 )
 
 // Defines values for CreateKempLoadmasterAppConnectionJSONBodyIsAutoRotationEnabled.
@@ -5261,7 +5231,6 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureEntraId          GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-entra-id"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureKeyVault         GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-key-vault"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsBitbucket             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "bitbucket"
-	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsBuildkite             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "buildkite"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsCamunda               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "camunda"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsCheckly               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "checkly"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsChef                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "chef"
@@ -5369,7 +5338,6 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureEntraId          GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-entra-id"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureKeyVault         GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-key-vault"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsBitbucket             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "bitbucket"
-	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsBuildkite             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "buildkite"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsCamunda               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "camunda"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsCheckly               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "checkly"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsChef                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "chef"
@@ -5484,7 +5452,6 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureEntraId          GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-entra-id"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureKeyVault         GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-key-vault"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsBitbucket             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "bitbucket"
-	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsBuildkite             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "buildkite"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsCamunda               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "camunda"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsCheckly               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "checkly"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsChef                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "chef"
@@ -5592,7 +5559,6 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureEntraId          GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-entra-id"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureKeyVault         GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-key-vault"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsBitbucket             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "bitbucket"
-	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsBuildkite             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "buildkite"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsCamunda               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "camunda"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsCheckly               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "checkly"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsChef                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "chef"
@@ -5950,450 +5916,6 @@ const (
 const (
 	UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversTypeGroup UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType = "group"
 	UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversTypeUser  UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType = "user"
-)
-
-// Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalogParamsScope.
-const (
-	GetSecretChangeApprovalPolicyAutoApprovalCatalogParamsScopeProject GetSecretChangeApprovalPolicyAutoApprovalCatalogParamsScope = "project"
-)
-
-// Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps.
-const (
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAdcs                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "adcs"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAnthropic             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "anthropic"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAuth0                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "auth0"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAws                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "aws"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAdcs             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-adcs"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAppConfiguration GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-app-configuration"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureBlobStorage      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-blob-storage"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureClientSecrets    GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-client-secrets"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDevops           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-devops"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-dns"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureEntraId          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-entra-id"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureKeyVault         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-key-vault"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsBitbucket             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "bitbucket"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsBuildkite             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "buildkite"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCamunda               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "camunda"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCheckly               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "checkly"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsChef                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "chef"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCircleci              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "circleci"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsClickhouse            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "clickhouse"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloud66               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "cloud-66"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloudflare            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "cloudflare"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsConvex                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "convex"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCoolify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "coolify"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatabricks            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "databricks"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatadog               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "datadog"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDaytona               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "daytona"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDbt                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "dbt"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDevin                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "devin"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigicert              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "digicert"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigitalOcean          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "digital-ocean"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDnsMadeEasy           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "dns-made-easy"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDoppler               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "doppler"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsExternalInfisical     GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "external-infisical"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsF5BigIp               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "f5-big-ip"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsFireworks             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "fireworks"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsFlyio                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "flyio"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGcp                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "gcp"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithub                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "github"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithubRadar           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "github-radar"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGitlab                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "gitlab"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGodaddy               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "godaddy"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHashicorpVault        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hashicorp-vault"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHasuraCloud           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hasura-cloud"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHeroku                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "heroku"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHumanitec             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "humanitec"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsImperva               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "imperva"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsIncidentIo            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "incident-io"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJenkins               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jenkins"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jira"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "keeper"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "kemp-loadmaster"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "laravel-forge"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ldap"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "linear"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLitellm               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "litellm"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMicrosoftIntune       GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "microsoft-intune"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMongodb               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mongodb"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMssql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mssql"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMysql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mysql"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsN1password            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "1password"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetlify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "netlify"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetscaler             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "netscaler"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNorthflank            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "northflank"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNutanixPrismCentral   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "nutanix-prism-central"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOci                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "oci"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOctopusDeploy         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "octopus-deploy"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOkta                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "okta"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOna                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ona"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenRouter            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "open-router"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenai                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "openai"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOracledb              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "oracledb"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOvh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ovh"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPaloAltoNetworks      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "palo-alto-networks"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPortainer             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "portainer"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPostgres              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "postgres"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPowerdns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "powerdns"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsQovery                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "qovery"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRailway               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "railway"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRedfish               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "redfish"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRedis                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "redis"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRender                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "render"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRfc2136               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "rfc2136"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRundeck               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "rundeck"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsS3Compatible          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "s3-compatible"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSalesforce            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "salesforce"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSentinelone           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "sentinelone"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsServicenow            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "servicenow"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSmb                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "smb"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSnowflake             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "snowflake"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSpacelift             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "spacelift"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSsh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ssh"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsStripe                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "stripe"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSupabase              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "supabase"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTeamcity              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "teamcity"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTerraformCloud        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "terraform-cloud"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTravisCi              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "travis-ci"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTriggerDev            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "trigger-dev"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsUltradns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ultradns"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafi                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "venafi"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafiTpp             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "venafi-tpp"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVercel                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "vercel"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "windmill"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "winrm"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "zabbix"
-)
-
-// Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps.
-const (
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAdcs                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "adcs"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAnthropic             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "anthropic"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAuth0                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "auth0"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAws                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "aws"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureAdcs             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-adcs"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureAppConfiguration GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-app-configuration"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureBlobStorage      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-blob-storage"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureClientSecrets    GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-client-secrets"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureDevops           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-devops"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureDns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-dns"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureEntraId          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-entra-id"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureKeyVault         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-key-vault"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsBitbucket             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "bitbucket"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsBuildkite             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "buildkite"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCamunda               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "camunda"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCheckly               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "checkly"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsChef                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "chef"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCircleci              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "circleci"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsClickhouse            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "clickhouse"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCloud66               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "cloud-66"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCloudflare            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "cloudflare"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsConvex                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "convex"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCoolify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "coolify"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDatabricks            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "databricks"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDatadog               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "datadog"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDaytona               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "daytona"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDbt                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "dbt"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDevin                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "devin"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDigicert              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "digicert"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDigitalOcean          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "digital-ocean"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDnsMadeEasy           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "dns-made-easy"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDoppler               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "doppler"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsExternalInfisical     GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "external-infisical"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsF5BigIp               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "f5-big-ip"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsFireworks             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "fireworks"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsFlyio                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "flyio"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGcp                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "gcp"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGithub                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "github"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGithubRadar           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "github-radar"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGitlab                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "gitlab"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGodaddy               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "godaddy"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHashicorpVault        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "hashicorp-vault"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHasuraCloud           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "hasura-cloud"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHeroku                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "heroku"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHumanitec             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "humanitec"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsImperva               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "imperva"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsIncidentIo            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "incident-io"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJenkins               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "jenkins"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "jira"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "keeper"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "kemp-loadmaster"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "laravel-forge"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ldap"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "linear"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLitellm               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "litellm"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMicrosoftIntune       GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "microsoft-intune"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMongodb               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "mongodb"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMssql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "mssql"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMysql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "mysql"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsN1password            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "1password"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNetlify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "netlify"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNetscaler             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "netscaler"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNorthflank            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "northflank"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNutanixPrismCentral   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "nutanix-prism-central"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOci                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "oci"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOctopusDeploy         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "octopus-deploy"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOkta                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "okta"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOna                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ona"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOpenRouter            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "open-router"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOpenai                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "openai"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOracledb              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "oracledb"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOvh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ovh"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPaloAltoNetworks      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "palo-alto-networks"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPortainer             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "portainer"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPostgres              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "postgres"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPowerdns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "powerdns"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsQovery                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "qovery"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRailway               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "railway"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRedfish               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "redfish"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRedis                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "redis"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRender                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "render"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRfc2136               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "rfc2136"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRundeck               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "rundeck"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsS3Compatible          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "s3-compatible"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSalesforce            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "salesforce"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSentinelone           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "sentinelone"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsServicenow            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "servicenow"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSmb                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "smb"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSnowflake             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "snowflake"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSpacelift             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "spacelift"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSsh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ssh"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsStripe                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "stripe"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSupabase              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "supabase"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTeamcity              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "teamcity"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTerraformCloud        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "terraform-cloud"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTravisCi              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "travis-ci"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTriggerDev            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "trigger-dev"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsUltradns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ultradns"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVenafi                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "venafi"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVenafiTpp             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "venafi-tpp"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVercel                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "vercel"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "windmill"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "winrm"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "zabbix"
-)
-
-// Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue.
-const (
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueMany GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "many"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueNone GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "none"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueOne  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "one"
-)
-
-// Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps.
-const (
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAdcs                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "adcs"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAnthropic             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "anthropic"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAuth0                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "auth0"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAws                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "aws"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAdcs             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-adcs"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAppConfiguration GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-app-configuration"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureBlobStorage      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-blob-storage"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureClientSecrets    GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-client-secrets"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDevops           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-devops"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-dns"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureEntraId          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-entra-id"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureKeyVault         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-key-vault"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsBitbucket             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "bitbucket"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsBuildkite             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "buildkite"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCamunda               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "camunda"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCheckly               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "checkly"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsChef                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "chef"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCircleci              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "circleci"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsClickhouse            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "clickhouse"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCloud66               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "cloud-66"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCloudflare            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "cloudflare"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsConvex                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "convex"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCoolify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "coolify"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDatabricks            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "databricks"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDatadog               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "datadog"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDaytona               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "daytona"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDbt                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "dbt"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDevin                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "devin"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDigicert              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "digicert"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDigitalOcean          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "digital-ocean"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDnsMadeEasy           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "dns-made-easy"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDoppler               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "doppler"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsExternalInfisical     GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "external-infisical"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsF5BigIp               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "f5-big-ip"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsFireworks             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "fireworks"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsFlyio                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "flyio"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGcp                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "gcp"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGithub                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "github"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGithubRadar           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "github-radar"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGitlab                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "gitlab"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGodaddy               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "godaddy"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHashicorpVault        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "hashicorp-vault"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHasuraCloud           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "hasura-cloud"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHeroku                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "heroku"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHumanitec             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "humanitec"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsImperva               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "imperva"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsIncidentIo            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "incident-io"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJenkins               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "jenkins"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "jira"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "keeper"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "kemp-loadmaster"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "laravel-forge"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ldap"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "linear"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLitellm               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "litellm"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMicrosoftIntune       GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "microsoft-intune"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMongodb               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "mongodb"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMssql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "mssql"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMysql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "mysql"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsN1password            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "1password"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNetlify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "netlify"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNetscaler             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "netscaler"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNorthflank            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "northflank"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNutanixPrismCentral   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "nutanix-prism-central"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOci                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "oci"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOctopusDeploy         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "octopus-deploy"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOkta                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "okta"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOna                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ona"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenRouter            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "open-router"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenai                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "openai"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOracledb              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "oracledb"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOvh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ovh"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPaloAltoNetworks      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "palo-alto-networks"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPortainer             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "portainer"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPostgres              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "postgres"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPowerdns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "powerdns"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsQovery                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "qovery"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRailway               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "railway"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRedfish               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "redfish"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRedis                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "redis"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRender                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "render"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRfc2136               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "rfc2136"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRundeck               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "rundeck"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsS3Compatible          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "s3-compatible"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSalesforce            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "salesforce"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSentinelone           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "sentinelone"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsServicenow            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "servicenow"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSmb                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "smb"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSnowflake             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "snowflake"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSpacelift             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "spacelift"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSsh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ssh"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsStripe                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "stripe"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSupabase              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "supabase"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTeamcity              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "teamcity"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTerraformCloud        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "terraform-cloud"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTravisCi              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "travis-ci"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTriggerDev            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "trigger-dev"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsUltradns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ultradns"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafi                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "venafi"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafiTpp             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "venafi-tpp"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVercel                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "vercel"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "windmill"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "winrm"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "zabbix"
-)
-
-// Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps.
-const (
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAdcs                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "adcs"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAnthropic             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "anthropic"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAuth0                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "auth0"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAws                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "aws"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAdcs             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-adcs"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAppConfiguration GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-app-configuration"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureBlobStorage      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-blob-storage"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureClientSecrets    GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-client-secrets"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDevops           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-devops"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-dns"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureEntraId          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-entra-id"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureKeyVault         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-key-vault"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsBitbucket             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "bitbucket"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsBuildkite             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "buildkite"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCamunda               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "camunda"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCheckly               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "checkly"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsChef                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "chef"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCircleci              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "circleci"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsClickhouse            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "clickhouse"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloud66               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "cloud-66"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloudflare            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "cloudflare"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsConvex                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "convex"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCoolify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "coolify"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatabricks            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "databricks"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatadog               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "datadog"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDaytona               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "daytona"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDbt                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "dbt"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDevin                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "devin"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigicert              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "digicert"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigitalOcean          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "digital-ocean"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDnsMadeEasy           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "dns-made-easy"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDoppler               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "doppler"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsExternalInfisical     GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "external-infisical"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsF5BigIp               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "f5-big-ip"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsFireworks             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "fireworks"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsFlyio                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "flyio"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGcp                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "gcp"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithub                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "github"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithubRadar           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "github-radar"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGitlab                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "gitlab"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGodaddy               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "godaddy"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHashicorpVault        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hashicorp-vault"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHasuraCloud           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hasura-cloud"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHeroku                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "heroku"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHumanitec             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "humanitec"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsImperva               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "imperva"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsIncidentIo            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "incident-io"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJenkins               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jenkins"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jira"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "keeper"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "kemp-loadmaster"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "laravel-forge"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ldap"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "linear"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLitellm               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "litellm"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMicrosoftIntune       GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "microsoft-intune"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMongodb               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mongodb"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMssql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mssql"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMysql                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mysql"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsN1password            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "1password"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetlify               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "netlify"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetscaler             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "netscaler"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNorthflank            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "northflank"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNutanixPrismCentral   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "nutanix-prism-central"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOci                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "oci"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOctopusDeploy         GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "octopus-deploy"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOkta                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "okta"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOna                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ona"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenRouter            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "open-router"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenai                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "openai"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOracledb              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "oracledb"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOvh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ovh"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPaloAltoNetworks      GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "palo-alto-networks"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPortainer             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "portainer"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPostgres              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "postgres"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPowerdns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "powerdns"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsQovery                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "qovery"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRailway               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "railway"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRedfish               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "redfish"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRedis                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "redis"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRender                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "render"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRfc2136               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "rfc2136"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRundeck               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "rundeck"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsS3Compatible          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "s3-compatible"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSalesforce            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "salesforce"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSentinelone           GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "sentinelone"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsServicenow            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "servicenow"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSmb                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "smb"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSnowflake             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "snowflake"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSpacelift             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "spacelift"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSsh                   GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ssh"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsStripe                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "stripe"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSupabase              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "supabase"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTeamcity              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "teamcity"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTerraformCloud        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "terraform-cloud"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTravisCi              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "travis-ci"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTriggerDev            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "trigger-dev"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsUltradns              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ultradns"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafi                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "venafi"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafiTpp             GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "venafi-tpp"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVercel                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "vercel"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "windmill"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "winrm"
-	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "zabbix"
 )
 
 // Defines values for ListAuditLogStreams200JSONResponseBodyAuditLogStreams0FiltersProducts.
@@ -14414,6 +13936,21 @@ const (
 	UpdateOrganizationJSONBodySecretShareBrandConfigSecondaryColor1Empty UpdateOrganizationJSONBodySecretShareBrandConfigSecondaryColor1 = ""
 )
 
+// Defines values for UpdateOrganizationGroupMembershipJSONBodyRoles0IsTemporary.
+const (
+	UpdateOrganizationGroupMembershipJSONBodyRoles0IsTemporaryFalse UpdateOrganizationGroupMembershipJSONBodyRoles0IsTemporary = false
+)
+
+// Defines values for UpdateOrganizationGroupMembershipJSONBodyRoles1IsTemporary.
+const (
+	UpdateOrganizationGroupMembershipJSONBodyRoles1IsTemporaryTrue UpdateOrganizationGroupMembershipJSONBodyRoles1IsTemporary = true
+)
+
+// Defines values for UpdateOrganizationGroupMembershipJSONBodyRoles1TemporaryMode.
+const (
+	UpdateOrganizationGroupMembershipJSONBodyRoles1TemporaryModeRelative UpdateOrganizationGroupMembershipJSONBodyRoles1TemporaryMode = "relative"
+)
+
 // Defines values for CreateOrganizationGroupMembershipJSONBodyRoles0IsTemporary.
 const (
 	CreateOrganizationGroupMembershipJSONBodyRoles0IsTemporaryFalse CreateOrganizationGroupMembershipJSONBodyRoles0IsTemporary = false
@@ -20084,6 +19621,21 @@ const (
 	ListSubOrganizationsParamsIsAccessibleTrue  ListSubOrganizationsParamsIsAccessible = "true"
 )
 
+// Defines values for CreateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporary.
+const (
+	CreateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporaryFalse CreateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporary = false
+)
+
+// Defines values for CreateUserProjectAdditionalPrivilegeJSONBodyType1IsTemporary.
+const (
+	CreateUserProjectAdditionalPrivilegeJSONBodyType1IsTemporaryTrue CreateUserProjectAdditionalPrivilegeJSONBodyType1IsTemporary = true
+)
+
+// Defines values for CreateUserProjectAdditionalPrivilegeJSONBodyType1TemporaryMode.
+const (
+	CreateUserProjectAdditionalPrivilegeJSONBodyType1TemporaryModeRelative CreateUserProjectAdditionalPrivilegeJSONBodyType1TemporaryMode = "relative"
+)
+
 // Defines values for UpdateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporary.
 const (
 	UpdateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporaryFalse UpdateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporary = false
@@ -20189,6 +19741,21 @@ const (
 	VerifyMfaJSONBodyMfaMethodEmail    VerifyMfaJSONBodyMfaMethod = "email"
 	VerifyMfaJSONBodyMfaMethodTotp     VerifyMfaJSONBodyMfaMethod = "totp"
 	VerifyMfaJSONBodyMfaMethodWebauthn VerifyMfaJSONBodyMfaMethod = "webauthn"
+)
+
+// Defines values for CreateIdentityProjectAdditionalPrivilegeJSONBodyType0IsTemporary.
+const (
+	CreateIdentityProjectAdditionalPrivilegeJSONBodyType0IsTemporaryFalse CreateIdentityProjectAdditionalPrivilegeJSONBodyType0IsTemporary = false
+)
+
+// Defines values for CreateIdentityProjectAdditionalPrivilegeJSONBodyType1IsTemporary.
+const (
+	CreateIdentityProjectAdditionalPrivilegeJSONBodyType1IsTemporaryTrue CreateIdentityProjectAdditionalPrivilegeJSONBodyType1IsTemporary = true
+)
+
+// Defines values for CreateIdentityProjectAdditionalPrivilegeJSONBodyType1TemporaryMode.
+const (
+	CreateIdentityProjectAdditionalPrivilegeJSONBodyType1TemporaryModeRelative CreateIdentityProjectAdditionalPrivilegeJSONBodyType1TemporaryMode = "relative"
 )
 
 // Defines values for GetMfaSessionStatus200JSONResponseBodyMfaMethod.
@@ -20327,18 +19894,6 @@ const (
 const (
 	CreateSecretApprovalPolicyJSONBodyEnforcementLevelHard CreateSecretApprovalPolicyJSONBodyEnforcementLevel = "hard"
 	CreateSecretApprovalPolicyJSONBodyEnforcementLevelSoft CreateSecretApprovalPolicyJSONBodyEnforcementLevel = "soft"
-)
-
-// Defines values for GetSecretApprovalPolicy200JSONResponseBodyApprovalApproversType.
-const (
-	GetSecretApprovalPolicy200JSONResponseBodyApprovalApproversTypeGroup GetSecretApprovalPolicy200JSONResponseBodyApprovalApproversType = "group"
-	GetSecretApprovalPolicy200JSONResponseBodyApprovalApproversTypeUser  GetSecretApprovalPolicy200JSONResponseBodyApprovalApproversType = "user"
-)
-
-// Defines values for GetSecretApprovalPolicy200JSONResponseBodyApprovalBypassersType.
-const (
-	GetSecretApprovalPolicy200JSONResponseBodyApprovalBypassersTypeGroup GetSecretApprovalPolicy200JSONResponseBodyApprovalBypassersType = "group"
-	GetSecretApprovalPolicy200JSONResponseBodyApprovalBypassersTypeUser  GetSecretApprovalPolicy200JSONResponseBodyApprovalBypassersType = "user"
 )
 
 // Defines values for UpdateSecretApprovalPolicyJSONBodyApprovers0Type.
@@ -21294,6 +20849,102 @@ type VerifyAccountRecoveryEmailJSONBody struct {
 
 // VerifyAccountRecoveryEmail200JSONResponseBodyUserEncryptionVersion defines parameters for VerifyAccountRecoveryEmail.
 type VerifyAccountRecoveryEmail200JSONResponseBodyUserEncryptionVersion float32
+
+// CreateIdentityProjectPermanentPrivilegeV1JSONBody defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1JSONBody struct {
+	// IdentityId The ID of the machine identity to create.
+	IdentityId string `json:"identityId"`
+
+	// Permissions @deprecated - use privilegePermission
+	// The permission object for the privilege.
+	// - Read secrets
+	// ```
+	// { "permissions": [{"action": "read", "subject": "secrets"]}
+	// ```
+	// - Read and Write secrets
+	// ```
+	// { "permissions": [{"action": "read", "subject": "secrets"], {"action": "write", "subject": "secrets"]}
+	// ```
+	// - Read secrets scoped to an environment and secret path
+	// ```
+	// - { "permissions": [{"action": "read", "subject": "secrets", "conditions": { "environment": "dev", "secretPath": { "$glob": "/" } }}] }
+	// ```
+	Permissions *[]struct {
+		// Action Describe what action an entity can take. Possible actions: create, edit, delete, and read
+		Action CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction `json:"action"`
+
+		// Conditions When specified, only matching conditions will be allowed to access given resource.
+		Conditions *struct {
+			// Environment The environment slug this permission should allow.
+			Environment *string `json:"environment,omitempty"`
+			SecretPath  *struct {
+				// Glob The secret path this permission should allow. Can be a glob pattern such as /folder-name/*/**
+				Glob string `json:"$glob"`
+			} `json:"secretPath,omitempty"`
+		} `json:"conditions,omitempty"`
+
+		// Subject The entity this permission pertains to. Possible options: secrets, environments
+		Subject CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject `json:"subject"`
+	} `json:"permissions,omitempty"`
+
+	// PrivilegePermission The permission object for the privilege.
+	PrivilegePermission *struct {
+		Actions []CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions `json:"actions"`
+
+		// Conditions When specified, only matching conditions will be allowed to access given resource.
+		Conditions struct {
+			// Environment The environment slug this permission should allow.
+			Environment string `json:"environment"`
+			SecretPath  *struct {
+				// Glob The secret path this permission should allow. Can be a glob pattern such as /folder-name/*/**
+				Glob string `json:"$glob"`
+			} `json:"secretPath,omitempty"`
+		} `json:"conditions"`
+
+		// Subject The entity this permission pertains to. Possible options: secrets, environments
+		Subject CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionSubject `json:"subject"`
+	} `json:"privilegePermission,omitempty"`
+
+	// ProjectSlug The slug of the project of the identity in.
+	ProjectSlug string `json:"projectSlug"`
+
+	// Slug The slug of the privilege to create.
+	Slug *string `json:"slug,omitempty"`
+}
+
+// CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction string
+
+// CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject string
+
+// CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions string
+
+// CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionSubject defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionSubject string
+
+// CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0 defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0 = string
+
+// CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1 defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1 = []string
+
+// CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0 defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0 = string
+
+// CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1 defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1 = []string
+
+// CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject struct {
+	union json.RawMessage
+}
 
 // AdminBootstrapJSONBody defines parameters for AdminBootstrap.
 type AdminBootstrapJSONBody struct {
@@ -30006,152 +29657,6 @@ type ListAppConnections200JSONResponseBody_AppConnections_Item struct {
 	union json.RawMessage
 }
 
-// CreateAnthropicAppConnectionJSONBody defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnectionJSONBody struct {
-	// Description An optional description for the Anthropic Connection.
-	Description *string `json:"description,omitempty"`
-
-	// GatewayId Not supported for Anthropic Connections.
-	GatewayId *CreateAnthropicAppConnectionJSONBody_GatewayId `json:"gatewayId,omitempty"`
-
-	// GatewayPoolId Not supported for Anthropic Connections.
-	GatewayPoolId *CreateAnthropicAppConnectionJSONBody_GatewayPoolId `json:"gatewayPoolId,omitempty"`
-
-	// IsAutoRotationEnabled Not supported for Anthropic Connections.
-	IsAutoRotationEnabled *CreateAnthropicAppConnectionJSONBodyIsAutoRotationEnabled `json:"isAutoRotationEnabled,omitempty"`
-
-	// IsPlatformManagedCredentials Not supported for Anthropic Connections.
-	IsPlatformManagedCredentials *CreateAnthropicAppConnectionJSONBodyIsPlatformManagedCredentials `json:"isPlatformManagedCredentials,omitempty"`
-
-	// Name The name of the Anthropic Connection to create. Must be slug-friendly.
-	Name string `json:"name"`
-
-	// ProjectId The ID of the project to create the Anthropic Connection in.
-	ProjectId *string `json:"projectId,omitempty"`
-
-	// Rotation Not supported for Anthropic Connections.
-	Rotation *CreateAnthropicAppConnectionJSONBody_Rotation `json:"rotation,omitempty"`
-	union    json.RawMessage
-}
-
-// CreateAnthropicAppConnectionJSONBodyGatewayId0 defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnectionJSONBodyGatewayId0 = interface{}
-
-// CreateAnthropicAppConnectionJSONBodyGatewayId1 defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnectionJSONBodyGatewayId1 = interface{}
-
-// CreateAnthropicAppConnectionJSONBody_GatewayId defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnectionJSONBody_GatewayId struct {
-	union json.RawMessage
-}
-
-// CreateAnthropicAppConnectionJSONBodyGatewayPoolId0 defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnectionJSONBodyGatewayPoolId0 = interface{}
-
-// CreateAnthropicAppConnectionJSONBodyGatewayPoolId1 defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnectionJSONBodyGatewayPoolId1 = interface{}
-
-// CreateAnthropicAppConnectionJSONBody_GatewayPoolId defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnectionJSONBody_GatewayPoolId struct {
-	union json.RawMessage
-}
-
-// CreateAnthropicAppConnectionJSONBodyIsAutoRotationEnabled defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnectionJSONBodyIsAutoRotationEnabled bool
-
-// CreateAnthropicAppConnectionJSONBodyIsPlatformManagedCredentials defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnectionJSONBodyIsPlatformManagedCredentials bool
-
-// CreateAnthropicAppConnectionJSONBodyRotation0 defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnectionJSONBodyRotation0 = interface{}
-
-// CreateAnthropicAppConnectionJSONBodyRotation1 defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnectionJSONBodyRotation1 = interface{}
-
-// CreateAnthropicAppConnectionJSONBody_Rotation defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnectionJSONBody_Rotation struct {
-	union json.RawMessage
-}
-
-// CreateAnthropicAppConnectionJSONBody0 defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnectionJSONBody0 struct {
-	// Credentials The credentials used to connect with Anthropic.
-	Credentials struct {
-		// ApiKey The Anthropic API key used to authenticate with the Anthropic API.
-		ApiKey string `json:"apiKey"`
-	} `json:"credentials"`
-
-	// Method The method used to authenticate with Anthropic.
-	Method CreateAnthropicAppConnectionJSONBody0Method `json:"method"`
-}
-
-// CreateAnthropicAppConnectionJSONBody0Method defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnectionJSONBody0Method string
-
-// CreateAnthropicAppConnection200JSONResponseBodyAppConnection0 defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnection200JSONResponseBodyAppConnection0 struct {
-	App                          CreateAnthropicAppConnection200JSONResponseBodyAppConnection0App    `json:"app"`
-	CreatedAt                    time.Time                                                           `json:"createdAt"`
-	Credentials                  map[string]interface{}                                              `json:"credentials"`
-	CredentialsHash              *string                                                             `json:"credentialsHash,omitempty"`
-	Description                  *string                                                             `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                                 `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                                 `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                                  `json:"id"`
-	IsAutoRotationEnabled        *bool                                                               `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                               `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       CreateAnthropicAppConnection200JSONResponseBodyAppConnection0Method `json:"method"`
-	Name                         string                                                              `json:"name"`
-	OrgId                        openapi_types.UUID                                                  `json:"orgId"`
-	Project                      *struct {
-		Id   string `json:"id"`
-		Name string `json:"name"`
-		Slug string `json:"slug"`
-		Type string `json:"type"`
-	} `json:"project,omitempty"`
-	ProjectId *string `json:"projectId,omitempty"`
-
-	// Rotation The credential rotation configuration, if configured.
-	Rotation *struct {
-		// LastRotationMessage The message from the last rotation attempt.
-		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
-
-		// NextRotationAt The next scheduled rotation time.
-		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
-
-		// RotateAtUtc The UTC time of day at which rotation should occur.
-		RotateAtUtc struct {
-			// Hours The hour (0-23) at which to rotate.
-			Hours float32 `json:"hours"`
-
-			// Minutes The minute (0-59) at which to rotate.
-			Minutes float32 `json:"minutes"`
-		} `json:"rotateAtUtc"`
-
-		// RotationInterval The interval in days between credential rotations.
-		RotationInterval float32 `json:"rotationInterval"`
-
-		// RotationStatus The status of the last rotation attempt.
-		RotationStatus CreateAnthropicAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus `json:"rotationStatus"`
-	} `json:"rotation,omitempty"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	Version   *float32  `json:"version,omitempty"`
-}
-
-// CreateAnthropicAppConnection200JSONResponseBodyAppConnection0App defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnection200JSONResponseBodyAppConnection0App string
-
-// CreateAnthropicAppConnection200JSONResponseBodyAppConnection0Method defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnection200JSONResponseBodyAppConnection0Method string
-
-// CreateAnthropicAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus string
-
-// CreateAnthropicAppConnection200JSONResponseBody_AppConnection defines parameters for CreateAnthropicAppConnection.
-type CreateAnthropicAppConnection200JSONResponseBody_AppConnection struct {
-	union json.RawMessage
-}
-
 // ListAwsAppConnectionsParams defines parameters for ListAwsAppConnections.
 type ListAwsAppConnectionsParams struct {
 	// ProjectId The ID of the project to list AWS Connections from.
@@ -34877,380 +34382,6 @@ type CreateImpervaAppConnection200JSONResponseBody_AppConnection struct {
 	union json.RawMessage
 }
 
-// CreateIncidentIoAppConnectionJSONBody defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnectionJSONBody struct {
-	// Description An optional description for the incident.io Connection.
-	Description *string `json:"description,omitempty"`
-
-	// GatewayId Not supported for incident.io Connections.
-	GatewayId *CreateIncidentIoAppConnectionJSONBody_GatewayId `json:"gatewayId,omitempty"`
-
-	// GatewayPoolId Not supported for incident.io Connections.
-	GatewayPoolId *CreateIncidentIoAppConnectionJSONBody_GatewayPoolId `json:"gatewayPoolId,omitempty"`
-
-	// IsAutoRotationEnabled Not supported for incident.io Connections.
-	IsAutoRotationEnabled *CreateIncidentIoAppConnectionJSONBodyIsAutoRotationEnabled `json:"isAutoRotationEnabled,omitempty"`
-
-	// IsPlatformManagedCredentials Not supported for incident.io Connections.
-	IsPlatformManagedCredentials *CreateIncidentIoAppConnectionJSONBodyIsPlatformManagedCredentials `json:"isPlatformManagedCredentials,omitempty"`
-
-	// Name The name of the incident.io Connection to create. Must be slug-friendly.
-	Name string `json:"name"`
-
-	// ProjectId The ID of the project to create the incident.io Connection in.
-	ProjectId *string `json:"projectId,omitempty"`
-
-	// Rotation Not supported for incident.io Connections.
-	Rotation *CreateIncidentIoAppConnectionJSONBody_Rotation `json:"rotation,omitempty"`
-	union    json.RawMessage
-}
-
-// CreateIncidentIoAppConnectionJSONBodyGatewayId0 defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnectionJSONBodyGatewayId0 = interface{}
-
-// CreateIncidentIoAppConnectionJSONBodyGatewayId1 defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnectionJSONBodyGatewayId1 = interface{}
-
-// CreateIncidentIoAppConnectionJSONBody_GatewayId defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnectionJSONBody_GatewayId struct {
-	union json.RawMessage
-}
-
-// CreateIncidentIoAppConnectionJSONBodyGatewayPoolId0 defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnectionJSONBodyGatewayPoolId0 = interface{}
-
-// CreateIncidentIoAppConnectionJSONBodyGatewayPoolId1 defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnectionJSONBodyGatewayPoolId1 = interface{}
-
-// CreateIncidentIoAppConnectionJSONBody_GatewayPoolId defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnectionJSONBody_GatewayPoolId struct {
-	union json.RawMessage
-}
-
-// CreateIncidentIoAppConnectionJSONBodyIsAutoRotationEnabled defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnectionJSONBodyIsAutoRotationEnabled bool
-
-// CreateIncidentIoAppConnectionJSONBodyIsPlatformManagedCredentials defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnectionJSONBodyIsPlatformManagedCredentials bool
-
-// CreateIncidentIoAppConnectionJSONBodyRotation0 defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnectionJSONBodyRotation0 = interface{}
-
-// CreateIncidentIoAppConnectionJSONBodyRotation1 defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnectionJSONBodyRotation1 = interface{}
-
-// CreateIncidentIoAppConnectionJSONBody_Rotation defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnectionJSONBody_Rotation struct {
-	union json.RawMessage
-}
-
-// CreateIncidentIoAppConnectionJSONBody0 defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnectionJSONBody0 struct {
-	// Credentials The credentials used to connect with incident.io.
-	Credentials struct {
-		// ApiKey The incident.io API key used to read on-call schedules. It needs the View on-call resources permission.
-		ApiKey string `json:"apiKey"`
-	} `json:"credentials"`
-
-	// Method The method used to authenticate with incident.io.
-	Method CreateIncidentIoAppConnectionJSONBody0Method `json:"method"`
-}
-
-// CreateIncidentIoAppConnectionJSONBody0Method defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnectionJSONBody0Method string
-
-// CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0 defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0 struct {
-	App                          CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0App    `json:"app"`
-	CreatedAt                    time.Time                                                            `json:"createdAt"`
-	Credentials                  map[string]interface{}                                               `json:"credentials"`
-	CredentialsHash              *string                                                              `json:"credentialsHash,omitempty"`
-	Description                  *string                                                              `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                                  `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                                  `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                                   `json:"id"`
-	IsAutoRotationEnabled        *bool                                                                `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                                `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0Method `json:"method"`
-	Name                         string                                                               `json:"name"`
-	OrgId                        openapi_types.UUID                                                   `json:"orgId"`
-	Project                      *struct {
-		Id   string `json:"id"`
-		Name string `json:"name"`
-		Slug string `json:"slug"`
-		Type string `json:"type"`
-	} `json:"project,omitempty"`
-	ProjectId *string `json:"projectId,omitempty"`
-
-	// Rotation The credential rotation configuration, if configured.
-	Rotation *struct {
-		// LastRotationMessage The message from the last rotation attempt.
-		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
-
-		// NextRotationAt The next scheduled rotation time.
-		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
-
-		// RotateAtUtc The UTC time of day at which rotation should occur.
-		RotateAtUtc struct {
-			// Hours The hour (0-23) at which to rotate.
-			Hours float32 `json:"hours"`
-
-			// Minutes The minute (0-59) at which to rotate.
-			Minutes float32 `json:"minutes"`
-		} `json:"rotateAtUtc"`
-
-		// RotationInterval The interval in days between credential rotations.
-		RotationInterval float32 `json:"rotationInterval"`
-
-		// RotationStatus The status of the last rotation attempt.
-		RotationStatus CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus `json:"rotationStatus"`
-	} `json:"rotation,omitempty"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	Version   *float32  `json:"version,omitempty"`
-}
-
-// CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0App defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0App string
-
-// CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0Method defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0Method string
-
-// CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus string
-
-// CreateIncidentIoAppConnection200JSONResponseBody_AppConnection defines parameters for CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnection200JSONResponseBody_AppConnection struct {
-	union json.RawMessage
-}
-
-// CreateJiraAppConnectionJSONBody defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnectionJSONBody struct {
-	// Description An optional description for the Jira Connection.
-	Description *string `json:"description,omitempty"`
-
-	// GatewayId The Gateway ID to use for this connection.
-	GatewayId *openapi_types.UUID `json:"gatewayId,omitempty"`
-
-	// GatewayPoolId The Gateway Pool ID to use for this connection.
-	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
-
-	// IsAutoRotationEnabled Not supported for Jira Connections.
-	IsAutoRotationEnabled *CreateJiraAppConnectionJSONBodyIsAutoRotationEnabled `json:"isAutoRotationEnabled,omitempty"`
-
-	// IsPlatformManagedCredentials Not supported for Jira Connections.
-	IsPlatformManagedCredentials *CreateJiraAppConnectionJSONBodyIsPlatformManagedCredentials `json:"isPlatformManagedCredentials,omitempty"`
-
-	// Name The name of the Jira Connection to create. Must be slug-friendly.
-	Name string `json:"name"`
-
-	// ProjectId The ID of the project to create the Jira Connection in.
-	ProjectId *string `json:"projectId,omitempty"`
-
-	// Rotation Not supported for Jira Connections.
-	Rotation *CreateJiraAppConnectionJSONBody_Rotation `json:"rotation,omitempty"`
-	union    json.RawMessage
-}
-
-// CreateJiraAppConnectionJSONBodyIsAutoRotationEnabled defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnectionJSONBodyIsAutoRotationEnabled bool
-
-// CreateJiraAppConnectionJSONBodyIsPlatformManagedCredentials defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnectionJSONBodyIsPlatformManagedCredentials bool
-
-// CreateJiraAppConnectionJSONBodyRotation0 defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnectionJSONBodyRotation0 = interface{}
-
-// CreateJiraAppConnectionJSONBodyRotation1 defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnectionJSONBodyRotation1 = interface{}
-
-// CreateJiraAppConnectionJSONBody_Rotation defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnectionJSONBody_Rotation struct {
-	union json.RawMessage
-}
-
-// CreateJiraAppConnectionJSONBody0 defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnectionJSONBody0 struct {
-	// Credentials The credentials used to connect with Jira.
-	Credentials struct {
-		// ApiToken The Atlassian API token used to authenticate with Jira Cloud.
-		ApiToken string `json:"apiToken"`
-
-		// Email The email address of the Atlassian account that owns the API token.
-		Email openapi_types.Email `json:"email"`
-
-		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
-		InstanceUrl string `json:"instanceUrl"`
-	} `json:"credentials"`
-
-	// Method The method used to authenticate with Jira.
-	Method CreateJiraAppConnectionJSONBody0Method `json:"method"`
-}
-
-// CreateJiraAppConnectionJSONBody0Method defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnectionJSONBody0Method string
-
-// CreateJiraAppConnectionJSONBody1 defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnectionJSONBody1 struct {
-	// Credentials The credentials used to connect with Jira.
-	Credentials struct {
-		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
-		InstanceUrl string `json:"instanceUrl"`
-
-		// PersonalAccessToken The personal access token used to authenticate with Jira Data Center.
-		PersonalAccessToken string `json:"personalAccessToken"`
-
-		// SslCertificate The CA certificate (PEM format) used to verify the Jira Data Center site's TLS certificate.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Jira Data Center sites using self-signed certificates.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
-	} `json:"credentials"`
-
-	// Method The method used to authenticate with Jira.
-	Method CreateJiraAppConnectionJSONBody1Method `json:"method"`
-}
-
-// CreateJiraAppConnectionJSONBody1Method defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnectionJSONBody1Method string
-
-// CreateJiraAppConnection200JSONResponseBodyAppConnection0 defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnection200JSONResponseBodyAppConnection0 struct {
-	App         CreateJiraAppConnection200JSONResponseBodyAppConnection0App `json:"app"`
-	CreatedAt   time.Time                                                   `json:"createdAt"`
-	Credentials struct {
-		// Email The email address of the Atlassian account that owns the API token.
-		Email openapi_types.Email `json:"email"`
-
-		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
-		InstanceUrl string `json:"instanceUrl"`
-	} `json:"credentials"`
-	CredentialsHash              *string                                                        `json:"credentialsHash,omitempty"`
-	Description                  *string                                                        `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                            `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                            `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                             `json:"id"`
-	IsAutoRotationEnabled        *bool                                                          `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                          `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       CreateJiraAppConnection200JSONResponseBodyAppConnection0Method `json:"method"`
-	Name                         string                                                         `json:"name"`
-	OrgId                        openapi_types.UUID                                             `json:"orgId"`
-	Project                      *struct {
-		Id   string `json:"id"`
-		Name string `json:"name"`
-		Slug string `json:"slug"`
-		Type string `json:"type"`
-	} `json:"project,omitempty"`
-	ProjectId *string `json:"projectId,omitempty"`
-
-	// Rotation The credential rotation configuration, if configured.
-	Rotation *struct {
-		// LastRotationMessage The message from the last rotation attempt.
-		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
-
-		// NextRotationAt The next scheduled rotation time.
-		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
-
-		// RotateAtUtc The UTC time of day at which rotation should occur.
-		RotateAtUtc struct {
-			// Hours The hour (0-23) at which to rotate.
-			Hours float32 `json:"hours"`
-
-			// Minutes The minute (0-59) at which to rotate.
-			Minutes float32 `json:"minutes"`
-		} `json:"rotateAtUtc"`
-
-		// RotationInterval The interval in days between credential rotations.
-		RotationInterval float32 `json:"rotationInterval"`
-
-		// RotationStatus The status of the last rotation attempt.
-		RotationStatus CreateJiraAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus `json:"rotationStatus"`
-	} `json:"rotation,omitempty"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	Version   *float32  `json:"version,omitempty"`
-}
-
-// CreateJiraAppConnection200JSONResponseBodyAppConnection0App defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnection200JSONResponseBodyAppConnection0App string
-
-// CreateJiraAppConnection200JSONResponseBodyAppConnection0Method defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnection200JSONResponseBodyAppConnection0Method string
-
-// CreateJiraAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus string
-
-// CreateJiraAppConnection200JSONResponseBodyAppConnection1 defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnection200JSONResponseBodyAppConnection1 struct {
-	App         CreateJiraAppConnection200JSONResponseBodyAppConnection1App `json:"app"`
-	CreatedAt   time.Time                                                   `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
-		InstanceUrl string `json:"instanceUrl"`
-
-		// SslCertificate The CA certificate (PEM format) used to verify the Jira Data Center site's TLS certificate.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Jira Data Center sites using self-signed certificates.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
-	} `json:"credentials"`
-	CredentialsHash              *string                                                        `json:"credentialsHash,omitempty"`
-	Description                  *string                                                        `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                            `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                            `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                             `json:"id"`
-	IsAutoRotationEnabled        *bool                                                          `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                          `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       CreateJiraAppConnection200JSONResponseBodyAppConnection1Method `json:"method"`
-	Name                         string                                                         `json:"name"`
-	OrgId                        openapi_types.UUID                                             `json:"orgId"`
-	Project                      *struct {
-		Id   string `json:"id"`
-		Name string `json:"name"`
-		Slug string `json:"slug"`
-		Type string `json:"type"`
-	} `json:"project,omitempty"`
-	ProjectId *string `json:"projectId,omitempty"`
-
-	// Rotation The credential rotation configuration, if configured.
-	Rotation *struct {
-		// LastRotationMessage The message from the last rotation attempt.
-		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
-
-		// NextRotationAt The next scheduled rotation time.
-		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
-
-		// RotateAtUtc The UTC time of day at which rotation should occur.
-		RotateAtUtc struct {
-			// Hours The hour (0-23) at which to rotate.
-			Hours float32 `json:"hours"`
-
-			// Minutes The minute (0-59) at which to rotate.
-			Minutes float32 `json:"minutes"`
-		} `json:"rotateAtUtc"`
-
-		// RotationInterval The interval in days between credential rotations.
-		RotationInterval float32 `json:"rotationInterval"`
-
-		// RotationStatus The status of the last rotation attempt.
-		RotationStatus CreateJiraAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus `json:"rotationStatus"`
-	} `json:"rotation,omitempty"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	Version   *float32  `json:"version,omitempty"`
-}
-
-// CreateJiraAppConnection200JSONResponseBodyAppConnection1App defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnection200JSONResponseBodyAppConnection1App string
-
-// CreateJiraAppConnection200JSONResponseBodyAppConnection1Method defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnection200JSONResponseBodyAppConnection1Method string
-
-// CreateJiraAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus string
-
-// CreateJiraAppConnection200JSONResponseBody_AppConnection defines parameters for CreateJiraAppConnection.
-type CreateJiraAppConnection200JSONResponseBody_AppConnection struct {
-	union json.RawMessage
-}
-
 // CreateKempLoadmasterAppConnectionJSONBody defines parameters for CreateKempLoadmasterAppConnection.
 type CreateKempLoadmasterAppConnectionJSONBody struct {
 	// Description An optional description for the Kemp LoadMaster Connection.
@@ -38255,7 +37386,7 @@ type GetPamAccessAutoApprovalCatalogParams struct {
 	Scope GetPamAccessAutoApprovalCatalogParamsScope `form:"scope" json:"scope"`
 
 	// Id The ID of the scope.
-	Id string `form:"id" json:"id"`
+	Id openapi_types.UUID `form:"id" json:"id"`
 }
 
 // GetPamAccessAutoApprovalCatalogParamsScope defines parameters for GetPamAccessAutoApprovalCatalog.
@@ -38282,7 +37413,7 @@ type ListPamAccessAutoApprovalOptionsParams struct {
 	Scope ListPamAccessAutoApprovalOptionsParamsScope `form:"scope" json:"scope"`
 
 	// Id The ID of the scope.
-	Id string `form:"id" json:"id"`
+	Id openapi_types.UUID `form:"id" json:"id"`
 
 	// ConnectionId The ID of the App Connection to list values from.
 	ConnectionId openapi_types.UUID `form:"connectionId" json:"connectionId"`
@@ -38623,33 +37754,6 @@ type UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel stri
 
 // UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType defines parameters for UpdatePamAccessApprovalPolicy.
 type UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType string
-
-// GetSecretChangeApprovalPolicyAutoApprovalCatalogParams defines parameters for GetSecretChangeApprovalPolicyAutoApprovalCatalog.
-type GetSecretChangeApprovalPolicyAutoApprovalCatalogParams struct {
-	// Scope The scope of the policy the rules are for.
-	Scope GetSecretChangeApprovalPolicyAutoApprovalCatalogParamsScope `form:"scope" json:"scope"`
-
-	// Id The ID of the scope.
-	Id string `form:"id" json:"id"`
-}
-
-// GetSecretChangeApprovalPolicyAutoApprovalCatalogParamsScope defines parameters for GetSecretChangeApprovalPolicyAutoApprovalCatalog.
-type GetSecretChangeApprovalPolicyAutoApprovalCatalogParamsScope string
-
-// GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps defines parameters for GetSecretChangeApprovalPolicyAutoApprovalCatalog.
-type GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps string
-
-// GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps defines parameters for GetSecretChangeApprovalPolicyAutoApprovalCatalog.
-type GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps string
-
-// GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue defines parameters for GetSecretChangeApprovalPolicyAutoApprovalCatalog.
-type GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue string
-
-// GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps defines parameters for GetSecretChangeApprovalPolicyAutoApprovalCatalog.
-type GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps string
-
-// GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps defines parameters for GetSecretChangeApprovalPolicyAutoApprovalCatalog.
-type GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps string
 
 // ListAuditLogStreams200JSONResponseBodyAuditLogStreams0 defines parameters for ListAuditLogStreams.
 type ListAuditLogStreams200JSONResponseBodyAuditLogStreams0 struct {
@@ -51121,15 +50225,6 @@ type ListOrganizationProjectsParams struct {
 	Limit  *float32 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
-// UpdateOrganizationAiConfigJSONBody defines parameters for UpdateOrganizationAiConfig.
-type UpdateOrganizationAiConfigJSONBody struct {
-	// ConnectionId The ID of the organization-level Anthropic App Connection the organization's AI features use. Null turns AI features off.
-	ConnectionId *openapi_types.UUID `json:"connectionId"`
-
-	// Model The ID of the Anthropic model to use, such as 'claude-sonnet-4-5'. Required when connectionId is set.
-	Model *string `json:"model"`
-}
-
 // GetOrganizationAuditLogSettings200JSONResponseBodyAuditLogSettingsEventClassesEventClass defines parameters for GetOrganizationAuditLogSettings.
 type GetOrganizationAuditLogSettings200JSONResponseBodyAuditLogSettingsEventClassesEventClass string
 
@@ -51477,6 +50572,40 @@ type UpdateOrganizationJSONBody_SecretShareBrandConfig_SecondaryColor struct {
 // CreateOrganizationIncidentContactJSONBody defines parameters for CreateOrganizationIncidentContact.
 type CreateOrganizationIncidentContactJSONBody struct {
 	Email openapi_types.Email `json:"email"`
+}
+
+// UpdateOrganizationGroupMembershipJSONBody defines parameters for UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipJSONBody struct {
+	Roles []UpdateOrganizationGroupMembershipJSONBody_Roles_Item `json:"roles"`
+}
+
+// UpdateOrganizationGroupMembershipJSONBodyRoles0 defines parameters for UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipJSONBodyRoles0 struct {
+	IsTemporary *UpdateOrganizationGroupMembershipJSONBodyRoles0IsTemporary `json:"isTemporary,omitempty"`
+	Role        string                                                      `json:"role"`
+}
+
+// UpdateOrganizationGroupMembershipJSONBodyRoles0IsTemporary defines parameters for UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipJSONBodyRoles0IsTemporary bool
+
+// UpdateOrganizationGroupMembershipJSONBodyRoles1 defines parameters for UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipJSONBodyRoles1 struct {
+	IsTemporary              UpdateOrganizationGroupMembershipJSONBodyRoles1IsTemporary   `json:"isTemporary"`
+	Role                     string                                                       `json:"role"`
+	TemporaryAccessStartTime time.Time                                                    `json:"temporaryAccessStartTime"`
+	TemporaryMode            UpdateOrganizationGroupMembershipJSONBodyRoles1TemporaryMode `json:"temporaryMode"`
+	TemporaryRange           string                                                       `json:"temporaryRange"`
+}
+
+// UpdateOrganizationGroupMembershipJSONBodyRoles1IsTemporary defines parameters for UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipJSONBodyRoles1IsTemporary bool
+
+// UpdateOrganizationGroupMembershipJSONBodyRoles1TemporaryMode defines parameters for UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipJSONBodyRoles1TemporaryMode string
+
+// UpdateOrganizationGroupMembershipJSONBody_Roles_Item defines parameters for UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipJSONBody_Roles_Item struct {
+	union json.RawMessage
 }
 
 // CreateOrganizationGroupMembershipJSONBody defines parameters for CreateOrganizationGroupMembership.
@@ -57453,6 +56582,28 @@ type CreateProject200JSONResponseBody_Project_DeletedEnvironments_DeletedBy stru
 	union json.RawMessage
 }
 
+// GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0 defines parameters for GetProjectRoleByIdV1.
+type GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0 = string
+
+// GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1 defines parameters for GetProjectRoleByIdV1.
+type GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1 = []string
+
+// GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action defines parameters for GetProjectRoleByIdV1.
+type GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0 defines parameters for GetProjectRoleByIdV1.
+type GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0 = string
+
+// GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1 defines parameters for GetProjectRoleByIdV1.
+type GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1 = []string
+
+// GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject defines parameters for GetProjectRoleByIdV1.
+type GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject struct {
+	union json.RawMessage
+}
+
 // DeleteProjectParams defines parameters for DeleteProject.
 type DeleteProjectParams struct {
 	// HardDelete When true, the project is permanently deleted shortly after the request. When false or omitted, a secret manager project is soft-deleted (preserved and scheduled for permanent deletion after a grace period) and hidden from subsequent reads.
@@ -58192,6 +57343,124 @@ type GetProjectMembershipPermissionAuditParams struct {
 // GetProjectMembershipPermissionAudit200JSONResponseBodySourcesType defines parameters for GetProjectMembershipPermissionAudit.
 type GetProjectMembershipPermissionAudit200JSONResponseBodySourcesType string
 
+// CreateProjectRoleV1JSONBody defines parameters for CreateProjectRoleV1.
+type CreateProjectRoleV1JSONBody struct {
+	// Description The description for the role.
+	Description *string `json:"description,omitempty"`
+
+	// Name The name of the role.
+	Name string `json:"name"`
+
+	// Permissions The permissions assigned to the role.
+	Permissions []map[string]interface{} `json:"permissions"`
+
+	// Slug The slug of the role.
+	Slug string `json:"slug"`
+}
+
+// CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 defines parameters for CreateProjectRoleV1.
+type CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 = string
+
+// CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 defines parameters for CreateProjectRoleV1.
+type CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 = []string
+
+// CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action defines parameters for CreateProjectRoleV1.
+type CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 defines parameters for CreateProjectRoleV1.
+type CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 = string
+
+// CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 defines parameters for CreateProjectRoleV1.
+type CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 = []string
+
+// CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject defines parameters for CreateProjectRoleV1.
+type CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject struct {
+	union json.RawMessage
+}
+
+// GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0 defines parameters for GetProjectRoleBySlugV1.
+type GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0 = string
+
+// GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1 defines parameters for GetProjectRoleBySlugV1.
+type GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1 = []string
+
+// GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action defines parameters for GetProjectRoleBySlugV1.
+type GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0 defines parameters for GetProjectRoleBySlugV1.
+type GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0 = string
+
+// GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1 defines parameters for GetProjectRoleBySlugV1.
+type GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1 = []string
+
+// GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject defines parameters for GetProjectRoleBySlugV1.
+type GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject struct {
+	union json.RawMessage
+}
+
+// DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0 defines parameters for DeleteProjectRoleV1.
+type DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0 = string
+
+// DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1 defines parameters for DeleteProjectRoleV1.
+type DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1 = []string
+
+// DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action defines parameters for DeleteProjectRoleV1.
+type DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 defines parameters for DeleteProjectRoleV1.
+type DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 = string
+
+// DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 defines parameters for DeleteProjectRoleV1.
+type DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 = []string
+
+// DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject defines parameters for DeleteProjectRoleV1.
+type DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject struct {
+	union json.RawMessage
+}
+
+// UpdateProjectRoleV1JSONBody defines parameters for UpdateProjectRoleV1.
+type UpdateProjectRoleV1JSONBody struct {
+	// Description The description for the role.
+	Description *string `json:"description,omitempty"`
+
+	// Name The name of the role.
+	Name *string `json:"name,omitempty"`
+
+	// Permissions The permissions assigned to the role.
+	Permissions *[]map[string]interface{} `json:"permissions,omitempty"`
+
+	// Slug The slug of the role.
+	Slug *string `json:"slug,omitempty"`
+}
+
+// UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 defines parameters for UpdateProjectRoleV1.
+type UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 = string
+
+// UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 defines parameters for UpdateProjectRoleV1.
+type UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 = []string
+
+// UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action defines parameters for UpdateProjectRoleV1.
+type UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 defines parameters for UpdateProjectRoleV1.
+type UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 = string
+
+// UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 defines parameters for UpdateProjectRoleV1.
+type UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 = []string
+
+// UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject defines parameters for UpdateProjectRoleV1.
+type UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject struct {
+	union json.RawMessage
+}
+
 // GetProjectSecretBlindIndexStatus200JSONResponseBodyStatus defines parameters for GetProjectSecretBlindIndexStatus.
 type GetProjectSecretBlindIndexStatus200JSONResponseBodyStatus string
 
@@ -58717,21 +57986,6 @@ type BatchReviewSecretApprovalRequestsJSONBodyStatus string
 type GetSecretApprovalRequestCountParams struct {
 	ProjectId string  `form:"projectId" json:"projectId"`
 	PolicyId  *string `form:"policyId,omitempty" json:"policyId,omitempty"`
-}
-
-// SubmitSecretApprovalRequestAutoApprovalJSONBody defines parameters for SubmitSecretApprovalRequestAutoApproval.
-type SubmitSecretApprovalRequestAutoApprovalJSONBody struct {
-	// AutoApprovalInputs The values for the policy's request form fields, such as a Jira ticket. Each one names the connection and subject of a field listed under the policy's autoApproval.inputs. Omit it to check only the rules that need no field, which the policy must have.
-	AutoApprovalInputs *[]struct {
-		// ConnectionId The ID of the App Connection the record is read through.
-		ConnectionId openapi_types.UUID `json:"connectionId"`
-
-		// Subject What the requester links, from the connection's subjects in the auto-approval catalog (e.g. 'submitted-ticket').
-		Subject string `json:"subject"`
-
-		// Value The value the requester entered, such as 'PAY-123' or a link to the ticket.
-		Value string `json:"value"`
-	} `json:"autoApprovalInputs,omitempty"`
 }
 
 // MergeSecretApprovalRequestJSONBody defines parameters for MergeSecretApprovalRequest.
@@ -61524,6 +60778,74 @@ type ListUserProjectAdditionalPrivilegesParams struct {
 	ProjectMembershipId string `form:"projectMembershipId" json:"projectMembershipId"`
 }
 
+// CreateUserProjectAdditionalPrivilegeJSONBody defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeJSONBody struct {
+	// Permissions The permission object for the privilege. Refer https://casl.js.org/v6/en/guide/define-rules#the-shape-of-raw-rule to understand the shape.
+	Permissions []map[string]interface{} `json:"permissions"`
+
+	// ProjectMembershipId Project membership ID of user.
+	ProjectMembershipId string `json:"projectMembershipId"`
+
+	// Slug The slug of the privilege to create.
+	Slug *string                                           `json:"slug,omitempty"`
+	Type CreateUserProjectAdditionalPrivilegeJSONBody_Type `json:"type"`
+}
+
+// CreateUserProjectAdditionalPrivilegeJSONBodyType0 defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeJSONBodyType0 struct {
+	IsTemporary CreateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporary `json:"isTemporary"`
+}
+
+// CreateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporary defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporary bool
+
+// CreateUserProjectAdditionalPrivilegeJSONBodyType1 defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeJSONBodyType1 struct {
+	IsTemporary CreateUserProjectAdditionalPrivilegeJSONBodyType1IsTemporary `json:"isTemporary"`
+
+	// TemporaryAccessStartTime ISO time for which temporary access should begin.
+	TemporaryAccessStartTime time.Time `json:"temporaryAccessStartTime"`
+
+	// TemporaryMode Type of temporary access given. Types: relative.
+	TemporaryMode CreateUserProjectAdditionalPrivilegeJSONBodyType1TemporaryMode `json:"temporaryMode"`
+
+	// TemporaryRange TTL for the temporary time. Eg: 1m, 1h, 1d.
+	TemporaryRange string `json:"temporaryRange"`
+}
+
+// CreateUserProjectAdditionalPrivilegeJSONBodyType1IsTemporary defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeJSONBodyType1IsTemporary bool
+
+// CreateUserProjectAdditionalPrivilegeJSONBodyType1TemporaryMode defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeJSONBodyType1TemporaryMode string
+
+// CreateUserProjectAdditionalPrivilegeJSONBody_Type defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeJSONBody_Type struct {
+	union json.RawMessage
+}
+
+// CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 = string
+
+// CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 = []string
+
+// CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 = string
+
+// CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 = []string
+
+// CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject struct {
+	union json.RawMessage
+}
+
 // GetUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 defines parameters for GetUserProjectAdditionalPrivilege.
 type GetUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 = string
 
@@ -61832,6 +61154,108 @@ type GatewayHeartbeatJSONBody1 struct {
 	} `json:"capabilities,omitempty"`
 }
 
+// ListIdentityProjectAdditionalPrivilegesParams defines parameters for ListIdentityProjectAdditionalPrivileges.
+type ListIdentityProjectAdditionalPrivilegesParams struct {
+	// IdentityId The ID of the machine identity to list.
+	IdentityId string `form:"identityId" json:"identityId"`
+
+	// ProjectId The ID of the project that the identity is in.
+	ProjectId string `form:"projectId" json:"projectId"`
+}
+
+// CreateIdentityProjectAdditionalPrivilegeJSONBody defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeJSONBody struct {
+	// IdentityId The ID of the machine identity to create the privilege for.
+	IdentityId string `json:"identityId"`
+
+	// Permissions The permission for the privilege.
+	Permissions []map[string]interface{} `json:"permissions"`
+
+	// ProjectId The ID of the project of the identity in.
+	ProjectId string `json:"projectId"`
+
+	// Slug The slug of the privilege to create.
+	Slug *string                                               `json:"slug,omitempty"`
+	Type CreateIdentityProjectAdditionalPrivilegeJSONBody_Type `json:"type"`
+}
+
+// CreateIdentityProjectAdditionalPrivilegeJSONBodyType0 defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeJSONBodyType0 struct {
+	IsTemporary CreateIdentityProjectAdditionalPrivilegeJSONBodyType0IsTemporary `json:"isTemporary"`
+}
+
+// CreateIdentityProjectAdditionalPrivilegeJSONBodyType0IsTemporary defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeJSONBodyType0IsTemporary bool
+
+// CreateIdentityProjectAdditionalPrivilegeJSONBodyType1 defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeJSONBodyType1 struct {
+	IsTemporary CreateIdentityProjectAdditionalPrivilegeJSONBodyType1IsTemporary `json:"isTemporary"`
+
+	// TemporaryAccessStartTime The start time in ISO format when the temporary access should begin.
+	TemporaryAccessStartTime time.Time `json:"temporaryAccessStartTime"`
+
+	// TemporaryMode Type of temporary access given. Types: relative.
+	TemporaryMode CreateIdentityProjectAdditionalPrivilegeJSONBodyType1TemporaryMode `json:"temporaryMode"`
+
+	// TemporaryRange The TTL for the temporary access given. Eg: 1m, 1h, 1d.
+	TemporaryRange string `json:"temporaryRange"`
+}
+
+// CreateIdentityProjectAdditionalPrivilegeJSONBodyType1IsTemporary defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeJSONBodyType1IsTemporary bool
+
+// CreateIdentityProjectAdditionalPrivilegeJSONBodyType1TemporaryMode defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeJSONBodyType1TemporaryMode string
+
+// CreateIdentityProjectAdditionalPrivilegeJSONBody_Type defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeJSONBody_Type struct {
+	union json.RawMessage
+}
+
+// CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 = string
+
+// CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 = []string
+
+// CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 = string
+
+// CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 = []string
+
+// CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject struct {
+	union json.RawMessage
+}
+
+// GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 defines parameters for GetIdentityProjectAdditionalPrivilege.
+type GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 = string
+
+// GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 defines parameters for GetIdentityProjectAdditionalPrivilege.
+type GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 = []string
+
+// GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action defines parameters for GetIdentityProjectAdditionalPrivilege.
+type GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 defines parameters for GetIdentityProjectAdditionalPrivilege.
+type GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 = string
+
+// GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 defines parameters for GetIdentityProjectAdditionalPrivilege.
+type GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 = []string
+
+// GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject defines parameters for GetIdentityProjectAdditionalPrivilege.
+type GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject struct {
+	union json.RawMessage
+}
+
 // GetMfaSessionStatus200JSONResponseBodyMfaMethod defines parameters for GetMfaSessionStatus.
 type GetMfaSessionStatus200JSONResponseBodyMfaMethod string
 
@@ -62132,48 +61556,9 @@ type GetRelay200JSONResponseBody_AuthMethod struct {
 
 // CreateSecretApprovalPolicyJSONBody defines parameters for CreateSecretApprovalPolicy.
 type CreateSecretApprovalPolicyJSONBody struct {
-	AllowedSelfApprovals *bool                                               `json:"allowedSelfApprovals,omitempty"`
-	Approvals            *float32                                            `json:"approvals,omitempty"`
-	Approvers            []CreateSecretApprovalPolicyJSONBody_Approvers_Item `json:"approvers"`
-
-	// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
-	AutoApproval *struct {
-		// Inputs Request form fields: records requesters can link when they submit, such as a Jira ticket. Each one adds an optional field to the request form.
-		Inputs []struct {
-			// ConnectionId The ID of the App Connection the record is read through.
-			ConnectionId openapi_types.UUID `json:"connectionId"`
-
-			// Subject What the requester links, from the connection's subjects in the auto-approval catalog (e.g. 'submitted-ticket').
-			Subject string `json:"subject"`
-		} `json:"inputs"`
-
-		// Rules The rules a request is checked against on submission. Any passing rule approves it; a rule never rejects.
-		Rules []struct {
-			// Conditions Every condition in a rule must pass for the rule to approve.
-			Conditions []struct {
-				// ConnectionId The ID of the App Connection the condition reads, matching one of the inputs, or any available connection when the subject is 'requester'. Omit it for an 'ai' condition, or for a 'requester' condition that checks the requester's Infisical user or groups.
-				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
-
-				// Constraint Which check to run, from the subject's constraints in the auto-approval catalog (e.g. 'status'). A 'requester' condition without a connection uses 'is-one-of'.
-				Constraint string `json:"constraint"`
-
-				// ContextConnectionIds For an 'ai' condition, the IDs of App Connections the AI model can read from with read-only lookups (e.g. a Jira connection).
-				ContextConnectionIds *[]openapi_types.UUID `json:"contextConnectionIds,omitempty"`
-
-				// Prompt For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.
-				Prompt *string `json:"prompt,omitempty"`
-
-				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request, or 'device-posture' to check the requester's device (PAM access policies only).
-				Subject string `json:"subject"`
-
-				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
-				Values []string `json:"values"`
-			} `json:"conditions"`
-
-			// Name A name that tells approvers why the rule approved a request.
-			Name string `json:"name"`
-		} `json:"rules"`
-	} `json:"autoApproval,omitempty"`
+	AllowedSelfApprovals       *bool                                                `json:"allowedSelfApprovals,omitempty"`
+	Approvals                  *float32                                             `json:"approvals,omitempty"`
+	Approvers                  []CreateSecretApprovalPolicyJSONBody_Approvers_Item  `json:"approvers"`
 	BypassForMachineIdentities *bool                                                `json:"bypassForMachineIdentities,omitempty"`
 	Bypassers                  *[]CreateSecretApprovalPolicyJSONBody_Bypassers_Item `json:"bypassers,omitempty"`
 
@@ -62257,56 +61642,11 @@ type GetSecretApprovalPolicyBoardParams struct {
 	SecretPath  string `form:"secretPath" json:"secretPath"`
 }
 
-// GetSecretApprovalPolicy200JSONResponseBodyApprovalApproversType defines parameters for GetSecretApprovalPolicy.
-type GetSecretApprovalPolicy200JSONResponseBodyApprovalApproversType string
-
-// GetSecretApprovalPolicy200JSONResponseBodyApprovalBypassersType defines parameters for GetSecretApprovalPolicy.
-type GetSecretApprovalPolicy200JSONResponseBodyApprovalBypassersType string
-
 // UpdateSecretApprovalPolicyJSONBody defines parameters for UpdateSecretApprovalPolicy.
 type UpdateSecretApprovalPolicyJSONBody struct {
-	AllowedSelfApprovals *bool                                               `json:"allowedSelfApprovals,omitempty"`
-	Approvals            *float32                                            `json:"approvals,omitempty"`
-	Approvers            []UpdateSecretApprovalPolicyJSONBody_Approvers_Item `json:"approvers"`
-
-	// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
-	AutoApproval *struct {
-		// Inputs Request form fields: records requesters can link when they submit, such as a Jira ticket. Each one adds an optional field to the request form.
-		Inputs []struct {
-			// ConnectionId The ID of the App Connection the record is read through.
-			ConnectionId openapi_types.UUID `json:"connectionId"`
-
-			// Subject What the requester links, from the connection's subjects in the auto-approval catalog (e.g. 'submitted-ticket').
-			Subject string `json:"subject"`
-		} `json:"inputs"`
-
-		// Rules The rules a request is checked against on submission. Any passing rule approves it; a rule never rejects.
-		Rules []struct {
-			// Conditions Every condition in a rule must pass for the rule to approve.
-			Conditions []struct {
-				// ConnectionId The ID of the App Connection the condition reads, matching one of the inputs, or any available connection when the subject is 'requester'. Omit it for an 'ai' condition, or for a 'requester' condition that checks the requester's Infisical user or groups.
-				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
-
-				// Constraint Which check to run, from the subject's constraints in the auto-approval catalog (e.g. 'status'). A 'requester' condition without a connection uses 'is-one-of'.
-				Constraint string `json:"constraint"`
-
-				// ContextConnectionIds For an 'ai' condition, the IDs of App Connections the AI model can read from with read-only lookups (e.g. a Jira connection).
-				ContextConnectionIds *[]openapi_types.UUID `json:"contextConnectionIds,omitempty"`
-
-				// Prompt For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.
-				Prompt *string `json:"prompt,omitempty"`
-
-				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request, or 'device-posture' to check the requester's device (PAM access policies only).
-				Subject string `json:"subject"`
-
-				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
-				Values []string `json:"values"`
-			} `json:"conditions"`
-
-			// Name A name that tells approvers why the rule approved a request.
-			Name string `json:"name"`
-		} `json:"rules"`
-	} `json:"autoApproval,omitempty"`
+	AllowedSelfApprovals       *bool                                                `json:"allowedSelfApprovals,omitempty"`
+	Approvals                  *float32                                             `json:"approvals,omitempty"`
+	Approvers                  []UpdateSecretApprovalPolicyJSONBody_Approvers_Item  `json:"approvers"`
 	BypassForMachineIdentities *bool                                                `json:"bypassForMachineIdentities,omitempty"`
 	Bypassers                  *[]UpdateSecretApprovalPolicyJSONBody_Bypassers_Item `json:"bypassers,omitempty"`
 
@@ -64324,6 +63664,9 @@ type SendAccountRecoveryEmailJSONRequestBody SendAccountRecoveryEmailJSONBody
 // VerifyAccountRecoveryEmailJSONRequestBody defines body for VerifyAccountRecoveryEmail for application/json ContentType.
 type VerifyAccountRecoveryEmailJSONRequestBody VerifyAccountRecoveryEmailJSONBody
 
+// CreateIdentityProjectPermanentPrivilegeV1JSONRequestBody defines body for CreateIdentityProjectPermanentPrivilegeV1 for application/json ContentType.
+type CreateIdentityProjectPermanentPrivilegeV1JSONRequestBody CreateIdentityProjectPermanentPrivilegeV1JSONBody
+
 // AdminBootstrapJSONRequestBody defines body for AdminBootstrap for application/json ContentType.
 type AdminBootstrapJSONRequestBody AdminBootstrapJSONBody
 
@@ -64338,9 +63681,6 @@ type TestAlertChannelJSONRequestBody TestAlertChannelJSONBody
 
 // UpdateAlertJSONRequestBody defines body for UpdateAlert for application/json ContentType.
 type UpdateAlertJSONRequestBody UpdateAlertJSONBody
-
-// CreateAnthropicAppConnectionJSONRequestBody defines body for CreateAnthropicAppConnection for application/json ContentType.
-type CreateAnthropicAppConnectionJSONRequestBody CreateAnthropicAppConnectionJSONBody
 
 // CreateAwsAppConnectionJSONRequestBody defines body for CreateAwsAppConnection for application/json ContentType.
 type CreateAwsAppConnectionJSONRequestBody CreateAwsAppConnectionJSONBody
@@ -64392,12 +63732,6 @@ type CreateGodaddyAppConnectionJSONRequestBody CreateGodaddyAppConnectionJSONBod
 
 // CreateImpervaAppConnectionJSONRequestBody defines body for CreateImpervaAppConnection for application/json ContentType.
 type CreateImpervaAppConnectionJSONRequestBody CreateImpervaAppConnectionJSONBody
-
-// CreateIncidentIoAppConnectionJSONRequestBody defines body for CreateIncidentIoAppConnection for application/json ContentType.
-type CreateIncidentIoAppConnectionJSONRequestBody CreateIncidentIoAppConnectionJSONBody
-
-// CreateJiraAppConnectionJSONRequestBody defines body for CreateJiraAppConnection for application/json ContentType.
-type CreateJiraAppConnectionJSONRequestBody CreateJiraAppConnectionJSONBody
 
 // CreateKempLoadmasterAppConnectionJSONRequestBody defines body for CreateKempLoadmasterAppConnection for application/json ContentType.
 type CreateKempLoadmasterAppConnectionJSONRequestBody CreateKempLoadmasterAppConnectionJSONBody
@@ -65065,9 +64399,6 @@ type VerifyMacWithKmsKeyJSONRequestBody VerifyMacWithKmsKeyJSONBody
 // UpdateUserNotificationJSONRequestBody defines body for UpdateUserNotification for application/json ContentType.
 type UpdateUserNotificationJSONRequestBody UpdateUserNotificationJSONBody
 
-// UpdateOrganizationAiConfigJSONRequestBody defines body for UpdateOrganizationAiConfig for application/json ContentType.
-type UpdateOrganizationAiConfigJSONRequestBody UpdateOrganizationAiConfigJSONBody
-
 // UpdateOrganizationAuditLogSettingsJSONRequestBody defines body for UpdateOrganizationAuditLogSettings for application/json ContentType.
 type UpdateOrganizationAuditLogSettingsJSONRequestBody UpdateOrganizationAuditLogSettingsJSONBody
 
@@ -65088,6 +64419,9 @@ type UpdateOrganizationJSONRequestBody UpdateOrganizationJSONBody
 
 // CreateOrganizationIncidentContactJSONRequestBody defines body for CreateOrganizationIncidentContact for application/json ContentType.
 type CreateOrganizationIncidentContactJSONRequestBody CreateOrganizationIncidentContactJSONBody
+
+// UpdateOrganizationGroupMembershipJSONRequestBody defines body for UpdateOrganizationGroupMembership for application/json ContentType.
+type UpdateOrganizationGroupMembershipJSONRequestBody UpdateOrganizationGroupMembershipJSONBody
 
 // CreateOrganizationGroupMembershipJSONRequestBody defines body for CreateOrganizationGroupMembership for application/json ContentType.
 type CreateOrganizationGroupMembershipJSONRequestBody CreateOrganizationGroupMembershipJSONBody
@@ -65414,6 +64748,12 @@ type CreateIdentityFolderAccessJSONRequestBody CreateIdentityFolderAccessJSONBod
 // UpdateProjectMembershipJSONRequestBody defines body for UpdateProjectMembership for application/json ContentType.
 type UpdateProjectMembershipJSONRequestBody UpdateProjectMembershipJSONBody
 
+// CreateProjectRoleV1JSONRequestBody defines body for CreateProjectRoleV1 for application/json ContentType.
+type CreateProjectRoleV1JSONRequestBody CreateProjectRoleV1JSONBody
+
+// UpdateProjectRoleV1JSONRequestBody defines body for UpdateProjectRoleV1 for application/json ContentType.
+type UpdateProjectRoleV1JSONRequestBody UpdateProjectRoleV1JSONBody
+
 // CreateSecretTagJSONRequestBody defines body for CreateSecretTag for application/json ContentType.
 type CreateSecretTagJSONRequestBody CreateSecretTagJSONBody
 
@@ -65470,9 +64810,6 @@ type BatchMergeSecretApprovalRequestsJSONRequestBody BatchMergeSecretApprovalReq
 
 // BatchReviewSecretApprovalRequestsJSONRequestBody defines body for BatchReviewSecretApprovalRequests for application/json ContentType.
 type BatchReviewSecretApprovalRequestsJSONRequestBody BatchReviewSecretApprovalRequestsJSONBody
-
-// SubmitSecretApprovalRequestAutoApprovalJSONRequestBody defines body for SubmitSecretApprovalRequestAutoApproval for application/json ContentType.
-type SubmitSecretApprovalRequestAutoApprovalJSONRequestBody SubmitSecretApprovalRequestAutoApprovalJSONBody
 
 // MergeSecretApprovalRequestJSONRequestBody defines body for MergeSecretApprovalRequest for application/json ContentType.
 type MergeSecretApprovalRequestJSONRequestBody MergeSecretApprovalRequestJSONBody
@@ -65573,6 +64910,9 @@ type CreateSubOrganizationJSONRequestBody CreateSubOrganizationJSONBody
 // UpdateSubOrganizationJSONRequestBody defines body for UpdateSubOrganization for application/json ContentType.
 type UpdateSubOrganizationJSONRequestBody UpdateSubOrganizationJSONBody
 
+// CreateUserProjectAdditionalPrivilegeJSONRequestBody defines body for CreateUserProjectAdditionalPrivilege for application/json ContentType.
+type CreateUserProjectAdditionalPrivilegeJSONRequestBody CreateUserProjectAdditionalPrivilegeJSONBody
+
 // UpdateUserProjectAdditionalPrivilegeJSONRequestBody defines body for UpdateUserProjectAdditionalPrivilege for application/json ContentType.
 type UpdateUserProjectAdditionalPrivilegeJSONRequestBody UpdateUserProjectAdditionalPrivilegeJSONBody
 
@@ -65611,6 +64951,9 @@ type RegisterGatewayJSONRequestBody RegisterGatewayJSONBody
 
 // GatewayHeartbeatJSONRequestBody defines body for GatewayHeartbeat for application/json ContentType.
 type GatewayHeartbeatJSONRequestBody GatewayHeartbeatJSONBody
+
+// CreateIdentityProjectAdditionalPrivilegeJSONRequestBody defines body for CreateIdentityProjectAdditionalPrivilege for application/json ContentType.
+type CreateIdentityProjectAdditionalPrivilegeJSONRequestBody CreateIdentityProjectAdditionalPrivilegeJSONBody
 
 // VerifyMfaSessionJSONRequestBody defines body for VerifyMfaSession for application/json ContentType.
 type VerifyMfaSessionJSONRequestBody VerifyMfaSessionJSONBody
@@ -66107,6 +65450,130 @@ func (t ListAccessApprovalRequests200JSONResponseBody_Requests_DelegatedApproval
 }
 
 func (t *ListAccessApprovalRequests200JSONResponseBody_Requests_DelegatedApproval_Provider) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0 returns the union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action as a CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0
+func (t CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0() (CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0, error) {
+	var body CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0 overwrites any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action as the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0 performs a merge with any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action, using the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1 returns the union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action as a CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1
+func (t CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1() (CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1, error) {
+	var body CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1 overwrites any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action as the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1 performs a merge with any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action, using the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0 returns the union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject as a CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0
+func (t CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0() (CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0, error) {
+	var body CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0 overwrites any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject as the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0 performs a merge with any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject, using the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1 returns the union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject as a CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1
+func (t CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1() (CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1, error) {
+	var body CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1 overwrites any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject as the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1 performs a merge with any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject, using the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -69709,394 +69176,6 @@ func (t ListAppConnections200JSONResponseBody_AppConnections_Item) MarshalJSON()
 }
 
 func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
-
-// AsCreateAnthropicAppConnectionJSONBody0 returns the union data inside the CreateAnthropicAppConnectionJSONBody as a CreateAnthropicAppConnectionJSONBody0
-func (t CreateAnthropicAppConnectionJSONBody) AsCreateAnthropicAppConnectionJSONBody0() (CreateAnthropicAppConnectionJSONBody0, error) {
-	var body CreateAnthropicAppConnectionJSONBody0
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateAnthropicAppConnectionJSONBody0 overwrites any union data inside the CreateAnthropicAppConnectionJSONBody as the provided CreateAnthropicAppConnectionJSONBody0
-func (t *CreateAnthropicAppConnectionJSONBody) FromCreateAnthropicAppConnectionJSONBody0(v CreateAnthropicAppConnectionJSONBody0) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateAnthropicAppConnectionJSONBody0 performs a merge with any union data inside the CreateAnthropicAppConnectionJSONBody, using the provided CreateAnthropicAppConnectionJSONBody0
-func (t *CreateAnthropicAppConnectionJSONBody) MergeCreateAnthropicAppConnectionJSONBody0(v CreateAnthropicAppConnectionJSONBody0) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t CreateAnthropicAppConnectionJSONBody) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	if err != nil {
-		return nil, err
-	}
-	object := make(map[string]json.RawMessage)
-	if t.union != nil {
-		err = json.Unmarshal(b, &object)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	if t.Description != nil {
-		object["description"], err = json.Marshal(t.Description)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'description': %w", err)
-		}
-	}
-
-	if t.GatewayId != nil {
-		object["gatewayId"], err = json.Marshal(t.GatewayId)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'gatewayId': %w", err)
-		}
-	}
-
-	if t.GatewayPoolId != nil {
-		object["gatewayPoolId"], err = json.Marshal(t.GatewayPoolId)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'gatewayPoolId': %w", err)
-		}
-	}
-
-	if t.IsAutoRotationEnabled != nil {
-		object["isAutoRotationEnabled"], err = json.Marshal(t.IsAutoRotationEnabled)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'isAutoRotationEnabled': %w", err)
-		}
-	}
-
-	if t.IsPlatformManagedCredentials != nil {
-		object["isPlatformManagedCredentials"], err = json.Marshal(t.IsPlatformManagedCredentials)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'isPlatformManagedCredentials': %w", err)
-		}
-	}
-
-	object["name"], err = json.Marshal(t.Name)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'name': %w", err)
-	}
-
-	if t.ProjectId != nil {
-		object["projectId"], err = json.Marshal(t.ProjectId)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'projectId': %w", err)
-		}
-	}
-
-	if t.Rotation != nil {
-		object["rotation"], err = json.Marshal(t.Rotation)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'rotation': %w", err)
-		}
-	}
-	b, err = json.Marshal(object)
-	return b, err
-}
-
-func (t *CreateAnthropicAppConnectionJSONBody) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	if err != nil {
-		return err
-	}
-	object := make(map[string]json.RawMessage)
-	err = json.Unmarshal(b, &object)
-	if err != nil {
-		return err
-	}
-
-	if raw, found := object["description"]; found {
-		err = json.Unmarshal(raw, &t.Description)
-		if err != nil {
-			return fmt.Errorf("error reading 'description': %w", err)
-		}
-	}
-
-	if raw, found := object["gatewayId"]; found {
-		err = json.Unmarshal(raw, &t.GatewayId)
-		if err != nil {
-			return fmt.Errorf("error reading 'gatewayId': %w", err)
-		}
-	}
-
-	if raw, found := object["gatewayPoolId"]; found {
-		err = json.Unmarshal(raw, &t.GatewayPoolId)
-		if err != nil {
-			return fmt.Errorf("error reading 'gatewayPoolId': %w", err)
-		}
-	}
-
-	if raw, found := object["isAutoRotationEnabled"]; found {
-		err = json.Unmarshal(raw, &t.IsAutoRotationEnabled)
-		if err != nil {
-			return fmt.Errorf("error reading 'isAutoRotationEnabled': %w", err)
-		}
-	}
-
-	if raw, found := object["isPlatformManagedCredentials"]; found {
-		err = json.Unmarshal(raw, &t.IsPlatformManagedCredentials)
-		if err != nil {
-			return fmt.Errorf("error reading 'isPlatformManagedCredentials': %w", err)
-		}
-	}
-
-	if raw, found := object["name"]; found {
-		err = json.Unmarshal(raw, &t.Name)
-		if err != nil {
-			return fmt.Errorf("error reading 'name': %w", err)
-		}
-	}
-
-	if raw, found := object["projectId"]; found {
-		err = json.Unmarshal(raw, &t.ProjectId)
-		if err != nil {
-			return fmt.Errorf("error reading 'projectId': %w", err)
-		}
-	}
-
-	if raw, found := object["rotation"]; found {
-		err = json.Unmarshal(raw, &t.Rotation)
-		if err != nil {
-			return fmt.Errorf("error reading 'rotation': %w", err)
-		}
-	}
-
-	return err
-}
-
-// AsCreateAnthropicAppConnectionJSONBodyGatewayId0 returns the union data inside the CreateAnthropicAppConnectionJSONBody_GatewayId as a CreateAnthropicAppConnectionJSONBodyGatewayId0
-func (t CreateAnthropicAppConnectionJSONBody_GatewayId) AsCreateAnthropicAppConnectionJSONBodyGatewayId0() (CreateAnthropicAppConnectionJSONBodyGatewayId0, error) {
-	var body CreateAnthropicAppConnectionJSONBodyGatewayId0
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateAnthropicAppConnectionJSONBodyGatewayId0 overwrites any union data inside the CreateAnthropicAppConnectionJSONBody_GatewayId as the provided CreateAnthropicAppConnectionJSONBodyGatewayId0
-func (t *CreateAnthropicAppConnectionJSONBody_GatewayId) FromCreateAnthropicAppConnectionJSONBodyGatewayId0(v CreateAnthropicAppConnectionJSONBodyGatewayId0) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateAnthropicAppConnectionJSONBodyGatewayId0 performs a merge with any union data inside the CreateAnthropicAppConnectionJSONBody_GatewayId, using the provided CreateAnthropicAppConnectionJSONBodyGatewayId0
-func (t *CreateAnthropicAppConnectionJSONBody_GatewayId) MergeCreateAnthropicAppConnectionJSONBodyGatewayId0(v CreateAnthropicAppConnectionJSONBodyGatewayId0) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsCreateAnthropicAppConnectionJSONBodyGatewayId1 returns the union data inside the CreateAnthropicAppConnectionJSONBody_GatewayId as a CreateAnthropicAppConnectionJSONBodyGatewayId1
-func (t CreateAnthropicAppConnectionJSONBody_GatewayId) AsCreateAnthropicAppConnectionJSONBodyGatewayId1() (CreateAnthropicAppConnectionJSONBodyGatewayId1, error) {
-	var body CreateAnthropicAppConnectionJSONBodyGatewayId1
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateAnthropicAppConnectionJSONBodyGatewayId1 overwrites any union data inside the CreateAnthropicAppConnectionJSONBody_GatewayId as the provided CreateAnthropicAppConnectionJSONBodyGatewayId1
-func (t *CreateAnthropicAppConnectionJSONBody_GatewayId) FromCreateAnthropicAppConnectionJSONBodyGatewayId1(v CreateAnthropicAppConnectionJSONBodyGatewayId1) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateAnthropicAppConnectionJSONBodyGatewayId1 performs a merge with any union data inside the CreateAnthropicAppConnectionJSONBody_GatewayId, using the provided CreateAnthropicAppConnectionJSONBodyGatewayId1
-func (t *CreateAnthropicAppConnectionJSONBody_GatewayId) MergeCreateAnthropicAppConnectionJSONBodyGatewayId1(v CreateAnthropicAppConnectionJSONBodyGatewayId1) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t CreateAnthropicAppConnectionJSONBody_GatewayId) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *CreateAnthropicAppConnectionJSONBody_GatewayId) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
-
-// AsCreateAnthropicAppConnectionJSONBodyGatewayPoolId0 returns the union data inside the CreateAnthropicAppConnectionJSONBody_GatewayPoolId as a CreateAnthropicAppConnectionJSONBodyGatewayPoolId0
-func (t CreateAnthropicAppConnectionJSONBody_GatewayPoolId) AsCreateAnthropicAppConnectionJSONBodyGatewayPoolId0() (CreateAnthropicAppConnectionJSONBodyGatewayPoolId0, error) {
-	var body CreateAnthropicAppConnectionJSONBodyGatewayPoolId0
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateAnthropicAppConnectionJSONBodyGatewayPoolId0 overwrites any union data inside the CreateAnthropicAppConnectionJSONBody_GatewayPoolId as the provided CreateAnthropicAppConnectionJSONBodyGatewayPoolId0
-func (t *CreateAnthropicAppConnectionJSONBody_GatewayPoolId) FromCreateAnthropicAppConnectionJSONBodyGatewayPoolId0(v CreateAnthropicAppConnectionJSONBodyGatewayPoolId0) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateAnthropicAppConnectionJSONBodyGatewayPoolId0 performs a merge with any union data inside the CreateAnthropicAppConnectionJSONBody_GatewayPoolId, using the provided CreateAnthropicAppConnectionJSONBodyGatewayPoolId0
-func (t *CreateAnthropicAppConnectionJSONBody_GatewayPoolId) MergeCreateAnthropicAppConnectionJSONBodyGatewayPoolId0(v CreateAnthropicAppConnectionJSONBodyGatewayPoolId0) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsCreateAnthropicAppConnectionJSONBodyGatewayPoolId1 returns the union data inside the CreateAnthropicAppConnectionJSONBody_GatewayPoolId as a CreateAnthropicAppConnectionJSONBodyGatewayPoolId1
-func (t CreateAnthropicAppConnectionJSONBody_GatewayPoolId) AsCreateAnthropicAppConnectionJSONBodyGatewayPoolId1() (CreateAnthropicAppConnectionJSONBodyGatewayPoolId1, error) {
-	var body CreateAnthropicAppConnectionJSONBodyGatewayPoolId1
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateAnthropicAppConnectionJSONBodyGatewayPoolId1 overwrites any union data inside the CreateAnthropicAppConnectionJSONBody_GatewayPoolId as the provided CreateAnthropicAppConnectionJSONBodyGatewayPoolId1
-func (t *CreateAnthropicAppConnectionJSONBody_GatewayPoolId) FromCreateAnthropicAppConnectionJSONBodyGatewayPoolId1(v CreateAnthropicAppConnectionJSONBodyGatewayPoolId1) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateAnthropicAppConnectionJSONBodyGatewayPoolId1 performs a merge with any union data inside the CreateAnthropicAppConnectionJSONBody_GatewayPoolId, using the provided CreateAnthropicAppConnectionJSONBodyGatewayPoolId1
-func (t *CreateAnthropicAppConnectionJSONBody_GatewayPoolId) MergeCreateAnthropicAppConnectionJSONBodyGatewayPoolId1(v CreateAnthropicAppConnectionJSONBodyGatewayPoolId1) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t CreateAnthropicAppConnectionJSONBody_GatewayPoolId) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *CreateAnthropicAppConnectionJSONBody_GatewayPoolId) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
-
-// AsCreateAnthropicAppConnectionJSONBodyRotation0 returns the union data inside the CreateAnthropicAppConnectionJSONBody_Rotation as a CreateAnthropicAppConnectionJSONBodyRotation0
-func (t CreateAnthropicAppConnectionJSONBody_Rotation) AsCreateAnthropicAppConnectionJSONBodyRotation0() (CreateAnthropicAppConnectionJSONBodyRotation0, error) {
-	var body CreateAnthropicAppConnectionJSONBodyRotation0
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateAnthropicAppConnectionJSONBodyRotation0 overwrites any union data inside the CreateAnthropicAppConnectionJSONBody_Rotation as the provided CreateAnthropicAppConnectionJSONBodyRotation0
-func (t *CreateAnthropicAppConnectionJSONBody_Rotation) FromCreateAnthropicAppConnectionJSONBodyRotation0(v CreateAnthropicAppConnectionJSONBodyRotation0) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateAnthropicAppConnectionJSONBodyRotation0 performs a merge with any union data inside the CreateAnthropicAppConnectionJSONBody_Rotation, using the provided CreateAnthropicAppConnectionJSONBodyRotation0
-func (t *CreateAnthropicAppConnectionJSONBody_Rotation) MergeCreateAnthropicAppConnectionJSONBodyRotation0(v CreateAnthropicAppConnectionJSONBodyRotation0) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsCreateAnthropicAppConnectionJSONBodyRotation1 returns the union data inside the CreateAnthropicAppConnectionJSONBody_Rotation as a CreateAnthropicAppConnectionJSONBodyRotation1
-func (t CreateAnthropicAppConnectionJSONBody_Rotation) AsCreateAnthropicAppConnectionJSONBodyRotation1() (CreateAnthropicAppConnectionJSONBodyRotation1, error) {
-	var body CreateAnthropicAppConnectionJSONBodyRotation1
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateAnthropicAppConnectionJSONBodyRotation1 overwrites any union data inside the CreateAnthropicAppConnectionJSONBody_Rotation as the provided CreateAnthropicAppConnectionJSONBodyRotation1
-func (t *CreateAnthropicAppConnectionJSONBody_Rotation) FromCreateAnthropicAppConnectionJSONBodyRotation1(v CreateAnthropicAppConnectionJSONBodyRotation1) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateAnthropicAppConnectionJSONBodyRotation1 performs a merge with any union data inside the CreateAnthropicAppConnectionJSONBody_Rotation, using the provided CreateAnthropicAppConnectionJSONBodyRotation1
-func (t *CreateAnthropicAppConnectionJSONBody_Rotation) MergeCreateAnthropicAppConnectionJSONBodyRotation1(v CreateAnthropicAppConnectionJSONBodyRotation1) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t CreateAnthropicAppConnectionJSONBody_Rotation) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *CreateAnthropicAppConnectionJSONBody_Rotation) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
-
-// AsCreateAnthropicAppConnection200JSONResponseBodyAppConnection0 returns the union data inside the CreateAnthropicAppConnection200JSONResponseBody_AppConnection as a CreateAnthropicAppConnection200JSONResponseBodyAppConnection0
-func (t CreateAnthropicAppConnection200JSONResponseBody_AppConnection) AsCreateAnthropicAppConnection200JSONResponseBodyAppConnection0() (CreateAnthropicAppConnection200JSONResponseBodyAppConnection0, error) {
-	var body CreateAnthropicAppConnection200JSONResponseBodyAppConnection0
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateAnthropicAppConnection200JSONResponseBodyAppConnection0 overwrites any union data inside the CreateAnthropicAppConnection200JSONResponseBody_AppConnection as the provided CreateAnthropicAppConnection200JSONResponseBodyAppConnection0
-func (t *CreateAnthropicAppConnection200JSONResponseBody_AppConnection) FromCreateAnthropicAppConnection200JSONResponseBodyAppConnection0(v CreateAnthropicAppConnection200JSONResponseBodyAppConnection0) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateAnthropicAppConnection200JSONResponseBodyAppConnection0 performs a merge with any union data inside the CreateAnthropicAppConnection200JSONResponseBody_AppConnection, using the provided CreateAnthropicAppConnection200JSONResponseBodyAppConnection0
-func (t *CreateAnthropicAppConnection200JSONResponseBody_AppConnection) MergeCreateAnthropicAppConnection200JSONResponseBodyAppConnection0(v CreateAnthropicAppConnection200JSONResponseBodyAppConnection0) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t CreateAnthropicAppConnection200JSONResponseBody_AppConnection) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *CreateAnthropicAppConnection200JSONResponseBody_AppConnection) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -77413,710 +76492,6 @@ func (t CreateImpervaAppConnection200JSONResponseBody_AppConnection) MarshalJSON
 }
 
 func (t *CreateImpervaAppConnection200JSONResponseBody_AppConnection) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
-
-// AsCreateIncidentIoAppConnectionJSONBody0 returns the union data inside the CreateIncidentIoAppConnectionJSONBody as a CreateIncidentIoAppConnectionJSONBody0
-func (t CreateIncidentIoAppConnectionJSONBody) AsCreateIncidentIoAppConnectionJSONBody0() (CreateIncidentIoAppConnectionJSONBody0, error) {
-	var body CreateIncidentIoAppConnectionJSONBody0
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateIncidentIoAppConnectionJSONBody0 overwrites any union data inside the CreateIncidentIoAppConnectionJSONBody as the provided CreateIncidentIoAppConnectionJSONBody0
-func (t *CreateIncidentIoAppConnectionJSONBody) FromCreateIncidentIoAppConnectionJSONBody0(v CreateIncidentIoAppConnectionJSONBody0) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateIncidentIoAppConnectionJSONBody0 performs a merge with any union data inside the CreateIncidentIoAppConnectionJSONBody, using the provided CreateIncidentIoAppConnectionJSONBody0
-func (t *CreateIncidentIoAppConnectionJSONBody) MergeCreateIncidentIoAppConnectionJSONBody0(v CreateIncidentIoAppConnectionJSONBody0) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t CreateIncidentIoAppConnectionJSONBody) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	if err != nil {
-		return nil, err
-	}
-	object := make(map[string]json.RawMessage)
-	if t.union != nil {
-		err = json.Unmarshal(b, &object)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	if t.Description != nil {
-		object["description"], err = json.Marshal(t.Description)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'description': %w", err)
-		}
-	}
-
-	if t.GatewayId != nil {
-		object["gatewayId"], err = json.Marshal(t.GatewayId)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'gatewayId': %w", err)
-		}
-	}
-
-	if t.GatewayPoolId != nil {
-		object["gatewayPoolId"], err = json.Marshal(t.GatewayPoolId)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'gatewayPoolId': %w", err)
-		}
-	}
-
-	if t.IsAutoRotationEnabled != nil {
-		object["isAutoRotationEnabled"], err = json.Marshal(t.IsAutoRotationEnabled)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'isAutoRotationEnabled': %w", err)
-		}
-	}
-
-	if t.IsPlatformManagedCredentials != nil {
-		object["isPlatformManagedCredentials"], err = json.Marshal(t.IsPlatformManagedCredentials)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'isPlatformManagedCredentials': %w", err)
-		}
-	}
-
-	object["name"], err = json.Marshal(t.Name)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'name': %w", err)
-	}
-
-	if t.ProjectId != nil {
-		object["projectId"], err = json.Marshal(t.ProjectId)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'projectId': %w", err)
-		}
-	}
-
-	if t.Rotation != nil {
-		object["rotation"], err = json.Marshal(t.Rotation)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'rotation': %w", err)
-		}
-	}
-	b, err = json.Marshal(object)
-	return b, err
-}
-
-func (t *CreateIncidentIoAppConnectionJSONBody) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	if err != nil {
-		return err
-	}
-	object := make(map[string]json.RawMessage)
-	err = json.Unmarshal(b, &object)
-	if err != nil {
-		return err
-	}
-
-	if raw, found := object["description"]; found {
-		err = json.Unmarshal(raw, &t.Description)
-		if err != nil {
-			return fmt.Errorf("error reading 'description': %w", err)
-		}
-	}
-
-	if raw, found := object["gatewayId"]; found {
-		err = json.Unmarshal(raw, &t.GatewayId)
-		if err != nil {
-			return fmt.Errorf("error reading 'gatewayId': %w", err)
-		}
-	}
-
-	if raw, found := object["gatewayPoolId"]; found {
-		err = json.Unmarshal(raw, &t.GatewayPoolId)
-		if err != nil {
-			return fmt.Errorf("error reading 'gatewayPoolId': %w", err)
-		}
-	}
-
-	if raw, found := object["isAutoRotationEnabled"]; found {
-		err = json.Unmarshal(raw, &t.IsAutoRotationEnabled)
-		if err != nil {
-			return fmt.Errorf("error reading 'isAutoRotationEnabled': %w", err)
-		}
-	}
-
-	if raw, found := object["isPlatformManagedCredentials"]; found {
-		err = json.Unmarshal(raw, &t.IsPlatformManagedCredentials)
-		if err != nil {
-			return fmt.Errorf("error reading 'isPlatformManagedCredentials': %w", err)
-		}
-	}
-
-	if raw, found := object["name"]; found {
-		err = json.Unmarshal(raw, &t.Name)
-		if err != nil {
-			return fmt.Errorf("error reading 'name': %w", err)
-		}
-	}
-
-	if raw, found := object["projectId"]; found {
-		err = json.Unmarshal(raw, &t.ProjectId)
-		if err != nil {
-			return fmt.Errorf("error reading 'projectId': %w", err)
-		}
-	}
-
-	if raw, found := object["rotation"]; found {
-		err = json.Unmarshal(raw, &t.Rotation)
-		if err != nil {
-			return fmt.Errorf("error reading 'rotation': %w", err)
-		}
-	}
-
-	return err
-}
-
-// AsCreateIncidentIoAppConnectionJSONBodyGatewayId0 returns the union data inside the CreateIncidentIoAppConnectionJSONBody_GatewayId as a CreateIncidentIoAppConnectionJSONBodyGatewayId0
-func (t CreateIncidentIoAppConnectionJSONBody_GatewayId) AsCreateIncidentIoAppConnectionJSONBodyGatewayId0() (CreateIncidentIoAppConnectionJSONBodyGatewayId0, error) {
-	var body CreateIncidentIoAppConnectionJSONBodyGatewayId0
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateIncidentIoAppConnectionJSONBodyGatewayId0 overwrites any union data inside the CreateIncidentIoAppConnectionJSONBody_GatewayId as the provided CreateIncidentIoAppConnectionJSONBodyGatewayId0
-func (t *CreateIncidentIoAppConnectionJSONBody_GatewayId) FromCreateIncidentIoAppConnectionJSONBodyGatewayId0(v CreateIncidentIoAppConnectionJSONBodyGatewayId0) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateIncidentIoAppConnectionJSONBodyGatewayId0 performs a merge with any union data inside the CreateIncidentIoAppConnectionJSONBody_GatewayId, using the provided CreateIncidentIoAppConnectionJSONBodyGatewayId0
-func (t *CreateIncidentIoAppConnectionJSONBody_GatewayId) MergeCreateIncidentIoAppConnectionJSONBodyGatewayId0(v CreateIncidentIoAppConnectionJSONBodyGatewayId0) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsCreateIncidentIoAppConnectionJSONBodyGatewayId1 returns the union data inside the CreateIncidentIoAppConnectionJSONBody_GatewayId as a CreateIncidentIoAppConnectionJSONBodyGatewayId1
-func (t CreateIncidentIoAppConnectionJSONBody_GatewayId) AsCreateIncidentIoAppConnectionJSONBodyGatewayId1() (CreateIncidentIoAppConnectionJSONBodyGatewayId1, error) {
-	var body CreateIncidentIoAppConnectionJSONBodyGatewayId1
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateIncidentIoAppConnectionJSONBodyGatewayId1 overwrites any union data inside the CreateIncidentIoAppConnectionJSONBody_GatewayId as the provided CreateIncidentIoAppConnectionJSONBodyGatewayId1
-func (t *CreateIncidentIoAppConnectionJSONBody_GatewayId) FromCreateIncidentIoAppConnectionJSONBodyGatewayId1(v CreateIncidentIoAppConnectionJSONBodyGatewayId1) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateIncidentIoAppConnectionJSONBodyGatewayId1 performs a merge with any union data inside the CreateIncidentIoAppConnectionJSONBody_GatewayId, using the provided CreateIncidentIoAppConnectionJSONBodyGatewayId1
-func (t *CreateIncidentIoAppConnectionJSONBody_GatewayId) MergeCreateIncidentIoAppConnectionJSONBodyGatewayId1(v CreateIncidentIoAppConnectionJSONBodyGatewayId1) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t CreateIncidentIoAppConnectionJSONBody_GatewayId) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *CreateIncidentIoAppConnectionJSONBody_GatewayId) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
-
-// AsCreateIncidentIoAppConnectionJSONBodyGatewayPoolId0 returns the union data inside the CreateIncidentIoAppConnectionJSONBody_GatewayPoolId as a CreateIncidentIoAppConnectionJSONBodyGatewayPoolId0
-func (t CreateIncidentIoAppConnectionJSONBody_GatewayPoolId) AsCreateIncidentIoAppConnectionJSONBodyGatewayPoolId0() (CreateIncidentIoAppConnectionJSONBodyGatewayPoolId0, error) {
-	var body CreateIncidentIoAppConnectionJSONBodyGatewayPoolId0
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateIncidentIoAppConnectionJSONBodyGatewayPoolId0 overwrites any union data inside the CreateIncidentIoAppConnectionJSONBody_GatewayPoolId as the provided CreateIncidentIoAppConnectionJSONBodyGatewayPoolId0
-func (t *CreateIncidentIoAppConnectionJSONBody_GatewayPoolId) FromCreateIncidentIoAppConnectionJSONBodyGatewayPoolId0(v CreateIncidentIoAppConnectionJSONBodyGatewayPoolId0) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateIncidentIoAppConnectionJSONBodyGatewayPoolId0 performs a merge with any union data inside the CreateIncidentIoAppConnectionJSONBody_GatewayPoolId, using the provided CreateIncidentIoAppConnectionJSONBodyGatewayPoolId0
-func (t *CreateIncidentIoAppConnectionJSONBody_GatewayPoolId) MergeCreateIncidentIoAppConnectionJSONBodyGatewayPoolId0(v CreateIncidentIoAppConnectionJSONBodyGatewayPoolId0) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsCreateIncidentIoAppConnectionJSONBodyGatewayPoolId1 returns the union data inside the CreateIncidentIoAppConnectionJSONBody_GatewayPoolId as a CreateIncidentIoAppConnectionJSONBodyGatewayPoolId1
-func (t CreateIncidentIoAppConnectionJSONBody_GatewayPoolId) AsCreateIncidentIoAppConnectionJSONBodyGatewayPoolId1() (CreateIncidentIoAppConnectionJSONBodyGatewayPoolId1, error) {
-	var body CreateIncidentIoAppConnectionJSONBodyGatewayPoolId1
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateIncidentIoAppConnectionJSONBodyGatewayPoolId1 overwrites any union data inside the CreateIncidentIoAppConnectionJSONBody_GatewayPoolId as the provided CreateIncidentIoAppConnectionJSONBodyGatewayPoolId1
-func (t *CreateIncidentIoAppConnectionJSONBody_GatewayPoolId) FromCreateIncidentIoAppConnectionJSONBodyGatewayPoolId1(v CreateIncidentIoAppConnectionJSONBodyGatewayPoolId1) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateIncidentIoAppConnectionJSONBodyGatewayPoolId1 performs a merge with any union data inside the CreateIncidentIoAppConnectionJSONBody_GatewayPoolId, using the provided CreateIncidentIoAppConnectionJSONBodyGatewayPoolId1
-func (t *CreateIncidentIoAppConnectionJSONBody_GatewayPoolId) MergeCreateIncidentIoAppConnectionJSONBodyGatewayPoolId1(v CreateIncidentIoAppConnectionJSONBodyGatewayPoolId1) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t CreateIncidentIoAppConnectionJSONBody_GatewayPoolId) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *CreateIncidentIoAppConnectionJSONBody_GatewayPoolId) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
-
-// AsCreateIncidentIoAppConnectionJSONBodyRotation0 returns the union data inside the CreateIncidentIoAppConnectionJSONBody_Rotation as a CreateIncidentIoAppConnectionJSONBodyRotation0
-func (t CreateIncidentIoAppConnectionJSONBody_Rotation) AsCreateIncidentIoAppConnectionJSONBodyRotation0() (CreateIncidentIoAppConnectionJSONBodyRotation0, error) {
-	var body CreateIncidentIoAppConnectionJSONBodyRotation0
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateIncidentIoAppConnectionJSONBodyRotation0 overwrites any union data inside the CreateIncidentIoAppConnectionJSONBody_Rotation as the provided CreateIncidentIoAppConnectionJSONBodyRotation0
-func (t *CreateIncidentIoAppConnectionJSONBody_Rotation) FromCreateIncidentIoAppConnectionJSONBodyRotation0(v CreateIncidentIoAppConnectionJSONBodyRotation0) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateIncidentIoAppConnectionJSONBodyRotation0 performs a merge with any union data inside the CreateIncidentIoAppConnectionJSONBody_Rotation, using the provided CreateIncidentIoAppConnectionJSONBodyRotation0
-func (t *CreateIncidentIoAppConnectionJSONBody_Rotation) MergeCreateIncidentIoAppConnectionJSONBodyRotation0(v CreateIncidentIoAppConnectionJSONBodyRotation0) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsCreateIncidentIoAppConnectionJSONBodyRotation1 returns the union data inside the CreateIncidentIoAppConnectionJSONBody_Rotation as a CreateIncidentIoAppConnectionJSONBodyRotation1
-func (t CreateIncidentIoAppConnectionJSONBody_Rotation) AsCreateIncidentIoAppConnectionJSONBodyRotation1() (CreateIncidentIoAppConnectionJSONBodyRotation1, error) {
-	var body CreateIncidentIoAppConnectionJSONBodyRotation1
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateIncidentIoAppConnectionJSONBodyRotation1 overwrites any union data inside the CreateIncidentIoAppConnectionJSONBody_Rotation as the provided CreateIncidentIoAppConnectionJSONBodyRotation1
-func (t *CreateIncidentIoAppConnectionJSONBody_Rotation) FromCreateIncidentIoAppConnectionJSONBodyRotation1(v CreateIncidentIoAppConnectionJSONBodyRotation1) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateIncidentIoAppConnectionJSONBodyRotation1 performs a merge with any union data inside the CreateIncidentIoAppConnectionJSONBody_Rotation, using the provided CreateIncidentIoAppConnectionJSONBodyRotation1
-func (t *CreateIncidentIoAppConnectionJSONBody_Rotation) MergeCreateIncidentIoAppConnectionJSONBodyRotation1(v CreateIncidentIoAppConnectionJSONBodyRotation1) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t CreateIncidentIoAppConnectionJSONBody_Rotation) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *CreateIncidentIoAppConnectionJSONBody_Rotation) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
-
-// AsCreateIncidentIoAppConnection200JSONResponseBodyAppConnection0 returns the union data inside the CreateIncidentIoAppConnection200JSONResponseBody_AppConnection as a CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0
-func (t CreateIncidentIoAppConnection200JSONResponseBody_AppConnection) AsCreateIncidentIoAppConnection200JSONResponseBodyAppConnection0() (CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0, error) {
-	var body CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateIncidentIoAppConnection200JSONResponseBodyAppConnection0 overwrites any union data inside the CreateIncidentIoAppConnection200JSONResponseBody_AppConnection as the provided CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0
-func (t *CreateIncidentIoAppConnection200JSONResponseBody_AppConnection) FromCreateIncidentIoAppConnection200JSONResponseBodyAppConnection0(v CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateIncidentIoAppConnection200JSONResponseBodyAppConnection0 performs a merge with any union data inside the CreateIncidentIoAppConnection200JSONResponseBody_AppConnection, using the provided CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0
-func (t *CreateIncidentIoAppConnection200JSONResponseBody_AppConnection) MergeCreateIncidentIoAppConnection200JSONResponseBodyAppConnection0(v CreateIncidentIoAppConnection200JSONResponseBodyAppConnection0) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t CreateIncidentIoAppConnection200JSONResponseBody_AppConnection) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *CreateIncidentIoAppConnection200JSONResponseBody_AppConnection) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
-
-// AsCreateJiraAppConnectionJSONBody0 returns the union data inside the CreateJiraAppConnectionJSONBody as a CreateJiraAppConnectionJSONBody0
-func (t CreateJiraAppConnectionJSONBody) AsCreateJiraAppConnectionJSONBody0() (CreateJiraAppConnectionJSONBody0, error) {
-	var body CreateJiraAppConnectionJSONBody0
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateJiraAppConnectionJSONBody0 overwrites any union data inside the CreateJiraAppConnectionJSONBody as the provided CreateJiraAppConnectionJSONBody0
-func (t *CreateJiraAppConnectionJSONBody) FromCreateJiraAppConnectionJSONBody0(v CreateJiraAppConnectionJSONBody0) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateJiraAppConnectionJSONBody0 performs a merge with any union data inside the CreateJiraAppConnectionJSONBody, using the provided CreateJiraAppConnectionJSONBody0
-func (t *CreateJiraAppConnectionJSONBody) MergeCreateJiraAppConnectionJSONBody0(v CreateJiraAppConnectionJSONBody0) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsCreateJiraAppConnectionJSONBody1 returns the union data inside the CreateJiraAppConnectionJSONBody as a CreateJiraAppConnectionJSONBody1
-func (t CreateJiraAppConnectionJSONBody) AsCreateJiraAppConnectionJSONBody1() (CreateJiraAppConnectionJSONBody1, error) {
-	var body CreateJiraAppConnectionJSONBody1
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateJiraAppConnectionJSONBody1 overwrites any union data inside the CreateJiraAppConnectionJSONBody as the provided CreateJiraAppConnectionJSONBody1
-func (t *CreateJiraAppConnectionJSONBody) FromCreateJiraAppConnectionJSONBody1(v CreateJiraAppConnectionJSONBody1) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateJiraAppConnectionJSONBody1 performs a merge with any union data inside the CreateJiraAppConnectionJSONBody, using the provided CreateJiraAppConnectionJSONBody1
-func (t *CreateJiraAppConnectionJSONBody) MergeCreateJiraAppConnectionJSONBody1(v CreateJiraAppConnectionJSONBody1) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t CreateJiraAppConnectionJSONBody) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	if err != nil {
-		return nil, err
-	}
-	object := make(map[string]json.RawMessage)
-	if t.union != nil {
-		err = json.Unmarshal(b, &object)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	if t.Description != nil {
-		object["description"], err = json.Marshal(t.Description)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'description': %w", err)
-		}
-	}
-
-	if t.GatewayId != nil {
-		object["gatewayId"], err = json.Marshal(t.GatewayId)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'gatewayId': %w", err)
-		}
-	}
-
-	if t.GatewayPoolId != nil {
-		object["gatewayPoolId"], err = json.Marshal(t.GatewayPoolId)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'gatewayPoolId': %w", err)
-		}
-	}
-
-	if t.IsAutoRotationEnabled != nil {
-		object["isAutoRotationEnabled"], err = json.Marshal(t.IsAutoRotationEnabled)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'isAutoRotationEnabled': %w", err)
-		}
-	}
-
-	if t.IsPlatformManagedCredentials != nil {
-		object["isPlatformManagedCredentials"], err = json.Marshal(t.IsPlatformManagedCredentials)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'isPlatformManagedCredentials': %w", err)
-		}
-	}
-
-	object["name"], err = json.Marshal(t.Name)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'name': %w", err)
-	}
-
-	if t.ProjectId != nil {
-		object["projectId"], err = json.Marshal(t.ProjectId)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'projectId': %w", err)
-		}
-	}
-
-	if t.Rotation != nil {
-		object["rotation"], err = json.Marshal(t.Rotation)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'rotation': %w", err)
-		}
-	}
-	b, err = json.Marshal(object)
-	return b, err
-}
-
-func (t *CreateJiraAppConnectionJSONBody) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	if err != nil {
-		return err
-	}
-	object := make(map[string]json.RawMessage)
-	err = json.Unmarshal(b, &object)
-	if err != nil {
-		return err
-	}
-
-	if raw, found := object["description"]; found {
-		err = json.Unmarshal(raw, &t.Description)
-		if err != nil {
-			return fmt.Errorf("error reading 'description': %w", err)
-		}
-	}
-
-	if raw, found := object["gatewayId"]; found {
-		err = json.Unmarshal(raw, &t.GatewayId)
-		if err != nil {
-			return fmt.Errorf("error reading 'gatewayId': %w", err)
-		}
-	}
-
-	if raw, found := object["gatewayPoolId"]; found {
-		err = json.Unmarshal(raw, &t.GatewayPoolId)
-		if err != nil {
-			return fmt.Errorf("error reading 'gatewayPoolId': %w", err)
-		}
-	}
-
-	if raw, found := object["isAutoRotationEnabled"]; found {
-		err = json.Unmarshal(raw, &t.IsAutoRotationEnabled)
-		if err != nil {
-			return fmt.Errorf("error reading 'isAutoRotationEnabled': %w", err)
-		}
-	}
-
-	if raw, found := object["isPlatformManagedCredentials"]; found {
-		err = json.Unmarshal(raw, &t.IsPlatformManagedCredentials)
-		if err != nil {
-			return fmt.Errorf("error reading 'isPlatformManagedCredentials': %w", err)
-		}
-	}
-
-	if raw, found := object["name"]; found {
-		err = json.Unmarshal(raw, &t.Name)
-		if err != nil {
-			return fmt.Errorf("error reading 'name': %w", err)
-		}
-	}
-
-	if raw, found := object["projectId"]; found {
-		err = json.Unmarshal(raw, &t.ProjectId)
-		if err != nil {
-			return fmt.Errorf("error reading 'projectId': %w", err)
-		}
-	}
-
-	if raw, found := object["rotation"]; found {
-		err = json.Unmarshal(raw, &t.Rotation)
-		if err != nil {
-			return fmt.Errorf("error reading 'rotation': %w", err)
-		}
-	}
-
-	return err
-}
-
-// AsCreateJiraAppConnectionJSONBodyRotation0 returns the union data inside the CreateJiraAppConnectionJSONBody_Rotation as a CreateJiraAppConnectionJSONBodyRotation0
-func (t CreateJiraAppConnectionJSONBody_Rotation) AsCreateJiraAppConnectionJSONBodyRotation0() (CreateJiraAppConnectionJSONBodyRotation0, error) {
-	var body CreateJiraAppConnectionJSONBodyRotation0
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateJiraAppConnectionJSONBodyRotation0 overwrites any union data inside the CreateJiraAppConnectionJSONBody_Rotation as the provided CreateJiraAppConnectionJSONBodyRotation0
-func (t *CreateJiraAppConnectionJSONBody_Rotation) FromCreateJiraAppConnectionJSONBodyRotation0(v CreateJiraAppConnectionJSONBodyRotation0) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateJiraAppConnectionJSONBodyRotation0 performs a merge with any union data inside the CreateJiraAppConnectionJSONBody_Rotation, using the provided CreateJiraAppConnectionJSONBodyRotation0
-func (t *CreateJiraAppConnectionJSONBody_Rotation) MergeCreateJiraAppConnectionJSONBodyRotation0(v CreateJiraAppConnectionJSONBodyRotation0) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsCreateJiraAppConnectionJSONBodyRotation1 returns the union data inside the CreateJiraAppConnectionJSONBody_Rotation as a CreateJiraAppConnectionJSONBodyRotation1
-func (t CreateJiraAppConnectionJSONBody_Rotation) AsCreateJiraAppConnectionJSONBodyRotation1() (CreateJiraAppConnectionJSONBodyRotation1, error) {
-	var body CreateJiraAppConnectionJSONBodyRotation1
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateJiraAppConnectionJSONBodyRotation1 overwrites any union data inside the CreateJiraAppConnectionJSONBody_Rotation as the provided CreateJiraAppConnectionJSONBodyRotation1
-func (t *CreateJiraAppConnectionJSONBody_Rotation) FromCreateJiraAppConnectionJSONBodyRotation1(v CreateJiraAppConnectionJSONBodyRotation1) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateJiraAppConnectionJSONBodyRotation1 performs a merge with any union data inside the CreateJiraAppConnectionJSONBody_Rotation, using the provided CreateJiraAppConnectionJSONBodyRotation1
-func (t *CreateJiraAppConnectionJSONBody_Rotation) MergeCreateJiraAppConnectionJSONBodyRotation1(v CreateJiraAppConnectionJSONBodyRotation1) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t CreateJiraAppConnectionJSONBody_Rotation) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *CreateJiraAppConnectionJSONBody_Rotation) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
-
-// AsCreateJiraAppConnection200JSONResponseBodyAppConnection0 returns the union data inside the CreateJiraAppConnection200JSONResponseBody_AppConnection as a CreateJiraAppConnection200JSONResponseBodyAppConnection0
-func (t CreateJiraAppConnection200JSONResponseBody_AppConnection) AsCreateJiraAppConnection200JSONResponseBodyAppConnection0() (CreateJiraAppConnection200JSONResponseBodyAppConnection0, error) {
-	var body CreateJiraAppConnection200JSONResponseBodyAppConnection0
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateJiraAppConnection200JSONResponseBodyAppConnection0 overwrites any union data inside the CreateJiraAppConnection200JSONResponseBody_AppConnection as the provided CreateJiraAppConnection200JSONResponseBodyAppConnection0
-func (t *CreateJiraAppConnection200JSONResponseBody_AppConnection) FromCreateJiraAppConnection200JSONResponseBodyAppConnection0(v CreateJiraAppConnection200JSONResponseBodyAppConnection0) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateJiraAppConnection200JSONResponseBodyAppConnection0 performs a merge with any union data inside the CreateJiraAppConnection200JSONResponseBody_AppConnection, using the provided CreateJiraAppConnection200JSONResponseBodyAppConnection0
-func (t *CreateJiraAppConnection200JSONResponseBody_AppConnection) MergeCreateJiraAppConnection200JSONResponseBodyAppConnection0(v CreateJiraAppConnection200JSONResponseBodyAppConnection0) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsCreateJiraAppConnection200JSONResponseBodyAppConnection1 returns the union data inside the CreateJiraAppConnection200JSONResponseBody_AppConnection as a CreateJiraAppConnection200JSONResponseBodyAppConnection1
-func (t CreateJiraAppConnection200JSONResponseBody_AppConnection) AsCreateJiraAppConnection200JSONResponseBodyAppConnection1() (CreateJiraAppConnection200JSONResponseBodyAppConnection1, error) {
-	var body CreateJiraAppConnection200JSONResponseBodyAppConnection1
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateJiraAppConnection200JSONResponseBodyAppConnection1 overwrites any union data inside the CreateJiraAppConnection200JSONResponseBody_AppConnection as the provided CreateJiraAppConnection200JSONResponseBodyAppConnection1
-func (t *CreateJiraAppConnection200JSONResponseBody_AppConnection) FromCreateJiraAppConnection200JSONResponseBodyAppConnection1(v CreateJiraAppConnection200JSONResponseBodyAppConnection1) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateJiraAppConnection200JSONResponseBodyAppConnection1 performs a merge with any union data inside the CreateJiraAppConnection200JSONResponseBody_AppConnection, using the provided CreateJiraAppConnection200JSONResponseBodyAppConnection1
-func (t *CreateJiraAppConnection200JSONResponseBody_AppConnection) MergeCreateJiraAppConnection200JSONResponseBodyAppConnection1(v CreateJiraAppConnection200JSONResponseBodyAppConnection1) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t CreateJiraAppConnection200JSONResponseBody_AppConnection) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *CreateJiraAppConnection200JSONResponseBody_AppConnection) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -92213,6 +90588,68 @@ func (t *UpdateOrganizationJSONBody_SecretShareBrandConfig_SecondaryColor) Unmar
 	return err
 }
 
+// AsUpdateOrganizationGroupMembershipJSONBodyRoles0 returns the union data inside the UpdateOrganizationGroupMembershipJSONBody_Roles_Item as a UpdateOrganizationGroupMembershipJSONBodyRoles0
+func (t UpdateOrganizationGroupMembershipJSONBody_Roles_Item) AsUpdateOrganizationGroupMembershipJSONBodyRoles0() (UpdateOrganizationGroupMembershipJSONBodyRoles0, error) {
+	var body UpdateOrganizationGroupMembershipJSONBodyRoles0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateOrganizationGroupMembershipJSONBodyRoles0 overwrites any union data inside the UpdateOrganizationGroupMembershipJSONBody_Roles_Item as the provided UpdateOrganizationGroupMembershipJSONBodyRoles0
+func (t *UpdateOrganizationGroupMembershipJSONBody_Roles_Item) FromUpdateOrganizationGroupMembershipJSONBodyRoles0(v UpdateOrganizationGroupMembershipJSONBodyRoles0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateOrganizationGroupMembershipJSONBodyRoles0 performs a merge with any union data inside the UpdateOrganizationGroupMembershipJSONBody_Roles_Item, using the provided UpdateOrganizationGroupMembershipJSONBodyRoles0
+func (t *UpdateOrganizationGroupMembershipJSONBody_Roles_Item) MergeUpdateOrganizationGroupMembershipJSONBodyRoles0(v UpdateOrganizationGroupMembershipJSONBodyRoles0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateOrganizationGroupMembershipJSONBodyRoles1 returns the union data inside the UpdateOrganizationGroupMembershipJSONBody_Roles_Item as a UpdateOrganizationGroupMembershipJSONBodyRoles1
+func (t UpdateOrganizationGroupMembershipJSONBody_Roles_Item) AsUpdateOrganizationGroupMembershipJSONBodyRoles1() (UpdateOrganizationGroupMembershipJSONBodyRoles1, error) {
+	var body UpdateOrganizationGroupMembershipJSONBodyRoles1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateOrganizationGroupMembershipJSONBodyRoles1 overwrites any union data inside the UpdateOrganizationGroupMembershipJSONBody_Roles_Item as the provided UpdateOrganizationGroupMembershipJSONBodyRoles1
+func (t *UpdateOrganizationGroupMembershipJSONBody_Roles_Item) FromUpdateOrganizationGroupMembershipJSONBodyRoles1(v UpdateOrganizationGroupMembershipJSONBodyRoles1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateOrganizationGroupMembershipJSONBodyRoles1 performs a merge with any union data inside the UpdateOrganizationGroupMembershipJSONBody_Roles_Item, using the provided UpdateOrganizationGroupMembershipJSONBodyRoles1
+func (t *UpdateOrganizationGroupMembershipJSONBody_Roles_Item) MergeUpdateOrganizationGroupMembershipJSONBodyRoles1(v UpdateOrganizationGroupMembershipJSONBodyRoles1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateOrganizationGroupMembershipJSONBody_Roles_Item) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateOrganizationGroupMembershipJSONBody_Roles_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsCreateOrganizationGroupMembershipJSONBodyRoles0 returns the union data inside the CreateOrganizationGroupMembershipJSONBody_Roles_Item as a CreateOrganizationGroupMembershipJSONBodyRoles0
 func (t CreateOrganizationGroupMembershipJSONBody_Roles_Item) AsCreateOrganizationGroupMembershipJSONBodyRoles0() (CreateOrganizationGroupMembershipJSONBodyRoles0, error) {
 	var body CreateOrganizationGroupMembershipJSONBodyRoles0
@@ -96947,6 +95384,130 @@ func (t *CreateProject200JSONResponseBody_Project_DeletedEnvironments_DeletedBy)
 	return err
 }
 
+// AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0 returns the union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action as a GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0
+func (t GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0() (GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0, error) {
+	var body GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0 overwrites any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action as the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0 performs a merge with any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action, using the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1 returns the union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action as a GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1
+func (t GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1() (GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1, error) {
+	var body GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1 overwrites any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action as the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1 performs a merge with any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action, using the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0 returns the union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject as a GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0
+func (t GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0() (GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0, error) {
+	var body GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0 overwrites any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject as the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0 performs a merge with any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject, using the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1 returns the union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject as a GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1
+func (t GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1() (GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1, error) {
+	var body GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1 overwrites any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject as the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1 performs a merge with any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject, using the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsGetProjectById200JSONResponseBodyProjectDeletedEnvironmentsDeletedBy0 returns the union data inside the GetProjectById200JSONResponseBody_Project_DeletedEnvironments_DeletedBy as a GetProjectById200JSONResponseBodyProjectDeletedEnvironmentsDeletedBy0
 func (t GetProjectById200JSONResponseBody_Project_DeletedEnvironments_DeletedBy) AsGetProjectById200JSONResponseBodyProjectDeletedEnvironmentsDeletedBy0() (GetProjectById200JSONResponseBodyProjectDeletedEnvironmentsDeletedBy0, error) {
 	var body GetProjectById200JSONResponseBodyProjectDeletedEnvironmentsDeletedBy0
@@ -97625,6 +96186,502 @@ func (t UpdateProjectMembershipJSONBody_Roles_Item) MarshalJSON() ([]byte, error
 }
 
 func (t *UpdateProjectMembershipJSONBody_Roles_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 returns the union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as a CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0() (CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0, error) {
+	var body CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 overwrites any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 performs a merge with any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action, using the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 returns the union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as a CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1() (CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1, error) {
+	var body CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 overwrites any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 performs a merge with any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action, using the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 returns the union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as a CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0() (CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0, error) {
+	var body CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 overwrites any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 performs a merge with any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject, using the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 returns the union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as a CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1() (CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1, error) {
+	var body CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 overwrites any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 performs a merge with any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject, using the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0 returns the union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action as a GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0
+func (t GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0() (GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0, error) {
+	var body GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0 overwrites any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action as the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0 performs a merge with any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action, using the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1 returns the union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action as a GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1
+func (t GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1() (GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1, error) {
+	var body GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1 overwrites any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action as the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1 performs a merge with any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action, using the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0 returns the union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject as a GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0
+func (t GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0() (GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0, error) {
+	var body GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0 overwrites any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject as the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0 performs a merge with any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject, using the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1 returns the union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject as a GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1
+func (t GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1() (GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1, error) {
+	var body GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1 overwrites any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject as the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1 performs a merge with any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject, using the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0 returns the union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action as a DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0() (DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0, error) {
+	var body DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0 overwrites any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action as the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0 performs a merge with any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action, using the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1 returns the union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action as a DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1() (DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1, error) {
+	var body DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1 overwrites any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action as the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1 performs a merge with any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action, using the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 returns the union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as a DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0() (DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0, error) {
+	var body DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 overwrites any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 performs a merge with any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject, using the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 returns the union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as a DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1() (DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1, error) {
+	var body DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 overwrites any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 performs a merge with any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject, using the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 returns the union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as a UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0() (UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0, error) {
+	var body UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 overwrites any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 performs a merge with any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action, using the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 returns the union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as a UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1() (UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1, error) {
+	var body UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 overwrites any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 performs a merge with any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action, using the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 returns the union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as a UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0() (UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0, error) {
+	var body UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 overwrites any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 performs a merge with any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject, using the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 returns the union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as a UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1() (UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1, error) {
+	var body UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 overwrites any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 performs a merge with any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject, using the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -100708,6 +99765,192 @@ func (t *SyncVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) U
 	return err
 }
 
+// AsCreateUserProjectAdditionalPrivilegeJSONBodyType0 returns the union data inside the CreateUserProjectAdditionalPrivilegeJSONBody_Type as a CreateUserProjectAdditionalPrivilegeJSONBodyType0
+func (t CreateUserProjectAdditionalPrivilegeJSONBody_Type) AsCreateUserProjectAdditionalPrivilegeJSONBodyType0() (CreateUserProjectAdditionalPrivilegeJSONBodyType0, error) {
+	var body CreateUserProjectAdditionalPrivilegeJSONBodyType0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateUserProjectAdditionalPrivilegeJSONBodyType0 overwrites any union data inside the CreateUserProjectAdditionalPrivilegeJSONBody_Type as the provided CreateUserProjectAdditionalPrivilegeJSONBodyType0
+func (t *CreateUserProjectAdditionalPrivilegeJSONBody_Type) FromCreateUserProjectAdditionalPrivilegeJSONBodyType0(v CreateUserProjectAdditionalPrivilegeJSONBodyType0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateUserProjectAdditionalPrivilegeJSONBodyType0 performs a merge with any union data inside the CreateUserProjectAdditionalPrivilegeJSONBody_Type, using the provided CreateUserProjectAdditionalPrivilegeJSONBodyType0
+func (t *CreateUserProjectAdditionalPrivilegeJSONBody_Type) MergeCreateUserProjectAdditionalPrivilegeJSONBodyType0(v CreateUserProjectAdditionalPrivilegeJSONBodyType0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateUserProjectAdditionalPrivilegeJSONBodyType1 returns the union data inside the CreateUserProjectAdditionalPrivilegeJSONBody_Type as a CreateUserProjectAdditionalPrivilegeJSONBodyType1
+func (t CreateUserProjectAdditionalPrivilegeJSONBody_Type) AsCreateUserProjectAdditionalPrivilegeJSONBodyType1() (CreateUserProjectAdditionalPrivilegeJSONBodyType1, error) {
+	var body CreateUserProjectAdditionalPrivilegeJSONBodyType1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateUserProjectAdditionalPrivilegeJSONBodyType1 overwrites any union data inside the CreateUserProjectAdditionalPrivilegeJSONBody_Type as the provided CreateUserProjectAdditionalPrivilegeJSONBodyType1
+func (t *CreateUserProjectAdditionalPrivilegeJSONBody_Type) FromCreateUserProjectAdditionalPrivilegeJSONBodyType1(v CreateUserProjectAdditionalPrivilegeJSONBodyType1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateUserProjectAdditionalPrivilegeJSONBodyType1 performs a merge with any union data inside the CreateUserProjectAdditionalPrivilegeJSONBody_Type, using the provided CreateUserProjectAdditionalPrivilegeJSONBodyType1
+func (t *CreateUserProjectAdditionalPrivilegeJSONBody_Type) MergeCreateUserProjectAdditionalPrivilegeJSONBodyType1(v CreateUserProjectAdditionalPrivilegeJSONBodyType1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateUserProjectAdditionalPrivilegeJSONBody_Type) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateUserProjectAdditionalPrivilegeJSONBody_Type) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 returns the union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as a CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0() (CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0, error) {
+	var body CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 overwrites any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 performs a merge with any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action, using the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 returns the union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as a CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1() (CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1, error) {
+	var body CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 overwrites any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 performs a merge with any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action, using the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 returns the union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as a CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0() (CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0, error) {
+	var body CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 overwrites any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 performs a merge with any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject, using the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 returns the union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as a CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1() (CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1, error) {
+	var body CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 overwrites any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 performs a merge with any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject, using the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsGetUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 returns the union data inside the GetUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as a GetUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
 func (t GetUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) AsGetUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0() (GetUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0, error) {
 	var body GetUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
@@ -101076,6 +100319,316 @@ func (t GatewayHeartbeatJSONBody) MarshalJSON() ([]byte, error) {
 }
 
 func (t *GatewayHeartbeatJSONBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateIdentityProjectAdditionalPrivilegeJSONBodyType0 returns the union data inside the CreateIdentityProjectAdditionalPrivilegeJSONBody_Type as a CreateIdentityProjectAdditionalPrivilegeJSONBodyType0
+func (t CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) AsCreateIdentityProjectAdditionalPrivilegeJSONBodyType0() (CreateIdentityProjectAdditionalPrivilegeJSONBodyType0, error) {
+	var body CreateIdentityProjectAdditionalPrivilegeJSONBodyType0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectAdditionalPrivilegeJSONBodyType0 overwrites any union data inside the CreateIdentityProjectAdditionalPrivilegeJSONBody_Type as the provided CreateIdentityProjectAdditionalPrivilegeJSONBodyType0
+func (t *CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) FromCreateIdentityProjectAdditionalPrivilegeJSONBodyType0(v CreateIdentityProjectAdditionalPrivilegeJSONBodyType0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectAdditionalPrivilegeJSONBodyType0 performs a merge with any union data inside the CreateIdentityProjectAdditionalPrivilegeJSONBody_Type, using the provided CreateIdentityProjectAdditionalPrivilegeJSONBodyType0
+func (t *CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) MergeCreateIdentityProjectAdditionalPrivilegeJSONBodyType0(v CreateIdentityProjectAdditionalPrivilegeJSONBodyType0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateIdentityProjectAdditionalPrivilegeJSONBodyType1 returns the union data inside the CreateIdentityProjectAdditionalPrivilegeJSONBody_Type as a CreateIdentityProjectAdditionalPrivilegeJSONBodyType1
+func (t CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) AsCreateIdentityProjectAdditionalPrivilegeJSONBodyType1() (CreateIdentityProjectAdditionalPrivilegeJSONBodyType1, error) {
+	var body CreateIdentityProjectAdditionalPrivilegeJSONBodyType1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectAdditionalPrivilegeJSONBodyType1 overwrites any union data inside the CreateIdentityProjectAdditionalPrivilegeJSONBody_Type as the provided CreateIdentityProjectAdditionalPrivilegeJSONBodyType1
+func (t *CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) FromCreateIdentityProjectAdditionalPrivilegeJSONBodyType1(v CreateIdentityProjectAdditionalPrivilegeJSONBodyType1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectAdditionalPrivilegeJSONBodyType1 performs a merge with any union data inside the CreateIdentityProjectAdditionalPrivilegeJSONBody_Type, using the provided CreateIdentityProjectAdditionalPrivilegeJSONBodyType1
+func (t *CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) MergeCreateIdentityProjectAdditionalPrivilegeJSONBodyType1(v CreateIdentityProjectAdditionalPrivilegeJSONBodyType1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 returns the union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as a CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0() (CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0, error) {
+	var body CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 overwrites any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 performs a merge with any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action, using the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 returns the union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as a CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1() (CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1, error) {
+	var body CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 overwrites any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 performs a merge with any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action, using the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 returns the union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as a CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0() (CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0, error) {
+	var body CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 overwrites any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 performs a merge with any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject, using the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 returns the union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as a CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1() (CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1, error) {
+	var body CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 overwrites any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 performs a merge with any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject, using the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 returns the union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as a GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0() (GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0, error) {
+	var body GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 overwrites any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 performs a merge with any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action, using the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 returns the union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as a GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1() (GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1, error) {
+	var body GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 overwrites any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 performs a merge with any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action, using the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 returns the union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as a GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0() (GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0, error) {
+	var body GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 overwrites any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 performs a merge with any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject, using the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 returns the union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as a GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1() (GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1, error) {
+	var body GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 overwrites any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 performs a merge with any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject, using the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -104236,6 +103789,44 @@ func (c *ClientWithResponses) VerifyAccountRecoveryEmailWithBodyWithResponse(ctx
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// CreateIdentityProjectPermanentPrivilegeV1Response is the answer to CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1Response struct {
+	Response
+	JSON200 *struct {
+		Privilege struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Id          openapi_types.UUID `json:"id"`
+			IsTemporary *bool              `json:"isTemporary,omitempty"`
+			Permissions []struct {
+				Action     CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                                                 `json:"conditions,omitempty"`
+				Inverted   *bool                                                                                       `json:"inverted,omitempty"`
+				Subject    *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			ProjectMembershipId      openapi_types.UUID `json:"projectMembershipId"`
+			Slug                     string             `json:"slug"`
+			TemporaryAccessEndTime   *time.Time         `json:"temporaryAccessEndTime,omitempty"`
+			TemporaryAccessStartTime *time.Time         `json:"temporaryAccessStartTime,omitempty"`
+			TemporaryMode            *string            `json:"temporaryMode,omitempty"`
+			TemporaryRange           *string            `json:"temporaryRange,omitempty"`
+			UpdatedAt                time.Time          `json:"updatedAt"`
+		} `json:"privilege"`
+	}
+}
+
+// CreateIdentityProjectPermanentPrivilegeV1WithResponse calls POST /api/v1/additional-privilege/identity/permanent with a typed body.
+func (c *ClientWithResponses) CreateIdentityProjectPermanentPrivilegeV1WithResponse(ctx context.Context, body CreateIdentityProjectPermanentPrivilegeV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIdentityProjectPermanentPrivilegeV1Response, error) {
+	return c.CreateIdentityProjectPermanentPrivilegeV1WithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateIdentityProjectPermanentPrivilegeV1WithBodyWithResponse calls POST /api/v1/additional-privilege/identity/permanent.
+func (c *ClientWithResponses) CreateIdentityProjectPermanentPrivilegeV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIdentityProjectPermanentPrivilegeV1Response, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/additional-privilege/identity/permanent")
+	req.setBody(contentType, body)
+	res := new(CreateIdentityProjectPermanentPrivilegeV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // AdminBootstrapResponse is the answer to AdminBootstrap.
 type AdminBootstrapResponse struct {
 	Response
@@ -104917,27 +104508,6 @@ func (c *ClientWithResponses) ListAppConnectionsWithResponse(ctx context.Context
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
-// CreateAnthropicAppConnectionResponse is the answer to CreateAnthropicAppConnection.
-type CreateAnthropicAppConnectionResponse struct {
-	Response
-	JSON200 *struct {
-		AppConnection CreateAnthropicAppConnection200JSONResponseBody_AppConnection `json:"appConnection"`
-	}
-}
-
-// CreateAnthropicAppConnectionWithResponse calls POST /api/v1/app-connections/anthropic with a typed body.
-func (c *ClientWithResponses) CreateAnthropicAppConnectionWithResponse(ctx context.Context, body CreateAnthropicAppConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAnthropicAppConnectionResponse, error) {
-	return c.CreateAnthropicAppConnectionWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
-}
-
-// CreateAnthropicAppConnectionWithBodyWithResponse calls POST /api/v1/app-connections/anthropic.
-func (c *ClientWithResponses) CreateAnthropicAppConnectionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAnthropicAppConnectionResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/app-connections/anthropic")
-	req.setBody(contentType, body)
-	res := new(CreateAnthropicAppConnectionResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
 // ListAwsAppConnectionsResponse is the answer to ListAwsAppConnections.
 type ListAwsAppConnectionsResponse struct {
 	Response
@@ -105427,48 +104997,6 @@ func (c *ClientWithResponses) CreateImpervaAppConnectionWithBodyWithResponse(ctx
 	req := c.newRequest(http.MethodPost, "/api/v1/app-connections/imperva")
 	req.setBody(contentType, body)
 	res := new(CreateImpervaAppConnectionResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// CreateIncidentIoAppConnectionResponse is the answer to CreateIncidentIoAppConnection.
-type CreateIncidentIoAppConnectionResponse struct {
-	Response
-	JSON200 *struct {
-		AppConnection CreateIncidentIoAppConnection200JSONResponseBody_AppConnection `json:"appConnection"`
-	}
-}
-
-// CreateIncidentIoAppConnectionWithResponse calls POST /api/v1/app-connections/incident-io with a typed body.
-func (c *ClientWithResponses) CreateIncidentIoAppConnectionWithResponse(ctx context.Context, body CreateIncidentIoAppConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIncidentIoAppConnectionResponse, error) {
-	return c.CreateIncidentIoAppConnectionWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
-}
-
-// CreateIncidentIoAppConnectionWithBodyWithResponse calls POST /api/v1/app-connections/incident-io.
-func (c *ClientWithResponses) CreateIncidentIoAppConnectionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIncidentIoAppConnectionResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/app-connections/incident-io")
-	req.setBody(contentType, body)
-	res := new(CreateIncidentIoAppConnectionResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// CreateJiraAppConnectionResponse is the answer to CreateJiraAppConnection.
-type CreateJiraAppConnectionResponse struct {
-	Response
-	JSON200 *struct {
-		AppConnection CreateJiraAppConnection200JSONResponseBody_AppConnection `json:"appConnection"`
-	}
-}
-
-// CreateJiraAppConnectionWithResponse calls POST /api/v1/app-connections/jira with a typed body.
-func (c *ClientWithResponses) CreateJiraAppConnectionWithResponse(ctx context.Context, body CreateJiraAppConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateJiraAppConnectionResponse, error) {
-	return c.CreateJiraAppConnectionWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
-}
-
-// CreateJiraAppConnectionWithBodyWithResponse calls POST /api/v1/app-connections/jira.
-func (c *ClientWithResponses) CreateJiraAppConnectionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateJiraAppConnectionResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/app-connections/jira")
-	req.setBody(contentType, body)
-	res := new(CreateJiraAppConnectionResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -108663,64 +108191,6 @@ func (c *ClientWithResponses) UpdatePamAccessApprovalPolicyWithBodyWithResponse(
 	req.pathParam("policyId", policyId)
 	req.setBody(contentType, body)
 	res := new(UpdatePamAccessApprovalPolicyResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// GetSecretChangeApprovalPolicyAutoApprovalCatalogResponse is the answer to GetSecretChangeApprovalPolicyAutoApprovalCatalog.
-type GetSecretChangeApprovalPolicyAutoApprovalCatalogResponse struct {
-	Response
-	JSON200 *struct {
-		Ai struct {
-			ContextApps        []GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps `json:"contextApps"`
-			ContextConnections []struct {
-				App   string             `json:"app"`
-				Id    openapi_types.UUID `json:"id"`
-				Name  string             `json:"name"`
-				Tools []struct {
-					Description string `json:"description"`
-					Name        string `json:"name"`
-				} `json:"tools"`
-			} `json:"contextConnections"`
-			Model *string `json:"model"`
-		} `json:"ai"`
-		Apps        []GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps `json:"apps"`
-		Connections []struct {
-			App      string             `json:"app"`
-			Id       openapi_types.UUID `json:"id"`
-			Name     string             `json:"name"`
-			Subjects []struct {
-				Constraints []struct {
-					HasOptions bool   `json:"hasOptions"`
-					Id         string `json:"id"`
-					Label      string `json:"label"`
-					Requires   []struct {
-						Constraint string `json:"constraint"`
-						Name       string `json:"name"`
-						Reason     string `json:"reason"`
-					} `json:"requires"`
-					Value GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue `json:"value"`
-				} `json:"constraints"`
-				Id    string `json:"id"`
-				Input *struct {
-					Label       string `json:"label"`
-					Placeholder string `json:"placeholder"`
-				} `json:"input"`
-				Label string `json:"label"`
-			} `json:"subjects"`
-		} `json:"connections"`
-		FieldApps     []GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps     `json:"fieldApps"`
-		RequesterApps []GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps `json:"requesterApps"`
-	}
-}
-
-// GetSecretChangeApprovalPolicyAutoApprovalCatalogWithResponse calls GET /api/v1/approval-policies/secret-change/auto-approval/catalog.
-func (c *ClientWithResponses) GetSecretChangeApprovalPolicyAutoApprovalCatalogWithResponse(ctx context.Context, params *GetSecretChangeApprovalPolicyAutoApprovalCatalogParams, reqEditors ...RequestEditorFn) (*GetSecretChangeApprovalPolicyAutoApprovalCatalogResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/approval-policies/secret-change/auto-approval/catalog")
-	if params != nil {
-		req.queryParam("scope", params.Scope)
-		req.queryParam("id", params.Id)
-	}
-	res := new(GetSecretChangeApprovalPolicyAutoApprovalCatalogResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -123973,33 +123443,61 @@ func (c *ClientWithResponses) GrantOrganizationAdminProjectAccessWithResponse(ct
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
-// UpdateOrganizationAiConfigResponse is the answer to UpdateOrganizationAiConfig.
-type UpdateOrganizationAiConfigResponse struct {
+// ListAccessibleOrganizationsWithSubOrgsResponse is the answer to ListAccessibleOrganizationsWithSubOrgs.
+type ListAccessibleOrganizationsWithSubOrgsResponse struct {
 	Response
 	JSON200 *struct {
-		AiConfig *struct {
-			// ConnectionId The ID of the organization-level Anthropic App Connection the organization's AI features use. Null turns AI features off.
-			ConnectionId openapi_types.UUID `json:"connectionId"`
-
-			// ConnectionName The name of the App Connection.
-			ConnectionName string `json:"connectionName"`
-
-			// Model The ID of the Anthropic model to use, such as 'claude-sonnet-4-5'. Required when connectionId is set.
-			Model string `json:"model"`
-		} `json:"aiConfig"`
+		Organizations []struct {
+			AllowCrossProjectSecretSharing        *bool               `json:"allowCrossProjectSecretSharing,omitempty"`
+			AllowSecretSharingOutsideOrganization *bool               `json:"allowSecretSharingOutsideOrganization,omitempty"`
+			AllowedMfaMethods                     *[]string           `json:"allowedMfaMethods,omitempty"`
+			AuthEnforced                          *bool               `json:"authEnforced,omitempty"`
+			BlockDuplicateSecretSyncDestinations  *bool               `json:"blockDuplicateSecretSyncDestinations,omitempty"`
+			BypassOrgAuthEnabled                  *bool               `json:"bypassOrgAuthEnabled,omitempty"`
+			CreatedAt                             time.Time           `json:"createdAt"`
+			CustomerId                            *string             `json:"customerId,omitempty"`
+			DefaultMembershipRole                 *string             `json:"defaultMembershipRole,omitempty"`
+			EnforceMfa                            *bool               `json:"enforceMfa,omitempty"`
+			GoogleSsoAuthEnforced                 *bool               `json:"googleSsoAuthEnforced,omitempty"`
+			Id                                    openapi_types.UUID  `json:"id"`
+			KmsDefaultKeyId                       *openapi_types.UUID `json:"kmsDefaultKeyId,omitempty"`
+			KmsProductEnabled                     *bool               `json:"kmsProductEnabled,omitempty"`
+			MaxSharedSecretLifetime               *float32            `json:"maxSharedSecretLifetime,omitempty"`
+			MaxSharedSecretViewLimit              *float32            `json:"maxSharedSecretViewLimit,omitempty"`
+			McpEnabled                            *bool               `json:"mcpEnabled,omitempty"`
+			Name                                  string              `json:"name"`
+			OrgAuthMethod                         string              `json:"orgAuthMethod"`
+			ParentOrgId                           *openapi_types.UUID `json:"parentOrgId,omitempty"`
+			PkiProductEnabled                     *bool               `json:"pkiProductEnabled,omitempty"`
+			PrivilegeUpgradeInitiatedAt           *time.Time          `json:"privilegeUpgradeInitiatedAt,omitempty"`
+			PrivilegeUpgradeInitiatedByUsername   *string             `json:"privilegeUpgradeInitiatedByUsername,omitempty"`
+			RequireGatewayPools                   *bool               `json:"requireGatewayPools,omitempty"`
+			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
+			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
+			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
+			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
+			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
+			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
+			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
+			Slug                                  string              `json:"slug"`
+			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			SubOrganizations                      []struct {
+				Id           openapi_types.UUID `json:"id"`
+				Name         string             `json:"name"`
+				Slug         string             `json:"slug"`
+				UserJoinedAt *time.Time         `json:"userJoinedAt,omitempty"`
+			} `json:"subOrganizations"`
+			UpdatedAt           time.Time  `json:"updatedAt"`
+			UserJoinedAt        *time.Time `json:"userJoinedAt,omitempty"`
+			UserTokenExpiration *string    `json:"userTokenExpiration,omitempty"`
+		} `json:"organizations"`
 	}
 }
 
-// UpdateOrganizationAiConfigWithResponse calls PUT /api/v1/organization/ai-config with a typed body.
-func (c *ClientWithResponses) UpdateOrganizationAiConfigWithResponse(ctx context.Context, body UpdateOrganizationAiConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationAiConfigResponse, error) {
-	return c.UpdateOrganizationAiConfigWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
-}
-
-// UpdateOrganizationAiConfigWithBodyWithResponse calls PUT /api/v1/organization/ai-config.
-func (c *ClientWithResponses) UpdateOrganizationAiConfigWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrganizationAiConfigResponse, error) {
-	req := c.newRequest(http.MethodPut, "/api/v1/organization/ai-config")
-	req.setBody(contentType, body)
-	res := new(UpdateOrganizationAiConfigResponse)
+// ListAccessibleOrganizationsWithSubOrgsWithResponse calls GET /api/v1/organization/accessible-with-sub-orgs.
+func (c *ClientWithResponses) ListAccessibleOrganizationsWithSubOrgsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListAccessibleOrganizationsWithSubOrgsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/organization/accessible-with-sub-orgs")
+	res := new(ListAccessibleOrganizationsWithSubOrgsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -124658,6 +124156,94 @@ func (c *ClientWithResponses) DeleteOrganizationGroupMembershipWithResponse(ctx 
 	req := c.newRequest(http.MethodDelete, "/api/v1/organizations/memberships/groups/{groupId}")
 	req.pathParam("groupId", groupId)
 	res := new(DeleteOrganizationGroupMembershipResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetOrganizationGroupMembershipResponse is the answer to GetOrganizationGroupMembership.
+type GetOrganizationGroupMembershipResponse struct {
+	Response
+	JSON200 *struct {
+		GroupMembership struct {
+			CreatedAt time.Time `json:"createdAt"`
+			Group     struct {
+				Id    openapi_types.UUID  `json:"id"`
+				Name  string              `json:"name"`
+				OrgId *openapi_types.UUID `json:"orgId,omitempty"`
+				Slug  string              `json:"slug"`
+			} `json:"group"`
+			GroupId openapi_types.UUID `json:"groupId"`
+			Id      openapi_types.UUID `json:"id"`
+			Roles   []struct {
+				CreatedAt                *time.Time `json:"createdAt,omitempty"`
+				CustomRoleId             *string    `json:"customRoleId,omitempty"`
+				CustomRoleName           *string    `json:"customRoleName,omitempty"`
+				CustomRoleSlug           *string    `json:"customRoleSlug,omitempty"`
+				Id                       string     `json:"id"`
+				IsTemporary              bool       `json:"isTemporary"`
+				Role                     string     `json:"role"`
+				TemporaryAccessEndTime   *time.Time `json:"temporaryAccessEndTime,omitempty"`
+				TemporaryAccessStartTime *time.Time `json:"temporaryAccessStartTime,omitempty"`
+				TemporaryMode            *string    `json:"temporaryMode,omitempty"`
+				TemporaryRange           *string    `json:"temporaryRange,omitempty"`
+				UpdatedAt                *time.Time `json:"updatedAt,omitempty"`
+			} `json:"roles"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"groupMembership"`
+	}
+}
+
+// GetOrganizationGroupMembershipWithResponse calls GET /api/v1/organizations/memberships/groups/{groupId}.
+func (c *ClientWithResponses) GetOrganizationGroupMembershipWithResponse(ctx context.Context, groupId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetOrganizationGroupMembershipResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/organizations/memberships/groups/{groupId}")
+	req.pathParam("groupId", groupId)
+	res := new(GetOrganizationGroupMembershipResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateOrganizationGroupMembershipResponse is the answer to UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipResponse struct {
+	Response
+	JSON200 *struct {
+		GroupMembership struct {
+			CreatedAt time.Time `json:"createdAt"`
+			Group     struct {
+				Id    openapi_types.UUID  `json:"id"`
+				Name  string              `json:"name"`
+				OrgId *openapi_types.UUID `json:"orgId,omitempty"`
+				Slug  string              `json:"slug"`
+			} `json:"group"`
+			GroupId openapi_types.UUID `json:"groupId"`
+			Id      openapi_types.UUID `json:"id"`
+			Roles   []struct {
+				CreatedAt                *time.Time `json:"createdAt,omitempty"`
+				CustomRoleId             *string    `json:"customRoleId,omitempty"`
+				CustomRoleName           *string    `json:"customRoleName,omitempty"`
+				CustomRoleSlug           *string    `json:"customRoleSlug,omitempty"`
+				Id                       string     `json:"id"`
+				IsTemporary              bool       `json:"isTemporary"`
+				Role                     string     `json:"role"`
+				TemporaryAccessEndTime   *time.Time `json:"temporaryAccessEndTime,omitempty"`
+				TemporaryAccessStartTime *time.Time `json:"temporaryAccessStartTime,omitempty"`
+				TemporaryMode            *string    `json:"temporaryMode,omitempty"`
+				TemporaryRange           *string    `json:"temporaryRange,omitempty"`
+				UpdatedAt                *time.Time `json:"updatedAt,omitempty"`
+			} `json:"roles"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"groupMembership"`
+	}
+}
+
+// UpdateOrganizationGroupMembershipWithResponse calls PATCH /api/v1/organizations/memberships/groups/{groupId} with a typed body.
+func (c *ClientWithResponses) UpdateOrganizationGroupMembershipWithResponse(ctx context.Context, groupId openapi_types.UUID, body UpdateOrganizationGroupMembershipJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationGroupMembershipResponse, error) {
+	return c.UpdateOrganizationGroupMembershipWithBodyWithResponse(ctx, groupId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateOrganizationGroupMembershipWithBodyWithResponse calls PATCH /api/v1/organizations/memberships/groups/{groupId}.
+func (c *ClientWithResponses) UpdateOrganizationGroupMembershipWithBodyWithResponse(ctx context.Context, groupId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrganizationGroupMembershipResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/organizations/memberships/groups/{groupId}")
+	req.pathParam("groupId", groupId)
+	req.setBody(contentType, body)
+	res := new(UpdateOrganizationGroupMembershipResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -131331,6 +130917,36 @@ func (c *ClientWithResponses) CreateProjectWithBodyWithResponse(ctx context.Cont
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// GetProjectRoleByIdV1Response is the answer to GetProjectRoleByIdV1.
+type GetProjectRoleByIdV1Response struct {
+	Response
+	JSON200 *struct {
+		Role struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			Permissions []struct {
+				Action     GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                       `json:"conditions,omitempty"`
+				Inverted   *bool                                                             `json:"inverted,omitempty"`
+				Subject    *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			ProjectId string    `json:"projectId"`
+			Slug      string    `json:"slug"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"role"`
+	}
+}
+
+// GetProjectRoleByIdV1WithResponse calls GET /api/v1/projects/roles/{roleId}.
+func (c *ClientWithResponses) GetProjectRoleByIdV1WithResponse(ctx context.Context, roleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetProjectRoleByIdV1Response, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/projects/roles/{roleId}")
+	req.pathParam("roleId", roleId)
+	res := new(GetProjectRoleByIdV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // DeleteProjectResponse is the answer to DeleteProject.
 type DeleteProjectResponse struct {
 	Response
@@ -132895,6 +132511,165 @@ func (c *ClientWithResponses) RestoreProjectWithResponse(ctx context.Context, pr
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// ListProjectRolesV1Response is the answer to ListProjectRolesV1.
+type ListProjectRolesV1Response struct {
+	Response
+	JSON200 *struct {
+		Roles []struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			ProjectId   string             `json:"projectId"`
+			Slug        string             `json:"slug"`
+			UpdatedAt   time.Time          `json:"updatedAt"`
+		} `json:"roles"`
+	}
+}
+
+// ListProjectRolesV1WithResponse calls GET /api/v1/projects/{projectId}/roles.
+func (c *ClientWithResponses) ListProjectRolesV1WithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*ListProjectRolesV1Response, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/projects/{projectId}/roles")
+	req.pathParam("projectId", projectId)
+	res := new(ListProjectRolesV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateProjectRoleV1Response is the answer to CreateProjectRoleV1.
+type CreateProjectRoleV1Response struct {
+	Response
+	JSON200 *struct {
+		Role struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			Permissions []struct {
+				Action     CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                      `json:"conditions,omitempty"`
+				Inverted   *bool                                                            `json:"inverted,omitempty"`
+				Subject    *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			ProjectId string    `json:"projectId"`
+			Slug      string    `json:"slug"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"role"`
+	}
+}
+
+// CreateProjectRoleV1WithResponse calls POST /api/v1/projects/{projectId}/roles with a typed body.
+func (c *ClientWithResponses) CreateProjectRoleV1WithResponse(ctx context.Context, projectId string, body CreateProjectRoleV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateProjectRoleV1Response, error) {
+	return c.CreateProjectRoleV1WithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateProjectRoleV1WithBodyWithResponse calls POST /api/v1/projects/{projectId}/roles.
+func (c *ClientWithResponses) CreateProjectRoleV1WithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateProjectRoleV1Response, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/projects/{projectId}/roles")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(CreateProjectRoleV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetProjectRoleBySlugV1Response is the answer to GetProjectRoleBySlugV1.
+type GetProjectRoleBySlugV1Response struct {
+	Response
+	JSON200 *struct {
+		Role struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			Permissions []struct {
+				Action     GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                         `json:"conditions,omitempty"`
+				Inverted   *bool                                                               `json:"inverted,omitempty"`
+				Subject    *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			ProjectId string    `json:"projectId"`
+			Slug      string    `json:"slug"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"role"`
+	}
+}
+
+// GetProjectRoleBySlugV1WithResponse calls GET /api/v1/projects/{projectId}/roles/slug/{roleSlug}.
+func (c *ClientWithResponses) GetProjectRoleBySlugV1WithResponse(ctx context.Context, projectId string, roleSlug string, reqEditors ...RequestEditorFn) (*GetProjectRoleBySlugV1Response, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/projects/{projectId}/roles/slug/{roleSlug}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("roleSlug", roleSlug)
+	res := new(GetProjectRoleBySlugV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteProjectRoleV1Response is the answer to DeleteProjectRoleV1.
+type DeleteProjectRoleV1Response struct {
+	Response
+	JSON200 *struct {
+		Role struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			Permissions []struct {
+				Action     DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                      `json:"conditions,omitempty"`
+				Inverted   *bool                                                            `json:"inverted,omitempty"`
+				Subject    *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			ProjectId string    `json:"projectId"`
+			Slug      string    `json:"slug"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"role"`
+	}
+}
+
+// DeleteProjectRoleV1WithResponse calls DELETE /api/v1/projects/{projectId}/roles/{roleId}.
+func (c *ClientWithResponses) DeleteProjectRoleV1WithResponse(ctx context.Context, projectId string, roleId string, reqEditors ...RequestEditorFn) (*DeleteProjectRoleV1Response, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/projects/{projectId}/roles/{roleId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("roleId", roleId)
+	res := new(DeleteProjectRoleV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateProjectRoleV1Response is the answer to UpdateProjectRoleV1.
+type UpdateProjectRoleV1Response struct {
+	Response
+	JSON200 *struct {
+		Role struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			Permissions []struct {
+				Action     UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                      `json:"conditions,omitempty"`
+				Inverted   *bool                                                            `json:"inverted,omitempty"`
+				Subject    *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			ProjectId string    `json:"projectId"`
+			Slug      string    `json:"slug"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"role"`
+	}
+}
+
+// UpdateProjectRoleV1WithResponse calls PATCH /api/v1/projects/{projectId}/roles/{roleId} with a typed body.
+func (c *ClientWithResponses) UpdateProjectRoleV1WithResponse(ctx context.Context, projectId string, roleId string, body UpdateProjectRoleV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectRoleV1Response, error) {
+	return c.UpdateProjectRoleV1WithBodyWithResponse(ctx, projectId, roleId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateProjectRoleV1WithBodyWithResponse calls PATCH /api/v1/projects/{projectId}/roles/{roleId}.
+func (c *ClientWithResponses) UpdateProjectRoleV1WithBodyWithResponse(ctx context.Context, projectId string, roleId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProjectRoleV1Response, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/projects/{projectId}/roles/{roleId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("roleId", roleId)
+	req.setBody(contentType, body)
+	res := new(UpdateProjectRoleV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // EnableProjectSecretBlindIndexResponse is the answer to EnableProjectSecretBlindIndex.
 type EnableProjectSecretBlindIndexResponse struct {
 	Response
@@ -134262,15 +134037,9 @@ type ListSecretApprovalRequestsResponse struct {
 			Approvers []struct {
 				UserId *string `json:"userId,omitempty"`
 			} `json:"approvers"`
-
-			// AutoApprovedAt When a rule approved the request, or null when no rule approved it. An auto-approved request needs no reviews to be merged.
-			AutoApprovedAt *time.Time `json:"autoApprovedAt"`
-			BypassReason   *string    `json:"bypassReason,omitempty"`
-
-			// CanSubmitAutoApproval Whether the caller can submit the request for auto-approval: true only for the user who opened it, while it is open, not auto-approved or rejected, not checked yet, and its policy has auto-approval rules.
-			CanSubmitAutoApproval bool    `json:"canSubmitAutoApproval"`
-			CommitMessage         *string `json:"commitMessage,omitempty"`
-			Commits               []struct {
+			BypassReason  *string `json:"bypassReason,omitempty"`
+			CommitMessage *string `json:"commitMessage,omitempty"`
+			Commits       []struct {
 				Op       string  `json:"op"`
 				SecretId *string `json:"secretId,omitempty"`
 			} `json:"commits"`
@@ -134443,55 +134212,9 @@ type GetSecretApprovalRequestResponse struct {
 	Response
 	JSON200 *struct {
 		Approval struct {
-			// AutoApproval The result of the most recent auto-approval check on this request: when a rule approved it (approvedAt), and which rules and conditions passed or failed, and why. The rules, conditions and inputs are returned only to the request's approvers and project admins, including one who opened the request, though the AI's reasoning is hidden from whoever opened it; anyone else gets only approvedAt, and only when a rule approved the request. Absent when the request was never checked, or the caller can't see the results and no rule approved it.
-			AutoApproval *struct {
-				ApprovedAt       *time.Time `json:"approvedAt"`
-				ApprovedByRuleId *string    `json:"approvedByRuleId"`
-				Inputs           []struct {
-					Label string  `json:"label"`
-					Url   *string `json:"url"`
-					Value string  `json:"value"`
-				} `json:"inputs"`
-				Rules []struct {
-					Conditions []struct {
-						Ai *struct {
-							Approve   bool    `json:"approve"`
-							Error     *string `json:"error"`
-							Model     string  `json:"model"`
-							Reason    string  `json:"reason"`
-							ToolCalls []struct {
-								ConnectionName *string     `json:"connectionName"`
-								Error          *string     `json:"error"`
-								Input          interface{} `json:"input,omitempty"`
-								Summary        *string     `json:"summary"`
-								Tool           string      `json:"tool"`
-							} `json:"toolCalls"`
-						} `json:"ai"`
-						Description string  `json:"description"`
-						Id          string  `json:"id"`
-						Passed      bool    `json:"passed"`
-						Reason      *string `json:"reason"`
-					} `json:"conditions"`
-					Id     string `json:"id"`
-					Name   string `json:"name"`
-					Passed bool   `json:"passed"`
-				} `json:"rules"`
-			} `json:"autoApproval,omitempty"`
-
-			// AutoApprovalInputs The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only when canSubmitAutoApproval is true.
-			AutoApprovalInputs []struct {
-				ConnectionId   openapi_types.UUID `json:"connectionId"`
-				ConnectionName string             `json:"connectionName"`
-				Label          string             `json:"label"`
-				Placeholder    string             `json:"placeholder"`
-				Subject        string             `json:"subject"`
-			} `json:"autoApprovalInputs"`
-			BypassReason *string `json:"bypassReason,omitempty"`
-
-			// CanSubmitAutoApproval Whether the caller can submit the request for auto-approval: true only for the user who opened it, while it is open, not auto-approved or rejected, not checked yet, and its policy has auto-approval rules.
-			CanSubmitAutoApproval bool    `json:"canSubmitAutoApproval"`
-			CommitMessage         *string `json:"commitMessage,omitempty"`
-			Commits               []struct {
+			BypassReason  *string `json:"bypassReason,omitempty"`
+			CommitMessage *string `json:"commitMessage,omitempty"`
+			Commits       []struct {
 				Actor *struct {
 					ActorId      *string `json:"actorId,omitempty"`
 					ActorType    *string `json:"actorType,omitempty"`
@@ -134569,13 +134292,10 @@ type GetSecretApprovalRequestResponse struct {
 			CreatedAt       time.Time           `json:"createdAt"`
 			Environment     string              `json:"environment"`
 			FolderId        openapi_types.UUID  `json:"folderId"`
-
-			// HasFailedAutoApproval Whether the request was checked against its auto-approval rules and no rule approved it, so it needs a review from its approvers.
-			HasFailedAutoApproval bool               `json:"hasFailedAutoApproval"`
-			HasMerged             *bool              `json:"hasMerged,omitempty"`
-			Id                    openapi_types.UUID `json:"id"`
-			IsReplicated          *bool              `json:"isReplicated,omitempty"`
-			Policy                struct {
+			HasMerged       *bool               `json:"hasMerged,omitempty"`
+			Id              openapi_types.UUID  `json:"id"`
+			IsReplicated    *bool               `json:"isReplicated,omitempty"`
+			Policy          struct {
 				AllowedSelfApprovals bool    `json:"allowedSelfApprovals"`
 				Approvals            float32 `json:"approvals"`
 				Approvers            []struct {
@@ -134586,10 +134306,7 @@ type GetSecretApprovalRequestResponse struct {
 					UserId                *string `json:"userId,omitempty"`
 					Username              string  `json:"username"`
 				} `json:"approvers"`
-
-				// AutoApprovalInputsRequiredTogether Whether every rule that reads a request form field reads all of autoApprovalInputs, so a rule can approve the request only when each field has a value. False when the caller can't submit the request.
-				AutoApprovalInputsRequiredTogether bool `json:"autoApprovalInputsRequiredTogether"`
-				Bypassers                          []struct {
+				Bypassers []struct {
 					Email     *string `json:"email,omitempty"`
 					FirstName *string `json:"firstName,omitempty"`
 					LastName  *string `json:"lastName,omitempty"`
@@ -134599,11 +134316,8 @@ type GetSecretApprovalRequestResponse struct {
 				DeletedAt        *time.Time `json:"deletedAt,omitempty"`
 				EnforcementLevel string     `json:"enforcementLevel"`
 				Id               string     `json:"id"`
-
-				// IsAutoApprovalInputRequired Whether submitting the request for auto-approval needs a value for one of autoApprovalInputs, because every rule reads a request form field. False when the caller can't submit the request.
-				IsAutoApprovalInputRequired bool    `json:"isAutoApprovalInputRequired"`
-				Name                        string  `json:"name"`
-				SecretPath                  *string `json:"secretPath,omitempty"`
+				Name             string     `json:"name"`
+				SecretPath       *string    `json:"secretPath,omitempty"`
 			} `json:"policy"`
 			PolicyId  *openapi_types.UUID `json:"policyId"`
 			Reviewers []struct {
@@ -134638,48 +134352,6 @@ func (c *ClientWithResponses) GetSecretApprovalRequestWithResponse(ctx context.C
 	req := c.newRequest(http.MethodGet, "/api/v1/secret-approval-requests/{id}")
 	req.pathParam("id", id)
 	res := new(GetSecretApprovalRequestResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// SubmitSecretApprovalRequestAutoApprovalResponse is the answer to SubmitSecretApprovalRequestAutoApproval.
-type SubmitSecretApprovalRequestAutoApprovalResponse struct {
-	Response
-	JSON200 *struct {
-		// Approval The secret change request after the check.
-		Approval struct {
-			BypassReason          *string             `json:"bypassReason,omitempty"`
-			CommitMessage         *string             `json:"commitMessage,omitempty"`
-			CommitterIdentityId   *openapi_types.UUID `json:"committerIdentityId,omitempty"`
-			CommitterUserId       *openapi_types.UUID `json:"committerUserId,omitempty"`
-			Conflicts             interface{}         `json:"conflicts,omitempty"`
-			CreatedAt             time.Time           `json:"createdAt"`
-			FolderId              openapi_types.UUID  `json:"folderId"`
-			HasMerged             *bool               `json:"hasMerged,omitempty"`
-			Id                    openapi_types.UUID  `json:"id"`
-			IsReplicated          *bool               `json:"isReplicated,omitempty"`
-			PolicyId              openapi_types.UUID  `json:"policyId"`
-			Slug                  string              `json:"slug"`
-			Status                *string             `json:"status,omitempty"`
-			StatusChangedByUserId *openapi_types.UUID `json:"statusChangedByUserId,omitempty"`
-			UpdatedAt             time.Time           `json:"updatedAt"`
-		} `json:"approval"`
-
-		// AutoApprovedAt When a rule approved the request, or null when no rule approved it.
-		AutoApprovedAt *time.Time `json:"autoApprovedAt"`
-	}
-}
-
-// SubmitSecretApprovalRequestAutoApprovalWithResponse calls POST /api/v1/secret-approval-requests/{id}/auto-approval with a typed body.
-func (c *ClientWithResponses) SubmitSecretApprovalRequestAutoApprovalWithResponse(ctx context.Context, id openapi_types.UUID, body SubmitSecretApprovalRequestAutoApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitSecretApprovalRequestAutoApprovalResponse, error) {
-	return c.SubmitSecretApprovalRequestAutoApprovalWithBodyWithResponse(ctx, id, "application/json", jsonBody(body), reqEditors...)
-}
-
-// SubmitSecretApprovalRequestAutoApprovalWithBodyWithResponse calls POST /api/v1/secret-approval-requests/{id}/auto-approval.
-func (c *ClientWithResponses) SubmitSecretApprovalRequestAutoApprovalWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitSecretApprovalRequestAutoApprovalResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/secret-approval-requests/{id}/auto-approval")
-	req.pathParam("id", id)
-	req.setBody(contentType, body)
-	res := new(SubmitSecretApprovalRequestAutoApprovalResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -138809,6 +138481,46 @@ func (c *ClientWithResponses) ListUserProjectAdditionalPrivilegesWithResponse(ct
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// CreateUserProjectAdditionalPrivilegeResponse is the answer to CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeResponse struct {
+	Response
+	JSON200 *struct {
+		Privilege struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Id          openapi_types.UUID `json:"id"`
+			IsTemporary *bool              `json:"isTemporary,omitempty"`
+			Permissions []struct {
+				Action     CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                                            `json:"conditions,omitempty"`
+				Inverted   *bool                                                                                  `json:"inverted,omitempty"`
+				Subject    *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			ProjectId                string              `json:"projectId"`
+			ProjectMembershipId      *openapi_types.UUID `json:"projectMembershipId,omitempty"`
+			Slug                     string              `json:"slug"`
+			TemporaryAccessEndTime   *time.Time          `json:"temporaryAccessEndTime,omitempty"`
+			TemporaryAccessStartTime *time.Time          `json:"temporaryAccessStartTime,omitempty"`
+			TemporaryMode            *string             `json:"temporaryMode,omitempty"`
+			TemporaryRange           *string             `json:"temporaryRange,omitempty"`
+			UpdatedAt                time.Time           `json:"updatedAt"`
+			UserId                   openapi_types.UUID  `json:"userId"`
+		} `json:"privilege"`
+	}
+}
+
+// CreateUserProjectAdditionalPrivilegeWithResponse calls POST /api/v1/user-project-additional-privilege with a typed body.
+func (c *ClientWithResponses) CreateUserProjectAdditionalPrivilegeWithResponse(ctx context.Context, body CreateUserProjectAdditionalPrivilegeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserProjectAdditionalPrivilegeResponse, error) {
+	return c.CreateUserProjectAdditionalPrivilegeWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateUserProjectAdditionalPrivilegeWithBodyWithResponse calls POST /api/v1/user-project-additional-privilege.
+func (c *ClientWithResponses) CreateUserProjectAdditionalPrivilegeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateUserProjectAdditionalPrivilegeResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/user-project-additional-privilege")
+	req.setBody(contentType, body)
+	res := new(CreateUserProjectAdditionalPrivilegeResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // GetUserProjectAdditionalPrivilegeResponse is the answer to GetUserProjectAdditionalPrivilege.
 type GetUserProjectAdditionalPrivilegeResponse struct {
 	Response
@@ -139728,6 +139440,104 @@ func (c *ClientWithResponses) GetGatewayConnectedResourcesWithResponse(ctx conte
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// ListIdentityProjectAdditionalPrivilegesResponse is the answer to ListIdentityProjectAdditionalPrivileges.
+type ListIdentityProjectAdditionalPrivilegesResponse struct {
+	Response
+	JSON200 *struct {
+		Privileges []struct {
+			CreatedAt                time.Time          `json:"createdAt"`
+			Id                       openapi_types.UUID `json:"id"`
+			IsTemporary              *bool              `json:"isTemporary,omitempty"`
+			Slug                     string             `json:"slug"`
+			TemporaryAccessEndTime   *time.Time         `json:"temporaryAccessEndTime,omitempty"`
+			TemporaryAccessStartTime *time.Time         `json:"temporaryAccessStartTime,omitempty"`
+			TemporaryMode            *string            `json:"temporaryMode,omitempty"`
+			TemporaryRange           *string            `json:"temporaryRange,omitempty"`
+			UpdatedAt                time.Time          `json:"updatedAt"`
+		} `json:"privileges"`
+	}
+}
+
+// ListIdentityProjectAdditionalPrivilegesWithResponse calls GET /api/v2/identity-project-additional-privilege.
+func (c *ClientWithResponses) ListIdentityProjectAdditionalPrivilegesWithResponse(ctx context.Context, params *ListIdentityProjectAdditionalPrivilegesParams, reqEditors ...RequestEditorFn) (*ListIdentityProjectAdditionalPrivilegesResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v2/identity-project-additional-privilege")
+	if params != nil {
+		req.queryParam("identityId", params.IdentityId)
+		req.queryParam("projectId", params.ProjectId)
+	}
+	res := new(ListIdentityProjectAdditionalPrivilegesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateIdentityProjectAdditionalPrivilegeResponse is the answer to CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeResponse struct {
+	Response
+	JSON200 *struct {
+		Privilege struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Id          openapi_types.UUID `json:"id"`
+			IsTemporary *bool              `json:"isTemporary,omitempty"`
+			Permissions []struct {
+				Action     CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                                                `json:"conditions,omitempty"`
+				Inverted   *bool                                                                                      `json:"inverted,omitempty"`
+				Subject    *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			Slug                     string     `json:"slug"`
+			TemporaryAccessEndTime   *time.Time `json:"temporaryAccessEndTime,omitempty"`
+			TemporaryAccessStartTime *time.Time `json:"temporaryAccessStartTime,omitempty"`
+			TemporaryMode            *string    `json:"temporaryMode,omitempty"`
+			TemporaryRange           *string    `json:"temporaryRange,omitempty"`
+			UpdatedAt                time.Time  `json:"updatedAt"`
+		} `json:"privilege"`
+	}
+}
+
+// CreateIdentityProjectAdditionalPrivilegeWithResponse calls POST /api/v2/identity-project-additional-privilege with a typed body.
+func (c *ClientWithResponses) CreateIdentityProjectAdditionalPrivilegeWithResponse(ctx context.Context, body CreateIdentityProjectAdditionalPrivilegeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIdentityProjectAdditionalPrivilegeResponse, error) {
+	return c.CreateIdentityProjectAdditionalPrivilegeWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateIdentityProjectAdditionalPrivilegeWithBodyWithResponse calls POST /api/v2/identity-project-additional-privilege.
+func (c *ClientWithResponses) CreateIdentityProjectAdditionalPrivilegeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIdentityProjectAdditionalPrivilegeResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v2/identity-project-additional-privilege")
+	req.setBody(contentType, body)
+	res := new(CreateIdentityProjectAdditionalPrivilegeResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetIdentityProjectAdditionalPrivilegeResponse is the answer to GetIdentityProjectAdditionalPrivilege.
+type GetIdentityProjectAdditionalPrivilegeResponse struct {
+	Response
+	JSON200 *struct {
+		Privilege struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Id          openapi_types.UUID `json:"id"`
+			IsTemporary *bool              `json:"isTemporary,omitempty"`
+			Permissions []struct {
+				Action     GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                                             `json:"conditions,omitempty"`
+				Inverted   *bool                                                                                   `json:"inverted,omitempty"`
+				Subject    *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			Slug                     string     `json:"slug"`
+			TemporaryAccessEndTime   *time.Time `json:"temporaryAccessEndTime,omitempty"`
+			TemporaryAccessStartTime *time.Time `json:"temporaryAccessStartTime,omitempty"`
+			TemporaryMode            *string    `json:"temporaryMode,omitempty"`
+			TemporaryRange           *string    `json:"temporaryRange,omitempty"`
+			UpdatedAt                time.Time  `json:"updatedAt"`
+		} `json:"privilege"`
+	}
+}
+
+// GetIdentityProjectAdditionalPrivilegeWithResponse calls GET /api/v2/identity-project-additional-privilege/{id}.
+func (c *ClientWithResponses) GetIdentityProjectAdditionalPrivilegeWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetIdentityProjectAdditionalPrivilegeResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v2/identity-project-additional-privilege/{id}")
+	req.pathParam("id", id)
+	res := new(GetIdentityProjectAdditionalPrivilegeResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // GetMfaSessionStatusResponse is the answer to GetMfaSessionStatus.
 type GetMfaSessionStatusResponse struct {
 	Response
@@ -140374,30 +140184,8 @@ type CreateSecretApprovalPolicyResponse struct {
 	Response
 	JSON200 *struct {
 		Approval struct {
-			AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
-			Approvals            *float32 `json:"approvals,omitempty"`
-
-			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
-			AutoApproval *struct {
-				Inputs []struct {
-					ConnectionId openapi_types.UUID `json:"connectionId"`
-					Id           openapi_types.UUID `json:"id"`
-					Subject      string             `json:"subject"`
-				} `json:"inputs"`
-				Rules []struct {
-					Conditions []struct {
-						ConnectionId         *openapi_types.UUID  `json:"connectionId"`
-						Constraint           string               `json:"constraint"`
-						ContextConnectionIds []openapi_types.UUID `json:"contextConnectionIds"`
-						Id                   openapi_types.UUID   `json:"id"`
-						Prompt               *string              `json:"prompt"`
-						Subject              string               `json:"subject"`
-						Values               []string             `json:"values"`
-					} `json:"conditions"`
-					Id   openapi_types.UUID `json:"id"`
-					Name string             `json:"name"`
-				} `json:"rules"`
-			} `json:"autoApproval,omitempty"`
+			AllowedSelfApprovals       *bool      `json:"allowedSelfApprovals,omitempty"`
+			Approvals                  *float32   `json:"approvals,omitempty"`
 			BypassForMachineIdentities *bool      `json:"bypassForMachineIdentities,omitempty"`
 			CreatedAt                  time.Time  `json:"createdAt"`
 			DeletedAt                  *time.Time `json:"deletedAt,omitempty"`
@@ -140463,15 +140251,12 @@ type GetSecretApprovalPolicyBoardResponse struct {
 				Name string `json:"name"`
 				Slug string `json:"slug"`
 			} `json:"environments"`
-
-			// HasAutoApproval Whether the policy has auto-approval rules that can approve change requests without a review.
-			HasAutoApproval bool               `json:"hasAutoApproval"`
-			Id              openapi_types.UUID `json:"id"`
-			Name            string             `json:"name"`
-			ProjectId       string             `json:"projectId"`
-			SecretPath      string             `json:"secretPath"`
-			UpdatedAt       time.Time          `json:"updatedAt"`
-			UserApprovers   []struct {
+			Id            openapi_types.UUID `json:"id"`
+			Name          string             `json:"name"`
+			ProjectId     string             `json:"projectId"`
+			SecretPath    string             `json:"secretPath"`
+			UpdatedAt     time.Time          `json:"updatedAt"`
+			UserApprovers []struct {
 				UserId *string `json:"userId,omitempty"`
 			} `json:"userApprovers"`
 		} `json:"policy,omitempty"`
@@ -140495,30 +140280,8 @@ type DeleteSecretApprovalPolicyResponse struct {
 	Response
 	JSON200 *struct {
 		Approval struct {
-			AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
-			Approvals            *float32 `json:"approvals,omitempty"`
-
-			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
-			AutoApproval *struct {
-				Inputs []struct {
-					ConnectionId openapi_types.UUID `json:"connectionId"`
-					Id           openapi_types.UUID `json:"id"`
-					Subject      string             `json:"subject"`
-				} `json:"inputs"`
-				Rules []struct {
-					Conditions []struct {
-						ConnectionId         *openapi_types.UUID  `json:"connectionId"`
-						Constraint           string               `json:"constraint"`
-						ContextConnectionIds []openapi_types.UUID `json:"contextConnectionIds"`
-						Id                   openapi_types.UUID   `json:"id"`
-						Prompt               *string              `json:"prompt"`
-						Subject              string               `json:"subject"`
-						Values               []string             `json:"values"`
-					} `json:"conditions"`
-					Id   openapi_types.UUID `json:"id"`
-					Name string             `json:"name"`
-				} `json:"rules"`
-			} `json:"autoApproval,omitempty"`
+			AllowedSelfApprovals       *bool      `json:"allowedSelfApprovals,omitempty"`
+			Approvals                  *float32   `json:"approvals,omitempty"`
 			BypassForMachineIdentities *bool      `json:"bypassForMachineIdentities,omitempty"`
 			CreatedAt                  time.Time  `json:"createdAt"`
 			DeletedAt                  *time.Time `json:"deletedAt,omitempty"`
@@ -140554,109 +140317,13 @@ func (c *ClientWithResponses) DeleteSecretApprovalPolicyWithResponse(ctx context
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
-// GetSecretApprovalPolicyResponse is the answer to GetSecretApprovalPolicy.
-type GetSecretApprovalPolicyResponse struct {
-	Response
-	JSON200 *struct {
-		Approval struct {
-			AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
-			Approvals            *float32 `json:"approvals,omitempty"`
-			Approvers            []struct {
-				Id       *string                                                         `json:"id,omitempty"`
-				Type     GetSecretApprovalPolicy200JSONResponseBodyApprovalApproversType `json:"type"`
-				Username *string                                                         `json:"username,omitempty"`
-			} `json:"approvers"`
-
-			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
-			AutoApproval *struct {
-				Inputs []struct {
-					ConnectionId openapi_types.UUID `json:"connectionId"`
-					Id           openapi_types.UUID `json:"id"`
-					Subject      string             `json:"subject"`
-				} `json:"inputs"`
-				Rules []struct {
-					Conditions []struct {
-						ConnectionId         *openapi_types.UUID  `json:"connectionId"`
-						Constraint           string               `json:"constraint"`
-						ContextConnectionIds []openapi_types.UUID `json:"contextConnectionIds"`
-						Id                   openapi_types.UUID   `json:"id"`
-						Prompt               *string              `json:"prompt"`
-						Subject              string               `json:"subject"`
-						Values               []string             `json:"values"`
-					} `json:"conditions"`
-					Id   openapi_types.UUID `json:"id"`
-					Name string             `json:"name"`
-				} `json:"rules"`
-			} `json:"autoApproval,omitempty"`
-			BypassForMachineIdentities *bool `json:"bypassForMachineIdentities,omitempty"`
-			Bypassers                  []struct {
-				Id       *string                                                         `json:"id,omitempty"`
-				Type     GetSecretApprovalPolicy200JSONResponseBodyApprovalBypassersType `json:"type"`
-				Username *string                                                         `json:"username,omitempty"`
-			} `json:"bypassers"`
-			CreatedAt time.Time  `json:"createdAt"`
-			DeletedAt *time.Time `json:"deletedAt,omitempty"`
-
-			// EnforceOnSecretImports When true, imports from the same project into the folders this policy governs must respect approval policies, so changes to their values need approval. Existing imports that read their source directly are not changed and have to be recreated. Imports from other projects are not affected.
-			EnforceOnSecretImports bool               `json:"enforceOnSecretImports"`
-			EnforcementLevel       *string            `json:"enforcementLevel,omitempty"`
-			EnvId                  openapi_types.UUID `json:"envId"`
-			Environment            struct {
-				Id   string `json:"id"`
-				Name string `json:"name"`
-				Slug string `json:"slug"`
-			} `json:"environment"`
-			Environments []struct {
-				Id   string `json:"id"`
-				Name string `json:"name"`
-				Slug string `json:"slug"`
-			} `json:"environments"`
-			Id         openapi_types.UUID `json:"id"`
-			Name       string             `json:"name"`
-			ProjectId  string             `json:"projectId"`
-			SecretPath string             `json:"secretPath"`
-			UpdatedAt  time.Time          `json:"updatedAt"`
-		} `json:"approval"`
-	}
-}
-
-// GetSecretApprovalPolicyWithResponse calls GET /api/v2/secret-approvals/{sapId}.
-func (c *ClientWithResponses) GetSecretApprovalPolicyWithResponse(ctx context.Context, sapId string, reqEditors ...RequestEditorFn) (*GetSecretApprovalPolicyResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v2/secret-approvals/{sapId}")
-	req.pathParam("sapId", sapId)
-	res := new(GetSecretApprovalPolicyResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
 // UpdateSecretApprovalPolicyResponse is the answer to UpdateSecretApprovalPolicy.
 type UpdateSecretApprovalPolicyResponse struct {
 	Response
 	JSON200 *struct {
 		Approval struct {
-			AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
-			Approvals            *float32 `json:"approvals,omitempty"`
-
-			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
-			AutoApproval *struct {
-				Inputs []struct {
-					ConnectionId openapi_types.UUID `json:"connectionId"`
-					Id           openapi_types.UUID `json:"id"`
-					Subject      string             `json:"subject"`
-				} `json:"inputs"`
-				Rules []struct {
-					Conditions []struct {
-						ConnectionId         *openapi_types.UUID  `json:"connectionId"`
-						Constraint           string               `json:"constraint"`
-						ContextConnectionIds []openapi_types.UUID `json:"contextConnectionIds"`
-						Id                   openapi_types.UUID   `json:"id"`
-						Prompt               *string              `json:"prompt"`
-						Subject              string               `json:"subject"`
-						Values               []string             `json:"values"`
-					} `json:"conditions"`
-					Id   openapi_types.UUID `json:"id"`
-					Name string             `json:"name"`
-				} `json:"rules"`
-			} `json:"autoApproval,omitempty"`
+			AllowedSelfApprovals       *bool      `json:"allowedSelfApprovals,omitempty"`
+			Approvals                  *float32   `json:"approvals,omitempty"`
 			BypassForMachineIdentities *bool      `json:"bypassForMachineIdentities,omitempty"`
 			CreatedAt                  time.Time  `json:"createdAt"`
 			DeletedAt                  *time.Time `json:"deletedAt,omitempty"`

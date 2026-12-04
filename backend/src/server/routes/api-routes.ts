@@ -14,6 +14,7 @@ import { ApiDocsTags } from "@app/lib/api-docs";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 import { readLimit } from "@app/server/config/rateLimiter";
+import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 import { registerMcpResourceMetadataRouter, registerMcpRouter } from "@app/server/routes/mcp/mcp-router";
 import { registerOauthServerMetadataRouter } from "@app/server/routes/v1/oauth-router";
 import { MCP_ENDPOINT_PATH } from "@app/services/oauth-client/oauth-client-fns";
@@ -28,8 +29,7 @@ histogram.enable();
 
 type TApiRoutesDeps = {
   instanceConfigService: Pick<TInstanceConfigService, "getSettings" | "getOverridableEnv">;
-  billing: TDomains["billing"];
-  inAppNotifications: TDomains["inAppNotifications"];
+  domains: TDomains;
   isApiRunModeEnabled: boolean;
 };
 
@@ -37,8 +37,9 @@ type TApiRoutesDeps = {
 // building the services behind them: route definitions alone decide the OpenAPI spec.
 export const registerApiRoutes = async (
   server: FastifyZodProvider,
-  { instanceConfigService, billing, inAppNotifications, isApiRunModeEnabled }: TApiRoutesDeps
+  { instanceConfigService, domains, isApiRunModeEnabled }: TApiRoutesDeps
 ) => {
+  const { billing, inAppNotifications } = domains;
   server.route({
     method: "GET",
     url: "/api/status",
@@ -113,25 +114,34 @@ export const registerApiRoutes = async (
         await v1Server.register(
           async (orgServer: FastifyZodProvider) => {
             await registerOrgPlanRouter(orgServer, billing);
-            await registerBillingRouter(orgServer, billing);
+            await registerBillingRouter(orgServer, {
+              billingOverviewService: billing.billingOverviewService,
+              usageBreakdownService: billing.usageBreakdownService,
+              subscriptionService: billing.subscriptionService,
+              trialService: billing.trialService,
+              telemetry: domainTelemetryRecorder(() => server.services.telemetry)
+            });
           },
           { prefix: "/organizations" }
         );
         await v1Server.register(
           async (notificationsServer: FastifyZodProvider) => {
-            await registerInAppNotificationsRouter(notificationsServer, inAppNotifications);
+            await registerInAppNotificationsRouter(notificationsServer, {
+              inAppNotificationInboxService: inAppNotifications.inAppNotificationInboxService,
+              telemetry: domainTelemetryRecorder(() => server.services.telemetry)
+            });
           },
           { prefix: "/notifications" }
         );
         await v1Server.register(registerV1EERoutes);
-        await v1Server.register(registerV1Routes);
+        await v1Server.register(registerV1Routes, { domains });
       },
       { prefix: "/api/v1" }
     );
     await server.register(
       async (v2Server) => {
         await v2Server.register(registerV2EERoutes);
-        await v2Server.register(registerV2Routes);
+        await v2Server.register(registerV2Routes, { domains });
       },
       { prefix: "/api/v2" }
     );

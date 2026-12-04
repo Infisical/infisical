@@ -440,7 +440,7 @@ describe("list-audit-logs", () => {
       "tools/call",
       { name: "list-audit-logs", arguments: { projectId: "project-id", ...args } },
       {
-        project: { getAProject: vi.fn().mockResolvedValue({ id: "project-id", type: projectType }) },
+        projectManagement: { getProject: vi.fn().mockResolvedValue({ id: "project-id", type: projectType }) },
         auditLog: { recordPermissionDenied: vi.fn(), createAuditLog, listAuditLogs }
       }
     );

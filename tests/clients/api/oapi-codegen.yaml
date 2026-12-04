@@ -1100,3 +1100,17 @@ output-options:
     - createPamFolder
     - createPamAccessApprovalPolicy
     - getPamAccessApprovalPolicyAutoApprovalCatalog
+    - createIdentityProjectAdditionalPrivilege
+    - createIdentityProjectPermanentPrivilegeV1
+    - createProjectRoleV1
+    - createUserProjectAdditionalPrivilege
+    - updateOrganizationGroupMembership
+    - updateProjectRoleV1
+    - deleteProjectRoleV1
+    - getIdentityProjectAdditionalPrivilege
+    - getOrganizationGroupMembership
+    - getProjectRoleByIdV1
+    - getProjectRoleBySlugV1
+    - listAccessibleOrganizationsWithSubOrgs
+    - listIdentityProjectAdditionalPrivileges
+    - listProjectRolesV1

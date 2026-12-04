@@ -19,7 +19,6 @@ import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { countReturnedSecrets, secretImportSearchSlot } from "@app/server/plugins/secrets-org-budget";
 import { OauthScope } from "@app/services/oauth-client/oauth-scope";
 import { SOFT_DELETE_GRACE_DAYS } from "@app/services/project-env/project-env-queue";
-import { ProjectFilterType } from "@app/services/project/project-types";
 import {
   PersonalOverridesBehavior,
   SecretImportReferencesBehavior,
@@ -246,7 +245,7 @@ export const registerSecretManagerTools = ({
     },
     async () => {
       $assertCanSeeProjectContents();
-      const { projects } = await server.services.project.getProjects({
+      const { projects } = await server.services.projectManagement.listProjects({
         ...actor,
         includeRoles: false,
         type: ProjectType.SecretManager
@@ -1147,9 +1146,9 @@ export const registerSecretManagerTools = ({
     async ({ projectId, environmentSlug, secretPath, secretKey, eventTypes, startDate, endDate, offset, limit }) => {
       // The connection's scopes are for Secrets Management, so other products' logs stay out of the tool, including
       // PAM's, which PAM's own permissions decide rather than the project's.
-      const project = await server.services.project.getAProject({
+      const project = await server.services.projectManagement.getProject({
         ...actor,
-        filter: { type: ProjectFilterType.ID, projectId }
+        filter: { projectId }
       });
       if (project.type !== ProjectType.SecretManager) {
         throw new BadRequestError({
