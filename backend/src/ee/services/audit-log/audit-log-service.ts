@@ -31,6 +31,7 @@ import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import {
   buildCertificateFilter,
+  getSerialNumberSpellingsInEitherCase,
   parseCertificateFilterValue,
   TAuditLogCertificateFilter
 } from "./audit-log-certificate-filter";
@@ -97,8 +98,9 @@ export const auditLogServiceFactory = ({
   resolvePamAuditScope
 }: TAuditLogServiceFactoryDep): TAuditLogServiceFactory => {
   // The certificate row supplies the ID and serial that events record, so a thumbprint (which no event records) or
-  // an ID still finds events that only carry the serial, and the reverse. The input's own serial spellings are kept
-  // so a certificate whose row was removed still matches its events.
+  // an ID still finds events that only carry the serial, and the reverse. A second lookup by the matched serials
+  // collects every copy of a certificate that was deleted and imported again, whose events carry a different ID.
+  // The input's own serial spellings are kept so a certificate whose row was removed still matches its events.
   const $resolveCertificateFilter = async ({
     value,
     orgId,
@@ -124,7 +126,15 @@ export const auditLogServiceFactory = ({
       fingerprintSha256: parsed.fingerprintSha256
     });
 
-    return buildCertificateFilter(parsed, matches);
+    const searchedSerials = new Set(parsed.serialNumbers);
+    const matchedSerials = [
+      ...new Set(matches.flatMap((match) => getSerialNumberSpellingsInEitherCase(match.serialNumber)))
+    ].filter((serialNumber) => !searchedSerials.has(serialNumber));
+    const copies = matchedSerials.length
+      ? await certificateDAL.findByAnyIdentifierInOrg({ orgId, projectId, serialNumbers: matchedSerials })
+      : [];
+
+    return buildCertificateFilter(parsed, [...matches, ...copies]);
   };
 
   const listAuditLogs: TAuditLogServiceFactory["listAuditLogs"] = async ({ actor, filter }) => {

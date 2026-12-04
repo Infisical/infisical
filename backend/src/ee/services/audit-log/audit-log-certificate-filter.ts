@@ -25,7 +25,9 @@ export const CERTIFICATE_SERIAL_METADATA_KEYS = [
   "serialNumber",
   "issuedSerialNumber",
   "existingCertificateSerial",
-  "previousSerialNumber"
+  "previousSerialNumber",
+  "replacedSerialNumber",
+  "serverCertificateSerialNumber"
 ] as const satisfies readonly TEventMetadataKey[];
 
 export const CERTIFICATE_SERIAL_LIST_METADATA_KEYS = [
@@ -42,6 +44,13 @@ export type TParsedCertificateFilterValue = {
   serialNumbers: string[];
   fingerprintSha1?: string;
   fingerprintSha256?: string;
+};
+
+// Discovery stores serials in uppercase (Node's X509Certificate) and issuance in lowercase, and every lookup
+// compares strings exactly, so each spelling is matched in both cases.
+export const getSerialNumberSpellingsInEitherCase = (serialNumber: string) => {
+  const spellings = getSerialNumberSpellings(serialNumber.toLowerCase());
+  return [...new Set([serialNumber, ...spellings, ...spellings.map((spelling) => spelling.toUpperCase())])];
 };
 
 const SEPARATORS_RE = new RE2("[\\s:-]", "g");
@@ -61,7 +70,7 @@ export const parseCertificateFilterValue = (value: string): TParsedCertificateFi
   if (!hex || hex.length > MAX_HEX_LENGTH || !HEX_RE.test(hex)) return null;
 
   return {
-    serialNumbers: getSerialNumberSpellings(hex),
+    serialNumbers: getSerialNumberSpellingsInEitherCase(hex),
     ...(hex.length === 40 && { fingerprintSha1: formatFingerprint(hex) }),
     ...(hex.length === 64 && { fingerprintSha256: formatFingerprint(hex) })
   };
@@ -73,6 +82,9 @@ export const buildCertificateFilter = (
 ): TAuditLogCertificateFilter => ({
   certificateIds: [...new Set([...(parsed.certificateId ? [parsed.certificateId] : []), ...matches.map((m) => m.id)])],
   serialNumbers: [
-    ...new Set([...parsed.serialNumbers, ...matches.flatMap((match) => getSerialNumberSpellings(match.serialNumber))])
+    ...new Set([
+      ...parsed.serialNumbers,
+      ...matches.flatMap((match) => getSerialNumberSpellingsInEitherCase(match.serialNumber))
+    ])
   ]
 });

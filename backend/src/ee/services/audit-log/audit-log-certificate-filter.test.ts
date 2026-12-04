@@ -23,6 +23,14 @@ describe("parseCertificateFilterValue", () => {
     expect(parsed?.fingerprintSha256).toBeUndefined();
   });
 
+  test("serial spellings are matched in both cases", () => {
+    const parsed = parseCertificateFilterValue("8a:1b:2c");
+
+    expect(parsed?.serialNumbers).toEqual(
+      expect.arrayContaining(["8a1b2c", "8A1B2C", "8a1b2c".padStart(40, "0"), "8A1B2C".padStart(40, "0")])
+    );
+  });
+
   test("a 40-character value is looked up as a serial and as a SHA-1 thumbprint", () => {
     const parsed = parseCertificateFilterValue(SHA1_HEX.toUpperCase());
 
@@ -60,6 +68,19 @@ describe("buildCertificateFilter", () => {
     expect(filter.serialNumbers).toContain("8a1b2c");
     expect(filter.serialNumbers).toContain("8a1b2c".padStart(40, "0"));
     expect(new Set(filter.serialNumbers).size).toBe(filter.serialNumbers.length);
+  });
+
+  test("a matched certificate stored with an uppercase serial is matched in both cases", () => {
+    const parsed = parseCertificateFilterValue("3f2504e0-4f89-41d3-9a0c-0305e82c3301");
+    if (!parsed) throw new Error("expected the ID to parse");
+
+    const filter = buildCertificateFilter(parsed, [
+      { id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301", serialNumber: "35DC448B14D86FC1DE6603CC4F8A06D1E90C4EA0" }
+    ]);
+
+    expect(filter.serialNumbers).toEqual(
+      expect.arrayContaining(["35DC448B14D86FC1DE6603CC4F8A06D1E90C4EA0", "35dc448b14d86fc1de6603cc4f8a06d1e90c4ea0"])
+    );
   });
 
   test("a certificate ID input keeps the ID even when no row matches", () => {

@@ -348,10 +348,15 @@ describe("listAuditLogs certificate filter", () => {
   const SERIAL = "8a1b2c".padStart(40, "0");
   const CERT_ID = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 
-  const createListHarness = (matches: { id: string; serialNumber: string }[] = []) => {
+  type TMatch = { id: string; serialNumber: string };
+  type TLookup = { certificateId?: string; serialNumbers: string[] };
+
+  const createListHarness = (matches: TMatch[] | ((lookup: TLookup) => TMatch[]) = []) => {
     const auditLogDAL = { find: vi.fn<(arg: Record<string, unknown>) => Promise<never[]>>(async () => []) };
     const certificateDAL = {
-      findByAnyIdentifierInOrg: vi.fn<(arg: Record<string, unknown>) => Promise<typeof matches>>(async () => matches)
+      findByAnyIdentifierInOrg: vi.fn<(lookup: TLookup) => Promise<TMatch[]>>(async (lookup) =>
+        typeof matches === "function" ? matches(lookup) : matches
+      )
     };
     const licenseService = new FakeLicenseService();
     licenseService.defaultPlan = { ...licenseService.defaultPlan, auditLogs: true };
@@ -423,6 +428,54 @@ describe("listAuditLogs certificate filter", () => {
     await expect(list("not-a-cert")).rejects.toThrow(BadRequestError);
     expect(certificateDAL.findByAnyIdentifierInOrg).not.toHaveBeenCalled();
     expect(auditLogDAL.find).not.toHaveBeenCalled();
+  });
+
+  test("an ID search collects every copy that shares the certificate's serial", async () => {
+    const REIMPORTED_ID = "9b2e1c44-7d1a-4f0e-8c3b-2a6f5d4e3c21";
+    const { list, auditLogDAL, certificateDAL } = createListHarness((lookup) => {
+      if (lookup.certificateId) return [{ id: REIMPORTED_ID, serialNumber: SERIAL }];
+      return lookup.serialNumbers.includes(SERIAL)
+        ? [
+            { id: CERT_ID, serialNumber: SERIAL },
+            { id: REIMPORTED_ID, serialNumber: SERIAL }
+          ]
+        : [];
+    });
+
+    await list(REIMPORTED_ID);
+
+    expect(certificateDAL.findByAnyIdentifierInOrg).toHaveBeenCalledTimes(2);
+    expect(certificateDAL.findByAnyIdentifierInOrg.mock.calls[1][0].serialNumbers).toContain(SERIAL);
+    const { certificateFilter } = auditLogDAL.find.mock.calls[0][0] as {
+      certificateFilter: { certificateIds: string[]; serialNumbers: string[] };
+    };
+    expect(certificateFilter.certificateIds).toEqual([REIMPORTED_ID, CERT_ID]);
+  });
+
+  test("a serial search finds every copy in one lookup", async () => {
+    const { list, certificateDAL } = createListHarness([{ id: CERT_ID, serialNumber: SERIAL }]);
+
+    await list(SERIAL);
+
+    expect(certificateDAL.findByAnyIdentifierInOrg).toHaveBeenCalledTimes(1);
+  });
+
+  test("a serial typed in lowercase finds a certificate stored with an uppercase serial", async () => {
+    const UPPERCASE_SERIAL = "35DC448B14D86FC1DE6603CC4F8A06D1E90C4EA0";
+    const { list, auditLogDAL, certificateDAL } = createListHarness((lookup) =>
+      lookup.serialNumbers.includes(UPPERCASE_SERIAL) ? [{ id: CERT_ID, serialNumber: UPPERCASE_SERIAL }] : []
+    );
+
+    await list(UPPERCASE_SERIAL.toLowerCase());
+
+    expect(certificateDAL.findByAnyIdentifierInOrg).toHaveBeenCalledTimes(1);
+    const { certificateFilter } = auditLogDAL.find.mock.calls[0][0] as {
+      certificateFilter: { certificateIds: string[]; serialNumbers: string[] };
+    };
+    expect(certificateFilter.certificateIds).toEqual([CERT_ID]);
+    expect(certificateFilter.serialNumbers).toEqual(
+      expect.arrayContaining([UPPERCASE_SERIAL, UPPERCASE_SERIAL.toLowerCase()])
+    );
   });
 
   test("a certificate imported again after deletion matches the events of every copy", async () => {
