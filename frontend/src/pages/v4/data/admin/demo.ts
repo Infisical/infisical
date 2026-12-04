@@ -442,6 +442,7 @@ export const adminDemo: AdminAdapter = {
     const {
       slackClientId,
       slackClientSecret,
+      slackSigningSecret,
       microsoftTeamsAppId,
       microsoftTeamsClientSecret,
       microsoftTeamsBotId,
@@ -476,7 +477,7 @@ export const adminDemo: AdminAdapter = {
       slack: {
         clientId: slackClientId ?? current.slack.clientId,
         clientSecret: slackClientSecret ?? current.slack.clientSecret,
-        signingSecret: current.slack.signingSecret
+        signingSecret: slackSigningSecret ?? current.slack.signingSecret
       },
       microsoftTeams: {
         appId: microsoftTeamsAppId ?? current.microsoftTeams.appId,
