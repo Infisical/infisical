@@ -185,7 +185,7 @@ func TestPamAccessAutoApproval_Catalog(t *testing.T) {
 
 		// Action
 		res, err := tn.Admin.API.GetPamAccessAutoApprovalCatalogWithResponse(t.Context(), &api.GetPamAccessAutoApprovalCatalogParams{
-			Scope: api.GetPamAccessAutoApprovalCatalogParamsScopePamFolder, Id: g.folder.ID,
+			Scope: api.GetPamAccessAutoApprovalCatalogParamsScopePamFolder, Id: g.folder.ID.String(),
 		})
 
 		// Assert
@@ -208,7 +208,7 @@ func TestPamAccessAutoApproval_Catalog(t *testing.T) {
 
 		// Action
 		res, err := g.requester.API.GetPamAccessAutoApprovalCatalogWithResponse(t.Context(), &api.GetPamAccessAutoApprovalCatalogParams{
-			Scope: api.GetPamAccessAutoApprovalCatalogParamsScopePamFolder, Id: g.folder.ID,
+			Scope: api.GetPamAccessAutoApprovalCatalogParamsScopePamFolder, Id: g.folder.ID.String(),
 		})
 
 		// Assert
@@ -225,7 +225,7 @@ func TestPamAccessAutoApproval_Catalog(t *testing.T) {
 
 		// Action
 		res, err := tn.Admin.API.ListPamAccessAutoApprovalOptionsWithResponse(t.Context(), &api.ListPamAccessAutoApprovalOptionsParams{
-			Scope: api.ListPamAccessAutoApprovalOptionsParamsScopePamFolder, Id: g.folder.ID,
+			Scope: api.ListPamAccessAutoApprovalOptionsParamsScopePamFolder, Id: g.folder.ID.String(),
 			ConnectionId: uuid.New(), Subject: "issue", Constraint: "is-one-of",
 		})
 
