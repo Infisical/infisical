@@ -9,7 +9,7 @@ A large enough quantum computer could break the public-key algorithms that most 
 
 | Area | Post-quantum | Setup |
 | --- | --- | --- |
-| [Data at rest](#data-at-rest) | ✓ | None |
+| [Data at rest](#data-at-rest) | ✓ | None (except [legacy projects](#legacy-projects)) |
 | [Data in transit, Infisical Cloud and dedicated](#infisical-cloud-and-dedicated-instances) | ✓ | None (the client has to support `X25519MLKEM768`) |
 | [Data in transit, self-hosted](#self-hosted-instances) | ✓ | Configure your load balancer or ingress |
 | [Signatures in Certificate Manager and KMS](#post-quantum-signatures) | ✓ | Choose an ML-DSA key (Enterprise plan) |
@@ -18,13 +18,19 @@ A large enough quantum computer could break the public-key algorithms that most 
 
 Infisical encrypts secrets and other sensitive data at rest with [AES-256-GCM](/internals/security#cryptography), a symmetric cipher. Quantum attacks don't break AES-256, so you don't need to configure anything for data at rest.
 
-<Note>
-  A small number of projects created before Infisical moved to KMS encryption still use the original end-to-end encryption scheme, which protects project keys with X25519, a classical algorithm that isn't post-quantum. Infisical will migrate these remaining projects to KMS encryption and retire the legacy scheme.
-</Note>
-
 <Tip>
   If you self-host Infisical and generated `ENCRYPTION_KEY` with `openssl rand -hex 16`, the key has 128 bits of entropy. To get a full 256-bit key, [rotate the encryption key](/self-hosting/guides/rotating-the-encryption-key).
 </Tip>
+
+### Legacy projects
+
+A small number of projects created before Infisical moved to KMS encryption still use the original end-to-end encryption scheme. This protects project keys with X25519, a classical algorithm that isn't post-quantum.
+
+We're already working on moving these projects to KMS encryption, automatically where we can. On Infisical Cloud, owners of projects that can't be moved automatically will be contacted and given 60 days to migrate or export them. Projects still on the legacy scheme after that will be deleted.
+
+<Info>
+  Self-hosted projects are never deleted automatically.
+</Info>
 
 ## Data in transit
 
