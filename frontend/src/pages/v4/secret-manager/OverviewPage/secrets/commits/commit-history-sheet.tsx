@@ -23,6 +23,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import {
   Sheet,
   SheetBody,
@@ -52,7 +53,6 @@ import { wasErrorReported } from "@app/hooks/api/reactQuery";
 
 import { errorMessage } from "../../../../access/toast";
 import { copyText } from "../../../../clipboard";
-import { NoResultsState } from "../../../../components/no-results-state";
 import { ShowMoreFooter } from "../../../../components/show-more-footer";
 import { useV4Adapter } from "../../../../data/adapters";
 import { kindTone } from "../../../resource-kind";

@@ -18,6 +18,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { Loader } from "@infisical/cipher/ui/loader";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
@@ -34,7 +35,6 @@ import {
   KmipClientOrderBy,
   type TKmipClient
 } from "@app/hooks/api/kmip/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useDebounced } from "../../access/org/use-debounced";
 import { useOrgId, useProjectPermission } from "../../access/permissions";

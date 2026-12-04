@@ -14,6 +14,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { FloatingActionBar } from "@infisical/cipher/ui/floating-action-bar";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
@@ -28,7 +29,6 @@ import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import type { TProjectPermission } from "@app/hooks/api/roles/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { Gate, ListToolbar, Muted } from "../ui";
 import { AccessTreeSheet } from "./access-tree-sheet";

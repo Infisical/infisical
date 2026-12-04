@@ -14,6 +14,7 @@ import {
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 
 import {
@@ -25,7 +26,6 @@ import type { TPkiSync } from "@app/hooks/api/pkiSyncs/types";
 
 import { useOrgId } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
-import { NoResultsState } from "../../components/no-results-state";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";

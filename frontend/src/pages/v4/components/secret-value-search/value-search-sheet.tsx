@@ -99,7 +99,6 @@ const Results = ({
         if (!memberProjectIds.has(match.projectId)) return <SmallText muted>No access</SmallText>;
         return (
           <RowLink
-            className="justify-end"
             link={{
               to: overview,
               params: { orgId, projectId: match.projectId },

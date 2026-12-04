@@ -22,6 +22,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, InlineItem, Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Select } from "@infisical/cipher/ui/select";
@@ -47,7 +48,6 @@ import {
   type MachineAuthTemplateUsage,
   MachineIdentityAuthMethod
 } from "@app/hooks/api/identityAuthTemplates/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";

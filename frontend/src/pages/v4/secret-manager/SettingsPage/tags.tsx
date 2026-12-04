@@ -30,6 +30,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Meta } from "@infisical/cipher/ui/text";
 import slugify from "@sindresorhus/slugify";
 import { z } from "zod";
@@ -44,7 +45,6 @@ import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { saved } from "../../access/toast";
 import { AccessRestricted, ListToolbar, Muted, RESTRICTED, usePagedList } from "../../access/ui";
-import { NoResultsState } from "../../components/no-results-state";
 import { useV4Adapter } from "../../data/adapters";
 
 import styles from "./tags.module.css";

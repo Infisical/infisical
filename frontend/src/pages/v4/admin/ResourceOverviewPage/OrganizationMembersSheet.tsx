@@ -10,6 +10,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import {
   Sheet,
@@ -23,7 +24,6 @@ import { MailIcon, UserMinusIcon } from "lucide-react";
 import { OrgMembershipRole } from "@app/helpers/roles";
 import type { OrganizationWithProjects } from "@app/hooks/api/admin/types";
 import { OrgMembershipStatus } from "@app/hooks/api/organization/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";

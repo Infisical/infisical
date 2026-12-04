@@ -3,10 +3,10 @@ import { FilterBar, type FilterBarFilter } from "@infisical/cipher/patterns/filt
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Input } from "@infisical/cipher/ui/input";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 
 import type { TPamAccountListItem, TPamAccountTypeMetadata } from "@app/hooks/api/pam";
 import { useDebounce } from "@app/hooks/useDebounce";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { useV4Adapter } from "../../data/adapters";
 import { AccessState, AccountMenu, AccountName, type useAccountOverlays } from "./account-rows";

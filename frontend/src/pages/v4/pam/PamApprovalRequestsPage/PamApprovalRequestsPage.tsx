@@ -5,6 +5,7 @@ import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
@@ -13,7 +14,6 @@ import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { PamAccessType, type TPamAccessRequest } from "@app/hooks/api/pam";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { usePageSize } from "../../components/use-page-size";

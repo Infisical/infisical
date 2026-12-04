@@ -16,6 +16,7 @@ import { Json, type JsonValue } from "@infisical/cipher/ui/json";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import {
   Sheet,
@@ -56,7 +57,6 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { useDebounced } from "../../access/org/use-debounced";
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { AccessRestricted } from "../../access/ui";
-import { NoResultsState } from "../../components/no-results-state";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { useUpgradeGate } from "../../license";

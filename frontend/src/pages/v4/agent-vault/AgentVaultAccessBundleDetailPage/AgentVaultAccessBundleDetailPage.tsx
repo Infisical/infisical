@@ -31,6 +31,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { DetailLayout, Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams } from "@tanstack/react-router";
@@ -54,7 +55,6 @@ import type {
 } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useAgentVaultSheetState } from "@app/hooks/useAgentVaultSheetState";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { Dash } from "../../access/org/detail-parts";
 import { useProjectPermission } from "../../access/permissions";

@@ -24,6 +24,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Select } from "@infisical/cipher/ui/select";
 import {
@@ -47,7 +48,6 @@ import {
 } from "@app/hooks/api/pam";
 import { PamSheetTab, usePamSheetState } from "@app/hooks/usePamSheetState";
 import { slugSchema } from "@app/lib/schemas";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { failed, saved, toast } from "../../access/toast";

@@ -11,6 +11,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
@@ -20,7 +21,6 @@ import { FileSignatureIcon, LockOpenIcon } from "lucide-react";
 import { KmsKeyUsage, type TCmek } from "@app/hooks/api/cmeks/types";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { useDebounce } from "@app/hooks/useDebounce";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { failed, saved, toast } from "../../access/toast";
 import { AccessRestricted } from "../../access/ui";

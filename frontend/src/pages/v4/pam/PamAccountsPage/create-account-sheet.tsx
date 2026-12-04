@@ -9,6 +9,7 @@ import { Input } from "@infisical/cipher/ui/input";
 import { Inset } from "@infisical/cipher/ui/inset";
 import { Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { RadioGroup, RadioGroupCard } from "@infisical/cipher/ui/radio-group";
 import { Select } from "@infisical/cipher/ui/select";
 import { Meta, Text } from "@infisical/cipher/ui/text";
@@ -27,7 +28,6 @@ import {
   PamResourcePermissionActions,
   type TPamAccountTemplateWithCount
 } from "@app/hooks/api/pam";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { useOrgId } from "../../access/permissions";

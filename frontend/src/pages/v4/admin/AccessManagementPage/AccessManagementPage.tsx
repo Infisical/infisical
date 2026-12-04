@@ -19,6 +19,7 @@ import { FloatingActionBar } from "@infisical/cipher/ui/floating-action-bar";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 
@@ -26,7 +27,6 @@ import { InstanceUserManagementUpgradeIntent } from "@app/components/license/Upg
 import { PageTitle } from "@app/components/PageTitle";
 import { useDebounce } from "@app/hooks";
 import type { User } from "@app/hooks/api/users/types";
-import { NoResultsState } from "@app/pages/v4/components/no-results-state";
 
 import { saved } from "../../access/toast";
 import { Muted } from "../../access/ui";

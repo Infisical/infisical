@@ -5,6 +5,7 @@ import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { HeaderSearch } from "@infisical/cipher/ui/header-search";
 import { Inline } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { StatusText } from "@infisical/cipher/ui/text";
@@ -16,7 +17,6 @@ import type {
 } from "@app/hooks/api/secretInsights/types";
 
 import { useOrgId } from "../../../access/permissions";
-import { NoResultsState } from "../../../components/no-results-state";
 import { v4Path } from "../../../links";
 
 const COLLAPSED_ROW_COUNT = 4;

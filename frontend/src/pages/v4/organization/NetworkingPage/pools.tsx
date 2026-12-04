@@ -8,6 +8,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import {
   Sheet,
@@ -37,7 +38,6 @@ import { IdentityAuthMethod } from "@app/hooks/api/identities/enums";
 import { useOrgPermission } from "../../access/permissions";
 import { toast } from "../../access/toast";
 import { RESTRICTED, usePagedList } from "../../access/ui";
-import { NoResultsState } from "../../components/no-results-state";
 import { ProviderLabel, providerOf } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
