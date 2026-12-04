@@ -167,7 +167,7 @@ function ProviderSelect({ onSelect }: { onSelect: (type: SecretRotation) => void
         value: type,
         title: SECRET_ROTATION_MAP[type].name,
         description: ROTATION_DESCRIPTIONS[type],
-        eyebrow: apps.join(" or "),
+        corner: apps.join(" or "),
         media: <ProviderIcon icon={SECRET_ROTATION_MAP[type].image} alt="" size="xl" />,
         keywords: [type, ...apps]
       };
