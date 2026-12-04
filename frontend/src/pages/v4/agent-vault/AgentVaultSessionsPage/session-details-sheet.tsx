@@ -209,7 +209,6 @@ const EditSessionDialog = ({
               <Stack gap={16}>
                 <Field label="Label" optional error={labelError}>
                   <Input
-                    autoFocus
                     value={label}
                     placeholder="Nightly deploy"
                     invalid={Boolean(labelError)}
