@@ -194,8 +194,9 @@ export const BuildkiteSyncFns = {
     const policyConflicts: { key: string; existingKey: string }[] = [];
     Object.keys(secretMap).forEach((key) => {
       const sameKeySecret = secretsByLowerCaseKey.get(key.toLowerCase());
-      // An empty value is never written, so the old secret is left to the stale secret deletion below
-      if (!sameKeySecret || sameKeySecret.key === key || !secretMap[key].value) return;
+      // Checked even for an empty value, which is never written: the stale secret deletion below would otherwise delete
+      // a secret with a policy that the next sync with a value would recreate without one
+      if (!sameKeySecret || sameKeySecret.key === key) return;
 
       const conflict = { key, existingKey: sameKeySecret.key };
       if (!isStale(sameKeySecret)) unmanagedConflicts.push(conflict);
