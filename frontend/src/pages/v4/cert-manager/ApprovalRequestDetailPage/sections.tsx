@@ -5,8 +5,12 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Grid } from "@infisical/cipher/ui/layout";
 import { type DataListItem, DataList, List, ListRow } from "@infisical/cipher/ui/list";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
+import { StatusText } from "@infisical/cipher/ui/text";
 
-import type { TApprovalRequest } from "@app/hooks/api/approvalRequests/types";
+import {
+  ApprovalRequestStatus,
+  type TApprovalRequest
+} from "@app/hooks/api/approvalRequests/types";
 import {
   certKeyAlgorithmToNameMap,
   EXTENDED_KEY_USAGES_OPTIONS,
@@ -19,6 +23,7 @@ import {
   MONOSPACED_SCOPE_FIELDS
 } from "@app/hooks/api/signers/types";
 
+import { formatDateTime } from "../../access/roles";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref } from "../../links";
 import { certDataOf, signingDataOf } from "../components/approval";
@@ -57,6 +62,13 @@ export const CertificateSections = ({
   const { data: profile, isPending: profilePending } = approvals.useProfile(data?.profileId ?? "");
   const { data: details } = approvals.useCertificateRequest(data?.certificateRequestId ?? "");
   const ca = profile?.certificateAuthority;
+  const isExternalCa = Boolean(ca?.isExternal);
+  const notBefore = isExternalCa ? undefined : certRequest?.notBefore;
+  const notAfter = isExternalCa ? undefined : certRequest?.notAfter;
+  const ttl = certRequest?.validity?.ttl;
+  const notAfterPassed =
+    request.status === ApprovalRequestStatus.Pending &&
+    Boolean(notAfter && new Date(notAfter).getTime() <= Date.now());
   const organization = details?.organization || certRequest?.organization;
   const organizationalUnit = details?.organizationalUnit || certRequest?.organizationalUnit;
   const country = details?.country || certRequest?.country;
@@ -71,6 +83,19 @@ export const CertificateSections = ({
   );
   const keyUsages = certRequest?.keyUsages ?? [];
   const extendedKeyUsages = certRequest?.extendedKeyUsages ?? [];
+  const validUntil = () => {
+    if (!notAfter) return `${formatValidity(ttl ?? "")} after approval`;
+    if (!notAfterPassed) return formatDateTime(notAfter);
+    return (
+      <StatusText
+        key="valid-until"
+        tone="bad"
+        reason="This date has passed, so approving won't issue a certificate. Reject the request and ask for a new one."
+      >
+        {formatDateTime(notAfter)}
+      </StatusText>
+    );
+  };
   const caValue = () => {
     if (profilePending) return <Skeleton key="ca" width={120} />;
     if (ca && !ca.isExternal)
@@ -110,10 +135,12 @@ export const CertificateSections = ({
                 "Signature algorithm",
                 certRequest?.signatureAlgorithm
               ],
-              Boolean(certRequest?.validity?.ttl) && [
-                "Validity",
-                formatValidity(certRequest?.validity?.ttl ?? "")
+              Boolean(ttl) && !notBefore && !notAfter && ["Validity", formatValidity(ttl ?? "")],
+              Boolean(notBefore || notAfter) && [
+                "Valid from",
+                notBefore ? formatDateTime(notBefore) : "When approved"
               ],
+              Boolean(notAfter || (notBefore && ttl)) && ["Valid until", validUntil()],
               ["Certificate authority", caValue()],
               ["Certificate profile", data?.profileName],
               basicConstraints?.isCA && ["Basic constraints", "Certificate authority"],
