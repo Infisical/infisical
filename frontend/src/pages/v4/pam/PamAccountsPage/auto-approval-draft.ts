@@ -3,7 +3,6 @@ import {
   ApprovalPolicyType,
   AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_SUBJECT,
-  AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
   AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AutoApprovalConstraintValue,
@@ -26,12 +25,19 @@ export type TDraftAiCondition = {
   contextConnectionIds: string[];
 };
 
+export type TBuiltInCondition = {
+  key: string;
+  subject: string;
+  constraint: string;
+  values: string[];
+};
+
 export type TDraftRule = {
   key: string;
   name: string;
   conditions: TDraftCondition[];
   aiConditions?: TDraftAiCondition[];
-  devicePosture?: boolean;
+  builtInConditions?: TBuiltInCondition[];
 };
 
 export type TAutoApprovalDraft = {
@@ -85,9 +91,11 @@ export const toAutoApprovalDraft = (config?: TAutoApprovalConfigResponse): TAuto
         prompt: prompt ?? "",
         contextConnectionIds
       })),
-    devicePosture: rule.conditions.some(
-      (condition) => condition.subject === AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT
-    )
+    builtInConditions: rule.conditions
+      .filter(
+        (condition) => !condition.connectionId && condition.subject !== AUTO_APPROVAL_AI_SUBJECT
+      )
+      .map(({ id, subject, constraint, values }) => ({ key: id, subject, constraint, values }))
   }))
 });
 
@@ -110,16 +118,12 @@ export const toAutoApprovalConfig = (draft: TAutoApprovalDraft): TAutoApprovalCo
         prompt: prompt.trim(),
         contextConnectionIds
       })),
-      ...(rule.devicePosture
-        ? [
-            {
-              connectionId: null,
-              subject: AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
-              constraint: AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
-              values: []
-            }
-          ]
-        : [])
+      ...(rule.builtInConditions ?? []).map(({ subject, constraint, values }) => ({
+        connectionId: null,
+        subject,
+        constraint,
+        values
+      }))
     ]
   }))
 });
@@ -154,6 +158,14 @@ export const subjectDisplayLabel = (
       findSubject(catalog, input.connectionId, input.subject).subject?.label === subject.label
   );
   return isShared && connection ? `${subject.label} from ${connection.name}` : subject.label;
+};
+
+export const builtInConditionLabel = ({ subject, values }: TBuiltInCondition) => {
+  if (subject === AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT)
+    return "Requesting device passes the device posture policy";
+  if (subject === AUTO_APPROVAL_REQUESTER_SUBJECT)
+    return `Requester is one of ${values.length} allowed ${values.length === 1 ? "user or group" : "users or groups"}`;
+  return subject;
 };
 
 export const isRequesterSubject = (subjectId: string) =>
@@ -194,7 +206,9 @@ export const aiConditionError = (condition: TDraftAiCondition): string | null =>
 export const ruleError = (rule: TDraftRule): string | null => {
   if (!rule.name.trim()) return "Name this rule";
   const count =
-    rule.conditions.length + (rule.aiConditions?.length ?? 0) + (rule.devicePosture ? 1 : 0);
+    rule.conditions.length +
+    (rule.aiConditions?.length ?? 0) +
+    (rule.builtInConditions?.length ?? 0);
   if (count === 0) return "Add at least one condition";
   if (count > AUTO_APPROVAL_LIMITS.conditions)
     return `A rule can have at most ${AUTO_APPROVAL_LIMITS.conditions} conditions`;

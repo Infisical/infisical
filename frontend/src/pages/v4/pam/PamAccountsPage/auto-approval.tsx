@@ -42,6 +42,7 @@ import {
   aiConditionError,
   ASSIGNED_TO_REQUESTER_CONSTRAINT,
   AUTO_APPROVAL_LIMITS,
+  builtInConditionLabel,
   conditionError,
   defaultRuleConditions,
   findSubject,
@@ -466,7 +467,7 @@ const RuleCard = ({
 
   const aiConditions = rule.aiConditions ?? [];
   const conditionCount =
-    rule.conditions.length + aiConditions.length + (rule.devicePosture ? 1 : 0);
+    rule.conditions.length + aiConditions.length + (rule.builtInConditions?.length ?? 0);
   const canAddAi = aiConditions.length === 0;
 
   let addBlocker: string | undefined;
@@ -573,14 +574,14 @@ const RuleCard = ({
                       />
                     </Fragment>
                   ))}
-                  {rule.devicePosture && (
-                    <>
-                      {rule.conditions.length + aiConditions.length > 0 && (
+                  {(rule.builtInConditions ?? []).map((condition, index) => (
+                    <Fragment key={condition.key}>
+                      {index + rule.conditions.length + aiConditions.length > 0 && (
                         <Meta mono={false}>and</Meta>
                       )}
-                      <Meta mono={false}>Requesting device passes the device posture policy</Meta>
-                    </>
-                  )}
+                      <Meta mono={false}>{builtInConditionLabel(condition)}</Meta>
+                    </Fragment>
+                  ))}
                 </Stack>
               )}
               {missingChecks.map(({ condition, constraint, message, action }) => (
