@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: low
-title: Approval policies refuse steps that can never be approved
-description: Creating or updating a certificate request, PAM access or code signing policy through /api/v1/approval-policies/<type> returns 400 for a step with no approvers or more required approvals than distinct user approvers; steps with a group approver are allowed. Certificate revocation and deletion policies return the same 400 instead of a 422 validation error.
-action: Before resending a policy's steps, give each step enough approvers or lower its required approvals, and handle 400 instead of 422 for revocation and deletion policies.

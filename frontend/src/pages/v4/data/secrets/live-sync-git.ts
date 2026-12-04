@@ -3,6 +3,11 @@ import {
   useBitbucketConnectionListRepositories,
   useBitbucketConnectionListWorkspaces
 } from "@app/hooks/api/appConnections/bitbucket";
+import {
+  useBuildkiteConnectionListClusters,
+  useBuildkiteConnectionListOrganizations,
+  useBuildkiteConnectionListPipelines
+} from "@app/hooks/api/appConnections/buildkite";
 import { useCircleCIConnectionListOrganizations } from "@app/hooks/api/appConnections/circleci";
 import {
   useGitLabConnectionListGroups,
@@ -34,5 +39,11 @@ export const syncGitLive: SyncGitLookups = {
   useTravisCIBranches: ({ connectionId, repositoryId }, options) =>
     useTravisCIConnectionListBranches(connectionId, repositoryId, options),
   useTeamCityProjects: (connectionId, options) =>
-    useTeamCityConnectionListProjects(connectionId, options)
+    useTeamCityConnectionListProjects(connectionId, options),
+  useBuildkiteOrganizations: (connectionId, options) =>
+    useBuildkiteConnectionListOrganizations(connectionId, options),
+  useBuildkiteClusters: ({ connectionId, organizationSlug }, options) =>
+    useBuildkiteConnectionListClusters(connectionId, organizationSlug, options),
+  useBuildkitePipelines: ({ connectionId, organizationSlug, clusterId }, options) =>
+    useBuildkiteConnectionListPipelines(connectionId, organizationSlug, clusterId, options)
 };

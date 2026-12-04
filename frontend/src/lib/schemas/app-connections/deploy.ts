@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import { BuildkiteConnectionMethod } from "@app/hooks/api/appConnections/types/buildkite-connection";
 import { CircleCIConnectionMethod } from "@app/hooks/api/appConnections/types/circleci-connection";
 import { Cloud66ConnectionMethod } from "@app/hooks/api/appConnections/types/cloud-66-connection";
 import { ConvexConnectionMethod } from "@app/hooks/api/appConnections/types/convex-connection";
@@ -276,6 +277,19 @@ export const travisCIConnectionFormSchema = z.discriminatedUnion("method", [
     method: z.literal(TravisCIConnectionMethod.ApiToken),
     credentials: z.object({
       apiToken: z.string().trim().min(1, "API Token required")
+    })
+  })
+]);
+
+const buildkiteRootSchema = genericAppConnectionFieldsSchema.extend({
+  app: z.literal(AppConnection.Buildkite)
+});
+
+export const buildkiteConnectionFormSchema = z.discriminatedUnion("method", [
+  buildkiteRootSchema.extend({
+    method: z.literal(BuildkiteConnectionMethod.ApiToken),
+    credentials: z.object({
+      apiToken: z.string().trim().min(1, "API access token required").max(255)
     })
   })
 ]);

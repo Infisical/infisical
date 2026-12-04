@@ -103,5 +103,6 @@ export const APP_CONNECTION_DESCRIPTIONS: Record<AppConnection, string> = {
   [AppConnection.IncidentIo]: "Check on-call for auto-approval",
   [AppConnection.Jenkins]: "Sync secrets to Jenkins",
   [AppConnection.Coolify]: "Sync secrets to environment variables",
+  [AppConnection.Buildkite]: "Sync secrets to cluster secrets",
   [AppConnection.Rfc2136]: "Answer ACME DNS challenges"
 };

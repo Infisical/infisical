@@ -298,6 +298,7 @@
                       "integrations/secret-syncs/bitbucket"
                     ]
                   },
+                  "integrations/secret-syncs/buildkite",
                   "integrations/secret-syncs/camunda",
                   "integrations/secret-syncs/checkly",
                   "integrations/secret-syncs/chef",
@@ -1216,6 +1217,7 @@
                   "integrations/app-connections/azure-entra-id",
                   "integrations/app-connections/azure-key-vault",
                   "integrations/app-connections/bitbucket",
+                  "integrations/app-connections/buildkite",
                   "integrations/app-connections/camunda",
                   "integrations/app-connections/checkly",
                   "integrations/app-connections/circleci",
@@ -1429,7 +1431,8 @@
                 "pages": [
                   "internals/architecture/components",
                   "internals/architecture/cloud",
-                  "internals/security"
+                  "internals/security",
+                  "internals/post-quantum"
                 ]
               },
               {
@@ -1996,6 +1999,18 @@
                           "api-reference/endpoints/app-connections/bitbucket/create",
                           "api-reference/endpoints/app-connections/bitbucket/update",
                           "api-reference/endpoints/app-connections/bitbucket/delete"
+                        ]
+                      },
+                      {
+                        "group": "Buildkite",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/buildkite/list",
+                          "api-reference/endpoints/app-connections/buildkite/available",
+                          "api-reference/endpoints/app-connections/buildkite/get-by-id",
+                          "api-reference/endpoints/app-connections/buildkite/get-by-name",
+                          "api-reference/endpoints/app-connections/buildkite/create",
+                          "api-reference/endpoints/app-connections/buildkite/update",
+                          "api-reference/endpoints/app-connections/buildkite/delete"
                         ]
                       },
                       {
@@ -3754,6 +3769,19 @@
                           "api-reference/endpoints/secret-syncs/bitbucket/sync-secrets",
                           "api-reference/endpoints/secret-syncs/bitbucket/import-secrets",
                           "api-reference/endpoints/secret-syncs/bitbucket/remove-secrets"
+                        ]
+                      },
+                      {
+                        "group": "Buildkite",
+                        "pages": [
+                          "api-reference/endpoints/secret-syncs/buildkite/list",
+                          "api-reference/endpoints/secret-syncs/buildkite/get-by-id",
+                          "api-reference/endpoints/secret-syncs/buildkite/get-by-name",
+                          "api-reference/endpoints/secret-syncs/buildkite/create",
+                          "api-reference/endpoints/secret-syncs/buildkite/update",
+                          "api-reference/endpoints/secret-syncs/buildkite/delete",
+                          "api-reference/endpoints/secret-syncs/buildkite/sync-secrets",
+                          "api-reference/endpoints/secret-syncs/buildkite/remove-secrets"
                         ]
                       },
                       {

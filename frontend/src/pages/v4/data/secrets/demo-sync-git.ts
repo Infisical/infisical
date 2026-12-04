@@ -76,6 +76,24 @@ const DEMO_TRAVIS_BRANCHES: Record<string, { name: string; isDefault: boolean }[
   "70000002": [{ name: "master", isDefault: true }]
 };
 
+const DEMO_BUILDKITE_CLUSTERS: Record<string, { id: string; name: string }[]> = {
+  "acme-demo": [
+    { id: "00000000-0000-4000-8000-0000000b0001", name: "Default cluster" },
+    { id: "00000000-0000-4000-8000-0000000b0002", name: "Production deploys" }
+  ],
+  "acme-labs-demo": [{ id: "00000000-0000-4000-8000-0000000b0003", name: "Labs" }]
+};
+
+const DEMO_BUILDKITE_PIPELINES: Record<string, { id: string; name: string }[]> = {
+  "00000000-0000-4000-8000-0000000b0001": [
+    { id: "00000000-0000-4000-8000-0000000b1001", name: "payments-api" },
+    { id: "00000000-0000-4000-8000-0000000b1002", name: "web-app" }
+  ],
+  "00000000-0000-4000-8000-0000000b0002": [
+    { id: "00000000-0000-4000-8000-0000000b1003", name: "deploy-production" }
+  ]
+};
+
 export const syncGitDemo: SyncGitLookups = {
   useGitLabProjects: ({ search }, options) =>
     ready(
@@ -135,5 +153,13 @@ export const syncGitDemo: SyncGitLookups = {
       buildTypes: { buildType: [{ id: "AcmeDemo_Web_Build", name: "Build" }] }
     },
     { id: "AcmeDemo_Empty", name: "Acme demo empty", buildTypes: { buildType: [] } }
-  ])
+  ]),
+  useBuildkiteOrganizations: listOf([
+    { slug: "acme-demo", name: "Acme demo" },
+    { slug: "acme-labs-demo", name: "Acme labs demo" }
+  ]),
+  useBuildkiteClusters: ({ organizationSlug }, options) =>
+    ready(DEMO_BUILDKITE_CLUSTERS[organizationSlug] ?? [], options?.enabled ?? true),
+  useBuildkitePipelines: ({ clusterId }, options) =>
+    ready(DEMO_BUILDKITE_PIPELINES[clusterId] ?? [], options?.enabled ?? true)
 };

@@ -1,5 +1,6 @@
 import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import { BuildkiteConnectionMethod } from "@app/hooks/api/appConnections/types/buildkite-connection";
 import { CircleCIConnectionMethod } from "@app/hooks/api/appConnections/types/circleci-connection";
 import { Cloud66ConnectionMethod } from "@app/hooks/api/appConnections/types/cloud-66-connection";
 import { ConvexConnectionMethod } from "@app/hooks/api/appConnections/types/convex-connection";
@@ -38,6 +39,7 @@ import {
   octopusDeployConnectionFormSchema,
   circleCIConnectionFormSchema,
   travisCIConnectionFormSchema,
+  buildkiteConnectionFormSchema,
   convexConnectionFormSchema,
   hasuraCloudConnectionFormSchema,
   qoveryConnectionFormSchema,
@@ -335,6 +337,27 @@ export const DEPLOY_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>>
         label: methodLabel(TravisCIConnectionMethod.ApiToken),
         credentials: { apiToken: "" },
         fields: [{ name: "credentials.apiToken", label: "API token", kind: "secret" }]
+      }
+    ]
+  },
+  [AppConnection.Buildkite]: {
+    app: AppConnection.Buildkite,
+    name: APP_CONNECTION_MAP[AppConnection.Buildkite].name,
+    schema: buildkiteConnectionFormSchema,
+    methods: [
+      {
+        value: BuildkiteConnectionMethod.ApiToken,
+        label: methodLabel(BuildkiteConnectionMethod.ApiToken),
+        credentials: { apiToken: "" },
+        fields: [
+          {
+            name: "credentials.apiToken",
+            label: "API access token",
+            kind: "secret",
+            description:
+              "Create one in Buildkite under Personal settings > API Access Tokens, with read access to organizations, clusters and pipelines, and read and write access to secrets."
+          }
+        ]
       }
     ]
   },

@@ -516,6 +516,123 @@ function TravisCIDestination() {
   );
 }
 
+type BuildkitePipeline = { id: string; name: string };
+
+function BuildkiteDestination() {
+  const { control, setValue } = useSyncForm();
+  const [connectionId, organizationSlug, clusterId] = useWatch({
+    control,
+    name: ["connection.id", "destinationConfig.organizationSlug", "destinationConfig.clusterId"]
+  }) as [string | undefined, string | undefined, string | undefined];
+  const adapter = useV4Adapter("secrets");
+  const organizationsQuery = adapter.useBuildkiteOrganizations(connectionId ?? "", {
+    enabled: Boolean(connectionId)
+  });
+  const clustersQuery = adapter.useBuildkiteClusters(
+    { connectionId: connectionId ?? "", organizationSlug: organizationSlug ?? "" },
+    { enabled: Boolean(connectionId && organizationSlug) }
+  );
+  const pipelinesQuery = adapter.useBuildkitePipelines(
+    {
+      connectionId: connectionId ?? "",
+      organizationSlug: organizationSlug ?? "",
+      clusterId: clusterId ?? ""
+    },
+    { enabled: Boolean(connectionId && organizationSlug && clusterId) }
+  );
+  const organizations = organizationsQuery.data ?? [];
+  const clusters = clustersQuery.data ?? [];
+  const pipelines = pipelinesQuery.data ?? [];
+  const resetCluster = () => {
+    setValue("destinationConfig.clusterId", "");
+    setValue("destinationConfig.clusterName", "");
+    setValue("destinationConfig.pipelines", []);
+  };
+  return (
+    <Stack gap={16}>
+      <ConnectionField
+        onChange={() => {
+          setValue("destinationConfig.organizationSlug", "");
+          resetCluster();
+        }}
+      />
+      <ComboField
+        name="destinationConfig.organizationSlug"
+        label="Organization"
+        options={organizations.map((organization) => ({
+          value: organization.slug,
+          label: organization.name,
+          meta: organization.slug
+        }))}
+        placeholder="Select an organization..."
+        loading={organizationsQuery.isPending && Boolean(connectionId)}
+        emptyText={
+          organizationsQuery.error
+            ? "Unable to load Buildkite organizations. Check the connection's API access token."
+            : undefined
+        }
+        onSelect={resetCluster}
+      />
+      <ComboField
+        name="destinationConfig.clusterId"
+        label="Cluster"
+        options={clusters.map((cluster) => ({ value: cluster.id, label: cluster.name }))}
+        placeholder="Select a cluster..."
+        disabled={!organizationSlug}
+        loading={clustersQuery.isPending && Boolean(connectionId && organizationSlug)}
+        emptyText={
+          clustersQuery.error
+            ? "Unable to load Buildkite clusters. Check that the connection's API access token can read this organization's clusters."
+            : undefined
+        }
+        onSelect={(id) => {
+          setValue(
+            "destinationConfig.clusterName",
+            clusters.find((cluster) => cluster.id === id)?.name ?? ""
+          );
+          setValue("destinationConfig.pipelines", []);
+        }}
+      />
+      <Controller
+        control={control}
+        name="destinationConfig.pipelines"
+        render={({ field, fieldState: { error } }) => (
+          <SyncField
+            label="Pipelines"
+            optional
+            description="Only these pipelines can read the synced secrets. With none selected, new secrets get no access policy and existing secrets keep theirs."
+            error={error?.message}
+          >
+            <Combobox
+              label="Pipelines"
+              multiple
+              value={((field.value as BuildkitePipeline[] | undefined) ?? []).map(({ id }) => id)}
+              onValueChange={(ids) =>
+                field.onChange(
+                  ids.map((id) => ({
+                    id,
+                    name: pipelines.find((pipeline) => pipeline.id === id)?.name ?? id
+                  }))
+                )
+              }
+              options={pipelines.map((pipeline) => ({ value: pipeline.id, label: pipeline.name }))}
+              placeholder="Select pipelines..."
+              loading={pipelinesQuery.isPending && Boolean(connectionId && clusterId)}
+              emptyText={
+                pipelinesQuery.error
+                  ? "Unable to load Buildkite pipelines. Check that the connection's API access token can read pipelines."
+                  : undefined
+              }
+              disabled={!connectionId || !clusterId}
+              invalid={Boolean(error)}
+            />
+          </SyncField>
+        )}
+      />
+    </Stack>
+  );
+}
+
 function TeamCityDestination() {
   const { control, setValue } = useSyncForm();
   const project = useWatch({ control, name: "destinationConfig.project" }) as string | undefined;
@@ -604,7 +721,8 @@ export const GIT_SYNC_VIEWS: Record<
   | SecretSync.Bitbucket
   | SecretSync.CircleCI
   | SecretSync.TravisCI
-  | SecretSync.TeamCity,
+  | SecretSync.TeamCity
+  | SecretSync.Buildkite,
   SyncView
 > = {
   [SecretSync.GitLab]: {
@@ -666,5 +784,21 @@ export const GIT_SYNC_VIEWS: Record<
         ...(config.buildConfig ? [["Build configuration", buildConfig] as const] : [])
       ];
     }
+  },
+  [SecretSync.Buildkite]: {
+    Destination: BuildkiteDestination,
+    defaults: {
+      destinationConfig: { organizationSlug: "", clusterId: "", clusterName: "", pipelines: [] }
+    },
+    destinationReview: (config) => [
+      ["Organization", config.organizationSlug],
+      ["Cluster", config.clusterName || config.clusterId],
+      [
+        "Pipelines",
+        (config.pipelines as BuildkitePipeline[] | undefined)?.length
+          ? (config.pipelines as BuildkitePipeline[]).map(({ name }) => name).join(", ")
+          : "None"
+      ]
+    ]
   }
 };
