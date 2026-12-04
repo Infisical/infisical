@@ -742,7 +742,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
   const removeCertificates = async (
     pkiSync: TPkiSyncWithCredentials,
     certificateNames: string[],
-    deps?: { certificateMap?: TCertificateMap }
+    deps?: { certificateMap?: TCertificateMap; isWholeSyncRemoval?: boolean }
   ): Promise<void> => {
     const { state, records } = await loadDestinationState(pkiSync);
     const targetIds = new Set(
@@ -774,11 +774,13 @@ export const windowsCertificateStorePkiSyncFactory = ({
       );
     }
 
-    // An earlier removal's copy left behind fails only a retry with nothing selected, which is about those copies. It
-    // stays marked either way, so it never fails a removal of an unrelated certificate.
+    // An earlier removal's copy left behind fails only a removal of the whole sync, which is about every copy. It stays
+    // marked either way, so it never fails a removal of other named certificates.
     const isRequested = (entry: TStoreInstalledCertificate | undefined) =>
       entry !== undefined &&
-      (targetIds.size === 0 || Boolean(entry.certificateId && targetIds.has(entry.certificateId)));
+      (deps?.isWholeSyncRemoval ||
+        targetIds.size === 0 ||
+        Boolean(entry.certificateId && targetIds.has(entry.certificateId)));
 
     let stillBound: TStoreInstalledCertificate[] = [];
     let undeletable: { entry: TStoreInstalledCertificate; reason: string }[] = [];

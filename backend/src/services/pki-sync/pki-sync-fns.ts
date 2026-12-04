@@ -668,6 +668,7 @@ export const PkiSyncFns = {
       certificateDAL: TCertificateDALFactory;
       certificateMap: TCertificateMap;
       removalOptions?: TPkiSyncRemovalOptions;
+      isWholeSyncRemoval?: boolean;
       pkiSyncDAL: Pick<TPkiSyncDALFactory, "findById" | "updateById" | "primaryNode">;
       gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
       gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
@@ -873,7 +874,10 @@ export const PkiSyncFns = {
           gatewayV2Service: dependencies.gatewayV2Service,
           gatewayPoolService: dependencies.gatewayPoolService,
           keyStore: dependencies.keyStore
-        }).removeCertificates(pkiSync, certificateNames, { certificateMap: dependencies.certificateMap });
+        }).removeCertificates(pkiSync, certificateNames, {
+          certificateMap: dependencies.certificateMap,
+          isWholeSyncRemoval: dependencies.isWholeSyncRemoval
+        });
         break;
       }
       case PkiSync.NutanixPrismCentral: {

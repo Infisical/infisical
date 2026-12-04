@@ -672,6 +672,7 @@ export const pkiSyncQueueFactory = ({
         certificateDAL,
         certificateMap,
         removalOptions,
+        isWholeSyncRemoval: !certificateIdsToRemove?.length,
         gatewayV2Service,
         gatewayPoolService,
         keyStore,

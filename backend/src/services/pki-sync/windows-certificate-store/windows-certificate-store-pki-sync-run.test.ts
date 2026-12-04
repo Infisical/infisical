@@ -447,6 +447,26 @@ describe("Windows Certificate Store sync run", () => {
     expect(run.savedRecord().installed).toEqual([bound]);
   });
 
+  test("a whole-sync removal fails while a copy an earlier removal marked is left, even with certificates still linked", async () => {
+    const bound = { thumbprint: "A".repeat(40), store: "My", certificateId: "c0", removalRequested: true };
+    const target = { thumbprint: newCert.thumbprint, store: "My", certificateId: "c1" };
+    const run = harness({
+      bindings: [shop],
+      rows: [{ id: "row-1", certificateId: "c1", externalIdentifier: newCert.thumbprint }],
+      record: { installed: [bound, target], bindings: [] },
+      removeResult: { stillBound: [0], deleted: [1] }
+    });
+
+    await expect(
+      run.factory.removeCertificates(run.pkiSync, ["shop"], {
+        certificateMap: asMap({ shop: { issued: newCert, certificateId: "c1" } }),
+        isWholeSyncRemoval: true
+      })
+    ).rejects.toThrow(`Left ${bound.thumbprint} in the store because an HTTPS binding still uses it`);
+    expect(run.certificateSyncDAL.removeCertificates).toHaveBeenCalledWith("sync", ["c1"]);
+    expect(run.savedRecord().installed).toEqual([bound]);
+  });
+
   test("a recorded thumbprint that a renewal replaces is followed wherever the sync now delivers", async () => {
     const rows = [{ id: "row-1", certificateId: "c2", externalIdentifier: oldCert.thumbprint }];
     const record = {
