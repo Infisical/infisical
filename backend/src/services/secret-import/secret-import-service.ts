@@ -17,10 +17,12 @@ import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-chang
 import { SECRET_IMPORT_REPLICATION_QUEUED } from "@app/ee/services/secret-replication/secret-replication-constants";
 import { getReplicationFolderName } from "@app/ee/services/secret-replication/secret-replication-fns";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
-import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { canonicalizeSecretPath } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 
 import { TOrgDALFactory } from "../org/org-dal";
 import { TProjectBotServiceFactory } from "../project-bot/project-bot-service";
@@ -36,7 +38,12 @@ import { decryptSecretRaw } from "../secret/secret-fns";
 import { TSecretQueueFactory } from "../secret/secret-queue";
 import { TSecretImportDALFactory } from "./secret-import-dal";
 import { SecretImportModifiedEventV1 } from "./secret-import-events";
-import { fnSecretsFromImports, fnSecretsV2FromImports } from "./secret-import-fns";
+import {
+  countImportedSecrets,
+  fnSecretsFromImports,
+  fnSecretsV2FromImports,
+  getImportedSecretsSizeKey
+} from "./secret-import-fns";
 import {
   TCreateSecretImportDTO,
   TDeleteSecretImportDTO,
@@ -144,6 +151,46 @@ export const secretImportServiceFactory = ({
     modificationType: EventModificationType,
     tx: Knex
   ) => eventEmitter.emit([SecretImportModifiedEventV1.build({ secretImportId, ...scope, modificationType })], tx);
+
+  // A second import of the same source adds nothing the first does not. A direct and a replicated import of one source
+  // may coexist: replacing a direct import with a replicated one under a change policy adds the replicated import
+  // before the direct one is removed. The folder lock serializes creates and repoints in the folder, so two concurrent
+  // requests cannot both pass; rows written before this rule stay as they are.
+  const $assertSourceNotImported = async (
+    {
+      folderId,
+      folderPath,
+      sourceEnv,
+      sourcePath,
+      isReplication,
+      excludeImportId
+    }: {
+      folderId: string;
+      folderPath: string;
+      sourceEnv: { id: string; slug: string };
+      sourcePath: string;
+      isReplication: boolean;
+      excludeImportId?: string;
+    },
+    tx: Knex
+  ) => {
+    await folderDAL.lockFoldersForUpdate([folderId], tx);
+    const canonicalSourcePath = canonicalizeSecretPath(sourcePath);
+    const imports = await secretImportDAL.findIncludingExpired(folderId, tx);
+    const duplicate = imports.some(
+      (imp) =>
+        !imp.isReserved &&
+        imp.id !== excludeImportId &&
+        Boolean(imp.isReplication) === isReplication &&
+        imp.importEnv === sourceEnv.id &&
+        canonicalizeSecretPath(imp.importPath) === canonicalSourcePath
+    );
+    if (duplicate) {
+      throw new ConflictError({
+        message: `Folder '${folderPath}' already ${isReplication ? "replicates" : "imports"} secrets from '${canonicalSourcePath}' in environment '${sourceEnv.slug}'. Use the existing import instead of adding another.`
+      });
+    }
+  };
 
   // a rename can carry the folder under a policy between the request's first read and the write. renames lock every
   // folder they move, so locking this one orders the two, and the path read after the lock is where the import lands.
@@ -270,7 +317,26 @@ export const secretImportServiceFactory = ({
       if (existingImport) throw new BadRequestError({ message: `Cyclic import not allowed` });
     }
 
+    const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
     const secImport = await secretImportDAL.transaction(async (tx) => {
+      await $assertSourceNotImported(
+        {
+          folderId: folder.id,
+          folderPath: secretPath,
+          sourceEnv: importEnv,
+          sourcePath: data.path,
+          isReplication: Boolean(isReplication)
+        },
+        tx
+      );
+      if (resourceLimits.max(ResourceLimit.ImportsPerFolder) !== null) {
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.ImportsPerFolder,
+          used: await secretImportDAL.countByFolderId(folder.id, tx),
+          describe: (max) =>
+            `Folder '${secretPath}' already has the maximum of ${max} secret imports. Remove imports you no longer use before adding another.`
+        });
+      }
       if (!isReplication && !isCrossProjectImport) {
         await $assertDirectImportAllowedInFolder(projectId, environment, folder.id, tx);
       }
@@ -406,6 +472,29 @@ export const secretImportServiceFactory = ({
     }
 
     const updatedSecImport = await secretImportDAL.transaction(async (tx) => {
+      if (data.environment || data.path) {
+        // The row read before the transaction can come from a lagging replica, and the write below keeps whichever of
+        // environment and path the request leaves out, so the source it will save is read here, after the lock.
+        await folderDAL.lockFoldersForUpdate([folder.id], tx);
+        const current = await secretImportDAL.findOne({ folderId: folder.id, id }, tx);
+        if (!current) throw ERR_SEC_IMP_NOT_FOUND;
+        const nextEnvId = data.environment ? importedEnv.id : current.importEnv;
+        const nextPath = data.path || current.importPath;
+        const nextEnv = nextEnvId === importedEnv.id ? importedEnv : await projectEnvDAL.findById(nextEnvId, tx);
+        if (nextEnv && (nextEnvId !== current.importEnv || nextPath !== current.importPath)) {
+          await $assertSourceNotImported(
+            {
+              folderId: folder.id,
+              folderPath: secretPath,
+              sourceEnv: nextEnv,
+              sourcePath: nextPath,
+              isReplication: Boolean(current.isReplication),
+              excludeImportId: id
+            },
+            tx
+          );
+        }
+      }
       if (isSourceChanging && !secImpDoc.isReplication && importedEnv.projectId === projectId) {
         await $assertDirectImportAllowedInFolder(projectId, environment, folder.id, tx);
       }
@@ -830,7 +919,8 @@ export const secretImportServiceFactory = ({
     path: secretPath,
     environment,
     projectId,
-    actor
+    actor,
+    secretReadSlot
   }: TGetSecretsFromImportDTO) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
     permission.assert({
@@ -856,14 +946,31 @@ export const secretImportServiceFactory = ({
       })
     );
 
-    return fnSecretsFromImports({ allowedImports, folderDAL, secretDAL, secretImportDAL });
+    const loadSecrets = async (reportSize: (secretCount: number) => void = () => {}) => {
+      const importedSecrets = await fnSecretsFromImports({
+        allowedImports,
+        folderDAL,
+        secretDAL,
+        secretImportDAL,
+        onSecretsLoaded: reportSize
+      });
+      reportSize(countImportedSecrets(importedSecrets));
+      return importedSecrets;
+    };
+
+    return secretReadSlot
+      ? secretReadSlot(loadSecrets, {
+          sizeKey: getImportedSecretsSizeKey("imports", { projectId, environment, secretPath })
+        })
+      : loadSecrets();
   };
 
   const getRawSecretsFromImports = async ({
     path: secretPath,
     environment,
     projectId,
-    actor
+    actor,
+    secretReadSlot
   }: TGetSecretsFromImportDTO) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
     permission.assert({
@@ -884,34 +991,40 @@ export const secretImportServiceFactory = ({
     ).filter((imp) => !imp.isAccessRevoked);
 
     const { botKey, shouldUseSecretV2Bridge } = await projectBotService.getBotKey(projectId);
+    const sizeKey = getImportedSecretsSizeKey("imports-raw", { projectId, environment, secretPath });
     if (shouldUseSecretV2Bridge) {
       const { decryptor: secretManagerDecryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
         type: KmsDataKey.SecretManager,
         projectId
       });
-      const importedSecrets = await fnSecretsV2FromImports({
-        secretImports,
-        folderDAL,
-        viewSecretValue: true,
-        secretDAL: secretV2BridgeDAL,
-        secretImportDAL,
-        decryptor: (value) => (value ? secretManagerDecryptor({ cipherTextBlob: value }).toString() : ""),
-        importAccessScopeByFolderId: new Map([[folder.id, { environment, secretPath }]]),
-        hasSecretAccess: (expandEnvironment, expandSecretPath, expandSecretKey, expandSecretTags) =>
-          SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
-            environment: expandEnvironment,
-            secretPath: expandSecretPath,
-            secretName: expandSecretKey,
-            secretTags: expandSecretTags
-          }),
-        projectId,
-        projectFolderGrantDAL,
-        actorOrgId: actor.org.id,
-        orgDAL,
-        kmsDataKeyService
-      });
+      const loadSecrets = async (reportSize: (secretCount: number) => void = () => {}) => {
+        const importedSecrets = await fnSecretsV2FromImports({
+          secretImports,
+          folderDAL,
+          viewSecretValue: true,
+          secretDAL: secretV2BridgeDAL,
+          secretImportDAL,
+          decryptor: (value) => (value ? secretManagerDecryptor({ cipherTextBlob: value }).toString() : ""),
+          importAccessScopeByFolderId: new Map([[folder.id, { environment, secretPath }]]),
+          hasSecretAccess: (expandEnvironment, expandSecretPath, expandSecretKey, expandSecretTags) =>
+            SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
+              environment: expandEnvironment,
+              secretPath: expandSecretPath,
+              secretName: expandSecretKey,
+              secretTags: expandSecretTags
+            }),
+          projectId,
+          projectFolderGrantDAL,
+          actorOrgId: actor.org.id,
+          orgDAL,
+          kmsDataKeyService,
+          onSecretsLoaded: reportSize
+        });
+        reportSize(countImportedSecrets(importedSecrets));
+        return importedSecrets;
+      };
 
-      return importedSecrets;
+      return secretReadSlot ? secretReadSlot(loadSecrets, { sizeKey }) : loadSecrets();
     }
 
     if (!botKey)
@@ -926,21 +1039,27 @@ export const secretImportServiceFactory = ({
         secretPath: el.importPath
       })
     );
-    const importedSecrets = await fnSecretsFromImports({
-      allowedImports,
-      folderDAL,
-      secretDAL,
-      secretImportDAL
-    });
-    return importedSecrets.map((el) => ({
-      ...el,
-      secrets: el.secrets.map((encryptedSecret) =>
-        decryptSecretRaw(
-          { ...encryptedSecret, workspace: projectId, environment, secretPath, secretValueHidden: false },
-          botKey
+    const loadLegacySecrets = async (reportSize: (secretCount: number) => void = () => {}) => {
+      const importedSecrets = await fnSecretsFromImports({
+        allowedImports,
+        folderDAL,
+        secretDAL,
+        secretImportDAL,
+        onSecretsLoaded: reportSize
+      });
+      reportSize(countImportedSecrets(importedSecrets));
+      return importedSecrets.map((el) => ({
+        ...el,
+        secrets: el.secrets.map((encryptedSecret) =>
+          decryptSecretRaw(
+            { ...encryptedSecret, workspace: projectId, environment, secretPath, secretValueHidden: false },
+            botKey
+          )
         )
-      )
-    }));
+      }));
+    };
+
+    return secretReadSlot ? secretReadSlot(loadLegacySecrets, { sizeKey }) : loadLegacySecrets();
   };
 
   const getImportsMultiEnv = async ({

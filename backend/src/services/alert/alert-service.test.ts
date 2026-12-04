@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+import {
+  actorContext,
+  actorOrg,
+  userPrincipal
+} from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { TActorInput } from "@app/lib/types";
@@ -37,6 +42,8 @@ const buildService = (opts?: {
   createError?: Error;
   resolvedProjectId?: string;
   supportsScopeWideAlerts?: boolean;
+  supportsMultipleAlertsPerEvent?: boolean;
+  existingAlertCount?: number;
   atOrgScope?: boolean;
 }) => {
   const permissionCalls: TAlertPermissionInput[] = [];
@@ -80,6 +87,7 @@ const buildService = (opts?: {
     },
     ...(opts?.resolvedProjectId ? { resolveProjectId: async () => opts.resolvedProjectId as string } : {}),
     supportsScopeWideAlerts: opts?.supportsScopeWideAlerts,
+    supportsMultipleAlertsPerEvent: opts?.supportsMultipleAlertsPerEvent,
     assertConditionInScope: async ({ projectId, resourceId, condition, previousCondition }) => {
       conditionScopeCalls.push({ projectId, resourceId, condition, previousCondition });
     }
@@ -108,10 +116,11 @@ const buildService = (opts?: {
     );
   };
 
+  const detachedSlackMessageAlertIds: string[] = [];
   const service = alertServiceFactory({
     alertHistoryDAL: { findLatestByAlertIds: async () => [] },
     alertDAL: {
-      transaction: async (cb: (tx: unknown) => unknown) => cb({}),
+      transaction: async (cb: (tx: unknown) => unknown) => cb({ raw: async () => undefined }),
       create: async (data: Record<string, unknown>) => {
         if (opts?.createError) throw opts.createError;
         const row = {
@@ -151,6 +160,7 @@ const buildService = (opts?: {
         return [...alerts.values()].filter((row) => matches(row, filter));
       },
       findScopedDuplicate: async () => (opts?.duplicateExists ? { id: "dup" } : undefined),
+      countForResource: async () => opts?.existingAlertCount ?? 0,
       updateById: async (id: string, data: Record<string, unknown>) => {
         // Mirror knex, which throws "Empty .update() call detected!" on an empty patch.
         if (Object.keys(data).length === 0) throw new Error("Empty .update() call detected!");
@@ -258,11 +268,17 @@ const buildService = (opts?: {
         decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
       })
     },
-    alertProviderRegistry: registry
+    alertProviderRegistry: registry,
+    alertSlackMessageDAL: {
+      detachFromAlerts: async (alertIds: string[]) => {
+        detachedSlackMessageAlertIds.push(...alertIds);
+      }
+    }
   } as unknown as TAlertServiceFactoryDep);
 
   return {
     service,
+    detachedSlackMessageAlertIds,
     permissionCalls,
     gatedChannelTypeCalls,
     conditionScopeCalls,
@@ -403,6 +419,18 @@ describe("alert service", () => {
   test("rejects a duplicate alert in the same scope", async () => {
     const { service } = buildService({ duplicateExists: true });
     await expect(service.createAlert(validCreate)).rejects.toThrow(/already exists/);
+  });
+
+  test("accepts another alert of the same event when the provider allows several", async () => {
+    const { service, alerts } = buildService({ duplicateExists: true, supportsMultipleAlertsPerEvent: true });
+    await service.createAlert(validCreate);
+    expect(alerts.size).toBe(1);
+  });
+
+  test("refuses another alert once the resource has the maximum when the provider allows several", async () => {
+    const { service, alerts } = buildService({ supportsMultipleAlertsPerEvent: true, existingAlertCount: 20 });
+    await expect(service.createAlert(validCreate)).rejects.toThrow("can have at most 20 alerts");
+    expect(alerts.size).toBe(0);
   });
 
   test("runs the provider resource-scope check when resourceId is set", async () => {
@@ -762,6 +790,27 @@ describe("alert service", () => {
     expect(permissionCalls.map((call) => call.action)).toContain("delete");
   });
 
+  test("drops the alert's Slack messages when an admin deletes the alert", async () => {
+    const { service, detachedSlackMessageAlertIds } = buildService();
+    await service.createAlert(validCreate);
+
+    await service.deleteAlert({ alertId: "alert-1", ...actor });
+
+    expect(detachedSlackMessageAlertIds).toEqual([]);
+  });
+
+  // The resource's deletion closes its requests, so their messages still get that update.
+  test("keeps the alert's Slack messages when its resource is deleted", async () => {
+    const { service, detachedSlackMessageAlertIds, alerts } = buildService();
+    await service.createAlert(validCreate);
+    const { resourceId } = alerts.get("alert-1") as { resourceId: string };
+
+    await service.deleteAlertsForDeletedResource({ resourceType: RESOURCE_TYPE, resourceId });
+
+    expect(alerts.size).toBe(0);
+    expect(detachedSlackMessageAlertIds).toEqual(["alert-1"]);
+  });
+
   test("a concurrent duplicate create surfaces as a readable error, not a 500", async () => {
     const { service } = buildService({
       createError: new DatabaseError({ error: { code: DatabaseErrorCode.UniqueViolation }, name: "Create" })
@@ -769,6 +818,50 @@ describe("alert service", () => {
     await expect(service.createAlert(validCreate)).rejects.toThrow(
       "An alert for this resource and event already exists"
     );
+  });
+});
+
+describe("an alert another org owns", () => {
+  const otherOrgActor: TActorInput = {
+    actor: actorContext({ principal: userPrincipal({ id: "user-2" }), org: actorOrg({ id: "org-2" }) })
+  };
+  const notFound = "Alert with ID 'alert-1' not found";
+
+  test("answers 404 on get, update and delete, before any permission check", async () => {
+    const { service, permissionCalls, alerts } = buildService();
+    await service.createAlert(validCreate);
+    permissionCalls.length = 0;
+
+    await expect(service.getAlertById({ alertId: "alert-1", ...otherOrgActor })).rejects.toThrow(notFound);
+    await expect(service.updateAlert({ alertId: "alert-1", name: "renamed", ...otherOrgActor })).rejects.toThrow(
+      notFound
+    );
+    await expect(service.deleteAlert({ alertId: "alert-1", ...otherOrgActor })).rejects.toThrow(notFound);
+
+    expect(permissionCalls).toHaveLength(0);
+    expect(alerts.get("alert-1")?.name).toBe("test-alert");
+  });
+
+  test("is read as usual by its own org", async () => {
+    const { service } = buildService();
+    await service.createAlert(validCreate);
+
+    await expect(service.getAlertById({ alertId: "alert-1", ...actor })).resolves.toMatchObject({ id: "alert-1" });
+  });
+});
+
+describe("deleteAlertsByIds", () => {
+  test("deletes the named alerts with their channels and leaves the rest", async () => {
+    const { service, alerts, memberships, channels } = buildService();
+    ["only", "multi"].forEach((id) => alerts.set(id, { id, resourceType: RESOURCE_TYPE, projectId: "project-1" }));
+    channels.set("ch-only", { id: "ch-only" } as never);
+    memberships.set("only", ["ch-only"]);
+
+    const deleted = await service.deleteAlertsByIds(["only"], {} as never);
+
+    expect(deleted).toBe(1);
+    expect([...alerts.keys()]).toEqual(["multi"]);
+    expect(channels.has("ch-only")).toBe(false);
   });
 });
 

@@ -29,14 +29,18 @@ import { caSupportsCapability } from "@app/hooks/api/ca/constants";
 import { CaCapability, type CaType } from "@app/hooks/api/ca/enums";
 import { crlReasons } from "@app/hooks/api/certificates/constants";
 import { CertSource, CertStatus, CrlReason } from "@app/hooks/api/certificates/enums";
-import { CertificateRevocationStatus, type TCertificate } from "@app/hooks/api/certificates/types";
+import {
+  CertificateDeletionStatus,
+  CertificateRevocationStatus,
+  type TCertificate
+} from "@app/hooks/api/certificates/types";
 import {
   canRevokeAfterDeletion,
   DELETED_CERTIFICATE_NO_ACTIONS,
   getCertificateDeletionWarning,
   getApplicationCertificateAccess,
+  getCertificateActionApproval,
   getCertificateDisplayStatus,
-  getPendingRevocationState,
   isExpiringWithinOneDay,
   isManagedCertificate,
   RENEWAL_UNAVAILABLE_NO_PROFILE
@@ -76,18 +80,19 @@ export const useRevocationApprovals = (applicationId?: string | null) => {
   const { data: pending } = approvals.usePendingRevocations(applicationId);
   const { data: profileNames } = approvals.useRevocationPolicyProfileNames(applicationId);
   return (cert: TCertificate) => {
-    const isRevocationApprovalRequired = Boolean(
-      cert.profileName && profileNames?.has(cert.profileName)
-    );
     const pendingRequest = pending?.get(cert.id);
+    const approval = getCertificateActionApproval({
+      policyType: ApprovalPolicyType.CertRevocation,
+      certificate: cert,
+      pendingRequest,
+      policyProfileNames: profileNames
+    });
     return {
-      isRevocationApprovalRequired,
+      isRevocationApprovalRequired: approval.isApprovalRequired,
       requestId: pendingRequest?.id,
-      ...getPendingRevocationState({
-        pendingRequest,
-        isRevoked: cert.status === CertStatus.REVOKED,
-        isRevocationApprovalRequired
-      })
+      isPending: approval.isPending,
+      revokeBlockedReason: approval.blockedReason,
+      revokeReplacesRequestReason: approval.replacesRequestReason
     };
   };
 };
@@ -188,8 +193,8 @@ const revokeBlock = (
   if (revocation?.revokeBlockedReason) return revocation.revokeBlockedReason;
   if (!cert.caId || (caType && !caSupportsCapability(caType, CaCapability.REVOKE_CERTIFICATES)))
     return "Its certificate authority cannot revoke certificates";
-  if (cert.deletedAt && !canRevokeAfterDeletion(cert, cert.caType ?? caType))
-    return "A deleted imported certificate cannot be revoked";
+  if (cert.deletedAt && !canRevokeAfterDeletion(cert, caType))
+    return "This certificate can't be revoked after deletion";
   if (isInventoryView && cert.applicationId) return "Revoke it from its application";
   return undefined;
 };
@@ -397,7 +402,7 @@ export const DeleteCertificateDialog = ({
             {getCertificateDeletionWarning(
               cert,
               canRevoke,
-              cert ? canRevokeAfterDeletion(cert, cert.caType ?? caType) : true
+              cert ? canRevokeAfterDeletion(cert, caType) : true
             )}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -410,7 +415,16 @@ export const DeleteCertificateDialog = ({
             onClick={async () => {
               if (!cert) return;
               try {
-                await remove.mutateAsync({ id: cert.id });
+                const response = await remove.mutateAsync({ id: cert.id });
+                if (response.status === CertificateDeletionStatus.PendingApproval) {
+                  toast({
+                    tone: "ok",
+                    title: "Deletion request submitted",
+                    description: "The certificate stays until the request is approved."
+                  });
+                  onClose();
+                  return;
+                }
               } catch (error) {
                 failed("Failed to delete certificate", error);
                 return;

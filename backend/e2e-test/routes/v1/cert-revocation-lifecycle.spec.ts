@@ -12,32 +12,32 @@ import { LightMyRequestResponse } from "fastify";
 
 import { OrgMembershipRole, ProjectMembershipRole, TableName } from "@app/db/schemas";
 import { ResourceMembershipRole } from "@app/db/schemas/models";
-import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 import { CertStatus } from "@app/services/certificate/certificate-types";
-import { NotificationType } from "@app/services/notification/notification-types";
 
 import {
   addApplicationGroup,
   addApplicationIdentity,
   addApplicationUsers,
   attachApiProfile,
-  cancelRevocationRequest,
+  cancelApprovalRequest,
   createActiveCertManagerProject,
   createApplicationWithApiProfile,
+  createApprovalPolicy,
   createCertificateProfile,
   createInternalRootCa,
-  createRevocationApprovalPolicy,
-  decideRevocationRequest,
+  decideApprovalRequest,
   deleteCertificateProfile,
   deleteInternalCa,
   detachApplicationProfile,
-  getRevocationApprovalPolicy,
-  getRevocationRequest,
+  getApprovalPolicy,
+  getApprovalRequest,
   issueApplicationCertificate,
-  listApplicationRevocationRequests,
-  listProjectRevocationRequests,
+  listApplicationApprovalRequests,
+  listProjectApprovalRequests,
   revokeCertificate,
-  updateRevocationApprovalPolicy
+  updateApprovalPolicy
 } from "../../testUtils/cert-manager";
 import { createIsolatedOrgAndProject } from "../../testUtils/fixtures";
 import { createProjectGroup, deleteGroups } from "../../testUtils/groups";
@@ -309,13 +309,15 @@ describe("Certificate revocation lifecycle per actor", () => {
     );
 
     const namedEntries = [approverOperator, approverAdmin, approverViaGroup, selfApprover].map((a) => a.entry);
-    await createRevocationApprovalPolicy({
+    await createApprovalPolicy({
+      policyType: ApprovalPolicyType.CertRevocation,
       applicationId: application.id,
       profileSlug: covered.slug,
       steps: [{ requiredApprovals: 1, approvers: namedEntries, notifyApprovers: true }],
       authToken: adminToken
     });
-    const configPolicy = await createRevocationApprovalPolicy({
+    const configPolicy = await createApprovalPolicy({
+      policyType: ApprovalPolicyType.CertRevocation,
       applicationId: application.id,
       profileSlug: configOnly.slug,
       steps: [{ requiredApprovals: 1, approvers: [approverOperator.entry] }],
@@ -347,7 +349,8 @@ describe("Certificate revocation lifecycle per actor", () => {
       try {
         // Stage 1: an Application Admin saves a policy step that names this actor, then edits one to name them.
         const policiesBefore = await policyCount();
-        const created = await createRevocationApprovalPolicy({
+        const created = await createApprovalPolicy({
+          policyType: ApprovalPolicyType.CertRevocation,
           applicationId: application.id,
           profileSlug: configOnly.slug,
           steps: [{ requiredApprovals: 1, approvers: [actor.entry] }],
@@ -359,13 +362,18 @@ describe("Certificate revocation lifecycle per actor", () => {
           actor.nameable ? policiesBefore + 1 : policiesBefore,
           await policyCount()
         );
-        const updated = await updateRevocationApprovalPolicy({
+        const updated = await updateApprovalPolicy({
+          policyType: ApprovalPolicyType.CertRevocation,
           policyId: configPolicy.id,
           steps: [{ requiredApprovals: 1, approvers: [actor.entry] }],
           authToken: adminToken
         }).raw();
         check(cell("1 update policy to name them"), actor.nameable ? 200 : 400, updated.statusCode);
-        const { steps } = await getRevocationApprovalPolicy({ policyId: configPolicy.id, authToken: adminToken });
+        const { steps } = await getApprovalPolicy({
+          policyType: ApprovalPolicyType.CertRevocation,
+          policyId: configPolicy.id,
+          authToken: adminToken
+        });
         check(
           cell("1 policy names them after the update"),
           actor.nameable,
@@ -400,7 +408,8 @@ describe("Certificate revocation lifecycle per actor", () => {
         const toCancel = await raiseAs(raiser);
 
         // Stage 3: see it.
-        const appList = await listApplicationRevocationRequests({
+        const appList = await listApplicationApprovalRequests({
+          policyType: ApprovalPolicyType.CertRevocation,
           applicationId: application.id,
           authToken: token
         }).raw();
@@ -410,7 +419,11 @@ describe("Certificate revocation lifecycle per actor", () => {
           appList.statusCode === 200 &&
             (appList.json().requests as { id: string }[]).some((r) => r.id === toApprove.requestId)
         );
-        const projectList = await listProjectRevocationRequests({ projectId, authToken: token }).raw();
+        const projectList = await listProjectApprovalRequests({
+          policyType: ApprovalPolicyType.CertRevocation,
+          projectId,
+          authToken: token
+        }).raw();
         check(
           cell("3 Project-scope list (and nav pending count) shows it pending"),
           actor.sees,
@@ -419,14 +432,19 @@ describe("Certificate revocation lifecycle per actor", () => {
               (r) => r.id === toApprove.requestId && r.status === "pending"
             )
         );
-        const detail = await getRevocationRequest({ requestId: toApprove.requestId, authToken: token }).raw();
+        const detail = await getApprovalRequest({
+          policyType: ApprovalPolicyType.CertRevocation,
+          requestId: toApprove.requestId,
+          authToken: token
+        }).raw();
         check(cell("3 GET detail status"), actor.sees ? 200 : 403, detail.statusCode);
         if (detail.statusCode === 200) {
           check(cell("3 GET detail canReview"), actor.named, detail.json().request.canReview);
         }
 
         // Stage 4: decide.
-        const approveRes = await decideRevocationRequest({
+        const approveRes = await decideApprovalRequest({
+          policyType: ApprovalPolicyType.CertRevocation,
           requestId: toApprove.requestId,
           decision: "approve",
           authToken: token
@@ -442,7 +460,8 @@ describe("Certificate revocation lifecycle per actor", () => {
           actor.named ? "approved" : "pending",
           await requestStatus(toApprove.requestId)
         );
-        const rejectRes = await decideRevocationRequest({
+        const rejectRes = await decideApprovalRequest({
+          policyType: ApprovalPolicyType.CertRevocation,
           requestId: toReject.requestId,
           decision: "reject",
           authToken: token
@@ -456,7 +475,11 @@ describe("Certificate revocation lifecycle per actor", () => {
         );
 
         // Stage 5: cancel.
-        const cancelRes = await cancelRevocationRequest({ requestId: toCancel.requestId, authToken: token }).raw();
+        const cancelRes = await cancelApprovalRequest({
+          policyType: ApprovalPolicyType.CertRevocation,
+          requestId: toCancel.requestId,
+          authToken: token
+        }).raw();
         check(cell("5 cancel"), actor.raises ? 200 : 403, cancelRes.statusCode);
         check(
           cell("5 request after cancel"),
@@ -467,14 +490,16 @@ describe("Certificate revocation lifecycle per actor", () => {
 
         // Stage 6: after a decision. Requests the actor couldn't decide are decided by a named approver first.
         if ((await requestStatus(toApprove.requestId)) === "pending") {
-          await decideRevocationRequest({
+          await decideApprovalRequest({
+            policyType: ApprovalPolicyType.CertRevocation,
             requestId: toApprove.requestId,
             decision: "approve",
             authToken: approverOperator.token
           });
         }
         if ((await requestStatus(toReject.requestId)) === "pending") {
-          await decideRevocationRequest({
+          await decideApprovalRequest({
+            policyType: ApprovalPolicyType.CertRevocation,
             requestId: toReject.requestId,
             decision: "reject",
             authToken: approverOperator.token
@@ -482,7 +507,8 @@ describe("Certificate revocation lifecycle per actor", () => {
         }
         for (const decision of ["approve", "reject"] as const) {
           for (const decided of [toApprove, toReject]) {
-            const again = await decideRevocationRequest({
+            const again = await decideApprovalRequest({
+              policyType: ApprovalPolicyType.CertRevocation,
               requestId: decided.requestId,
               decision,
               authToken: token
@@ -545,7 +571,8 @@ describe("Certificate revocation lifecycle per actor", () => {
         await deleteCertificateProfile({ profileId: profile.id, authToken: adminToken });
       }
       await deleteInternalCa({ caId, authToken: adminToken });
-      await decideRevocationRequest({
+      await decideApprovalRequest({
+        policyType: ApprovalPolicyType.CertRevocation,
         requestId: notified.requestId,
         decision: "approve",
         authToken: approverOperator.token

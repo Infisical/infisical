@@ -11,7 +11,6 @@ import { DopplerConnectionMethod } from "@app/hooks/api/appConnections/types/dop
 import { ExternalInfisicalConnectionMethod } from "@app/hooks/api/appConnections/types/external-infisical-connection";
 import { F5BigIpConnectionMethod } from "@app/hooks/api/appConnections/types/f5-big-ip-connection";
 import { GoDaddyConnectionMethod } from "@app/hooks/api/appConnections/types/godaddy-connection";
-import { HpeIloConnectionMethod } from "@app/hooks/api/appConnections/types/hpe-ilo-connection";
 import { ImpervaConnectionMethod } from "@app/hooks/api/appConnections/types/imperva-connection";
 import { KempLoadMasterConnectionMethod } from "@app/hooks/api/appConnections/types/kemp-loadmaster-connection";
 import { NetScalerConnectionMethod } from "@app/hooks/api/appConnections/types/netscaler-connection";
@@ -19,6 +18,7 @@ import { NutanixPrismCentralConnectionMethod } from "@app/hooks/api/appConnectio
 import { OktaConnectionMethod } from "@app/hooks/api/appConnections/types/okta-connection";
 import { PaloAltoNetworksConnectionMethod } from "@app/hooks/api/appConnections/types/palo-alto-networks-connection";
 import { PortainerConnectionMethod } from "@app/hooks/api/appConnections/types/portainer-connection";
+import { RedfishConnectionMethod } from "@app/hooks/api/appConnections/types/redfish-connection";
 import {
   UltraDNSConnectionMethod,
   UltraDNSEnvironment
@@ -38,7 +38,7 @@ import {
   externalInfisicalConnectionFormSchema,
   f5BigIpConnectionFormSchema,
   goDaddyConnectionFormSchema,
-  hpeIloRedFishConnectionFormSchema,
+  redfishConnectionFormSchema,
   impervaConnectionFormSchema,
   kempLoadMasterConnectionFormSchema,
   netScalerConnectionFormSchema,
@@ -272,15 +272,15 @@ export const INFRASTRUCTURE_PRESETS: Partial<Record<AppConnection, AppConnection
       }
     ]
   },
-  [AppConnection.HpeIloRedFish]: {
-    app: AppConnection.HpeIloRedFish,
-    name: APP_CONNECTION_MAP[AppConnection.HpeIloRedFish].name,
-    schema: hpeIloRedFishConnectionFormSchema,
+  [AppConnection.Redfish]: {
+    app: AppConnection.Redfish,
+    name: APP_CONNECTION_MAP[AppConnection.Redfish].name,
+    schema: redfishConnectionFormSchema,
     values: gatewayValues,
     methods: [
       {
-        value: HpeIloConnectionMethod.BasicAuth,
-        label: methodLabel(HpeIloConnectionMethod.BasicAuth),
+        value: RedfishConnectionMethod.BasicAuth,
+        label: methodLabel(RedfishConnectionMethod.BasicAuth),
         credentials: {
           hostname: "",
           port: "",
@@ -294,7 +294,7 @@ export const INFRASTRUCTURE_PRESETS: Partial<Record<AppConnection, AppConnection
             name: "credentials.hostname",
             label: "Hostname",
             mono: true,
-            placeholder: "ilo.example.com"
+            placeholder: "bmc.example.com"
           },
           { ...portField, placeholder: "443" },
           {

@@ -67,6 +67,7 @@ type Draft = {
   group?: { id: number; name: string };
   isHistoricalScanEnabled: boolean;
   isScanNewCommitsEnabled: boolean;
+  isScanMergeCommitsEnabled: boolean;
   isDiscoveryEnabled: boolean;
   name: string;
   description: string;
@@ -79,6 +80,7 @@ const initialDraft = (type: SecretScanningDataSource): Draft => ({
   workspaceSlug: "",
   isHistoricalScanEnabled: true,
   isScanNewCommitsEnabled: true,
+  isScanMergeCommitsEnabled: true,
   isDiscoveryEnabled: type !== SecretScanningDataSource.GitLab,
   name: "",
   description: ""
@@ -98,6 +100,7 @@ const draftSchema = z
     group: z.object({ id: z.number(), name: z.string() }).optional(),
     isHistoricalScanEnabled: z.boolean(),
     isScanNewCommitsEnabled: z.boolean(),
+    isScanMergeCommitsEnabled: z.boolean().default(true),
     isDiscoveryEnabled: z.boolean(),
     name: z.string(),
     description: z.string()
@@ -121,13 +124,19 @@ const supportsDiscovery = (draft: Draft) =>
   draft.type !== SecretScanningDataSource.GitLab || Boolean(draft.group);
 
 const configOf = (draft: Draft) => {
+  const shared = { isScanMergeCommitsEnabled: draft.isScanMergeCommitsEnabled };
   if (draft.type === SecretScanningDataSource.Bitbucket)
-    return { workspaceSlug: draft.workspaceSlug };
+    return { ...shared, workspaceSlug: draft.workspaceSlug };
   if (draft.type === SecretScanningDataSource.GitLab)
     return draft.group
-      ? { scope: GitLabDataSourceScope.Group, groupId: draft.group.id, groupName: draft.group.name }
-      : { scope: GitLabDataSourceScope.Account };
-  return {};
+      ? {
+          ...shared,
+          scope: GitLabDataSourceScope.Group,
+          groupId: draft.group.id,
+          groupName: draft.group.name
+        }
+      : { ...shared, scope: GitLabDataSourceScope.Account };
+  return shared;
 };
 
 const ConnectionFields = ({
@@ -560,6 +569,20 @@ export const AddDataSourceSheet = ({
                 />
                 <Switch
                   layout="row"
+                  label="Scan merge commits"
+                  description="Scan the changes merge commits bring in. If this is off, changes made while resolving a merge conflict aren't scanned."
+                  checked={draft.isScanNewCommitsEnabled && draft.isScanMergeCommitsEnabled}
+                  disabledReason={
+                    draft.isScanNewCommitsEnabled
+                      ? undefined
+                      : "Turn on Auto-scan to scan merge commits."
+                  }
+                  onCheckedChange={(isScanMergeCommitsEnabled) =>
+                    change({ isScanMergeCommitsEnabled })
+                  }
+                />
+                <Switch
+                  layout="row"
                   label={`Discover new ${resource.pluralNoun}`}
                   description={`Add every ${resource.singularNoun} the connection can access, including ones created later.`}
                   checked={draft.isDiscoveryEnabled && discovery}
@@ -685,6 +708,10 @@ export const AddDataSourceSheet = ({
                     : []),
                   ["Historical scan", draft.isHistoricalScanEnabled ? "On" : "Off"],
                   ["Auto-scan", draft.isScanNewCommitsEnabled ? "On" : "Off"],
+                  [
+                    "Scan merge commits",
+                    draft.isScanNewCommitsEnabled && draft.isScanMergeCommitsEnabled ? "On" : "Off"
+                  ],
                   [
                     `Discover new ${resource.pluralNoun}`,
                     draft.isDiscoveryEnabled && discovery ? "On" : "Off"

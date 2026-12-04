@@ -1,16 +1,22 @@
 import { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AlertTriangleIcon,
   CircleCheckIcon,
   CircleDashedIcon,
   CircleSlashIcon,
   ClockIcon,
+  CopyIcon,
+  EllipsisVerticalIcon,
   InfoIcon,
+  PencilIcon,
   PlusIcon,
   ShieldAlertIcon,
   ShieldOffIcon,
   Trash2Icon
 } from "lucide-react";
+import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
 import {
@@ -36,12 +42,24 @@ import {
   CopyButton,
   Dialog,
   DialogBody,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DocumentationLinkBadge,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
   IconButton,
+  Input,
   Label,
   Pagination,
   Table,
@@ -54,26 +72,93 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import {
   useCreateEncryptionKeyRotation,
   useDeleteExpiringEncryptionKey,
   useDeleteStagedEncryptionKey,
   useGetEncryptionKeyRotations,
-  useGetEncryptionRootKey
+  useGetEncryptionRootKey,
+  useUpdateEncryptionKeyName
 } from "@app/hooks/api";
 import {
   RootKeyEncryptionStrategy,
   TCreatedEncryptionKeyRotation
 } from "@app/hooks/api/admin/types";
 
+const ROTATION_DOCS_URL =
+  "https://infisical.com/docs/self-hosting/guides/rotating-the-encryption-key";
+
+const MAX_KEY_NAME_LENGTH = 64;
+
+const formatShortKeyId = (label: string) => label.slice(0, 8);
+
+const renameKeySchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .max(MAX_KEY_NAME_LENGTH, `Label must be ${MAX_KEY_NAME_LENGTH} characters or fewer`)
+});
+
+type TRenameKeyForm = z.infer<typeof renameKeySchema>;
+
+type TEditingKey = {
+  label: string;
+  name: string | null;
+};
+
+const renderKeyIdentity = (label: string | null, name: string | null) => {
+  if (name) {
+    return <span className="truncate text-foreground">{name}</span>;
+  }
+
+  if (label) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="font-mono text-muted">{formatShortKeyId(label)}</span>
+        </TooltipTrigger>
+        <TooltipContent className="font-mono text-xs">ID: {label}</TooltipContent>
+      </Tooltip>
+    );
+  }
+
+  return <span className="text-muted">Unlabeled</span>;
+};
+
+const renderKeyReference = (
+  key: { label: string | null; name: string | null },
+  fallback: string,
+  options?: { prefixId?: boolean }
+) => {
+  if (key.name) {
+    return <span className="font-medium text-foreground">{key.name}</span>;
+  }
+
+  if (key.label) {
+    if (options?.prefixId) {
+      return (
+        <>
+          with ID <span className="font-mono text-foreground">{key.label}</span>
+        </>
+      );
+    }
+    return <span className="font-mono text-foreground">{key.label}</span>;
+  }
+
+  return fallback;
+};
+
 export const EncryptionKeyRotationSection = () => {
   const { data: rootKey, isPending, isError } = useGetEncryptionRootKey();
   const { mutateAsync: createRotation, isPending: isCreating } = useCreateEncryptionKeyRotation();
+  const { mutateAsync: updateKeyName, isPending: isUpdatingName } = useUpdateEncryptionKeyName();
   const { mutateAsync: deleteStagedKey, isPending: isDiscarding } = useDeleteStagedEncryptionKey();
   const { mutateAsync: deleteExpiringKey, isPending: isRemoving } =
     useDeleteExpiringEncryptionKey();
 
   const [generatedKey, setGeneratedKey] = useState<TCreatedEncryptionKeyRotation | null>(null);
+  const [editingKey, setEditingKey] = useState<TEditingKey | null>(null);
   const [isDeactivateOpen, setIsDeactivateOpen] = useState(false);
   const [acceptsKeyReplacement, setAcceptsKeyReplacement] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
@@ -85,11 +170,24 @@ export const EncryptionKeyRotationSection = () => {
     limit: perPage
   });
 
+  const renameForm = useForm<TRenameKeyForm>({
+    resolver: zodResolver(renameKeySchema),
+    defaultValues: { name: "" }
+  });
+
+  const newKeyLabelForm = useForm<TRenameKeyForm>({
+    resolver: zodResolver(renameKeySchema),
+    defaultValues: { name: "" }
+  });
+
   if (isError || (!isPending && !rootKey)) {
     return (
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle>Root Encryption Keys</CardTitle>
+          <CardTitle>
+            Root Encryption Keys
+            <DocumentationLinkBadge href={ROTATION_DOCS_URL} />
+          </CardTitle>
         </CardHeader>
         <CardContent>
           <Alert variant="warning">
@@ -109,10 +207,64 @@ export const EncryptionKeyRotationSection = () => {
 
   const isHsmManaged = rootKey.encryptionStrategy === RootKeyEncryptionStrategy.HSM;
 
+  const closeGeneratedDialog = () => {
+    setGeneratedKey(null);
+    newKeyLabelForm.reset({ name: "" });
+    setAcceptsKeyReplacement(false);
+  };
+
   const handleGenerate = async () => {
     const rotation = await createRotation({ replaceStaged: Boolean(rootKey.staged) });
     setAcceptsKeyReplacement(false);
+    newKeyLabelForm.reset({ name: "" });
     setGeneratedKey(rotation);
+  };
+
+  const handleConfirmStoredKey = async ({ name }: TRenameKeyForm) => {
+    if (!generatedKey) return;
+    const trimmedName = name.trim();
+    if (trimmedName) {
+      try {
+        await updateKeyName({ label: generatedKey.label, name: trimmedName });
+      } catch {
+        return;
+      }
+    }
+    closeGeneratedDialog();
+  };
+
+  const openRenameDialog = (target: TEditingKey) => {
+    renameForm.reset({ name: target.name ?? "" });
+    setEditingKey(target);
+  };
+
+  const closeRenameDialog = () => {
+    setEditingKey(null);
+    renameForm.reset({ name: "" });
+  };
+
+  const handleRenameSubmit = async ({ name }: TRenameKeyForm) => {
+    if (!editingKey) return;
+    const normalized = name.trim() || null;
+    try {
+      await updateKeyName({ label: editingKey.label, name: normalized });
+    } catch {
+      return;
+    }
+    createNotification({
+      type: "success",
+      text: normalized ? "Encryption key label updated." : "Encryption key label removed."
+    });
+    closeRenameDialog();
+  };
+
+  const handleCopyKeyId = async (label: string) => {
+    try {
+      await copyToClipboard(label);
+      createNotification({ type: "info", text: "Key ID copied to clipboard." });
+    } catch {
+      createNotification({ type: "error", text: "Failed to copy key ID to clipboard." });
+    }
   };
 
   const handleDiscard = async () => {
@@ -135,7 +287,6 @@ export const EncryptionKeyRotationSection = () => {
         force: overrideStraggler
       });
     } catch {
-      // Reported globally by MutationCache.onError; keep the dialog open so the operator can retry.
       return;
     }
     closeDeactivateDialog();
@@ -146,7 +297,10 @@ export const EncryptionKeyRotationSection = () => {
     <>
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle>Root Encryption Keys</CardTitle>
+          <CardTitle>
+            Root Encryption Keys
+            <DocumentationLinkBadge href={ROTATION_DOCS_URL} />
+          </CardTitle>
           <CardDescription>
             Rotate the key that protects every secret in this instance. Every key is kept here after
             it is removed, so you can tell which archived key a restored backup needs.
@@ -200,7 +354,7 @@ export const EncryptionKeyRotationSection = () => {
                     <TableHead>Label</TableHead>
                     <TableHead>Active From</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead variant="action" className="pr-3" />
+                    <TableHead variant="action" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -208,8 +362,8 @@ export const EncryptionKeyRotationSection = () => {
                       so it is deliberately absent from the history the recovery path reads. */}
                   {rootKey.staged && page === 1 && (
                     <TableRow key="staged">
-                      <TableCell className="font-mono text-xs">
-                        {rootKey.staged.label ?? "unlabelled"}
+                      <TableCell>
+                        {renderKeyIdentity(rootKey.staged.label, rootKey.staged.name)}
                       </TableCell>
                       <TableCell className="text-foreground/50">
                         generated {new Date(rootKey.staged.createdAt).toLocaleString()}
@@ -220,93 +374,133 @@ export const EncryptionKeyRotationSection = () => {
                           Staged, Not Applied
                         </Badge>
                       </TableCell>
-                      <TableCell variant="action" className="pr-3">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <IconButton
-                              className="text-foreground/70 hover:bg-danger/10 hover:text-danger"
-                              size="sm"
-                              variant="ghost"
-                              aria-label="Discard generated key"
-                              isDisabled={!rootKey.staged.label}
-                              isPending={isDiscarding}
-                              onClick={handleDiscard}
-                            >
-                              <Trash2Icon />
-                            </IconButton>
-                          </TooltipTrigger>
-                          <TooltipContent className="max-w-xs">
-                            Delete this generated key. It has never encrypted anything, so nothing
-                            is lost.
-                          </TooltipContent>
-                        </Tooltip>
+                      <TableCell variant="action">
+                        <div className="flex justify-end">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <IconButton aria-label="Options" size="xs" variant="ghost">
+                                <EllipsisVerticalIcon />
+                              </IconButton>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent sideOffset={2} align="end">
+                              {rootKey.staged.label && (
+                                <>
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      openRenameDialog({
+                                        label: rootKey.staged!.label!,
+                                        name: rootKey.staged!.name
+                                      })
+                                    }
+                                  >
+                                    <PencilIcon />
+                                    {rootKey.staged.name ? "Edit Label" : "Add Label"}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={() => handleCopyKeyId(rootKey.staged!.label!)}
+                                  >
+                                    <CopyIcon />
+                                    Copy Key ID
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                </>
+                              )}
+                              <DropdownMenuItem
+                                variant="danger"
+                                isDisabled={!rootKey.staged.label || isDiscarding}
+                                onClick={handleDiscard}
+                              >
+                                <Trash2Icon />
+                                Discard Key
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
                       </TableCell>
                     </TableRow>
                   )}
-                  {rotationsPage?.rotations.map((entry) => (
-                    <TableRow key={entry.label + entry.activatedAt}>
-                      <TableCell className="font-mono text-xs">{entry.label}</TableCell>
-                      <TableCell>{new Date(entry.activatedAt).toLocaleString()}</TableCell>
-                      <TableCell>
-                        {!entry.supersededAt && (
-                          <Badge variant="success">
-                            <CircleCheckIcon />
-                            Active
-                          </Badge>
-                        )}
-                        {entry.supersededAt &&
-                          !entry.retiredAt &&
-                          (rootKey.expiring?.label === entry.label ? (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Badge variant="warning">
-                                  <ClockIcon />
-                                  Expires{" "}
-                                  {new Date(rootKey.expiring.expiresAt).toLocaleDateString()}
-                                </Badge>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                Removed automatically on{" "}
-                                {new Date(rootKey.expiring.expiresAt).toLocaleString()}
-                              </TooltipContent>
-                            </Tooltip>
-                          ) : (
-                            <Badge variant="neutral">
-                              <ClockIcon />
-                              Expiring
+                  {rotationsPage?.rotations.map((entry) => {
+                    const isExpiringRow = rootKey.expiring?.label === entry.label;
+                    return (
+                      <TableRow key={entry.label + entry.activatedAt}>
+                        <TableCell>{renderKeyIdentity(entry.label, entry.name)}</TableCell>
+                        <TableCell>{new Date(entry.activatedAt).toLocaleString()}</TableCell>
+                        <TableCell>
+                          {!entry.supersededAt && (
+                            <Badge variant="success">
+                              <CircleCheckIcon />
+                              Active
                             </Badge>
-                          ))}
-                        {entry.retiredAt && (
-                          <Badge variant="neutral">
-                            <CircleSlashIcon />
-                            Removed
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell variant="action" className="pr-3">
-                        {rootKey.expiring?.label === entry.label && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <IconButton
-                                className="text-foreground/70 hover:bg-warning/10 hover:text-warning"
-                                size="sm"
-                                variant="ghost"
-                                aria-label="Deactivate old key"
-                                onClick={() => setIsDeactivateOpen(true)}
-                              >
-                                <ShieldOffIcon />
-                              </IconButton>
-                            </TooltipTrigger>
-                            <TooltipContent className="max-w-xs">
-                              Deactivate the old key, removing its access to the database. Backups
-                              taken before the rotation can still only be opened with it, so keep it
-                              archived.
-                            </TooltipContent>
-                          </Tooltip>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                          )}
+                          {entry.supersededAt &&
+                            !entry.retiredAt &&
+                            (isExpiringRow && rootKey.expiring ? (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Badge variant="warning">
+                                    <ClockIcon />
+                                    Expires{" "}
+                                    {new Date(rootKey.expiring.expiresAt).toLocaleDateString()}
+                                  </Badge>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  Removed automatically on{" "}
+                                  {new Date(rootKey.expiring.expiresAt).toLocaleString()}
+                                </TooltipContent>
+                              </Tooltip>
+                            ) : (
+                              <Badge variant="neutral">
+                                <ClockIcon />
+                                Expiring
+                              </Badge>
+                            ))}
+                          {entry.retiredAt && (
+                            <Badge variant="neutral">
+                              <CircleSlashIcon />
+                              Removed
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell variant="action">
+                          <div className="flex justify-end">
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <IconButton aria-label="Options" size="xs" variant="ghost">
+                                  <EllipsisVerticalIcon />
+                                </IconButton>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent sideOffset={2} align="end">
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    openRenameDialog({ label: entry.label, name: entry.name })
+                                  }
+                                >
+                                  <PencilIcon />
+                                  {entry.name ? "Edit Label" : "Add Label"}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleCopyKeyId(entry.label)}>
+                                  <CopyIcon />
+                                  Copy Key ID
+                                </DropdownMenuItem>
+                                {isExpiringRow && (
+                                  <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                      variant="danger"
+                                      onClick={() => setIsDeactivateOpen(true)}
+                                    >
+                                      <ShieldOffIcon />
+                                      Deactivate Key
+                                    </DropdownMenuItem>
+                                  </>
+                                )}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
               {(rotationsPage?.totalCount ?? 0) > perPage && (
@@ -339,14 +533,9 @@ export const EncryptionKeyRotationSection = () => {
             <AlertDialogHeader>
               <AlertDialogTitle>Deactivate the Previous Key</AlertDialogTitle>
               <AlertDialogDescription>
-                The key{" "}
-                {rootKey.expiring.label ? (
-                  <span className="font-mono text-foreground">{rootKey.expiring.label}</span>
-                ) : (
-                  "from your last rotation"
-                )}{" "}
-                stops opening this database. It stays in the key history so you can tell which
-                archived key a restored backup needs.
+                The key {renderKeyReference(rootKey.expiring, "from your last rotation")} stops
+                opening this database. It stays in the key history so you can tell which archived
+                key a restored backup needs.
               </AlertDialogDescription>
             </AlertDialogHeader>
 
@@ -423,8 +612,66 @@ export const EncryptionKeyRotationSection = () => {
         </AlertDialog>
       )}
 
-      <Dialog open={Boolean(generatedKey)} onOpenChange={(open) => !open && setGeneratedKey(null)}>
-        <DialogContent className="max-w-3xl">
+      <Dialog
+        open={Boolean(editingKey)}
+        onOpenChange={(open) => {
+          if (!open) closeRenameDialog();
+        }}
+      >
+        <DialogContent isPending={isUpdatingName}>
+          <DialogHeader>
+            <DialogTitle>
+              {editingKey?.name ? "Edit Encryption Key Label" : "Add Encryption Key Label"}
+            </DialogTitle>
+            <DialogDescription>
+              Give this key a recognizable label to tell it apart in your rotation history.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="flex min-h-0 flex-1 flex-col gap-6"
+            onSubmit={renameForm.handleSubmit(handleRenameSubmit)}
+          >
+            <DialogBody>
+              <Controller
+                control={renameForm.control}
+                name="name"
+                render={({ field, fieldState: { error } }) => (
+                  <Field>
+                    <FieldLabel htmlFor="encryption-key-name">Label</FieldLabel>
+                    <Input
+                      id="encryption-key-name"
+                      placeholder="e.g. Production Q4 2026"
+                      maxLength={MAX_KEY_NAME_LENGTH}
+                      isError={Boolean(error)}
+                      {...field}
+                    />
+                    <FieldDescription>Leave blank to clear the label.</FieldDescription>
+                    <FieldError>{error?.message}</FieldError>
+                  </Field>
+                )}
+              />
+            </DialogBody>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button variant="ghost" type="button">
+                  Cancel
+                </Button>
+              </DialogClose>
+              <Button variant="neutral" type="submit" isPending={isUpdatingName}>
+                Save
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(generatedKey)}
+        onOpenChange={(open) => {
+          if (!open) closeGeneratedDialog();
+        }}
+      >
+        <DialogContent className="max-w-3xl" isPending={isUpdatingName}>
           <DialogHeader>
             <DialogTitle>Copy Your New Encryption Key</DialogTitle>
             <DialogDescription>
@@ -432,78 +679,103 @@ export const EncryptionKeyRotationSection = () => {
               and generate another.
             </DialogDescription>
           </DialogHeader>
-          <DialogBody className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1">
-              <span className="text-xs text-accent">Set this environment variable</span>
-              <div className="flex items-center gap-2 rounded-md border border-border bg-container p-2">
-                <p className="grow font-mono text-sm break-all text-foreground">
-                  ENCRYPTION_KEY={generatedKey?.key}
+          <form
+            className="flex min-h-0 flex-1 flex-col gap-6"
+            onSubmit={newKeyLabelForm.handleSubmit(handleConfirmStoredKey)}
+          >
+            <DialogBody className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-accent">Set this environment variable</span>
+                <div className="flex items-center gap-2 rounded-md border border-border bg-container p-2">
+                  <p className="grow font-mono text-sm break-all text-foreground">
+                    ENCRYPTION_KEY={generatedKey?.key}
+                  </p>
+                  <CopyButton
+                    value={`ENCRYPTION_KEY=${generatedKey?.key}`}
+                    ariaLabel="Copy encryption key"
+                  />
+                </div>
+              </div>
+
+              <Controller
+                control={newKeyLabelForm.control}
+                name="name"
+                render={({ field, fieldState: { error } }) => (
+                  <Field>
+                    <FieldLabel htmlFor="new-encryption-key-name">Label (optional)</FieldLabel>
+                    <Input
+                      id="new-encryption-key-name"
+                      placeholder="e.g. Production Q4 2026"
+                      maxLength={MAX_KEY_NAME_LENGTH}
+                      isError={Boolean(error)}
+                      {...field}
+                    />
+                    <FieldDescription>
+                      Give this key a recognizable label to identify it in your rotation history.
+                    </FieldDescription>
+                    <FieldError>{error?.message}</FieldError>
+                  </Field>
+                )}
+              />
+
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-accent">Key ID</span>
+                <div className="flex items-center gap-2 rounded-md border border-border bg-container p-2">
+                  <p className="grow font-mono text-sm break-all text-foreground">
+                    {generatedKey?.label}
+                  </p>
+                  <CopyButton value={generatedKey?.label ?? ""} ariaLabel="Copy key ID" />
+                </div>
+                <p className="mt-1 text-xs text-accent">
+                  Store this alongside the key. It is how you identify which key a database backup
+                  needs.
                 </p>
-                <CopyButton
-                  value={`ENCRYPTION_KEY=${generatedKey?.key}`}
-                  ariaLabel="Copy encryption key"
-                />
               </div>
-            </div>
 
-            <div className="flex flex-col gap-1">
-              <span className="text-xs text-accent">Label</span>
-              <div className="flex items-center gap-2 rounded-md border border-border bg-container p-2">
-                <p className="grow font-mono text-sm break-all text-foreground">
-                  {generatedKey?.label}
-                </p>
-                <CopyButton value={generatedKey?.label ?? ""} ariaLabel="Copy key label" />
-              </div>
-              <p className="mt-1 text-xs text-accent">
-                Store this alongside the key. It is how you identify which key a database backup
-                needs.
-              </p>
-            </div>
+              {generatedKey?.removesExpiringKey && (
+                <div className="flex items-start gap-2 rounded-md border border-warning/20 bg-warning/5 p-3">
+                  <Checkbox
+                    id="ack-replaces-expiring-key"
+                    variant="warning"
+                    isChecked={acceptsKeyReplacement}
+                    onCheckedChange={(value) => setAcceptsKeyReplacement(value === true)}
+                  />
+                  <Label
+                    htmlFor="ack-replaces-expiring-key"
+                    className="text-xs font-normal text-label"
+                  >
+                    <span>
+                      Applying this key removes the key{" "}
+                      {renderKeyReference(
+                        generatedKey.removesExpiringKey,
+                        "still expiring from an earlier rotation",
+                        { prefixId: true }
+                      )}
+                      . Any instance that started on this removed key will fail. The current active
+                      key will not be removed, it will become the new expiring key.
+                    </span>
+                  </Label>
+                </div>
+              )}
 
-            {generatedKey?.removesExpiringKey && (
-              <div className="flex items-start gap-2 rounded-md border border-warning/20 bg-warning/5 p-3">
-                <Checkbox
-                  id="ack-replaces-expiring-key"
-                  variant="warning"
-                  isChecked={acceptsKeyReplacement}
-                  onCheckedChange={(value) => setAcceptsKeyReplacement(value === true)}
-                />
-                <Label
-                  htmlFor="ack-replaces-expiring-key"
-                  className="text-xs font-normal text-label"
-                >
-                  <span>
-                    Applying this key removes the key labeled{" "}
-                    {generatedKey.removesExpiringKey.label ? (
-                      <span className="font-mono text-foreground">
-                        {generatedKey.removesExpiringKey.label}
-                      </span>
-                    ) : (
-                      "the key still expiring from an earlier rotation"
-                    )}
-                    . Any instance that started on this removed key will fail. The current active
-                    key will not be removed, it will become the new expiring key.
-                  </span>
-                </Label>
-              </div>
-            )}
-
-            <Alert variant="info">
-              <InfoIcon />
-              <AlertDescription>
-                Nothing has changed yet. Deploy this value, and the rotation takes effect when the
-                first instance starts with it.
-              </AlertDescription>
-            </Alert>
-          </DialogBody>
-          <DialogFooter>
-            <Button
-              isDisabled={Boolean(generatedKey?.removesExpiringKey) && !acceptsKeyReplacement}
-              onClick={() => setGeneratedKey(null)}
-            >
-              I Have Stored the Key
-            </Button>
-          </DialogFooter>
+              <Alert variant="info">
+                <InfoIcon />
+                <AlertDescription>
+                  Nothing has changed yet. Deploy this value, and the rotation takes effect when the
+                  first instance starts with it.
+                </AlertDescription>
+              </Alert>
+            </DialogBody>
+            <DialogFooter>
+              <Button
+                type="submit"
+                isPending={isUpdatingName}
+                isDisabled={Boolean(generatedKey?.removesExpiringKey) && !acceptsKeyReplacement}
+              >
+                I Have Stored the Key
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </>

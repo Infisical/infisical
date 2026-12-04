@@ -170,6 +170,7 @@ const ConfiguredAcme = ({
         <EnrollmentFooter
           method="acme"
           configured
+          consequence="They can't answer challenges or finalize orders already in progress either. An order that was already finalized can still finish, and issued certificates can still be downloaded. Enabling ACME again creates new EAB credentials, so new clients need the new EAB KID and EAB Secret unless Skip EAB binding is on."
           dirty={false}
           pending={pending}
           busy={busy || pending}

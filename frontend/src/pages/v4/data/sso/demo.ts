@@ -40,6 +40,8 @@ const saml = createFixtureStore<SamlConfig | null>({
   entryPoint: "https://acme.okta.com/app/infisical/exk1a2b3c4/sso/saml",
   issuer: "http://www.okta.com/exk1a2b3c4",
   cert: "-----BEGIN CERTIFICATE-----\nMIIDqDCCApCgAwIBAgIGAYv...\n-----END CERTIFICATE-----",
+  acsUrl: "https://app.infisical.com/api/v1/sso/saml2/saml-config",
+  spEntityId: "https://app.infisical.com",
   enableGroupSync: false,
   mfaSignalAttribute: null,
   mfaAuthnContexts: null
@@ -239,7 +241,14 @@ export const ssoDemo: SsoAdapter = {
   useSubscription: () => ready(entitlements),
   useSamlConfig: () => ready(saml.use()),
   useCreateSamlConfig: fixtureMutation((dto) => {
-    put(saml, { id: "saml-config", organization: V4_DEMO_ORG_ID, orgId: V4_DEMO_ORG_ID, ...dto });
+    put(saml, {
+      id: "saml-config",
+      organization: V4_DEMO_ORG_ID,
+      orgId: V4_DEMO_ORG_ID,
+      acsUrl: "https://app.infisical.com/api/v1/sso/saml2/saml-config",
+      spEntityId: "https://app.infisical.com",
+      ...dto
+    });
     return {};
   }),
   useUpdateSamlConfig: fixtureMutation(({ organizationId, ...dto }) => {
@@ -251,6 +260,10 @@ export const ssoDemo: SsoAdapter = {
           }
         : current
     );
+    return {};
+  }),
+  useDeleteSamlConfig: fixtureMutation(() => {
+    saml.update(() => null);
     return {};
   }),
   useOidcConfig: () => ready(oidc.use()),
@@ -314,6 +327,11 @@ export const ssoDemo: SsoAdapter = {
           } as LdapConfig)
         : current
     );
+    return {};
+  }),
+  useDeleteLdapConfig: fixtureMutation(() => {
+    ldap.update(() => null);
+    ldapGroupMaps.update(() => []);
     return {};
   }),
   useTestLdapConnection: fixtureMutation(() => true),

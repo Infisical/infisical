@@ -35,6 +35,10 @@ import {
   SanitizedAzureAppConfigurationConnectionSchema
 } from "@app/services/app-connection/azure-app-configuration";
 import {
+  AzureBlobStorageConnectionListItemSchema,
+  SanitizedAzureBlobStorageConnectionSchema
+} from "@app/services/app-connection/azure-blob-storage";
+import {
   AzureClientSecretsConnectionListItemSchema,
   SanitizedAzureClientSecretsConnectionSchema
 } from "@app/services/app-connection/azure-client-secrets";
@@ -150,7 +154,6 @@ import {
   SanitizedHCVaultConnectionSchema
 } from "@app/services/app-connection/hc-vault";
 import { HerokuConnectionListItemSchema, SanitizedHerokuConnectionSchema } from "@app/services/app-connection/heroku";
-import { HpeIloConnectionListItemSchema, SanitizedHpeIloConnectionSchema } from "@app/services/app-connection/hpe-ilo";
 import {
   HumanitecConnectionListItemSchema,
   SanitizedHumanitecConnectionSchema
@@ -178,6 +181,7 @@ import {
   SanitizedLaravelForgeConnectionSchema
 } from "@app/services/app-connection/laravel-forge";
 import { LdapConnectionListItemSchema, SanitizedLdapConnectionSchema } from "@app/services/app-connection/ldap";
+import { LinearConnectionListItemSchema, SanitizedLinearConnectionSchema } from "@app/services/app-connection/linear";
 import {
   LiteLLMConnectionListItemSchema,
   SanitizedLiteLLMConnectionSchema
@@ -241,6 +245,10 @@ import {
   RailwayConnectionListItemSchema,
   SanitizedRailwayConnectionSchema
 } from "@app/services/app-connection/railway";
+import {
+  RedfishConnectionListItemSchema,
+  SanitizedRedfishConnectionSchema
+} from "@app/services/app-connection/redfish";
 import { RedisConnectionListItemSchema, SanitizedRedisConnectionSchema } from "@app/services/app-connection/redis";
 import {
   RenderConnectionListItemSchema,
@@ -262,6 +270,10 @@ import {
   SalesforceConnectionListItemSchema,
   SanitizedSalesforceConnectionSchema
 } from "@app/services/app-connection/salesforce";
+import {
+  SentinelOneConnectionListItemSchema,
+  SanitizedSentinelOneConnectionSchema
+} from "@app/services/app-connection/sentinelone";
 import {
   SanitizedServiceNowConnectionSchema,
   ServiceNowConnectionListItemSchema
@@ -412,12 +424,15 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedDaytonaConnectionSchema.options,
   ...SanitizedStripeConnectionSchema.options,
   ...SanitizedKeeperConnectionSchema.options,
-  ...SanitizedHpeIloConnectionSchema.options,
+  ...SanitizedRedfishConnectionSchema.options,
   ...SanitizedServiceNowConnectionSchema.options,
   ...SanitizedS3CompatibleConnectionSchema.options,
+  ...SanitizedAzureBlobStorageConnectionSchema.options,
   ...SanitizedJiraConnectionSchema.options,
   ...SanitizedClickHouseConnectionSchema.options,
   ...SanitizedIncidentIoConnectionSchema.options,
+  ...SanitizedSentinelOneConnectionSchema.options,
+  ...SanitizedLinearConnectionSchema.options,
   ...SanitizedRfc2136ConnectionSchema.options
 ]);
 
@@ -515,12 +530,15 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   DaytonaConnectionListItemSchema,
   StripeConnectionListItemSchema,
   KeeperConnectionListItemSchema,
-  HpeIloConnectionListItemSchema,
+  RedfishConnectionListItemSchema,
   ServiceNowConnectionListItemSchema,
   S3CompatibleConnectionListItemSchema,
+  AzureBlobStorageConnectionListItemSchema,
   JiraConnectionListItemSchema,
   ClickHouseConnectionListItemSchema,
   IncidentIoConnectionListItemSchema,
+  SentinelOneConnectionListItemSchema,
+  LinearConnectionListItemSchema,
   Rfc2136ConnectionListItemSchema
 ]);
 

@@ -20,6 +20,7 @@ export enum UserAgentType {
   NODE_SDK = "InfisicalNodeSDK",
   PYTHON_SDK = "InfisicalPythonSDK",
   REMOTE_MCP = "remote-mcp",
+  SLACK = "slack",
   OTHER = "other"
 }
 
@@ -106,6 +107,12 @@ export enum EventType {
   REVOKE_CERT = "revoke-cert",
   REQUEST_CERT_REVOCATION = "request-cert-revocation",
   CERT_REVOCATION_FAILED = "cert-revocation-failed",
+  REQUEST_CERT_DELETION = "request-cert-deletion",
+  CERT_DELETION_FAILED = "cert-deletion-failed",
+  CERTIFICATE_CLEANUP_COMPLETED = "certificate-cleanup-completed",
+  RENEW_CERTIFICATE = "renew-certificate",
+  AUTOMATED_RENEW_CERTIFICATE = "automated-renew-certificate",
+  AUTOMATED_RENEW_CERTIFICATE_FAILED = "automated-renew-certificate-failed",
   ASSIGN_CERT_TO_APPLICATION = "assign-cert-to-application",
   CREATE_PKI_APPLICATION = "create-pki-application",
   UPDATE_PKI_APPLICATION = "update-pki-application",
@@ -301,6 +308,14 @@ export enum EventType {
   CREATE_OIDC_CONFIG = "create-oidc-config",
   UPDATE_OIDC_CONFIG = "update-oidc-config",
   DELETE_OIDC_CONFIG = "delete-oidc-config",
+  CREATE_SAML_CONFIG = "create-saml-config",
+  UPDATE_SAML_CONFIG = "update-saml-config",
+  DELETE_SAML_CONFIG = "delete-saml-config",
+  CREATE_LDAP_CONFIG = "create-ldap-config",
+  UPDATE_LDAP_CONFIG = "update-ldap-config",
+  DELETE_LDAP_CONFIG = "delete-ldap-config",
+  CREATE_LDAP_GROUP_MAP = "create-ldap-group-map",
+  DELETE_LDAP_GROUP_MAP = "delete-ldap-group-map",
   ENABLE_ORG_WIDE_SECRET_VALUE_TRACKING = "enable-org-wide-secret-value-tracking",
 
   CREATE_PROJECT = "create-project",
@@ -386,6 +401,7 @@ export enum EventType {
   PAM_SESSION_CHUNK_UPLOAD = "pam-session-chunk-upload",
   PAM_SESSION_UPLOAD_TOKEN_INVALID = "pam-session-upload-token-invalid",
   PAM_ACCESS_REQUEST_CREATE = "pam-access-request-create",
+  PAM_DEVICE_POSTURE_CHECK = "pam-device-posture-check",
   PAM_ACCESS_REQUEST_REVIEW = "pam-access-request-review",
   PAM_ACCESS_GRANT_REVOKE = "pam-access-grant-revoke",
   PAM_ACCOUNT_ROTATE_CREDENTIALS = "pam-account-rotate-credentials",

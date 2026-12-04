@@ -1,0 +1,46 @@
+---
+title: "Errors and retries"
+description: "Handle errors and retries in the .NET SDK."
+---
+
+## Errors
+
+If a call fails, the SDK throws an `Infisical.Sdk.InfisicalException` whose message names the call, such as `Failed to get secret`. The exception's `InnerException` says why the call failed:
+
+- If Infisical returned an error response, its message holds the name of the [HTTP status](/api-reference/overview/errors#common-status-codes), such as `NotFound`, and the JSON of the error response, whose `message` describes the error
+- If you left out an option that the method requires, its message names the option, such as `ProjectId is required`
+- If the SDK couldn't reach Infisical, its `InnerException` holds the `HttpRequestException`
+
+This example creates a secret if it doesn't exist yet:
+
+```csharp
+using Infisical.Sdk;
+
+try
+{
+    await client.Secrets().GetAsync(new GetSecretOptions
+    {
+        SecretName = "SESSION_KEY",
+        ProjectId = "<project-id>",
+        EnvironmentSlug = "dev",
+        SecretPath = "/",
+    });
+}
+catch (InfisicalException e) when (e.InnerException?.Message.Contains("NotFound") == true)
+{
+    await client.Secrets().CreateAsync(new CreateSecretOptions
+    {
+        SecretName = "SESSION_KEY",
+        SecretValue = "<new-session-key>",
+        ProjectId = "<project-id>",
+        EnvironmentSlug = "dev",
+        SecretPath = "/",
+    });
+}
+```
+
+## Retries
+
+The SDK retries only the requests that fetch data, such as [`GetAsync`](/sdks/languages/dotnet/secrets/get-secret) and [`ListAsync`](/sdks/languages/dotnet/secrets/list-secrets). If one fails for any reason, the SDK retries it up to three times, and waits 2, 4, and then 8 seconds before each retry. This includes error responses that a retry can't fix, so a call for a secret that doesn't exist takes about 14 seconds to throw.
+
+The SDK doesn't retry a request that logs in or that creates, updates, or deletes something. You can't change how the SDK retries requests.

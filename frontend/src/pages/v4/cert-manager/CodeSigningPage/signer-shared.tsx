@@ -195,7 +195,7 @@ export const INITIAL_CERT_DRAFT: SignerCertDraft = {
   certificateTtlDays: "365",
   certificateRenewBeforeDays: "",
   keySource: CertKeySource.Infisical,
-  keyAlgorithm: SignerKeyAlgorithm.RSA_2048,
+  keyAlgorithm: SignerKeyAlgorithm.RSA_3072,
   hsmConnectorId: "",
   externalOrderId: "",
   useExistingKey: false,

@@ -6,6 +6,7 @@ import {
   AccordionItem,
   AccordionTrigger
 } from "@infisical/cipher/ui/accordion";
+import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge, type BadgeTone } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
@@ -58,7 +59,8 @@ import {
 import type {
   TSecretScanningDataSource,
   TSecretScanningFinding,
-  TSecretScanningFindingLocation
+  TSecretScanningFindingLocation,
+  TSecretScanningFindingResource
 } from "@app/hooks/api/secretScanningV2/types";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 import { providerMedia } from "@app/pages/v4/components/provider-label";
@@ -112,8 +114,13 @@ const formatDate = (date: string) => format(new Date(date), "MMM d, yyyy h:mm a"
 const formatRange = (start: number, end: number) =>
   start === end ? `${start}` : `${start}-${end}`;
 const locationsLabel = (count: number) => (count === 1 ? "1 location" : `${count} locations`);
+const resourceSummary = (finding: TSecretScanningFinding) => {
+  const [first, ...rest] = finding.resources;
+  if (!first) return "";
+  return rest.length ? `${first.name} and ${rest.length} more` : first.name;
+};
 const sortable: Record<string, SecretScanningFindingOrderBy> = {
-  resource: SecretScanningFindingOrderBy.ResourceName,
+  resource: SecretScanningFindingOrderBy.LocationCount,
   rule: SecretScanningFindingOrderBy.Rule,
   detected: SecretScanningFindingOrderBy.LastDetectedAt,
   status: SecretScanningFindingOrderBy.Status
@@ -146,6 +153,16 @@ const StatusDialog = ({
   const tooLong = comment.trim().length > 1024;
   const label = status ? statusOf(status).label.toLowerCase() : "";
   const bulk = findings.length > 1;
+  const sharedFindings = findings.filter((finding) => finding.resources.length > 1);
+  const sharedNotice = (() => {
+    if (!sharedFindings.length) return null;
+    if (bulk)
+      return `${sharedFindings.length} of these secrets were found in more than one repository. The status applies everywhere each was found.`;
+    const names = findings[0].resources.map((resource) => resource.name);
+    const others =
+      names.length > 2 ? `${names[1]} and ${names.length - 2} more` : names.slice(1).join(" and ");
+    return `This secret was found in ${names[0]}${names.length > 2 ? ", " : " and "}${others}. The status applies to all of them.`;
+  })();
 
   const submit = async () => {
     if (!status || tooLong) return;
@@ -193,24 +210,27 @@ const StatusDialog = ({
             submit();
           }}
         >
-          <Field
-            label="Comment"
-            optional
-            error={tooLong ? "Comment cannot exceed 1024 characters" : undefined}
-            description={
-              findings.some((finding) => finding.triageComment)
-                ? `Leave blank to remove the current ${bulk ? "comments" : "comment"}.`
-                : undefined
-            }
-          >
-            <Textarea
-              autoFocus
-              rows={3}
-              value={comment}
-              placeholder="Explain why, such as rotated in the provider and redeployed."
-              onChange={(event) => setComment(event.target.value)}
-            />
-          </Field>
+          <Stack gap={16}>
+            {sharedNotice && <Alert tone="info">{sharedNotice}</Alert>}
+            <Field
+              label="Comment"
+              optional
+              error={tooLong ? "Comment cannot exceed 1024 characters" : undefined}
+              description={
+                findings.some((finding) => finding.triageComment)
+                  ? `Leave blank to remove the current ${bulk ? "comments" : "comment"}.`
+                  : undefined
+              }
+            >
+              <Textarea
+                autoFocus
+                rows={3}
+                value={comment}
+                placeholder="Explain why, such as rotated in the provider and redeployed."
+                onChange={(event) => setComment(event.target.value)}
+              />
+            </Field>
+          </Stack>
         </form>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
@@ -225,14 +245,43 @@ const StatusDialog = ({
   );
 };
 
-const LocationDetails = ({ location }: { location: TSecretScanningFindingLocation }) => {
+const LocationDetails = ({
+  location,
+  resource,
+  primary
+}: {
+  location: TSecretScanningFindingLocation;
+  resource?: TSecretScanningFindingResource;
+  primary: TSecretScanningFindingResource;
+}) => {
   const { details } = location;
   const position = `${details.file}:${details.startLine}`;
+  const source =
+    resource && resource.dataSourceId !== primary.dataSourceId
+      ? SECRET_SCANNING_DATA_SOURCE_MAP[resource.dataSourceType]
+      : undefined;
   return (
     <DataList
       variant="props"
       density="compact"
       items={[
+        [
+          resource
+            ? RESOURCE_DESCRIPTION_HELPER[resource.dataSourceType].singularTitle
+            : "Resource",
+          <code key="resource">{location.resourceName}</code>
+        ],
+        ...(resource && source
+          ? ([
+              [
+                "Data source",
+                <Inline key="source" gap={8} align="center" wrap={false}>
+                  <ProviderIcon icon={source.image} alt={`${source.name} data source`} size="sm" />
+                  <span>{resource.dataSourceName}</span>
+                </Inline>
+              ]
+            ] as const)
+          : []),
         [
           "File",
           <Stack key="file" gap={2}>
@@ -282,10 +331,12 @@ const LocationDetails = ({ location }: { location: TSecretScanningFindingLocatio
 
 const FindingLocations = ({
   findingId,
-  locationCount
+  locationCount,
+  resources
 }: {
   findingId: string;
   locationCount: number;
+  resources: TSecretScanningFindingResource[];
 }) => {
   const { data, isPending, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useV4Adapter("secretScanning").useFindingLocations(findingId);
@@ -315,9 +366,12 @@ const FindingLocations = ({
             <AccordionItem key={location.id} value={location.id}>
               <AccordionTrigger>
                 <Inline gap={8} align="center" justify="between">
-                  <code>
-                    {location.details.file}:{location.details.startLine}
-                  </code>
+                  <Inline gap={8} align="center" wrap={false}>
+                    <Meta mono={false}>{location.resourceName}</Meta>
+                    <code>
+                      {location.details.file}:{location.details.startLine}
+                    </code>
+                  </Inline>
                   <Inline gap={12} wrap={false}>
                     <Meta>{location.details.commit.slice(0, 7)}</Meta>
                     {location.details.date && <Meta>{relative(location.details.date)}</Meta>}
@@ -325,7 +379,11 @@ const FindingLocations = ({
                 </Inline>
               </AccordionTrigger>
               <AccordionContent>
-                <LocationDetails location={location} />
+                <LocationDetails
+                  location={location}
+                  resource={resources.find(({ id }) => id === location.resourceId)}
+                  primary={resources[0]}
+                />
               </AccordionContent>
             </AccordionItem>
           ))}
@@ -360,13 +418,14 @@ const FindingSheet = ({
   onChangeStatus: (status: SecretScanningFindingStatus) => void;
 }) => {
   const reason = canUpdate ? undefined : NO_UPDATE;
-  const source = finding ? SECRET_SCANNING_DATA_SOURCE_MAP[finding.dataSourceType] : undefined;
+  const primary = finding?.resources[0];
+  const source = primary ? SECRET_SCANNING_DATA_SOURCE_MAP[primary.dataSourceType] : undefined;
   const { data: locations } = useV4Adapter("secretScanning").useFindingLocations(finding?.id ?? "");
   const latestLocation = locations?.locations[0];
   return (
     <Sheet open={Boolean(finding)} onOpenChange={(next) => !next && onClose()}>
       <SheetContent size="lg" onOpenAutoFocus={(event) => event.preventDefault()}>
-        {finding && source && (
+        {finding && primary && source && (
           <>
             <SheetHeader>
               <SheetTitle>
@@ -380,7 +439,7 @@ const FindingSheet = ({
               <Inline gap={8} align="center" justify="between" wrap={false}>
                 <Inline gap={8} align="center" wrap={false}>
                   <ProviderIcon icon={source.image} alt={`${source.name} data source`} size="sm" />
-                  <Meta mono={false}>{finding.dataSourceName}</Meta>
+                  <Meta mono={false}>{primary.dataSourceName}</Meta>
                 </Inline>
                 <Inline gap={4} align="center" wrap={false}>
                   {position && (
@@ -418,8 +477,14 @@ const FindingSheet = ({
                   items={[
                     ["Status", <StatusBadge key="status" status={finding.status} />],
                     [
-                      RESOURCE_DESCRIPTION_HELPER[finding.dataSourceType].singularTitle,
-                      <code key="resource">{finding.resourceName}</code>
+                      finding.resources.length > 1
+                        ? RESOURCE_DESCRIPTION_HELPER[primary.dataSourceType].pluralTitle
+                        : RESOURCE_DESCRIPTION_HELPER[primary.dataSourceType].singularTitle,
+                      <Stack key="resource" gap={4}>
+                        {finding.resources.map((resource) => (
+                          <code key={resource.id}>{resource.name}</code>
+                        ))}
+                      </Stack>
                     ],
                     ["Last detected", formatDate(finding.lastDetectedAt)],
                     ["First detected", formatDate(finding.createdAt)],
@@ -428,7 +493,11 @@ const FindingSheet = ({
                       : [])
                   ]}
                 />
-                <FindingLocations findingId={finding.id} locationCount={finding.locationCount} />
+                <FindingLocations
+                  findingId={finding.id}
+                  locationCount={finding.locationCount}
+                  resources={finding.resources}
+                />
               </Stack>
             </SheetBody>
             <SheetFooter>
@@ -622,20 +691,22 @@ export const FindingsTable = ({
       sortable: true,
       width: 340,
       maxWidth: 340,
-      text: (row) => `${row.resourceName} ${locationsLabel(row.locationCount)}`,
+      text: (row) => `${resourceSummary(row)} ${locationsLabel(row.locationCount)}`,
       render: (row) => {
-        const source = SECRET_SCANNING_DATA_SOURCE_MAP[row.dataSourceType];
+        const primary = row.resources[0];
+        if (!primary) return null;
+        const source = SECRET_SCANNING_DATA_SOURCE_MAP[primary.dataSourceType];
         return (
           <Inline gap={12} align="center" wrap={false}>
             <ProviderIcon
               icon={source.image}
-              alt={`${source.name} data source ${row.dataSourceName}`}
+              alt={`${source.name} data source ${primary.dataSourceName}`}
               size="sm"
             />
             <Stack gap={0} style={{ minWidth: 0 }}>
               <div>
                 <Button variant="link" underline="hover" onClick={() => setOpened(row)}>
-                  <code>{row.resourceName}</code>
+                  <code>{resourceSummary(row)}</code>
                 </Button>
               </div>
               <Meta mono={false}>{locationsLabel(row.locationCount)}</Meta>
@@ -741,7 +812,7 @@ export const FindingsTable = ({
         columns={columns}
         loading={isPending}
         getRowId={(row) => row.id}
-        rowLabel={(row) => `${row.rule} in ${row.resourceName}`}
+        rowLabel={(row) => `${row.rule} in ${resourceSummary(row)}`}
         sort={sort}
         onSortChange={(next) => {
           setSort(next);

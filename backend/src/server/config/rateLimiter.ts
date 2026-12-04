@@ -102,6 +102,14 @@ export const externalInboundCallbackLimit: RateLimitOptions = {
   keyGenerator: (req) => req.realIp
 };
 
+// Slack sends every workspace's button clicks from the same addresses, so this is far above what one workspace needs.
+export const slackInteractionLimit: RateLimitOptions = {
+  timeWindow: 60 * 1000,
+  hook: "preValidation",
+  max: 1200,
+  keyGenerator: (req) => req.realIp
+};
+
 // Cloud providers fetch the OIDC issuer's discovery document and JWKS from egress addresses shared by all of
 // their tenants, so readLimit would let one org's token exchanges throttle another's. Responses are small and
 // cacheable; this only has to stop one address flooding us.
@@ -216,6 +224,17 @@ export const mcpLimit: RateLimitOptions = {
   keyGenerator: (req) => {
     const actorId = (req as { permission?: { id?: string } }).permission?.id;
     return actorId ? `mcp:${actorId}` : req.realIp;
+  }
+};
+
+// Each PAM device check calls the org's endpoint security provider with its token; real use is a few per session
+export const pamDeviceCheckLimit: RateLimitOptions = {
+  timeWindow: 60 * 1000,
+  hook: "preValidation",
+  max: 10,
+  keyGenerator: (req) => {
+    const actorId = req.actor?.id;
+    return actorId ? `pam-device-check:${actorId}` : req.realIp;
   }
 };
 

@@ -43,7 +43,11 @@ import { RESTRICTED } from "../../access/ui";
 import { ResourceAlertAction } from "../../components/resource-alerts";
 import { useV4Adapter } from "../../data/adapters";
 
-type Toggle = "isScanNewCommitsEnabled" | "isHistoricalScanEnabled" | "isDiscoveryEnabled";
+type Toggle =
+  | "isScanNewCommitsEnabled"
+  | "isScanMergeCommitsEnabled"
+  | "isHistoricalScanEnabled"
+  | "isDiscoveryEnabled";
 
 const detailsSchema = z.object({
   name: slugSchema({ field: "Name" }),
@@ -164,11 +168,25 @@ const Scanning = ({
   const { pluralNoun } = RESOURCE_DESCRIPTION_HELPER[dataSource.type];
   const supportsDiscovery = doesDataSourceSupportDiscovery(dataSource);
   const items = configItems(dataSource);
-  const toggles: { name: Toggle; label: string; description: string; blocked?: boolean }[] = [
+  const toggles: {
+    name: Toggle;
+    label: string;
+    description: string;
+    blocked?: boolean;
+    blockedReason?: string;
+  }[] = [
     {
       name: "isScanNewCommitsEnabled",
       label: "Scan new commits",
       description: `Run a diff scan on every new commit, across new and existing ${pluralNoun}.`
+    },
+    {
+      name: "isScanMergeCommitsEnabled",
+      label: "Scan merge commits",
+      blocked: !dataSource.isScanNewCommitsEnabled,
+      blockedReason: "Turn on Scan new commits to scan merge commits.",
+      description:
+        "Scan the changes merge commits bring in. If this is off, changes made while resolving a merge conflict aren't scanned."
     },
     {
       name: "isHistoricalScanEnabled",
@@ -189,14 +207,19 @@ const Scanning = ({
     <Card variant="framed" title="Scanning">
       <Stack gap={16}>
         {items.length > 0 && <DataList variant="props" density="compact" items={items} />}
-        {toggles.map(({ name, label, description, blocked }) => (
+        {toggles.map(({ name, label, description, blocked, blockedReason }) => (
           <Switch
             key={name}
             layout="row"
             label={label}
             description={description}
-            checked={dataSource[name] && !blocked}
+            checked={
+              (name === "isScanMergeCommitsEnabled"
+                ? dataSource.config.isScanMergeCommitsEnabled
+                : dataSource[name]) && !blocked
+            }
             disabled={!canEdit || blocked || Boolean(pending)}
+            disabledReason={blocked ? blockedReason : undefined}
             onCheckedChange={async (checked) => {
               setPending(name);
               try {
@@ -204,7 +227,9 @@ const Scanning = ({
                   dataSourceId: dataSource.id,
                   type: dataSource.type,
                   projectId: dataSource.projectId,
-                  [name]: checked
+                  ...(name === "isScanMergeCommitsEnabled"
+                    ? { config: { ...dataSource.config, isScanMergeCommitsEnabled: checked } }
+                    : { [name]: checked })
                 });
               } catch (error) {
                 failed(`Failed to update ${label.toLowerCase()}`, error);

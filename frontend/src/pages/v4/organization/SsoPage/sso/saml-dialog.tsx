@@ -145,7 +145,7 @@ const schema = z
     authProvider: z.string().min(1, "SSO Type is required"),
     entryPoint: z.string().trim().min(1, "URL required"),
     issuer: z.string().trim().min(1, "Issuer required"),
-    cert: z.string().default(""),
+    cert: z.string().trim().min(1, "Certificate required"),
     mfaSignalAttribute: z.string().trim().max(512, "Attribute name is too long").default(""),
     mfaAuthnContexts: z
       .array(z.string().trim().min(1).max(512, "Context value is too long"))
@@ -173,6 +173,7 @@ export const SamlConfigDialog = ({
   const { data: organization } = useV4Adapter("org").useOrganization(orgId);
   const createConfig = sso.useCreateSamlConfig();
   const updateConfig = sso.useUpdateSamlConfig();
+  const deleteConfig = sso.useDeleteSamlConfig();
   const [pending, setPending] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -181,6 +182,7 @@ export const SamlConfigDialog = ({
   const { control, handleSubmit, reset, watch, setValue, getValues } = useForm<AddSSOFormData>({
     defaultValues: {
       authProvider: AuthProvider.OKTA_SAML,
+      cert: "",
       mfaSignalAttribute: "",
       mfaAuthnContexts: []
     },
@@ -213,20 +215,13 @@ export const SamlConfigDialog = ({
     setAuthnContextTagError(null);
   };
 
-  const handleSamlSoftDelete = async () => {
+  const handleSamlDelete = async () => {
     setDeleting(true);
     try {
-      await updateConfig.mutateAsync({
-        organizationId: orgId,
-        isActive: false,
-        entryPoint: "",
-        issuer: "",
-        cert: "",
-        mfaSignalAttribute: null,
-        mfaAuthnContexts: null
-      });
+      await deleteConfig.mutateAsync({ organizationId: orgId });
       saved("SAML SSO configuration deleted");
       setIsDeleteOpen(false);
+      handleOpenChange(false);
     } catch (error) {
       failed("Failed to delete SAML SSO configuration", error);
     } finally {
@@ -341,12 +336,12 @@ export const SamlConfigDialog = ({
                   >
                     <CodeBlock
                       label={withHint(labels.acsUrl, labels.acsHint)}
-                      code={`${window.origin}/api/v1/sso/saml2/${data.id}`}
+                      code={data.acsUrl}
                       copyLabel={`Copy ${labels.acsUrl}`}
                     />
                     <CodeBlock
                       label={withHint(labels.entityId, labels.entityHint)}
-                      code={window.origin}
+                      code={data.spEntityId}
                       copyLabel={`Copy ${labels.entityId}`}
                     />
                   </FormSection>
@@ -401,7 +396,6 @@ export const SamlConfigDialog = ({
                       <Field
                         wide
                         label="X.509 certificate"
-                        optional
                         description={`Used to verify the signature on SAML responses from ${providerName}.`}
                         error={error?.message}
                       >
@@ -518,7 +512,7 @@ export const SamlConfigDialog = ({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <Button variant="destructive" loading={deleting} onClick={handleSamlSoftDelete}>
+            <Button variant="destructive" loading={deleting} onClick={handleSamlDelete}>
               Delete
             </Button>
           </AlertDialogFooter>

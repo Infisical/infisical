@@ -324,7 +324,8 @@ seedDemoProject("agent-platform", {
       accessBundle: bundleRef(bundle, index),
       services,
       skills: SESSION_SKILLS[index] ?? [],
-      stats: null
+      stats: null,
+      llmUsage: null
     })
   )
 });
@@ -863,7 +864,8 @@ export const agentVaultDemo: AgentVaultAdapter = {
           accessBundle: bundle ? { id: bundle.id, name: bundle.name } : null,
           services: namedServices,
           skills: namedSkills,
-          stats: null
+          stats: null,
+          llmUsage: null
         };
         updateDemoProject(projectId, (project) => ({
           ...project,

@@ -1,0 +1,79 @@
+---
+title: "Create a key"
+description: "Create a KMS key with the Rust SDK."
+---
+
+`client.kms().create()` creates a key in a [KMS](/documentation/platform/kms/overview) project. The key stays in Infisical, so your application never holds it. A key either encrypts and decrypts data or signs and verifies it, depending on its key usage.
+
+## Parameters
+
+Pass the required parameters to `CreateKmsKeyRequest::builder()`, and set the others with the builder's methods.
+
+<ResponseField name="project_id" type="impl Into<String>" required>
+  The ID of the KMS project.
+</ResponseField>
+
+<ResponseField name="name" type="impl Into<String>" required>
+  The name of the key.
+</ResponseField>
+
+<ResponseField name="description" type="impl Into<String>">
+  A description of the key.
+</ResponseField>
+
+<ResponseField name="key_usage" type="KeyUsage" default="KeyUsage::EncryptDecrypt">
+  `KeyUsage::EncryptDecrypt` for a key that encrypts and decrypts, or `KeyUsage::SignVerify` for a key that signs and verifies.
+</ResponseField>
+
+<ResponseField name="encryption_algorithm" type="EncryptionAlgorithm" default="EncryptionAlgorithm::Aes256Gcm">
+  The key's algorithm: `Aes256Gcm` or `Aes128Gcm` for an encryption key, or `Rsa4096` or `EccNistP256` for a signing key.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="key" type="KmsKey">
+  The new key, with the same fields as each key that [`list`](/sdks/languages/rust/kms/list-keys#returns) returns.
+</ResponseField>
+
+<RequestExample>
+
+```rust Encryption key
+use infisical::kms::CreateKmsKeyRequest;
+
+let request = CreateKmsKeyRequest::builder("<project-id>", "customer-data")
+    .description("Encrypts customer records")
+    .build();
+let key = client.kms().create(request).await?;
+```
+
+```rust Signing key
+use infisical::kms::{CreateKmsKeyRequest, EncryptionAlgorithm, KeyUsage};
+
+let request = CreateKmsKeyRequest::builder("<project-id>", "release-signing")
+    .key_usage(KeyUsage::SignVerify)
+    .encryption_algorithm(EncryptionAlgorithm::Rsa4096)
+    .build();
+let key = client.kms().create(request).await?;
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "3f1e2d4c-5b6a-4789-8a0b-1c2d3e4f5a6b",
+  "description": "Encrypts customer records",
+  "is_disabled": false,
+  "org_id": "2c1b0a9f-8e7d-4c6b-5a4f-3e2d1c0b9a8f",
+  "name": "customer-data",
+  "created_at": "2026-12-02T12:30:00.000Z",
+  "updated_at": "2026-12-02T12:30:00.000Z",
+  "project_id": "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+  "key_usage": "encrypt-decrypt",
+  "version": 1,
+  "encryption_algorithm": "aes-256-gcm"
+}
+```
+
+</ResponseExample>

@@ -48,6 +48,7 @@ import {
   SanitizedCertificateSchema
 } from "@app/services/certificate/certificate-schemas";
 import {
+  CertificateDeletionStatus,
   CertificateRevocationStatus,
   CertKeyAlgorithm,
   CertSignatureAlgorithm,
@@ -59,6 +60,7 @@ import { ResourceMetadataNonEncryptionSchema } from "@app/services/resource-meta
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { booleanSchema } from "../sanitizedSchemas";
+import { DeleteCertResponseSchemas, sendDeletionPendingApproval } from "./certificate-delete-response";
 import { RevokeCertResponseSchemas, sendRevocationPendingApproval } from "./certificate-revoke-response";
 
 type CertificateServiceResponse = TCertificateIssuanceResponse | Omit<TCertificateIssuanceResponse, "privateKey">;
@@ -505,6 +507,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         200: z.object({
           status: z.nativeEnum(CertificateRequestStatus),
           certificate: z.string().nullable(),
+          certificateChain: z.string().nullable(),
           certificateId: z.string().nullable(),
           privateKey: z.string().nullable(),
           serialNumber: z.string().nullable(),
@@ -527,6 +530,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
             .optional(),
           metadata: z.array(z.object({ key: z.string(), value: z.string() })).optional(),
           customExtensions: z.array(resolvedCustomExtensionSchema).nullable().optional(),
+          applicationId: z.string().nullable().describe(CERTIFICATES.GET_REQUEST.applicationId),
+          applicationName: z.string().nullable().describe(CERTIFICATES.GET_REQUEST.applicationName),
+          profileName: z.string().nullable().describe(CERTIFICATES.GET_REQUEST.profileName),
           createdAt: z.date(),
           updatedAt: z.date()
         })
@@ -885,7 +891,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           .min(1)
           .max(100)
           .optional()
-          .describe(PROJECTS.SEARCH_CERTIFICATES.applicationIds),
+          .describe(CERTIFICATES.SEARCH.applicationIds),
         enrollmentTypes: z
           .array(z.nativeEnum(EnrollmentType))
           .min(1)
@@ -966,7 +972,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         metadataFilter: metadata,
         sortBy,
         sortOrder,
-        excludeFriendlyNameFromSearch: true
+        excludeFriendlyNameFromSearch: true,
+        // applicationIds is capped at 100 above, so checking the caller's role in each of them is bounded.
+        authorizeByApplicationRoles: true
       });
     }
   });
@@ -2065,22 +2073,23 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       operationId: "deleteCertificate",
       tags: [ApiDocsTags.PkiCertificates],
       description:
-        "Delete a certificate and its private key. Its details stay in the inventory with a deleted status. Deleting a certificate does not revoke it.",
+        "Delete a certificate and its private key. Its details stay in the inventory with a deleted status. Deleting a certificate does not revoke it. If a deletion approval policy in the certificate's Application covers its profile, the endpoint returns HTTP 202 and the certificate isn't deleted until the approval request is approved.",
       params: z.object({
         id: z.string().trim().uuid().describe(CERTIFICATES.DELETE.id)
       }),
-      response: {
-        200: z.object({
-          certificate: SanitizedCertificateSchema
-        })
-      }
+      response: DeleteCertResponseSchemas
     },
-    handler: async (req) => {
-      const { deletedCert, applicationName, statusAtDeletion } = await server.services.certificate.deleteCert({
+    handler: async (req, reply) => {
+      const result = await server.services.certificate.deleteCert({
         id: req.params.id,
         actor: req.actor,
         auditLogInfo: req.auditLogInfo
       });
+      if (result.status === CertificateDeletionStatus.PendingApproval) {
+        return sendDeletionPendingApproval(server, req, reply, result);
+      }
+
+      const { deletedCert, applicationName, statusAtDeletion } = result;
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,

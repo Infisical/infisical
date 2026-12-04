@@ -51,7 +51,19 @@ const defaultSchemaFor = (account: TPamAccount, dialect: SqlDialect) => {
   if (dialect === "snowflake") return details?.schema ?? "PUBLIC";
   if (dialect === "clickhouse") return details?.database ?? "default";
   if (dialect === "mssql") return "dbo";
-  return "public";
+  return details?.schema ?? "public";
+};
+
+// Postgres resolves the schema exactly and falls back to public, like the session's search path,
+// so the sidebar and queries that don't name a schema land in the same place
+const resolveActiveSchema = (schemas: SchemaInfo[], wanted: string, dialect: SqlDialect) => {
+  const isPostgres = dialect === "postgres";
+  const matched = schemas.find(({ name }) =>
+    isPostgres ? name === wanted : name.toLowerCase() === wanted.toLowerCase()
+  );
+  if (matched) return { name: matched.name, matched: true };
+  const fallback = (isPostgres && schemas.find(({ name }) => name === "public")) || schemas[0];
+  return { name: fallback?.name, matched: false };
 };
 
 export const DataExplorer = ({
@@ -174,11 +186,9 @@ export const DataExplorer = ({
       try {
         const result = await fetchSchemas();
         setSchemas(result);
-        const matched = result.find(
-          ({ name }) => name.toLowerCase() === selectedSchema.toLowerCase()
-        );
-        const activeSchema = matched?.name ?? result[0]?.name ?? defaultSchema;
-        if (!matched && result.length > 0)
+        const resolved = resolveActiveSchema(result, selectedSchema, dialect);
+        const activeSchema = resolved.name ?? defaultSchema;
+        if (!resolved.matched && result.length > 0)
           toast({
             title: `Schema "${selectedSchema}" was not found`,
             description: `Browsing "${activeSchema}" instead.`
@@ -192,7 +202,7 @@ export const DataExplorer = ({
         setIsLoadingSchemas(false);
       }
     },
-    [fetchSchemas, loadTables, selectedSchema, defaultSchema]
+    [fetchSchemas, loadTables, selectedSchema, defaultSchema, dialect]
   );
 
   const wasConnectedRef = useRef(false);

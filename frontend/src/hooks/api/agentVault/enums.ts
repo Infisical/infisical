@@ -156,3 +156,11 @@ export enum AgentVaultSessionErrorCode {
   SkillNotGranted = "SkillNotGranted",
   ServiceHostConflict = "ServiceHostConflict"
 }
+
+// Why the proxy couldn't read an LLM request's tokens. The proxy may send a reason this frontend doesn't know yet.
+export enum AgentVaultLlmUnknownUsageReason {
+  StreamWithoutUsage = "stream_without_usage",
+  Incomplete = "incomplete",
+  Compressed = "compressed",
+  Unrecognized = "unrecognized"
+}

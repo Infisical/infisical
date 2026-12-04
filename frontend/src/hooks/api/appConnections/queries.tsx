@@ -106,7 +106,10 @@ export const fetchAvailableAppConnections = async (app: AppConnection, projectId
   return data.appConnections;
 };
 
-export const useListAvailableAppConnectionsForApps = (apps: AppConnection[], projectId: string) => {
+export const useListAvailableAppConnectionsForApps = (
+  apps: AppConnection[],
+  projectId?: string
+) => {
   const results = useQueries({
     queries: apps.map((app) => ({
       queryKey: appConnectionKeys.listAvailable(app, projectId),
@@ -124,7 +127,7 @@ export const useListAvailableAppConnectionsForApps = (apps: AppConnection[], pro
 
 export const useListAvailableAppConnections = (
   app: AppConnection,
-  projectId: string,
+  projectId: string | undefined,
   options?: Omit<
     UseQueryOptions<
       TAvailableAppConnection[],

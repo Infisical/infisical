@@ -64,6 +64,7 @@ const internal = (
   status,
   name,
   enableDirectIssuance: true,
+  hasDeleteProtection: false,
   configuration: {
     ...subject,
     maxPathLength: configuration.type === InternalCaType.ROOT ? -1 : 0,
@@ -137,6 +138,7 @@ const initialCas = (): TUnifiedCertificateAuthority[] => [
     status: CaStatus.ACTIVE,
     name: "lets-encrypt-production",
     enableDirectIssuance: true,
+    hasDeleteProtection: false,
     configuration: {
       dnsAppConnectionId: "aws-route53-prod",
       dnsProviderConfig: {
@@ -154,6 +156,7 @@ const initialCas = (): TUnifiedCertificateAuthority[] => [
     status: CaStatus.ACTIVE,
     name: "digicert-secure-site",
     enableDirectIssuance: true,
+    hasDeleteProtection: false,
     configuration: {
       appConnectionId: "digicert-prod",
       organizationId: 482913,
@@ -168,6 +171,7 @@ const initialCas = (): TUnifiedCertificateAuthority[] => [
     status: CaStatus.ACTIVE,
     name: "aws-private-ca-prod",
     enableDirectIssuance: true,
+    hasDeleteProtection: false,
     configuration: {
       appConnectionId: "aws-prod",
       certificateAuthorityArn:
@@ -182,6 +186,7 @@ const initialCas = (): TUnifiedCertificateAuthority[] => [
     status: CaStatus.ACTIVE,
     name: "venafi-tpp-corp",
     enableDirectIssuance: true,
+    hasDeleteProtection: false,
     configuration: {
       appConnectionId: "venafi-tpp-corp",
       policyDN: "\\VED\\Policy\\Certificates\\Acme\\Web"
@@ -194,6 +199,7 @@ const initialCas = (): TUnifiedCertificateAuthority[] => [
     status: CaStatus.DISABLED,
     name: "corp-adcs",
     enableDirectIssuance: false,
+    hasDeleteProtection: false,
     configuration: { appConnectionId: "adcs-corp", caName: "ACME-CORP-ISSUING-CA" }
   },
   {
@@ -203,6 +209,7 @@ const initialCas = (): TUnifiedCertificateAuthority[] => [
     status: CaStatus.ACTIVE,
     name: "godaddy-dv",
     enableDirectIssuance: true,
+    hasDeleteProtection: false,
     configuration: { appConnectionId: "godaddy-prod", productType: GoDaddyProductType.DV_SSL }
   }
 ];

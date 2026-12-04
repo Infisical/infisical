@@ -240,6 +240,27 @@ export const azureAdcsConnectionFormSchema = z.discriminatedUnion("method", [
   })
 ]);
 
+/** Same rules and messages as the backend's ADCS Kerberos schema, so a bad value shows under its field. */
+const ADCS_REALM_PATTERN = /^[A-Za-z0-9._-]+$/;
+const ADCS_REALM_RULE = "Realm must be a DNS domain name, such as CORP.EXAMPLE.COM";
+const ADCS_KDC_ADDRESS_PATTERN = /^[A-Za-z0-9._:[\]-]*$/;
+const ADCS_KDC_ADDRESS_RULE =
+  "KDC Address must be a host name or IP address, optionally followed by a port from 1 to 65535";
+const ADCS_SPN_PATTERN = /^([A-Za-z0-9-]+\/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)?$/;
+const ADCS_SPN_RULE = "SPN must look like host/ca01.corp.example.com, without a realm";
+
+const hasValidKdcPort = (value: string) => {
+  const bracketed = value.match(/^\[[^\]]+\](?::(.*))?$/);
+  let port: string | undefined;
+  if (bracketed) {
+    [, port] = bracketed;
+  } else if ((value.match(/:/g) ?? []).length === 1) {
+    port = value.slice(value.indexOf(":") + 1);
+  }
+  if (port === undefined) return true;
+  return /^\d{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535;
+};
+
 /** Without the gateway rule, which v4 enforces through its gateway field outside the form. */
 export const adcsConnectionBaseFormSchema = z.discriminatedUnion("method", [
   genericAppConnectionFieldsSchema.extend({
@@ -249,6 +270,37 @@ export const adcsConnectionBaseFormSchema = z.discriminatedUnion("method", [
       host: z.string().trim().min(1, "CA Host required"),
       username: z.string().trim().min(1, "Username required"),
       password: z.string().trim().min(1, "Password required")
+    })
+  }),
+  genericAppConnectionFieldsSchema.extend({
+    app: z.literal(AppConnection.ADCS),
+    method: z.literal(AdcsConnectionMethod.Kerberos),
+    credentials: z.object({
+      host: z.string().trim().min(1, "CA Host required").max(255),
+      username: z
+        .string()
+        .trim()
+        .min(1, "Username required")
+        .max(255)
+        .refine(
+          (v) => !v.includes("\\"),
+          "Enter the pre-Windows 2000 logon name without a domain, such as svc-pki."
+        ),
+      password: z.string().trim().min(1, "Password required").max(255),
+      realm: z
+        .string()
+        .trim()
+        .min(1, "Realm required")
+        .max(255)
+        .regex(ADCS_REALM_PATTERN, ADCS_REALM_RULE),
+      kdcAddress: z
+        .string()
+        .trim()
+        .max(255)
+        .regex(ADCS_KDC_ADDRESS_PATTERN, ADCS_KDC_ADDRESS_RULE)
+        .refine(hasValidKdcPort, ADCS_KDC_ADDRESS_RULE)
+        .optional(),
+      spn: z.string().trim().max(500).regex(ADCS_SPN_PATTERN, ADCS_SPN_RULE).optional()
     })
   })
 ]);

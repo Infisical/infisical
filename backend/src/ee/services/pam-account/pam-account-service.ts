@@ -39,9 +39,15 @@ import {
   pausesHeartbeatForRoutingChange
 } from "../pam-account-heartbeat/pam-heartbeat-fns";
 import { TPamAccountTemplateDALFactory } from "../pam-account-template/pam-account-template-dal";
-import { PamTemplateSettingsSchema } from "../pam-account-template/pam-account-template-schemas";
+import {
+  PamTemplateSettingsSchema,
+  TPamAccountSettingsOverrides
+} from "../pam-account-template/pam-account-template-schemas";
+import { TPamDevicePostureServiceFactory } from "../pam-device-posture/pam-device-posture-service";
 import { TPamDiscoverySourceDALFactory } from "../pam-discovery/pam-discovery-source-dal";
 import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
+import { isExternalRecordingBackend } from "../pam-session-recording/pam-recording-backends";
+import { getTemplateRecordingBackend } from "../pam-session-recording/pam-recording-config-fns";
 import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
 import { terminatePamSessions } from "../pam-session/pam-session-fns";
 import {
@@ -62,14 +68,14 @@ import {
 } from "../pam/pam-permission";
 import { resolveAccessControls } from "../pam/pam-policies";
 import {
-  getInheritedRecordingS3Config,
   mintCorsProbeUrl,
-  resolveOverridesS3Config,
+  resolveOverridesRecordingConfig,
   validateGatewayAttachment,
   validateRecordingConnection
 } from "../pam/pam-validators";
 import {
   buildGatewayConnectionTest,
+  checksNewDefaultSchemaWithStoredCredential,
   CLOUD_CONNECTION_VALIDATORS,
   testVerifiesCredential
 } from "./pam-account-connection-test";
@@ -107,6 +113,7 @@ import {
 } from "./pam-account-types";
 
 type TPamAccountServiceFactoryDep = {
+  pamDevicePostureService: Pick<TPamDevicePostureServiceFactory, "enforce">;
   pamAccountDAL: TPamAccountDALFactory;
   pamFolderDAL: Pick<TPamFolderDALFactory, "findById">;
   pamAccountTemplateDAL: Pick<TPamAccountTemplateDALFactory, "findById">;
@@ -445,6 +452,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         supportsCredentialReveal: revealableById.get(a.id) ?? false,
         requireReason,
         maxAccessDurationSeconds,
+        requireDevicePosture: Boolean(resolveAccessControls(a.templatePolicies).devicePosture),
         accessStatus: requiresApproval
           ? (statusEntry?.accessStatus ?? ApprovalAccessStatus.None)
           : ApprovalAccessStatus.None,
@@ -517,6 +525,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     reason,
     mfaSessionId,
     tokenVersionId,
+    deviceVerificationId,
     actor: ctx
   }: TGetPamAccountCredentialsDTO & TActorInput) => {
     await verifyMembership(projectId, ctx);
@@ -548,7 +557,6 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
           message: "Approval is required to view this account's credentials"
         });
       }
-
       if (grant.expiresAt) {
         if (new Date(grant.expiresAt).getTime() <= Date.now()) {
           throw new ForbiddenRequestError({
@@ -566,6 +574,14 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         message: "A reason is required to view this account's credentials"
       });
     }
+
+    const { grant: deviceGrant } = await deps.pamDevicePostureService.enforce({
+      account,
+      accessType: PamAccessType.Credential,
+      deviceVerificationId,
+      actor: ctx
+    });
+    if (deviceGrant) grantExpiresAt = deviceGrant.expiresAt ? new Date(deviceGrant.expiresAt) : null;
 
     if (policy.requireMfa) {
       if (ctx.principal.type !== ActorType.USER) {
@@ -666,7 +682,9 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       });
     }
 
-    const test = await buildGatewayConnectionTest(accountType, connectionDetails, credentials, orgId);
+    const test = await buildGatewayConnectionTest(accountType, connectionDetails, credentials, orgId, {
+      checkDefaultSchema: true
+    });
     if (!test) return false;
 
     const result = await testBuiltConnectionWithGateway(test, gatewayId, gatewayV2Service, CONNECTION_TEST_TIMEOUT_MS);
@@ -752,12 +770,13 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     );
     await validateRecordingConnection(deps, recordingConnectionId, ctx);
 
-    const resolvedS3Config = await resolveOverridesS3Config(
+    const resolvedRecordingConfig = await resolveOverridesRecordingConfig(
       deps,
+      template.settings,
       settingsOverrides,
       recordingConnectionId ?? template.recordingConnectionId,
       ctx,
-      recordingConnectionId ? getInheritedRecordingS3Config(settingsOverrides, template.settings) : undefined
+      { inheritLocation: Boolean(recordingConnectionId) }
     );
 
     const forced = applyForcedFields(accountType, {
@@ -821,7 +840,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         return created;
       });
 
-      const corsProbeUrl = resolvedS3Config ? await mintCorsProbeUrl(resolvedS3Config) : null;
+      const corsProbeUrl = resolvedRecordingConfig ? await mintCorsProbeUrl(resolvedRecordingConfig) : null;
 
       return {
         id: account.id,
@@ -947,18 +966,22 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     }
     await validateRecordingConnection(deps, recordingConnectionId, ctx);
 
-    const resolvedS3Config = await resolveOverridesS3Config(
+    // A template that stores externally may not fit the account's saved connection and overrides
+    const movedToExternalTemplate =
+      Boolean(template) &&
+      templateId !== existing.templateId &&
+      isExternalRecordingBackend(getTemplateRecordingBackend(template?.settings));
+    const accountConnectionId =
+      recordingConnectionId !== undefined ? recordingConnectionId : existing.recordingConnectionId;
+    const resolvedRecordingConfig = await resolveOverridesRecordingConfig(
       deps,
-      settingsOverrides,
-      (recordingConnectionId !== undefined ? recordingConnectionId : existing.recordingConnectionId) ??
-        existing.templateRecordingConnectionId,
+      template ? template.settings : existing.templateSettings,
+      (recordingConnectionId || movedToExternalTemplate) && settingsOverrides === undefined
+        ? (existing.settingsOverrides as TPamAccountSettingsOverrides | null)
+        : settingsOverrides,
+      accountConnectionId ?? (template ? template.recordingConnectionId : existing.templateRecordingConnectionId),
       ctx,
-      recordingConnectionId
-        ? getInheritedRecordingS3Config(
-            settingsOverrides === undefined ? existing.settingsOverrides : settingsOverrides,
-            template ? template.settings : existing.templateSettings
-          )
-        : undefined
+      { inheritLocation: Boolean(recordingConnectionId) || (movedToExternalTemplate && Boolean(accountConnectionId)) }
     );
 
     const updateData: Record<string, unknown> = {};
@@ -978,6 +1001,8 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     let connectionTargetChanged = false;
     let effectiveConnectionDetails: Record<string, unknown> | null = null;
     let effectiveCredentials: Record<string, unknown> | null = null;
+    let previousSchema: string | undefined;
+    let nextSchema: string | undefined;
 
     if (connectionDetails || credentials) {
       const existingConnectionDetails = await decrypt(projectId, existing.encryptedConnectionDetails);
@@ -1009,8 +1034,16 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         host?: string;
         port?: number;
         nativePort?: number;
+        schema?: string;
       };
-      const newConn = effectiveConnectionDetails as { host?: string; port?: number; nativePort?: number };
+      const newConn = effectiveConnectionDetails as {
+        host?: string;
+        port?: number;
+        nativePort?: number;
+        schema?: string;
+      };
+      previousSchema = oldConn.schema;
+      nextSchema = newConn.schema;
       // Re-pointing nativePort sends the stored credential somewhere new on the next heartbeat.
       if (oldConn.host !== newConn.host || oldConn.port !== newConn.port || oldConn.nativePort !== newConn.nativePort)
         connectionTargetChanged = true;
@@ -1033,6 +1066,8 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       updateData.rotationAccountId = null;
     }
 
+    const credentialSecretSupplied = suppliesCredentialSecret(accountType, credentials);
+
     let credentialVerified = false;
     // re-test whenever the connection could have changed
     if (
@@ -1051,6 +1086,18 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       if (!testCredentials && CLOUD_CONNECTION_VALIDATORS[accountType]) {
         testCredentials = validateCredentials(accountType, await decrypt(projectId, existing.encryptedCredentials));
       }
+      if (
+        effectiveCredentials &&
+        !credentialSecretSupplied &&
+        !principalChanged &&
+        checksNewDefaultSchemaWithStoredCredential({
+          previousSchema,
+          nextSchema,
+          targetChanged: routingChanged || (templateId !== undefined && templateId !== existing.templateId)
+        })
+      ) {
+        testCredentials = effectiveCredentials;
+      }
       credentialVerified = await assertConnectionOk(
         accountType,
         testConnectionDetails,
@@ -1064,8 +1111,6 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         ctx.org.id
       );
     }
-
-    const credentialSecretSupplied = suppliesCredentialSecret(accountType, credentials);
 
     // Only asked when it can change the outcome, so an ordinary edit costs no extra permission read.
     const actorCanViewCredentials =
@@ -1123,7 +1168,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         }
         return updated;
       });
-      const corsProbeUrl = resolvedS3Config ? await mintCorsProbeUrl(resolvedS3Config) : null;
+      const corsProbeUrl = resolvedRecordingConfig ? await mintCorsProbeUrl(resolvedRecordingConfig) : null;
       return { ...account, corsProbeUrl };
     } catch (err) {
       if (err instanceof DatabaseError) {
@@ -1358,6 +1403,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
           requiresApproval,
           requireReason,
           maxAccessDurationSeconds,
+          requireDevicePosture: Boolean(resolveAccessControls(a.templatePolicies).devicePosture),
           // Machine identities cannot satisfy MFA, so launch rejects them outright (see
           // pam-session-service). Callers acting as an identity should treat this as unusable.
           requireMfa,

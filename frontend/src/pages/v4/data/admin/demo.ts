@@ -361,10 +361,11 @@ const strategies = createFixtureStore([
 
 const rootKey = createFixtureStore<TEncryptionRootKey>({
   encryptionStrategy: RootKeyEncryptionStrategy.Software,
-  active: { label: "root-2026-08", activatedAt: "2026-08-01T09:00:00Z" },
+  active: { label: "root-2026-08", name: null, activatedAt: "2026-08-01T09:00:00Z" },
   staged: null,
   expiring: {
     label: "root-2026-02",
+    name: null,
     supersededAt: "2026-08-01T09:00:00Z",
     lastResolvedAt: "2026-08-03T14:20:00Z",
     expiresAt: "2026-12-01T09:00:00Z"
@@ -374,18 +375,21 @@ const rootKey = createFixtureStore<TEncryptionRootKey>({
 const rotations = createFixtureStore<TEncryptionKeyRotation[]>([
   {
     label: "root-2026-08",
+    name: null,
     activatedAt: "2026-08-01T09:00:00Z",
     supersededAt: null,
     retiredAt: null
   },
   {
     label: "root-2026-02",
+    name: null,
     activatedAt: "2026-02-01T09:00:00Z",
     supersededAt: "2026-08-01T09:00:00Z",
     retiredAt: null
   },
   {
     label: "root-2025-08",
+    name: null,
     activatedAt: "2025-08-01T09:00:00Z",
     supersededAt: "2026-02-01T09:00:00Z",
     retiredAt: "2026-03-03T09:00:00Z"
@@ -393,7 +397,11 @@ const rotations = createFixtureStore<TEncryptionKeyRotation[]>([
 ]);
 
 const integrations = createFixtureStore<AdminIntegrationsConfig>({
-  slack: { clientId: "1234567890.0987654321", clientSecret: "demo-slack-secret" },
+  slack: {
+    clientId: "1234567890.0987654321",
+    clientSecret: "demo-slack-secret",
+    signingSecret: ""
+  },
   microsoftTeams: { appId: "", clientSecret: "", botId: "" },
   gitHubAppConnection: { clientId: "", clientSecret: "", appSlug: "", appId: "", privateKey: "" }
 });
@@ -434,6 +442,7 @@ export const adminDemo: AdminAdapter = {
     const {
       slackClientId,
       slackClientSecret,
+      slackSigningSecret,
       microsoftTeamsAppId,
       microsoftTeamsClientSecret,
       microsoftTeamsBotId,
@@ -467,7 +476,8 @@ export const adminDemo: AdminAdapter = {
     integrations.update((current) => ({
       slack: {
         clientId: slackClientId ?? current.slack.clientId,
-        clientSecret: slackClientSecret ?? current.slack.clientSecret
+        clientSecret: slackClientSecret ?? current.slack.clientSecret,
+        signingSecret: slackSigningSecret ?? current.slack.signingSecret
       },
       microsoftTeams: {
         appId: microsoftTeamsAppId ?? current.microsoftTeams.appId,
@@ -638,14 +648,19 @@ export const adminDemo: AdminAdapter = {
     const { expiring } = rootKey.get();
     rootKey.update((current) => ({
       ...current,
-      staged: { label, createdAt: new Date().toISOString() }
+      staged: { label, name: null, createdAt: new Date().toISOString() }
     }));
     return {
       label,
+      name: null,
       key: "ZGVtby1zdGFnZWQtcm9vdC1rZXktbWF0ZXJpYWwtZm9yLXRoZS1kZW1v",
       ...(expiring
         ? {
-            removesExpiringKey: { label: expiring.label, lastResolvedAt: expiring.lastResolvedAt }
+            removesExpiringKey: {
+              label: expiring.label,
+              name: expiring.name,
+              lastResolvedAt: expiring.lastResolvedAt
+            }
           }
         : {})
     };

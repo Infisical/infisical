@@ -75,7 +75,7 @@ export const initialDraft = (plan?: CaPlan) => ({
   hsmConnectorId: "",
   appConnectionId: "",
   region: "",
-  keyAlgorithm: CertKeyAlgorithm.ECDSA_P256,
+  keyAlgorithm: CertKeyAlgorithm.ECDSA_P384,
   notAfter: tenYears(),
   maxPathLength: "-1",
   isOcspEnabled: Boolean(plan?.pkiOcsp),

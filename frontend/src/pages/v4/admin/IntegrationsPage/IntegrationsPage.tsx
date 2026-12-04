@@ -37,7 +37,7 @@ const slackAppCreationUrl = () =>
       features: {
         app_home: {
           home_tab_enabled: false,
-          messages_tab_enabled: false,
+          messages_tab_enabled: true,
           messages_tab_read_only_enabled: true
         },
         bot_user: {
@@ -48,10 +48,22 @@ const slackAppCreationUrl = () =>
       oauth_config: {
         redirect_urls: [`${window.origin}/api/v1/workflow-integrations/slack/oauth_redirect`],
         scopes: {
-          bot: ["chat:write.public", "chat:write", "channels:read", "groups:read"]
+          bot: [
+            "chat:write.public",
+            "chat:write",
+            "channels:read",
+            "groups:read",
+            "im:write",
+            "users:read",
+            "users:read.email"
+          ]
         }
       },
       settings: {
+        interactivity: {
+          is_enabled: true,
+          request_url: `${window.origin}/api/v1/workflow-integrations/slack/interactions`
+        },
         org_deploy_enabled: false,
         socket_mode_enabled: false,
         token_rotation_enabled: false
@@ -72,7 +84,7 @@ const SlackSettings = ({ config }: { config: AdminIntegrationsConfig["slack"] })
   return (
     <SettingsCard
       title={<ProviderLabel provider={SLACK} />}
-      description="Create the Infisical Slack app, then copy the values from its App Credentials page."
+      description="Create the Infisical Slack app, then copy the values from the App Credentials section of its Basic Information page."
       action={
         <Button asChild variant="outline" size="xs" icon="external">
           <a href={slackAppCreationUrl()} target="_blank" rel="noopener noreferrer">
@@ -86,7 +98,8 @@ const SlackSettings = ({ config }: { config: AdminIntegrationsConfig["slack"] })
         await updateServerConfig
           .mutateAsync({
             slackClientId: draft.clientId,
-            slackClientSecret: draft.clientSecret
+            slackClientSecret: draft.clientSecret,
+            slackSigningSecret: draft.signingSecret.trim() || undefined
           })
           .catch((error: unknown) => {
             failed("Slack settings not saved", error);
@@ -110,6 +123,16 @@ const SlackSettings = ({ config }: { config: AdminIntegrationsConfig["slack"] })
             autoComplete="off"
             value={draft.clientSecret}
             onChange={(clientSecret) => setDraft({ ...draft, clientSecret })}
+          />
+        </Field>
+        <Field
+          label="Signing secret"
+          description="Lets PAM DM approvers and lets them approve from Slack. Once set, it can be changed but not cleared."
+        >
+          <SecretInput
+            autoComplete="off"
+            value={draft.signingSecret}
+            onChange={(signingSecret) => setDraft({ ...draft, signingSecret })}
           />
         </Field>
       </Stack>

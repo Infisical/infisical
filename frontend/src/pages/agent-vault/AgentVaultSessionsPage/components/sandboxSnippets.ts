@@ -1,3 +1,12 @@
+import awsNitroAgentPod from "./sandbox-scripts/aws-nitro-agent-pod.yaml.txt?raw";
+import awsNitroAgentsNamespace from "./sandbox-scripts/aws-nitro-agents-namespace.yaml.txt?raw";
+import awsNitroAgentsNodeClass from "./sandbox-scripts/aws-nitro-agents-nodeclass.sh.txt?raw";
+import awsNitroAgentsNodePool from "./sandbox-scripts/aws-nitro-agents-nodepool.yaml.txt?raw";
+import awsNitroEnableNetworkPolicy from "./sandbox-scripts/aws-nitro-enable-network-policy.yaml.txt?raw";
+import awsNitroProxy from "./sandbox-scripts/aws-nitro-proxy.yaml.txt?raw";
+import awsNitroRunAgentTs from "./sandbox-scripts/aws-nitro-run-agent.mts.txt?raw";
+import awsNitroRunAgentPy from "./sandbox-scripts/aws-nitro-run-agent.py.txt?raw";
+import awsNitroRunAgentSh from "./sandbox-scripts/aws-nitro-run-agent.sh.txt?raw";
 import cursorControllerDockerfile from "./sandbox-scripts/cursor-controller-dockerfile.txt?raw";
 // The scripts are copied verbatim from the provider guides in
 // docs/documentation/platform/agent-vault/guides/, which are tested end to end. Update them
@@ -39,10 +48,12 @@ export enum ScriptProvider {
   E2B = "e2b",
   Docker = "docker",
   Kubernetes = "kubernetes",
+  AwsNitro = "aws-nitro",
   Cursor = "cursor"
 }
 
 export enum ScriptLanguage {
+  Bash = "bash",
   TypeScript = "typescript",
   Python = "python",
   Go = "go"
@@ -53,6 +64,20 @@ export type TSandboxScript = { fileName: string; code: string };
 // A bare string names its file in a comment on its first line, which becomes the block's label.
 // Files the guide names only in its prose carry their name here instead.
 type TScriptSource = string | TSandboxScript;
+
+// Only the orchestrator differs between the guide's languages, so it comes first, where switching
+// languages visibly changes it.
+const awsNitroScripts = (orchestrator: TSandboxScript): TScriptSource[] => [
+  orchestrator,
+  { fileName: "enable-network-policy.yaml", code: awsNitroEnableNetworkPolicy },
+  { fileName: "agents-nodeclass.sh", code: awsNitroAgentsNodeClass },
+  { fileName: "agents-nodepool.yaml", code: awsNitroAgentsNodePool },
+  { fileName: "agent-vault-proxy.yaml", code: awsNitroProxy },
+  { fileName: "agents-namespace.yaml", code: awsNitroAgentsNamespace },
+  { fileName: "agent-orchestrator-role.yaml", code: kubernetesOrchestratorRole },
+  kubernetesDockerfile,
+  { fileName: "agent-pod.yaml", code: awsNitroAgentPod }
+];
 
 // Every guide has TypeScript, so a language a guide lacks falls back to it.
 type TLanguageScripts = Record<ScriptLanguage.TypeScript, TScriptSource[]> &
@@ -72,6 +97,14 @@ const LANGUAGE_SCRIPTS: Partial<Record<ScriptProvider, TLanguageScripts>> = {
   [ScriptProvider.E2B]: {
     [ScriptLanguage.TypeScript]: [e2bRunTs],
     [ScriptLanguage.Python]: [e2bRunPy]
+  },
+  [ScriptProvider.AwsNitro]: {
+    [ScriptLanguage.Bash]: awsNitroScripts({ fileName: "run-agent.sh", code: awsNitroRunAgentSh }),
+    [ScriptLanguage.TypeScript]: awsNitroScripts({
+      fileName: "run-agent.mts",
+      code: awsNitroRunAgentTs
+    }),
+    [ScriptLanguage.Python]: awsNitroScripts({ fileName: "run_agent.py", code: awsNitroRunAgentPy })
   }
 };
 
