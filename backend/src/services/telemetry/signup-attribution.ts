@@ -1,0 +1,151 @@
+import { z } from "zod";
+
+// Shared with the marketing site, which writes the same cookie on `.infisical.com`.
+export const FIRST_TOUCH_COOKIE_NAME = "infisical_first_touch";
+
+const MAX_ATTRIBUTION_VALUE_LENGTH = 256;
+const MAX_ATTRIBUTION_URL_LENGTH = 2048;
+const MAX_FIRST_TOUCH_COOKIE_LENGTH = 4096;
+
+// Only these query parameters survive on a landing page or signup page URL. App URLs carry invite tokens,
+// email verification codes and other secrets in their query strings, and none of that may reach HubSpot.
+const ATTRIBUTION_QUERY_PARAMS = [
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_content",
+  "utm_term",
+  "gclid",
+  "msclkid",
+  "li_fat_id"
+] as const;
+
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F]/g;
+
+const isHttpUrl = (value: string) => {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+const attributionValueSchema = z
+  .string()
+  .trim()
+  .max(MAX_ATTRIBUTION_VALUE_LENGTH)
+  .transform((value) => value.replace(CONTROL_CHARACTERS, ""))
+  .optional();
+
+export const AttributionUrlSchema = z
+  .string()
+  .trim()
+  .max(MAX_ATTRIBUTION_URL_LENGTH)
+  .refine(isHttpUrl, { message: "Must be an http or https URL" });
+
+export const SignupFirstTouchSchema = z.object({
+  utmSource: attributionValueSchema,
+  utmMedium: attributionValueSchema,
+  utmCampaign: attributionValueSchema,
+  utmContent: attributionValueSchema,
+  utmTerm: attributionValueSchema,
+  gclid: attributionValueSchema,
+  msclkid: attributionValueSchema,
+  liFatId: attributionValueSchema,
+  referrer: AttributionUrlSchema.optional(),
+  landingPage: AttributionUrlSchema.optional()
+});
+
+export type TSignupFirstTouch = z.infer<typeof SignupFirstTouchSchema>;
+
+/**
+ * Reduces a URL to what attribution needs: origin, path and the allowlisted attribution query parameters.
+ * Credentials, the fragment and every other query parameter are dropped. Returns undefined for anything that
+ * is not an http(s) URL.
+ */
+export const sanitizeAttributionUrl = (
+  value: string | undefined,
+  { keepAttributionParams }: { keepAttributionParams: boolean }
+): string | undefined => {
+  if (!value || value.length > MAX_ATTRIBUTION_URL_LENGTH) return undefined;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+
+  const sanitized = new URL(`${parsed.origin}${parsed.pathname}`);
+  if (keepAttributionParams) {
+    for (const param of ATTRIBUTION_QUERY_PARAMS) {
+      const paramValue = parsed.searchParams.get(param);
+      if (paramValue) sanitized.searchParams.set(param, paramValue.slice(0, MAX_ATTRIBUTION_VALUE_LENGTH));
+    }
+  }
+
+  const result = sanitized.toString();
+  return result.length > MAX_ATTRIBUTION_URL_LENGTH ? undefined : result;
+};
+
+/**
+ * Parses the first-touch cookie. The cookie is written by browser code on any `infisical.com` site, so it is
+ * untrusted: anything malformed is dropped rather than failing the login it rides along with.
+ */
+export const parseFirstTouchCookie = (raw: unknown): TSignupFirstTouch | undefined => {
+  if (typeof raw !== "string" || !raw || raw.length > MAX_FIRST_TOUCH_COOKIE_LENGTH) return undefined;
+
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    try {
+      json = JSON.parse(decodeURIComponent(raw));
+    } catch {
+      return undefined;
+    }
+  }
+
+  const result = SignupFirstTouchSchema.safeParse(json);
+  return result.success ? result.data : undefined;
+};
+
+/**
+ * Returns the signup page to report as the HubSpot form's page, or undefined when the given URL is not on
+ * this instance's own host (the value comes from the browser and must not let a caller name another site).
+ */
+export const resolveSignupPageUri = (pageUri: string | undefined, siteUrl: string): string | undefined => {
+  const sanitized = sanitizeAttributionUrl(pageUri, { keepAttributionParams: true });
+  if (!sanitized) return undefined;
+
+  try {
+    return new URL(sanitized).host === new URL(siteUrl).host ? sanitized : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+// HubSpot rejects a whole submission that names a field without a matching contact property, so only add a
+// field here once marketing has created its property. `liFatId` is captured but has no property yet.
+export const buildHubSpotFirstTouchFields = (firstTouch: TSignupFirstTouch | undefined) => {
+  if (!firstTouch) return [];
+
+  const values: Record<string, string | undefined> = {
+    utm_source: firstTouch.utmSource,
+    utm_medium: firstTouch.utmMedium,
+    utm_campaign: firstTouch.utmCampaign,
+    utm_content: firstTouch.utmContent,
+    utm_term: firstTouch.utmTerm,
+    gclid: firstTouch.gclid,
+    msclkid: firstTouch.msclkid,
+    first_touch_referrer: sanitizeAttributionUrl(firstTouch.referrer, { keepAttributionParams: false }),
+    first_touch_landing_page: sanitizeAttributionUrl(firstTouch.landingPage, { keepAttributionParams: true })
+  };
+
+  return Object.entries(values)
+    .filter((entry): entry is [string, string] => Boolean(entry[1]))
+    .map(([name, value]) => ({ name, value }));
+};

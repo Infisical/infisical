@@ -15,6 +15,7 @@ import { registerAnalyticsRouteResolver } from "./components/analytics/posthog";
 import { PageTitle } from "./components/PageTitle";
 import { Loader } from "./components/v3/generic/Loader";
 import { initializeTheme } from "./components/v3/platform/ThemeProvider";
+import { captureFirstTouch } from "./helpers/firstTouch";
 import { registerV4BridgeRouter } from "./helpers/v4Bridge";
 import { watchV4Flags } from "./helpers/v4Flags";
 import { queryClient } from "./hooks/api/reactQuery";
@@ -45,6 +46,7 @@ import "./translation";
 
 initializePlatform();
 initializeTheme();
+captureFirstTouch();
 
 // Configure Lottie player to use local WASM file
 setWasmUrl(lottieWasmUrl);
