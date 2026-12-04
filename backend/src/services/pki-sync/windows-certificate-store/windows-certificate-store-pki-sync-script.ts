@@ -384,7 +384,8 @@ catch { throw ('The server could not make a new ' + $SecretDir + ' folder for th
 icacls $SecretDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)(F)' '*S-1-5-32-544:(OI)(CI)(F)' *>$null
 if ($LASTEXITCODE -ne 0) { throw 'The server could not restrict the folder that holds the certificate file''s password.' }
 if (Get-ChildItem -LiteralPath $SecretDir -Force) { throw ('Another account added files to ' + $SecretDir + ' while the sync was preparing it. Sync again.') }
-Set-Content -LiteralPath $SecretPath -Value $In.secret -NoNewline
+try { New-Item -ItemType File -Path $SecretPath -Value $In.secret | Out-Null }
+catch { throw ('Another account added a password file to ' + $SecretDir + ' while the sync was preparing it. Sync again.') }
 $Result = @{}
 `;
 
