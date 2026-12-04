@@ -24,6 +24,7 @@ import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-t
 import { ApiDocsTags, GATEWAYS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { gatewayTransports } from "@app/lib/gateway-v2/gateway-transport-fns";
+import { logger } from "@app/lib/logger";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -258,8 +259,12 @@ export const registerGatewayV3Router = async (
         userAgent: req.headers["user-agent"] ?? "",
         userAgentType: input.userAgentType
       });
-    } catch {
+    } catch (error) {
       // A failed audit never fails the login.
+      logger.error(
+        error,
+        `gateway login: failed to record audit log [event=${input.event.type}] [gatewayId=${input.gatewayId}]`
+      );
     }
   };
 
