@@ -190,14 +190,29 @@ describe("Windows Certificate Store scripts", () => {
     const secret = buildStoreSecretScript({ syncId: "sync", secret: "p@ss'word" });
     expect(secret).toContain("p@ss''word");
     expect(secret).not.toContain("Cryptography");
-    expect(secret).toContain("'*S-1-5-18:(F)' '*S-1-5-32-544:(F)'");
     const install = buildStoreInstallScript(installInput);
     expect(install).not.toContain("pfxPassword");
     expect(install).toContain("Get-Content -LiteralPath $SecretPath -Raw");
-    expect(install).toContain("Remove-Item -LiteralPath $SecretPath -Force");
-    const path = "('pki-sync-' + $In.syncId + '.secret')";
+    expect(install).toContain("[IO.Directory]::Delete($SecretDir, $true)");
+    const path = "$SecretDir = Join-Path $env:ProgramData ('Infisical-pki-sync-' + $In.syncId)";
     expect(secret).toContain(path);
     expect(install).toContain(path);
+  });
+
+  test("the .pfx password is written only into a folder the staging command made and locked to SYSTEM and administrators", () => {
+    const secret = buildStoreSecretScript({ syncId: "sync", secret: "pw" });
+    const order = [
+      "if (Test-Path -LiteralPath $SecretDir) { [IO.Directory]::Delete($SecretDir, $true) }",
+      "New-Item -ItemType Directory -Path $SecretDir | Out-Null",
+      "icacls $SecretDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)(F)' '*S-1-5-32-544:(OI)(CI)(F)' *>$null",
+      "if ($LASTEXITCODE -ne 0) {",
+      "if (Get-ChildItem -LiteralPath $SecretDir -Force) {",
+      "Set-Content -LiteralPath $SecretPath -Value $In.secret -NoNewline"
+    ].map((step) => secret.indexOf(step));
+    order.forEach((index) => expect(index).toBeGreaterThan(-1));
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(secret.match(/Set-Content/g)).toHaveLength(1);
+    expect(secret).not.toContain("-Force -Path");
   });
 
   test("the preflight refuses a binding whose SNI mode in IIS differs from the sync's", () => {
