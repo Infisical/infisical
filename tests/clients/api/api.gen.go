@@ -99501,17 +99501,18 @@ func (c *ClientWithResponses) UpdatePkiDiscoveryWithBodyWithResponse(ctx context
 type GetPkiDiscoveryLatestScanResponse struct {
 	Response
 	JSON200 *struct {
-		CertificatesFoundCount  *float32           `json:"certificatesFoundCount,omitempty"`
-		CompletedAt             *time.Time         `json:"completedAt,omitempty"`
-		CreatedAt               time.Time          `json:"createdAt"`
-		DiscoveryConfigId       openapi_types.UUID `json:"discoveryConfigId"`
-		ErrorMessage            *string            `json:"errorMessage,omitempty"`
-		Id                      openapi_types.UUID `json:"id"`
-		InstallationsFoundCount *float32           `json:"installationsFoundCount,omitempty"`
-		StartedAt               time.Time          `json:"startedAt"`
-		Status                  string             `json:"status"`
-		TargetsScannedCount     *float32           `json:"targetsScannedCount,omitempty"`
-		UpdatedAt               time.Time          `json:"updatedAt"`
+		CertificatesFoundCount    *float32           `json:"certificatesFoundCount,omitempty"`
+		CompletedAt               *time.Time         `json:"completedAt,omitempty"`
+		CreatedAt                 time.Time          `json:"createdAt"`
+		DiscoveryConfigId         openapi_types.UUID `json:"discoveryConfigId"`
+		ErrorMessage              *string            `json:"errorMessage,omitempty"`
+		Id                        openapi_types.UUID `json:"id"`
+		InstallationsFoundCount   *float32           `json:"installationsFoundCount,omitempty"`
+		InstallationsRemovedCount *float32           `json:"installationsRemovedCount,omitempty"`
+		StartedAt                 time.Time          `json:"startedAt"`
+		Status                    string             `json:"status"`
+		TargetsScannedCount       *float32           `json:"targetsScannedCount,omitempty"`
+		UpdatedAt                 time.Time          `json:"updatedAt"`
 	}
 }
 
