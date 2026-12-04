@@ -74,7 +74,7 @@ export const relayServiceFactory = ({
 }) => {
   const $getInstanceCAs = async () => {
     const instanceConfig = await instanceRelayConfigDAL.transaction(async (tx) => {
-      const existingInstanceRelayConfig = await instanceRelayConfigDAL.findById(INSTANCE_RELAY_CONFIG_UUID);
+      const existingInstanceRelayConfig = await instanceRelayConfigDAL.findById(INSTANCE_RELAY_CONFIG_UUID, tx);
       if (existingInstanceRelayConfig) return existingInstanceRelayConfig;
 
       await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.InstanceRelayConfigInit()]);
@@ -314,28 +314,31 @@ export const relayServiceFactory = ({
         Buffer.from(instanceSshServerCaKeyPair.privateKey)
       );
 
-      return instanceRelayConfigDAL.create({
-        // @ts-expect-error id is kept as fixed for idempotence and to avoid race condition
-        id: INSTANCE_RELAY_CONFIG_UUID,
-        encryptedRootRelayPkiCaPrivateKey,
-        encryptedRootRelayPkiCaCertificate,
-        encryptedInstanceRelayPkiCaPrivateKey,
-        encryptedInstanceRelayPkiCaCertificate,
-        encryptedInstanceRelayPkiCaCertificateChain,
-        encryptedInstanceRelayPkiClientCaPrivateKey,
-        encryptedInstanceRelayPkiClientCaCertificate,
-        encryptedInstanceRelayPkiClientCaCertificateChain,
-        encryptedInstanceRelayPkiServerCaPrivateKey,
-        encryptedInstanceRelayPkiServerCaCertificate,
-        encryptedInstanceRelayPkiServerCaCertificateChain,
-        encryptedOrgRelayPkiCaPrivateKey,
-        encryptedOrgRelayPkiCaCertificate,
-        encryptedOrgRelayPkiCaCertificateChain,
-        encryptedInstanceRelaySshClientCaPublicKey,
-        encryptedInstanceRelaySshClientCaPrivateKey,
-        encryptedInstanceRelaySshServerCaPublicKey,
-        encryptedInstanceRelaySshServerCaPrivateKey
-      });
+      return instanceRelayConfigDAL.create(
+        {
+          // @ts-expect-error id is kept as fixed for idempotence and to avoid race condition
+          id: INSTANCE_RELAY_CONFIG_UUID,
+          encryptedRootRelayPkiCaPrivateKey,
+          encryptedRootRelayPkiCaCertificate,
+          encryptedInstanceRelayPkiCaPrivateKey,
+          encryptedInstanceRelayPkiCaCertificate,
+          encryptedInstanceRelayPkiCaCertificateChain,
+          encryptedInstanceRelayPkiClientCaPrivateKey,
+          encryptedInstanceRelayPkiClientCaCertificate,
+          encryptedInstanceRelayPkiClientCaCertificateChain,
+          encryptedInstanceRelayPkiServerCaPrivateKey,
+          encryptedInstanceRelayPkiServerCaCertificate,
+          encryptedInstanceRelayPkiServerCaCertificateChain,
+          encryptedOrgRelayPkiCaPrivateKey,
+          encryptedOrgRelayPkiCaCertificate,
+          encryptedOrgRelayPkiCaCertificateChain,
+          encryptedInstanceRelaySshClientCaPublicKey,
+          encryptedInstanceRelaySshClientCaPrivateKey,
+          encryptedInstanceRelaySshServerCaPublicKey,
+          encryptedInstanceRelaySshServerCaPrivateKey
+        },
+        tx
+      );
     });
 
     // decrypt the instance config
@@ -567,19 +570,22 @@ export const relayServiceFactory = ({
         plainText: Buffer.from(orgSshServerCaKeyPair.privateKey)
       }).cipherTextBlob;
 
-      return orgRelayConfigDAL.create({
-        orgId,
-        encryptedRelayPkiClientCaPrivateKey,
-        encryptedRelayPkiClientCaCertificate,
-        encryptedRelayPkiClientCaCertificateChain,
-        encryptedRelayPkiServerCaPrivateKey,
-        encryptedRelayPkiServerCaCertificate,
-        encryptedRelayPkiServerCaCertificateChain,
-        encryptedRelaySshClientCaPublicKey,
-        encryptedRelaySshClientCaPrivateKey,
-        encryptedRelaySshServerCaPublicKey,
-        encryptedRelaySshServerCaPrivateKey
-      });
+      return orgRelayConfigDAL.create(
+        {
+          orgId,
+          encryptedRelayPkiClientCaPrivateKey,
+          encryptedRelayPkiClientCaCertificate,
+          encryptedRelayPkiClientCaCertificateChain,
+          encryptedRelayPkiServerCaPrivateKey,
+          encryptedRelayPkiServerCaCertificate,
+          encryptedRelayPkiServerCaCertificateChain,
+          encryptedRelaySshClientCaPublicKey,
+          encryptedRelaySshClientCaPrivateKey,
+          encryptedRelaySshServerCaPublicKey,
+          encryptedRelaySshServerCaPrivateKey
+        },
+        tx
+      );
     });
 
     const relayPkiClientCaPrivateKey = orgKmsDecryptor({

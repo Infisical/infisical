@@ -20,6 +20,8 @@ export const PgSqlLock = {
   SecretRotationV2Creation: (folderId: string) => pgAdvisoryLockHashText(`secret-rotation-v2-creation:${folderId}`),
   CreateProject: (orgId: string) => pgAdvisoryLockHashText(`create-project:${orgId}`),
   OrgInviteSeats: (orgId: string) => pgAdvisoryLockHashText(`org-invite-seats:${orgId}`),
+  AlertsPerResource: (resourceType: string, resourceId: string) =>
+    pgAdvisoryLockHashText(`alerts-per-resource:${resourceType}:${resourceId}`),
   CreateOrganization: (userId: string) => pgAdvisoryLockHashText(`create-organization:${userId}`),
   CreateFolder: (envId: string, projectId: string) => pgAdvisoryLockHashText(`create-folder:${envId}-${projectId}`),
   InstanceRelayConfigInit: () => pgAdvisoryLockHashText("instance-relay-config-init"),
@@ -37,6 +39,9 @@ export const PgSqlLock = {
   AgentVaultServiceNames: (projectId: string) => pgAdvisoryLockHashText(`agent-vault-service-names:${projectId}`),
   CreateAgentVaultPersonalVariable: (projectId: string, ownerId: string) =>
     pgAdvisoryLockHashText(`create-agent-vault-personal-variable:${projectId}:${ownerId}`),
+  // Taken while a session log chunk's counts and LLM usage are added, so a chunk counts once and the usage row caps hold.
+  AgentVaultSessionChunkCounts: (sessionId: string) =>
+    pgAdvisoryLockHashText(`agent-vault-session-chunk-counts:${sessionId}`),
   ClearAgentVaultPersonalValues: (projectId: string) =>
     pgAdvisoryLockHashText(`clear-agent-vault-personal-values:${projectId}`),
   AccessSharedSecret: (sharedSecretId: string) => pgAdvisoryLockHashText(`access-shared-secret:${sharedSecretId}`),
@@ -54,7 +59,9 @@ export const PgSqlLock = {
   OrgAgentProxyConfigInit: (orgId: string) => pgAdvisoryLockHashText(`org-agent-proxy-config-init:${orgId}`),
   ExternalGroupOrgRoleMappingUpdate: (orgId: string) =>
     pgAdvisoryLockHashText(`external-group-org-role-mapping-update:${orgId}`),
-  AuditLogSettingsUpdate: (scopeId: string) => pgAdvisoryLockHashText(`audit-log-settings-update:${scopeId}`)
+  AuditLogSettingsUpdate: (scopeId: string) => pgAdvisoryLockHashText(`audit-log-settings-update:${scopeId}`),
+  // Serializes application deletes in a project, so each one's alert reaping sees the deletes committed before it.
+  DeletePkiApplication: (projectId: string) => pgAdvisoryLockHashText(`delete-pki-application:${projectId}`)
 } as const;
 
 // Shared by the secret list cache keys and the pattern the admin cache wipe deletes, so they cannot drift apart.
@@ -119,6 +126,9 @@ export const KeyStorePrefixes = {
   IdentityUaClientSecretUsageDebounce: (clientSecretId: string) =>
     `identity-ua-client-secret-usage-debounce:${clientSecretId}` as const,
   IdentityLastLoginDebounce: (identityId: string) => `identity-last-login-debounce:${identityId}` as const,
+  IdentityLoginRootOrg: (identityId: string) => `identity-login-root-org:${identityId}` as const,
+  IdentityLoginRateLimit: (scope: string, route: string, ip: string) =>
+    `identity-login-rate-limit:${scope}:${route}:${ip}` as const,
   SpiffeKidMissRefresh: (configId: string) => `spiffe-kid-miss-refresh:${configId}` as const,
   ProxiedServiceUsageDebounce: (serviceId: string) => `proxied-service-usage-debounce:${serviceId}` as const,
   ServiceTokenStatusUpdate: (serviceTokenId: string) => `service-token-status:${serviceTokenId}`,
@@ -312,6 +322,8 @@ export const KeyStoreTtls = {
   IdentityRevocationVerdictJitterInSeconds: 120, // +/- 2 minutes
   IdentityRevocationVersionInSeconds: 604800, // 7 days
   IdentityTrustedIpsInSeconds: 300, // 5 minutes
+  IdentityLoginRootOrgInSeconds: 600, // 10 minutes
+  IdentityLoginRootOrgNotFoundInSeconds: 60,
   ProjectFolderAccessMarkerTtlSeconds: 20,
   ProjectFolderAccessDataTtlSeconds: 600, // 10 minutes
   ProjectFolderAccessRosterVersionTtlSeconds: 600, // 10 minutes, must outlive the marker

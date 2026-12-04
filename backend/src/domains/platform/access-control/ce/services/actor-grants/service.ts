@@ -1,4 +1,5 @@
 import { AccessScope } from "@app/db/schemas";
+import type { TPrincipalActor } from "@app/domains/lib/actor-context";
 import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 
@@ -6,9 +7,9 @@ import { ActorGrants } from "../../models/actor-grants";
 import { Membership } from "../../models/membership";
 import { Privilege } from "../../models/privilege";
 import { ProjectMemberGrants } from "../../models/project-member-grants";
-import { TActorGrantsCache, TActorMembership, TGrantActor, TGrantScope, TGrantStore } from "../dependencies";
+import { TActorGrantsCache, TActorMembership, TGrantScope, TGrantStore } from "../dependencies";
 
-type TResourceMembershipsForActorsInput = { actors: TGrantActor[]; projectId: string; resourceTypes: string[] };
+type TResourceMembershipsForActorsInput = { actors: TPrincipalActor[]; projectId: string; resourceTypes: string[] };
 
 // Reads on the caller's tx, so a check sees membership writes it hasn't committed yet.
 export type TActorGrantsTransaction = {
@@ -17,19 +18,19 @@ export type TActorGrantsTransaction = {
 
 export type TActorGrantsService = {
   // Uncached read. Empty if the actor has no membership at the scope.
-  getActorGrants(input: { actor: TGrantActor; scope: TGrantScope }, options?: TReadOptions): Promise<ActorGrants>;
+  getActorGrants(input: { actor: TPrincipalActor; scope: TGrantScope }, options?: TReadOptions): Promise<ActorGrants>;
   // Cached while the fingerprint is unchanged. Project permissions are built from this on every request.
-  getCachedProjectGrants(input: { actor: TGrantActor; orgId: string; projectId: string }): Promise<ActorGrants>;
+  getCachedProjectGrants(input: { actor: TPrincipalActor; orgId: string; projectId: string }): Promise<ActorGrants>;
   // Hash of everything the actor's project grants are read from (incl. its resources and org), for other caches' keys.
-  getGrantsFingerprint(input: { actor: TGrantActor; orgId: string; projectId: string }): Promise<string>;
+  getGrantsFingerprint(input: { actor: TPrincipalActor; orgId: string; projectId: string }): Promise<string>;
   // Fingerprint of what getCachedProjectGrants serves right now (cached while fresh), so a cache keyed by it never
   // pairs a newer fingerprint with older grants.
-  getCachedGrantsFingerprint(input: { actor: TGrantActor; orgId: string; projectId: string }): Promise<string>;
+  getCachedGrantsFingerprint(input: { actor: TPrincipalActor; orgId: string; projectId: string }): Promise<string>;
   getProjectMemberGrants(input: { orgId: string; projectId: string }): Promise<ProjectMemberGrants>;
-  listFolderGrants(input: { actor: TGrantActor; projectId: string }): Promise<Privilege[]>;
+  listFolderGrants(input: { actor: TPrincipalActor; projectId: string }): Promise<Privilege[]>;
   listProjectFolderGrants(input: { projectId: string }): Promise<Privilege[]>;
   listResourceMemberships(input: {
-    actor: TGrantActor;
+    actor: TPrincipalActor;
     projectId: string;
     resourceType: string;
   }): Promise<Membership[]>;
@@ -45,11 +46,11 @@ export class ActorGrantsService implements TActorGrantsService {
     private readonly transactionRunner: TTransactionRunner<{ grantStore: TGrantStore }>
   ) {}
 
-  getActorGrants({ actor, scope }: { actor: TGrantActor; scope: TGrantScope }, options?: TReadOptions) {
+  getActorGrants({ actor, scope }: { actor: TPrincipalActor; scope: TGrantScope }, options?: TReadOptions) {
     return this.grantStore.findActorGrants(actor, scope, options);
   }
 
-  getCachedProjectGrants({ actor, orgId, projectId }: { actor: TGrantActor; orgId: string; projectId: string }) {
+  getCachedProjectGrants({ actor, orgId, projectId }: { actor: TPrincipalActor; orgId: string; projectId: string }) {
     return this.actorGrantsCache.getOrLoad({
       actor,
       projectId,
@@ -58,11 +59,19 @@ export class ActorGrantsService implements TActorGrantsService {
     });
   }
 
-  getGrantsFingerprint({ actor, orgId, projectId }: { actor: TGrantActor; orgId: string; projectId: string }) {
+  getGrantsFingerprint({ actor, orgId, projectId }: { actor: TPrincipalActor; orgId: string; projectId: string }) {
     return this.grantStore.findGrantsFingerprint(actor, { orgId, projectId });
   }
 
-  getCachedGrantsFingerprint({ actor, orgId, projectId }: { actor: TGrantActor; orgId: string; projectId: string }) {
+  getCachedGrantsFingerprint({
+    actor,
+    orgId,
+    projectId
+  }: {
+    actor: TPrincipalActor;
+    orgId: string;
+    projectId: string;
+  }) {
     return this.actorGrantsCache.readFingerprint({
       actor,
       projectId,
@@ -76,7 +85,7 @@ export class ActorGrantsService implements TActorGrantsService {
 
   // Primary read: the folder grant cache stores these under the folder version read alongside, so a stale replica
   // could keep a revoked grant alive under the newer version for the cache's lifetime.
-  listFolderGrants(input: { actor: TGrantActor; projectId: string }) {
+  listFolderGrants(input: { actor: TPrincipalActor; projectId: string }) {
     return this.grantStore.findFolderGrants(input, { readFrom: ReadFrom.Primary });
   }
 
@@ -84,7 +93,7 @@ export class ActorGrantsService implements TActorGrantsService {
     return this.grantStore.findProjectFolderGrants(input, { readFrom: ReadFrom.Primary });
   }
 
-  listResourceMemberships(input: { actor: TGrantActor; projectId: string; resourceType: string }) {
+  listResourceMemberships(input: { actor: TPrincipalActor; projectId: string; resourceType: string }) {
     return this.grantStore.findResourceMembershipsForActor(input);
   }
 

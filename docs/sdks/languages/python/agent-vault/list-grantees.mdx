@@ -1,0 +1,84 @@
+---
+title: "List grantees"
+description: "List who an Agent Vault access bundle is granted to with the Python SDK."
+---
+
+`client.agent_vault.access_bundles.list_grantees()` lists the users, machine identities, and groups that an access bundle is granted to. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+## Parameters
+
+<ResponseField name="access_bundle_id" type="str" required>
+  The ID of the access bundle.
+</ResponseField>
+
+<ResponseField name="actor_type" type="Union[AgentVaultMemberType, str]">
+  `AgentVaultMemberType.USER` (`"user"`), `AgentVaultMemberType.MACHINE_IDENTITY` (`"machineIdentity"`), or `AgentVaultMemberType.GROUP` (`"group"`), to list only that kind of grantee (defaults to listing all three).
+</ResponseField>
+
+<ResponseField name="search" type="str">
+  Text to find in names, usernames, and email addresses.
+</ResponseField>
+
+<ResponseField name="limit" type="int">
+  The maximum number of grantees to return, from 1 to 100 (defaults to `20`).
+</ResponseField>
+
+<ResponseField name="offset" type="int">
+  The number of grantees to skip (defaults to `0`).
+</ResponseField>
+
+## Returns
+
+<ResponseField name="response" type="ListAgentVaultGranteesResponse">
+  The grantees in `members`, and the total number of matching grantees in `totalCount`.
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+response = client.agent_vault.access_bundles.list_grantees(
+    access_bundle_id="<access-bundle-id>",
+)
+```
+
+```python Users only
+from infisical_sdk import AgentVaultMemberType
+
+response = client.agent_vault.access_bundles.list_grantees(
+    access_bundle_id="<access-bundle-id>",
+    actor_type=AgentVaultMemberType.USER,
+    search="jsmith",
+    limit=20,
+    offset=0,
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "members": [
+    {
+      "type": "user",
+      "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "username": "jsmith@example.com",
+      "email": "jsmith@example.com",
+      "firstName": "Jo",
+      "lastName": "Smith",
+      "isOrgMembershipPending": false,
+      "grantedAt": "2026-11-18T14:30:00.000Z"
+    },
+    {
+      "type": "group",
+      "id": "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a",
+      "name": "platform-team",
+      "grantedAt": "2026-11-19T08:12:45.000Z"
+    }
+  ],
+  "totalCount": 2
+}
+```
+
+</ResponseExample>

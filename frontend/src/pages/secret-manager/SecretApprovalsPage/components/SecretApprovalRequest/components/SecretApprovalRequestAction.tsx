@@ -37,6 +37,7 @@ type Props = {
   approvalRequestId: string;
   hasMerged?: boolean;
   isMergable?: boolean;
+  isAutoApproved?: boolean;
   status: "close" | "open";
   approvals: number;
   canApprove?: boolean;
@@ -54,6 +55,7 @@ export const SecretApprovalRequestAction = ({
   hasMerged,
   status,
   isMergable,
+  isAutoApproved,
   approvals,
   statusChangeByEmail,
   enforcementLevel,
@@ -160,6 +162,9 @@ export const SecretApprovalRequestAction = ({
               <span className="text-sm font-medium text-foreground">
                 {isMergable ? "Good to merge" : "Merging is blocked"}
               </span>
+              {isMergable && isAutoApproved && (
+                <span className="text-xs text-muted">Auto-approved. Nothing to wait for.</span>
+              )}
               {!isMergable && (
                 <span className="text-xs text-muted">
                   At least {approvals} approving review{approvals > 1 ? "s" : ""} required by

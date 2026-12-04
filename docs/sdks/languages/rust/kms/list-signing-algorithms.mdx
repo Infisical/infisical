@@ -1,0 +1,41 @@
+---
+title: "List signing algorithms"
+description: "List the algorithms a KMS signing key supports with the Rust SDK."
+---
+
+`client.kms().get_signing_algorithms()` lists the signing algorithms that a signing key supports.
+
+## Parameters
+
+<ResponseField name="key_id" type="&str" required>
+  The ID of a signing key.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="algorithms" type="Vec<String>">
+  The names of the algorithms, such as `RSASSA_PSS_SHA_256`.
+</ResponseField>
+
+<RequestExample>
+
+```rust Basic
+let algorithms = client.kms().get_signing_algorithms("<key-id>").await?;
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+[
+  "RSASSA_PSS_SHA_512",
+  "RSASSA_PSS_SHA_384",
+  "RSASSA_PSS_SHA_256",
+  "RSASSA_PKCS1_V1_5_SHA_512",
+  "RSASSA_PKCS1_V1_5_SHA_384",
+  "RSASSA_PKCS1_V1_5_SHA_256"
+]
+```
+
+</ResponseExample>

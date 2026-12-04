@@ -61,8 +61,6 @@ import {
 import { TSecretVersionV2DALFactory } from "./secret-version-dal";
 import { prepareSecretWriteCiphers } from "./secret-write-cipher-fns";
 
-export const shouldUseSecretV2Bridge = (version: number) => version === 3;
-
 const BULK_BATCH_SIZE = 500;
 
 const RESERVED_REPLICATION_IMPORT_REGEX = new RE2("/__reserve_replication_([a-f0-9-]{36})");

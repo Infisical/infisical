@@ -1,8 +1,6 @@
 package approvals_test
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"testing"
 
@@ -10,7 +8,6 @@ import (
 	"github.com/Infisical/infisical/tests/fixture/pki"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
-	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -87,6 +84,47 @@ func TestCertificateApprovalPolicy_Manage(t *testing.T) {
 		require.Equal(t, api.CreateCertificate200JSONResponseBodyStatusIssued, *issued.JSON200.Status)
 		require.NotNil(t, issued.JSON200.Certificate)
 	})
+
+	for _, row := range []struct {
+		name, why     string
+		approverCount int
+	}{
+		{"should refuse a step needing more approvals than it has approvers and create no policy",
+			`Such a step can never complete, so every request the policy matches would be held for good.`, 1},
+		{"should count an approver listed twice once and refuse the step",
+			`Each person approves a step once, so naming the same user twice still leaves the step one
+				approver short.`, 2},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			spec.Why(t, row.why)
+
+			// Setup
+			tn := h.NewTenant(t)
+			g := pki.NewGraph(t, tn)
+			approver := pki.NewMember(t, g.App, "approver", "admin")
+			approvers := make([]pki.Approver, row.approverCount)
+			for i := range approvers {
+				approvers[i] = pki.UserApprover(approver.ID)
+			}
+			body := pki.ApprovalPolicyBody(g.App, g.Profile, pki.ApprovalStep{RequiredApprovals: 2, Approvers: approvers})
+
+			// Action
+			res, err := tn.Admin.API.CreateCertRequestApprovalPolicyWithResponse(t.Context(), body)
+
+			// Assert
+			require.NoError(t, err)
+			require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "creating the policy: %s", apierr.Body(res.Body))
+			require.Equal(t, "Step 1 requires 2 approvals but only has 1 approver. Add approvers to the step or lower its required approvals.", apierr.Message(res.Body))
+			list, err := tn.Admin.API.ListCertRequestApprovalPoliciesWithResponse(t.Context(), &api.ListCertRequestApprovalPoliciesParams{
+				Scope: api.ListCertRequestApprovalPoliciesParamsScopePkiApplication,
+				Id:    g.App.ID,
+			})
+			require.NoError(t, err)
+			require.NotNilf(t, list.JSON200, "listing approval policies returned %d: %s", list.StatusCode(), apierr.Body(list.Body))
+			require.Empty(t, list.JSON200.Policies)
+		})
+	}
 }
 
 func TestCertificateApproval_BreakGlass(t *testing.T) {
@@ -119,42 +157,5 @@ func TestCertificateApproval_BreakGlass(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNilf(t, got.JSON200, "reading the approval request returned %d: %s", got.StatusCode(), apierr.Body(got.Body))
 		require.False(t, got.JSON200.Request.IsBreakGlass != nil && *got.JSON200.Request.IsBreakGlass)
-	})
-}
-
-func TestCertificateApprovalPolicy_KnownIssues(t *testing.T) {
-	t.Parallel()
-	h := harness.From(t)
-
-	t.Run("should refuse a step needing more approvals than it has approvers and create no policy", func(t *testing.T) {
-		t.Parallel()
-		spec.Why(t, `Such a step can never complete, so every request the policy matches is held for
-			good. Revocation and secret access policies already refuse it with this message.`)
-
-		// Setup
-		tn := h.NewTenant(t)
-		g := pki.NewGraph(t, tn)
-		approver := pki.NewMember(t, g.App, "approver", "admin")
-		var body api.CreateCertRequestApprovalPolicyJSONRequestBody
-		require.NoError(t, json.Unmarshal(fmt.Appendf(nil, `{
-			"name": "policy-%s", "scope": "pki-application", "scopeId": %q,
-			"conditions": [{"profileNames": [%q]}],
-			"steps": [{"requiredApprovals": 2, "approvers": [{"type": "user", "id": %q}]}]
-		}`, id.Short(), g.App.ID, g.Profile.Slug, approver.ID), &body))
-
-		// Action
-		res, err := tn.Admin.API.CreateCertRequestApprovalPolicyWithResponse(t.Context(), body)
-
-		// Assert
-		require.NoError(t, err)
-		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "creating the policy: %s", apierr.Body(res.Body))
-		require.Equal(t, "Step 1 requires 2 approvals but only has 1 approver. Add approvers to the step or lower its required approvals.", apierr.Message(res.Body))
-		list, err := tn.Admin.API.ListCertRequestApprovalPoliciesWithResponse(t.Context(), &api.ListCertRequestApprovalPoliciesParams{
-			Scope: api.ListCertRequestApprovalPoliciesParamsScopePkiApplication,
-			Id:    g.App.ID,
-		})
-		require.NoError(t, err)
-		require.NotNilf(t, list.JSON200, "listing approval policies returned %d: %s", list.StatusCode(), apierr.Body(list.Body))
-		require.Empty(t, list.JSON200.Policies)
 	})
 }

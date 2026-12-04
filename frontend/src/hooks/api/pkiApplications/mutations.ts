@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 
+import { alertKeys } from "../alerts/queries";
 import { approvalGrantQuery } from "../approvalGrants/queries";
 import { approvalPolicyQuery } from "../approvalPolicies/queries";
 import { approvalRequestQuery } from "../approvalRequests/queries";
@@ -70,7 +71,11 @@ export const useDeletePkiApplication = () => {
       );
       return data.application;
     },
-    onSuccess: () => invalidateAll(qc)
+    onSuccess: () => {
+      invalidateAll(qc);
+      // Deleting an application can delete Certificate Manager alerts, so the alert list may be stale.
+      qc.invalidateQueries({ queryKey: alertKeys.all });
+    }
   });
 };
 
