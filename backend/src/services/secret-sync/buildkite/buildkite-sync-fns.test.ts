@@ -137,13 +137,18 @@ describe("BuildkiteSyncFns.syncSecrets", () => {
     expect(destination()).toEqual({ API_KEY: "new" });
   });
 
-  it("keeps the access policy and description of a secret renamed only in case", async () => {
+  it("refuses to replace a secret with an access policy renamed only in case, writing nothing", async () => {
     const policy = "- pipeline_slug: deploy\n  build_branch: main";
-    const destination = fakeBuildkite({ api_key: "old" }, { api_key: { policy, description: "Deploy key" } });
+    const destination = fakeBuildkite({ api_key: "old", OTHER: "o" }, { api_key: { policy } });
 
-    await BuildkiteSyncFns.syncSecrets(syncWith(), payloadOf({ API_KEY: "new" }));
+    const sync = BuildkiteSyncFns.syncSecrets(syncWith(), payloadOf({ API_KEY: "new", NEW: "n" }));
 
-    expect(destination.secret("API_KEY")).toEqual({ key: "API_KEY", value: "new", policy, description: "Deploy key" });
+    await expect(sync).rejects.toThrow(
+      "Infisical won't replace one with an access policy: 'API_KEY' (Buildkite has 'api_key')"
+    );
+    await expect(sync).rejects.toMatchObject({ secretKey: "API_KEY", shouldRetry: false });
+    expect(destination()).toEqual({ api_key: "old", OTHER: "o" });
+    expect(destination.secret("api_key")?.policy).toBe(policy);
   });
 
   it("deletes a secret renamed only in case to an empty value, which Buildkite can't hold", async () => {

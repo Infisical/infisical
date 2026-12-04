@@ -18,6 +18,5 @@ export type TBuildkiteSyncWithCredentials = TBuildkiteSync & {
 export type TBuildkiteSecret = {
   id: string;
   key: string;
-  description?: string | null;
   policy?: string | null;
 };

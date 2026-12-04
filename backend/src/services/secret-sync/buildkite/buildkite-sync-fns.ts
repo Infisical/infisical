@@ -99,8 +99,7 @@ const writeBuildkiteSecret = async (
   options: TBuildkiteRequestOptions,
   key: string,
   value: string,
-  existing?: TBuildkiteSecret,
-  replaced?: TBuildkiteSecret
+  existing?: TBuildkiteSecret
 ) => {
   const secretsPath = getSecretsPath(secretSync);
 
@@ -109,18 +108,7 @@ const writeBuildkiteSecret = async (
       secretSync.connection.credentials.apiToken,
       existing
         ? { method: "PUT", path: `${secretsPath}/${encodeURIComponent(existing.id)}/value`, data: { value } }
-        : {
-            method: "POST",
-            path: secretsPath,
-            // A secret without a policy can be read by every build in the cluster, so a replacement keeps the policy
-            // of the secret it replaces
-            data: {
-              key,
-              value,
-              ...(replaced?.description && { description: replaced.description }),
-              ...(replaced?.policy && { policy: replaced.policy })
-            }
-          },
+        : { method: "POST", path: secretsPath, data: { key, value } },
       options
     );
   } catch (error) {
@@ -199,31 +187,48 @@ export const BuildkiteSyncFns = {
 
     // A key that differs only in case from an existing secret can't be created until that secret is gone. If this sync
     // would delete it anyway, as after a secret is renamed in Infisical, it is deleted first; otherwise nothing is written.
+    // A secret with an access policy is never replaced: a run that deleted it and then failed to create its replacement
+    // would leave a retry with no record of the policy, and a secret without one can be read by every build in the cluster.
     const renamedSecrets: TBuildkiteSecret[] = [];
-    const conflicts: { key: string; existingKey: string }[] = [];
+    const unmanagedConflicts: { key: string; existingKey: string }[] = [];
+    const policyConflicts: { key: string; existingKey: string }[] = [];
     Object.keys(secretMap).forEach((key) => {
       const sameKeySecret = secretsByLowerCaseKey.get(key.toLowerCase());
       // An empty value is never written, so the old secret is left to the stale secret deletion below
       if (!sameKeySecret || sameKeySecret.key === key || !secretMap[key].value) return;
 
-      if (isStale(sameKeySecret)) renamedSecrets.push(sameKeySecret);
-      else conflicts.push({ key, existingKey: sameKeySecret.key });
+      const conflict = { key, existingKey: sameKeySecret.key };
+      if (!isStale(sameKeySecret)) unmanagedConflicts.push(conflict);
+      else if (sameKeySecret.policy) policyConflicts.push(conflict);
+      else renamedSecrets.push(sameKeySecret);
     });
 
-    if (conflicts.length) {
+    const listConflicts = (conflicts: { key: string; existingKey: string }[]) =>
+      conflicts.map(({ key, existingKey }) => `'${key}' (Buildkite has '${existingKey}')`).join(", ");
+
+    if (unmanagedConflicts.length) {
       throw new SecretSyncError({
-        secretKey: conflicts[0].key,
+        secretKey: unmanagedConflicts[0].key,
         shouldRetry: false,
-        message: `Buildkite secret keys are case-insensitive, and the cluster already has a secret this sync doesn't manage for ${conflicts
-          .map(({ key, existingKey }) => `'${key}' (Buildkite has '${existingKey}')`)
-          .join(", ")}. Rename the secret in Infisical or delete it in Buildkite.`
+        message: `Buildkite secret keys are case-insensitive, and the cluster already has a secret this sync doesn't manage for ${listConflicts(
+          unmanagedConflicts
+        )}. Rename the secret in Infisical or delete it in Buildkite.`
+      });
+    }
+
+    if (policyConflicts.length) {
+      throw new SecretSyncError({
+        secretKey: policyConflicts[0].key,
+        shouldRetry: false,
+        message: `Buildkite secret keys are case-insensitive, so renaming a secret by changing only its case replaces the Buildkite secret, and Infisical won't replace one with an access policy: ${listConflicts(
+          policyConflicts
+        )}. Change the key back in Infisical, or delete the old secret in Buildkite and add its policy to the new one after the next sync.`
       });
     }
 
     for (const secret of renamedSecrets) {
       await deleteBuildkiteSecret(secretSync, options, secret);
     }
-    const renamedByLowerCaseKey = new Map(renamedSecrets.map((secret) => [secret.key.toLowerCase(), secret]));
 
     for (const [key, { value }] of Object.entries(secretMap)) {
       if (!value) {
@@ -233,14 +238,7 @@ export const BuildkiteSyncFns = {
         continue;
       }
 
-      await writeBuildkiteSecret(
-        secretSync,
-        options,
-        key,
-        value,
-        secretsByKey.get(key),
-        renamedByLowerCaseKey.get(key.toLowerCase())
-      );
+      await writeBuildkiteSecret(secretSync, options, key, value, secretsByKey.get(key));
     }
 
     const renamedIds = new Set(renamedSecrets.map(({ id }) => id));

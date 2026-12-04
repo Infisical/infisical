@@ -141,16 +141,13 @@ func TestBuildkiteSecretSync_Writes(t *testing.T) {
 			fake.Secrets(t, buildkiteOrg, buildkiteCluster))
 	})
 
-	t.Run("should replace a secret whose key changed only in case, keeping its access policy", func(t *testing.T) {
+	t.Run("should replace a secret whose key changed only in case", func(t *testing.T) {
 		t.Parallel()
 		spec.Why(t, `Buildkite treats keys that differ only in case as the same key, so the new key
-			can only be created once the old one is gone. A secret without a policy can be read
-			by every build in the cluster, so the replacement keeps the old one's policy.`)
+			can only be created once the old one is gone.`)
 
 		// Setup
-		policy := "- pipeline_slug: deploy\n  build_branch: main"
-		proj, syncID, fake := setupBuildkite(t,
-			buildkite.Secret{Key: "api_key", Value: "old", Description: "Deploy key", Policy: policy})
+		proj, syncID, fake := setupBuildkite(t, buildkite.Secret{Key: "api_key", Value: "old"})
 		secretmanager.CreateSecret(t, proj, "dev", "API_KEY", "new")
 
 		// Action
@@ -159,10 +156,30 @@ func TestBuildkiteSecretSync_Writes(t *testing.T) {
 		// Assert
 		require.Equalf(t, "succeeded", got.status, "the sync failed: %s", got.message)
 		require.Equal(t, map[string]string{"API_KEY": "new"}, fake.Secrets(t, buildkiteOrg, buildkiteCluster))
-		replaced, ok := fake.Secret(t, buildkiteOrg, buildkiteCluster, "API_KEY")
+	})
+
+	t.Run("should fail without writing anything when a secret renamed only in case has an access policy", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Replacing the secret deletes it before its replacement exists. If the create then
+			failed, a retry would have no record of the policy and create a secret every build in
+			the cluster can read, so a secret with a policy is never replaced.`)
+
+		// Setup
+		policy := "- pipeline_slug: deploy\n  build_branch: main"
+		proj, syncID, fake := setupBuildkite(t, buildkite.Secret{Key: "api_key", Value: "old", Policy: policy})
+		secretmanager.CreateSecret(t, proj, "dev", "API_KEY", "new")
+
+		// Action
+		got := syncBuildkite(t, proj, syncID)
+
+		// Assert
+		require.Equal(t, "failed", got.status)
+		require.Contains(t, got.message, "won't replace one with an access policy: 'API_KEY' (Buildkite has 'api_key')")
+		require.Zero(t, fake.Received(t, "POST", buildkiteSecrets))
+		kept, ok := fake.Secret(t, buildkiteOrg, buildkiteCluster, "api_key")
 		require.True(t, ok)
-		require.Equal(t, policy, replaced.Policy)
-		require.Equal(t, "Deploy key", replaced.Description)
+		require.Equal(t, "old", kept.Value)
+		require.Equal(t, policy, kept.Policy)
 	})
 
 	t.Run("should wait out Buildkite's rate limit instead of failing", func(t *testing.T) {
