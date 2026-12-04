@@ -21,7 +21,7 @@ export const Route = createFileRoute("/v4/_v4-public")({
       const { secretSharingPublicDemo } = await import("../../data/secret-sharing/demo");
       return { publicAdapter: secretSharingPublicDemo(search.preview) };
     }
-    if (!(await isV4AppEnabled())) {
+    if (!isV4AppEnabled()) {
       throw redirect({ href: location.href.replace(/^\/v4/, ""), replace: true });
     }
     await context.queryClient

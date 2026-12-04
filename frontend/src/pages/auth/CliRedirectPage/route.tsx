@@ -16,7 +16,7 @@ export const Route = createFileRoute("/cli-redirect")({
   component: CliRedirectPage,
   validateSearch: zodValidator(CliRedirectPageQueryParamsSchema),
   beforeLoad: async ({ location }) => {
-    await handoffToV4(location);
+    handoffToV4(location);
     const cliTerminalTokenInfo = sessionStorage.getItem(SessionStorageKeys.CLI_TERMINAL_TOKEN);
     if (!cliTerminalTokenInfo) return;
 

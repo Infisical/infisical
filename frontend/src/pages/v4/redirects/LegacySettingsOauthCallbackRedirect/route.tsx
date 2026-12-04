@@ -7,7 +7,7 @@ import { LegacySettingsOauthCallbackRedirect } from "./LegacySettingsOauthCallba
 export const Route = createFileRoute("/v4/organization/settings/oauth/callback")({
   beforeLoad: async ({ context, location }) => {
     const { isV4AppEnabled } = await import("../../mode");
-    if (!(await isV4AppEnabled())) {
+    if (!isV4AppEnabled()) {
       throw redirect({ href: location.href.replace(/^\/v4/, ""), replace: true });
     }
     const { toV3Location, withV4Redirects } = await import("../../auth/paths");

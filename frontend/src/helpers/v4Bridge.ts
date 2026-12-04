@@ -113,22 +113,22 @@ export const classicHrefOf = (v4Href: string) => {
   return hasV3Page(v3Href) ? v3Href : "/";
 };
 
-export const leaveV4WhenOff = async (location: {
+export const leaveV4WhenOff = (location: {
   pathname: string;
   href: string;
   search: Record<string, unknown>;
 }) => {
-  if (canPreviewV4States() && isDemoPreview(location.pathname, location.search)) return;
-  if (!isV3OnlyRoute(matchesOf(pathOf(location.pathname))) && (await isV4AppEnabled())) return;
+  if (isDemoPreview(location.pathname, location.search)) {
+    if (canPreviewV4States()) return;
+  } else if (!isV3OnlyRoute(matchesOf(pathOf(location.pathname))) && isV4AppEnabled()) return;
   throw redirect({ href: classicHrefOf(location.href), replace: true });
 };
 
-export const handoffToV4 = async (location: { pathname: string; href: string }) => {
-  const matches = matchesOf(pathOf(`${V4_PREFIX}${location.pathname}`));
-  if (isV3OnlyRoute(matches)) return;
+export const handoffToV4 = (location: { pathname: string; href: string }) => {
+  if (!isV4AppEnabled()) return;
+  if (isV3OnlyRoute(matchesOf(pathOf(`${V4_PREFIX}${location.pathname}`)))) return;
   if (matchesOf(pathOf(location.pathname)).at(-1)?.staticData?.v3Alias) return;
   if (classicPaths().includes(pathOf(location.pathname))) return;
   if (!hasV4Page(`${V4_PREFIX}${location.pathname}`)) return;
-  if (!(await isV4AppEnabled())) return;
   throw redirect({ href: `${V4_PREFIX}${location.href}`, replace: true });
 };

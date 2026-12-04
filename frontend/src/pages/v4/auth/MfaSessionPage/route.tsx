@@ -7,7 +7,7 @@ import { MfaSessionPage } from "./MfaSessionPage";
 export const Route = createFileRoute("/v4/mfa-session/$mfaSessionId")({
   beforeLoad: async ({ context, location }) => {
     const { isV4AppEnabled } = await import("../../mode");
-    if (!(await isV4AppEnabled())) {
+    if (!isV4AppEnabled()) {
       throw redirect({ href: location.href.replace(/^\/v4/, ""), replace: true });
     }
     const { toV3Location, withV4Redirects } = await import("../paths");

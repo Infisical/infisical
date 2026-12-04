@@ -28,7 +28,7 @@ export const Route = createFileRoute("/v4/personal-settings")({
         personal: personalDemo
       };
     }
-    if (!(await isV4AppEnabled())) {
+    if (!isV4AppEnabled()) {
       throw redirect({ href: location.href.replace(/^\/v4/, ""), replace: true });
     }
     const { toV3Location, withV4Redirects } = await import("../auth/paths");

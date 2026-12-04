@@ -70,7 +70,7 @@ export const Route = createFileRoute("/_restrict-login-signup")({
     middlewares: [stripSearchParams({ callback_port: undefined, force: undefined })]
   },
   beforeLoad: async ({ context, location, search }) => {
-    await handoffToV4(location);
+    handoffToV4(location);
     return restrictLoginSignup({ context, location, search });
   },
   component: AuthConsentWrapper

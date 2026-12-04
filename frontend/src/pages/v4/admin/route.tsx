@@ -24,7 +24,7 @@ export const Route = createFileRoute("/v4/admin")({
       return { v4Mode: "demo" as const, adapters: demoAdapters, organizationId: V4_DEMO_ORG_ID };
     }
     if (
-      !(await isV4AppEnabled()) ||
+      !isV4AppEnabled() ||
       (v4Readiness(matches) === "none" && hasV3Page(toV3Href(location.pathname)))
     ) {
       throw redirect({ href: toV3Href(location.href), replace: true });

@@ -146,7 +146,14 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
     }
   };
   const switchToClassic = () => {
-    setV4Preference(false);
+    if (!setV4Preference(false)) {
+      toast({
+        tone: "bad",
+        title: "Couldn't switch to classic UI",
+        description: "This browser blocked saving the setting."
+      });
+      return;
+    }
     const { location: current, matches } = router.state;
     const toClassic = matches.at(-1)?.staticData.classicHref;
     const href = classicHrefOf(current.href);
