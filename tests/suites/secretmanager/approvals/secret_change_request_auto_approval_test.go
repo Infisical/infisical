@@ -407,8 +407,9 @@ func TestAutoApprovalCatalog_SecretChangeOnlyChecks(t *testing.T) {
 		folderID := newPamFolder(t, tn)
 
 		// Action
-		res, err := tn.Admin.API.GetPamAccessApprovalPolicyAutoApprovalCatalogWithResponse(t.Context(),
-			&api.GetPamAccessApprovalPolicyAutoApprovalCatalogParams{Scope: "pam-folder", Id: folderID.String()})
+
+		res, err := tn.Admin.API.GetSecretChangeApprovalPolicyAutoApprovalCatalogWithResponse(t.Context(),
+			&api.GetSecretChangeApprovalPolicyAutoApprovalCatalogParams{Scope: "pam-folder", Id: folderID.String()})
 
 		// Assert
 		require.NoError(t, err)
