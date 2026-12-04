@@ -112,7 +112,9 @@ export const ValidateKubernetesConnectionCredentialsSchema = z.discriminatedUnio
   z.object({
     method: z
       .literal(KubernetesConnectionMethod.ServiceAccountToken)
-      .describe("Authenticate with the cluster URL and a service account token."),
+      .describe(
+        "Authenticate with the cluster URL and a service account token, through a gateway that can reach the API server. Requires gatewayId or gatewayPoolId."
+      ),
     credentials: KubernetesServiceAccountTokenCredentialsSchema.describe(
       "The cluster URL, service account token and TLS settings."
     )
@@ -122,13 +124,19 @@ export const ValidateKubernetesConnectionCredentialsSchema = z.discriminatedUnio
 export const GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE =
   "The Gateway Service Account method authenticates as a gateway that runs inside the cluster. Set gatewayId or gatewayPoolId.";
 
+export const SERVICE_ACCOUNT_TOKEN_REQUIRES_GATEWAY_MESSAGE =
+  "A Kubernetes connection reaches its cluster through a gateway. Set gatewayId or gatewayPoolId to a gateway that can reach the cluster's API server.";
+
 export const CreateKubernetesConnectionSchema = ValidateKubernetesConnectionCredentialsSchema.and(
   GenericCreateAppConnectionFieldsSchema(AppConnection.Kubernetes, { supportsGateways: true })
 ).superRefine((data, ctx) => {
-  if (data.method === KubernetesConnectionMethod.GatewayServiceAccount && !data.gatewayId && !data.gatewayPoolId) {
+  if (!data.gatewayId && !data.gatewayPoolId) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message: GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE,
+      message:
+        data.method === KubernetesConnectionMethod.GatewayServiceAccount
+          ? GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE
+          : SERVICE_ACCOUNT_TOKEN_REQUIRES_GATEWAY_MESSAGE,
       path: ["gatewayId"]
     });
   }

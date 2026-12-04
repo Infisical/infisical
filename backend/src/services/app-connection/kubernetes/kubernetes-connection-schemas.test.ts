@@ -80,14 +80,23 @@ describe("CreateKubernetesConnectionSchema", () => {
     expect(parsed.credentials).toEqual({});
   });
 
-  it("lets a Service Account Token connection reach a public cluster without a gateway", () => {
-    expect(
-      CreateKubernetesConnectionSchema.safeParse({
-        name: "prod-cluster",
-        method: KubernetesConnectionMethod.ServiceAccountToken,
-        credentials: { url: "https://k8s.example.com:6443", token: "service-account-token" }
-      }).success
-    ).toBe(true);
+  it("needs a gateway or a gateway pool for the Service Account Token method too", () => {
+    const tokenConnection = {
+      name: "prod-cluster",
+      method: KubernetesConnectionMethod.ServiceAccountToken,
+      credentials: { url: "https://k8s.example.com:6443", token: "service-account-token" }
+    };
+    const withoutGateway = CreateKubernetesConnectionSchema.safeParse(tokenConnection);
+    expect(withoutGateway.success).toBe(false);
+    expect(withoutGateway.error?.issues[0].path).toEqual(["gatewayId"]);
+    expect(withoutGateway.error?.issues[0].message).toMatch(/reaches its cluster through a gateway/);
+
+    expect(CreateKubernetesConnectionSchema.safeParse({ ...tokenConnection, gatewayId: GATEWAY_ID }).success).toBe(
+      true
+    );
+    expect(CreateKubernetesConnectionSchema.safeParse({ ...tokenConnection, gatewayPoolId: GATEWAY_ID }).success).toBe(
+      true
+    );
   });
 
   it("refuses platform managed credentials and rotation", () => {

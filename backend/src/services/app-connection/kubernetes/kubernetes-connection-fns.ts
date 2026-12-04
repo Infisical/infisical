@@ -10,11 +10,14 @@ import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayHttpProxyActions, GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
-import { getSharedHttpsAgent, PRIVATE_ADDRESS_REFUSED_MESSAGE, safeRequest } from "@app/lib/validator/safe-request";
+import { getSharedHttpsAgent } from "@app/lib/validator/safe-request";
 
 import { AppConnection } from "../app-connection-enums";
 import { KubernetesConnectionMethod } from "./kubernetes-connection-enums";
-import { GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE } from "./kubernetes-connection-schemas";
+import {
+  GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE,
+  SERVICE_ACCOUNT_TOKEN_REQUIRES_GATEWAY_MESSAGE
+} from "./kubernetes-connection-schemas";
 import { TKubernetesConnectionConfig, TKubernetesServiceAccountTokenCredentials } from "./kubernetes-connection-types";
 
 // The gateway replaces this with its own in-cluster API server, so it only has to be a valid target.
@@ -24,6 +27,7 @@ export const KUBERNETES_DEFAULT_API_PORT = 443;
 const KUBERNETES_REQUEST_TIMEOUT_MS = 15_000;
 const GATEWAY_PROXY_BODY_IDLE_MS = 1_000;
 const MAX_VERSION_RESPONSE_BYTES = 64 * 1024;
+const RESPONSE_TOO_LARGE_ERROR_CODE = "ERR_BAD_RESPONSE";
 // The gateway's HTTP proxy answers with these itself, before or instead of the API server's response.
 const GATEWAY_PROXY_ERROR_PREFIX = "gateway: ";
 const GATEWAY_WITHOUT_SERVICE_ACCOUNT_PREFIX = "gateway: failed to read k8s sa";
@@ -78,6 +82,11 @@ export const isGatewayAuthenticatedConnectionMethod = (app: string, method: stri
 export const requiresCredentialsOnGatewayChange = (app: string, method: string) =>
   app === AppConnection.Kubernetes && method === KubernetesConnectionMethod.ServiceAccountToken;
 
+// Certificate discovery is the only feature that uses a Kubernetes connection, and its scans run on the gateway, so a
+// Service Account Token connection without one could be saved but never used. Relax this for that method once a
+// feature can call the cluster from Infisical directly.
+export const requiresGateway = (app: string) => app === AppConnection.Kubernetes;
+
 export const getKubernetesClusterTarget = (url: string) => {
   const parsed = new URL(url);
   const { hostname } = parsed;
@@ -106,7 +115,6 @@ const toRequestFailure = (error: unknown): TKubernetesRequestFailure => {
 
 export const describeKubernetesValidationError = (error: unknown, config: TKubernetesConnectionConfig): string => {
   const usesGatewayServiceAccount = config.method === KubernetesConnectionMethod.GatewayServiceAccount;
-  const reachedThroughGateway = usesGatewayServiceAccount || Boolean(config.gatewayId || config.gatewayPoolId);
 
   if (error instanceof GatewayTransportError) {
     return "Could not reach the gateway through its relay. Check that the gateway and its relay are running.";
@@ -140,9 +148,10 @@ export const describeKubernetesValidationError = (error: unknown, config: TKuber
   if (code && TLS_VERIFICATION_ERROR_CODES.has(code)) {
     return "The API server's TLS certificate could not be verified. Add the cluster's CA certificate to the connection, and check that the cluster URL uses a name or address the certificate covers.";
   }
-  return reachedThroughGateway
-    ? "The gateway could not reach the Kubernetes API server. Check the cluster URL and that the gateway can connect to it."
-    : "Could not reach the Kubernetes API server. Check the cluster URL, or assign a gateway if the cluster is on a private network.";
+  if (code === RESPONSE_TOO_LARGE_ERROR_CODE) {
+    return "The cluster URL did not respond like a Kubernetes API server. Check the URL.";
+  }
+  return "The gateway could not reach the Kubernetes API server. Check the cluster URL and that the gateway can connect to it.";
 };
 
 // Runs inside the gateway proxy callback as well: the proxy rethrows whatever leaves the callback with only
@@ -254,29 +263,9 @@ const validateWithToken = async (
   const rejectUnauthorized = credentials.sslRejectUnauthorized ?? true;
   const ca = credentials.sslCertificate ? { ca: credentials.sslCertificate } : {};
 
-  if (!config.gatewayId) {
-    await readClusterVersion(config, async () => {
-      try {
-        const { data } = await safeRequest.get<TKubernetesVersionResponse>(`${target.origin}/version`, {
-          headers,
-          timeout: KUBERNETES_REQUEST_TIMEOUT_MS,
-          rejectUnauthorized,
-          ...ca
-        });
-        return data;
-      } catch (error) {
-        if (error instanceof BadRequestError && error.message === PRIVATE_ADDRESS_REFUSED_MESSAGE) {
-          throw new BadRequestError({
-            message: `${VALIDATION_ERROR_PREFIX}The cluster URL points to a private address, which Infisical cannot reach directly. Assign a gateway that can reach the cluster.`
-          });
-        }
-        throw error;
-      }
-    });
-    return;
-  }
-
   const { gatewayId } = config;
+  if (!gatewayId) throw new BadRequestError({ message: SERVICE_ACCOUNT_TOKEN_REQUIRES_GATEWAY_MESSAGE });
+
   const [targetHost] = await verifyHostInputValidity({ host: target.host, isGateway: true, isDynamicSecret: false });
   const connectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
@@ -293,6 +282,7 @@ const validateWithToken = async (
           timeout: KUBERNETES_REQUEST_TIMEOUT_MS,
           signal: AbortSignal.timeout(KUBERNETES_REQUEST_TIMEOUT_MS),
           maxRedirects: 0,
+          maxContentLength: MAX_VERSION_RESPONSE_BYTES,
           httpsAgent: getSharedHttpsAgent({ servername: targetHost, rejectUnauthorized, ...ca })
         });
         return data;

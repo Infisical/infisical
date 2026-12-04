@@ -164,6 +164,8 @@ import {
   GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE,
   isGatewayAuthenticatedConnectionMethod,
   requiresCredentialsOnGatewayChange,
+  requiresGateway,
+  SERVICE_ACCOUNT_TOKEN_REQUIRES_GATEWAY_MESSAGE,
   ValidateKubernetesConnectionCredentialsSchema
 } from "./kubernetes";
 import { ValidateLaravelForgeConnectionCredentialsSchema } from "./laravel-forge";
@@ -577,8 +579,12 @@ export const appConnectionServiceFactory = ({
       throw new BadRequestError({ message: "Cannot specify both a gateway and a gateway pool" });
     }
 
-    if (isGatewayAuthenticatedConnectionMethod(app, method) && !gatewayId && !gatewayPoolId) {
-      throw new BadRequestError({ message: GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE });
+    if (requiresGateway(app) && !gatewayId && !gatewayPoolId) {
+      throw new BadRequestError({
+        message: isGatewayAuthenticatedConnectionMethod(app, method)
+          ? GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE
+          : SERVICE_ACCOUNT_TOKEN_REQUIRES_GATEWAY_MESSAGE
+      });
     }
 
     const orgPermission = await orgPermissionService.getOrgPermission({ actor });
@@ -945,12 +951,14 @@ export const appConnectionServiceFactory = ({
       (effectiveGatewayPoolIdForUpdate ?? null) !== (appConnection.gatewayPoolId ?? null);
 
     let credentialsInput = credentials;
+    if (requiresGateway(app) && !effectiveGatewayIdForUpdate && !effectiveGatewayPoolIdForUpdate) {
+      throw new BadRequestError({
+        message: isGatewayAuthenticatedConnectionMethod(app, method)
+          ? `${APP_CONNECTION_NAME_MAP[app]} Connection '${appConnection.name}' uses the ${getAppConnectionMethodName(method)} method, which authenticates as its gateway. Select another gateway or gateway pool instead of removing it.`
+          : `${APP_CONNECTION_NAME_MAP[app]} Connection '${appConnection.name}' reaches its cluster through its gateway. Select another gateway or gateway pool instead of removing it.`
+      });
+    }
     if (isGatewayAuthenticatedConnectionMethod(app, method)) {
-      if (!effectiveGatewayIdForUpdate && !effectiveGatewayPoolIdForUpdate) {
-        throw new BadRequestError({
-          message: `${APP_CONNECTION_NAME_MAP[app]} Connection '${appConnection.name}' uses the ${getAppConnectionMethodName(method)} method, which authenticates as its gateway. Select another gateway or gateway pool instead of removing it.`
-        });
-      }
       // The gateway is this connection's credential, so a different one has to pass validation like new credentials.
       if (!credentialsInput && isGatewayChanging) credentialsInput = {} as TUpdateAppConnectionDTO["credentials"];
     }

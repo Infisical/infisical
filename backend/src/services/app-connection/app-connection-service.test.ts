@@ -548,18 +548,30 @@ describe("a connection whose credentials go to its gateway", () => {
     expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
   });
 
-  test.each([
-    ["keeps the gateway", { description: "staging" }],
-    ["removes the gateway", { gatewayId: null }]
-  ])("does not ask for the credentials for an update that %s", async (_, change) => {
+  test("does not ask for the credentials for an update that keeps the gateway", async () => {
     const { service } = buildTokenService();
 
     const outcome = await service
-      .updateAppConnection(AppConnection.Kubernetes, { connectionId: CONNECTION_ID, ...change }, actor)
+      .updateAppConnection(AppConnection.Kubernetes, { connectionId: CONNECTION_ID, description: "staging" }, actor)
       .then(
         () => null,
         (error: Error) => error
       );
     expect(outcome?.message ?? "").not.toContain("hands its credentials");
+  });
+
+  test("refuses to remove the gateway, because the connection reaches its cluster through it", async () => {
+    const { service, getPlatformConnectionDetailsByGatewayId } = buildTokenService();
+
+    const result = service.updateAppConnection(
+      AppConnection.Kubernetes,
+      { connectionId: CONNECTION_ID, gatewayId: null },
+      actor
+    );
+    await expect(result).rejects.toBeInstanceOf(BadRequestError);
+    await expect(result).rejects.toThrow(
+      "Kubernetes Connection 'staging-cluster' reaches its cluster through its gateway. Select another gateway or gateway pool instead of removing it."
+    );
+    expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
   });
 });

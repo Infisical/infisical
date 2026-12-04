@@ -112,14 +112,13 @@ const formSchema = z
     })
   ])
   .superRefine((data, ctx) => {
-    if (
-      data.method === KubernetesConnectionMethod.GatewayServiceAccount &&
-      !data.gatewayId &&
-      !data.gatewayPoolId
-    ) {
+    if (!data.gatewayId && !data.gatewayPoolId) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Select the gateway that runs inside the cluster",
+        message:
+          data.method === KubernetesConnectionMethod.GatewayServiceAccount
+            ? "Select the gateway that runs inside the cluster"
+            : "Select a gateway that can reach the cluster's API server",
         path: ["gatewayId"]
       });
     }
@@ -156,7 +155,7 @@ export const KubernetesConnectionForm = ({ appConnection, onSubmit }: Props) => 
         }
   });
 
-  const { handleSubmit, control, setValue, watch } = form;
+  const { handleSubmit, control, setValue, watch, clearErrors } = form;
 
   const method = watch("method");
   const gatewayId = watch("gatewayId");
@@ -188,7 +187,15 @@ export const KubernetesConnectionForm = ({ appConnection, onSubmit }: Props) => 
                   </TooltipContent>
                 </Tooltip>
               </FieldLabel>
-              <Select disabled={isUpdate} value={value} onValueChange={(val) => onChange(val)}>
+              <Select
+                disabled={isUpdate}
+                value={value}
+                onValueChange={(val) => {
+                  onChange(val);
+                  // The gateway error names the method it was raised for.
+                  clearErrors("gatewayId");
+                }}
+              >
                 <SelectTrigger className="w-full" isError={Boolean(error)}>
                   <SelectValue placeholder="Select a method..." />
                 </SelectTrigger>
@@ -219,21 +226,16 @@ export const KubernetesConnectionForm = ({ appConnection, onSubmit }: Props) => 
             <Controller
               name="gatewayId"
               control={control}
-              render={({ fieldState }) => {
-                // Only the Gateway Service Account method requires a gateway, and its error outlives a method change.
-                const error = usesGatewayServiceAccount ? fieldState.error : undefined;
+              render={({ fieldState: { error } }) => {
                 return (
                   <Field className="mb-4">
-                    <FieldLabel>
-                      Gateway
-                      {!usesGatewayServiceAccount && <span className="text-muted">(optional)</span>}
-                    </FieldLabel>
+                    <FieldLabel>Gateway</FieldLabel>
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <div>
                           <GatewayPicker
                             isError={Boolean(error)}
-                            isRequired={usesGatewayServiceAccount}
+                            isRequired
                             isDisabled={!isAllowed}
                             value={{
                               gatewayId: gatewayId ?? null,
@@ -256,7 +258,7 @@ export const KubernetesConnectionForm = ({ appConnection, onSubmit }: Props) => 
                     <FieldDescription>
                       {usesGatewayServiceAccount
                         ? "Select the gateway that runs inside the cluster. You can change it later, but this method always needs one."
-                        : "Assign a gateway if the API server is on a private network."}
+                        : "Select a gateway that can reach the cluster's API server. Infisical connects to the cluster only through it."}
                     </FieldDescription>
                     <FieldError errors={[error]} />
                   </Field>

@@ -11,7 +11,8 @@ import {
   getKubernetesClusterTarget,
   isGatewayAuthenticatedConnectionMethod,
   KubernetesResponseError,
-  readBodyUntilIdle
+  readBodyUntilIdle,
+  requiresGateway
 } from "./kubernetes-connection-fns";
 import { TKubernetesConnectionConfig } from "./kubernetes-connection-types";
 
@@ -52,6 +53,13 @@ describe("isGatewayAuthenticatedConnectionMethod", () => {
     expect(
       isGatewayAuthenticatedConnectionMethod(AppConnection.SSH, KubernetesConnectionMethod.GatewayServiceAccount)
     ).toBe(false);
+  });
+});
+
+describe("requiresGateway", () => {
+  it("is true for Kubernetes connections only", () => {
+    expect(requiresGateway(AppConnection.Kubernetes)).toBe(true);
+    expect(requiresGateway(AppConnection.AWS)).toBe(false);
   });
 });
 
@@ -104,10 +112,16 @@ describe("describeKubernetesValidationError", () => {
     expect(describeKubernetesValidationError(error, tokenConfig())).toMatch(/CA certificate/);
   });
 
-  it("suggests a gateway only when the connection has none", () => {
+  it("says the gateway could not reach the API server when the connection is refused", () => {
     const error = new AxiosError("connect ECONNREFUSED", "ECONNREFUSED");
-    expect(describeKubernetesValidationError(error, tokenConfig())).toMatch(/assign a gateway/);
     expect(describeKubernetesValidationError(error, tokenConfig(GATEWAY_ID))).toMatch(/gateway could not reach/);
+  });
+
+  it("points at the cluster URL when the reply is too large to be a Kubernetes version", () => {
+    const error = new AxiosError("maxContentLength size of 65536 exceeded", AxiosError.ERR_BAD_RESPONSE);
+    expect(describeKubernetesValidationError(error, tokenConfig(GATEWAY_ID))).toMatch(
+      /did not respond like a Kubernetes API server/
+    );
   });
 
   it("reports a relay that is down", () => {
