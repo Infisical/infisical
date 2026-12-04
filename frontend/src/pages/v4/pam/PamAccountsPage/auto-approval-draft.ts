@@ -184,13 +184,37 @@ export const ruleError = (rule: TDraftRule): string | null => {
   return null;
 };
 
+// Some checks only mean something beside another check on the same record, like who set a status
+// without which status
+export const missingRequiredChecks = (
+  rule: TDraftRule,
+  catalog: TAutoApprovalCatalogConnection[] | undefined
+) =>
+  rule.conditions.flatMap((condition) => {
+    if (!condition.subject || isRequesterSubject(condition.subject)) return [];
+    const { subject } = findSubject(catalog, condition.connectionId, condition.subject);
+    const constraint = subject?.constraints.find(({ id }) => id === condition.constraint);
+    return (constraint?.requires ?? [])
+      .filter(
+        (required) =>
+          !rule.conditions.some(
+            (other) =>
+              other.connectionId === condition.connectionId &&
+              other.subject === condition.subject &&
+              other.constraint === required.constraint
+          )
+      )
+      .map((required) => ({ condition, required }));
+  });
+
 export const isRuleComplete = (
   rule: TDraftRule,
   catalog: TAutoApprovalCatalogConnection[] | undefined
 ) =>
   !ruleError(rule) &&
   !rule.conditions.some((condition) => conditionError(condition, catalog)) &&
-  !rule.aiConditions?.some((condition) => aiConditionError(condition));
+  !rule.aiConditions?.some((condition) => aiConditionError(condition)) &&
+  missingRequiredChecks(rule, catalog).length === 0;
 
 export const subjectsMissingCheck = (
   rule: TDraftRule,

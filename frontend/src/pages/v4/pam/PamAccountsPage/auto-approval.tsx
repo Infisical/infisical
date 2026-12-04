@@ -46,6 +46,7 @@ import {
   defaultRuleConditions,
   findSubject,
   type folderAutoApprovalScope,
+  missingRequiredChecks,
   newKey,
   recordKind,
   ruleError,
@@ -336,7 +337,7 @@ const AiConditionRow = ({
             rows={3}
             maxLength={AUTO_APPROVAL_LIMITS.aiPromptLength}
             aria-invalid={Boolean(error)}
-            placeholder="Approve if the linked Jira ticket is an open incident assigned to the requester."
+            placeholder="Approve if the linked ticket is an open incident assigned to the requester."
             value={condition.prompt}
             onChange={(event) => onChange({ ...condition, prompt: event.target.value })}
           />
@@ -412,8 +413,18 @@ const RuleCard = ({
         }))
     )
   ];
-  const error = showErrors ? ruleError(rule) : null;
+  const requiredChecks = missingRequiredChecks(rule, catalog);
+  const error = showErrors
+    ? (ruleError(rule) ??
+      (requiredChecks.length ? `Add a ${requiredChecks[0].required.name} check` : null))
+    : null;
   const missingChecks = [
+    ...requiredChecks.map(({ condition, required }) => ({
+      condition,
+      constraint: required.constraint,
+      message: () => `Without a ${required.name} check, this rule ${required.reason}.`,
+      action: `Add ${required.name} check`
+    })),
     ...subjectsMissingCheck(rule, catalog, ASSIGNED_TO_REQUESTER_CONSTRAINT).map((condition) => ({
       condition,
       constraint: ASSIGNED_TO_REQUESTER_CONSTRAINT,
