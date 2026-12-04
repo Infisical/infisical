@@ -26,6 +26,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { DocumentationLinkBadge } from "@app/components/v3/platform";
 import { useProject } from "@app/context";
 import {
   ConditionalProjectPermissionSubject,
@@ -39,6 +40,11 @@ import {
   renderOperatorSelectItems
 } from "./PermissionConditionHelpers";
 import { TFormSchema } from "./ProjectRoleModifySection.utils";
+
+const IDENTITY_METADATA_TEMPLATE_REGEX = /\{\{[^}]*\bidentity\.metadata\b/;
+
+const MACHINE_IDENTITY_METADATA_DOCS_URL =
+  "https://infisical.com/docs/documentation/platform/access-controls/abac/managing-machine-identity-attributes#setting-metadata-on-machine-identities";
 
 type ActionConditionsMap = Partial<Record<string, string[]>>;
 type ActionLabelsMap = Record<string, string>;
@@ -374,6 +380,7 @@ export const ConditionsFields = ({
               condition.lhs === "secretTags" &&
               (isTagsPending || isTagsFetching || isTagsError || !projectTags);
             const isReferenceRefreshing = condition.lhs === "environment" && isProjectRefreshing;
+            const usesIdentityMetadata = IDENTITY_METADATA_TEMPLATE_REGEX.test(condition.rhs ?? "");
             const knownSlugs =
               condition.lhs === "environment"
                 ? currentProject.environments?.map(({ slug }) => slug)
@@ -586,6 +593,25 @@ export const ConditionsFields = ({
                               <FieldError>{rhsError.message}</FieldError>
                             </div>
                             <div className="w-10" />
+                          </div>
+                        )}
+                        {usesIdentityMetadata && (
+                          <div className="mt-2 flex items-start gap-2 pb-1 text-xs">
+                            <div className="hidden w-1/4 xl:block" />
+                            <div className="hidden w-44 xl:block" />
+                            <div className="flex min-w-0 grow basis-full items-start gap-2 rounded-md border border-warning/20 bg-warning/5 px-2 py-1 xl:basis-0">
+                              <p className="grow break-words text-warning" role="status">
+                                <AlertTriangleIcon className="mr-1 inline size-3.5 align-[-0.125em]" />
+                                Anyone who can edit a machine identity, including organization
+                                members with the default Member role, can change its metadata and so
+                                change the access this condition grants it.
+                              </p>
+                              <DocumentationLinkBadge
+                                href={MACHINE_IDENTITY_METADATA_DOCS_URL}
+                                className="shrink-0"
+                              />
+                            </div>
+                            <div className="hidden w-10 xl:block" />
                           </div>
                         )}
                         {isReferenceCondition &&

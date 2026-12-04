@@ -14,3 +14,7 @@ Infisical's Attribute-based Access Controls (ABAC) enable dynamic, attribute-dri
    Set metadata manually like users and access additional attributes provided during machine authentication (for example, OIDC claims).
   </Card>
 </CardGroup>
+
+<Warning>
+  Anyone who can edit a machine identity can change its metadata, including users with the built-in organization **Member** role. Before you grant access based on machine identity metadata, [limit who can change it](/documentation/platform/access-controls/abac/managing-machine-identity-attributes#setting-metadata-on-machine-identities).
+</Warning>
