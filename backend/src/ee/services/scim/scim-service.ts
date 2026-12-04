@@ -17,6 +17,7 @@ import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app
 import {
   OrgPermissionActions,
   OrgPermissionSubjects,
+  TOrgMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -128,9 +129,7 @@ type TScimServiceFactoryDep = {
     | "findEffectiveOrgMembership"
     | "findMembershipWithScimFilter"
     | "countMembershipWithScimFilter"
-    | "deleteMembershipById"
     | "transaction"
-    | "updateMembershipById"
     | "findOrgById"
   >;
   membershipUserDAL: TMembershipUserDALFactory;
@@ -160,7 +159,6 @@ type TScimServiceFactoryDep = {
     | "insertMany"
     | "filterProjectsByUserMembership"
     | "delete"
-    | "deleteByUserIdsInGroupsOwnedByOrgs"
     | "findGroupMembershipsByUserIdInOrg"
     | "findGroupMembershipsByGroupIdInOrg"
   >;
@@ -173,6 +171,7 @@ type TScimServiceFactoryDep = {
   externalGroupOrgRoleMappingDAL: TExternalGroupOrgRoleMappingDALFactory;
   additionalPrivilegeDAL: TAdditionalPrivilegeDALFactory;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
+  orgMembershipService: Pick<TOrgMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients" | "deleteByPrincipals">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "findLiveByOrgAndUserIds" | "update">;
@@ -208,6 +207,7 @@ export const scimServiceFactory = ({
   membershipRoleDAL,
   additionalPrivilegeDAL,
   projectAccessRevokeService,
+  orgMembershipService,
   auditLogService,
   alertChannelRecipientDAL,
   scimEventsDAL,
@@ -1094,13 +1094,11 @@ export const scimServiceFactory = ({
       orgMembershipIds: [membership.id],
       orgId: membership.scopeOrgId,
       orgDAL,
+      orgMembershipService,
       userAliasDAL,
       usageMeteringService,
-      membershipUserDAL,
-      userGroupMembershipDAL,
       projectAccessRevokeService,
-      auditLogService,
-      eventEmitter
+      auditLogService
     });
 
     // Deprovisioning cascades the user's project + group memberships, changing the identity meters.

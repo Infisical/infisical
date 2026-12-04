@@ -116,13 +116,7 @@ type TSamlConfigServiceFactoryDep = {
   userAliasDAL: Pick<TUserAliasDALFactory, "create" | "findOne" | "updateById">;
   orgDAL: Pick<
     TOrgDALFactory,
-    | "createMembership"
-    | "updateMembershipById"
-    | "findMembership"
-    | "findOrgById"
-    | "findOne"
-    | "updateById"
-    | "lockActorsForOrgAccess"
+    "createMembership" | "findMembership" | "findOrgById" | "findOne" | "updateById" | "lockActorsForOrgAccess"
   >;
   identityMetadataDAL: Pick<TIdentityMetadataDALFactory, "delete" | "insertMany" | "transaction">;
   pamPermissionService: Pick<TPamPermissionService, "within">;

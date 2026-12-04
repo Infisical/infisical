@@ -1,7 +1,6 @@
-import slugify from "@sindresorhus/slugify";
-
-import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TGroups } from "@app/db/schemas";
+import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { Membership } from "@app/domains/platform/access-control/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionGroupActions,
@@ -18,10 +17,8 @@ import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { terminatePamSessionsLosingGroupAccess } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
-import { DatabaseErrorCode } from "@app/lib/error-codes";
-import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
-import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { TActorInput } from "@app/lib/types";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
@@ -31,8 +28,6 @@ import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipGroupServiceFactory } from "@app/services/membership-group/membership-group-service";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
-import { resolveMembershipRoleSlugs, toBoundsTargets } from "@app/services/membership/membership-fns";
-import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { emitGroupRemoved, toOrgMembershipActors } from "@app/services/org/org-membership-events";
 import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
@@ -51,16 +46,13 @@ import { reapDeletedGroupFolderGrants } from "./group-folder-grant-fns";
 import {
   TAddMachineIdentityToGroupDTO,
   TAddUserToGroupDTO,
-  TCreateGroupDTO,
   TDeleteGroupDTO,
-  TGetGroupByIdDTO,
   TListGroupMachineIdentitiesDTO,
   TListGroupMembersDTO,
   TListGroupProjectsDTO,
   TListGroupUsersDTO,
   TRemoveMachineIdentityFromGroupDTO,
-  TRemoveUserFromGroupDTO,
-  TUpdateGroupDTO
+  TRemoveUserFromGroupDTO
 } from "./group-types";
 import { TIdentityGroupMembershipDALFactory } from "./identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "./user-group-membership-dal";
@@ -74,9 +66,6 @@ type TGroupServiceFactoryDep = {
   >;
   groupDAL: Pick<
     TGroupDALFactory,
-    | "create"
-    | "findOne"
-    | "update"
     | "delete"
     | "findAllGroupPossibleUsers"
     | "findAllGroupPossibleMachineIdentities"
@@ -89,9 +78,8 @@ type TGroupServiceFactoryDep = {
     | "findGroupActorsAndOrgs"
     | "findGroupOrgIds"
   >;
-  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find" | "findOne" | "create" | "getGroupById">;
+  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find" | "getGroupById">;
   membershipDAL: Pick<TMembershipDALFactory, "find" | "findOne">;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "delete">;
   pamPermissionService: Pick<TPamPermissionService, "within">;
   orgDAL: Pick<TOrgDALFactory, "findMembership" | "countAllOrgMembers" | "lockActorsForOrgAccess">;
   userGroupMembershipDAL: Pick<
@@ -136,7 +124,6 @@ export const groupServiceFactory = ({
   usageMeteringService,
   oidcConfigDAL,
   membershipGroupDAL,
-  membershipRoleDAL,
   pamPermissionService,
   identityAccessTokenService,
   alertChannelRecipientDAL,
@@ -155,193 +142,6 @@ export const groupServiceFactory = ({
     userDAL,
     gatewayV2Service,
     eventBusService
-  };
-
-  const createGroup = async ({ name, slug, role, actor }: TCreateGroupDTO) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionGroupActions.Create, subject: OrgPermissionSubjects.Groups });
-
-    const plan = await licenseService.getPlan(actor.org.id);
-    if (!plan.has(PlanFeature.Groups))
-      throw new BadRequestError({
-        message: "Failed to create group due to plan restriction. Upgrade plan to create group."
-      });
-
-    const [rolePermissionDetails] = await orgPermissionService.getOrgPermissionByRoles({
-      orgId: actor.org.id,
-      roles: [role]
-    });
-    const isCustomRole = Boolean(rolePermissionDetails?.role);
-    if (role !== OrgMembershipRole.NoAccess) {
-      permission.assertBounds({
-        actions: OrgPermissionGroupActions.GrantPrivileges,
-        subject: OrgPermissionSubjects.Groups,
-        targets: [{ permission: rolePermissionDetails.permission }],
-        message: "Failed to create group"
-      });
-    }
-
-    const group = await groupDAL.transaction(async (tx) => {
-      const effectiveSlug = slug || slugify(`${name}-${alphaNumericNanoId(4)}`);
-      const newGroup = await groupDAL
-        .create(
-          {
-            name,
-            slug: effectiveSlug,
-            orgId: actor.org.id
-          },
-          tx
-        )
-        .catch((err) => {
-          if (
-            err instanceof DatabaseError &&
-            (err.error as { code: string })?.code === DatabaseErrorCode.UniqueViolation
-          ) {
-            throw new BadRequestError({
-              message: `This name or slug is already in use by another group in your organization. Please choose a different one.`
-            });
-          }
-          throw err;
-        });
-
-      const membership = await membershipGroupDAL.create(
-        {
-          actorGroupId: newGroup.id,
-          scope: AccessScope.Organization,
-          scopeOrgId: actor.org.id
-        },
-        tx
-      );
-
-      await membershipRoleDAL.create(
-        {
-          membershipId: membership.id,
-          role: isCustomRole ? OrgMembershipRole.Custom : role,
-          customRoleId: rolePermissionDetails?.role?.id
-        },
-        tx
-      );
-
-      return newGroup;
-    });
-
-    return group;
-  };
-
-  const updateGroup = async ({ id, name, slug, role, actor }: TUpdateGroupDTO) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor });
-
-    permission.assert({ action: OrgPermissionGroupActions.Edit, subject: OrgPermissionSubjects.Groups });
-
-    const plan = await licenseService.getPlan(actor.org.id);
-    if (!plan.has(PlanFeature.Groups))
-      throw new BadRequestError({
-        message: "Failed to update group due to plan restriction Upgrade plan to update group."
-      });
-
-    const groupMembership = await membershipGroupDAL.getGroupById({
-      scopeData: { scope: AccessScope.Organization, orgId: actor.org.id },
-      groupId: id
-    });
-    if (!groupMembership?.group) {
-      throw new NotFoundError({ message: `Failed to find group with ID ${id}` });
-    }
-    const { group } = groupMembership;
-
-    const isLinkedGroup = group.orgId !== actor.org.id;
-    if (isLinkedGroup && (name || slug)) {
-      throw new BadRequestError({
-        message: "Cannot update name or slug of a linked group. Only the role in this sub-organization can be updated."
-      });
-    }
-
-    const targetRoles = resolveMembershipRoleSlugs(groupMembership.roles);
-    const targetPermissions = await orgPermissionService.getOrgPermissionByRoles({
-      orgId: actor.org.id,
-      roles: targetRoles,
-      ignoreUnresolvedRoles: true
-    });
-
-    // IdP group syncs match groups by name, so a rename can pull an IdP group's members into this
-    // group, which can be more privileged. Bound it like adding a member.
-    if (name && name !== group.name) {
-      permission.assertBounds({
-        actions: OrgPermissionGroupActions.AddMembers,
-        subject: OrgPermissionSubjects.Groups,
-        targets: toBoundsTargets(targetPermissions),
-        message: "Failed to rename a more privileged group"
-      });
-    }
-
-    let customRole: { id: string } | undefined;
-    if (role) {
-      const [rolePermissionDetails] = await orgPermissionService.getOrgPermissionByRoles({
-        orgId: actor.org.id,
-        roles: [role]
-      });
-      const isCustomRole = Boolean(rolePermissionDetails?.role);
-
-      permission.assertBounds({
-        actions: OrgPermissionGroupActions.GrantPrivileges,
-        subject: OrgPermissionSubjects.Groups,
-        targets: toBoundsTargets(targetPermissions),
-        message: "Failed to change the roles of a more privileged group"
-      });
-
-      permission.assertBounds({
-        actions: OrgPermissionGroupActions.GrantPrivileges,
-        subject: OrgPermissionSubjects.Groups,
-        targets: [{ permission: rolePermissionDetails.permission }],
-        message: "Failed to update group"
-      });
-      if (isCustomRole) customRole = rolePermissionDetails?.role;
-    }
-
-    const updatedGroup = await groupDAL.transaction(async (tx): Promise<TGroups> => {
-      const [nameSlugRow] =
-        !isLinkedGroup && (name || slug)
-          ? await groupDAL
-              .update({ id: group.id }, { name, slug: slug ? slugify(slug) : undefined }, tx)
-              .catch((err) => {
-                if (
-                  err instanceof DatabaseError &&
-                  (err.error as { code: string })?.code === DatabaseErrorCode.UniqueViolation
-                ) {
-                  throw new BadRequestError({
-                    message: `This name or slug is already in use by another group in your organization. Please choose a different one.`
-                  });
-                }
-                throw err;
-              })
-          : [];
-
-      if (role) {
-        const membership = await membershipGroupDAL.findOne(
-          {
-            scope: AccessScope.Organization,
-            actorGroupId: group.id,
-            scopeOrgId: actor.org.id
-          },
-          tx
-        );
-        if (!membership) {
-          throw new NotFoundError({ message: "Group membership not found" });
-        }
-        await membershipRoleDAL.delete({ membershipId: membership.id }, tx);
-        await membershipRoleDAL.create(
-          {
-            membershipId: membership.id,
-            role: customRole ? OrgMembershipRole.Custom : role,
-            customRoleId: customRole?.id ?? null
-          },
-          tx
-        );
-      }
-
-      return nameSlugRow ?? group;
-    });
-
-    return updatedGroup;
   };
 
   /**
@@ -444,17 +244,17 @@ export const groupServiceFactory = ({
     }
     const { group } = groupMembership;
 
-    const targetRoles = resolveMembershipRoleSlugs(groupMembership.roles);
+    const targetRoles = Membership.boundedSlugsOf(groupMembership.roles);
     const targetPermissions = await orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
       roles: targetRoles,
       ignoreUnresolvedRoles: true
     });
 
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: OrgPermissionGroupActions.Delete,
       subject: OrgPermissionSubjects.Groups,
-      targets: toBoundsTargets(targetPermissions),
+      held: targetPermissions,
       message: "Failed to delete a more privileged group"
     });
 
@@ -463,10 +263,7 @@ export const groupServiceFactory = ({
     if (isLinkedGroup) {
       const unlinkedGroup = await groupDAL.findById(id);
       const { identityIdsLosingOrgAccess, sendPamCancellations } = await groupDAL.transaction((tx) =>
-        membershipGroupService.detachGroupFromOrg(
-          { groupId: id, orgId: actor.org.id, orgMembershipId: groupMembership.id, actorId: actor.principal.id },
-          tx
-        )
+        membershipGroupService.detachGroupFromOrg({ groupId: id, orgId: actor.org.id, actorId: actor.principal.id }, tx)
       );
       sendPamCancellations();
       await membershipGroupService.bumpIdentityRevocationVersions(identityIdsLosingOrgAccess);
@@ -481,46 +278,6 @@ export const groupServiceFactory = ({
     usageMeteringService.emit(actor.org.id, Meter.SecretIdentities);
     usageMeteringService.emit(actor.org.id, Meter.PamIdentities);
     return { group: deletedGroup, isUnlinked: false };
-  };
-
-  const getGroupById = async ({ id, actor }: TGetGroupByIdDTO) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionGroupActions.Read, subject: OrgPermissionSubjects.Groups });
-
-    const groupMembership = await membershipGroupDAL.getGroupById({
-      scopeData: { scope: AccessScope.Organization, orgId: actor.org.id },
-      groupId: id
-    });
-    if (!groupMembership?.group) {
-      throw new NotFoundError({ message: `Cannot find group with ID ${id}` });
-    }
-    const { group } = groupMembership as { group: TGroups };
-
-    const firstRole = groupMembership.roles?.[0];
-    const role = firstRole?.role ?? "";
-    const roleId = firstRole?.id ?? null;
-    const customRoleSlug = firstRole?.customRoleSlug ?? null;
-    const customRole = firstRole?.customRoleSlug
-      ? {
-          id: firstRole.id,
-          name: firstRole.customRoleName ?? "",
-          slug: firstRole.customRoleSlug,
-          permissions: null,
-          description: null
-        }
-      : undefined;
-    return {
-      id: group.id,
-      orgId: group.orgId,
-      name: group.name,
-      slug: group.slug,
-      createdAt: group.createdAt,
-      updatedAt: group.updatedAt,
-      role,
-      roleId,
-      customRoleSlug,
-      customRole
-    };
   };
 
   const listGroupUsers = async ({ id, offset, limit, username, actor, search, filter }: TListGroupUsersDTO) => {
@@ -696,17 +453,17 @@ export const groupServiceFactory = ({
       });
     }
 
-    const groupRoles = resolveMembershipRoleSlugs(groupMembership.roles);
+    const groupRoles = Membership.boundedSlugsOf(groupMembership.roles);
     const rolePermissionDetails = await orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
       roles: groupRoles,
       ignoreUnresolvedRoles: true
     });
 
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: OrgPermissionGroupActions.AddMembers,
       subject: OrgPermissionSubjects.Groups,
-      targets: toBoundsTargets(rolePermissionDetails),
+      held: rolePermissionDetails,
       message: "Failed to add user to more privileged group"
     });
 
@@ -778,17 +535,17 @@ export const groupServiceFactory = ({
       });
     }
 
-    const groupRoles = resolveMembershipRoleSlugs(groupMembership.roles);
+    const groupRoles = Membership.boundedSlugsOf(groupMembership.roles);
     const rolePermissionDetails = await orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
       roles: groupRoles,
       ignoreUnresolvedRoles: true
     });
 
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: OrgPermissionGroupActions.AddIdentities,
       subject: OrgPermissionSubjects.Groups,
-      targets: toBoundsTargets(rolePermissionDetails),
+      held: rolePermissionDetails,
       message: "Failed to add identity to more privileged group"
     });
 
@@ -858,17 +615,17 @@ export const groupServiceFactory = ({
       });
     }
 
-    const groupRoles = resolveMembershipRoleSlugs(groupMembership.roles);
+    const groupRoles = Membership.boundedSlugsOf(groupMembership.roles);
     const rolePermissionDetails = await orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
       roles: groupRoles,
       ignoreUnresolvedRoles: true
     });
 
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: OrgPermissionGroupActions.RemoveMembers,
       subject: OrgPermissionSubjects.Groups,
-      targets: toBoundsTargets(rolePermissionDetails),
+      held: rolePermissionDetails,
       message: "Failed to delete user from more privileged group"
     });
 
@@ -919,17 +676,17 @@ export const groupServiceFactory = ({
       });
     }
 
-    const groupRoles = resolveMembershipRoleSlugs(groupMembership.roles);
+    const groupRoles = Membership.boundedSlugsOf(groupMembership.roles);
     const rolePermissionDetails = await orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
       roles: groupRoles,
       ignoreUnresolvedRoles: true
     });
 
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: OrgPermissionGroupActions.RemoveIdentities,
       subject: OrgPermissionSubjects.Groups,
-      targets: toBoundsTargets(rolePermissionDetails),
+      held: rolePermissionDetails,
       message: "Failed to remove identity from more privileged group"
     });
 
@@ -970,10 +727,7 @@ export const groupServiceFactory = ({
   };
 
   return {
-    createGroup,
-    updateGroup,
     deleteGroup,
-    getGroupById,
     listGroupUsers,
     listGroupMachineIdentities,
     listGroupMembers,

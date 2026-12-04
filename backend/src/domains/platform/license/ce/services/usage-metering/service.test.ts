@@ -13,7 +13,7 @@ const snapshotsFor = (licenseServer: FakeLicenseServer, dimension: string) =>
   licenseServer.snapshots.filter((s) => s.snapshot.dimensionKey === dimension).map((s) => [s.orgId, s.snapshot.value]);
 
 describe("LicenseService.getPlan", () => {
-  test("should queue each seat meter once per interval when a paid plan is read, and nothing for a plan with no slug", async () => {
+  test("should queue each count meter once per interval when a paid plan is read, and nothing for a plan with no slug", async () => {
     // Setup
     const licenseServer = new FakeLicenseServer();
     licenseServer.plans.set(OTHER_ROOT.id, { ...enterprisePlan(), slug: null });
@@ -29,7 +29,8 @@ describe("LicenseService.getPlan", () => {
 
     // Assert
     const orgsQueued = queue.jobs.map((j) => (j.data as { orgId: string }).orgId);
-    expect(orgsQueued).toEqual([ROOT.id, ROOT.id]);
+    const countMeters = Meter.all().filter((meter) => meter.source === "count");
+    expect(orgsQueued).toEqual(countMeters.map(() => ROOT.id));
   });
 });
 
@@ -81,7 +82,7 @@ describe("UsageMeteringService.getUsageBreakdown", () => {
       users: 1,
       rows: [{ orgId: SUB_ORG_ID, projectId: "project-1", count: 2 }]
     });
-    const { usageMeteringService } = await buildLicense({ licenseServer, counters: [counter] });
+    const { usageMeteringService } = await buildLicense({ licenseServer, counters: { secret_identities: counter } });
 
     // Action
     const breakdown = await usageMeteringService.getUsageBreakdown(Meter.SecretIdentities, ROOT.id);
@@ -90,12 +91,12 @@ describe("UsageMeteringService.getUsageBreakdown", () => {
     expect(breakdown).toEqual({ total: 3, users: 1, rows: [{ orgId: SUB_ORG_ID, projectId: "project-1", count: 2 }] });
   });
 
-  test("should return null for a meter nothing counts", async () => {
+  test("should return null for a meter recorded as events, which nothing counts", async () => {
     // Setup
     const { usageMeteringService } = await buildLicense();
 
     // Action
-    const breakdown = await usageMeteringService.getUsageBreakdown(Meter.InternalCas, ROOT.id);
+    const breakdown = await usageMeteringService.getUsageBreakdown(Meter.AgentVaultBrokeredRequests, ROOT.id);
 
     // Assert
     expect(breakdown).toBeNull();
