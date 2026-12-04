@@ -111,7 +111,7 @@ const getRateLimitDelayMs = (error: unknown) => {
     BUILDKITE_MAX_RATE_LIMIT_WAIT_SECONDS
   );
 
-  return applyJitter(waitSeconds * 1000 * BUILDKITE_RATE_LIMIT_JITTER_BASE);
+  return Math.ceil(applyJitter(waitSeconds * 1000 * BUILDKITE_RATE_LIMIT_JITTER_BASE));
 };
 
 export const buildkiteRequest = async <T>(

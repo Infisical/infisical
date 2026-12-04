@@ -199,6 +199,8 @@ func TestBuildkiteSecretSync_Writes(t *testing.T) {
 		// Assert
 		require.Equalf(t, "succeeded", got.status, "the sync failed: %s", got.message)
 		require.Equal(t, 2, fake.Received(t, "POST", buildkiteSecrets))
+		// A job that failed on the 429 and was retried lists the secrets again, so one listing proves the sync waited
+		require.Equal(t, 1, fake.Received(t, "GET", buildkiteSecrets))
 		require.Equal(t, map[string]string{"API_KEY": "value"}, fake.Secrets(t, buildkiteOrg, buildkiteCluster))
 	})
 }

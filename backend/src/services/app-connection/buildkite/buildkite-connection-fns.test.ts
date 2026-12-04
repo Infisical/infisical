@@ -131,6 +131,24 @@ describe("buildkiteRequest", () => {
     await expect(response).resolves.toMatchObject({ data: "ok" });
   });
 
+  it("waits a whole number of milliseconds, which the sync's lock extension requires", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.123456);
+    requestMock.mockRejectedValue(axiosErrorWithStatus(429, { reset: 12 }));
+    const beforeRateLimitWait = vi.fn(async () => {
+      throw new Error("stop");
+    });
+
+    await expect(
+      buildkiteRequest(
+        "bkua_token",
+        { method: "GET", path: "/v2/organizations" },
+        { waitOnRateLimit: true, beforeRateLimitWait }
+      )
+    ).rejects.toThrow("stop");
+    const [[delayMs]] = beforeRateLimitWait.mock.calls as unknown as [[number]];
+    expect(Number.isInteger(delayMs)).toBe(true);
+  });
+
   it("runs the hook with the wait's length before waiting, and stops without waiting when it rejects", async () => {
     vi.spyOn(Math, "random").mockReturnValue(0.5);
     requestMock.mockRejectedValue(axiosErrorWithStatus(429, { reset: 12 }));

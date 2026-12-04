@@ -349,13 +349,14 @@ describe("secret sync lock extension", () => {
     const extendedLock = { release: vi.fn(async () => undefined) };
     const lock = { release: vi.fn(async () => undefined), extend: vi.fn(async () => extendedLock) };
     syncSecrets.mockImplementation(async (_sync, _payload, { extendLockForWait }) => {
-      await extendLockForWait?.(30_000);
+      await extendLockForWait?.(30_000.4);
       return {} as never;
     });
 
     await createHarness(healthy, { lock }).runSync(1);
 
-    expect(lock.extend).toHaveBeenCalledWith(30_000 + 5 * 60 * 1000);
+    // A jittered wait has fractional milliseconds, and redlock refuses a duration that isn't a whole number of them
+    expect(lock.extend).toHaveBeenCalledWith(30_001 + 5 * 60 * 1000);
     expect(extendedLock.release).toHaveBeenCalledTimes(1);
     expect(lock.release).not.toHaveBeenCalled();
   });

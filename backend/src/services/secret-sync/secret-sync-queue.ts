@@ -1474,7 +1474,8 @@ export const secretSyncQueueFactory = ({
     const extendLockForWait = async (waitMs: number) => {
       if (!lock.extend) return;
 
-      lock = await lock.extend(waitMs + SECRET_SYNC_LOCK_DURATION_MS);
+      // redlock only takes whole milliseconds
+      lock = await lock.extend(Math.ceil(waitMs + SECRET_SYNC_LOCK_DURATION_MS));
     };
 
     let admittedConnectionSlot = false;
