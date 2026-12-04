@@ -65,7 +65,8 @@ export function ListField({
           field.onChange(value);
           onSelect?.(value);
         }}
-        options={withCurrent(options, field.value, currentLabel)}
+        options={options}
+        selectedLabel={currentLabel}
         placeholder={placeholder}
         emptyText={emptyText}
         loading={loading}
