@@ -105,7 +105,6 @@ const SummaryCard = ({
   tone,
   note,
   alert,
-  isEmpty,
   children
 }: {
   label: string;
@@ -114,7 +113,6 @@ const SummaryCard = ({
   tone?: "warn" | "bad";
   note: string;
   alert?: string;
-  isEmpty: boolean;
   children: React.ReactNode;
 }) => {
   const [open, setOpen] = useState(false);
@@ -130,18 +128,16 @@ const SummaryCard = ({
             <span>{note}</span>
             {alert && <StatusText tone="bad">{alert}</StatusText>}
           </Inline>
-          {!isEmpty && (
-            <Popover open={open} onOpenChange={setOpen}>
-              <PopoverTrigger asChild>
-                <Button variant="outline" size="sm">
-                  View
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" style={{ width: "min(720px, calc(100vw - 32px))" }}>
-                {children}
-              </PopoverContent>
-            </Popover>
-          )}
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="sm">
+                View
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" style={{ width: "min(720px, calc(100vw - 32px))" }}>
+              {children}
+            </PopoverContent>
+          </Popover>
         </Stack>
       }
     />
@@ -229,76 +225,81 @@ export const InsightsSummaryCards = ({
     filterBy: "secret"
   }));
 
+  if (!rotationRows.length && !reminderRows.length && !totalStale) return null;
+
   return (
     <Grid gap={16}>
-      <SummaryCard
-        label="Upcoming Rotations"
-        value={upcomingRotations.length}
-        icon="sync"
-        tone={failedRotations.length ? "bad" : undefined}
-        note="Next 7 days"
-        alert={
-          failedRotations.length ? `${failedRotations.length.toLocaleString()} failed` : undefined
-        }
-        isEmpty={rotationRows.length === 0}
-      >
-        <ViewTable
-          label="Rotations"
-          rows={rotationRows}
-          orgId={orgId}
-          projectId={projectId}
-          statusHeader="Status"
-        />
-      </SummaryCard>
-      <SummaryCard
-        label="Upcoming Reminders"
-        value={upcomingReminders.length}
-        icon="bell"
-        tone={overdueReminders.length ? "bad" : undefined}
-        note="Next 7 days"
-        alert={
-          overdueReminders.length
-            ? `${overdueReminders.length.toLocaleString()} overdue`
-            : undefined
-        }
-        isEmpty={reminderRows.length === 0}
-      >
-        <ViewTable
-          label="Reminders"
-          rows={reminderRows}
-          orgId={orgId}
-          projectId={projectId}
-          statusHeader="Due"
-        />
-      </SummaryCard>
-      <SummaryCard
-        label="Stale Secrets"
-        value={totalStale}
-        icon="clock"
-        tone={totalStale ? "warn" : undefined}
-        note="Unchanged for 90 days"
-        isEmpty={totalStale === 0}
-      >
-        <ViewTable
-          label="Stale secrets"
-          rows={staleRows}
-          orgId={orgId}
-          projectId={projectId}
-          statusHeader="Last Modified"
-          pagination={
-            totalStale > STALE_PAGE_SIZE ? (
-              <Pagination
-                label="Stale secret pages"
-                variant="compact"
-                page={stalePage}
-                onPageChange={setStalePage}
-                total={totalStale}
-                pageSize={STALE_PAGE_SIZE}
-              />
-            ) : undefined
+      {rotationRows.length > 0 && (
+        <SummaryCard
+          label="Upcoming Rotations"
+          value={upcomingRotations.length}
+          icon="sync"
+          tone={failedRotations.length ? "bad" : undefined}
+          note="Next 7 days"
+          alert={
+            failedRotations.length ? `${failedRotations.length.toLocaleString()} failed` : undefined
           }
-        />
-      </SummaryCard>
+        >
+          <ViewTable
+            label="Rotations"
+            rows={rotationRows}
+            orgId={orgId}
+            projectId={projectId}
+            statusHeader="Status"
+          />
+        </SummaryCard>
+      )}
+      {reminderRows.length > 0 && (
+        <SummaryCard
+          label="Upcoming Reminders"
+          value={upcomingReminders.length}
+          icon="bell"
+          tone={overdueReminders.length ? "bad" : undefined}
+          note="Next 7 days"
+          alert={
+            overdueReminders.length
+              ? `${overdueReminders.length.toLocaleString()} overdue`
+              : undefined
+          }
+        >
+          <ViewTable
+            label="Reminders"
+            rows={reminderRows}
+            orgId={orgId}
+            projectId={projectId}
+            statusHeader="Due"
+          />
+        </SummaryCard>
+      )}
+      {totalStale > 0 && (
+        <SummaryCard
+          label="Stale Secrets"
+          value={totalStale}
+          icon="clock"
+          tone={totalStale ? "warn" : undefined}
+          note="Unchanged for 90 days"
+        >
+          <ViewTable
+            label="Stale secrets"
+            rows={staleRows}
+            orgId={orgId}
+            projectId={projectId}
+            statusHeader="Last Modified"
+            pagination={
+              totalStale > STALE_PAGE_SIZE ? (
+                <Pagination
+                  label="Stale secret pages"
+                  variant="compact"
+                  page={stalePage}
+                  onPageChange={setStalePage}
+                  total={totalStale}
+                  pageSize={STALE_PAGE_SIZE}
+                />
+              ) : undefined
+            }
+          />
+        </SummaryCard>
+      )}
     </Grid>
   );
 };

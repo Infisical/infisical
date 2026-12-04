@@ -572,7 +572,9 @@ function EnvironmentTable({
                         label={`${label} in ${environment.label}`}
                         ctx={ctx}
                       />
-                      <TableCell className={styles.envName}>{environment.label}</TableCell>
+                      <TableCell className={styles.envName}>
+                        <Badge tone="outline">{environment.label}</Badge>
+                      </TableCell>
                       <TableCell className={styles.nameCell}>{render(entry)}</TableCell>
                       <TableActionsCell slots={ROW_ACTION_SLOTS}>
                         <RowActions lazy {...rowActions} />

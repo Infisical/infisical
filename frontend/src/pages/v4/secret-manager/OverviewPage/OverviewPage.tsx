@@ -2283,13 +2283,13 @@ export const OverviewPage = () => {
                   moreActions={[
                     single
                       ? {
-                          label: "Access",
+                          label: "Manage access",
                           icon: "users",
                           disabledReason: writeBlock ?? rootAccessBlockAt(activeEnvironment),
                           onSelect: () => openRootAccess(activeEnvironment)
                         }
                       : {
-                          label: "Access",
+                          label: "Manage access",
                           icon: "users",
                           disabledReason: environmentChoice(
                             visibleEnvironments,

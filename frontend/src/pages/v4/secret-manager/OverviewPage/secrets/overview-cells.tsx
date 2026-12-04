@@ -17,11 +17,11 @@ import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import {
   BanIcon,
+  CircleIcon,
   GitBranchIcon,
   ImportIcon,
   type LucideIcon,
   SaveIcon,
-  SquareIcon,
   Undo2Icon
 } from "lucide-react";
 
@@ -116,7 +116,7 @@ export function TruncatedLabel({ children }: { children: string }) {
 const statusMeta: Record<EnvironmentStatus, Glyph & { label: string }> = {
   present: { label: "Present in environment", name: "check" },
   missing: { label: "Missing from environment", name: "minus" },
-  empty: { label: "Empty value in environment", icon: SquareIcon },
+  empty: { label: "Exists with an empty value", icon: CircleIcon },
   imported: { label: "Imported into environment", icon: ImportIcon },
   "no-access": { label: "You do not have permission to view this resource", icon: BanIcon }
 };

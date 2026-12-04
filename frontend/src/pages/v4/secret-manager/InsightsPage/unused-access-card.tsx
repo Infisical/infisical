@@ -11,7 +11,6 @@ import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Progress } from "@infisical/cipher/ui/progress";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
-import { format } from "date-fns";
 
 import type { TUnusedAccessActor } from "@app/hooks/api/secretInsights/types";
 import { useDebounce } from "@app/hooks/useDebounce";
@@ -163,7 +162,7 @@ export const UnusedAccessCard = ({
         description={errorMessage(error) ?? "Try again in a moment."}
       />
     );
-  else if (debouncedSearch)
+  else
     empty = (
       <NoResultsState
         onClear={() => {
@@ -172,16 +171,8 @@ export const UnusedAccessCard = ({
         }}
       />
     );
-  else if (!isJudging && data)
-    empty = (
-      <EmptyState
-        size="sm"
-        icon="hourglass"
-        title="Not enough read history yet"
-        description={`Results show on ${format(new Date(data.unusedAccessFrom), "PP")}, once secret reads have been tracked for 30 days.`}
-      />
-    );
-  else empty = <EmptyState size="sm" icon="check-c" title="No overprivileged access found" />;
+
+  if (!isPending && !error && !debouncedSearch && totalCount === 0) return null;
 
   return (
     <Card

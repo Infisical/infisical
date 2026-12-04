@@ -63,6 +63,7 @@ import type {
   DynamicSecretFlowContext,
   DynamicSecretFlowProvider
 } from "./dynamic-secret/types";
+import { DYNAMIC_SECRET_DESCRIPTIONS } from "./provider-descriptions";
 import { Gate } from "./shared";
 
 export type DynamicSecretResource = Extract<Resource, { kind: "dynamic" }>;
@@ -281,9 +282,10 @@ export function DynamicSecretFlow({
     return {
       value: item.provider,
       title: item.label,
+      description: DYNAMIC_SECRET_DESCRIPTIONS[item.provider],
       eyebrow: providerFamily,
       icon: logoFileName ? undefined : ("key" as const),
-      media: logoFileName && <ProviderIcon icon={logoFileName} alt="" size="md" />,
+      media: logoFileName && <ProviderIcon icon={logoFileName} alt="" size="xl" />,
       keywords: [item.provider]
     };
   });
@@ -357,7 +359,7 @@ export function DynamicSecretFlow({
         <SheetContent ref={sheetRef} className="w-full data-[side=right]:sm:max-w-3xl">
           {!definition && (
             <SheetHeader>
-              <SheetTitle>Choose a Dynamic Secret Provider</SheetTitle>
+              <SheetTitle>Choose a dynamic secret provider</SheetTitle>
               <SheetDescription>
                 Pick the system Infisical issues short-lived credentials for.
               </SheetDescription>
@@ -367,6 +369,7 @@ export function DynamicSecretFlow({
             <SheetBody>
               <TilePicker
                 items={providerItems}
+                mediaSize="lg"
                 onSelect={(next) => selectProvider(next as DynamicSecretProviders)}
                 searchLabel="Search dynamic secret providers"
                 searchPlaceholder="Search providers, such as SQL, AWS, MongoDB..."

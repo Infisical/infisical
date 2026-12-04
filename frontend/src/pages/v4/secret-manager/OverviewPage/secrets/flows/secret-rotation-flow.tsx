@@ -41,6 +41,7 @@ import {
   useSaveFailureAlert
 } from "../secret-sync/failure-alert";
 import { FailureAlertFields } from "../secret-sync/failure-alert-fields";
+import { ROTATION_DESCRIPTIONS } from "./provider-descriptions";
 import { ReviewSection, RotationField, TextField, useRotationForm } from "./secret-rotation/fields";
 import {
   appConnectionName,
@@ -165,14 +166,16 @@ function ProviderSelect({ onSelect }: { onSelect: (type: SecretRotation) => void
       return {
         value: type,
         title: SECRET_ROTATION_MAP[type].name,
+        description: ROTATION_DESCRIPTIONS[type],
         eyebrow: apps.join(" or "),
-        media: <ProviderIcon icon={SECRET_ROTATION_MAP[type].image} alt="" size="md" />,
-        keywords: [type]
+        media: <ProviderIcon icon={SECRET_ROTATION_MAP[type].image} alt="" size="xl" />,
+        keywords: [type, ...apps]
       };
     });
   return (
     <TilePicker
       items={items}
+      mediaSize="lg"
       onSelect={(type) => onSelect(type as SecretRotation)}
       searchLabel="Search secret rotation providers"
       searchPlaceholder="Search providers..."
