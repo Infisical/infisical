@@ -78,7 +78,12 @@ export const ReasonCard = ({
         </Button>
       }
     >
-      <Field label="Reason" optional={!required} description="Stored with this session for audit.">
+      <Field
+        label="Reason"
+        wide
+        optional={!required}
+        description="Stored with this session for audit."
+      >
         <Textarea
           rows={3}
           maxLength={1000}
