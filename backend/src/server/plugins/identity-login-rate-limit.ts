@@ -2,6 +2,7 @@ import { FastifyReply, FastifyRequest } from "fastify";
 import fp from "fastify-plugin";
 
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { RateLimitError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -20,13 +21,15 @@ type TIdentityLoginRateLimitOptions = {
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry" | "incrementByWithFixedExpiry" | "ttl">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
   licenseService: Pick<TLicenseService, "getPlan">;
+  organizationsService: Pick<TOrganizationsService, "resolveRootOrgId">;
 };
 
 // Login requests carry no token, so the per-plan limits inject-rate-limits.ts applies never reach them. This gives a
-// machine identity login its organization's write limit, counted per organization and IP. It runs as a preHandler,
+// machine identity login its organization's write limit, counted per root organization and IP: sub-organizations run
+// on their root's plan, so they share its count, or each one would add another full limit. It runs as a preHandler,
 // after the route's identityLoginLimit, so the lookups it makes are capped per IP by that cheaper limit.
 export const identityLoginRateLimit = fp<TIdentityLoginRateLimitOptions>(
-  async (server, { keyStore, identityDAL, licenseService }) => {
+  async (server, { keyStore, identityDAL, licenseService, organizationsService }) => {
     if (!server.hasDecorator("createRateLimit")) {
       server.decorate<TIdentityLoginRateLimit>("identityLoginRateLimit", async () => {});
       return;
@@ -41,29 +44,31 @@ export const identityLoginRateLimit = fp<TIdentityLoginRateLimitOptions>(
 
     // The id is unauthenticated input, so a miss is cached too: a client retrying a wrong id reaches the database
     // once per TTL rather than once per request.
-    const findOrgId = async (identityId: string) => {
+    const findRootOrgId = async (identityId: string) => {
       if (!isUuidV4(identityId)) return null;
 
-      const cacheKey = KeyStorePrefixes.IdentityLoginOrg(identityId);
+      const cacheKey = KeyStorePrefixes.IdentityLoginRootOrg(identityId);
       const cached = await keyStore.getItem(cacheKey);
       if (cached !== null) return cached || null;
 
       const identity = await identityDAL.findById(identityId);
-      const orgId = identity?.orgId ?? NO_ORG_CACHE_VALUE;
+      const rootOrgId = identity?.orgId
+        ? await organizationsService.resolveRootOrgId(identity.orgId)
+        : NO_ORG_CACHE_VALUE;
       await keyStore.setItemWithExpiry(
         cacheKey,
-        orgId ? KeyStoreTtls.IdentityLoginOrgInSeconds : KeyStoreTtls.IdentityLoginOrgNotFoundInSeconds,
-        orgId
+        rootOrgId ? KeyStoreTtls.IdentityLoginRootOrgInSeconds : KeyStoreTtls.IdentityLoginRootOrgNotFoundInSeconds,
+        rootOrgId
       );
-      return orgId || null;
+      return rootOrgId || null;
     };
 
     const resolveLimit = async (identityId: string) => {
       try {
-        const orgId = await findOrgId(identityId);
-        if (orgId) {
-          const plan = await licenseService.getPlan(orgId);
-          return { scope: orgId, max: plan.rateLimits?.writeLimit ?? DEFAULT_RATE_LIMITS.writeLimit };
+        const rootOrgId = await findRootOrgId(identityId);
+        if (rootOrgId) {
+          const plan = await licenseService.getPlan(rootOrgId);
+          return { scope: rootOrgId, max: plan.rateLimits?.writeLimit ?? DEFAULT_RATE_LIMITS.writeLimit };
         }
       } catch (error) {
         logFailure(error, "resolve the organization's limit", identityId);

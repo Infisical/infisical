@@ -126,7 +126,7 @@ export const KeyStorePrefixes = {
   IdentityUaClientSecretUsageDebounce: (clientSecretId: string) =>
     `identity-ua-client-secret-usage-debounce:${clientSecretId}` as const,
   IdentityLastLoginDebounce: (identityId: string) => `identity-last-login-debounce:${identityId}` as const,
-  IdentityLoginOrg: (identityId: string) => `identity-login-org:${identityId}` as const,
+  IdentityLoginRootOrg: (identityId: string) => `identity-login-root-org:${identityId}` as const,
   IdentityLoginRateLimit: (scope: string, route: string, ip: string) =>
     `identity-login-rate-limit:${scope}:${route}:${ip}` as const,
   SpiffeKidMissRefresh: (configId: string) => `spiffe-kid-miss-refresh:${configId}` as const,
@@ -322,8 +322,8 @@ export const KeyStoreTtls = {
   IdentityRevocationVerdictJitterInSeconds: 120, // +/- 2 minutes
   IdentityRevocationVersionInSeconds: 604800, // 7 days
   IdentityTrustedIpsInSeconds: 300, // 5 minutes
-  IdentityLoginOrgInSeconds: 600, // 10 minutes
-  IdentityLoginOrgNotFoundInSeconds: 60,
+  IdentityLoginRootOrgInSeconds: 600, // 10 minutes
+  IdentityLoginRootOrgNotFoundInSeconds: 60,
   ProjectFolderAccessMarkerTtlSeconds: 20,
   ProjectFolderAccessDataTtlSeconds: 600, // 10 minutes
   ProjectFolderAccessRosterVersionTtlSeconds: 600, // 10 minutes, must outlive the marker

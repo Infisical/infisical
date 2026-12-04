@@ -14,6 +14,7 @@ vi.mock("@app/lib/logger", () => ({
 const ORG_A_IDENTITY = "8f6c2f4e-58a5-4b1c-9d6a-0b7f4b6c1a01";
 const ORG_B_IDENTITY = "8f6c2f4e-58a5-4b1c-9d6a-0b7f4b6c1a02";
 const UNKNOWN_IDENTITY = "8f6c2f4e-58a5-4b1c-9d6a-0b7f4b6c1a03";
+const ORG_A_SUB_IDENTITY = "8f6c2f4e-58a5-4b1c-9d6a-0b7f4b6c1a04";
 const MALFORMED_IDENTITY_ID = "identity-123";
 
 const createKeyStore = () => {
@@ -53,7 +54,15 @@ const buildServer = async ({
 } = {}) => {
   const app = Fastify({ logger: false });
   const keyStore = createKeyStore();
-  const orgByIdentity: Record<string, string> = { [ORG_A_IDENTITY]: "org-a", [ORG_B_IDENTITY]: "org-b" };
+  const orgByIdentity: Record<string, string> = {
+    [ORG_A_IDENTITY]: "org-a",
+    [ORG_B_IDENTITY]: "org-b",
+    [ORG_A_SUB_IDENTITY]: "org-a-sub"
+  };
+  const rootByOrg: Record<string, string> = { "org-a-sub": "org-a" };
+  const organizationsService = {
+    resolveRootOrgId: vi.fn(async (orgId: string) => rootByOrg[orgId] ?? orgId)
+  };
   const identityDAL = {
     findById: vi.fn(async (id: string) => (orgByIdentity[id] ? { id, orgId: orgByIdentity[id] } : undefined))
   };
@@ -84,7 +93,8 @@ const buildServer = async ({
   await app.register(identityLoginRateLimit, {
     keyStore,
     identityDAL: identityDAL as never,
-    licenseService: licenseService as never
+    licenseService: licenseService as never,
+    organizationsService
   });
 
   app.post(
@@ -144,6 +154,16 @@ describe("identity login rate limit", () => {
 
     expect((await login(app, ORG_A_IDENTITY)).statusCode).toBe(429);
     expect((await login(app, ORG_B_IDENTITY)).statusCode).toBe(200);
+  });
+
+  test("counts a sub-organization's logins with its root organization's", async () => {
+    const { app, licenseService } = await buildServer();
+
+    const statuses = await statusesOf(300, () => login(app, ORG_A_IDENTITY));
+
+    expect(countOf(statuses, 200)).toBe(300);
+    expect((await login(app, ORG_A_SUB_IDENTITY)).statusCode).toBe(429);
+    expect(licenseService.getPlan).not.toHaveBeenCalledWith("org-a-sub");
   });
 
   test("counts each address separately for one organization", async () => {
