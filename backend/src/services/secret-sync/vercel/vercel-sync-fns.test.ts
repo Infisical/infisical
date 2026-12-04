@@ -294,6 +294,94 @@ describe("Vercel project sync batching", () => {
     await expect(VercelSyncFns.syncSecrets(sync, payloadOf([]))).resolves.toBeUndefined();
   });
 
+  describe("records created through a Vercel integration", () => {
+    const fromIntegration = (key: string, extra: Record<string, unknown> = {}) =>
+      record(key, { configurationId: "icfg_old", ...extra });
+    const serve = (envs: ReturnType<typeof record>[], values: Record<string, string>) =>
+      get.mockImplementation(async (url: string) => {
+        const id = url.match(/\/env\/([^?]+)/)?.[1];
+        if (!id) return { data: { envs } };
+        const secret = envs.find((env) => env.id === id)!;
+        return { data: { ...secret, value: values[secret.key] } };
+      });
+
+    it("updates them by id only when the value changed, and upserts the rest", async () => {
+      serve([fromIntegration("CHANGED"), fromIntegration("SAME"), record("OWN")], {
+        CHANGED: "old",
+        SAME: "SAME-value"
+      });
+      post.mockResolvedValue({ data: { failed: [] } });
+      patch.mockResolvedValue({ data: {} });
+
+      await VercelSyncFns.syncSecrets(sync, payloadOf(["CHANGED", "SAME", "OWN", "NEW"]));
+
+      expect(post.mock.calls[0][1]).toEqual([
+        expect.objectContaining({ key: "OWN" }),
+        expect.objectContaining({ key: "NEW" })
+      ]);
+      expect(patch).toHaveBeenCalledTimes(1);
+      expect(patch.mock.calls[0][0]).toContain("/v9/projects/project/env/id-CHANGED");
+      expect(patch.mock.calls[0][1]).toEqual(
+        expect.objectContaining({
+          key: "CHANGED",
+          value: "CHANGED-value",
+          type: "encrypted",
+          target: [VercelEnvironmentType.Production]
+        })
+      );
+      expect(del).not.toHaveBeenCalled();
+    });
+
+    it("always writes a sensitive one, since its value can't be read back", async () => {
+      serve([fromIntegration("SENS", { type: "sensitive" })], {});
+      post.mockResolvedValue({ data: { failed: [] } });
+      patch.mockResolvedValue({ data: {} });
+      const sensitiveSync = {
+        ...sync,
+        destinationConfig: { ...sync.destinationConfig, sensitive: true }
+      } as TVercelSyncWithCredentials;
+
+      await VercelSyncFns.syncSecrets(sensitiveSync, payloadOf(["SENS"]));
+
+      expect(get).toHaveBeenCalledTimes(1);
+      expect(patch.mock.calls[0][1]).toEqual({
+        value: "SENS-value",
+        type: "sensitive",
+        target: [VercelEnvironmentType.Production],
+        customEnvironmentIds: []
+      });
+    });
+
+    it("replaces one that has to become sensitive before upserting it", async () => {
+      serve([fromIntegration("A", { comment: "keep me" })], {});
+      del.mockResolvedValue({ data: {} });
+      post.mockResolvedValue({ data: { failed: [] } });
+      const sensitiveSync = {
+        ...sync,
+        destinationConfig: { ...sync.destinationConfig, sensitive: true }
+      } as TVercelSyncWithCredentials;
+
+      await VercelSyncFns.syncSecrets(sensitiveSync, payloadOf(["A"]));
+
+      expect((del.mock.calls[0][1] as { data: unknown }).data).toEqual({ ids: ["id-A"] });
+      expect(del.mock.invocationCallOrder[0]).toBeLessThan(post.mock.invocationCallOrder[0]);
+      expect(post.mock.calls[0][1]).toEqual([
+        expect.objectContaining({ key: "A", type: "sensitive", comment: "keep me" })
+      ]);
+      expect(patch).not.toHaveBeenCalled();
+    });
+
+    it("names the key of a failed update", async () => {
+      serve([fromIntegration("A")], { A: "old" });
+      post.mockResolvedValue({ data: { failed: [] } });
+      patch.mockRejectedValue(httpError(400, { error: { code: "bad_request", message: "Nope" } }));
+
+      const error = await VercelSyncFns.syncSecrets(sync, payloadOf(["A"])).catch((e: unknown) => e);
+
+      expect(error).toMatchObject({ secretKey: "A", shouldRetry: false, message: "Nope" });
+    });
+  });
+
   it("removes secrets without reading their values", async () => {
     get.mockResolvedValue({ data: { envs: [record("A"), record("B")] } });
     del.mockResolvedValue({ data: {} });

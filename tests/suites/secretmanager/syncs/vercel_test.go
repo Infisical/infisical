@@ -130,3 +130,31 @@ func TestVercelSecretSync_Keys(t *testing.T) {
 			vercel.Env{Key: envs[0].Key, Value: envs[0].Value, Type: envs[0].Type, Target: envs[0].Target})
 	})
 }
+
+func TestVercelSecretSync_IntegrationOwnedRecords(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should update a variable created through another Vercel integration in place", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Variables created by Infisical's old Vercel integration carry its configurationId,
+			and Vercel's upsert refuses to write over them with "already exists", so the sync
+			updates them by id instead.`)
+
+		// Setup
+		proj, syncID, fake := setupVercel(t)
+		fake.Seed(t, vercel.SeedEnv(vercelProject, vercel.Env{
+			ID: "env_legacy", Key: "API_KEY", Value: "old", Target: []string{"production"}, ConfigurationID: "icfg_legacy",
+		}))
+		secretmanager.CreateSecret(t, proj, "dev", "API_KEY", "new")
+
+		// Action
+		got := syncVercel(t, proj, syncID)
+
+		// Assert
+		require.Equalf(t, "succeeded", got.status, "the sync failed: %s", got.message)
+		envs := fake.Envs(t, vercelProject)
+		require.Len(t, envs, 1)
+		require.Equal(t, vercel.Env{ID: "env_legacy", Key: "API_KEY", Value: "new", ConfigurationID: "icfg_legacy"},
+			vercel.Env{ID: envs[0].ID, Key: envs[0].Key, Value: envs[0].Value, ConfigurationID: envs[0].ConfigurationID})
+	})
+}

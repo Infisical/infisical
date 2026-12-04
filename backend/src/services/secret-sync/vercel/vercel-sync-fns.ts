@@ -35,7 +35,7 @@ const WRITE_BATCH_SIZE = 100;
 // A replaced shared env var is deleted before its replacement is written, so a failed create leaves those keys
 // missing until the sync is retried. Replacing a few at a time keeps that to a few keys.
 const REPLACEMENT_BATCH_SIZE = 10;
-const DECRYPT_CONCURRENCY = 5;
+const PER_VARIABLE_CONCURRENCY = 5;
 // Vercel rejects a shared env var update with more than 50 ids.
 const SHARED_ENV_UPDATE_BATCH_SIZE = 50;
 const SHARED_ENV_PAGE_SIZE = 50;
@@ -190,7 +190,7 @@ const throwBatchFailures = (
 
 // Vercel only returns a decrypted value when one variable is read at a time.
 const decryptAll = <T extends { type: string }>(items: T[], decrypt: (item: T) => Promise<T>) => {
-  const limit = pLimit(DECRYPT_CONCURRENCY);
+  const limit = pLimit(PER_VARIABLE_CONCURRENCY);
   return Promise.all(items.map((item) => (item.type === "encrypted" ? limit(() => decrypt(item)) : item)));
 };
 
@@ -279,8 +279,8 @@ const getDecryptedVercelSecret = async (
   }
 };
 
-// Values of encrypted records are only fetched when `decrypt` is set: syncing writes every value without
-// comparing, so only imports need them.
+// Values of encrypted records are only fetched when `decrypt` is set: syncing upserts values without
+// comparing, so only imports need them all.
 const getVercelSecrets = async (
   secretSync: TVercelSyncWithCredentials,
   { decrypt }: { decrypt: boolean } = { decrypt: true }
@@ -418,6 +418,39 @@ const deleteProjectSecrets = async (
         }),
     (secret) => secret.key
   );
+
+// Only used for records an upsert can't write over (see syncSecrets), since Vercel takes one update at a time.
+const updateProjectSecrets = async (
+  apiToken: string,
+  destinationConfig: ProjectDestinationConfig,
+  items: { secret: VercelApiSecret; value: string }[]
+) => {
+  const limit = pLimit(PER_VARIABLE_CONCURRENCY);
+  await Promise.all(
+    items.map(({ secret, value }) =>
+      limit(async () => {
+        try {
+          await withVercelRetry(() =>
+            request.patch(
+              `${IntegrationUrls.VERCEL_API_URL}/v9/projects/${destinationConfig.app}/env/${secret.id}?teamId=${destinationConfig.teamId}`,
+              {
+                ...(secret.type !== "sensitive" && { key: secret.key }),
+                value,
+                type: secret.type,
+                target: secret.target,
+                customEnvironmentIds: secret.customEnvironmentIds ?? [],
+                ...(secret.gitBranch ? { gitBranch: secret.gitBranch } : {})
+              },
+              vercelRequestConfig(apiToken)
+            )
+          );
+        } catch (error) {
+          throw toVercelSyncError(error, secret.key);
+        }
+      })
+    )
+  );
+};
 
 // ===== Team-scoped shared environment variable functions =====
 
@@ -826,19 +859,48 @@ export const VercelSyncFns = {
         .map((vercelSecret) => [vercelSecret.key, vercelSecret])
     );
 
+    const typeFor = (owned: VercelApiSecret | undefined) => {
+      if (projectDestinationConfig.sensitive) return "sensitive";
+      // An existing plain record stays plain; a sensitive one becomes encrypted once sensitive is turned off.
+      if (owned && owned.type !== "sensitive") return owned.type;
+      return "encrypted";
+    };
+
+    // A record created through a Vercel integration (such as Infisical's old Vercel integration) carries its
+    // configurationId, and an upsert refuses to write over it with "already exists". Those are updated by id,
+    // or deleted and recreated when they must switch between sensitive and not, which an update can't do.
+    const integrationOwned = Object.keys(secretMap).flatMap((key) => {
+      const owned = ownedSecretsByKey.get(key);
+      return owned?.configurationId ? [owned] : [];
+    });
+    const replaced = integrationOwned.filter(
+      (owned) => (owned.type === "sensitive") !== (typeFor(owned) === "sensitive")
+    );
+    const updatedById = integrationOwned.filter((owned) => !replaced.includes(owned));
+    const updatedKeys = new Set(updatedById.map((owned) => owned.key));
+
+    await deleteProjectSecrets(apiToken, projectDestinationConfig, replaced);
+
     await upsertProjectSecrets(
       apiToken,
       projectDestinationConfig,
-      Object.entries(secretMap).map(([key, { value }]) => {
-        const owned = ownedSecretsByKey.get(key);
-        let type = "encrypted";
-        if (projectDestinationConfig.sensitive) type = "sensitive";
-        // An existing plain record stays plain; a sensitive one becomes encrypted once sensitive is turned off.
-        else if (owned && owned.type !== "sensitive") type = owned.type;
+      Object.entries(secretMap)
+        .filter(([key]) => !updatedKeys.has(key))
+        .map(([key, { value }]) => {
+          const owned = ownedSecretsByKey.get(key);
+          // Upsert clears a comment it isn't sent.
+          return { key, value, type: typeFor(owned), ...(owned?.comment ? { comment: owned.comment } : {}) };
+        })
+    );
 
-        // Upsert clears a comment it isn't sent.
-        return { key, value, type, ...(owned?.comment ? { comment: owned.comment } : {}) };
-      })
+    // Sensitive values can't be read back, so those are always written.
+    const currentValues = await decryptAll(updatedById, (secret) => getDecryptedVercelSecret(secretSync, secret));
+    await updateProjectSecrets(
+      apiToken,
+      projectDestinationConfig,
+      updatedById
+        .filter((secret, i) => secret.type === "sensitive" || currentValues[i].value !== secretMap[secret.key].value)
+        .map((secret) => ({ secret, value: secretMap[secret.key].value }))
     );
 
     // Delete secrets if disableSecretDeletion is not set
