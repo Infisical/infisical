@@ -20,5 +20,6 @@ export const AgentVaultDocsUrls = {
   kubernetesSetupGuide: `${AGENT_VAULT_DOCS_BASE_URL}/guides/kubernetes-setup`,
   awsNitroGuide: `${AGENT_VAULT_DOCS_BASE_URL}/guides/aws-nitro-sandboxes`,
   cursorGuide: `${AGENT_VAULT_DOCS_BASE_URL}/guides/cursor`,
+  aiAppsGuide: `${AGENT_VAULT_DOCS_BASE_URL}/guides/ai-apps`,
   sessionLogs: `${AGENT_VAULT_DOCS_BASE_URL}/session-logs`
 } as const;

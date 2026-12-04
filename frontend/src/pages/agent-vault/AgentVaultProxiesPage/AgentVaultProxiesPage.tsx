@@ -80,7 +80,7 @@ import {
   useRevokeAgentVaultProxyAccess,
   useRotateAgentVaultProxyToken
 } from "@app/hooks/api/agentVault";
-import { TAgentVaultProxy, TAgentVaultProxyToken } from "@app/hooks/api/agentVault/types";
+import { TAgentVaultProxy, TAgentVaultProxyWithToken } from "@app/hooks/api/agentVault/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 
@@ -188,6 +188,8 @@ export const AgentVaultProxiesPage = () => {
   });
 
   const displayed = data?.proxies ?? [];
+  // Only once a proxy serves one, so projects that don't use AI apps keep the table as it was.
+  const showsMcpUrls = displayed.some((proxy) => proxy.mcpEndpoint);
   const totalCount = data?.totalCount ?? 0;
   useResetPageHelper({ totalCount, offset: (page - 1) * perPage, setPage });
   const deleteProxy = useDeleteAgentVaultProxy(projectId);
@@ -200,7 +202,7 @@ export const AgentVaultProxiesPage = () => {
   const [proxyToDelete, setProxyToDelete] = useState<TAgentVaultProxy | null>(null);
   const [proxyToRevoke, setProxyToRevoke] = useState<TAgentVaultProxy | null>(null);
   const [proxyToRotate, setProxyToRotate] = useState<TAgentVaultProxy | null>(null);
-  const [proxyToken, setProxyToken] = useState<TAgentVaultProxyToken | null>(null);
+  const [proxyToken, setProxyToken] = useState<TAgentVaultProxyWithToken | null>(null);
 
   const handleSort = (column: SortColumn, direction: "ascending" | "descending" | "none") => {
     setPage(1);
@@ -319,6 +321,13 @@ export const AgentVaultProxiesPage = () => {
                     Certificate Authority
                   </HeadWithHint>
                 </TableHead>
+                {showsMcpUrls && (
+                  <TableHead>
+                    <HeadWithHint hint="Add it to an AI app such as Claude or ChatGPT to use this project's MCP services.">
+                      MCP URL
+                    </HeadWithHint>
+                  </TableHead>
+                )}
                 {showsSettings && (
                   <TableHead
                     sortDirection={sortColumn === SortColumn.Created ? sortDirection : "none"}
@@ -405,6 +414,28 @@ export const AgentVaultProxiesPage = () => {
                         <span className="text-muted">&mdash;</span>
                       )}
                     </TableCell>
+                    {showsMcpUrls && (
+                      <TableCell>
+                        {proxy.mcpEndpoint ? (
+                          <div className="flex min-w-0 items-center gap-1">
+                            <span
+                              className="max-w-64 truncate font-mono text-xs"
+                              title={proxy.mcpEndpoint.url}
+                            >
+                              {proxy.mcpEndpoint.url}
+                            </span>
+                            <CopyButton
+                              value={proxy.mcpEndpoint.url}
+                              ariaLabel="Copy MCP URL"
+                              variant="ghost"
+                              size="xs"
+                            />
+                          </div>
+                        ) : (
+                          <span className="text-muted">&mdash;</span>
+                        )}
+                      </TableCell>
+                    )}
                     {showsSettings && (
                       <TableCell>
                         {proxy.createdAt ? (

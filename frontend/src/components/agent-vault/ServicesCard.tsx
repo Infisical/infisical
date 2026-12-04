@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
+import { mcpAppUnavailableReason } from "@app/components/agent-vault/mcpAppAvailability";
 import { nativeTargetText } from "@app/components/agent-vault/nativeServiceMeta";
 import { OAuthStatusBadge } from "@app/components/agent-vault/service-sheet/OAuthAuthorizeCard";
 import {
@@ -134,6 +135,8 @@ type Props = {
   isPending?: boolean;
   // Set when the list couldn't be read, so a failure never looks like an empty project.
   onRetryLoad?: () => void;
+  // Set once a proxy serves an MCP endpoint, so the MCP services AI apps can't use through it say so.
+  marksAiAppAvailability?: boolean;
 };
 
 // Two hosts is what the column fits comfortably; the rest go behind the count so the table keeps its
@@ -228,7 +231,8 @@ export const ServicesCard = ({
   serverPaging,
   emptyDescription: emptyDescriptionOverride,
   isPending = false,
-  onRetryLoad
+  onRetryLoad,
+  marksAiAppAvailability = false
 }: Props) => {
   const { projectId } = useProject();
   const { currentOrg } = useOrganization();
@@ -482,6 +486,19 @@ export const ServicesCard = ({
                         ) : (
                           <OAuthStatusBadge status={service.credential.status} />
                         ))}
+                      {marksAiAppAvailability && mcpAppUnavailableReason(service) && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span>
+                              <Badge variant="neutral">Not for AI Apps</Badge>
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-xs">
+                            {mcpAppUnavailableReason(service)} AI apps connected through the MCP
+                            endpoint can&apos;t use it yet.
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
                       {service.description && (
                         <span
                           className="min-w-0 flex-1 truncate text-sm text-muted"

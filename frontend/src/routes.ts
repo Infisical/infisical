@@ -529,6 +529,7 @@ export const routes = rootRoute("root.tsx", [
         "redirects/github-manifest-callback-redirect.tsx"
       ),
       route("/pam/access", "redirects/pam-access-redirect.tsx"),
+      route("/agent-vault/mcp/authorize", "agent-vault/AgentVaultMcpAuthorizePage/route.tsx"),
       layout("org-layout", "organization/layout.tsx", [
         organizationRoutes,
         route("/organizations/$orgId/secret-manager/$projectId", [

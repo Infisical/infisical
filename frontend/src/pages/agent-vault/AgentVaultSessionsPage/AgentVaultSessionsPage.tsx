@@ -52,6 +52,8 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  RadioGroup,
+  RadioGroupItem,
   Separator,
   Skeleton,
   Table,
@@ -92,6 +94,7 @@ import {
 import { useDebounce, useResetPageHelper } from "@app/hooks";
 import {
   AgentVaultSessionScope,
+  AgentVaultSessionSource,
   AgentVaultSessionStatus,
   useGetAgentVaultSession,
   useGetAgentVaultSessionLogHealth,
@@ -113,6 +116,12 @@ import {
 } from "@app/pages/cert-manager/components/MetadataFilterSection";
 
 import { AgentVaultDocsUrls } from "../agent-vault-docs-urls";
+import {
+  AI_APP_SESSION_EXPIRY,
+  aiAppOf,
+  aiAppSessionAccess,
+  SESSION_SOURCE_LABELS
+} from "./components/aiAppSession";
 import { CreateSessionDialog } from "./components/CreateSessionDialog";
 import { EditSessionDialog } from "./components/EditSessionDialog";
 import { RevokeSessionDialog } from "./components/RevokeSessionDialog";
@@ -138,6 +147,9 @@ const STATUS_OPTIONS = [
   AgentVaultSessionStatus.Revoked,
   AgentVaultSessionStatus.Expired
 ];
+
+const SOURCE_OPTIONS = [AgentVaultSessionSource.OAuth, AgentVaultSessionSource.Token];
+const ALL_SOURCES = "all";
 
 const accessItemIcon = (item: TSessionAccessItem) => {
   if (item.kind === "bundle") return <PackageIcon />;
@@ -193,6 +205,7 @@ export const AgentVaultSessionsPage = () => {
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
   const [statuses, setStatuses] = useState<AgentVaultSessionStatus[]>([]);
+  const [source, setSource] = useState<AgentVaultSessionSource | null>(null);
   const [pendingMetadataFilters, setPendingMetadataFilters] = useState<MetadataFilterEntry[]>([]);
   const [appliedMetadataFilters, setAppliedMetadataFilters] = useState<MetadataFilterEntry[]>([]);
   const metadataFilter = useMemo(() => {
@@ -235,6 +248,7 @@ export const AgentVaultSessionsPage = () => {
   const { data, isPending } = useListAgentVaultSessions(projectId, {
     scope: canReadAnySession ? scope : AgentVaultSessionScope.Mine,
     statuses,
+    sources: source ? [source] : undefined,
     search: debouncedSearch.trim() || undefined,
     metadata: metadataFilter,
     limit: perPage,
@@ -287,7 +301,10 @@ export const AgentVaultSessionsPage = () => {
   // The debounced term, not the typed one: the rows on screen were fetched with this, so keying the copy
   // off the live input would caption a stale result set.
   const isFiltered =
-    Boolean(debouncedSearch.trim()) || statuses.length > 0 || Boolean(metadataFilter);
+    Boolean(debouncedSearch.trim()) ||
+    statuses.length > 0 ||
+    Boolean(source) ||
+    Boolean(metadataFilter);
   const canStartSession =
     (accessBundles?.totalCount ?? 0) > 0 ||
     (pickableServices?.totalCount ?? 0) > 0 ||
@@ -298,7 +315,7 @@ export const AgentVaultSessionsPage = () => {
   let emptyDescription: string;
   if (isFiltered) {
     emptyTitle = "No sessions match these filters";
-    emptyDescription = "Try a different search term, status or metadata.";
+    emptyDescription = "Try a different search term, status, source or metadata.";
   } else if (!canStartSession) {
     emptyTitle = canManageServices ? "No sessions yet" : "No access bundles granted to you";
     emptyDescription = canManageServices
@@ -440,14 +457,14 @@ export const AgentVaultSessionsPage = () => {
                   setPage(1);
                 }}
                 maxLength={255}
-                placeholder="Search by label, identity, email, or access bundle..."
+                placeholder="Search by label, identity, email, app, or access bundle..."
               />
             </InputGroup>
             <Popover>
               <PopoverTrigger asChild>
                 <IconButton
                   aria-label="Filter sessions"
-                  variant={statuses.length || metadataFilter ? "av" : "outline"}
+                  variant={statuses.length || source || metadataFilter ? "av" : "outline"}
                 >
                   <FilterIcon />
                 </IconButton>
@@ -487,6 +504,34 @@ export const AgentVaultSessionsPage = () => {
                       </div>
                     );
                   })}
+                </div>
+                <Separator />
+                <div className="flex flex-col gap-2">
+                  <span id="session-source-filter" className="text-xs font-medium text-accent">
+                    Source
+                  </span>
+                  <RadioGroup
+                    aria-labelledby="session-source-filter"
+                    value={source ?? ALL_SOURCES}
+                    onValueChange={(value) => {
+                      setSource(value === ALL_SOURCES ? null : (value as AgentVaultSessionSource));
+                      setPage(1);
+                    }}
+                  >
+                    {[ALL_SOURCES, ...SOURCE_OPTIONS].map((option) => {
+                      const radioId = `session-source-filter-${option}`;
+                      return (
+                        <div key={option} className="flex items-center gap-2">
+                          <RadioGroupItem id={radioId} value={option} />
+                          <Label htmlFor={radioId}>
+                            {option === ALL_SOURCES
+                              ? "All"
+                              : SESSION_SOURCE_LABELS[option as AgentVaultSessionSource]}
+                          </Label>
+                        </div>
+                      );
+                    })}
+                  </RadioGroup>
                 </div>
                 <Separator />
                 <MetadataFilterSection
@@ -582,41 +627,56 @@ export const AgentVaultSessionsPage = () => {
                         <SessionIdentity session={session} />
                       </TableCell>
                       <TableCell>
-                        <div className="max-w-72">
-                          <OverflowBadgeList
-                            items={toAccessItems(session)}
-                            getKey={accessItemKey}
-                            getLabel={accessItemLabel}
-                            getIcon={accessItemIcon}
-                            getClassName={(item) =>
-                              item.kind === "bundle" && !item.bundle.id ? "text-muted" : undefined
-                            }
-                            getHoverCard={accessItemHoverCard}
-                            getTooltip={accessItemTooltip}
-                            getLinkProps={(item) =>
-                              item.kind === "bundle" && item.bundle.id
-                                ? linkOptions({
-                                    to: "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
-                                    params: {
-                                      orgId: currentOrg.id,
-                                      projectId,
-                                      accessBundleId: item.bundle.id
-                                    }
-                                  })
-                                : undefined
-                            }
-                          />
-                        </div>
+                        {aiAppOf(session) ? (
+                          <span className="block max-w-72 truncate text-sm">
+                            {aiAppSessionAccess(session)}
+                          </span>
+                        ) : (
+                          <div className="max-w-72">
+                            <OverflowBadgeList
+                              items={toAccessItems(session)}
+                              getKey={accessItemKey}
+                              getLabel={accessItemLabel}
+                              getIcon={accessItemIcon}
+                              getClassName={(item) =>
+                                item.kind === "bundle" && !item.bundle.id ? "text-muted" : undefined
+                              }
+                              getHoverCard={accessItemHoverCard}
+                              getTooltip={accessItemTooltip}
+                              getLinkProps={(item) =>
+                                item.kind === "bundle" && item.bundle.id
+                                  ? linkOptions({
+                                      to: "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
+                                      params: {
+                                        orgId: currentOrg.id,
+                                        projectId,
+                                        accessBundleId: item.bundle.id
+                                      }
+                                    })
+                                  : undefined
+                              }
+                            />
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
                         {format(new Date(session.createdAt), "MMM dd, yyyy hh:mm a")}
                       </TableCell>
                       <TableCell>
-                        {session.status === AgentVaultSessionStatus.Revoked ? (
+                        {session.status === AgentVaultSessionStatus.Revoked && (
                           <span className="text-muted">—</span>
-                        ) : (
-                          <SessionExpiry expiresAt={session.expiresAt} />
                         )}
+                        {session.status !== AgentVaultSessionStatus.Revoked &&
+                          (aiAppOf(session) ? (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className="text-sm">Until disconnected</span>
+                              </TooltipTrigger>
+                              <TooltipContent>{AI_APP_SESSION_EXPIRY}</TooltipContent>
+                            </Tooltip>
+                          ) : (
+                            <SessionExpiry expiresAt={session.expiresAt} />
+                          ))}
                       </TableCell>
                       <TableCell>
                         <SessionStatusBadge status={session.status} />
@@ -659,9 +719,13 @@ export const AgentVaultSessionsPage = () => {
                                 <LogsIcon />
                                 View Session Logs
                               </DropdownMenuItem>
-                              {/* The API refuses edits once the session's owner, or the user it acts on behalf of, is deleted */}
+                              {/* The API refuses edits once the session's owner, or the user it acts on behalf of, is deleted, or an AI app session has ended */}
                               {session.actor.id !== null &&
                                 session.onBehalfOf?.id !== null &&
+                                !(
+                                  aiAppOf(session) &&
+                                  session.status === AgentVaultSessionStatus.Revoked
+                                ) &&
                                 canActOnAgentVaultSession(permission, user.id, session, "edit") && (
                                   <DropdownMenuItem onClick={() => setSessionToEdit(session)}>
                                     <PencilIcon />

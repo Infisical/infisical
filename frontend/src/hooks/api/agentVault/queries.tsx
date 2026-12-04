@@ -38,6 +38,7 @@ import {
   TListAgentVaultServicesDTO,
   TAgentVaultDecryptedSessionLogPage,
   TAgentVaultDelegationDetail,
+  TAgentVaultMcpAuthorizationRequest,
   TAgentVaultMember,
   TAgentVaultOauthAuthorization,
   TAgentVaultProductActor,
@@ -65,6 +66,7 @@ import {
   TListAgentVaultSessionsDTO,
   TListAgentVaultHooksDTO,
   TListAgentVaultSkillsDTO,
+  TGetAgentVaultMcpAuthorizationRequestDTO,
   TListAgentVaultVariablesDTO
 } from "./types";
 
@@ -77,6 +79,21 @@ export const fetchAgentVaultOauthAuthorization = async (
     { signal }
   );
   return data.authorization;
+};
+
+export const fetchAgentVaultMcpAuthorizationRequest = async ({
+  clientId,
+  redirectUri,
+  scope,
+  resource,
+  orgId
+}: TGetAgentVaultMcpAuthorizationRequestDTO) => {
+  const { data } = await apiRequest.get<{
+    authorizationRequest: TAgentVaultMcpAuthorizationRequest;
+  }>("/api/v1/agent-vault/mcp/authorization-requests", {
+    params: { client_id: clientId, redirect_uri: redirectUri, scope, resource, orgId }
+  });
+  return data.authorizationRequest;
 };
 
 export const AGENT_VAULT_SESSION_LOG_LIVE_POLL_MS = 15_000;
@@ -97,6 +114,9 @@ export const agentVaultKeys = {
   access: (orgId: string) => ["agent-vault", orgId, "access"] as const,
   oauthAuthorization: (orgId: string, authorizationId: string) =>
     ["agent-vault", orgId, "oauth-authorizations", authorizationId] as const,
+  // Keyed by the org the session is signed in to, which decides what the server answers.
+  mcpAuthorizationRequest: (orgId: string, params: TGetAgentVaultMcpAuthorizationRequestDTO) =>
+    ["agent-vault", orgId, "mcp-authorization-requests", params] as const,
   all: (orgId: string, projectId: string) => ["agent-vault", orgId, projectId] as const,
   accessBundles: (orgId: string, projectId: string) =>
     [...agentVaultKeys.all(orgId, projectId), "access-bundles"] as const,
@@ -268,6 +288,33 @@ export const useGetAgentVaultOauthAuthorization = (authorizationId: string) => {
     },
     // The provider popup can leave the Infisical tab in the background until authorization finishes.
     refetchIntervalInBackground: true
+  });
+};
+
+const EMPTY_MCP_REQUEST: TGetAgentVaultMcpAuthorizationRequestDTO = {
+  clientId: "",
+  redirectUri: "",
+  resource: ""
+};
+
+// Read in the approval page's beforeLoad too, so its project is known before anything that needs one renders.
+export const getAgentVaultMcpAuthorizationRequestQuery = (
+  orgId: string,
+  params: TGetAgentVaultMcpAuthorizationRequestDTO
+) => ({
+  queryKey: agentVaultKeys.mcpAuthorizationRequest(orgId, params),
+  queryFn: () => fetchAgentVaultMcpAuthorizationRequest(params),
+  // An unknown client or redirect URI will be refused again.
+  retry: false
+});
+
+export const useGetAgentVaultMcpAuthorizationRequest = (
+  params: TGetAgentVaultMcpAuthorizationRequestDTO | null
+) => {
+  const { currentOrg } = useOrganization();
+  return useQuery({
+    ...getAgentVaultMcpAuthorizationRequestQuery(currentOrg.id, params ?? EMPTY_MCP_REQUEST),
+    enabled: Boolean(params)
   });
 };
 
@@ -542,7 +589,7 @@ export const useListAgentVaultSessions = (
     ...options,
     queryKey: agentVaultKeys.sessionList(currentOrg.id, projectId, params),
     queryFn: async () => {
-      const { statuses, metadata, ...rest } = params ?? {};
+      const { statuses, sources, metadata, ...rest } = params ?? {};
       const metadataFilter = Object.entries(metadata ?? {}).map(
         ([key, value]) => `${key}=${value}`
       );
@@ -553,6 +600,7 @@ export const useListAgentVaultSessions = (
             ...rest,
             projectId,
             status: statuses?.length ? statuses.join(",") : undefined,
+            source: sources?.length ? sources.join(",") : undefined,
             metadata: metadataFilter.length ? metadataFilter : undefined
           },
           // The API reads a repeated metadata=key=value, not axios's default metadata[]=.
