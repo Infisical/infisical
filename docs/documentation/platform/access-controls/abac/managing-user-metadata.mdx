@@ -44,7 +44,3 @@ In your policies, metadata values are accessed as follows:
 - **User ID:** `{{ identity.id }}` (always available)
 - **Username:** `{{ identity.username }}` (always available)
 - **Metadata Attributes:** `{{ identity.metadata.<metadata-key-name> }}` (available if set)
-
-<Warning>
-  `{{ identity.metadata.<metadata-key-name> }}` also reads the metadata of machine identities. Users with the built-in organization **Member** role can change a machine identity's metadata, so a policy that grants access based on metadata lets them change the access of any machine identity they can edit. Learn how to [limit who can change machine identity metadata](/documentation/platform/access-controls/abac/managing-machine-identity-attributes#setting-metadata-on-machine-identities).
-</Warning>

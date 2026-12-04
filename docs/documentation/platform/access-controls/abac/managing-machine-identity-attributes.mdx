@@ -9,17 +9,7 @@ Machine identities can have metadata set manually, just like users. In addition,
 #### Setting metadata on machine identities
 
 <Warning>
-  If a policy grants access based on a machine identity's metadata, anyone who can edit the machine identity can change that access. Infisical doesn't check a metadata change against the access of the user who makes it.
-
-  The following roles can change a machine identity's metadata:
-
-  - Any organization role that includes **Edit Identities**, including the built-in organization **Member** role
-  - For a machine identity that belongs to a project, any project role that can edit identities, including the built-in project **Member** role
-
-  To keep metadata from widening access, do one of the following:
-
-  - Give the users who shouldn't change metadata a [custom role](/documentation/platform/access-controls/role-based-access-controls#creating-custom-roles) without **Edit Identities**
-  - Base the policy on [login attributes](#accessing-attributes-from-machine-identity-login), such as OIDC claims or the Kubernetes namespace, which come from your identity provider (changing the claim mapping requires **Configure Auth**, which the built-in organization **Member** role doesn't include)
+  Anyone with **Edit Identities** can change a machine identity's metadata, including users with the built-in organization **Member** role. If a policy grants access based on metadata, these users can change the access that the policy gives a machine identity. To prevent this, base the policy on [login attributes](#accessing-attributes-from-machine-identity-login) such as OIDC claims, or give these users a [custom role](/documentation/platform/access-controls/role-based-access-controls#creating-custom-roles) without **Edit Identities**.
 </Warning>
 
 <Tabs>
