@@ -1,4 +1,5 @@
 .explorer {
+  container: explorer / inline-size;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -20,6 +21,41 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
+}
+.sidebarPane {
+  display: flex;
+  min-height: 0;
+}
+.tablesButton {
+  display: none;
+}
+.drawer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  width: 264px;
+  flex-shrink: 0;
+  min-height: 0;
+  border-inline-end: var(--cipher-size-control-border) solid var(--cipher-line-soft);
+}
+.drawer .sidebar {
+  flex: 1;
+  width: auto;
+  border-inline-end: none;
+}
+@container explorer (width < 55rem) {
+  .sidebarPane {
+    display: none;
+  }
+  .tablesButton {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
 }
 .tabStrip {
   display: flex;
