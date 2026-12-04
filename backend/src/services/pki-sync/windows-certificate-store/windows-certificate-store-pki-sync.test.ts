@@ -49,7 +49,7 @@ const installInput = {
   replaces: []
 };
 
-describe("Windows Certificate Store options", () => {
+describe("Windows Server IIS options", () => {
   test("accepts a sync with no bindings", () => {
     expect(options({}).success).toBe(true);
   });
@@ -95,7 +95,7 @@ describe("Windows Certificate Store options", () => {
   });
 });
 
-describe("Windows Certificate Store certificate cap", () => {
+describe("Windows Server IIS certificate cap", () => {
   const withBindings = { certificateNameSchema: "{{commonName}}", iisBindings: [binding] };
   const withoutBindings = { certificateNameSchema: "{{commonName}}" };
 
@@ -142,7 +142,7 @@ describe("Windows Certificate Store certificate cap", () => {
   });
 });
 
-describe("Windows Certificate Store scripts", () => {
+describe("Windows Server IIS scripts", () => {
   test("passes every input as one JSON literal, with quotes doubled", () => {
     const script = buildStoreInstallScript(installInput);
     const firstLine = script.split("\n")[0];
@@ -370,7 +370,7 @@ describe("Windows Certificate Store scripts", () => {
   });
 });
 
-describe("Windows Certificate Store destination record", () => {
+describe("Windows Server IIS destination record", () => {
   const oldThumb = "3FDF9E2500000000000000000000000000000000";
   const newThumb = "F755CA2800000000000000000000000000000000";
   const cleanup = (overrides: Partial<Parameters<typeof planInstalledCleanup>[0]>) =>
@@ -511,7 +511,7 @@ describe("Windows Certificate Store destination record", () => {
   });
 });
 
-describe("Windows Certificate Store renewal reach", () => {
+describe("Windows Server IIS renewal reach", () => {
   const a1 = "A1".repeat(20);
   const a2 = "A2".repeat(20);
   const b1 = "B1".repeat(20);
@@ -552,7 +552,7 @@ describe("Windows Certificate Store renewal reach", () => {
   });
 });
 
-describe("Windows Certificate Store HTTP.sys settings", () => {
+describe("Windows Server IIS HTTP.sys settings", () => {
   const settingDefaults: [string, string, string][] = [
     ["Verify Client Certificate Revocation", "verifyclientcertrevocation", "Enabled"],
     ["Verify Revocation Using Cached Client Certificate Only", "verifyrevocationwithcachedclientcertonly", "Disabled"],
@@ -605,7 +605,7 @@ describe("Windows Certificate Store HTTP.sys settings", () => {
   });
 });
 
-describe("Windows Certificate Store sync around a run", () => {
+describe("Windows Server IIS sync around a run", () => {
   test("keeps its locks alive for the whole run without queueing its removals per host", () => {
     expect(doesPkiSyncRunKeepLocksAlive(PkiSync.WindowsCertificateStore)).toBe(true);
     expect(isPkiSyncSerialisedPerConnection(PkiSync.WindowsCertificateStore)).toBe(false);

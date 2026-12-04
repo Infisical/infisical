@@ -179,7 +179,7 @@ const asMap = (entries: Record<string, { issued: TIssued; certificateId: string 
     ])
   ) as unknown as TCertificateMap;
 
-describe("Windows Certificate Store sync run", () => {
+describe("Windows Server IIS sync run", () => {
   let oldCert: TIssued;
   let newCert: TIssued;
 

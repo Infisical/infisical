@@ -300,7 +300,7 @@ export const getUnusedExportOptionKeys = (exportFormat?: PkiSyncExportFormat): S
 export const isWinRMPkiSync = (destination: PkiSync) =>
   PKI_SYNC_CONNECTION_MAP[destination] === AppConnection.WinRM;
 
-// A Windows Certificate Store sync writes no files, so the variables that name files or a keystore
+// A Windows Server IIS sync writes no files, so the variables that name files or a keystore
 // password have no value (the backend rejects them).
 export const getHostCommandVariables = (destination: PkiSync): HostCommandVariable[] | undefined =>
   destination === PkiSync.WindowsCertificateStore ? [HostCommandVariable.CommonName] : undefined;

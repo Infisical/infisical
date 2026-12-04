@@ -420,7 +420,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
     });
     if (healthCheck && didHealthCheckFail(healthCheck)) {
       logger.info(
-        `Windows Certificate Store PKI sync [syncId=${pkiSync.id}]: health check failed, installed nothing (${buildHealthCheckCommandFailureMessage(healthCheck)})`
+        `Windows Server IIS PKI sync [syncId=${pkiSync.id}]: health check failed, installed nothing (${buildHealthCheckCommandFailureMessage(healthCheck)})`
       );
       return buildHealthCheckFailureSyncResult(certificateMap, healthCheck);
     }
@@ -633,7 +633,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
       }
     } else {
       logger.info(
-        `Windows Certificate Store PKI sync [syncId=${pkiSync.id}]: skipped retiring replaced certificates because ${failedUploads.length} certificate(s) failed to install`
+        `Windows Server IIS PKI sync [syncId=${pkiSync.id}]: skipped retiring replaced certificates because ${failedUploads.length} certificate(s) failed to install`
       );
     }
 

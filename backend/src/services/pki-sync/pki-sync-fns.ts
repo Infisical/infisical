@@ -155,7 +155,7 @@ export const isPkiSyncSerialisedPerConnection = (destination: PkiSync) =>
   PALO_ALTO_NETWORKS_PKI_SYNC_DESTINATIONS.includes(destination);
 
 // Destinations whose run can outlast the sync lock's TTL and whose runs must never overlap: a Palo Alto commit, and a
-// Windows Certificate Store run, which sends one script per certificate and saves what it installed at the end.
+// Windows Server IIS run, which sends one script per certificate and saves what it installed at the end.
 export const doesPkiSyncRunKeepLocksAlive = (destination: PkiSync) =>
   isPkiSyncSerialisedPerConnection(destination) || destination === PkiSync.WindowsCertificateStore;
 
