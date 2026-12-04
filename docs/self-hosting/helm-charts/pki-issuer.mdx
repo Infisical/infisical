@@ -52,6 +52,7 @@ helm uninstall infisical-pki-issuer --namespace infisical-pki
 | `controllerManager.replicas` | `1` | Number of controller replicas. |
 | `controllerManager.manager.image.repository` | `docker.io/infisical/pki-issuer` | Container image. |
 | `controllerManager.manager.image.tag` | `latest` | Image tag. |
+| `imagePullSecrets` | `[]` | [Image pull secrets](https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/) for pulling the image from a private registry, for example `[{name: my-regcred}]`. |
 | `controllerManager.manager.resources.requests.cpu` | `10m` | CPU request. |
 | `controllerManager.manager.resources.requests.memory` | `64Mi` | Memory request. |
 | `controllerManager.manager.resources.limits.cpu` | `500m` | CPU limit. |
@@ -64,6 +65,8 @@ helm uninstall infisical-pki-issuer --namespace infisical-pki
 | `controllerManager.priorityClassName` | `""` | Name of an existing [`PriorityClass`](https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/#priorityclass) to assign to the controller pod. |
 
 The `nodeSelector`, `tolerations`, `affinity`, `topologySpreadConstraints`, and `priorityClassName` values require chart version 1.1.0 or later.
+
+The `imagePullSecrets` value requires chart version 1.2.0 or later.
 
 To select the controller pods in a topology spread constraint or pod anti-affinity rule, use the labels `control-plane: controller-manager` and `app.kubernetes.io/instance: <release name>`.
 
@@ -113,5 +116,7 @@ controllerMetrics:
     protocol: TCP
     targetPort: 8443
   type: ClusterIP
+# Secrets used to pull the controller image from a private registry, e.g. [{name: my-regcred}].
+imagePullSecrets: []
 kubernetesClusterDomain: cluster.local
 ```
