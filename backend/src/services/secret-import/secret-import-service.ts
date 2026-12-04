@@ -1069,8 +1069,9 @@ export const secretImportServiceFactory = ({
     actor,
     search,
     limit,
-    offset
-  }: Omit<TGetSecretImportsDTO, "environment"> & { environments: string[] }) => {
+    offset,
+    includeImportDetails = false
+  }: Omit<TGetSecretImportsDTO, "environment"> & { environments: string[]; includeImportDetails?: boolean }) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
     const filteredEnvironments = [];
     for (const environment of environments) {
@@ -1105,7 +1106,7 @@ export const secretImportServiceFactory = ({
       })
     );
     const imports = secImportsArrays.flat();
-    if (!imports.length) return [];
+    if (!includeImportDetails || !imports.length) return imports;
 
     const sourceFolders = await folderDAL.findByManySecretPath(
       imports.map((imp) => ({ envId: imp.importEnv.id, secretPath: imp.importPath }))

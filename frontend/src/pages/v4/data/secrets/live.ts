@@ -52,7 +52,8 @@ export const secretsLive: SecretsAdapter = {
   useCreateEnvironment: useCreateWsEnvironment,
   useTags: useGetWsTags,
   useCreateTag: (options) => useCreateWsTag({ meta: options?.meta }),
-  useOverview: useGetProjectSecretsOverview,
+  useOverview: (dto, options) =>
+    useGetProjectSecretsOverview({ ...dto, includeImportDetails: true }, options),
   useSecretValue: useGetSecretValue,
   useImportedSecrets: ({ projectId, environments, path }) => {
     const { secretImports } = useGetImportedSecretsAllEnvs({ projectId, environments, path });
