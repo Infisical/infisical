@@ -149,3 +149,31 @@ export const buildHubSpotFirstTouchFields = (firstTouch: TSignupFirstTouch | und
     .filter((entry): entry is [string, string] => Boolean(entry[1]))
     .map(([name, value]) => ({ name, value }));
 };
+
+// Only an account this new can send its signup answer to HubSpot. The onboarding route takes any signed-in user, so
+// without this an old account could rewrite its answer or submit the survey form over and over.
+export const SIGNUP_SURVEY_MAX_ACCOUNT_AGE_MS = 24 * 60 * 60 * 1000;
+
+export const isWithinSignupSurveyWindow = (userCreatedAt: Date, now: Date = new Date()) => {
+  const age = now.getTime() - new Date(userCreatedAt).getTime();
+  return age >= 0 && age <= SIGNUP_SURVEY_MAX_ACCOUNT_AGE_MS;
+};
+
+export const buildHubSpotSignupSurveyFields = ({
+  email,
+  attributionSource,
+  attributionType
+}: {
+  email: string;
+  attributionSource: string;
+  attributionType: string;
+}) => {
+  const answer = attributionSource.replace(CONTROL_CHARACTERS, "").trim().slice(0, 512);
+  if (!answer) return undefined;
+
+  return [
+    { name: "email", value: email },
+    { name: "how_did_you_hear_about_us", value: answer },
+    { name: "attribution_type", value: attributionType }
+  ];
+};

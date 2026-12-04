@@ -27,7 +27,7 @@ export const registerSignupRouter = async (server: FastifyZodProvider) => {
           email: z.string().trim(),
           firstName: z.string().trim(),
           lastName: z.string().trim().optional(),
-          attributionSource: z.string().trim().optional(),
+          attributionSource: z.string().trim().max(512).optional(),
           password: PasswordPolicySchema,
           organizationName: GenericResourceNameSchema.optional(),
           hubspotUtk: z.string().trim().max(512).optional(),

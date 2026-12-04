@@ -3,6 +3,7 @@ import {
   registerSignInRouter,
   registerSignupRouter as registerDomainSignupRouter
 } from "@app/domains/platform/user-accounts/ce/module";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
@@ -77,6 +78,17 @@ export const registerV3Routes = async (server: FastifyZodProvider, { domains }: 
               attributionType: SignupAttributionType.UserProvided
             }
           });
+
+          // The email comes from the signed-in user, never the request, so a caller can only update their own contact.
+          if (req.auth.authMode === AuthMode.JWT && req.auth.user.email) {
+            void server.services.telemetry.sendHubSpotSignupAttribution({
+              email: req.auth.user.email,
+              userCreatedAt: req.auth.user.createdAt,
+              attributionSource,
+              attributionType: SignupAttributionType.UserProvided,
+              ipAddress: req.realIp
+            });
+          }
         }
       }
     }
