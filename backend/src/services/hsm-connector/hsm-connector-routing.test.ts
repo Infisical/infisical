@@ -1,4 +1,4 @@
-import { BadRequestError } from "@app/lib/errors";
+import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { HsmGatewayCapability } from "./hsm-connector-fns";
 import { hsmConnectorRoutingFactory } from "./hsm-connector-routing";
@@ -31,7 +31,7 @@ const buildRouting = (members: TPoolGateway[], healthyIds?: string[]) => {
       unavailableMessage: string;
     }) => {
       const candidate = healthy.find((member) => !exclude.has(member.id) && filter(member));
-      if (!candidate) throw new BadRequestError({ message: unavailableMessage });
+      if (!candidate) throw new RuleViolationError({ message: unavailableMessage });
       return candidate;
     }
   );
@@ -39,9 +39,13 @@ const buildRouting = (members: TPoolGateway[], healthyIds?: string[]) => {
     gatewayId
   }));
   const routing = hsmConnectorRoutingFactory({
-    gatewayV2Service: { getPlatformConnectionDetailsByGatewayId } as never,
-    gatewayV2DAL: { findById: vi.fn(async (id: string) => members.find((member) => member.id === id)) } as never,
-    gatewayPoolService: { selectGatewayFromPool, listHealthyGateways: vi.fn(async () => healthy) } as never
+    gatewayConnectionService: { getPlatformConnectionDetailsByGatewayId } as never,
+    gatewayReadService: {
+      findGatewayById: vi.fn(
+        async ({ gatewayId }: { gatewayId: string }) => members.find((member) => member.id === gatewayId) ?? null
+      )
+    } as never,
+    gatewayRoutingService: { selectGatewayFromPool, listHealthyGateways: vi.fn(async () => healthy) } as never
   });
   return { routing, getPlatformConnectionDetailsByGatewayId };
 };

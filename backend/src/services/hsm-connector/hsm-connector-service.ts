@@ -1,3 +1,9 @@
+import {
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -7,15 +13,9 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
-import { TGatewayPoolDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-dal";
-import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/gateway-pool-policy-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { Pkcs11Mechanism } from "@app/lib/csr/pkcs11-algorithm-map";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { isPkcs11Error, Pkcs11ErrorCode } from "@app/lib/gateway-v2/pkcs11-rpc";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { HsmKeyAlgorithm } from "@app/services/signer/signer-enums";
 
 import type { THsmConnectorDALFactory } from "./hsm-connector-dal";
@@ -44,11 +44,10 @@ export type THsmConnectorServiceFactoryDep = {
   hsmConnectorDAL: THsmConnectorDALFactory;
   projectPermissionService: TProjectPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "listHealthyGateways" | "selectGatewayFromPool">;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">;
-  gatewayPoolDAL: Pick<TGatewayPoolDALFactory, "findById">;
-  orgDAL: Pick<TOrgDALFactory, "findById">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "listHealthyGateways" | "selectGatewayFromPool">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "findPoolById">;
+  gatewayAttachService: Pick<TGatewayAttachService, "assertIndividualGatewayAllowed">;
   licenseService: TLicenseService;
 };
 
@@ -66,14 +65,13 @@ export const hsmConnectorServiceFactory = ({
   hsmConnectorDAL,
   projectPermissionService,
   kmsDataKeyService,
-  gatewayV2Service,
-  gatewayPoolService,
-  gatewayV2DAL,
-  gatewayPoolDAL,
-  orgDAL,
+  gatewayConnectionService,
+  gatewayRoutingService,
+  gatewayReadService,
+  gatewayAttachService,
   licenseService
 }: THsmConnectorServiceFactoryDep) => {
-  const routing = hsmConnectorRoutingFactory({ gatewayV2Service, gatewayV2DAL, gatewayPoolService });
+  const routing = hsmConnectorRoutingFactory({ gatewayConnectionService, gatewayReadService, gatewayRoutingService });
 
   const assertGatewayBelongsToOrg = async (
     actorOrgId: string,
@@ -82,14 +80,14 @@ export const hsmConnectorServiceFactory = ({
     previousGatewayId?: string | null
   ) => {
     if (gatewayId) {
-      const gw = await gatewayV2DAL.findById(gatewayId);
+      const gw = await gatewayReadService.findGatewayById({ gatewayId });
       if (!gw || gw.orgId !== actorOrgId) {
         throw new NotFoundError({ message: `Gateway ${gatewayId} not found.` });
       }
-      await assertIndividualGatewayAllowed({ orgDAL, orgId: actorOrgId, gatewayId, previousGatewayId });
+      await gatewayAttachService.assertIndividualGatewayAllowed({ orgId: actorOrgId, gatewayId, previousGatewayId });
     }
     if (gatewayPoolId) {
-      const pool = await gatewayPoolDAL.findById(gatewayPoolId);
+      const pool = await gatewayReadService.findPoolById({ poolId: gatewayPoolId });
       if (!pool || pool.orgId !== actorOrgId) {
         throw new NotFoundError({ message: `Gateway pool ${gatewayPoolId} not found.` });
       }

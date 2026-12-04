@@ -1,5 +1,5 @@
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { AuditLogInfo } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TActorInput } from "@app/lib/types";
 
 import { PamAccountType } from "../pam/pam-enums";
@@ -47,7 +47,7 @@ export type TPamDiscoveryFactoryInput = {
   gatewayId: string;
   configuration: Record<string, unknown>;
   credentialAccounts: TDiscoveryCredentialAccount[];
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
 };
 
 export type TPamDiscoveryFactory = (input: TPamDiscoveryFactoryInput) => TPamDiscoveryProvider;

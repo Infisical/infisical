@@ -95,13 +95,13 @@ export const postgresDiscoveryFactory: TPamDiscoveryFactory = ({
   gatewayId,
   configuration,
   credentialAccounts,
-  gatewayV2Service
+  gatewayConnectionService
 }) => {
   const accounts = credentialAccounts.map(toPostgresAccount);
   const config = configuration as { hosts: string[] };
 
   const enumerateInstance = (host: string, port: number, account: TPostgresAccount) =>
-    executeWithGateway(host, port, gatewayId, gatewayV2Service, async (proxyPort) => {
+    executeWithGateway(host, port, gatewayId, gatewayConnectionService, async (proxyPort) => {
       const db = knex({
         client: "pg",
         connection: {
@@ -231,7 +231,7 @@ export const postgresDiscoveryFactory: TPamDiscoveryFactory = ({
     const open = await sweepReachableTargets(
       candidatePairs,
       gatewayId,
-      gatewayV2Service,
+      gatewayConnectionService,
       SWEEP_DIAL_TIMEOUT_MS,
       signal
     );

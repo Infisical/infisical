@@ -1,10 +1,10 @@
 import { AccessScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { AccountDeletion, TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { PgSqlLock } from "@app/keystore/keystore";
@@ -28,7 +28,7 @@ type TUserDeletionServiceFactoryDep = {
   usageMeteringService: TUsageMeteringService;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "deleteByPrincipals">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
   eventBusService: Pick<TEventBusService, "publish">;
 };
 
@@ -44,7 +44,7 @@ export const userDeletionServiceFactory = ({
   usageMeteringService,
   alertChannelRecipientDAL,
   pamSessionDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   eventBusService
 }: TUserDeletionServiceFactoryDep) => {
   const removeMyDuplicateAccounts = async (email: string, userId: string) => {
@@ -102,7 +102,7 @@ export const userDeletionServiceFactory = ({
         orgIds: memberOrgIds,
         userIds: [userId],
         pamSessionDAL,
-        gatewayV2Service,
+        gatewayConnectionService,
         eventBusService,
         tx
       });

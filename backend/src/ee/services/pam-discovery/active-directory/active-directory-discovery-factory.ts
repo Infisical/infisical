@@ -4,13 +4,13 @@ import ldapjs from "@infisical/ldapjs";
 import slugify from "@sindresorhus/slugify";
 import RE2 from "re2";
 
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { WinRmRpcEndpoint } from "@app/lib/gateway-v2/winrm-rpc";
 import { buildDomainBaseDN, getLdapAttribute, getLdapAttributeBuffer, searchLdap } from "@app/lib/ldap/ldap-search-fns";
 import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 
-import { TGatewayV2ServiceFactory } from "../../gateway-v2/gateway-v2-service";
 import { isDomainQualifiedUsername, toNetbiosUsername } from "../../pam-account/pam-account-schemas";
 import { PamAccountType } from "../../pam/pam-enums";
 import { DEFAULT_WINRM_PORT, executeWithGateway, winrmRpcWithGateway } from "../pam-discovery-fns";
@@ -27,7 +27,7 @@ const LDAP_TIMEOUT = 30 * 1000;
 const LDAP_PAGE_SIZE = 500;
 const TRAILING_HYPHENS_REGEX = new RE2(/-+$/);
 
-type TGatewayDep = Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
+type TGatewayDep = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
 type TLdapComputer = { cn: string; dNSHostName: string; objectGUID: string; resolvedIp?: string };
 type TLdapUser = { sAMAccountName: string; objectGUID: string };
 type TWinRmLocalUser = { Name: string };
@@ -64,10 +64,10 @@ const runLdap = <T>(
   conn: TAdConnection,
   credentials: { username: string; password?: string },
   gatewayId: string,
-  gatewayV2Service: TGatewayDep,
+  gatewayConnectionService: TGatewayDep,
   operation: (client: ldapjs.Client) => Promise<T>
 ): Promise<T> =>
-  executeWithGateway(conn.dcAddress, conn.port, gatewayId, gatewayV2Service, async (proxyPort) => {
+  executeWithGateway(conn.dcAddress, conn.port, gatewayId, gatewayConnectionService, async (proxyPort) => {
     const client = ldapjs.createClient({
       url: `${conn.useLdaps ? "ldaps" : "ldap"}://localhost:${proxyPort}`,
       connectTimeout: LDAP_TIMEOUT,
@@ -111,9 +111,9 @@ const resolveHostnamesViaDc = (
   computers: TLdapComputer[],
   conn: TAdConnection,
   gatewayId: string,
-  gatewayV2Service: TGatewayDep
+  gatewayConnectionService: TGatewayDep
 ): Promise<void> =>
-  executeWithGateway(conn.dcAddress, 53, gatewayId, gatewayV2Service, async (proxyPort) => {
+  executeWithGateway(conn.dcAddress, 53, gatewayId, gatewayConnectionService, async (proxyPort) => {
     for (const computer of computers) {
       const hostname = computer.dNSHostName || computer.cn;
       if (!hostname) {
@@ -147,14 +147,14 @@ const enumerateLocalUsers = async (
   password: string,
   winrm: TWinrmConfig,
   gatewayId: string,
-  gatewayV2Service: TGatewayDep
+  gatewayConnectionService: TGatewayDep
 ): Promise<TWinRmLocalUser[]> => {
   const targetAddress = computer.resolvedIp || computer.dNSHostName || computer.cn;
   const { accounts } = await winrmRpcWithGateway<{ accounts: TWinRmLocalUser[] }>({
     targetHost: targetAddress,
     targetPort: winrm.port,
     gatewayId,
-    gatewayV2Service,
+    gatewayConnectionService,
     endpoint: WinRmRpcEndpoint.EnumerateAccounts,
     credentials: buildWinrmCredentials(conn, password, winrm)
   });
@@ -232,14 +232,14 @@ const enumerateDependencies = async (
   password: string,
   winrm: TWinrmConfig,
   gatewayId: string,
-  gatewayV2Service: TGatewayDep
+  gatewayConnectionService: TGatewayDep
 ): Promise<TWinRmDependency[]> => {
   const targetAddress = computer.resolvedIp || computer.dNSHostName || computer.cn;
   const { dependencies } = await winrmRpcWithGateway<{ dependencies: TWinRmDependency[] }>({
     targetHost: targetAddress,
     targetPort: winrm.port,
     gatewayId,
-    gatewayV2Service,
+    gatewayConnectionService,
     endpoint: WinRmRpcEndpoint.EnumerateDependencies,
     credentials: buildWinrmCredentials(conn, password, winrm)
   });
@@ -250,7 +250,7 @@ export const activeDirectoryDiscoveryFactory: TPamDiscoveryFactory = ({
   gatewayId,
   configuration,
   credentialAccounts,
-  gatewayV2Service
+  gatewayConnectionService
 }) => {
   const [credentialAccount] = credentialAccounts;
   const connectionDetails = credentialAccount.connectionDetails as unknown as {
@@ -275,7 +275,7 @@ export const activeDirectoryDiscoveryFactory: TPamDiscoveryFactory = ({
   };
 
   const validateConnection = async () => {
-    await runLdap(conn, credentials, gatewayId, gatewayV2Service, async () => undefined).catch((err) => {
+    await runLdap(conn, credentials, gatewayId, gatewayConnectionService, async () => undefined).catch((err) => {
       throw new BadRequestError({
         message: `Unable to connect to Active Directory: ${err instanceof Error ? err.message : "unknown error"}`
       });
@@ -296,7 +296,7 @@ export const activeDirectoryDiscoveryFactory: TPamDiscoveryFactory = ({
       users: TLdapUser[];
       computers: TLdapComputer[];
       netbiosName: string | null;
-    }>(conn, credentials, gatewayId, gatewayV2Service, async (client) => {
+    }>(conn, credentials, gatewayId, gatewayConnectionService, async (client) => {
       const userEntries = await searchLdap(client, {
         baseDN,
         filter: "(&(objectClass=user)(objectCategory=person))",
@@ -378,7 +378,7 @@ export const activeDirectoryDiscoveryFactory: TPamDiscoveryFactory = ({
       // A DC unreachable on TCP/53 must not abort the whole scan (account enumeration already succeeded);
       // WinRM then falls back to the hostname, which resolves in environments where the gateway has DNS.
       try {
-        await resolveHostnamesViaDc(computers, conn, gatewayId, gatewayV2Service);
+        await resolveHostnamesViaDc(computers, conn, gatewayId, gatewayConnectionService);
       } catch (err) {
         logger.warn(err, `PAM AD discovery could not resolve hostnames via the DC; using hostnames [domain=${domain}]`);
       }
@@ -402,7 +402,14 @@ export const activeDirectoryDiscoveryFactory: TPamDiscoveryFactory = ({
         if (config.scanLocalAccounts) {
           try {
             // eslint-disable-next-line no-await-in-loop
-            const localUsers = await enumerateLocalUsers(computer, conn, password, winrm, gatewayId, gatewayV2Service);
+            const localUsers = await enumerateLocalUsers(
+              computer,
+              conn,
+              password,
+              winrm,
+              gatewayId,
+              gatewayConnectionService
+            );
 
             for (const u of localUsers.filter((lu) => lu.Name)) {
               discovered.push({
@@ -434,7 +441,7 @@ export const activeDirectoryDiscoveryFactory: TPamDiscoveryFactory = ({
               password,
               winrm,
               gatewayId,
-              gatewayV2Service
+              gatewayConnectionService
             );
 
             for (const dep of machineDeps) {

@@ -1,8 +1,11 @@
 import RE2 from "re2";
 
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { BadRequestError } from "@app/lib/errors";
 import { ADCS_DISPOSITION_ISSUED, AdcsEnrollResult, describeAdcsDisposition } from "@app/lib/gateway-v2/adcs-rpc";
 import { logger } from "@app/lib/logger";
@@ -17,8 +20,9 @@ const RE_CSR_NEWLINES = new RE2("\\s", "g");
 const RE_CRLF_NORMALIZE = new RE2("\\r\\n?", "g");
 
 type TAdcsNativeGatewayDeps = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayReadService: Pick<TGatewayReadService, "getGatewayById">;
 };
 
 /**
@@ -39,13 +43,15 @@ export const submitCsrToNativeAdcs = async (
   }
 ): Promise<{ certificate: string; certificateChain: string }> => {
   const { appConnectionId, csr, template } = params;
-  const { appConnectionDAL, kmsDataKeyService, gatewayV2Service, gatewayPoolService } = deps;
+  const { appConnectionDAL, kmsDataKeyService, gatewayConnectionService, gatewayRoutingService, gatewayReadService } =
+    deps;
 
   const adcsConnection = await getAdcsConnectionCredentials(appConnectionId, appConnectionDAL, kmsDataKeyService);
 
   const resolvedCaName = await resolveAdcsCaName(params.caName, async () => adcsConnection, {
-    gatewayV2Service,
-    gatewayPoolService
+    gatewayConnectionService,
+    gatewayRoutingService,
+    gatewayReadService
   });
 
   // MS-WCCE expects the CSR as base64-encoded DER PKCS#10.
@@ -58,7 +64,7 @@ export const submitCsrToNativeAdcs = async (
       caName: resolvedCaName,
       params: { template: template.trim(), csr: csrDerBase64 }
     },
-    { gatewayV2Service, gatewayPoolService }
+    { gatewayConnectionService, gatewayRoutingService, gatewayReadService }
   );
 
   if (enrollResult.disposition !== ADCS_DISPOSITION_ISSUED || !enrollResult.certificatePem) {

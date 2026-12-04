@@ -5,8 +5,7 @@ import forge from "node-forge";
 import RE2 from "re2";
 
 import { TCertificateSyncs } from "@app/db/schemas";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { logger } from "@app/lib/logger";
 import {
@@ -51,8 +50,8 @@ type TKempLoadMasterPkiSyncFactoryDeps = {
     | "claimExternalIdentifier"
   >;
   certificateDAL: Pick<TCertificateDALFactory, "findById">;
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 const getKempCredentials = (pkiSync: TPkiSyncWithCredentials): TKempCredentials => {
@@ -136,12 +135,12 @@ export const buildManagedCertNamePattern = (certificateNameSchema: string | unde
 export const kempLoadMasterPkiSyncFactory = ({
   certificateSyncDAL,
   certificateDAL,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService
 }: TKempLoadMasterPkiSyncFactoryDeps) => {
   const resolveGateway = async (pkiSync: TPkiSyncWithCredentials) => {
-    return gatewayPoolService
-      ? gatewayPoolService.resolveEffectiveGatewayId({
+    return gatewayRoutingService
+      ? gatewayRoutingService.resolveEffectiveGatewayId({
           gatewayId: pkiSync.connection.gatewayId,
           gatewayPoolId: pkiSync.connection.gatewayPoolId
         })
@@ -753,7 +752,7 @@ export const kempLoadMasterPkiSyncFactory = ({
 
     return executeKempLoadMasterOperationWithGateway(
       { gatewayId: effectiveGatewayId, credentials },
-      gatewayV2Service,
+      gatewayConnectionService,
       async (makeRequest) => {
         const existingCertNames = await listCertificateIdentifiers(makeRequest, baseUrl, headers);
         const existingSyncRecords = await certificateSyncDAL.findByPkiSyncId(pkiSync.id);
@@ -859,7 +858,7 @@ export const kempLoadMasterPkiSyncFactory = ({
 
     await executeKempLoadMasterOperationWithGateway(
       { gatewayId: effectiveGatewayId, credentials },
-      gatewayV2Service,
+      gatewayConnectionService,
       async (makeRequest) => {
         if (virtualServiceId) {
           try {

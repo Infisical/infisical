@@ -28,7 +28,7 @@ vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({
 }));
 
 const getPlatformConnectionDetailsByGatewayId = vi.fn();
-const gatewayV2Service = { getPlatformConnectionDetailsByGatewayId };
+const gatewayConnectionService = { getPlatformConnectionDetailsByGatewayId };
 
 const validate = (scopes?: DatabricksConnectionScope[], gatewayId?: string) =>
   validateDatabricksConnectionCredentials(
@@ -44,7 +44,7 @@ const validate = (scopes?: DatabricksConnectionScope[], gatewayId?: string) =>
         scopes
       }
     } as TDatabricksConnectionConfig,
-    gatewayV2Service
+    gatewayConnectionService
   );
 
 describe("validateDatabricksConnectionCredentials", () => {
@@ -176,7 +176,7 @@ describe("getDatabricksConnectionAccessToken", () => {
     connection.credentials.expiresAt = 0;
 
     await expect(
-      getDatabricksConnectionAccessToken(connection, { updateById: vi.fn() }, {} as never, { gatewayV2Service })
+      getDatabricksConnectionAccessToken(connection, { updateById: vi.fn() }, {} as never, { gatewayConnectionService })
     ).resolves.toBe("access-token");
     expect(safeSendRequest).not.toHaveBeenCalled();
     expect(sendRequest.mock.calls[0][0].url).toBe("https://localhost:4444/oidc/v1/token");

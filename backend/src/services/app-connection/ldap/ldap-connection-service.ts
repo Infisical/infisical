@@ -1,6 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { withCache } from "@app/lib/cache/with-cache";
 
@@ -23,8 +22,8 @@ type TGetAppConnectionFunc = (
 
 export const ldapConnectionService = (
   getAppConnection: TGetAppConnectionFunc,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">,
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">
 ) => {
   const listMachines = async (
@@ -45,7 +44,7 @@ export const ldapConnectionService = (
       fetcher: () =>
         listDirectoryMachines(
           { config: appConnection as unknown as TLdapConnectionConfig, search, limit },
-          { gatewayV2Service, gatewayPoolService, keyStore }
+          { gatewayConnectionService, gatewayRoutingService, keyStore }
         )
     });
   };
@@ -59,7 +58,7 @@ export const ldapConnectionService = (
     );
     return searchDirectoryGroups(
       { config: appConnection as unknown as TLdapConnectionConfig, search },
-      { gatewayV2Service, gatewayPoolService }
+      { gatewayConnectionService, gatewayRoutingService }
     ).catch(withActiveDirectoryErrors(appConnection));
   };
 

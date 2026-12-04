@@ -39,8 +39,8 @@ describe("checkMicrosoftAutoenrollmentRequestBeforeSigning", () => {
     certificateDAL: { findById: vi.fn(), primaryNode: vi.fn(() => "primary") },
     appConnectionDAL: { findById: vi.fn() },
     kmsDataKeyService: {},
-    gatewayV2Service: {},
-    gatewayPoolService: {}
+    gatewayConnectionService: {},
+    gatewayRoutingService: {}
   };
 
   const request = (overrides: Record<string, unknown> = {}) => ({

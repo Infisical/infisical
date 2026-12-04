@@ -1,6 +1,7 @@
 import RE2 from "re2";
 import { Client, ClientChannel } from "ssh2";
 
+import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -18,7 +19,6 @@ import {
   TSshConnectionConfig
 } from "@app/services/app-connection/ssh";
 
-import { TGatewayV2ServiceFactory } from "../../gateway-v2/gateway-v2-service";
 import { generatePassword } from "../shared/utils";
 import { hpIloRedfishClientFactory } from "./hp-ilo-redfish-client";
 import { HpIloRotationMethod } from "./hp-ilo-rotation-schemas";
@@ -136,7 +136,7 @@ const createIloConnection = (
 
 const rotateIloPasswordAsTarget = async (
   config: TSshConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
   username: string,
   password: string,
   newPassword: string
@@ -154,24 +154,28 @@ const rotateIloPasswordAsTarget = async (
     }
   };
 
-  await executeWithPotentialGateway(targetConfig, gatewayV2Service, async (targetHost, targetPort, addresses) => {
-    const conn = await createIloConnection(targetConfig, targetHost, targetPort, addresses);
-    try {
-      const command = `set /map1/accounts1/${username} password=${newPassword}`;
-      await executeIloShell(conn, command);
-    } finally {
-      conn.end();
+  await executeWithPotentialGateway(
+    targetConfig,
+    gatewayConnectionService,
+    async (targetHost, targetPort, addresses) => {
+      const conn = await createIloConnection(targetConfig, targetHost, targetPort, addresses);
+      try {
+        const command = `set /map1/accounts1/${username} password=${newPassword}`;
+        await executeIloShell(conn, command);
+      } finally {
+        conn.end();
+      }
     }
-  });
+  );
 };
 
 const rotateIloPasswordAsAdmin = async (
   config: TSshConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
   targetUsername: string,
   newPassword: string
 ): Promise<void> => {
-  await executeWithPotentialGateway(config, gatewayV2Service, async (targetHost, targetPort, addresses) => {
+  await executeWithPotentialGateway(config, gatewayConnectionService, async (targetHost, targetPort, addresses) => {
     const conn = await createIloConnection(config, targetHost, targetPort, addresses);
     try {
       const command = `set /map1/accounts1/${targetUsername} password=${newPassword}`;
@@ -184,7 +188,7 @@ const rotateIloPasswordAsAdmin = async (
 
 const verifyIloPassword = async (
   config: TSshConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
   username: string,
   password: string
 ): Promise<void> => {
@@ -202,10 +206,14 @@ const verifyIloPassword = async (
   };
 
   try {
-    await executeWithPotentialGateway(verifyConfig, gatewayV2Service, async (targetHost, targetPort, addresses) => {
-      const conn = await createIloConnection(verifyConfig, targetHost, targetPort, addresses);
-      conn.end();
-    });
+    await executeWithPotentialGateway(
+      verifyConfig,
+      gatewayConnectionService,
+      async (targetHost, targetPort, addresses) => {
+        const conn = await createIloConnection(verifyConfig, targetHost, targetPort, addresses);
+        conn.end();
+      }
+    );
   } catch (error) {
     throw new Error(`HP iLO password verification failed: ${(error as Error).message}`);
   }
@@ -215,12 +223,12 @@ export const hpIloRotationFactory: TRotationFactory<
   THpIloRotationWithConnection,
   THpIloRotationGeneratedCredentials,
   THpIloRotationInput["temporaryParameters"]
-> = (secretRotation, appConnectionDAL, kmsDataKeyService, gatewayV2Service, gatewayPoolService) => {
+> = (secretRotation, appConnectionDAL, kmsDataKeyService, gatewayConnectionService, gatewayRoutingService) => {
   const { connection, parameters, secretsMapping, activeIndex } = secretRotation;
   const { username, passwordRequirements, rotationMethod = HpIloRotationMethod.LoginAsRoot } = parameters;
 
   const $getIloClient = async (): Promise<THpIloClient> => {
-    const gatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+    const gatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: connection.gatewayId,
       gatewayPoolId: connection.gatewayPoolId
     });
@@ -232,7 +240,7 @@ export const hpIloRotationFactory: TRotationFactory<
             "The Login as Target rotation method requires an SSH Connection. Redfish Connections always rotate the password with the connection's credentials."
         });
 
-      return hpIloRedfishClientFactory({ credentials: connection.credentials, gatewayId }, gatewayV2Service);
+      return hpIloRedfishClientFactory({ credentials: connection.credentials, gatewayId }, gatewayConnectionService);
     }
 
     const sshConfig = {
@@ -246,15 +254,21 @@ export const hpIloRotationFactory: TRotationFactory<
     return {
       changePassword: async (targetUsername, newPassword, currentPassword) => {
         if (rotationMethod === HpIloRotationMethod.LoginAsTarget && currentPassword) {
-          await rotateIloPasswordAsTarget(sshConfig, gatewayV2Service, targetUsername, currentPassword, newPassword);
+          await rotateIloPasswordAsTarget(
+            sshConfig,
+            gatewayConnectionService,
+            targetUsername,
+            currentPassword,
+            newPassword
+          );
         } else {
-          await rotateIloPasswordAsAdmin(sshConfig, gatewayV2Service, targetUsername, newPassword);
+          await rotateIloPasswordAsAdmin(sshConfig, gatewayConnectionService, targetUsername, newPassword);
         }
         // We still verify if the password works by running a SSH login
         return { isNewPasswordVerified: false };
       },
       verifyPassword: (targetUsername, password) =>
-        verifyIloPassword(sshConfig, gatewayV2Service, targetUsername, password)
+        verifyIloPassword(sshConfig, gatewayConnectionService, targetUsername, password)
     };
   };
 

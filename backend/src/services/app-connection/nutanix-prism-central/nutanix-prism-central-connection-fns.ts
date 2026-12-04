@@ -3,7 +3,7 @@ import crypto from "crypto";
 import https from "https";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
@@ -62,17 +62,17 @@ export const executeNutanixOperationWithGateway = async <T>(
     credentials: TNutanixPrismCentralConnectionConfig["credentials"];
     method: NutanixPrismCentralConnectionMethod;
   },
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined,
   operation: (makeRequest: TNutanixMakeRequest) => Promise<T>
 ): Promise<T> => {
   const { gatewayId, credentials, method } = config;
   const { hostname, port: credPort } = credentials;
   const port = credPort ?? NUTANIX_DEFAULT_PORT;
 
-  if (gatewayId && gatewayV2Service) {
+  if (gatewayId && gatewayConnectionService) {
     await blockLocalAndPrivateIpAddresses(`https://${hostname}`, true);
 
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: hostname,
       targetPort: port
@@ -141,7 +141,7 @@ export const executeNutanixOperationWithGateway = async <T>(
 
 export const validateNutanixPrismCentralConnectionCredentials = async (
   config: TNutanixPrismCentralConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
 ) => {
   const { credentials } = config;
   const { hostname, port: credPort } = credentials;
@@ -151,7 +151,7 @@ export const validateNutanixPrismCentralConnectionCredentials = async (
   try {
     await executeNutanixOperationWithGateway(
       { gatewayId: config.gatewayId, credentials, method: config.method },
-      gatewayV2Service,
+      gatewayConnectionService,
       async (makeRequest) => {
         await makeRequest({
           method: "GET",
@@ -179,7 +179,7 @@ type TNutanixClusterResponse = {
 
 export const listNutanixClusters = async (
   config: TNutanixPrismCentralConnectionConfig,
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
 ): Promise<{ id: string; name: string }[]> => {
   const { credentials } = config;
   const { hostname, port: credPort } = credentials;
@@ -189,7 +189,7 @@ export const listNutanixClusters = async (
   try {
     return await executeNutanixOperationWithGateway(
       { gatewayId: config.gatewayId, credentials, method: config.method },
-      gatewayV2Service,
+      gatewayConnectionService,
       async (makeRequest) => {
         const { data: body } = await makeRequest<TNutanixClusterResponse>({
           method: "GET",

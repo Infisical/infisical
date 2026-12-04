@@ -1,6 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import {
   getGitHubEnvironments,
@@ -24,8 +23,8 @@ type TListGitHubEnvironmentsDTO = {
 
 export const githubConnectionService = (
   getAppConnection: TGetAppConnectionFunc,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">,
   gitHubAppDeps: TGitHubAppCredentialResolverDeps
 ) => {
   const listRepositories = async (connectionId: string, actor: TActorContext) => {
@@ -33,8 +32,8 @@ export const githubConnectionService = (
 
     const repositories = await getGitHubRepositories(
       appConnection,
-      gatewayV2Service,
-      gatewayPoolService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       gitHubAppDeps
     );
 
@@ -46,8 +45,8 @@ export const githubConnectionService = (
 
     const organizations = await getGitHubOrganizations(
       appConnection,
-      gatewayV2Service,
-      gatewayPoolService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       gitHubAppDeps
     );
 
@@ -59,8 +58,8 @@ export const githubConnectionService = (
 
     const environments = await getGitHubEnvironments(
       appConnection,
-      gatewayV2Service,
-      gatewayPoolService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       owner,
       repo,
       gitHubAppDeps

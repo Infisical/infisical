@@ -51,6 +51,7 @@ import { THoneyTokenConfigServiceFactory } from "@app/ee/services/honey-token-co
 import { THoneyTokenServiceFactory } from "@app/ee/services/honey-token/honey-token-service";
 import { TIdentityAuthTemplateServiceFactory } from "@app/ee/services/identity-auth-template";
 import { TInsightsServiceFactory } from "@app/ee/services/insights/insights-service";
+import { TKmipServerAuthServiceFactory } from "@app/ee/services/kmip-server/kmip-server-auth-service";
 import { TKmipServerServiceFactory } from "@app/ee/services/kmip-server/kmip-server-service";
 import { TKmipClientDALFactory } from "@app/ee/services/kmip/kmip-client-dal";
 import { TKmipOperationServiceFactory } from "@app/ee/services/kmip/kmip-operation-service";
@@ -461,6 +462,7 @@ declare module "fastify" {
     kmip: TKmipServiceFactory;
     kmipOperation: TKmipOperationServiceFactory;
     kmipServer: TKmipServerServiceFactory;
+    kmipServerAuth: TKmipServerAuthServiceFactory;
     secretRotationV2: TSecretRotationV2ServiceFactory;
     microsoftTeams: TMicrosoftTeamsServiceFactory;
     assumePrivileges: TAssumePrivilegeServiceFactory;

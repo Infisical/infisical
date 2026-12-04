@@ -3,7 +3,7 @@ import { XMLParser } from "fast-xml-parser";
 import https from "https";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
@@ -68,15 +68,15 @@ export const executeKempLoadMasterOperationWithGateway = async <T>(
     gatewayId?: string | null;
     credentials: TKempCredentials;
   },
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined,
   operation: (makeRequest: TKempRequestFn) => Promise<T>
 ): Promise<T> => {
   const { gatewayId, credentials } = config;
   const { hostname, port: credPort } = credentials;
   const port = credPort ?? KEMP_LOADMASTER_DEFAULT_PORT;
 
-  if (gatewayId && gatewayV2Service) {
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  if (gatewayId && gatewayConnectionService) {
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: hostname,
       targetPort: port
@@ -153,11 +153,11 @@ export const listKempVirtualServices = async (
     gatewayId?: string | null;
     credentials: TKempCredentials;
   },
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined
 ): Promise<TKempVirtualService[]> => {
   const baseUrl = getKempBaseUrl(config.credentials);
 
-  return executeKempLoadMasterOperationWithGateway(config, gatewayV2Service, async (makeRequest) => {
+  return executeKempLoadMasterOperationWithGateway(config, gatewayConnectionService, async (makeRequest) => {
     const payload = await makeRequest<string>({
       method: "GET",
       url: `${baseUrl}/access/listvs`,
@@ -194,7 +194,7 @@ export const listKempVirtualServices = async (
 
 export const validateKempLoadMasterConnectionCredentials = async (
   config: TKempLoadMasterConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
 ) => {
   const { credentials } = config;
   const baseUrl = getKempBaseUrl(credentials);
@@ -202,7 +202,7 @@ export const validateKempLoadMasterConnectionCredentials = async (
   try {
     await executeKempLoadMasterOperationWithGateway(
       { gatewayId: config.gatewayId, credentials },
-      gatewayV2Service,
+      gatewayConnectionService,
       async (makeRequest) => {
         const payload = await makeRequest<string>({
           method: "GET",

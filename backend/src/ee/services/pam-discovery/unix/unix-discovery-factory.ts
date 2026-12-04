@@ -70,7 +70,7 @@ export const unixDiscoveryFactory: TPamDiscoveryFactory = ({
   gatewayId,
   configuration,
   credentialAccounts,
-  gatewayV2Service
+  gatewayConnectionService
 }) => {
   const accounts = credentialAccounts.map(toUnixAccount);
   const config = configuration as { cidrRanges: string[] };
@@ -86,7 +86,7 @@ export const unixDiscoveryFactory: TPamDiscoveryFactory = ({
       host,
       account.port,
       gatewayId,
-      gatewayV2Service,
+      gatewayConnectionService,
       ENUMERATION_COMMAND,
       account.credentials,
       SSH_EXEC_TIMEOUT_MS,
@@ -162,7 +162,13 @@ export const unixDiscoveryFactory: TPamDiscoveryFactory = ({
         message: `Scan expands to ${sweepTargets.length} host-port combinations, exceeding the limit of ${MAX_SWEEP_TARGETS}. Reduce the target ranges or the number of distinct credential ports.`
       });
     }
-    const open = await sweepReachableTargets(sweepTargets, gatewayId, gatewayV2Service, SWEEP_DIAL_TIMEOUT_MS, signal);
+    const open = await sweepReachableTargets(
+      sweepTargets,
+      gatewayId,
+      gatewayConnectionService,
+      SWEEP_DIAL_TIMEOUT_MS,
+      signal
+    );
 
     const hostsToScan = targets.filter(
       (host) => accounts.some((a) => a.host === host) || usablePorts.some((port) => open.has(`${host}:${port}`))

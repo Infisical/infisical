@@ -113,10 +113,15 @@ const createService = ({
     transaction: vi.fn().mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb({}))
   };
 
-  const gatewayV2DAL = {
-    find: vi.fn().mockImplementation(({ id }: { id: string }) => (liveGatewayV2Ids.includes(id) ? [{ id }] : []))
+  const gatewayReadService = {
+    findGatewayById: vi
+      .fn()
+      .mockImplementation(({ gatewayId }: { gatewayId: string }) =>
+        liveGatewayV2Ids.includes(gatewayId) ? { id: gatewayId } : null
+      ),
+    findPoolById: vi.fn().mockResolvedValue(null)
   };
-  const gatewayPoolDAL = { findById: vi.fn().mockResolvedValue(null) };
+  const gatewayAttachService = { assertIndividualGatewayAllowed: vi.fn().mockResolvedValue(undefined) };
   const auditLogCreate = vi.fn();
   const identityLdapAuthDAL = { updateByTemplateId: vi.fn().mockResolvedValue([{ identityId: "identity-id" }]) };
   const getProjectPermission = vi.fn().mockResolvedValue(Permission.fromRules({ rules: projectRules }));
@@ -127,9 +132,8 @@ const createService = ({
     identityLdapAuthDAL,
     identityKubernetesAuthDAL,
     identityOidcAuthDAL,
-    gatewayV2DAL,
-    gatewayPoolDAL,
-    orgDAL: { findById: vi.fn().mockResolvedValue({ requireGatewayPools: false }) },
+    gatewayReadService,
+    gatewayAttachService,
     orgPermissionService: {
       getOrgPermission: vi.fn().mockResolvedValue(Permission.fromRules({ rules: orgRules })),
       getGrantPermissions: vi.fn().mockResolvedValue([])

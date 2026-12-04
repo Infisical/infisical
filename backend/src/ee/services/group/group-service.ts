@@ -2,6 +2,7 @@ import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor, Membership, TGroupMemberService } from "@app/domains/platform/access-control/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionGroupActions,
@@ -13,7 +14,6 @@ import {
   TClearPersonalValuesInProjectsDeps
 } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { terminatePamSessionsLosingGroupAccess } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
@@ -83,7 +83,7 @@ type TGroupServiceFactoryDep = {
   membershipGroupService: Pick<TMembershipGroupServiceFactory, "detachGroupFromOrg" | "bumpIdentityRevocationVersions">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails">;
   eventBusService: Pick<TEventBusService, "publish">;
   agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
   groupMemberService: Pick<TGroupMemberService, "within">;
@@ -110,7 +110,7 @@ export const groupServiceFactory = ({
   membershipGroupService,
   pamAccountDAL,
   pamSessionDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   eventBusService,
   agentVaultPersonalValueDAL,
   groupMemberService
@@ -120,7 +120,7 @@ export const groupServiceFactory = ({
     pamAccountDAL,
     pamSessionDAL,
     userDAL,
-    gatewayV2Service,
+    gatewayConnectionService,
     eventBusService
   };
 

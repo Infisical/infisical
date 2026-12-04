@@ -1,7 +1,10 @@
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 /* eslint-disable no-continue, no-await-in-loop */
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -42,8 +45,9 @@ type TCaAutoRenewalQueueFactoryDep = {
   >;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayReadService: Pick<TGatewayReadService, "getGatewayById">;
 };
 
 export type TCaAutoRenewalQueueFactory = ReturnType<typeof caAutoRenewalQueueFactory>;
@@ -59,8 +63,9 @@ export const caAutoRenewalQueueFactory = ({
   internalCertificateAuthorityService,
   appConnectionDAL,
   kmsDataKeyService,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService,
+  gatewayReadService
 }: TCaAutoRenewalQueueFactoryDep) => {
   /**
    * Shared helper that handles the full Venafi certificate issuance flow:
@@ -310,7 +315,7 @@ export const caAutoRenewalQueueFactory = ({
         template: destinationConfig.template,
         caName: destinationConfig.caName
       },
-      { appConnectionDAL, kmsDataKeyService, gatewayV2Service, gatewayPoolService }
+      { appConnectionDAL, kmsDataKeyService, gatewayConnectionService, gatewayRoutingService, gatewayReadService }
     );
 
     await internalCertificateAuthorityService.importCertToCa({

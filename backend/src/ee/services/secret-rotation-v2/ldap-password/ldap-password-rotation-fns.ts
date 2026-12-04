@@ -115,8 +115,8 @@ export const ldapPasswordRotationFactory: TRotationFactory<
   secretRotation,
   appConnectionDAL,
   kmsDataKeyService,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   _keyStore,
   _instanceConfigService,
   passwordValidationContext
@@ -128,7 +128,7 @@ export const ldapPasswordRotationFactory: TRotationFactory<
   let resolvedConnection: typeof connection | undefined;
   const getResolvedConnection = async () => {
     if (!resolvedConnection) {
-      const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+      const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
         gatewayId: connection.gatewayId,
         gatewayPoolId: connection.gatewayPoolId
       });
@@ -144,7 +144,7 @@ export const ldapPasswordRotationFactory: TRotationFactory<
       const conn = await getResolvedConnection();
       await executeWithPotentialGateway(
         { ...conn, credentials: { ...conn.credentials, ...verifyOpts } },
-        gatewayV2Service,
+        gatewayConnectionService,
         async () => {}
       );
     } catch (error) {
@@ -240,7 +240,7 @@ export const ldapPasswordRotationFactory: TRotationFactory<
       try {
         await executeWithPotentialGateway(
           { ...conn, credentials: targetCredentials },
-          gatewayV2Service,
+          gatewayConnectionService,
           async (client) => {
             let userDn: string;
             try {

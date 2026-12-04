@@ -69,12 +69,12 @@ const makePayload = (keys: string[]) =>
     flatten: () => Object.fromEntries(keys.map((key) => [key, { value: `value-of-${key}` }]))
   }) as any;
 
-const gatewayV2Service = {} as any;
-const gatewayPoolService = { resolveEffectiveGatewayId: vi.fn(async ({ gatewayId }) => gatewayId ?? null) } as any;
+const gatewayConnectionService = {} as any;
+const gatewayRoutingService = { resolveEffectiveGatewayId: vi.fn(async ({ gatewayId }) => gatewayId ?? null) } as any;
 const gitHubAppDeps = {} as any;
 
 const runSync = (secretSync: any, payload: any) =>
-  GithubSyncFns.syncSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService, gitHubAppDeps);
+  GithubSyncFns.syncSecrets(secretSync, payload, gatewayConnectionService, gatewayRoutingService, gitHubAppDeps);
 
 const httpError = (status: number, { headers = {}, data = {} }: { headers?: any; data?: any } = {}) =>
   new AxiosError("Request failed", undefined, undefined, undefined, {
@@ -524,8 +524,8 @@ describe("GithubSyncFns.removeSecrets", () => {
     await GithubSyncFns.removeSecrets(
       makeSync(orgConfig(GitHubSyncSecretType.Dependabot)),
       makePayload(["A", "B"]),
-      gatewayV2Service,
-      gatewayPoolService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       gitHubAppDeps
     );
 
@@ -546,8 +546,8 @@ describe("GithubSyncFns.removeSecrets", () => {
     await GithubSyncFns.removeSecrets(
       makeSync(repoConfig(GitHubSyncSecretType.Codespaces)),
       makePayload(["A", "B"]),
-      gatewayV2Service,
-      gatewayPoolService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       gitHubAppDeps
     );
 

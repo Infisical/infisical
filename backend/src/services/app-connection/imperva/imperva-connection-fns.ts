@@ -1,7 +1,7 @@
 import { AxiosError, AxiosRequestConfig } from "axios";
 import https from "https";
 
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -139,19 +139,19 @@ const buildDirectRequestFn =
 // One tunnel per host per operation, not per request: each proxy costs a relay connection.
 export const withImpervaOperation = async <T>(
   config: { gatewayId?: string | null; credentials: TImpervaCredentials },
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined,
   operation: (makeRequest: TImpervaRequestFn) => Promise<T>
 ): Promise<T> => {
   const { gatewayId, credentials } = config;
 
   if (!gatewayId) return operation(buildDirectRequestFn(credentials));
 
-  if (!gatewayV2Service) {
+  if (!gatewayConnectionService) {
     throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
   }
 
   const resolveTarget = async (targetHost: string) => {
-    const details = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const details = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost,
       targetPort: IMPERVA_HTTPS_PORT
@@ -230,10 +230,10 @@ type TImpervaSitesResponse = {
 
 export const listImpervaSites = async (
   config: { gatewayId?: string | null; credentials: TImpervaCredentials },
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined
 ): Promise<TImpervaSite[]> => {
   try {
-    return await withImpervaOperation(config, gatewayV2Service, async (makeRequest) => {
+    return await withImpervaOperation(config, gatewayConnectionService, async (makeRequest) => {
       const sites: TImpervaSite[] = [];
 
       let page = 0;
@@ -283,12 +283,12 @@ export const listImpervaSites = async (
 
 export const validateImpervaConnectionCredentials = async (
   config: TImpervaConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
 ) => {
   const { credentials } = config;
 
   try {
-    await withImpervaOperation({ gatewayId: config.gatewayId, credentials }, gatewayV2Service, (makeRequest) =>
+    await withImpervaOperation({ gatewayId: config.gatewayId, credentials }, gatewayConnectionService, (makeRequest) =>
       makeRequest<TImpervaSitesResponse>({
         method: "GET",
         host: IMPERVA_REST_HOST,

@@ -142,7 +142,7 @@ describe("executeWithRfc2136Client", () => {
 
     await executeWithRfc2136Client(
       connection(53, { gatewayId: GATEWAY_ID }),
-      { gatewayV2Service: { getPlatformConnectionDetailsByGatewayId } as never },
+      { gatewayConnectionService: { getPlatformConnectionDetailsByGatewayId } as never },
       async (client) => {
         await client.checkKey();
         await client.checkKey();
@@ -174,7 +174,7 @@ describe("executeWithRfc2136Client", () => {
     await expect(
       executeWithRfc2136Client(
         connection(53, { gatewayId: GATEWAY_ID }),
-        { gatewayV2Service: { getPlatformConnectionDetailsByGatewayId: async () => undefined } as never },
+        { gatewayConnectionService: { getPlatformConnectionDetailsByGatewayId: async () => undefined } as never },
         (client) => client.checkKey()
       )
     ).rejects.toBeInstanceOf(NotFoundError);
