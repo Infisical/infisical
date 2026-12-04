@@ -104,6 +104,7 @@ export const LdapConfigDialog = ({
   const { data } = sso.useLdapConfig(orgId);
   const create = sso.useCreateLdapConfig();
   const update = sso.useUpdateLdapConfig();
+  const remove = sso.useDeleteLdapConfig();
   const test = sso.useTestLdapConnection();
   const formId = useId();
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -130,21 +131,7 @@ export const LdapConfigDialog = ({
   const handleLdapSoftDelete = async () => {
     setDeleting(true);
     try {
-      await update.mutateAsync({
-        organizationId: orgId,
-        isActive: false,
-        url: "",
-        bindDN: "",
-        bindPass: "",
-        searchBase: "",
-        searchFilter: "",
-        uniqueUserAttribute: "",
-        groupSearchBase: "",
-        groupSearchFilter: "",
-        caCert: "",
-        clientCertificate: "",
-        clientKeyCertificate: ""
-      });
+      await remove.mutateAsync({ organizationId: orgId });
       saved("Successfully deleted LDAP configuration");
       setIsDeleteOpen(false);
     } catch (error) {

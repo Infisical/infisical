@@ -17,6 +17,7 @@ import type {
 import type { TGroupOrgMembership } from "@app/hooks/api/groups/types";
 import type {
   useCreateLDAPConfig,
+  useDeleteLDAPConfig,
   useTestLDAPConnection,
   useUpdateLDAPConfig
 } from "@app/hooks/api/ldapConfig/mutations";
@@ -123,6 +124,7 @@ export type SsoAdapter = {
   useLdapConfig: (orgId: string) => V4QueryResult<LdapConfig | null>;
   useCreateLdapConfig: V4Mutation<VariablesOf<typeof useCreateLDAPConfig>, unknown>;
   useUpdateLdapConfig: V4Mutation<VariablesOf<typeof useUpdateLDAPConfig>, unknown>;
+  useDeleteLdapConfig: V4Mutation<VariablesOf<typeof useDeleteLDAPConfig>, unknown>;
   useTestLdapConnection: V4Mutation<VariablesOf<typeof useTestLDAPConnection>, unknown>;
   useLdapGroupMaps: (ldapConfigId: string) => V4QueryResult<LDAPGroupMap[]>;
   useCreateLdapGroupMap: V4Mutation<

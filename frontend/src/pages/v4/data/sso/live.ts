@@ -19,6 +19,7 @@ import { githubOrgSyncConfigQueryKeys } from "@app/hooks/api/githubOrgSyncConfig
 import {
   useCreateLDAPConfig,
   useCreateLDAPGroupMapping,
+  useDeleteLDAPConfig,
   useDeleteLDAPGroupMapping,
   useTestLDAPConnection,
   useUpdateLDAPConfig
@@ -63,6 +64,7 @@ export const ssoLive: SsoAdapter = {
   useLdapConfig: useGetLDAPConfig,
   useCreateLdapConfig: useCreateLDAPConfig,
   useUpdateLdapConfig: useUpdateLDAPConfig,
+  useDeleteLdapConfig: useDeleteLDAPConfig,
   useTestLdapConnection: useTestLDAPConnection,
   useLdapGroupMaps: useGetLDAPGroupMaps,
   useCreateLdapGroupMap: useCreateLDAPGroupMapping,

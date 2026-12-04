@@ -316,6 +316,11 @@ export const ssoDemo: SsoAdapter = {
     );
     return {};
   }),
+  useDeleteLdapConfig: fixtureMutation(() => {
+    ldap.update(() => null);
+    ldapGroupMaps.update(() => []);
+    return {};
+  }),
   useTestLdapConnection: fixtureMutation(() => true),
   useLdapGroupMaps: () => ready(ldapGroupMaps.use()),
   useCreateLdapGroupMap: fixtureMutation(({ ldapConfigId, ldapGroupCN, groupSlug }) => {
