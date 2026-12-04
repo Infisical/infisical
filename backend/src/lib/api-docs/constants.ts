@@ -4286,6 +4286,11 @@ export const SecretSyncs = {
       resourceName: "The name of the Coolify resource to sync secrets to.",
       scope:
         "The application variables to sync secrets to: 'production', or 'preview' for the variables Coolify gives preview deployments. Services and databases only have 'production'. Defaults to 'production'."
+    },
+    BUILDKITE: {
+      organizationSlug: "The slug of the Buildkite organization that owns the cluster to sync secrets to.",
+      clusterId: "The ID of the Buildkite cluster to sync secrets to.",
+      clusterName: "The name of the Buildkite cluster to sync secrets to."
     }
   }
 };

@@ -298,6 +298,7 @@
                       "integrations/secret-syncs/bitbucket"
                     ]
                   },
+                  "integrations/secret-syncs/buildkite",
                   "integrations/secret-syncs/camunda",
                   "integrations/secret-syncs/checkly",
                   "integrations/secret-syncs/chef",
@@ -3767,6 +3768,19 @@
                           "api-reference/endpoints/secret-syncs/bitbucket/sync-secrets",
                           "api-reference/endpoints/secret-syncs/bitbucket/import-secrets",
                           "api-reference/endpoints/secret-syncs/bitbucket/remove-secrets"
+                        ]
+                      },
+                      {
+                        "group": "Buildkite",
+                        "pages": [
+                          "api-reference/endpoints/secret-syncs/buildkite/list",
+                          "api-reference/endpoints/secret-syncs/buildkite/get-by-id",
+                          "api-reference/endpoints/secret-syncs/buildkite/get-by-name",
+                          "api-reference/endpoints/secret-syncs/buildkite/create",
+                          "api-reference/endpoints/secret-syncs/buildkite/update",
+                          "api-reference/endpoints/secret-syncs/buildkite/delete",
+                          "api-reference/endpoints/secret-syncs/buildkite/sync-secrets",
+                          "api-reference/endpoints/secret-syncs/buildkite/remove-secrets"
                         ]
                       },
                       {

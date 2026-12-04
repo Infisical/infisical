@@ -326,7 +326,8 @@ export type TAuditLogSecretSync =
   | "daytona"
   | "keeper-password-manager"
   | "jenkins"
-  | "coolify";
+  | "coolify"
+  | "buildkite";
 
 export type TAuditLogSecretSyncImportBehavior = "prioritize-source" | "prioritize-destination";
 

@@ -12,7 +12,7 @@ A Buildkite connection authenticates Infisical to Buildkite with an [API access 
 Buildkite issues API access tokens to a user, not to an organization, so Infisical acts as the user who created the token.
 
 <Note>
-    This guide only authenticates Infisical with Buildkite. Once the app connection is ready, you can use it to set up integrations.
+    This guide only authenticates Infisical with Buildkite. Once the app connection is ready, you can [use it to set up integrations](#step-3-configure-integrations).
 </Note>
 
 ## Prerequisites
@@ -77,3 +77,11 @@ When you submit the form, Infisical checks that Buildkite accepts the token and 
 <Check>
     Your Buildkite app connection is ready to use.
 </Check>
+
+## Step 3: Configure integrations
+
+Now that your Buildkite app connection is configured, you can use it to set up the following integration:
+
+<Card title="Buildkite sync" icon="refresh-cw" href="/integrations/secret-syncs/buildkite">
+    Sync secrets from Infisical to Buildkite secrets in a cluster.
+</Card>

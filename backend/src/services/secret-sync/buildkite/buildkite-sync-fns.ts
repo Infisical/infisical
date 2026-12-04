@@ -1,0 +1,198 @@
+/* eslint-disable no-await-in-loop */
+import { isAxiosError } from "axios";
+
+import { logger } from "@app/lib/logger";
+import { buildkiteRequest, getBuildkiteErrorMessage, listBuildkiteItems } from "@app/services/app-connection/buildkite";
+import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
+
+import { SecretSyncError } from "../secret-sync-errors";
+import { SECRET_SYNC_NAME_MAP } from "../secret-sync-maps";
+import { TSecretSyncPayload } from "../secret-sync-payload";
+import { TSecretMap } from "../secret-sync-types";
+import {
+  BUILDKITE_MAX_SECRET_VALUE_BYTES,
+  BUILDKITE_SECRET_KEY_RULE,
+  isValidBuildkiteSecretKey
+} from "./buildkite-sync-constants";
+import { TBuildkiteSecret, TBuildkiteSyncWithCredentials } from "./buildkite-sync-types";
+
+// A sync makes one request per secret, which a per-user limit of requests per minute stops long before the sync is done
+const WAIT_ON_RATE_LIMIT = { waitOnRateLimit: true };
+
+const getSecretsPath = ({ destinationConfig: { organizationSlug, clusterId } }: TBuildkiteSyncWithCredentials) =>
+  `/v2/organizations/${encodeURIComponent(organizationSlug)}/clusters/${encodeURIComponent(clusterId)}/secrets`;
+
+const toSyncError = (error: unknown, message: string, secretKey?: string) => {
+  const status = isAxiosError(error) ? error.response?.status : undefined;
+
+  // Retrying a request Buildkite refused only delays the failure
+  return new SecretSyncError({
+    message: `${message}: ${getBuildkiteErrorMessage(error)}`,
+    secretKey,
+    shouldRetry: !(status && [400, 401, 403, 404, 422].includes(status))
+  });
+};
+
+const listBuildkiteSecrets = async (secretSync: TBuildkiteSyncWithCredentials) => {
+  try {
+    return await listBuildkiteItems<TBuildkiteSecret>(
+      secretSync.connection.credentials.apiToken,
+      getSecretsPath(secretSync),
+      WAIT_ON_RATE_LIMIT
+    );
+  } catch (error) {
+    throw toSyncError(error, "Failed to list Buildkite secrets");
+  }
+};
+
+const deleteBuildkiteSecret = async (secretSync: TBuildkiteSyncWithCredentials, secret: TBuildkiteSecret) => {
+  try {
+    await buildkiteRequest(
+      secretSync.connection.credentials.apiToken,
+      { method: "DELETE", path: `${getSecretsPath(secretSync)}/${encodeURIComponent(secret.id)}` },
+      WAIT_ON_RATE_LIMIT
+    );
+  } catch (error) {
+    if (isAxiosError(error) && error.response?.status === 404) return;
+
+    throw toSyncError(error, `Failed to delete Buildkite secret '${secret.key}'`, secret.key);
+  }
+};
+
+const writeBuildkiteSecret = async (
+  secretSync: TBuildkiteSyncWithCredentials,
+  key: string,
+  value: string,
+  existing?: TBuildkiteSecret
+) => {
+  const secretsPath = getSecretsPath(secretSync);
+
+  try {
+    await buildkiteRequest(
+      secretSync.connection.credentials.apiToken,
+      existing
+        ? { method: "PUT", path: `${secretsPath}/${encodeURIComponent(existing.id)}/value`, data: { value } }
+        : { method: "POST", path: secretsPath, data: { key, value } },
+      WAIT_ON_RATE_LIMIT
+    );
+  } catch (error) {
+    throw toSyncError(error, `Failed to write Buildkite secret '${key}'`, key);
+  }
+};
+
+const assertSecretsFitBuildkite = (secretMap: TSecretMap) => {
+  const keys = Object.keys(secretMap);
+
+  const invalidKeys = keys.filter((key) => !isValidBuildkiteSecretKey(key));
+  if (invalidKeys.length) {
+    throw new SecretSyncError({
+      secretKey: invalidKeys[0],
+      shouldRetry: false,
+      message: `${invalidKeys.length} secret ${
+        invalidKeys.length === 1 ? "key is" : "keys are"
+      } not a valid Buildkite secret key: ${invalidKeys.join(", ")}. ${BUILDKITE_SECRET_KEY_RULE}`
+    });
+  }
+
+  const keysByLowerCase = new Map<string, string[]>();
+  keys.forEach((key) => {
+    const group = keysByLowerCase.get(key.toLowerCase()) ?? [];
+    keysByLowerCase.set(key.toLowerCase(), [...group, key]);
+  });
+  const sameKeys = [...keysByLowerCase.values()].find((group) => group.length > 1);
+  if (sameKeys) {
+    throw new SecretSyncError({
+      secretKey: sameKeys[0],
+      shouldRetry: false,
+      message: `Secrets ${sameKeys.join(", ")} would be the same Buildkite secret, because Buildkite secret keys are case-insensitive. Rename all but one of them.`
+    });
+  }
+
+  const oversizedKeys = keys.filter(
+    (key) => Buffer.byteLength(secretMap[key].value, "utf8") > BUILDKITE_MAX_SECRET_VALUE_BYTES
+  );
+  if (oversizedKeys.length) {
+    throw new SecretSyncError({
+      secretKey: oversizedKeys[0],
+      shouldRetry: false,
+      message: `The value of ${oversizedKeys.join(", ")} is larger than the ${BUILDKITE_MAX_SECRET_VALUE_BYTES} bytes a Buildkite secret can hold.`
+    });
+  }
+};
+
+export const BuildkiteSyncFns = {
+  async getSecrets(secretSync: TBuildkiteSyncWithCredentials): Promise<TSecretMap> {
+    // Buildkite never returns a secret's value
+    throw new Error(`${SECRET_SYNC_NAME_MAP[secretSync.destination]} does not support importing secrets.`);
+  },
+
+  async syncSecrets(secretSync: TBuildkiteSyncWithCredentials, payload: TSecretSyncPayload) {
+    const secretMap = payload.flatten();
+    const {
+      environment,
+      syncOptions: { disableSecretDeletion, keySchema }
+    } = secretSync;
+
+    // Checked before anything is written, so a run doesn't stop part way with a message naming only one key
+    assertSecretsFitBuildkite(secretMap);
+
+    const secrets = await listBuildkiteSecrets(secretSync);
+    const isOwned = (secret: TBuildkiteSecret) => matchesSchema(secret.key, environment?.slug || "", keySchema);
+    const isStale = (secret: TBuildkiteSecret) =>
+      !disableSecretDeletion && isOwned(secret) && !Object.hasOwn(secretMap, secret.key);
+
+    const secretsByKey = new Map(secrets.map((secret) => [secret.key, secret]));
+    const secretsByLowerCaseKey = new Map(secrets.map((secret) => [secret.key.toLowerCase(), secret]));
+
+    // A key that differs only in case from an existing secret can't be created until that secret is gone. If this sync
+    // would delete it anyway, as after a secret is renamed in Infisical, it is deleted first; otherwise nothing is written.
+    const renamedSecrets: TBuildkiteSecret[] = [];
+    const conflicts: { key: string; existingKey: string }[] = [];
+    Object.keys(secretMap).forEach((key) => {
+      const sameKeySecret = secretsByLowerCaseKey.get(key.toLowerCase());
+      if (!sameKeySecret || sameKeySecret.key === key) return;
+
+      if (isStale(sameKeySecret)) renamedSecrets.push(sameKeySecret);
+      else conflicts.push({ key, existingKey: sameKeySecret.key });
+    });
+
+    if (conflicts.length) {
+      throw new SecretSyncError({
+        secretKey: conflicts[0].key,
+        shouldRetry: false,
+        message: `Buildkite secret keys are case-insensitive, and the cluster already has a secret this sync doesn't manage for ${conflicts
+          .map(({ key, existingKey }) => `'${key}' (Buildkite has '${existingKey}')`)
+          .join(", ")}. Rename the secret in Infisical or delete it in Buildkite.`
+      });
+    }
+
+    for (const secret of renamedSecrets) {
+      await deleteBuildkiteSecret(secretSync, secret);
+    }
+
+    for (const [key, { value }] of Object.entries(secretMap)) {
+      if (!value) {
+        // Buildkite refuses a blank value
+        logger.info(`Skipping Buildkite secret with no value [syncId=${secretSync.id}] [key=${key}]`);
+        // eslint-disable-next-line no-continue
+        continue;
+      }
+
+      await writeBuildkiteSecret(secretSync, key, value, secretsByKey.get(key));
+    }
+
+    const renamedIds = new Set(renamedSecrets.map(({ id }) => id));
+    for (const secret of secrets) {
+      if (isStale(secret) && !renamedIds.has(secret.id)) await deleteBuildkiteSecret(secretSync, secret);
+    }
+  },
+
+  async removeSecrets(secretSync: TBuildkiteSyncWithCredentials, payload: TSecretSyncPayload) {
+    const secretMap = payload.flatten();
+    const secrets = await listBuildkiteSecrets(secretSync);
+
+    for (const secret of secrets) {
+      if (Object.hasOwn(secretMap, secret.key)) await deleteBuildkiteSecret(secretSync, secret);
+    }
+  }
+};
