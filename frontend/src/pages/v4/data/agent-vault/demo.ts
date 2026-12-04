@@ -22,6 +22,8 @@ import type {
   TAgentVaultProductMember,
   TAgentVaultSession,
   TAgentVaultSessionActor,
+  TAgentVaultSessionLlmUsage,
+  TAgentVaultSessionLogLlmCall,
   TAgentVaultServiceHook,
   TAgentVaultSessionService,
   TAgentVaultSessionSkill,
@@ -304,6 +306,94 @@ const SESSION_SKILLS: Partial<Record<number, TAgentVaultSessionSkill[]>> = {
   ]
 };
 
+const DEMO_LLM_USAGE: Record<number, TAgentVaultSessionLlmUsage> = {
+  1: {
+    estimatedCostUsd: 0.4187,
+    requests: 4,
+    inputTokens: 79_872,
+    outputTokens: 5_128,
+    cacheReadInputTokens: 36_000,
+    cacheWriteInputTokens: 4_096,
+    unpricedRequests: 0,
+    unknownRequests: 1,
+    models: [
+      {
+        provider: "anthropic",
+        model: "claude-sonnet-4-5",
+        requests: 3,
+        inputTokens: 79_872,
+        outputTokens: 5_128,
+        cacheReadInputTokens: 36_000,
+        cacheWriteInputTokens: 4_096,
+        webSearchRequests: 0,
+        estimatedCostUsd: 0.4187,
+        unpricedRequests: 0,
+        calls: 3,
+        unpricedCalls: 0
+      }
+    ],
+    unknown: [{ provider: "openai", reason: "stream_without_usage", requests: 1 }]
+  },
+  4: {
+    estimatedCostUsd: 1284.5531,
+    requests: 18_420,
+    inputTokens: 412_883_104,
+    outputTokens: 19_204_551,
+    cacheReadInputTokens: 288_120_430,
+    cacheWriteInputTokens: 41_002_118,
+    unpricedRequests: 212,
+    unknownRequests: 37,
+    models: [
+      {
+        provider: "anthropic",
+        model: "claude-opus-4-1-incident-investigation-long-context-preview",
+        requests: 9_884,
+        inputTokens: 301_220_400,
+        outputTokens: 12_880_120,
+        cacheReadInputTokens: 240_118_000,
+        cacheWriteInputTokens: 38_400_118,
+        webSearchRequests: 0,
+        estimatedCostUsd: 1102.3311,
+        unpricedRequests: 0,
+        calls: 10_412,
+        unpricedCalls: 0
+      },
+      {
+        provider: "openai",
+        model: "gpt-5-mini",
+        requests: 8_324,
+        inputTokens: 98_442_310,
+        outputTokens: 5_911_002,
+        cacheReadInputTokens: 48_002_430,
+        cacheWriteInputTokens: 0,
+        webSearchRequests: 1_240,
+        estimatedCostUsd: 182.222,
+        unpricedRequests: 0,
+        calls: 8_324,
+        unpricedCalls: 0
+      },
+      {
+        provider: "anthropic",
+        model: "claude-sonnet-4-5",
+        requests: 212,
+        inputTokens: 13_220_394,
+        outputTokens: 413_429,
+        cacheReadInputTokens: 0,
+        cacheWriteInputTokens: 2_602_000,
+        webSearchRequests: 0,
+        estimatedCostUsd: 0,
+        unpricedRequests: 212,
+        calls: 212,
+        unpricedCalls: 212
+      }
+    ],
+    unknown: [
+      { provider: "openai", reason: "stream_without_usage", requests: 31 },
+      { provider: "anthropic", reason: "incomplete", requests: 6 }
+    ]
+  }
+};
+
 const bundleRef = (bundle: number | null, index: number): TAgentVaultSession["accessBundle"] => {
   if (bundle !== null) return { id: uuid("b1", bundle + 1), name: "" };
   return index === seeds.length - 1 ? { id: null, name: "Legacy billing" } : null;
@@ -325,7 +415,7 @@ seedDemoProject("agent-platform", {
       services,
       skills: SESSION_SKILLS[index] ?? [],
       stats: null,
-      llmUsage: null
+      llmUsage: DEMO_LLM_USAGE[index] ?? null
     })
   )
 });
@@ -420,7 +510,52 @@ const releaseNotesLog = (): TLogEntry[] => [
   http(905, "GET", "uploads.github.com", "/repos/acme/web/releases/assets", 502, Failed)
 ];
 
+const llmCall = (
+  model: string,
+  inputTokens: number,
+  outputTokens: number,
+  cacheReadInputTokens = 0,
+  cacheWrite5mInputTokens = 0
+): TAgentVaultSessionLogLlmCall => ({
+  model,
+  inputTokens,
+  outputTokens,
+  cacheReadInputTokens,
+  cacheWrite5mInputTokens,
+  cacheWrite1hInputTokens: 0,
+  cacheWrite30mInputTokens: 0,
+  cacheWrite12hInputTokens: 0,
+  webSearchRequests: 0
+});
+
+const llmRequests = (secondsIn: number[]): TLogEntry[] =>
+  secondsIn.map((seconds, step) => {
+    if (step === 2)
+      return {
+        ...http(seconds, "POST", "api.openai.com", "/v1/chat/completions", 200, Brokered, "openai"),
+        llm: { provider: "openai", streamed: true, unknownReason: "stream_without_usage" }
+      };
+    return {
+      ...http(seconds, "POST", "api.anthropic.com", "/v1/messages", 200, Brokered, "anthropic"),
+      llm: {
+        provider: "anthropic",
+        model: "claude-sonnet-4-5",
+        streamed: true,
+        calls: [
+          llmCall(
+            "claude-sonnet-4-5",
+            18_432 + step * 2_048,
+            1_210 + step * 96,
+            12_000,
+            step ? 0 : 4_096
+          )
+        ]
+      }
+    };
+  });
+
 const refundTriageLog = (): TLogEntry[] => [
+  ...llmRequests([40, 520, 900, 1_300]),
   http(3, "GET", "app.infisical.com", "/api/v1/agent-vault/session/services", 200, Discovery),
   http(12, "GET", "acme.zendesk.com", "/api/v2/tickets/2291.json", 200, Brokered, "zendesk"),
   http(18, "PUT", "acme.zendesk.com", "/api/v2/tickets/2291.json", 200, Brokered, "zendesk"),
@@ -527,6 +662,33 @@ const incidentLog = (): TLogEntry[] =>
       );
     if (step % 53 === 11)
       return http(secondsIn, "GET", "api.datadoghq.com", "/api/v1/query", 504, Failed);
+    if (step % 41 === 3)
+      return {
+        ...http(secondsIn, "POST", "api.anthropic.com", "/v1/messages", 200, Brokered, "anthropic"),
+        llm:
+          step % 82 === 3
+            ? { provider: "anthropic", streamed: true, unknownReason: "incomplete" }
+            : {
+                provider: "anthropic",
+                model: "claude-opus-4-1-incident-investigation-long-context-preview",
+                streamed: true,
+                calls: [
+                  {
+                    ...llmCall(
+                      "claude-opus-4-1-incident-investigation-long-context-preview",
+                      184_220,
+                      9_812,
+                      142_000,
+                      21_400
+                    ),
+                    speed: "fast",
+                    serviceTier: "priority",
+                    inferenceGeo: "us"
+                  },
+                  llmCall("claude-sonnet-4-5", 12_004, 640)
+                ]
+              }
+      };
     return step % 3 === 0
       ? http(
           secondsIn,

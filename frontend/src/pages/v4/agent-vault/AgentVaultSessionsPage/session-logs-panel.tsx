@@ -25,6 +25,7 @@ import {
 } from "@app/helpers/agentVaultSessionLogs";
 import { isInfisicalCloud } from "@app/helpers/platform";
 import {
+  AgentVaultServiceType,
   AgentVaultSessionLogDecision,
   AgentVaultSessionLogStorageType,
   AgentVaultSessionStatus
@@ -50,6 +51,7 @@ import { v4Path } from "../../links";
 import { UpgradeDialog } from "../AgentVaultSettingsPage/session-logs/upgrade-dialog";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServiceIcon } from "../resources/shared";
+import { SessionLogLlmRequest } from "./session-llm-usage";
 import { SessionLogDetailsDialog } from "./session-log-details-dialog";
 import {
   chunkIdTime,
@@ -283,7 +285,13 @@ const LOG_COLUMNS: DataTableColumn<TAgentVaultSessionLogRecord>[] = [
     header: "Request",
     grow: true,
     mono: true,
-    text: (record) => sessionLogRequestSummary(record) ?? ""
+    text: (record) => sessionLogRequestSummary(record) ?? "",
+    render: (record) =>
+      record.llm && record.serviceType !== AgentVaultServiceType.Mcp ? (
+        <SessionLogLlmRequest path={record.path} llm={record.llm} />
+      ) : (
+        sessionLogRequestSummary(record)
+      )
   },
   {
     id: "upstream",

@@ -34,6 +34,7 @@ import { NoExpiry } from "../../components/no-expiry";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { ServiceIcon } from "../resources/shared";
+import { SessionLlmCostDetail } from "./session-llm-usage";
 import { SessionLogsPanel } from "./session-logs-panel";
 import {
   actorName,
@@ -467,6 +468,14 @@ const SessionStrip = ({
             {session.stats.requests.toLocaleString()}
             {session.stats.brokered !== null &&
               ` (${session.stats.brokered.toLocaleString()} brokered)`}
+          </DetailValue>
+        </Detail>
+      )}
+      {session.llmUsage && (
+        <Detail>
+          <DetailLabel>Estimated cost</DetailLabel>
+          <DetailValue>
+            <SessionLlmCostDetail usage={session.llmUsage} />
           </DetailValue>
         </Detail>
       )}
