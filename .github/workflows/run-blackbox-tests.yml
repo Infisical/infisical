@@ -121,19 +121,15 @@ jobs:
           - { kind: isolated, shard: 2/3 }
           - { kind: isolated, shard: 3/3 }
     steps:
-      - name: Free up disk space
-        uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
-        with:
-          tool-cache: true
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: false
-          swap-storage: true
-          docker-images: true
-
+      # A shard runs a slice of the packages, so it fits on the runner's disk without the
+      # cleanup step one job running every package needed. The suites read only tests/,
+      # backend/ and the files at the root (infra.RepoRoot, build-versions.env).
       - name: ☁️ Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: |
+            tests
+            backend
 
       - name: 🔧 Setup Go
         uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
@@ -177,6 +173,10 @@ jobs:
         env:
           INFISICAL_TEST_IMAGE: infisical-test:ci
 
+      - name: Report disk space
+        if: always()
+        run: df -h /
+
       - name: Upload container logs
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -199,19 +199,15 @@ jobs:
           - { kind: isolated, shard: 1/2 }
           - { kind: isolated, shard: 2/2 }
     steps:
-      - name: Free up disk space
-        uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
-        with:
-          tool-cache: true
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: false
-          swap-storage: true
-          docker-images: true
-
+      # A shard runs a slice of the packages, so it fits on the runner's disk without the
+      # cleanup step one job running every package needed. The suites read only tests/,
+      # backend/ and the files at the root (infra.RepoRoot, build-versions.env).
       - name: ☁️ Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: |
+            tests
+            backend
 
       - name: 🔧 Setup Go
         uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
@@ -254,6 +250,10 @@ jobs:
         working-directory: tests
         env:
           INFISICAL_TEST_IMAGE: infisical-test:ci
+
+      - name: Report disk space
+        if: always()
+        run: df -h /
 
       - name: Upload container logs
         if: failure()
