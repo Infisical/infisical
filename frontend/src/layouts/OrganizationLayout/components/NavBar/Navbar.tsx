@@ -718,7 +718,7 @@ export const Navbar = () => {
             {canSwitchToV4 && (
               <DropdownMenuItem onSelect={switchToV4}>
                 <ArrowLeftRight />
-                Switch to new UI
+                Switch to New UI
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
