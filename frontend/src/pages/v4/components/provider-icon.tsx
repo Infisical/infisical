@@ -22,6 +22,7 @@ const providerIconVariants: Record<string, { onLight?: string; onDark?: string }
   "OpenAIWhite.png": { onLight: "OpenAI.png" },
   "Railway.png": { onLight: "Railway.on-light.png" },
   "Remix.png": { onLight: "Remix.on-light.png" },
+  "Sentry.svg": { onLight: "Sentry.on-light.svg" },
   "SSH.png": { onLight: "SSH.on-light.png" },
   "UltraDNS.png": { onLight: "UltraDNS.on-light.png" },
   "Vault.png": { onDark: "Vault.on-dark.png" },

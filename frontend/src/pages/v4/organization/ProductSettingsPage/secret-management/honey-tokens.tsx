@@ -11,6 +11,12 @@ import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { CodeBlock } from "@infisical/cipher/ui/code-block";
 import { Combobox } from "@infisical/cipher/ui/combobox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@infisical/cipher/ui/dropdown-menu";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
@@ -357,14 +363,24 @@ export const HoneyTokensCard = ({ canSetup }: { canSetup: boolean }) => {
         action={
           <Inline gap={8} wrap={false}>
             {config && (
-              <Button
-                variant="outline"
-                loading={testConnection.isPending}
-                disabledReason={reason}
-                onClick={verify}
-              >
-                Verify connection
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    icon="more"
+                    iconOnly
+                    loading={testConnection.isPending}
+                  >
+                    More actions for AWS honey tokens
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem disabledReason={reason} onSelect={verify}>
+                    Verify connection
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
             <Button
               variant={config ? "outline" : "accent"}
