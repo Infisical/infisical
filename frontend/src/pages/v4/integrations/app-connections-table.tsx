@@ -25,7 +25,6 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { buildGitHubAppUrl } from "@app/helpers/appConnections";
-import { getProjectDisplayName } from "@app/helpers/project";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import type { TAppConnection } from "@app/hooks/api/appConnections/types";
 import { GitHubConnectionMethod } from "@app/hooks/api/appConnections/types/github-connection";
@@ -39,7 +38,7 @@ import { ProviderLabel, providerMedia } from "../components/provider-label";
 import { usePageSize } from "../components/use-page-size";
 import { useV4Adapter } from "../data/adapters";
 import { orgHref } from "../links";
-import { projectBase } from "../shell/navigation";
+import { productOf, projectBase } from "../shell/navigation";
 import {
   AddConnectionSheet,
   ConnectionCredentialsSheet,
@@ -157,10 +156,12 @@ const useConnectionColumns = (connections: TAppConnection[], scope: AppConnectio
   const isProject = scope.kind === "project";
   const gitHubLink = useGitHubAppLinks(connections, isProject ? scope.projectId : undefined);
   const { data: certInstance } = useV4Adapter("certificates").useInstanceState(orgId);
-  const projectName = (row: TAppConnection) =>
-    row.project
-      ? getProjectDisplayName(row.project, Boolean(certInstance?.isMultiInstance))
-      : "Organization";
+  const projectName = (row: TAppConnection) => {
+    if (!row.project) return "Organization";
+    if (row.project.type === ProjectType.CertificateManager && !certInstance?.isMultiInstance)
+      return productOf(row.project.type).label;
+    return row.project.name;
+  };
   const projectHref = (project: NonNullable<TAppConnection["project"]>) =>
     orgHref(
       orgId,
