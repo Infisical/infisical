@@ -157,4 +157,31 @@ func TestVercelSecretSync_IntegrationOwnedRecords(t *testing.T) {
 		require.Equal(t, vercel.Env{ID: "env_legacy", Key: "API_KEY", Value: "new", ConfigurationID: "icfg_legacy"},
 			vercel.Env{ID: envs[0].ID, Key: envs[0].Key, Value: envs[0].Value, ConfigurationID: envs[0].ConfigurationID})
 	})
+
+	t.Run("should keep the other environments of a variable created through another Vercel integration", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		proj, syncID, fake := setupVercel(t)
+		fake.Seed(t, vercel.SeedEnv(vercelProject, vercel.Env{
+			ID: "env_legacy", Key: "API_KEY", Value: "old", Target: []string{"production", "preview"}, ConfigurationID: "icfg_legacy",
+		}))
+		secretmanager.CreateSecret(t, proj, "dev", "API_KEY", "new")
+
+		// Action
+		got := syncVercel(t, proj, syncID)
+
+		// Assert
+		require.Equalf(t, "succeeded", got.status, "the sync failed: %s", got.message)
+		byID := map[string]vercel.Env{}
+		for _, e := range fake.Envs(t, vercelProject) {
+			byID[e.ID] = vercel.Env{Value: e.Value, Target: e.Target, ConfigurationID: e.ConfigurationID}
+		}
+		require.Len(t, byID, 2)
+		require.Equal(t, vercel.Env{Value: "old", Target: []string{"preview"}, ConfigurationID: "icfg_legacy"}, byID["env_legacy"])
+		delete(byID, "env_legacy")
+		for _, e := range byID {
+			require.Equal(t, vercel.Env{Value: "new", Target: []string{"production"}}, e)
+		}
+	})
 }

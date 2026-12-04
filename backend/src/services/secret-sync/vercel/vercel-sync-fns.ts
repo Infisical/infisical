@@ -32,7 +32,7 @@ const MIN_RATE_LIMIT_DELAY_MS = 3000;
 const RATE_LIMIT_JITTER_RATIO = 0.5;
 const ONGOING_UPDATE_DELAY_MS = 1000;
 const WRITE_BATCH_SIZE = 100;
-// A replaced shared env var is deleted before its replacement is written, so a failed create leaves those keys
+// A replaced variable is deleted before its replacement is written, so a failed create leaves those keys
 // missing until the sync is retried. Replacing a few at a time keeps that to a few keys.
 const REPLACEMENT_BATCH_SIZE = 10;
 const PER_VARIABLE_CONCURRENCY = 5;
@@ -420,14 +420,15 @@ const deleteProjectSecrets = async (
   );
 
 // Only used for records an upsert can't write over (see syncSecrets), since Vercel takes one update at a time.
+// The body starts from the record's own key, type and scope, so only what an item overrides changes.
 const updateProjectSecrets = async (
   apiToken: string,
   destinationConfig: ProjectDestinationConfig,
-  items: { secret: VercelApiSecret; value: string }[]
+  items: { secret: VercelApiSecret; changes: { value?: string; target?: string[]; customEnvironmentIds?: string[] } }[]
 ) => {
   const limit = pLimit(PER_VARIABLE_CONCURRENCY);
   await Promise.all(
-    items.map(({ secret, value }) =>
+    items.map(({ secret, changes }) =>
       limit(async () => {
         try {
           await withVercelRetry(() =>
@@ -435,11 +436,11 @@ const updateProjectSecrets = async (
               `${IntegrationUrls.VERCEL_API_URL}/v9/projects/${destinationConfig.app}/env/${secret.id}?teamId=${destinationConfig.teamId}`,
               {
                 ...(secret.type !== "sensitive" && { key: secret.key }),
-                value,
                 type: secret.type,
                 target: secret.target,
                 customEnvironmentIds: secret.customEnvironmentIds ?? [],
-                ...(secret.gitBranch ? { gitBranch: secret.gitBranch } : {})
+                ...(secret.gitBranch ? { gitBranch: secret.gitBranch } : {}),
+                ...changes
               },
               vercelRequestConfig(apiToken)
             )
@@ -869,6 +870,8 @@ export const VercelSyncFns = {
     // A record created through a Vercel integration (such as Infisical's old Vercel integration) carries its
     // configurationId, and an upsert refuses to write over it with "already exists". Those are updated by id,
     // or deleted and recreated when they must switch between sensitive and not, which an update can't do.
+    // One that also covers other environments has this sync's environment detached from it instead, so the
+    // others keep their value and the upsert gives this environment a record of its own.
     const integrationOwned = Object.keys(secretMap).flatMap((key) => {
       const owned = ownedSecretsByKey.get(key);
       return owned?.configurationId ? [owned] : [];
@@ -877,20 +880,53 @@ export const VercelSyncFns = {
       (owned) => (owned.type === "sensitive") !== (typeFor(owned) === "sensitive")
     );
     const updatedById = integrationOwned.filter((owned) => !replaced.includes(owned));
-    const updatedKeys = new Set(updatedById.map((owned) => owned.key));
+    const writtenSeparately = new Set(integrationOwned.map((owned) => owned.key));
+    const sharedIntegrationRecords = vercelSecrets.filter(
+      (vercelSecret) =>
+        vercelSecret.configurationId &&
+        vercelSecret.key in secretMap &&
+        isProjectRecordMerged(vercelSecret) &&
+        projectRecordMatchesSyncScope(vercelSecret, projectDestinationConfig)
+    );
 
-    await deleteProjectSecrets(apiToken, projectDestinationConfig, replaced);
+    const toUpsertItem = (key: string) => {
+      const owned = ownedSecretsByKey.get(key);
+      // Upsert clears a comment it isn't sent.
+      return {
+        key,
+        value: secretMap[key].value,
+        type: typeFor(owned),
+        ...(owned?.comment ? { comment: owned.comment } : {})
+      };
+    };
+
+    await updateProjectSecrets(
+      apiToken,
+      projectDestinationConfig,
+      sharedIntegrationRecords.map((secret) => ({
+        secret,
+        changes: {
+          target: secret.target.filter((env) => env !== projectDestinationConfig.env),
+          customEnvironmentIds: (secret.customEnvironmentIds ?? []).filter((id) => id !== projectDestinationConfig.env)
+        }
+      }))
+    );
+
+    for await (const batch of chunkArray(replaced, REPLACEMENT_BATCH_SIZE)) {
+      await deleteProjectSecrets(apiToken, projectDestinationConfig, batch);
+      await upsertProjectSecrets(
+        apiToken,
+        projectDestinationConfig,
+        batch.map((secret) => toUpsertItem(secret.key))
+      );
+    }
 
     await upsertProjectSecrets(
       apiToken,
       projectDestinationConfig,
-      Object.entries(secretMap)
-        .filter(([key]) => !updatedKeys.has(key))
-        .map(([key, { value }]) => {
-          const owned = ownedSecretsByKey.get(key);
-          // Upsert clears a comment it isn't sent.
-          return { key, value, type: typeFor(owned), ...(owned?.comment ? { comment: owned.comment } : {}) };
-        })
+      Object.keys(secretMap)
+        .filter((key) => !writtenSeparately.has(key))
+        .map(toUpsertItem)
     );
 
     // Sensitive values can't be read back, so those are always written.
@@ -900,7 +936,7 @@ export const VercelSyncFns = {
       projectDestinationConfig,
       updatedById
         .filter((secret, i) => secret.type === "sensitive" || currentValues[i].value !== secretMap[secret.key].value)
-        .map((secret) => ({ secret, value: secretMap[secret.key].value }))
+        .map((secret) => ({ secret, changes: { value: secretMap[secret.key].value } }))
     );
 
     // Delete secrets if disableSecretDeletion is not set

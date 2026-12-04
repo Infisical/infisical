@@ -371,6 +371,62 @@ describe("Vercel project sync batching", () => {
       expect(patch).not.toHaveBeenCalled();
     });
 
+    it("replaces a few at a time, recreating each batch before deleting the next or writing other keys", async () => {
+      const keys = Array.from({ length: 12 }, (_, i) => `KEY_${i}`);
+      serve(
+        keys.map((key) => fromIntegration(key)),
+        {}
+      );
+      del.mockResolvedValue({ data: {} });
+      post.mockResolvedValueOnce({ data: { failed: [] } }).mockResolvedValueOnce({
+        data: { failed: [{ error: { code: "envs_size_too_large", message: "Too large", envVarKey: "KEY_10" } }] }
+      });
+      const sensitiveSync = {
+        ...sync,
+        destinationConfig: { ...sync.destinationConfig, sensitive: true }
+      } as TVercelSyncWithCredentials;
+
+      const error = await VercelSyncFns.syncSecrets(sensitiveSync, payloadOf([...keys, "UNRELATED"])).catch(
+        (e: unknown) => e
+      );
+
+      expect(error).toMatchObject({ secretKey: "KEY_10", shouldRetry: false });
+      expect(del.mock.calls.map((call) => (call[1] as { data: { ids: string[] } }).data.ids.length)).toEqual([10, 2]);
+      expect(post.mock.calls.map((call) => (call[1] as { key: string }[]).map((item) => item.key))).toEqual([
+        keys.slice(0, 10),
+        keys.slice(10)
+      ]);
+      expect(del.mock.invocationCallOrder[1]).toBeGreaterThan(post.mock.invocationCallOrder[0]);
+    });
+
+    it("detaches this environment from one that covers others, leaving their value, before upserting", async () => {
+      serve(
+        [
+          fromIntegration("SHARED", { target: [VercelEnvironmentType.Production, VercelEnvironmentType.Preview] }),
+          fromIntegration("OTHER_ENVS", { target: [VercelEnvironmentType.Preview, VercelEnvironmentType.Development] })
+        ],
+        {}
+      );
+      patch.mockResolvedValue({ data: {} });
+      post.mockResolvedValue({ data: { failed: [] } });
+
+      await VercelSyncFns.syncSecrets(sync, payloadOf(["SHARED", "OTHER_ENVS"]));
+
+      expect(patch).toHaveBeenCalledTimes(1);
+      expect(patch.mock.calls[0][0]).toContain("/env/id-SHARED");
+      expect(patch.mock.calls[0][1]).toEqual({
+        key: "SHARED",
+        type: "encrypted",
+        target: [VercelEnvironmentType.Preview],
+        customEnvironmentIds: []
+      });
+      expect(patch.mock.invocationCallOrder[0]).toBeLessThan(post.mock.invocationCallOrder[0]);
+      expect(post.mock.calls[0][1]).toEqual([
+        expect.objectContaining({ key: "SHARED", target: [VercelEnvironmentType.Production] }),
+        expect.objectContaining({ key: "OTHER_ENVS", target: [VercelEnvironmentType.Production] })
+      ]);
+    });
+
     it("names the key of a failed update", async () => {
       serve([fromIntegration("A")], { A: "old" });
       post.mockResolvedValue({ data: { failed: [] } });
