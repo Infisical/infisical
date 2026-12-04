@@ -1,6 +1,6 @@
 import net from "net";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { isBase64 } from "@app/lib/base64";
 import {
@@ -252,7 +252,12 @@ export const validateRfc2136ConnectionCredentials = async (
       );
     }
   } catch (error) {
-    if (error instanceof BadRequestError || error instanceof NotFoundError || error instanceof RuleViolationError) {
+    if (
+      error instanceof BadRequestError ||
+      error instanceof NotFoundError ||
+      error instanceof RuleViolationError ||
+      error instanceof EntityNotFoundError
+    ) {
       throw error;
     }
     throw toValidationError(error);
