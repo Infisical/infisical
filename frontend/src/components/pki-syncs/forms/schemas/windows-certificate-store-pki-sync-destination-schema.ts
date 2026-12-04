@@ -91,9 +91,7 @@ const WindowsCertificateStoreSyncOptionsSchema = z.object({
       // The same key the server uses to refuse a binding listed twice, so the error shows on the field.
       const seen = new Set<string>();
       bindings?.forEach((binding, index) => {
-        const key = `${binding.sni ? "SNI " : ""}${binding.ipAddress.toLowerCase()}:${binding.port}:${(
-          binding.hostname ?? ""
-        ).toLowerCase()}`;
+        const key = `${binding.ipAddress.toLowerCase()}:${binding.port}:${(binding.hostname ?? "").toLowerCase()}`;
         if (seen.has(key)) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,

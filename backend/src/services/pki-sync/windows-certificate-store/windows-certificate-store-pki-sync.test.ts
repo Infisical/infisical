@@ -75,6 +75,14 @@ describe("Windows Certificate Store options", () => {
     expect(options({ iisBindings: [binding, { ...binding, hostname: "other.example.com" }] }).success).toBe(true);
   });
 
+  test("rejects the same binding listed with SNI on and off", () => {
+    const shop = { ...binding, hostname: "shop.example.com" };
+    const parsed = options({ iisBindings: [shop, { ...shop, sni: true }] });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.message).toBe("Binding *:443:shop.example.com is listed twice");
+    expect(options({ iisBindings: [shop, { ...shop, sni: true, hostname: "other.example.com" }] }).success).toBe(true);
+  });
+
   test("rejects host command variables that name files", () => {
     expect(options({ postSyncCommand: "Write-Output {{commonName}}" }).success).toBe(true);
     expect(options({ postSyncCommand: "Get-Item {{certificatePath}}" }).success).toBe(false);

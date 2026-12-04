@@ -89,7 +89,7 @@ export const WindowsIisBindingSchema = z
   });
 
 const bindingKey = (binding: z.infer<typeof WindowsIisBindingSchema>) =>
-  `${binding.sni ? "SNI " : ""}${binding.ipAddress.toLowerCase()}:${binding.port}:${(binding.hostname ?? "").toLowerCase()}`;
+  `${binding.ipAddress.toLowerCase()}:${binding.port}:${(binding.hostname ?? "").toLowerCase()}`;
 
 export const WindowsCertificateStorePkiSyncConfigSchema = z.object({
   store: z
