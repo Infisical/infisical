@@ -553,3 +553,62 @@ describe("ProjectPrivilegeService reads and deletes", () => {
     await expect(notAUser).rejects.toThrow(EntityNotFoundError);
   });
 });
+
+describe("ProjectPrivilegeService user privileges by id", () => {
+  const LINKED = { isLinkedToAccessApproval: true, accessApprovalRequestId: "request-1", policyApproverUserIds: [] };
+
+  test("should update, read and delete a user's privilege from its id alone, naming its user and project", async () => {
+    // Setup
+    const { service, seedMembers } = setup();
+    await seedMembers();
+    const created = await create(service, readSecrets);
+    const input = { actor: actorContext(), privilegeId: created.id };
+
+    // Action
+    const updated = await service.updateUserPrivilege({ ...input, changes: { name: "renamed" } });
+    const read = await service.getUserPrivilege(input);
+    const deleted = await service.deleteUserPrivilege(input);
+
+    // Assert
+    expect(updated).toMatchObject({ id: created.id, name: "renamed", userId: TARGET_ID, projectId: PROJECT_ID });
+    expect(read).toMatchObject({ id: created.id, name: "renamed", userId: TARGET_ID, projectId: PROJECT_ID });
+    expect(deleted).toMatchObject({ id: created.id, userId: TARGET_ID, projectId: PROJECT_ID });
+    await expect(service.getUserPrivilege(input)).rejects.toThrow(EntityNotFoundError);
+  });
+
+  test("should refuse changing or deleting a privilege an access approval request created", async () => {
+    // Setup
+    const { service, accessControl, seedMembers } = setup();
+    await seedMembers();
+    const created = await create(service, readSecrets);
+    accessControl.privilegeStore.approvals.set(created.id, LINKED);
+    const input = { actor: actorContext(), privilegeId: created.id };
+
+    // Action
+    const update = service.updateUserPrivilege({ ...input, changes: { name: "renamed" } });
+    const remove = service.deleteUserPrivilege(input);
+
+    // Assert
+    await expect(update).rejects.toThrow(
+      new RuleViolationError({ message: "Cannot update a privilege that was created from an access approval request" })
+    );
+    await expect(remove).rejects.toThrow(
+      new RuleViolationError({ message: "Cannot delete a privilege that was created from an access approval request" })
+    );
+  });
+
+  test("should answer an identity's privilege as not found on the user methods", async () => {
+    // Setup
+    const { service, seedMembers } = setup();
+    await seedMembers();
+    const created = await create(service, readSecrets, { target: identity });
+
+    // Action
+    const result = service.getUserPrivilege({ actor: actorContext(), privilegeId: created.id });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new EntityNotFoundError({ message: `Privilege with id ${created.id} not found` })
+    );
+  });
+});

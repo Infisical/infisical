@@ -1,5 +1,10 @@
 import { AccessScope, TAdditionalPrivileges } from "@app/db/schemas";
-import { type TActorContext, type TActorContextBase, type TPrincipalActor } from "@app/domains/lib/actor-context";
+import {
+  Actor,
+  type TActorContext,
+  type TActorContextBase,
+  type TPrincipalActor
+} from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import {
   Privilege,
@@ -51,6 +56,8 @@ export type TUpdateProjectPrivilegeInput = TTargetInput & {
   };
 };
 
+export type TUserPrivilegeView = TPrivilegeView & { userId: string; projectId: string };
+
 export type TProjectPrivilegeService = {
   createPrivilege(input: TCreateProjectPrivilegeInput): Promise<TPrivilegeView>;
   updatePrivilege(input: TUpdateProjectPrivilegeInput): Promise<TPrivilegeView>;
@@ -67,7 +74,15 @@ export type TProjectPrivilegeService = {
     orgId: string;
     membershipId: string;
   }): Promise<{ userId: string; projectId: string }>;
-  isLinkedToAccessApproval(privilegeId: string): Promise<boolean>;
+  // By id alone, for the user routes that name no project. A privilege an access approval request created or
+  // granted is refused before the actor's permission is checked: clients rely on that order.
+  updateUserPrivilege(input: {
+    actor: TActorContext;
+    privilegeId: string;
+    changes: TUpdateProjectPrivilegeInput["changes"];
+  }): Promise<TUserPrivilegeView>;
+  deleteUserPrivilege(input: { actor: TActorContext; privilegeId: string }): Promise<TUserPrivilegeView>;
+  getUserPrivilege(input: { actor: TActorContext; privilegeId: string }): Promise<TUserPrivilegeView>;
 };
 
 const toView = (privilege: Privilege): TPrivilegeView => ({
@@ -264,8 +279,72 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     return { userId: membership.actor.id, projectId: membership.projectId as string };
   }
 
-  isLinkedToAccessApproval(privilegeId: string): Promise<boolean> {
-    return this.privilegeService.isLinkedToAccessApproval(privilegeId);
+  async updateUserPrivilege({
+    actor,
+    privilegeId,
+    changes
+  }: {
+    actor: TActorContext;
+    privilegeId: string;
+    changes: TUpdateProjectPrivilegeInput["changes"];
+  }): Promise<TUserPrivilegeView> {
+    const existing = await this.findUserPrivilege(privilegeId);
+    if (existing.grantId) {
+      throw new RuleViolationError({
+        message: "Cannot update a privilege that was granted through an access approval request"
+      });
+    }
+    if (await this.privilegeService.isLinkedToAccessApproval(privilegeId)) {
+      throw new RuleViolationError({
+        message: "Cannot update a privilege that was created from an access approval request"
+      });
+    }
+    const { userId, projectId } = existing;
+    const privilege = await this.updatePrivilege({
+      actor,
+      projectId,
+      target: Actor.user(userId),
+      privilegeId,
+      changes
+    });
+    return { ...privilege, userId, projectId };
+  }
+
+  async deleteUserPrivilege({
+    actor,
+    privilegeId
+  }: {
+    actor: TActorContext;
+    privilegeId: string;
+  }): Promise<TUserPrivilegeView> {
+    const { userId, projectId } = await this.findUserPrivilege(privilegeId);
+    if (await this.privilegeService.isLinkedToAccessApproval(privilegeId)) {
+      throw new RuleViolationError({
+        message: "Cannot delete a privilege that was created from an access approval request"
+      });
+    }
+    const privilege = await this.deletePrivilege({ actor, projectId, target: Actor.user(userId), privilegeId });
+    return { ...privilege, userId, projectId };
+  }
+
+  async getUserPrivilege({
+    actor,
+    privilegeId
+  }: {
+    actor: TActorContext;
+    privilegeId: string;
+  }): Promise<TUserPrivilegeView> {
+    const { userId, projectId } = await this.findUserPrivilege(privilegeId);
+    const privilege = await this.getPrivilege({ actor, projectId, target: Actor.user(userId), privilegeId });
+    return { ...privilege, userId, projectId };
+  }
+
+  private async findUserPrivilege(privilegeId: string) {
+    const privilege = await this.findPrivilegeById(privilegeId);
+    if (!privilege.actorUserId) {
+      throw new EntityNotFoundError({ message: `Privilege with id ${privilegeId} not found` });
+    }
+    return { grantId: privilege.grantId, userId: privilege.actorUserId, projectId: privilege.projectId as string };
   }
 
   // Needs the permission on the member kind, and the target must be a project member.

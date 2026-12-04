@@ -3,7 +3,6 @@ import { z } from "zod";
 
 import { TemporaryPermissionMode } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
-import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
 import { PROJECT_USER_ADDITIONAL_PRIVILEGE } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -26,13 +25,6 @@ export const registerUserProjectPrivilegeRouter = async (
   server: FastifyZodProvider,
   { projectPrivilegeService }: TUserProjectPrivilegeRouterDeps
 ) => {
-  const findUserPrivilege = async (privilegeId: string) => {
-    const privilege = await projectPrivilegeService.findPrivilegeById(privilegeId);
-    if (!privilege.actorUserId)
-      throw new EntityNotFoundError({ message: `Privilege with id ${privilegeId} not found` });
-    return { ...privilege, actorUserId: privilege.actorUserId, projectId: privilege.projectId as string };
-  };
-
   server.route({
     url: "/",
     method: "POST",
@@ -138,29 +130,13 @@ export const registerUserProjectPrivilegeRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const existing = await findUserPrivilege(req.params.privilegeId);
-      if (existing.grantId) {
-        throw new RuleViolationError({
-          message: "Cannot update a privilege that was granted through an access approval request"
-        });
-      }
-      if (await projectPrivilegeService.isLinkedToAccessApproval(req.params.privilegeId)) {
-        throw new RuleViolationError({
-          message: "Cannot update a privilege that was created from an access approval request"
-        });
-      }
-
-      const privilege = await projectPrivilegeService.updatePrivilege({
+      const privilege = await projectPrivilegeService.updateUserPrivilege({
         actor: req.actor,
-        projectId: existing.projectId,
-        target: Actor.user(existing.actorUserId),
         privilegeId: req.params.privilegeId,
         changes: { name: req.body.slug, permissions: req.body.permissions, ...req.body.type }
       });
 
-      return {
-        privilege: { ...privilege, userId: existing.actorUserId, projectId: existing.projectId, slug: privilege.name }
-      };
+      return { privilege: { ...privilege, slug: privilege.name } };
     }
   });
 
@@ -183,23 +159,12 @@ export const registerUserProjectPrivilegeRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const existing = await findUserPrivilege(req.params.privilegeId);
-      if (await projectPrivilegeService.isLinkedToAccessApproval(req.params.privilegeId)) {
-        throw new RuleViolationError({
-          message: "Cannot delete a privilege that was created from an access approval request"
-        });
-      }
-
-      const privilege = await projectPrivilegeService.deletePrivilege({
+      const privilege = await projectPrivilegeService.deleteUserPrivilege({
         actor: req.actor,
-        projectId: existing.projectId,
-        target: Actor.user(existing.actorUserId),
         privilegeId: req.params.privilegeId
       });
 
-      return {
-        privilege: { ...privilege, userId: existing.actorUserId, projectId: existing.projectId, slug: privilege.name }
-      };
+      return { privilege: { ...privilege, slug: privilege.name } };
     }
   });
 
@@ -264,18 +229,12 @@ export const registerUserProjectPrivilegeRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
-      const existing = await findUserPrivilege(req.params.privilegeId);
-
-      const privilege = await projectPrivilegeService.getPrivilege({
+      const privilege = await projectPrivilegeService.getUserPrivilege({
         actor: req.actor,
-        projectId: existing.projectId,
-        target: Actor.user(existing.actorUserId),
         privilegeId: req.params.privilegeId
       });
 
-      return {
-        privilege: { ...privilege, userId: existing.actorUserId, projectId: existing.projectId, slug: privilege.name }
-      };
+      return { privilege: { ...privilege, slug: privilege.name } };
     }
   });
 };

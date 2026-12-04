@@ -93,7 +93,9 @@ export type TProjectFilter = { projectId: string } | { orgId: string; slug: stri
 
 export type TProjectDeletionTarget = {
   id: string;
+  name: string;
   slug: string;
+  orgId: string;
   type: string;
   hasDeleteProtection?: boolean | null;
 };
@@ -148,7 +150,7 @@ export class ProjectManagementService implements TProjectManagementService {
   async authorizeDelete({ actor, project }: { actor: TActorContext; project: TProjectDeletionTarget }) {
     const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId: project.id });
     permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.Project });
-    Project.restore({ ...project, name: project.slug, orgId: actor.org.id }).assertDeletable();
+    Project.restore(project).assertDeletable();
     ProjectProductPolicy.forType(project.type).assertCanDelete();
   }
 

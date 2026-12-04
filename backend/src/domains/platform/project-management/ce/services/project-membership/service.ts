@@ -205,7 +205,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     permission.assert({ action: rules.actions.create as TAction, subject });
     await beforeRoleRules?.();
 
-    const project = await this.findProject(projectId);
+    const { project } = permission;
     ProjectProductPolicy.forType(project.type).assertAllowsRoles(roles);
     const targets = await checkTargets();
 
@@ -250,7 +250,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     const subject = rules.subject as TSubject;
     permission.assert({ action: rules.actions.edit as TAction, subject, fields: this.subjectFields(member) });
 
-    const project = await this.findProject(projectId);
+    const { project } = permission;
     ProjectProductPolicy.forType(project.type).assertAllowsRoles(roles);
     const fields = await checkTarget();
 
@@ -318,7 +318,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     permission.assert({ action: rules.actions.delete as TAction, subject, fields: this.subjectFields(member) });
     const fields = await checkTarget();
 
-    const project = await this.findProject(projectId);
+    const { project } = permission;
     const scope = this.scopeOf(project);
     const membershipId = await this.assertRemovable({ actor, permission, rules, scope, member, fields });
     return { scope, membershipId, retainAdmin: ProjectMemberRules.retainAdminIn(project) };
@@ -335,7 +335,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     permission.assert({ action: rules.actions.delete as TAction, subject: rules.subject as TSubject });
     const targets = await resolveTargets();
 
-    const project = await this.findProject(projectId);
+    const { project } = permission;
     const scope = this.scopeOf(project);
     const membershipIds: string[] = [];
     for (const { member, fields } of targets) {
