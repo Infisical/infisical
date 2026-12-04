@@ -18,6 +18,7 @@ import {
   NetScalerPkiSyncDestinationSection,
   NutanixPrismCentralPkiSyncDestinationSection,
   PaloAltoNetworksPkiSyncDestinationSection,
+  WindowsCertificateStorePkiSyncDestinationSection,
   WindowsServerPkiSyncDestinationSection
 } from "./PkiSyncDestinationSection/index";
 
@@ -71,6 +72,11 @@ export const PkiSyncDestinationSection = ({ pkiSync }: Props) => {
       break;
     case PkiSync.WindowsServer:
       DestinationComponents = <WindowsServerPkiSyncDestinationSection pkiSync={pkiSync} />;
+      break;
+    case PkiSync.WindowsCertificateStore:
+      DestinationComponents = (
+        <WindowsCertificateStorePkiSyncDestinationSection pkiSync={pkiSync} />
+      );
       break;
     case PkiSync.NutanixPrismCentral:
       DestinationComponents = <NutanixPrismCentralPkiSyncDestinationSection pkiSync={pkiSync} />;

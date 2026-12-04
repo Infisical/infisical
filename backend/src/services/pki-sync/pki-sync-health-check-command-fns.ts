@@ -1,7 +1,7 @@
 import { BadRequestError } from "@app/lib/errors";
 import { getJksTruststoreCertificates } from "@app/services/certificate/certificate-jks-fns";
 
-import { HEALTH_CHECK_COMMAND_OPTION_KEY, PkiSyncStatus } from "./pki-sync-enums";
+import { HEALTH_CHECK_COMMAND_OPTION_KEY, PkiSync, PkiSyncStatus } from "./pki-sync-enums";
 import {
   getExportedCertificateFileSuffixes,
   PkiSyncExportFormat,
@@ -24,6 +24,7 @@ import {
   THostCommandExecutionResult,
   THostCommandResult
 } from "./pki-sync-host-command-fns";
+import { isHostCommandVariableAvailable } from "./pki-sync-maps";
 import { TCertificateMap, TPkiSyncSyncResult } from "./pki-sync-types";
 
 export type THealthCheckCommandResult = THostCommandResult;
@@ -42,6 +43,7 @@ export const applyHealthCheckCommandUpdate = (
 
 export const assertHealthCheckCommandIsTestable = (
   syncOptions: Record<string, unknown>,
+  destination: PkiSync,
   canResolveCertificates = false
 ): string => {
   const command = getHealthCheckCommand(syncOptions);
@@ -54,7 +56,11 @@ export const assertHealthCheckCommandIsTestable = (
     throw new BadRequestError({
       message: `A test cannot resolve ${formatHostCommandVariables(
         certificateVariables
-      )} because this sync has no certificates to resolve them against. Link at least one certificate to the sync, or use {{certificateDirectory}} instead.`
+      )} because this sync has no certificates to resolve them against. Link at least one certificate to the sync${
+        isHostCommandVariableAvailable(destination, HostCommandVariable.CertificateDirectory)
+          ? ", or use {{certificateDirectory}} instead"
+          : ""
+      }.`
     });
   }
 

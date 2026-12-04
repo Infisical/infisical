@@ -14,6 +14,7 @@ export enum PkiSync {
   Imperva = "imperva",
   LinuxServer = "linux-server",
   WindowsServer = "windows-server",
+  WindowsCertificateStore = "windows-certificate-store",
   NutanixPrismCentral = "nutanix-prism-central"
 }
 

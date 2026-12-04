@@ -40,6 +40,7 @@ import {
   PkiSyncDestinationSection,
   PkiSyncDetailsSection,
   PkiSyncFieldMappingsSection,
+  PkiSyncIisBindingsSection,
   PkiSyncOptionsSection
 } from "./components";
 
@@ -180,6 +181,7 @@ const PageContent = () => {
               </Card>
             </div>
             <div className="flex flex-1 flex-col gap-4">
+              <PkiSyncIisBindingsSection pkiSync={pkiSync} />
               <PkiSyncCertificatesSection
                 pkiSync={pkiSync}
                 onEditCertificates={handleEditCertificates}

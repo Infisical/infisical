@@ -9,20 +9,13 @@ import {
 
 import {
   BasePkiSyncSchema,
+  buildWindowsCertificateNameSchema,
   HostCommandSchema,
   PkiSyncConnectionSchema,
   PkiSyncTargetHostSchema,
-  PkiSyncTargetPortSchema
+  PkiSyncTargetPortSchema,
+  WindowsIdentitySchema
 } from "./base-pki-sync-schema";
-
-const compileNameSchema = (val: string) =>
-  val
-    .replace(/\{\{shortCertificateId\}\}/g, "0".repeat(22))
-    .replace(/\{\{certificateId\}\}/g, "0".repeat(32))
-    .replace(/\{\{profileId\}\}/g, "0".repeat(32))
-    .replace(/\{\{applicationId\}\}/g, "0".repeat(32))
-    .replace(/\{\{applicationName\}\}/g, "application-name")
-    .replace(/\{\{commonName\}\}/g, "common-name");
 
 const WindowsServerSyncOptionsSchema = z.object({
   exportFormat: z.nativeEnum(PkiSyncExportFormat).default(PkiSyncExportFormat.Pkcs12),
@@ -35,14 +28,11 @@ const WindowsServerSyncOptionsSchema = z.object({
   fileAccessRules: z
     .array(
       z.object({
-        identity: z
-          .string()
-          .trim()
-          .min(1, "Identity is required")
-          .max(256)
-          .refine((v) => /^[A-Za-z0-9 ._@$\\-]+$/.test(v), {
-            message: "Identity must be a valid Windows user or group (e.g. DOMAIN\\svc-account)"
-          }),
+        identity: WindowsIdentitySchema({
+          requiredMessage: "Identity is required",
+          invalidMessage:
+            "Identity must be a valid Windows user or group (e.g. DOMAIN\\svc-account)"
+        }),
         access: z.nativeEnum(WindowsFileAccess)
       })
     )
@@ -51,14 +41,9 @@ const WindowsServerSyncOptionsSchema = z.object({
   includePrivateKey: z.boolean().default(true),
   healthCheckCommand: HostCommandSchema,
   postSyncCommand: HostCommandSchema,
-  certificateNameSchema: z
-    .string()
-    .trim()
-    .min(1, "Certificate name schema is required")
-    .refine((val) => /^[a-zA-Z0-9._-]{1,200}$/.test(compileNameSchema(val)), {
-      message:
-        "Certificate name schema must resolve to a single file name of 1-200 characters using only letters, digits, dots (.), dashes (-), and underscores (_). Available placeholders: {{certificateId}}, {{shortCertificateId}}, {{profileId}}, {{applicationId}}, {{applicationName}}, {{commonName}}. A schema with no placeholder can be linked to only one certificate."
-    })
+  certificateNameSchema: buildWindowsCertificateNameSchema(
+    "Certificate name schema must resolve to a single file name of 1-200 characters using only letters, digits, dots (.), dashes (-), and underscores (_). Available placeholders: {{certificateId}}, {{shortCertificateId}}, {{profileId}}, {{applicationId}}, {{applicationName}}, {{commonName}}. A schema with no placeholder can be linked to only one certificate."
+  )
 });
 
 const WindowsDestinationPathSchema = z

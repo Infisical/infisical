@@ -129,8 +129,11 @@ export const buildHostCommandContext = (args: {
   certificates: THostCommandCertificate[];
   certificateFiles?: string[];
   pkcs12Password?: string;
+  // Variables the destination's command schema rejects, so the error never suggests them.
+  unavailableVariables?: HostCommandVariable[];
 }): THostCommandContext => {
-  const { kind, command, destinationDirectory, certificates, certificateFiles, pkcs12Password } = args;
+  const { kind, command, destinationDirectory, certificates, certificateFiles, pkcs12Password, unavailableVariables } =
+    args;
 
   const singleCertificateVariables = findSingleCertificateHostCommandVariables(command);
   if (certificates.length > 1 && singleCertificateVariables.length > 0) {
@@ -140,7 +143,11 @@ export const buildHostCommandContext = (args: {
         singleCertificateVariables
       )}. A variable that names one certificate cannot be resolved for a run that ${delivered} ${
         certificates.length
-      } certificates. Narrow this sync's filters to one certificate, or use {{certificateFiles}} instead.`,
+      } certificates. Narrow this sync's filters to one certificate${
+        unavailableVariables?.includes(HostCommandVariable.CertificateFiles)
+          ? ""
+          : ", or use {{certificateFiles}} instead"
+      }.`,
       shouldRetry: false
     });
   }
